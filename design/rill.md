@@ -218,10 +218,28 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
   and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
   after rm() has taken a binding out of a hashed environment the order is refused.
 
-Refused, among others: the search path (attach(), pos and where other than the current or the global
-environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
-function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
-end at base or the empty environment.
+The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
+environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
+package's, which has a name and a parent but whose bindings are refused.  An attached object's names are listed in
+R's order up to 24 of them.  A name an attached list repeats is kept as often as R keeps it: ls() lists each, and
+rm() uncovers the value before.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
+refused with any other package attached.
+
+A promise is forced in its own environment, without the data of a with() around the lookup that forces it; only an
+argument of a builtin called inside with() sees that data (eval._DataPromise).
+
+Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
+where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is
+detached only base's names are past it (base_names.py).  <<- and assign(inherits = TRUE)
+past the global environment change the first attached object's copy that has the name (Session._past_global); a
+package's and base's names are locked.  A call that finds
+a name bound to a promise there forces it, and a function there named as syntax ("(", "if") is the one called.
+as.environment(-1) is where the innermost function running was called from, R's own closures included: an
+argument R forces in the function's own frame is known, and one inside tryCatch(), try(), local() or
+suppressWarnings(), or in a tryCatch() handler, is refused.
+
+Refused, among others: environments that aren't new.env()'s, the global one, base's, the empty one, an attached
+object's or a function's, printing an environment R prints by its address, and code evaluated in an environment whose parents end at base or the empty environment.
 
 Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
 
@@ -241,16 +259,23 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
+  | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
+  | `seq` and `rep` in full, and the rare forms of `stop`, `[[`, `complex` and lengths: `_rill/seqs.py`, `_rill/rare.py` | `rill-seqs` |
+  | grouping (split, tapply, by, ave, rowsum, interaction), `_rill/group.py` | `rill-group` |
+  | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
+  | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
+  | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
   | any other `_rill/**` | `rill-more` |
 
-- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns all six, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
+- **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
 
 ### 6.2 Budget rows and markers
 
 - **New bundles.** A genuinely new measured bundle is authorized by its new `budgets.json` row. Only rows that are actually measured are added:
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`).
+  - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-s3`, `rill-calls`, `rill-lists`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -316,7 +341,7 @@ For each case, the comparison covers three things, byte for byte:
 
 ### 7.3 Known differences, enforced both ways (T3)
 
-`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, `internal-call`, …), one line of reason, and the sha256 of **our** current output for that case.
+`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, `internal-call`, `file-safety` for the deliberate file deviations of §14, …), one line of reason, and the sha256 of **our** current output for that case.
 
 A listed case still runs, and the test checks two things:
 
@@ -580,23 +605,28 @@ Each phase ends with its held-out score reported, and with no known corpus diffe
 
 ## 14. Documented deviations from R
 
-R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single source of truth: Rill matches what it prints, including results that look odd but are deterministic (for example `pexp(0.5, rate = -Inf)` is `-Inf`). The exception is where R's own numeric result is inexact or wrong. There Rill gives the right one (correctly rounded for the conversions below), and the corpus records the difference as a `KNOWN.json` row of class `r-inexact`, with the witness in its reason.
+R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single source of truth: Rill matches what it prints, including results that look odd but are deterministic (for example `pexp(0.5, rate = -Inf)` is `-Inf`). The exception is where R's own numeric result is inexact or wrong. There Rill gives the right one (correctly rounded for the conversions below), and the corpus records the difference as a `KNOWN.json` row of class `r-inexact`, with the witness in its reason. Two more are deliberate, for files (§9): `cat(..., file = "x")` replaces the file only once its output is ready, so its arguments failing loses nothing, and a connection writes each call's output at once, never holding it until `close()`.
 
 | Area | Example | R 4.5.3 | Rill |
 |---|---|---|---|
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
-| Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(.999999999999999, 1e6, .9)` | `902336` | `902335` |
+| Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 | `formatC` with the `0` flag and a negative width (#22297) | `formatC(5, width = -8, flag = "0")` | `"50000000"` | `"5       "` (spaces) |
+| `cat()` to a file its own arguments read, or whose arguments fail (R-80 #9) | `writeLines("keep", "x"); try(cat("a", stop("no"), file = "x")); readLines("x")` | `character(0)` (emptied before the arguments run) | `"keep"` |
+| `cat()` and `writeLines()` to a path that can't be opened (R-80 #9): the error comes when the output is ready, after all arguments ran | `tryCatch(writeLines("a", "/no/dir/x", sep = {cat("S"); "\n"}), error = function(e) 0)` | prints nothing, `0` | prints `S`, `0` |
+| A connection's output seen before it is closed (R-80 #9) | `f <- file("x", "w"); writeLines("a", f); readLines("x")` | `character(0)` (still in R's buffer) | `"a"` |
 
-In the binomial and Poisson row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
+In the binomial and Poisson row, R's tail probability at the jump is 15 ulps above a high-precision (200-bit) reference value (`0x1.203af9ee75622p-49` against `...613`), and that is enough for its quantile search to land one step away; the other named cases are 143 ulps off (R's `ppois` at a mean of 1e-300). Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference, so a quantile exactly at a jump may differ from R's by one step. Near 1, where R's upper tails are rounded twice in a way that recorded values settle, `qbinom` follows R.
+
+For a probability very close to 1, a quantile follows R's doubles, which resolve the tail only to multiples of $2^{-53}$, and so can be off the exact smallest $x$: `qbinom(1 - 2^-53, 1000, 0.5)` is 624 in both, exactly 629. The difference shrinks as $1 - p$ grows (it is gone by 64 units of $2^{-53}$ at size 1000, by about $2^{15}$ units at size $10^6$) and grows with the size (175 for the same `p` at size $10^6$). The other tail, `qbinom(2^-53, 1000, 0.5, lower.tail = FALSE)`, gives the exact one.
 
 In the `gamma` row, R is exact at the integers up to 28 and at 9 above, and Rill's integers are correctly rounded throughout. At non-integers, R's values were up to 2e-13 (relatively) from a 200-bit reference on 2000 sampled points, and Python's within 7e-16, so the two agree to 12 significant digits. For `choose(n, k)` with an integer `n` and `k >= 30`, R's value is up to 3e-11 from the exact binomial coefficient, and Rill rounds the exact one. Below `k = 30`, Rill's `choose` matches R to the last bit.
 
 In the `formatC` row, R pads a left-justified number with zeros on its right, in formats `g`, `f`, `e`, `E`, `G` and `fg` (integers formatted with one of these too), which changes the number (5 becomes 50000000), its exponent (`5.0000e+0000`) or its stated precision (`5.000000`). C's `printf` says that `-` overrides `0`, and R does the same for format `d`, for a flag of `"-0"` and in `sprintf`. Rill pads with spaces throughout.
 
-**Condition calls.** An R error or warning names the call it arose in, and for some builtins that is an expression of the function's own code. Rill doesn't carry such expressions for `factor` and `formatC` (§2): it names the user's call, with R's message. `KNOWN.json` lists those cases under the class `internal-call`.
+**Condition calls.** An R error or warning names the call it arose in, and inside one of R's own functions that is an expression of the function's code. Rill doesn't carry such expressions (§2): it gives R's message without a call (`Error: '3' is not a function, character or symbol`), no "Calls:" line, and `NULL` for the call in `warnings()[[1]]`. The recorder takes the same calls out of R's headers (`rill-tests/run.py`, `plain_headers`), so the corpus compares the messages. A header stays whole when its call is the program's own: the call as written, token for token, a method R chose for it (`print.foo(x)`, `Summary.factor(…)` with the program's values), a replacement call the evaluator makes from the program's assignment, or `FUN(X[[i]], ...)`, which `?lapply` documents. For `factor` and `formatC` Rill names the user's call, with R's message. After `x <- Map(warning, 1)`, `warnings()[[1]]` is `NULL` in Rill, where R prints a call of its own; the corpus reads `names(warnings())`. Tests that read `conditionMessage()` match exactly. `KNOWN.json` lists the cases that still differ under the class `internal-call`.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 

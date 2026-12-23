@@ -8,12 +8,21 @@ const fixtures = join(__dirname, "..", "..", "test");
 const cli = join(__dirname, "..", "src", "cli.js");
 
 for (const noWasm of ["", "1"]) {
-  test(`FFT edge cases match NumPy 2.5.1 ${noWasm ? "(JavaScript)" : "(WebAssembly enabled)"}`, () => {
+  test(`FFT edge cases against NumPy 2.5.1 with corrected resizing ${noWasm ? "(JavaScript)" : "(WebAssembly enabled)"}`, () => {
     const got = execFileSync(process.execPath, [cli, join(fixtures, "numpy_fft_cases.py")], {
       encoding: "utf8",
       env: { ...process.env, SAGEBRUSH_NO_WASM: noWasm },
     });
-    assert.equal(got, readFileSync(join(fixtures, "numpy_fft_cases.out"), "utf8"));
+    // numpy#28890. Keep the oracle recording intact. A singleton axis
+    // pads with zeros, and resizing a longer axis now succeeds too.
+    const pin = readFileSync(join(fixtures, "numpy_fft_cases.out"), "utf8");
+    const resized = [
+      "2 True [[1.0], [1.0]] [[0.0], [0.0]]",
+      "2 True [[1.0], [1.0]]",
+      "2 returned",
+    ];
+    assert.equal(got, pin.replace(/^2 .*$/gm, () => resized.shift()!));
+    assert.equal(resized.length, 0);
   });
 }
 

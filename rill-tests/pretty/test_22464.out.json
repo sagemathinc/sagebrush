@@ -1,0 +1,463 @@
+{
+ "cases": [
+  {
+   "id": "pretty-c-1-2-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-a-2",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(\"a\") : NAs introduced by coercion\n",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-c-1-a-3",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(c(\"1\", \"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-character-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-3-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "pretty-na-character-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-true-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-c-1-2-n-2-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0\n"
+  },
+  {
+   "id": "pretty-1-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-0x10-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 20\n"
+  },
+  {
+   "id": "pretty-1-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$l\n[1] 0\n\n$u\n[1] 1\n\n$n\n[1] 1\n\n"
+  },
+  {
+   "id": "pretty-c-1-2-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$l\n[1] 1\n\n$u\n[1] 2\n\n$n\n[1] 5\n\n"
+  },
+  {
+   "id": "pretty-1-3-f-min-null-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-1-3-f-min-numeric-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-1-3-f-min-na-15",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, f.min = NA) : invalid 'f.min' argument\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-1-3-f-min-1-16",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, f.min = -1) : invalid 'f.min' argument\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-1-3-f-min-c-1-2-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-1-3-f-min-true-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-1-3-f-min-null-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$l\n[1] 1\n\n$u\n[1] 3\n\n$n\n[1] 4\n\n"
+  },
+  {
+   "id": "pretty-list-1-2-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-list-1-2-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-1-3-n-null-22",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, n = NULL) : invalid 'n' argument\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-1-3-min-n-null-23",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, min.n = NULL) : invalid 'min.n' argument\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-1-3-shrink-sml-null-24",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, shrink.sml = NULL) : \n  invalid 'shrink.sml' argument\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-1-3-eps-correct-null-25",
+   "status": 1,
+   "stderr": "Error in pretty.default(1:3, eps.correct = NULL) : \n  'eps.correct' must be 0, 1, or 2\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-a-n-stop-n-26",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(\"a\", n = stop(\"n\")) : NAs introduced by coercion\n",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-c-1-a-n-cat-n-5-27",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(c(\"1\", \"a\"), n = { : NAs introduced by coercion\n",
+   "stdout": "n [1] 0 1\n"
+  },
+  {
+   "id": "pretty-c-1-a-n-stop-n-28",
+   "status": 1,
+   "stderr": "Error in pretty.default(c(\"1\", \"a\"), n = stop(\"n\")) : n\nCalls: pretty -> pretty.default\nIn addition: Warning message:\nIn pretty.default(c(\"1\", \"a\"), n = stop(\"n\")) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "p-pretty-p-a-29",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(\"a\") : NAs introduced by coercion\n",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-a-30",
+   "status": 0,
+   "stderr": "Warning message:\nIn .pretty(\"a\") : NAs introduced by coercion\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-c-1-a-31",
+   "status": 0,
+   "stderr": "Warning message:\nIn .pretty(c(\"1\", \"a\")) : NAs introduced by coercion\n",
+   "stdout": "$l\n[1] 0\n\n$u\n[1] 1\n\n$n\n[1] 1\n\n"
+  },
+  {
+   "id": "pretty-c-1-inf-nan-na-32",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(c(\"1\", \"Inf\", \"NaN\", \"NA\")) : NAs introduced by coercion\n",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-c-1-na-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-c-1e2-5-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0  20  40  60  80 100\n"
+  },
+  {
+   "id": "pretty-c-1l-5-35",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(c(\"1L\", \"5\")) : NAs introduced by coercion\n",
+   "stdout": "[1] 0 5\n"
+  },
+  {
+   "id": "pretty-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-list-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-list-1-2-38",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(1:2)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-1-2-3-39",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(1:2, 3)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-1-null-40",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(1, NULL)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-1-a-41",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(list(1, \"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-list-true-4l-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0 3.5 4.0\n"
+  },
+  {
+   "id": "pretty-list-a-1-b-3-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-list-1-na-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-list-sum-45",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(sum)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-data-frame-a-1-b-3-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-data-frame-a-1-3-47",
+   "status": 1,
+   "stderr": "Error in pretty.default(data.frame(a = 1:3)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-factor-c-a-b-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-c-a-1-b-2-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-matrix-c-1-2-1-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-1-3-f-min-null-n-2-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "pretty-1-3-f-min-null-eps-correct-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "pretty-list-a-b-3-53",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty.default(list(\"a\", \"b\", 3)) : NAs introduced by coercion\n2: In pretty.default(list(\"a\", \"b\", 3)) : NAs introduced by coercion\n",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "pretty-list-a-b-3-54",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In .pretty(list(\"a\", \"b\", 3)) : NAs introduced by coercion\n2: In .pretty(list(\"a\", \"b\", 3)) : NAs introduced by coercion\n",
+   "stdout": "$l\n[1] 2\n\n$u\n[1] 4\n\n$n\n[1] 1\n\n"
+  },
+  {
+   "id": "pretty-list-a-b-55",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty.default(list(\"a\", \"b\")) : NAs introduced by coercion\n2: In pretty.default(list(\"a\", \"b\")) : NAs introduced by coercion\n",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-list-a-b-56",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In .pretty(list(\"a\", \"b\")) : NAs introduced by coercion\n2: In .pretty(list(\"a\", \"b\")) : NAs introduced by coercion\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-x-numeric-y-4-57",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In pretty.default(list(\"x\", numeric(), \"y\", 4)) :\n  NAs introduced by coercion\n2: In pretty.default(list(\"x\", numeric(), \"y\", 4)) :\n  NAs introduced by coercion\n",
+   "stdout": "[1] 0 5\n"
+  },
+  {
+   "id": "pretty-as-list-rep-a-49-58",
+   "status": 0,
+   "stderr": "There were 49 warnings (use warnings() to see them)\n",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-list-numeric-1-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-list-character-1-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "pretty-list-numeric-1-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$l\n[1] 0\n\n$u\n[1] 1\n\n$n\n[1] 1\n\n"
+  },
+  {
+   "id": "pretty-list-numeric-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-integer-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-data-frame-x-integer-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-data-frame-x-integer-y-nu-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "pretty-list-list-1-2-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2\n"
+  },
+  {
+   "id": "pretty-list-list-1-1-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$l\n[1] 0\n\n$u\n[1] 1\n\n$n\n[1] 1\n\n"
+  },
+  {
+   "id": "pretty-list-list-1-2-2-68",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(list(1, 2), 2)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-c-a-1-2-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-list-c-a-x-2-70",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(list(c(a = \"x\"), 2)) : NAs introduced by coercion\n",
+   "stdout": "[1] 0 2\n"
+  },
+  {
+   "id": "pretty-list-factor-a-2-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.2 1.4 1.6 1.8 2.0\n"
+  },
+  {
+   "id": "pretty-list-factor-c-a-b-2-72",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(factor(c(\"a\", \"b\")), 2)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-as-date-2020-01-01-2-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]     0  5000 10000 15000 20000\n"
+  },
+  {
+   "id": "pretty-list-matrix-3-2-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.0 2.2 2.4 2.6 2.8 3.0\n"
+  },
+  {
+   "id": "pretty-list-a-1-2-75",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(\"a\", 1:2)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pretty-list-null-1-76",
+   "status": 1,
+   "stderr": "Error in pretty.default(list(NULL, 1)) : \n  'list' object cannot be coerced to type 'double'\nCalls: pretty -> pretty.default\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/pretty/test_22464.R",
+ "format": "rill-out",
+ "v": 1
+}

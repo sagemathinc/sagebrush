@@ -9,6 +9,16 @@
   "owner": "engine binary transport (sagebrush-wire)",
   "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
  },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, \"nmod_mat_mul\".len())); #1": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(2) matrices)",
+  "reason": "Test assertion for packed size overflow or ledger refusal. It imposes no limit."
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0))); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(2) matrices)",
+  "reason": "Test assertion for packed size overflow or ledger refusal. It imposes no limit."
+ },
  "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0)), \"refused one unit short\"); #0": {
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",

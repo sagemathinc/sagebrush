@@ -1,0 +1,361 @@
+{
+ "cases": [
+  {
+   "id": "rep-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2\n[1] 1 2 2\n[1] 1 2 1 2\ninteger(0)\n[1] 1 2 1 2\n[1] 1 2 1 2\na a b \n1 1 2 \nnamed numeric(0)\n"
+  },
+  {
+   "id": "rep-string-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] u v u v\nLevels: u v\n[1] \"2020-01-01\" \"2020-01-01\"\n[1] 1 2 3 4 1 2 3 4\n[1] \"ab\" \"ab\" \"ab\"\n[1] 0+1i 0+1i 0+1i\n"
+  },
+  {
+   "id": "rep-string-bad",
+   "status": 1,
+   "stderr": "Error in rep(1, \"x\") : invalid 'times' argument\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-one-bad",
+   "status": 1,
+   "stderr": "Error in rep(1, times = c(\"x\", \"2\")) : invalid 'times' argument\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-one-warning",
+   "status": 1,
+   "stderr": "Error in rep(1:3, times = c(\"a\", \"b\")) : invalid 'times' argument\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-empty",
+   "status": 1,
+   "stderr": "Error in rep(1, times = \"\") : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-na",
+   "status": 1,
+   "stderr": "Error in rep(1:2, NA_character_) : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-negative",
+   "status": 1,
+   "stderr": "Error in rep(1:2, \"-1\") : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-inf",
+   "status": 1,
+   "stderr": "Error in rep(1:2, \"Inf\") : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-em-space",
+   "status": 1,
+   "stderr": "Error in rep(1, times = \" \") : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-none",
+   "status": 1,
+   "stderr": "Error in rep(1:2, character(0)) : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-in-function",
+   "status": 1,
+   "stderr": "Error in rep(x, n) : invalid 'times' argument\nCalls: f\nIn addition: Warning message:\nIn f(1:2, \"a\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-string-suppressed",
+   "status": 1,
+   "stderr": "Error in rep(1:2, \"x\") : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2\n[1] 1 2 2\n[1] 1 1 2 2\n[1] 1 2 1\n"
+  },
+  {
+   "id": "rep-complex-imaginary",
+   "status": 0,
+   "stderr": "Warning message:\nimaginary parts discarded in coercion \n",
+   "stdout": "[1] 1 2 2\n"
+  },
+  {
+   "id": "rep-complex-negative",
+   "status": 1,
+   "stderr": "Error in rep(1:2, -3 + (0+2i)) : invalid 'times' argument\nIn addition: Warning message:\nimaginary parts discarded in coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-list-times",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1 2\n[1] 1 2 2\n[1] 1 2\n"
+  },
+  {
+   "id": "rep-list-times-bad",
+   "status": 1,
+   "stderr": "Error in rep(1:2, list(\"a\", \"b\")) : invalid 'times' argument\nIn addition: Warning messages:\n1: NAs introduced by coercion \n2: NAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-list-times-imaginary",
+   "status": 0,
+   "stderr": "Warning messages:\n1: imaginary parts discarded in coercion \n2: imaginary parts discarded in coercion \n",
+   "stdout": "integer(0)\n"
+  },
+  {
+   "id": "rep-each-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\n[1] 1 2\n[1] 1 2\n[1] 1 1 1 2 2 2\n"
+  },
+  {
+   "id": "rep-each-string-bad",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "rep-each-strings",
+   "status": 0,
+   "stderr": "Warning messages:\n1: NAs introduced by coercion \n2: In rep(1:2, each = c(\"a\", \"2\")) : first element used of 'each' argument\n",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "rep-each-null",
+   "status": 0,
+   "stderr": "Warning message:\nIn rep(1:2, each = NULL) : first element used of 'each' argument\n",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "rep-each-negative",
+   "status": 1,
+   "stderr": "Error in rep(1:2, each = \"-1\") : invalid 'each' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-counts-ignored",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 1 2\n[1] 1 2\n[1] 1 2\n[1] 1 2\n[1] 1 2\n"
+  },
+  {
+   "id": "rep-length-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1\n[1] 1 2\n[1] 1 2 1 2\n[1] NA NA\n"
+  },
+  {
+   "id": "rep-length-string-bad",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "rep-length-strings",
+   "status": 0,
+   "stderr": "Warning message:\nIn rep(1:2, length.out = c(\"3\", \"a\")) :\n  first element used of 'length.out' argument\n",
+   "stdout": "[1] 1 2 1\n"
+  },
+  {
+   "id": "rep-length-imaginary",
+   "status": 0,
+   "stderr": "Warning message:\nimaginary parts discarded in coercion \n",
+   "stdout": "[1] 1 2 1\n"
+  },
+  {
+   "id": "rep-three-warnings",
+   "status": 1,
+   "stderr": "Error in rep(1:2, length.out = \"a\", each = \"b\", times = \"c\") : \n  invalid 'times' argument\nIn addition: Warning messages:\n1: NAs introduced by coercion \n2: NAs introduced by coercion \n3: NAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-too-long",
+   "status": 1,
+   "stderr": "Error in rep(1:2, 4e+15) : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-times-too-long",
+   "status": 1,
+   "stderr": "Error in rep(1:2, c(1, 1e+300)) : invalid 'times' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-each-too-long",
+   "status": 1,
+   "stderr": "Error in rep(1:2, each = 1e+16) : invalid 'each' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-length-too-long",
+   "status": 1,
+   "stderr": "Error in rep(1:2, length.out = 1e+16) : invalid 'length.out' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-null-each",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In rep(NULL, length.out = 2, each = c(1, 2)) :\n  first element used of 'each' argument\n2: In rep(NULL, length.out = 2, each = c(1, 2)) :\n  'x' is NULL so the result will be NULL\n",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "rep-null-negative",
+   "status": 1,
+   "stderr": "Error in rep(NULL, each = -1) : invalid 'each' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-other-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 1 1\n[1] 1 2 1 2\n[1] 1 2\n[1] 5\n[1] 1 2 1 2\n"
+  },
+  {
+   "id": "rep-other-arguments-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fxt[1] 1 1\n"
+  },
+  {
+   "id": "rep-other-argument-error",
+   "status": 1,
+   "stderr": "Error: unused\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-other-argument-lookup",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-other-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\n[1] 1 2 1 2\n"
+  },
+  {
+   "id": "rep-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "rep-no-x",
+   "status": 1,
+   "stderr": "Error in rep(times = 2) : attempt to replicate an object of type 'symbol'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-call",
+   "status": 1,
+   "stderr": "Error in rep(quote(f(x)), 2) : \n  attempt to replicate an object of type 'language'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-closure",
+   "status": 1,
+   "stderr": "Error in rep(function(x) x, 2) : \n  attempt to replicate an object of type 'closure'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n[[3]]\n[1] 1\n\n[[4]]\n[1] \"a\"\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\n[[3]]\n[1] \"a\"\n\n$a\n[1] 1\n\n$a\n[1] 1\n\n$b\n[1] \"a\"\n\n$b\n[1] \"a\"\n\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1\n\n[[3]]\n[1] 1\n\n[[1]]\nNULL\n\n[[2]]\nNULL\n\nnamed list()\n"
+  },
+  {
+   "id": "rep-list-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1 2\n\n$a\n[1] 1 2\n\n$b\n[1] 3 4\n\n$b\n[1] 3 4\n\n"
+  },
+  {
+   "id": "rep-list-bad",
+   "status": 1,
+   "stderr": "Error in rep(list(1, 2), \"x\") : invalid 'times' argument\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-factor-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'times' argument\"\n"
+  },
+  {
+   "id": "rep-factor-imaginary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] u u\nLevels: u\n"
+  },
+  {
+   "id": "rep-date-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'times' argument\"\n"
+  },
+  {
+   "id": "rep-callbacks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 1\n\n[[2]]\n[1] 2 2\n\n[[1]]\n[1] 1 1\n\n[[2]]\n[1] 2\n\n[1] 1 2\n"
+  },
+  {
+   "id": "rep-len-string",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1\n[1] \"a\" \"a\"\n[1] 1 2\n[1] 1 2 1\n[1] a b a\nLevels: a b\nNULL\n"
+  },
+  {
+   "id": "rep-len-string-bad",
+   "status": 1,
+   "stderr": "Error in rep_len(1:2, n) : invalid 'length.out' value\nCalls: f -> rep_len\nIn addition: Warning message:\nIn rep_len(1:2, n) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-len-negative",
+   "status": 1,
+   "stderr": "Error in rep_len(1:2, n) : invalid 'length.out' value\nCalls: f -> rep_len\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-len-imaginary",
+   "status": 0,
+   "stderr": "Warning message:\nIn rep_len(\"a\", 3 + (0+1i)) : imaginary parts discarded in coercion\n",
+   "stdout": "[1] \"a\" \"a\" \"a\"\n"
+  },
+  {
+   "id": "rep-len-too-long",
+   "status": 1,
+   "stderr": "Error in rep_len(1:2, 1e+16) : invalid 'length.out' value\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-len-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[[3]]\n[1] 1\n\n[[1]]\nNULL\n\n[[2]]\nNULL\n\nlist()\n"
+  },
+  {
+   "id": "rep-len-empty-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named numeric(0)\nnamed list()\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_41.R",
+ "format": "rill-out",
+ "v": 1
+}

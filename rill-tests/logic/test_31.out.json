@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "not-null",
+   "status": 1,
+   "stderr": "Error in !NULL : invalid argument type\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-null-variable",
+   "status": 1,
+   "stderr": "Error in !x : invalid argument type\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-empty-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\nlogical(0)\nlogical(0)\n"
+  },
+  {
+   "id": "any-all-empty",
+   "status": 0,
+   "stderr": "Warning message:\nIn any(numeric(0), 0) : coercing argument of type 'double' to logical\n",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "all-equal-null-target",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"target is NULL, current is numeric\"\n[1] \"target is NULL, current is character\"\n[1] \"target is NULL, current is logical\"\n"
+  }
+ ],
+ "file": "rill-tests/logic/test_31.R",
+ "format": "rill-out",
+ "v": 1
+}

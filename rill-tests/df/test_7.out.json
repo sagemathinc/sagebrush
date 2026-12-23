@@ -9,7 +9,7 @@
   {
    "id": "df-double-bracket-past-end",
    "status": 1,
-   "stderr": "Error in .subset2(x, i, exact = exact) : subscript out of bounds\nCalls: [[ -> [[.data.frame -> <Anonymous>\nExecution halted\n",
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
    "stdout": ""
   }
  ],

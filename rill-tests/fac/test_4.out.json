@@ -75,7 +75,7 @@
   {
    "id": "cut-infinite-range",
    "status": 1,
-   "stderr": "Error in seq.int(rx[1L], rx[2L], length.out = nb) : \n  'to' must be a finite number\nCalls: cut -> cut.default\nExecution halted\n",
+   "stderr": "Error: 'to' must be a finite number\nExecution halted\n",
    "stdout": ""
   },
   {

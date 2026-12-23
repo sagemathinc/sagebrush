@@ -32,7 +32,7 @@ pair of indices even without output columns.
 import itertools
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .values import MISSING, NULL, Lang, RVector, sym
 
 _RANK = {"logical": 0, "integer": 1, "double": 2}
@@ -79,9 +79,9 @@ def _flag(v, what, default):
 
 
 def _fix_by(by, df, which):
-    """fix.by(by.x, x): the key columns' positions in df."""
+    """The key columns' positions in df."""
     names = df.attrs["names"].data
-    call = Lang(sym("fix.by"), [(None, sym("by." + which)), (None, sym(which))])
+    call = PLAIN
     frames = ["merge", "merge.data.frame", "fix.by"]
     if by is NULL:
         return []

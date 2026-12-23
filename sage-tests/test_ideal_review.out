@@ -1,0 +1,31 @@
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[b - 2, a - 1] True
+[b - 2, a - 1] True
+[b - 2, a - 1] True
+[a - 1, b - 2]
+[[w, v, u], [w^2, v, u^2]]
+[[w, v, u], [w, v, u^2], [w, v^2, u]]
+12 [w, v, u^2] True
+[a^2 - b, a*b - 1/2*b, b^2 - 1/4*b]
+[b^3 - 16/13*b, a^2 + b^2 - 4, 2*a*b + 3*b^2]
+1 [('xmax', 5.0), ('xmin', -5.0), ('ymax', 2.0), ('ymin', -2.0)]
+AttributeError
+1 [('xmax', 5.0), ('xmin', -5.0), ('ymax', 2.0), ('ymin', -2.0)]
+AttributeError
+1 [('xmax', 5.0), ('xmin', -5.0), ('ymax', 2.0), ('ymin', -2.0)]
+AttributeError
+[('xmax', 4.0), ('xmin', -4.0), ('ymax', 4.0), ('ymin', -4.0)]
+[('xmax', 1.0), ('xmin', 0.0), ('ymax', 2.0), ('ymin', -2.0)]
+1
+[[w, v^2, u^2], [w, v^2, u^2]]
+[[3*b^3 - 1, -2*a + b^2]]
+[[3*b^3 - 1, 2*a - b]]
+[[b, a - 1], [b - 1, a - 1]]
+[[b + 1, a - 1], [b, a - 1]]
+[[2*s + 1, 3*r + 1]] [[s - 3, r - 2]]
+[[2*s + 1, 3*r + 3]] [[s - 3, r + 1]]
+[('xmax', 2.0), ('xmin', 1.0), ('ymax', 11.0), ('ymin', -11.0)]

@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "list-column-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v\n1 1 1\n2 2 4\n3 3 9\n'data.frame':\t3 obs. of  2 variables:\n $ k: int  1 2 3\n $ v:List of 3\n  ..$ : num 1\n  ..$ : num 4\n  ..$ : num 9\n[[1]]\n[1] 1\n\n[[2]]\n[1] 4\n\n[[3]]\n[1] 9\n\n[1] \"k\" \"v\"\n[1] 3 2\n[1] FALSE  TRUE  TRUE\n[1] 14\n[1] 2\n"
+  },
+  {
+   "id": "list-column-shown",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k         v\n1 1 0.3333333\n2 2      2, 3\n3 3         a\n4 4      NULL\n'data.frame':\t4 obs. of  2 variables:\n $ k: int  1 2 3 4\n $ v:List of 4\n  ..$ : num 0.333\n  ..$ : int  2 3\n  ..$ : chr \"a\"\n  ..$ : NULL\n[1] 2 3\n"
+  },
+  {
+   "id": "list-column-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v w\n1 4 z 5\n2 9 2 5\n3 6 3 5\n  k w\n1 4 5\n2 9 5\n3 6 5\n[1] 9\n"
+  },
+  {
+   "id": "list-column-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k s    v\n2 2 b 2, 3\n  k s    v\n2 2 b 2, 3\n3 3 c    q\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2 3\n\n[[3]]\n[1] \"q\"\n\n  k    v\n1 1    1\n2 2 2, 3\n3 3    q\n  k\n1 1\n2 2\n3 3\n[[1]]\n[1] 2 3\n\n  k s    v\n1 1 a    1\n2 2 b 2, 3\n  k s v\n3 3 c q\n  k s    v\n3 3 c    q\n2 2 b 2, 3\n1 1 a    1\n[1] k s v\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "list-column-copies",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v\n1 1 1\n2 2 2\n  k\n1 1\n2 2\n  k v\n1 1 7\n2 2 b\n  k\n1 1\n2 2\n"
+  }
+ ],
+ "file": "rill-tests/df/test_71.R",
+ "format": "rill-out",
+ "v": 1
+}

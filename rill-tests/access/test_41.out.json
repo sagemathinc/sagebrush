@@ -1,0 +1,193 @@
+{
+ "cases": [
+  {
+   "id": "ctor-length-string",
+   "status": 1,
+   "stderr": "Error in integer(\"x\") : vector size cannot be NA/NaN\nIn addition: Warning message:\nIn integer(\"x\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-empty-string",
+   "status": 1,
+   "stderr": "Error in numeric(\"\") : vector size cannot be NA/NaN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-string-na",
+   "status": 1,
+   "stderr": "Error in character(NA_character_) : vector size cannot be NA/NaN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-string-trailing",
+   "status": 1,
+   "stderr": "Error in logical(\"1_0\") : vector size cannot be NA/NaN\nIn addition: Warning message:\nIn logical(\"1_0\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-na-int",
+   "status": 1,
+   "stderr": "Error in integer(NA_integer_) : vector size cannot be NA\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-na-real",
+   "status": 1,
+   "stderr": "Error in integer(NA_real_) : vector size cannot be NA/NaN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-nan",
+   "status": 1,
+   "stderr": "Error in double(NaN) : vector size cannot be NA/NaN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-inf",
+   "status": 1,
+   "stderr": "Error in integer(Inf) : vector size cannot be infinite\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-inf-string",
+   "status": 1,
+   "stderr": "Error in integer(\"-Inf\") : vector size cannot be infinite\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-overflow-string",
+   "status": 1,
+   "stderr": "Error in numeric(\"1e400\") : vector size cannot be infinite\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-too-large",
+   "status": 1,
+   "stderr": "Error in integer(4503599627370497) : vector size specified is too large\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-too-large-string",
+   "status": 1,
+   "stderr": "Error in integer(\"1e16\") : vector size specified is too large\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-calls",
+   "status": 1,
+   "stderr": "Error in integer(n) : vector size cannot be NA/NaN\nCalls: f -> integer\nIn addition: Warning message:\nIn integer(n) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-calls-negative",
+   "status": 1,
+   "stderr": "Error in numeric(n) : invalid 'length' argument\nCalls: f -> numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-alias",
+   "status": 1,
+   "stderr": "Error in g(n) : vector size cannot be NA/NaN\nCalls: f -> g\nIn addition: Warning message:\nIn g(n) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-sapply",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : vector size cannot be NA/NaN\nCalls: sapply -> lapply -> FUN\nIn addition: Warning message:\nIn FUN(X[[i]], ...) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-do-call",
+   "status": 1,
+   "stderr": "Error in integer(\"a\") : vector size cannot be NA/NaN\nCalls: do.call -> integer\nIn addition: Warning message:\nIn integer(\"a\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-two-warnings",
+   "status": 1,
+   "stderr": "Error in integer(\"x\") : vector size cannot be NA/NaN\nIn addition: Warning messages:\n1: NAs introduced by coercion \n2: In integer(\"x\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-suppressed",
+   "status": 1,
+   "stderr": "Error in integer(\"a\") : vector size cannot be NA/NaN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "ctor-length-try",
+   "status": 0,
+   "stderr": "Error in integer(\"a\") : vector size cannot be NA/NaN\nIn addition: Warning message:\nIn integer(\"a\") : NAs introduced by coercion\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+0i\n[1] 0+0i\ncomplex(0)\n[1] 0+0i 0+0i\n[1] 0+0i 0+0i\n"
+  },
+  {
+   "id": "complex-length-imaginary",
+   "status": 0,
+   "stderr": "Warning message:\nIn complex(2 + (0+1i)) : imaginary parts discarded in coercion\n",
+   "stdout": "[1] 0+0i 0+0i\n"
+  },
+  {
+   "id": "complex-length-string",
+   "status": 1,
+   "stderr": "Error in complex(length.out = \"x\", imaginary = 1:2) : invalid length\nIn addition: Warning message:\nIn complex(length.out = \"x\", imaginary = 1:2) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-empty-string",
+   "status": 1,
+   "stderr": "Error in complex(\"\") : invalid length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-negative",
+   "status": 1,
+   "stderr": "Error in complex(-1) : invalid length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-na",
+   "status": 1,
+   "stderr": "Error in complex(NA) : invalid length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-null",
+   "status": 1,
+   "stderr": "Error in complex(length.out = NULL, real = 1) : invalid length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-inf",
+   "status": 1,
+   "stderr": "Error in complex(Inf) : invalid length\nIn addition: Warning message:\nIn complex(Inf) : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-integer-range",
+   "status": 1,
+   "stderr": "Error in complex(\"3e9\") : invalid length\nIn addition: Warning message:\nIn complex(\"3e9\") : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-integer-min",
+   "status": 1,
+   "stderr": "Error in complex(-2147483648) : invalid length\nIn addition: Warning message:\nIn complex(-2147483648) : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-length-calls",
+   "status": 1,
+   "stderr": "Error in complex(n) : invalid length\nCalls: f -> complex\nIn addition: Warning message:\nIn complex(n) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/access/test_41.R",
+ "format": "rill-out",
+ "v": 1
+}

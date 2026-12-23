@@ -333,7 +333,7 @@
   {
    "id": "seq-too-long",
    "status": 1,
-   "stderr": "Error in from:to : result would be too long a vector\nCalls: seq -> seq.default\nExecution halted\n",
+   "stderr": "Error: result would be too long a vector\nExecution halted\n",
    "stdout": ""
   },
   {

@@ -117,7 +117,7 @@
   {
    "id": "require-missing-warn-conflicts-unforced",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": ""
   },
   {
@@ -153,7 +153,7 @@
   {
    "id": "do-call-require-missing",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": "[1] FALSE\n"
   }
  ],

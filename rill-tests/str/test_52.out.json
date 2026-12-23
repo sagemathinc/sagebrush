@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "str-long-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num 99999999999999996973312221251036165947450327545502362648241750950346848435554075534196338404706251868027512415973| __truncated__\n num -9999999999999999697331222125103616594745032754550236264824175095034684843555407553419633840470625186802751241597| __truncated__\n num 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000| __truncated__\n num 9999999999999999549291066784979473595300225087383524118479625982517885450291174622154390152298057300868772377386949310916067328\n num 10000000000000000751744869165182086274714290643524082134829091023577659252424152046645411010977580354282659550388| __truncated__\n"
+  },
+  {
+   "id": "str-long-numbers-joined",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:4] 1000000000000000019884624838656 9999999999999999635896294965248 100000000000000005366162204393472 999999999999999| __truncated__\n num [1:6] 1000000000000000019884624838656 9999999999999999635896294965248 100000000000000005366162204393472 999999999999999| __truncated__ ...\n num [1:3] 999999999999999949387135297074018866963645011013410073083904 NA -999999999999999949387135297074018866963645011013410073083904\n num [1:5] 999999999999999983222784 999999999999999983222784 999999999999999983222784 999999999999999983222784 999999999999999983222784\n num [1:6] 999999999999999983222784 999999999999999983222784 999999999999999983222784 999999999999999983222784 10000000000000000905969664 ...\n"
+  },
+  {
+   "id": "str-long-number-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ a: num 99999999999999996973312221251036165947450327545502362648241750950346848435554075534196338404706251868027512415973| __truncated__\n $ n: Named num [1:2] 99999999999999996973312221251036165947450327545502362648241750950346848435554075534196338404706251868027512415973| __truncated__\n  ..- attr(*, \"names\")= chr [1:2] \"u\" \"v\"\n $ d:'data.frame':\t2 obs. of  1 variable:\n  ..$ x: num [1:2] 99999999999999996973312221251036165947450327545502362648241750950346848435554075534196338404706251868027512415973| __truncated__\n"
+  },
+  {
+   "id": "str-long-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": " cplx 10000000000000000725314363815292351261583744096465219555182101554790400+10000000000000000725314363815292351261583| __truncated__\n cplx 999999999999999949387135297074018866963645011013410073083904+999999999999999949387135297074018866963645011013410073083904i\n cplx [1:4] 999999999999999949387135297074018866963645011013410073083904+9999999999999999493871352970740188669636450110134100| __truncated__ ...\n"
+  },
+  {
+   "id": "str-long-factor-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Factor w/ 1 level \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\": 1\n Factor w/ 1 level \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"| __truncated__: 1\n Factor w/ 3 levels \"a\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"| __truncated__,..: 1 2 3\n"
+  },
+  {
+   "id": "str-tags-padded-by-hidden-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 102\n $ a          : int 1\n $ a          : int 2\n $ a          : int 3\n $ a          : int 4\n $ a          : int 5\n $ a          : int 6\n $ a          : int 7\n $ a          : int 8\n $ a          : int 9\n $ a          : int 10\n $ a          : int 11\n $ a          : int 12\n $ a          : int 13\n $ a          : int 14\n $ a          : int 15\n $ a          : int 16\n $ a          : int 17\n $ a          : int 18\n $ a          : int 19\n $ a          : int 20\n $ a          : int 21\n $ a          : int 22\n $ a          : int 23\n $ a          : int 24\n $ a          : int 25\n $ a          : int 26\n $ a          : int 27\n $ a          : int 28\n $ a          : int 29\n $ a          : int 30\n $ a          : int 31\n $ a          : int 32\n $ a          : int 33\n $ a          : int 34\n $ a          : int 35\n $ a          : int 36\n $ a          : int 37\n $ a          : int 38\n $ a          : int 39\n $ a          : int 40\n $ a          : int 41\n $ a          : int 42\n $ a          : int 43\n $ a          : int 44\n $ a          : int 45\n $ a          : int 46\n $ a          : int 47\n $ a          : int 48\n $ a          : int 49\n $ a          : int 50\n $ a          : int 51\n $ a          : int 52\n $ a          : int 53\n $ a          : int 54\n $ a          : int 55\n $ a          : int 56\n $ a          : int 57\n $ a          : int 58\n $ a          : int 59\n $ a          : int 60\n $ a          : int 61\n $ a          : int 62\n $ a          : int 63\n $ a          : int 64\n $ a          : int 65\n $ a          : int 66\n $ a          : int 67\n $ a          : int 68\n $ a          : int 69\n $ a          : int 70\n $ a          : int 71\n $ a          : int 72\n $ a          : int 73\n $ a          : int 74\n $ a          : int 75\n $ a          : int 76\n $ a          : int 77\n $ a          : int 78\n $ a          : int 79\n $ a          : int 80\n $ a          : int 81\n $ a          : int 82\n $ a          : int 83\n $ a          : int 84\n $ a          : int 85\n $ a          : int 86\n $ a          : int 87\n $ a          : int 88\n $ a          : int 89\n $ a          : int 90\n $ a          : int 91\n $ a          : int 92\n $ a          : int 93\n $ a          : int 94\n $ a          : int 95\n $ a          : int 96\n $ a          : int 97\n $ a          : int 98\n $ a          : int 99\n  [list output truncated]\n"
+  },
+  {
+   "id": "str-tags-padded-by-hidden-names-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ q:List of 100\n  ..$ a  : int 1\n  ..$ a  : int 2\n  ..$ a  : int 3\n  ..$ a  : int 4\n  ..$ a  : int 5\n  ..$ a  : int 6\n  ..$ a  : int 7\n  ..$ a  : int 8\n  ..$ a  : int 9\n  ..$ a  : int 10\n  ..$ a  : int 11\n  ..$ a  : int 12\n  ..$ a  : int 13\n  ..$ a  : int 14\n  ..$ a  : int 15\n  ..$ a  : int 16\n  ..$ a  : int 17\n  ..$ a  : int 18\n  ..$ a  : int 19\n  ..$ a  : int 20\n  ..$ a  : int 21\n  ..$ a  : int 22\n  ..$ a  : int 23\n  ..$ a  : int 24\n  ..$ a  : int 25\n  ..$ a  : int 26\n  ..$ a  : int 27\n  ..$ a  : int 28\n  ..$ a  : int 29\n  ..$ a  : int 30\n  ..$ a  : int 31\n  ..$ a  : int 32\n  ..$ a  : int 33\n  ..$ a  : int 34\n  ..$ a  : int 35\n  ..$ a  : int 36\n  ..$ a  : int 37\n  ..$ a  : int 38\n  ..$ a  : int 39\n  ..$ a  : int 40\n  ..$ a  : int 41\n  ..$ a  : int 42\n  ..$ a  : int 43\n  ..$ a  : int 44\n  ..$ a  : int 45\n  ..$ a  : int 46\n  ..$ a  : int 47\n  ..$ a  : int 48\n  ..$ a  : int 49\n  ..$ a  : int 50\n  ..$ a  : int 51\n  ..$ a  : int 52\n  ..$ a  : int 53\n  ..$ a  : int 54\n  ..$ a  : int 55\n  ..$ a  : int 56\n  ..$ a  : int 57\n  ..$ a  : int 58\n  ..$ a  : int 59\n  ..$ a  : int 60\n  ..$ a  : int 61\n  ..$ a  : int 62\n  ..$ a  : int 63\n  ..$ a  : int 64\n  ..$ a  : int 65\n  ..$ a  : int 66\n  ..$ a  : int 67\n  ..$ a  : int 68\n  ..$ a  : int 69\n  ..$ a  : int 70\n  ..$ a  : int 71\n  ..$ a  : int 72\n  ..$ a  : int 73\n  ..$ a  : int 74\n  ..$ a  : int 75\n  ..$ a  : int 76\n  ..$ a  : int 77\n  ..$ a  : int 78\n  ..$ a  : int 79\n  ..$ a  : int 80\n  ..$ a  : int 81\n  ..$ a  : int 82\n  ..$ a  : int 83\n  ..$ a  : int 84\n  ..$ a  : int 85\n  ..$ a  : int 86\n  ..$ a  : int 87\n  ..$ a  : int 88\n  ..$ a  : int 89\n  ..$ a  : int 90\n  ..$ a  : int 91\n  ..$ a  : int 92\n  ..$ a  : int 93\n  ..$ a  : int 94\n  ..$ a  : int 95\n  ..$ a  : int 96\n  ..$ a  : int 97\n  ..$ a  : int 98\n  ..$ bb : int 99\n  .. [list output truncated]\n"
+  },
+  {
+   "id": "str-tags-padded-by-escapes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a\n: num 1\n $ b  : num 2\nList of 2\n $ a\\b: num 1\n $ c\"d : num 2\nList of 2\n $ \t: num 1\n $ NA: num 2\n'data.frame':\t1 obs. of  2 variables:\n $ a\tb: num 1\n $ cc  : num 2\n"
+  }
+ ],
+ "file": "rill-tests/str/test_52.R",
+ "format": "rill-out",
+ "v": 1
+}

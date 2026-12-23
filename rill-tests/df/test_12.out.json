@@ -81,13 +81,13 @@
   {
    "id": "merge-error-by",
    "status": 1,
-   "stderr": "Error in fix.by(by.x, x) : 'by' must specify a uniquely valid column\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stderr": "Error: 'by' must specify a uniquely valid column\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "merge-error-by-y",
    "status": 1,
-   "stderr": "Error in fix.by(by.y, y) : 'by' must specify a uniquely valid column\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stderr": "Error: 'by' must specify a uniquely valid column\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -99,13 +99,13 @@
   {
    "id": "merge-error-by-number",
    "status": 1,
-   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stderr": "Error: 'by' must match numbers of columns\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "merge-error-by-flag",
    "status": 1,
-   "stderr": "Error in fix.by(by.x, x) : 'by' must match number of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stderr": "Error: 'by' must match number of columns\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -165,13 +165,13 @@
   {
    "id": "merge-error-by-inf",
    "status": 1,
-   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stderr": "Error: 'by' must match numbers of columns\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "merge-error-by-negative",
    "status": 1,
-   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stderr": "Error: 'by' must match numbers of columns\nExecution halted\n",
    "stdout": ""
   },
   {

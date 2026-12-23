@@ -27,6 +27,9 @@
 //   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
 //                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}
+//   GET  /api/cloud/v1/own                                     {vid: the account's own volume ("My files"), or null}
+//   POST /api/cloud/v1/own                                     {vid: one of the account's volumes} -> {vid}: claimed as
+//                                                              its own if it has none, else the one it has (set once)
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
 import { allowed } from "../../sync/env.ts";
@@ -203,6 +206,19 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   const { owner } = a, member = { device: a.device };
   const vol = (vid: string) => env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("vol:" + vid));
 
+  // (the account's own volume, its My files: one object per account keeps it; a claim names a volume the account owns,
+  //  checked here first, and the first claim stays)
+  if (path.length === 1 && path[0] === "own") {
+    const reg = env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("own:" + owner));
+    if (req.method === "GET") return json(200, await reg.ownVolume({ owner }));
+    if (req.method !== "POST") return no(405, "invalid", "method");
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    if (typeof b.vid !== "string" || !VID.test(b.vid)) return no(400, "invalid", "vid");
+    const h = await vol(b.vid).head({ owner });
+    if ("error" in h) return fromVol(h, () => json(200, {}));
+    return fromVol(await reg.claimOwnVolume({ owner, vid: b.vid }), (v) => json(200, v));
+  }
   if (path[0] !== "volumes") return no(404, "missing", "not found");
   if (path.length === 1) {
     if (req.method !== "POST") return no(405, "invalid", "method");

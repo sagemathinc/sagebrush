@@ -182,6 +182,20 @@
       "search": "matplotlib"
     },
     {
+      "id": "scipy-fft",
+      "title": "Fourier, cosine and sine transforms (scipy.fft)",
+      "catalog": {
+        "files": [
+          "scipy-fft.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "test/scipy-fft.test.ts"
+      ],
+      "search": "scipy.fft"
+    },
+    {
       "id": "integration",
       "title": "Integrals and differential equations (scipy.integrate)",
       "catalog": {
@@ -313,7 +327,10 @@
       "title": "Signal processing (scipy.signal)",
       "catalog": {
         "files": [
-          "scipy-signal.json"
+          "scipy-signal.json",
+          "scipy-signal-processing.json",
+          "scipy-signal-windows.json",
+          "scipy-datasets.json"
         ],
         "tags": []
       },

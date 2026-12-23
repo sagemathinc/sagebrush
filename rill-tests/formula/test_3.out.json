@@ -69,25 +69,25 @@
   {
    "id": "mm-object-not-found",
    "status": 1,
-   "stderr": "Error in eval(predvars, data, env) : object 'z' not found\nCalls: model.matrix ... model.matrix.default -> model.frame -> model.frame.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'z' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mm-lengths-differ",
    "status": 1,
-   "stderr": "Error in model.frame.default(object, data, xlev = xlev) : \n  variable lengths differ (found for 'z')\nCalls: model.matrix ... model.matrix.default -> model.frame -> model.frame.default\nExecution halted\n",
+   "stderr": "Error: variable lengths differ (found for 'z')\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mm-terms-error",
    "status": 1,
-   "stderr": "Error in terms.formula(object, data = data) : invalid power in formula\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
+   "stderr": "Error: invalid power in formula\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mm-dot-no-data",
    "status": 1,
-   "stderr": "Error in terms.formula(object) : '.' in formula and no 'data' argument\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
+   "stderr": "Error: '.' in formula and no 'data' argument\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -147,7 +147,7 @@
   {
    "id": "mm-dup-names-dot",
    "status": 1,
-   "stderr": "Error in terms.formula(object, data = data) : \n  duplicated name 'x' in data frame using '.'\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
+   "stderr": "Error: duplicated name 'x' in data frame using '.'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -291,7 +291,7 @@
   {
    "id": "mm-removed-one-level-refused",
    "status": 1,
-   "stderr": "Error in `contrasts<-`(`*tmp*`, value = contr.funs[1 + isOF[nn]]) : \n  contrasts can be applied only to factors with 2 or more levels\nCalls: model.matrix -> model.matrix.default -> contrasts<-\nExecution halted\n",
+   "stderr": "Error: contrasts can be applied only to factors with 2 or more levels\nExecution halted\n",
    "stdout": ""
   },
   {

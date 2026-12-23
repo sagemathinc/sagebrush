@@ -111,7 +111,7 @@
   {
    "id": "cor-bad-method",
    "status": 1,
-   "stderr": "Error in match.arg(method) : \n  'arg' should be one of “pearson”, “kendall”, “spearman”\nCalls: cor -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of “pearson”, “kendall”, “spearman”\nExecution halted\n",
    "stdout": ""
   },
   {

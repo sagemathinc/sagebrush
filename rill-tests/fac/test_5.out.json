@@ -33,19 +33,19 @@
   {
    "id": "cut-dig-lab-nan",
    "status": 1,
-   "stderr": "Error in dig.lab:max(12L, dig.lab) : NA/NaN argument\nCalls: cut -> cut.default\nExecution halted\n",
+   "stderr": "Error: NA/NaN argument\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "cut-intervals-infinite",
    "status": 1,
-   "stderr": "Error in seq.int(rx[1L], rx[2L], length.out = nb) : \n  'length.out' must be a finite number\nCalls: cut -> cut.default\nIn addition: Warning message:\nIn cut.default(c(1, 2), Inf) : NAs introduced by coercion to integer range\nExecution halted\n",
+   "stderr": "Error: 'length.out' must be a finite number\nIn addition: Warning message:\nIn cut.default(c(1, 2), Inf) : NAs introduced by coercion to integer range\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "cut-intervals-too-many",
    "status": 1,
-   "stderr": "Error in seq.int(rx[1L], rx[2L], length.out = nb) : \n  'length.out' must be a finite number\nCalls: cut -> cut.default\nIn addition: Warning message:\nIn cut.default(c(1, 2), 3e+09) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stderr": "Error: 'length.out' must be a finite number\nIn addition: Warning message:\nIn cut.default(c(1, 2), 3e+09) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
    "stdout": ""
   },
   {

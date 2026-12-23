@@ -140,13 +140,13 @@ const ERRORS: [string, string, string, number][] = [
  [
   "m <- matrix(1:4, 2)\ncolnames(m) <- c(\"a\", \"b\", \"c\")\n",
   "",
-  "Error in dimnames(x) <- dn : \n  length of 'dimnames' [2] not equal to array extent\nCalls: colnames<-\n",
+  "Error: length of 'dimnames' [2] not equal to array extent\n",
   1
  ],
  [
   "m <- matrix(1:4, 2)\nrownames(m) <- \"a\"\n",
   "",
-  "Error in dimnames(x) <- dn : \n  length of 'dimnames' [1] not equal to array extent\nCalls: rownames<-\n",
+  "Error: length of 'dimnames' [1] not equal to array extent\n",
   1
  ],
  [

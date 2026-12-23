@@ -99,25 +99,25 @@
   {
    "id": "with-object-not-found",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "with-object-not-found-in-primitive",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "with-object-not-found-in-generic",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval -> mean\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "with-object-not-found-in-median",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'nosuch' not found\nCalls: with -> with.default -> eval -> eval -> median\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -141,7 +141,7 @@
   {
    "id": "with-warning-names-eval",
    "status": 0,
-   "stderr": "Warning message:\nIn eval(substitute(expr), data, enclos = parent.frame()) :\n  NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA\n"
   },
   {
@@ -159,31 +159,31 @@
   {
    "id": "with-data-character",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  invalid 'envir' argument of type 'character'\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stderr": "Error: invalid 'envir' argument of type 'character'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "with-data-logical",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  invalid 'envir' argument of type 'logical'\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stderr": "Error: invalid 'envir' argument of type 'logical'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "with-data-numbers",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  numeric 'envir' arg not of length one\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stderr": "Error: numeric 'envir' arg not of length one\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "with-data-empty-numeric",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  numeric 'envir' arg not of length one\nCalls: with -> with.default -> eval\nExecution halted\n",
+   "stderr": "Error: numeric 'envir' arg not of length one\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "with-no-expr",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  argument is missing, with no default\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: argument is missing, with no default\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -225,7 +225,7 @@
   {
    "id": "with-break-without-loop",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: no loop for break/next, jumping to top level\nExecution halted\n",
    "stdout": ""
   },
   {

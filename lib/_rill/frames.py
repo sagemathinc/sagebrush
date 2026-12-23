@@ -3,7 +3,8 @@ and dim, which also read a matrix's or an array's "dim" attribute.  What each re
 4.5.3's (rill-tests/df/); each result's whole peak is reserved before it is built (§8.5).
 
 A data frame is a list of columns of one length, with attributes "names", "class" ("data.frame") and
-"row.names" (integers 1..n until given, else strings).  A column is an atomic vector without names, or a factor.
+"row.names" (integers 1..n until given, else strings).  A column is an atomic vector or a factor (with
+names in a model frame).
 
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
@@ -12,15 +13,20 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector
+from .eval import PLAIN, NotSupported, RError, argument_expr, plain_error
+from .values import MISSING, NULL, REnv, RList, RVector, Sym, has_class
 
 
 def is_df(v):
     if not isinstance(v, RList) or not v.attrs:
         return False
     c = v.attrs.get("class")
-    return c is not None and "data.frame" in c.data
+    if c is None or "data.frame" not in c.data:
+        return False
+    if type(v) is not RList:
+        # (framecol.py's ListFrame: its list columns aren't the vectors every reader of a data frame takes)
+        raise NotSupported("a data frame with a list column here")
+    return True
 
 
 def nrow_of(df):
@@ -176,7 +182,7 @@ def data_frame(sess, call, args):
                 # (kept as they are, integer or character, and shared, R 4.5.3)
                 first_names = rn
             continue
-        if not _column_ok(v):
+        if not _column_ok(v) and not _is_time_column(v):
             raise NotSupported("data.frame() of this kind of value")
         own = v.attrs.get("names") if v.attrs else None
         if first_names is None and own is not None and None not in own.data and len(set(own.data)) == len(own.data):
@@ -185,14 +191,21 @@ def data_frame(sess, call, args):
         framed.append(False)
         lengths.append(len(v.data))
         if name is None:
-            name = fmt.deparse_call_line(expr) if not isinstance(expr, RVector) else fmt.deparse(expr)
+            expr = argument_expr(expr)
+            if not isinstance(expr, Sym):
+                from .apply import written_name
+            # (a name as it is, without the backticks a deparse has: `my var` is my.var, "my var" with check.names =
+            # FALSE)
+            name = expr.name if isinstance(expr, Sym) else written_name(expr)
         names.append(name)
     if check_names:
         names = _repair_names(names)
     # (with no arguments but row.names, the rows are the row names: data.frame(row.names = c("a", "b")) is a frame of
     # 2 rows and no columns, R 4.5.3)
     n = max(lengths) if lengths else len(row_names.data) if isinstance(row_names, RVector) else 0
-    if any(L != n and (L == 0 or n % L) for L in lengths):
+    # (a time difference isn't recycled, R 4.5.3)
+    if any(L != n and (L == 0 or n % L) for L in lengths) or any(has_class(c, "difftime") and len(c.data) != n
+                                                                 for c in cols):
         seen = []
         for L in lengths:
             if L not in seen:
@@ -214,7 +227,7 @@ def data_frame(sess, call, args):
                 continue
             data = c.data if len(c.data) == n else [c.data[i % len(c.data)] for i in range(n)]
             # (a frame's Date column stays Dates, with its names, R 4.5.3)
-            v = RVector(c.type, list(data), _date_attrs(c, n) if _is_date_column(c) else None)
+            v = RVector(c.type, list(data), _date_attrs(c, n, from_frame) if _is_time_column(c) else None)
             # (stringsAsFactors makes factors of the character vectors given here, not of a frame's columns)
             if as_factors and c.type == "character" and not from_frame:
                 from .mkfactor import factor
@@ -252,29 +265,51 @@ def _is_date_column(col):
     return bool(col.attrs) and "class" in col.attrs and list(col.attrs["class"].data) == ["Date"]
 
 
-def _date_attrs(col, n):
-    """A Date column's class and names (recycled to n rows) for its copy."""
-    attrs = {"class": col.attrs["class"]}
-    nm = col.attrs.get("names")
+def _is_time_column(col):
+    """A Date or a time difference (dates.is_time_column)."""
+    if not (isinstance(col, RVector) and col.attrs and "class" in col.attrs):
+        return False
+    from .dates import is_time_column
+    return is_time_column(col)
+
+
+def _date_attrs(col, n, named=True):
+    """A Date's or time difference's class, unit and names (recycled to n rows) for its copy."""
+    attrs = {k: a for k, a in col.attrs.items() if k in ("class", "units")}
+    nm = col.attrs.get("names") if named else None
     if nm is not None:
         attrs["names"] = RVector("character", [nm.data[i % len(nm.data)] for i in range(n)])
     return attrs
 
 
-def _cells(col, opts):
+def _cells(col, opts, quote=False, right=True):
     """A column's cells as print.data.frame shows them: numbers in their common layout, strings unquoted and a
     factor's labels, each escaped as print() escapes a string (a newline is \\n), with <NA> for a missing string
-    or level (R 4.5.3)."""
+    or level.  With quote each is in quotes, a missing string, level or date a bare NA; a number keeps its column's
+    layout inside them, a missing one too: c(1.5, 22, NA) is " 1.5" "22.0" "  NA".  Without right a number keeps
+    that layout as well, left-justified as one string (R 4.5.3)."""
     f = _factors()
     if f.is_factor(col):
-        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
-    if col.type == "character":
-        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
-    if _is_date_column(col):
+        strs = f.labels_of(col)
+    elif col.type == "character":
+        strs = col.data
+    elif _is_date_column(col):
         # (a Date column, from model.frame(), as its dates, <NA> where missing, R 4.5.3)
         from . import dates
-        return ["<NA>" if s is None else s for s in dates.as_character(col).data]
-    return fmt.format_elements(col, False, opts)
+        strs = dates.as_character(col).data
+    else:
+        if _is_time_column(col):
+            from . import dates
+            cells = dates.cells(col, opts)
+        else:
+            cells = fmt.format_elements(col, False, opts)
+        if quote or not right:
+            w = max(map(len, cells), default=0)
+            cells = [s.rjust(w) for s in cells]
+        return ['"%s"' % s for s in cells] if quote else cells
+    if quote:
+        return ["NA" if s is None else '"' + fmt.escape_string(s) + '"' for s in strs]
+    return ["<NA>" if s is None else fmt.escape_string(s, "") for s in strs]
 
 
 def print_head(df, limit):
@@ -295,8 +330,9 @@ def print_head(df, limit):
         return make_df(cols, list(df.attrs["names"].data), rn), n - shown
 
 
-def print_df(df, write, opts, omitted=0):
-    """print() of a data frame (print_head's rows, with omitted the rows it left out)."""
+def print_df(df, write, opts, omitted=0, quote=False, right=True):
+    """print() of a data frame (print_head's rows, with omitted the rows it left out), its cells in quotes with quote
+    and right-justified under their names, or left-justified without right (_cells)."""
     k = len(df.data)
     n = nrow_of(df)
     # (column and row names escaped too, unquoted, R 4.5.3)
@@ -312,7 +348,7 @@ def print_df(df, write, opts, omitted=0):
     rw = max(fmt.width(s) for s in rn)
     cols = []
     for nm, col in zip(names, df.data):
-        cells = _cells(col, opts)
+        cells = _cells(col, opts, quote, right)
         w = max([fmt.width(nm)] + [fmt.width(s) for s in cells])
         cols.append((nm, cells, w))
     # (columns in blocks narrower than the line, each block under the row names, as R wraps a wide frame: a block
@@ -324,20 +360,20 @@ def print_df(df, write, opts, omitted=0):
             used += 1 + cols[j][2]
             j += 1
         block = cols[i:j]
-        write(" " * rw + "".join(" " + fmt._pad(nm, w, False) for nm, _, w in block) + "\n")
+        write(" " * rw + "".join(" " + fmt._pad(nm, w, not right) for nm, _, w in block) + "\n")
         for r in range(n):
-            write(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cells[r], w, False) for _, cells, w in block) + "\n")
+            write(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cells[r], w, not right) for _, cells, w in block) + "\n")
         i = j
     if omitted:
         write(" [ reached 'max' / getOption(\"max.print\") -- omitted %d rows ]\n" % omitted)
 
 
-def print_need(df):
+def print_need(df, quote=False):
     """print_df's peak as (strings, bytes beyond them), computed in running scalars before anything is built: a
     string per cell, row name and column name, each at most its escaped bound (a string ten times its length, a
     number 24 characters, as print() of a vector, base._print_need), and the laid-out lines, every column at its
     widest bound and the row names repeated in each block (at most one block per column), held twice (the lines
-    and their join)."""
+    and their join).  quote adds two characters a cell."""
     from .base import ESCAPE_BOUND
     f = _factors()
     n, k = nrow_of(df), len(df.data)
@@ -364,8 +400,11 @@ def print_need(df):
                 chars += x
                 cw = max(cw, x)
         else:
-            cw = {"logical": 5, "complex": 50}.get(col.type, 24)
+            cw = {"logical": 5, "complex": 50}.get(col.type, 30 if col.attrs else 24)
             chars += cw * n
+        if quote:
+            chars += 2 * n
+            cw += 2
         line += 1 + max(w, cw)
     laid_out = (n + 1) * (k * rw + line)
     return n * k + n + k, chars + 2 * laid_out
@@ -386,86 +425,63 @@ def dollar_df(df, name):
     return df.data[hits[0]] if len(hits) == 1 else NULL
 
 
-def _value_expr(v):
-    """The value as R's message deparses it (R 4.5.3): integer(0) and kin, a run of integers as a:b, else
-    c(...) of its elements; None for what Rill doesn't deparse yet (a factor, names, NA, a long value)."""
-    from .values import Lang, sym
-    if _factors().is_factor(v) or v.attrs or any(e is None for e in v.data) or len(v.data) > 8:
-        return None
-    if not v.data:
-        return Lang(sym({"double": "numeric"}.get(v.type, v.type)), [(None, RVector("double", [0.0]))])
-    step = v.data[1] - v.data[0] if v.type == "integer" and len(v.data) > 1 else 0
-    if step in (1, -1) and all(b - a == step for a, b in zip(v.data, v.data[1:])):
-        # (the ends as R writes a range, without the L)
-        ends = [(None, RVector("double", [float(v.data[0])])), (None, RVector("double", [float(v.data[-1])]))]
-        return Lang(sym(":"), ends)
-    if v.type == "double" and any(e != e or math.isinf(e) for e in v.data):
-        return None
-    if len(v.data) == 1:
-        return v
-    return Lang(sym("c"), [(None, RVector(v.type, [e])) for e in v.data])
-
-
 def dollar_assign(sess, call, args):
-    """`$<-`(x, name, value) on a data frame (R 4.5.3, rill-tests/df/): the column of that exact name replaced,
-    else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
-    data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
-    are dropped; a factor stays a factor."""
+    """`$<-`(x, name, value): a data frame's column (framecol.py), an environment's binding, a list's element."""
+    if len(args) != 3 or not (isinstance(args[1][1], RVector) and args[1][1].type == "character" and
+                              len(args[1][1].data) == 1 and args[1][1].data[0] is not None):
+        raise NotSupported("$<- with this name")
+    if not (isinstance(call.fn, Sym) and call.fn.name in ("<-", "<<-", "=")) and \
+            (len(call.args) != 3 or not isinstance(call.args[1][1], RVector)):
+        # (called by its name, R takes the argument as written, never its value: `$<-`(x, v, 5) sets the element v)
+        raise NotSupported("$<- called by its name with a name that isn't a string")
     x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    if name == "" and not is_df(x):
+        raise RError("attempt to use zero-length variable name", call)
     if isinstance(x, REnv):
         from .envs import env_dollar_assign
         return env_dollar_assign(sess, x, name, value, call)
+    if x is NULL or (isinstance(x, RList) and not is_df(x)):
+        from .listassign import _list_assign2
+        return _list_assign2(sess, call, x, args[1][1], value, dollar=True)
     if not is_df(x):
         raise NotSupported("$<- on this kind of value")
-    old = x.attrs["names"].data
-    if value is NULL:
-        # (the column list and names, at most as many as x's, reserved before the name is looked for or anything
-        # is copied)
-        with mem.reserve(0, "list", (len(x.data), "list"), (len(old), "character")):
-            if name not in old:
-                return x
-            at = old.index(name)
-            kept = list(old[:at]) + list(old[at + 1:])
-            return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
-    if not _column_ok(value):
-        raise NotSupported("$<- with this kind of value")
-    n, k = nrow_of(x), len(value.data)
-    # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
-    if k != n and (k == 0 or n == 0 or n % k):
-        from .values import Lang, sym
-        shown = _value_expr(value)
-        if shown is None:
-            raise NotSupported("$<- with a value of another length that R's message would show")
-        err = RError("replacement has %d row%s, data has %d" % (k, "" if k == 1 else "s", n),
-                     Lang(sym("$<-.data.frame"), [(None, sym("*tmp*")), (None, sym(name)), ("value", shown)]))
-        err.frames = ("$<-", "$<-.data.frame")
-        raise err
-    # (the column, recycled when it is shorter, and the column list and names, one more than x's, reserved before
-    # anything is copied)
-    with mem.reserve(n if k != n else 0, value.type, (len(x.data) + 1, "list"), (len(old) + 1, "character")):
-        attrs = {a: v for a, v in value.attrs.items() if a != "names"} if value.attrs else None
-        col = RVector(value.type, value.data if k == n else list(value.data) * (n // k), attrs or None)
-        cols, names = list(x.data), list(old)
-        if name in old:
-            cols[old.index(name)] = col
-        else:
-            cols.append(col)
-            names.append(name)
-        return RList(cols, dict(x.attrs, names=RVector("character", names)))
+    from .framecol import dollar_column
+    return dollar_column(x, name, value)
 
 
 def _subset2_error(message):
-    """An error of df[[i]]: R 4.5.3 raises it in [[.data.frame's .subset2(x, i, exact = exact), with that call and
-    the frames [[, [[.data.frame and <Anonymous>."""
-    from .parse import parse
-    err = RError(message, parse(".subset2(x, i, exact = exact)")[0])
+    """An error of df[[i]]: R 4.5.3's message, without the call of its own code that it names."""
+    err = RError(message, PLAIN)
     err.frames = ("[[", "[[.data.frame", "<Anonymous>")
     return err
+
+
+def _cell(df, i, call):
+    """df[[i]], i a matrix of one number: that cell of the frame as a matrix, counted down its columns (R 4.5.3:
+    data.frame(a = 1:2, b = 3:4)[[matrix(3)]] is 3); a string picks nothing."""
+    from .rare import element
+    kinds = ("logical", "integer", "double", "character")
+    cols = df.data
+    if not cols or any(type(c) is not RVector or c.type not in kinds or c.attrs and set(c.attrs) != {"names"} for c in cols):
+        raise NotSupported("[[ with a matrix subscript on a data frame with these columns")
+    widest = max((c.type for c in cols), key=kinds.index)
+    if widest == "character" and any(c.type != "character" for c in cols):
+        # (the numbers are formatted by column first)
+        raise NotSupported("[[ with a matrix subscript on a data frame of strings and numbers")
+    convert = {"logical": bool, "integer": int, "double": float, "character": str}[widest]
+    with mem.reserve(sum(len(c.data) for c in cols), widest):
+        cells = RVector(widest, [None if e is None else convert(e) for c in cols for e in c.data])
+        try:
+            return element(cells, RVector(i.type, i.data), call, True)
+        except RError as err:
+            raise plain_error(err.message)
 
 
 def double_bracket_df(df, i, call, exact=True):
     """df[[name]] (partially matched with exact = FALSE) and df[[k]]: a column, NULL for a name it lacks, an empty
     name, NaN or Inf (R 4.5.3)."""
+    if i.attrs and "dim" in i.attrs and len(i.attrs["dim"].data) == 2:
+        return _cell(df, i, call)
     if not (isinstance(i, RVector) and len(i.data) == 1 and i.data[0] is not None):
         raise NotSupported("[[ on a data frame with this subscript")
     names = df.attrs["names"].data
@@ -597,25 +613,31 @@ def _rows_index(df, i, call):
 
 
 def _take(col, rows, every=False):
-    # (every row of a column with no attributes to drop: the column itself, shared, as Rill never writes a vector in
-    # place; a selection of columns copies none of them)
+    """The column's elements at rows (positions), with their names, a factor's levels and the class of a Date, a time
+    difference or I(): what [ keeps of them, R 4.5.3 (a model frame's columns may have names)."""
     f = _factors()
     factor = f.is_factor(col)
-    if every and (not col.attrs or factor and set(col.attrs) == {"levels", "class"}
+    # (every row of a column with nothing to drop: the column itself, shared, as Rill never writes a vector in
+    # place; a selection of columns copies none of them)
+    if every and (not col.attrs or set(col.attrs) == {"names"}
+                  or factor and set(col.attrs) <= {"levels", "class", "names"}
                   and list(col.attrs["class"].data) in (["factor"], ["ordered", "factor"])):
         return col
     # (a packed column's rows, or a factor's packed codes, stay packed: packed.py)
     data = col.data.take(rows) if hasattr(col.data, "take") else [col.data[r] for r in rows]
+    names = col.attrs.get("names") if col.attrs else None
+    if names is not None:
+        names = RVector("character", [names.data[r] for r in rows])
     if factor:
-        return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data)
-    if _is_date_column(col):
-        # (a Date column's rows stay Dates, with their names, R 4.5.3)
+        return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data, names)
+    attrs = {}
+    if _is_time_column(col):
+        attrs = {k: a for k, a in col.attrs.items() if k in ("class", "units")}
+    elif col.attrs and "class" in col.attrs and list(col.attrs["class"].data) == ["AsIs"]:
         attrs = {"class": col.attrs["class"]}
-        nm = col.attrs.get("names")
-        if nm is not None:
-            attrs["names"] = RVector("character", [nm.data[r] for r in rows])
-        return RVector(col.type, data, attrs)
-    return RVector(col.type, data)
+    if names is not None:
+        attrs = {"names": names, **attrs}
+    return RVector(col.type, data, attrs or None)
 
 
 def index_df(df, args, call):
@@ -670,8 +692,11 @@ def _pick_reservation(df, ilen, cbound, *extra, extra_bytes=0):
     for c in df.data:
         if f.is_factor(c):
             most = max(most, len(f.levels_of(c)))
+    # (a column's names are picked with it: a cell for each picked row, for as many columns as may have names)
+    named = cbound if any(c.attrs and "names" in c.attrs for c in df.data) else 0
     return mem.reserve(bound * max(1, cbound), "character", (bound, "integer"), (bound, "character"),
-                       (cbound, "integer"), (most * cbound, "list"), *extra, extra_bytes=extra_bytes)
+                       (cbound, "integer"), (most * cbound, "list"), (bound * named, "character"), *extra,
+                       extra_bytes=extra_bytes)
 
 
 def _absent_column(df, j):
@@ -721,7 +746,12 @@ def _pick(df, i, j, drop, call):
     # R 4.5.3)
     picked_names = [names[c] for c in cs]
     keep = j is MISSING and i is not MISSING
-    return make_df(picked, picked_names if keep else make_unique(picked_names), new_rn)
+    out = make_df(picked, picked_names if keep else make_unique(picked_names), new_rn)
+    kept = {k: df.attrs[k] for k in ("terms", "na.action") if j is MISSING and k in df.attrs}
+    if kept:
+        # (rows of a model frame, m[, ] too, are one, with its terms, unless columns are selected: R 4.5.3)
+        out.attrs = {"names": out.attrs["names"], **kept, "row.names": new_rn, "class": out.attrs["class"]}
+    return out
 
 
 # ---------------------------------------------------------------- nrow, ncol, dim
@@ -814,7 +844,8 @@ def _head_tail(sess, call, args, tail):
     n = _head_n(args, call)
     if is_df(x):
         total = nrow_of(x)
-    elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x)):
+    elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x) or
+                                     _is_time_column(x)):
         total = len(x.data)
     else:
         raise NotSupported("head()/tail() of this kind of value")
@@ -832,14 +863,7 @@ def _head_tail(sess, call, args, tail):
     has_names = bool(x.attrs) and x.attrs.get("names") is not None
     with mem.reserve(k, x.type, (k, "integer"), (levels, "list"), *([(k, "character")] if has_names else [])):
         rows = list(range(total - k, total)) if tail else list(range(k))
-        return _head_vector(x, rows)
-
-def _head_vector(x, rows):
-    picked = _take(x, rows)
-    names = x.attrs.get("names") if x.attrs else None
-    if names is not None:
-        picked.attrs = {"names": RVector("character", [names.data[r] for r in rows]), **(picked.attrs or {})}
-    return picked
+        return _take(x, rows)
 
 
 def head(sess, call, args):

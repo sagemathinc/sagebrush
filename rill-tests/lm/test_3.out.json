@@ -1,0 +1,115 @@
+{
+ "cases": [
+  {
+   "id": "perfect-data-one",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"4.4095855184409848e-16\"\n"
+  },
+  {
+   "id": "perfect-data-large",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.3228756555322953e-10\"\n"
+  },
+  {
+   "id": "perfect-data-small",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"3.0867098629086892e-24\"\n"
+  },
+  {
+   "id": "perfect-data-negative",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"2.2360679774997899e-14\"\n"
+  },
+  {
+   "id": "perfect-data-rank2",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"2.6e-15\"\n"
+  },
+  {
+   "id": "perfect-intercept-8-0",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 2 6 2\n"
+  },
+  {
+   "id": "perfect-intercept-8-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 2 6 2\n"
+  },
+  {
+   "id": "perfect-intercept-40-0",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1]  2 38  2\n"
+  },
+  {
+   "id": "perfect-intercept-40-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1]  2 38  2\n"
+  },
+  {
+   "id": "perfect-calls",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(m) : essentially perfect fit: summary may be unreliable\nWarning message:\nIn summary.lm(object = m) :\n  essentially perfect fit: summary may be unreliable\nWarning message:\nIn summary.lm(z) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 2 3 2\n"
+  },
+  {
+   "id": "perfect-inline",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(y ~ x)) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 2 2 2\n"
+  },
+  {
+   "id": "perfect-zero-fit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "perfect-saturated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 0 2\n"
+  },
+  {
+   "id": "perfect-not",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2 2\n"
+  },
+  {
+   "id": "lm-rdf-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n       1        2        3        4        5        6        7 \n 0.03214 -0.15000  0.16786 -0.21429  0.10357  0.32143 -0.26071 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  0.08571    0.19987   0.429    0.686    \nx            1.98214    0.04469  44.350  1.1e-07 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.2365 on 5 degrees of freedom\nMultiple R-squared:  0.9975,\tAdjusted R-squared:  0.997 \nF-statistic:  1967 on 1 and 5 DF,  p-value: 1.1e-07\n\n"
+  },
+  {
+   "id": "lm-rdf-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n     Min       1Q   Median       3Q      Max \n-0.41310 -0.14702  0.06786  0.17768  0.26667 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept) -0.02857    0.20158  -0.142    0.892    \nx            2.02024    0.03992  50.610 3.99e-09 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.2587 on 6 degrees of freedom\nMultiple R-squared:  0.9977,\tAdjusted R-squared:  0.9973 \nF-statistic:  2561 on 1 and 6 DF,  p-value: 3.992e-09\n\n"
+  },
+  {
+   "id": "lm-sigma-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n          Min            1Q        Median            3Q           Max \n-0.4130952381 -0.1470238095  0.0678571429  0.1776785714  0.2666666667 \n\nCoefficients:\n                 Estimate    Std. Error  t value   Pr(>|t|)    \n(Intercept) -0.0285714286  0.2015757793 -0.14174    0.89192    \nx            2.0202380952  0.0399179525 50.60976 3.9924e-09 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.258697899 on 6 degrees of freedom\nMultiple R-squared:  0.997662958,\tAdjusted R-squared:  0.997273451 \nF-statistic: 2561.34806 on 1 and 6 DF,  p-value: 3.9923674e-09\n\n"
+  },
+  {
+   "id": "lm-sigma-digits-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n          Min            1Q        Median            3Q           Max \n-0.4130952381 -0.1470238095  0.0678571429  0.1776785714  0.2666666667 \n\nCoefficients:\n                 Estimate    Std. Error  t value   Pr(>|t|)    \n(Intercept) -0.0285714286  0.2015757793 -0.14174    0.89192    \nx            2.0202380952  0.0399179525 50.60976 3.9924e-09 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.259 on 6 degrees of freedom\nMultiple R-squared:  0.997662958,\tAdjusted R-squared:  0.997273451 \nF-statistic: 2561.34806 on 1 and 6 DF,  p-value: 3.9923674e-09\n\n"
+  }
+ ],
+ "file": "rill-tests/lm/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}
