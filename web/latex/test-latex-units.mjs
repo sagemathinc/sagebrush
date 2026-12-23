@@ -18,12 +18,19 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
-import { setKatex, render, installBeamer, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
+import { PMap } from "./core/pmap.mjs";
+import { setKatex, installTables, render, installBeamer, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
 import * as figuresCode from "./engine/figures.mjs";
 import * as journalsCode from "./engine/journals.mjs";
 import { JOURNAL_NAMES } from "./engine/symbols.mjs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+import { NAME_MAX, NAME_TOTAL } from "./engine/refnames.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 // (TikZ's drawing, a lazy chunk in the browser: installed here from the start, as the CLI does; its laziness is
 //  test-latex-tikz.mjs's)
 installFigures(figuresCode);
@@ -948,6 +955,79 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     const art = compact(new Engine().update(D("article", "", "\\frontmatter\\section{One}Text."), { cold: true }).chunks.join(""));
     check("classes-matter-only-in-book-classes", art === "1onetext.", art);
   }
+  // (the numbers of the classes with chapters, each its own way, in and out of \frontmatter, \backmatter and \appendix:
+  //  the last string is pdftotext's of pdflatex's output for the same document, every page \thispagestyle{empty} (report's part page, which
+  //  prints its number all the same: left out). Compared
+  //  without spaces, case, and a period or colon ending a word (amsbook's "Figure 1." is "Figure 1:" here). @E, @F and @T
+  //  are an equation, a figure and a theorem. Each failed before: amsbook had no chapter numbers, and the others counted
+  //  front and back matter chapters; a chapter didn't count again what is numbered within its sections); num-scrbook-chapterprefix didn't: it keeps the option's "Chapter")
+  {
+    const X = { "@E": "\\begin{equation}a\\end{equation}", "@F": "\\begin{figure}[h]F\\caption{Cap}\\end{figure}", "@T": "\\begin{thm}M\\end{thm}" };
+    const flat = (h) => h.replace(/\\tag\{(.*?)\}/g, "($1)").replace(/<[^>]+>/g, " ").replace(/[.:](?=\s|$)/g, "").replace(/\s+/g, "").toLowerCase();
+    for (const [name, cls, opt, pre, body, tex] of [
+      ["num-amsbook-chapters", "amsbook", "reqno", "\\newtheorem{thm}{Theorem}[chapter]", "\\chapter{One}\\label{c}\\section{S}\\subsection{T}\\label{t}@E@F@T\\chapter{Two}@E@F@T\\section{S}\\ref{c} \\ref{t} \\thesection", "CHAPTER 1 One 1. S 1.1. T. a (1) F Figure 1. Cap Theorem 1.1. M CHAPTER 2 Two a (2) F Figure 1. Cap Theorem 2.1. M 1. S 1 1.1 1"],
+      ["num-amsbook-appendix", "amsbook", "", "\\newtheorem{thm}{Theorem}[chapter]", "\\chapter{One}\\appendix\\chapter{Ap}\\label{a}\\section{S}\\label{b}@T\\ref{a} \\ref{b} \\thechapter", "CHAPTER 1 One APPENDIX A Ap 1. S Theorem A.1. M A1A"],
+      ["num-amsbook-matter", "amsbook", "reqno", "", "\\frontmatter\\chapter{Pre}\\section{S}@E@F\\mainmatter\\chapter{One}\\section{S}\\label{s}@E@F\\backmatter\\chapter{Notes}\\section{S}@E@F\\chapter{More}\\ref{s} \\thechapter@E@F", "CHAPTER 1 Pre 1. S a (1) F Figure 1. Cap CHAPTER 2 One 1. S a (2) F Figure 1. Cap 3 Notes 1. S a (3) F Figure 1. Cap 4 More 14 a (4) F Figure 1. Cap"],
+      ["num-memoir-matter", "memoir", "", "", "\\frontmatter\\chapter{Pre}\\section{S}@E@F\\mainmatter\\chapter{One}\\section{S}\\label{s}@E@F\\backmatter\\chapter{Notes}\\section{S}@E@F\\chapter{More}\\ref{s} \\thechapter@E@F", "Pre S a (1) F Figure 1: Cap Chapter 1 One 1.1 S a (1.1) F Figure 1.1: Cap Notes S a (1.2) F Figure 1: Cap More 1.1 1 a (1.3) F Figure 2: Cap"],
+      ["num-scrbook-matter", "scrbook", "", "", "\\frontmatter\\chapter{Pre}\\section{S}@E@F\\mainmatter\\chapter{One}\\section{S}\\label{s}@E@F\\backmatter\\chapter{Notes}\\section{S}@E@F\\chapter{More}\\ref{s} \\thechapter@E@F", "Pre 1 S a (1) F Figure 1: Cap 1 One 1.1 S a (1.1) F Figure 1.1: Cap Notes 1 S a (1) F Figure 1: Cap More 1.1 1 a (1) F Figure 1: Cap"],
+      ["num-book-before-chapter-1", "book", "", "", "@E@F\\frontmatter\\chapter{Pre}@E@F\\mainmatter\\chapter{One}@E@F", "a (1) F Figure 1: Cap Pre a (2) F Figure 2: Cap Chapter 1 One a (1.1) F Figure 1.1: Cap"],
+      ["num-memoir-before-chapter-1", "memoir", "", "", "@E@F", "a (1) F Figure 0.1: Cap"],
+      ["num-scrreprt-before-chapter-1", "scrreprt", "", "", "@E@F", "a (0.1) F Figure 1: Cap"],
+      ["num-scrreprt-appendix", "scrreprt", "numbers=noenddot", "", "\\chapter{One}\\section{S}\\appendix\\chapter{Ap}\\section{S}@E@F", "1 One 1.1 S A Ap A.1 S a (A.1) F Figure A.1: Cap"],
+      ["num-scrbook-chapterprefix", "scrbook", "chapterprefix,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{Ap}", "Chapter 1 One Appendix A Ap"],
+      ["num-scrreprt-appendixprefix", "scrreprt", "appendixprefix=true,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{Ap}", "1 One Appendix A Ap"],
+      ["num-scrbook-unnumbered-resets", "scrbook", "", "", "\\chapter{One}@E\\setcounter{secnumdepth}{-1}\\chapter{Two}@E", "1 One a (1.1) Two a (1.1)"],
+      ["num-memoir-maxsecnumdepth", "memoir", "", "\\maxsecnumdepth{subsection}", "\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}\\mainmatter\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}", "Chapter 1 A 1.1 S 1.1.1 T U Chapter 2 A 2.1 S 2.1.1 T U"],
+      ["num-memoir-setsecnumdepth", "memoir", "", "", "\\setsecnumdepth{subsection}\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}\\mainmatter\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}", "Chapter 1 A 1.1 S 1.1.1 T U Chapter 2 A 2.1 S T U"],
+      ["num-memoir-front-setsecnumdepth", "memoir", "", "", "\\frontmatter\\setsecnumdepth{section}\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}\\mainmatter\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}", "A 0.1 S T U Chapter 1 A 1.1 S T U"],
+      ["num-amsbook-numberwithin", "amsbook", "reqno", "\\numberwithin{equation}{chapter}\\numberwithin{figure}{section}", "\\chapter{A}@E@F\\chapter{B}\\section{S}@E@F\\section{T}@F", "CHAPTER 1 A a (1.1) F Figure 0.1. Cap CHAPTER 2 B 1. S a (2.1) F Figure 1.1. Cap 2. T F Figure 2.1. Cap"],
+      ["num-article-numberwithin-subsection", "article", "", "\\usepackage{amsmath}\\numberwithin{equation}{subsection}\\newtheorem{thm}{Theorem}[subsection]", "\\section{A}\\subsection{B}@E@T\\section{D}@E@T", "1 A 1.1 B a (1.1.1) Theorem 1.1.1 M 2 D a (2.0.1) Theorem 2.0.1 M"],
+      ["num-report-section-theorem", "report", "", "\\newtheorem{thm}{Theorem}[section]", "\\chapter{A}\\section{S}@T\\chapter{B}@T\\thesubsection", "Chapter 1 A 1.1 S Theorem 1.1.1 M Chapter 2 B Theorem 2.0.1 M 2.0.0"],
+      ["num-amsbook-parts", "amsbook", "", "", "\\part{I}\\label{p}\\ref{p} \\thepart", "Part 1 I 11"],
+      ["num-report-thepart", "report", "", "", "\\part{I}\\thepart", "Part I I I"],
+      ["num-scrbook-title-notes", "scrbook", "", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May ∗ Sky. Body."],
+      ["num-scrreprt-title-notes", "scrreprt", "", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May ∗ Sky. Body."],
+      ["num-scrbook-titlepage-false", "scrbook", "titlepage=false", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May Body. ∗ Sky."],
+      ["num-scrartcl-titlepage", "scrartcl", "titlepage", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May ∗ Sky. Body."],
+      // (the review's: parts numbered 1 in some classes (beamer prints no heading for one and mnras "PART ONE": Part 1 here,
+      //  \thepart and \ref as TeX's); a document's own \thesection kept; \newtheorem{thm}[equation], the equations' counter)
+      ["num-thepart-beamer", "beamer", "", "", "\\part{P}\\begin{frame}Part \\thepart\\end{frame}", "Part 1 P Part 1"],
+      ["num-thepart-mnras", "mnras", "", "", "\\part{P}\\label{p}\\thepart{} \\ref{p}", "Part 1 P 1 1"],
+      ["num-scrbook-own-thesection", "scrbook", "", "\\renewcommand{\\thesection}{\\Roman{section}}", "\\frontmatter\\setcounter{section}{1}(\\thesection)\\mainmatter(\\thesection)", "(I)(I)"],
+      ["num-scrreprt-komaoptions", "scrreprt", "numbers=noenddot", "\\KOMAoptions{chapterprefix=true}", "\\chapter{One}\\appendix\\chapter{Ap}", "Chapter 1 One Appendix A Ap"],
+      ["num-footnote-numberwithin", "article", "", "\\usepackage{amsmath}\\numberwithin{footnote}{section}", "\\section{A}x\\footnote{N}\\section{B}y\\footnote{O\\label{f}}\\ref{f}", "1 A x1.1 2 B y2.1 2.1 1.1 N 2.1 O"],
+      ["num-shared-equation", "amsart", "reqno", "\\numberwithin{equation}{section}\\newtheorem{thm}[equation]{Theorem}\\newtheorem{lem}[equation]{Lemma}", "\\section{A}\\begin{equation}a\\label{e}\\end{equation}\\begin{thm}M\\label{t}\\end{thm}\\begin{lem}L\\label{l}\\end{lem}@E\\section{B}\\begin{thm}M\\label{u}\\end{thm}@E\\ref{e} \\ref{t} \\ref{l} \\ref{u}", "1. A a (1.1) Theorem 1.2. M Lemma 1.3. L a (1.4) 2. B Theorem 2.1. M a (2.2) 1.1 1.2 1.3 2.1"],
+      ["num-shared-equation-within-after", "amsart", "reqno", "\\newtheorem{thm}[equation]{Theorem}\\newtheorem{lem}[equation]{Lemma}\\numberwithin{equation}{section}", "\\section{A}\\begin{equation}a\\label{e}\\end{equation}\\begin{thm}M\\label{t}\\end{thm}\\begin{lem}L\\label{l}\\end{lem}@E\\section{B}\\begin{thm}M\\label{u}\\end{thm}@E\\ref{e} \\ref{t} \\ref{l} \\ref{u}", "1. A a (1.1) Theorem 1.2. M Lemma 1.3. L a (1.4) 2. B Theorem 2.1. M a (2.2) 1.1 1.2 1.3 2.1"],
+      ["num-shared-equation-book", "book", "", "\\newtheorem{thm}[equation]{Theorem}\\newtheorem{lem}[equation]{Lemma}", "\\chapter{C}\\section{A}\\begin{equation}a\\label{e}\\end{equation}\\begin{thm}M\\label{t}\\end{thm}\\begin{lem}L\\label{l}\\end{lem}@E\\section{B}\\begin{thm}M\\label{u}\\end{thm}@E\\ref{e} \\ref{t} \\ref{l} \\ref{u}", "Chapter 1 C 1.1 A a (1.1) Theorem 1.2 M Lemma 1.3 L a (1.4) 1.2 B Theorem 1.5 M a (1.6) 1.1 1.2 1.3 1.5"],
+      ["num-shared-subsection", "amsart", "", "\\newtheorem{thm}[subsection]{Theorem}", "\\section{A}\\subsection{Q}@T\\subsection{R}", "1. A 1.1. Q. Theorem 1.2. M 1.3. R."],
+      ["num-shared-figure", "article", "", "\\newtheorem{thm}[figure]{Theorem}", "\\section{A}@F@T", "1 A F Figure 1: Cap Theorem 2 M"],
+      ["num-amsbook-section-within-chapter", "amsbook", "reqno", "\\numberwithin{section}{chapter}\\numberwithin{equation}{section}\\newtheorem{thm}{Theorem}[section]", "\\chapter{C}\\section{S}\\subsection{T}@E@T(\\thesection)(\\thesubsection)\\chapter{D}\\section{S}\\label{s}@E@T\\ref{s}", "CHAPTER 1 C 1.1. S 1.1.1. T. a (1.1.1) Theorem 1.1.1. M (1.1)(1.1.1) CHAPTER 2 D 2.1. S a (2.1.1) Theorem 2.1.1. M 2.1"],
+      ["num-amsbook-chapter-past-secnumdepth", "amsbook", "", "\\setcounter{secnumdepth}{-1}", "\\chapter{One}\\label{c}(\\thechapter) Ref \\ref{c}. \\chapter*{St}(\\thechapter)\\chapter{Two}(\\thechapter)", "One (1) Ref 1. St (1) Two (2)"],
+      ["num-shared-equation-addtocounter", "article", "", "\\newtheorem{thm}[equation]{Theorem}", "@T@E\\addtocounter{equation}{-1}\\begin{thm}M\\label{t}\\end{thm}Ref \\ref{t}\\setcounter{equation}{7}@T\\stepcounter{equation}@T", "Theorem 1 M a (2) Theorem 2 M Ref 2 Theorem 8 M Theorem 10 M"],
+      ["num-align-addtocounter", "article", "", "\\usepackage{amsmath}", "\\begin{align}a\\\\b\\end{align}\\addtocounter{equation}{-1}\\begin{equation}a\\label{x}\\end{equation}\\ref{x}", "\\begin{align*}a (1)\\\\b (2)\\end{align*} a (2) 2"],
+      ["num-memoir-numberwithin-and-matter", "memoir", "", "\\usepackage{amsmath}\\numberwithin{figure}{section}\\numberwithin{equation}{section}", "\\frontmatter\\chapter{P}@F\\mainmatter\\chapter{One}\\section{Sec}@F@E\\section{Sec}@F\\backmatter\\chapter{E}@F", "P F Figure 1: Cap Chapter 1 One 1.1 Sec F Figure 1.1: Cap a (1.1.1) 1.2 Sec F Figure 1.1: Cap E F Figure 1: Cap"],
+      ["num-scrbook-prefix-last-option", "scrbook", "chapterprefix=true,appendixprefix=false,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{App}\\KOMAoptions{appendixprefix}\\chapter{Bpp}\\KOMAoptions{chapterprefix=false}\\chapter{Cpp}", "Chapter 1 One A App Appendix B Bpp C Cpp"],
+      ["num-within-macro-name", "article", "", "\\usepackage{amsmath}\\newcommand{\\by}{section}\\numberwithin{equation}{\\by}", "\\section{A}\\begin{equation}x\\label{x}\\end{equation}See \\ref{x}", "1 A x (1.1) See 1.1"],
+      ["num-shared-macro-name", "article", "", "\\newcommand{\\sh}{thm}\\newtheorem{thm}{Theorem}\\newtheorem{lem}[\\sh]{Lemma}", "@T\\begin{lem}L\\end{lem}@T", "Theorem 1 M Lemma 2 L Theorem 3 M"],
+      ["num-shared-subsection-macro-name", "amsart", "", "\\newcommand{\\sh}{subsection}\\newtheorem{thm}[\\sh]{Theorem}", "\\section{S}@T(\\thesubsection)", "1. S Theorem 1.1. M (1.1)"],
+      ["num-scrreprt-komaoptions-appendixprefix", "scrreprt", "numbers=noenddot", "\\KOMAoptions{appendixprefix=true,chapterprefix={false}}", "\\chapter{One}\\appendix\\chapter{App}", "1 One Appendix A App"],
+      ["num-within-macro-names-itself", "article", "", "\\usepackage{amsmath}\\def\\r{\\r}\\def\\s{a\\s\\s}\\def\\p#1{section}\\numberwithin{equation}{\\r}\\numberwithin{equation}{\\s}\\numberwithin{equation}{\\p}\\numberwithin{equation}{\\csname p\\endcsname}", "\\section{A}Text@E", "1 A Text a (1)"],
+      ["num-scrreprt-prefixes-after-appendix", "scrreprt", "numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{App}\\KOMAoptions{appendixprefix=false,chapterprefix=true}\\chapter{Bpp}\\KOMAoptions{appendixprefix=true,chapterprefix=false}\\chapter{Cpp}", "1 One A App Appendix B Bpp C Cpp"],
+      ["num-scrreprt-appendixprefix-then-chapterprefix", "scrreprt", "numbers=noenddot,appendixprefix=false", "\\KOMAoptions{chapterprefix}", "\\chapter{One}\\appendix\\chapter{App}", "Chapter 1 One A App"],
+      ["num-scrbook-appendixprefix-wins", "scrbook", "appendixprefix=true,chapterprefix=false,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{App}", "1 One Appendix A App"],
+      ["num-scrbook-chapter-past-secnumdepth", "scrbook", "", "", "\\chapter{One}\\section{Sec}\\setcounter{secnumdepth}{-1}\\chapter{Two}\\setcounter{secnumdepth}{2}\\section{Sec}(\\thesection)", "1 One 1.1 Sec Two 1.1 Sec (1.1)"],
+      ["num-shared-subsection-in-text", "amsart", "", "\\newtheorem{thm}[subsection]{Theorem}", "\\section{Sec}\\subsection{Q}@T(\\thesubsection)\\subsection{R}(\\thesubsection)", "1. Sec 1.1. Q. Theorem 1.2. M (1.2) 1.3. R. (1.3)"],
+      ["num-shared-part", "article", "", "\\newtheorem{thm}[part]{Theorem}", "\\part{P}@T\\part{Q}(\\thepart)", "Part I P Theorem II M Part III Q (III)"],
+      ["num-within-part", "article", "", "\\newtheorem{thm}{Theorem}[part]", "\\part{P}@T\\part{Q}@T", "Part I P Theorem I.1 M Part II Q Theorem II.1 M"],
+      ["num-appendix-section-first-amsbook", "amsbook", "", "\\numberwithin{section}{chapter}", "\\chapter{One}\\section{Sec}\\appendix\\section{Sec}(\\thesection)", "Chapter 1 One 1.1. Sec .1. Sec (.1)"],
+      ["num-appendix-subsection-first", "article", "", "", "\\section{One}\\subsection{Sec}\\appendix\\subsection{Sec}(\\thesubsection)\\section{A}", "1 One 1.1 Sec .1 Sec (.1) A A"],
+      ["num-footnote-given-numberwithin", "article", "", "\\usepackage{amsmath}\\numberwithin{footnote}{section}", "\\section{Sec}X\\footnote[7]{Note\\label{n}}Y\\footnote{Next} Ref \\ref{n}", "1 Sec X1.7 Y1.1 Ref 1.7 1.7 Note 1.1 Next"],
+      ["num-article-part-unnumbered", "article", "", "", "\\setcounter{secnumdepth}{-1}\\part{P}\\section{S}\\setcounter{secnumdepth}{0}\\part{Q}(\\thepart)", "P S Part I Q (I)"],
+    ]) {
+      const got = flat(new Engine().update("\\documentclass[" + opt + "]{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body.replace(/@[EFT]/g, (m) => X[m]) + "\n\\end{document}\n", { cold: true }).chunks.join(""));
+      check(name, got === flat(tex), [got, flat(tex)]);
+    }
+  }
   // (in the article class, TeX's own: the last \author is the author, the abstract where it is written, the date shown)
   const ar = new Engine().update("\\documentclass{article}\n\\title{T}\n\\author{Ann One}\n\\author{Bo Two}\n\\begin{document}\n\\begin{abstract}Abs text.\\end{abstract}\n\\maketitle\nBody.\n\\end{document}\n").chunks.join("");
   check("article-front-matter-unchanged", !ar.includes("Ann One") && ar.includes("Bo Two") && ar.indexOf("Abs text.") < ar.indexOf('class="titleblock"') && ar.includes('class="date"'), ar.slice(0, 500));
@@ -1144,6 +1224,158 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       { ckpts: c5.checkpoints.length, shared, scans: r.stats.lineEndScans, scanned: r.stats.lineEndScanned, n: doc.length, mode: r.stats.mode });
   }
 }
+// A definition made in a footnote, a heading, a caption or a cell of a table or alignment ends there (pdflatex's text)
+{
+  const doc = (b) => "\\documentclass{article}\n\\usepackage{amsmath,mathtools}\n\\newcommand\\x{old}\n\\newenvironment{mt}{\\begin{tabular}{l|l}}{\\\\ \\hline\\end{tabular}}\n\\begin{document}\n" + b + "\n\\end{document}\n", D = "\\renewcommand\\x{new}\\x";
+  const all = (r) => r.chunks.join("\n").replace(/<annotation[^>]*>[^<]*<\/annotation>/g, "").replace(/<[^>]+>/g, " ");
+  const rows = [["footnote", "\\footnote{@} \\x", "old new"], ["heading", "\\section*{@} \\x", "new old"], ["section", "\\section{@} \\x", "new old"], ["thanks", "A\\thanks{@} \\x", "old"],
+    ["caption", "\\begin{figure}\\caption{@}\\x\\end{figure} \\x", "new old old"],
+    ["tabular", "\\begin{tabular}{l|l}@ & \\x\\\\ \\x & @\\end{tabular} \\x", "new old old new old"], ["tabularnewline", "\\begin{tabular}{l}@\\tabularnewline \\x\\end{tabular} \\x", "new old old"],
+    ["user-env", "\\begin{mt}@ & \\x\\\\ \\x & @\\end{mt} \\x", "new old old new old"], ["user-end-code", "\\newenvironment{me}{\\begin{tabular}{l|l}}{\\x & \\x\\end{tabular}}\\begin{me}@{} \\end{me} \\x", "new new old old"], ["nested", "\\begin{tabular}{l}\\begin{tabular}{l}@\\\\ \\x\\end{tabular} \\x\\end{tabular} \\x", "new old old old"],
+    ["braces", "\\begin{tabular}{l|l}{@{} \\x} \\x & \\x\\end{tabular} \\x", "new new old old old"], ["global", "\\begin{tabular}{l|l}\\gdef\\x{new}\\x & \\x\\end{tabular} \\x", "new new new"],
+    ["group-around-a-table", "\\begin{center}@{} \\begin{tabular}{l}a\\end{tabular}\\end{center} \\x", "new old"], ["braces-with-a-line-break", "{@{} \\\\ \\x} \\x", "new new old"], ["parbox-in-a-cell", "\\begin{tabular}{l}\\parbox{2cm}{@{} \\\\ \\x} \\x\\end{tabular}", "new new old"],
+    ["own-environment", "\\newenvironment{tabulary}{\\renewcommand\\x{new}}{}\\begin{tabulary}\\x{} \\\\ \\x\\end{tabulary} \\x", "new new old"]];
+  for (const [n, b, want] of rows) { const got = all(new Engine().update(doc(b.replaceAll("@", D)), { cold: true })).match(/\b(?:old|new)\b/g)?.join(" "); check("local-definition-in-" + n, n === "thanks" ? /old$/.test(got) : got === want, got); }
+  setKatex((src) => src);
+  for (const [n, m] of [["align", "\\begin{align*}@&=\\x\\\\ \\x\\end{align*} \\x"], ["multline", "\\begin{multline*}@\\\\ \\x\\\\ \\x\\end{multline*} \\x"], ["dcases", "$\\begin{dcases}@&\\x\\\\ \\x\\end{dcases}$ \\x"],
+    ["group-around-a-mismatched-end", "\\begin{center}\\renewcommand\\x{new}$\\x$ \\begin{align}a&b\\\\c\\end{align*}\\end{center} \\x{} old old"], ["pmatrix", "$\\begin{pmatrix}@&\\x\\\\ \\x\\end{pmatrix}$ \\x"]]) { const got = all(new Engine().update(doc(m.replaceAll("@", D)), { cold: true })).match(/old|new/g)?.join(" "); check("local-definition-in-" + n, got === "new old old old", got); }
+  // (a formula is a group, however it is written; \bgroup and \egroup are { and }, for \@ifnextchar and \ifx too)
+  for (const [n, b, want] of [["dollars", "$@$ \\x", "new old"], ["display", "$$@$$ \\x", "new old"], ["parens", "\\(@\\) \\x", "new old"], ["brackets", "\\[@\\] \\x", "new old"], ["text-in-math", "$\\text{$@$\\x} \\x$ \\x", "new old old old"],
+    ["math-kept-through", "$@ \\mbox{$\\x$} \\x$ $\\x$", "new new new old"], ["two-formulas", "$a$$b$ $@$ \\x", "new old"], ["display-then-formula", "$$a$$$@$ \\x", "new old"], ["two-displays", "$$a$$ $$@$$ \\x", "new old"], ["empty-in-a-box", "\\mbox{$$@} \\x", "new old"],
+    ["not-closed", "$a\n\n\\renewcommand\\x{new}$b$ \\x", "new"], ["after-a-display", "$$a$$ \\renewcommand\\x{new}$b$ \\x", "new"], ["not-closed-in-a-box", "{@ \\mbox{$$a}} \\x", "new old"], ["not-closed-in-a-cell", "\\begin{center}@ \\begin{tabular}{l}$a\\end{tabular}\\end{center} \\x", "new old"],
+    ["nothing-in-a-formula", "$\\gdef\\y{1}$ \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["dollar-macros", "\\def\\bi{$}\\def\\ei{$}\\bi\\ei \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["display-end-over-two-lines", "$$a$%\n$\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["display-end-by-macros", "\\def\\ei{$}$$a\\ei\\ei \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["extra-brace", "\\renewcommand\\x{new}a} \\x", "new"], ["extra-egroup", "\\renewcommand\\x{new}a\\egroup{} \\x", "new"], ["not-closed-before-a-list", "$a \\begin{itemize}\\item b\\end{itemize}\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["not-closed-before-a-heading", "$a\n\\section{S}\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["not-closed-before-a-cell", "\\begin{tabular}{l|l}$a@ & \\x\\\\ \\x\\end{tabular} \\x", "new old old old"],
+    ["bgroup", "\\bgroup@ \\egroup\\x", "new old"], ["bgroup-and-brace", "\\bgroup@ }\\x", "new old"], ["brace-and-egroup", "{@ \\egroup\\x", "new old"],
+    ["bgroup-in-math", "$\\bgroup@\\egroup\\x$ \\x", "new old old"], ["ifnextchar-bgroup", "\\makeatletter\\def\\t{\\@ifnextchar\\bgroup{\\x}{no}}\\makeatother\\t{a} \\t b", "old"], ["ifx-bgroup", "\\def\\t{\\ifx\\n\\bgroup\\x\\fi}\\futurelet\\n\\t{a}", "old"]]) {
+    const h = all(new Engine().update(doc(b.replaceAll("@", D).replaceAll("\\@".replace("@", D), "\\@")), { cold: true })), got = h.match(/old|new/g)?.join(" ");
+    check("local-definition-in-" + n, got === want && !/[be]group/.test(h), h.slice(0, 200));
+  }
+  // (\\ after \centering in a cell, \aftergroup in a heading, a cell or a formula, $$ in one line of text, a } too many, a
+  //  name \let to $, and the other alignments and row ends: the words pdflatex prints, in order)
+  const doc2 = (b) => "\\documentclass{article}\n\\usepackage{amsmath,mathtools,amscd,url,array}\n\\def\\x{old}\\def\\setx{\\def\\x{new}}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+  const text2 = (b) => all(new Engine().update(doc2(b), { cold: true })).replace(/\s+/g, " ").trim();
+  for (const [n, b, want] of [["centering-in-a-cell", "\\begin{tabular}{p{5cm}}\\centering\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new new old"],
+    ["raggedright-in-a-cell", "\\begin{tabular}{p{5cm}}\\raggedright\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new new old"],
+    ["centering-arraybackslash", "\\begin{tabular}{p{5cm}}\\centering\\arraybackslash\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old old"],
+    ["centering-tabularnewline", "\\begin{tabular}{p{5cm}}\\centering\\def\\x{new}\\x\\\\ \\x\\tabularnewline \\x\\end{tabular} \\x", "new new old old"],
+    ["centering-next-cell", "\\begin{tabular}{p{2cm}p{2cm}}\\centering \\def\\x{new}\\x & \\x\\\\ \\x\\end{tabular} \\x", "new old old old"],
+    ["centering-in-braces", "\\begin{tabular}{p{5cm}}{\\centering a} \\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old old"],
+    ["centering-around", "\\begin{center}\\centering \\begin{tabular}{l}\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x\\end{center}", "new old old"],
+    ["aftergroup-heading", "\\section*{A\\aftergroup\\setx} \\x", "old"], ["aftergroup-heading-value", "\\section*{\\def\\x{new}A\\aftergroup\\x} \\x", "old old"],
+    ["aftergroup-footnote", "T\\footnote{A\\aftergroup\\setx} \\x", "old"], ["aftergroup-twice", "\\def\\s{\\aftergroup\\setx}\\section*{A\\aftergroup\\s} \\x", "new"],
+    ["aftergroup-cell", "\\begin{tabular}{ll}A\\aftergroup\\setx&\\x\\end{tabular} \\x", "old old"],
+    ["aftergroup-cell-value", "\\begin{tabular}{ll}\\def\\x{new}A\\aftergroup\\x&\\x\\end{tabular} \\x", "old old old"],
+    ["aftergroup-last-cell", "\\begin{tabular}{ll}A&B\\aftergroup\\setx\\end{tabular} \\x", "old"],
+    ["aftergroup-last-cell-value", "\\begin{tabular}{ll}A&\\def\\x{new}B\\aftergroup\\x\\end{tabular} \\x", "old old"],
+    ["aftergroup-row", "\\begin{tabular}{l}A\\aftergroup\\setx\\\\ \\x\\end{tabular} \\x", "old old"], ["aftergroup-caption", "\\begin{figure}[h]\\caption[S]{A\\aftergroup\\setx} \\x\\end{figure}", "old"],
+    ["aftergroup-braces", "{A\\aftergroup\\setx} \\x", "new"], ["aftergroup-brackets", "\\[A\\aftergroup\\setx\\] \\x", "old"], ["aftergroup-display-set", "$$A\\aftergroup\\setx$$ \\x", "new"],
+    ["mbox-empty", "\\mbox{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["makebox-empty", "\\makebox[3cm][l]{$$\\def\\x{new}$$ \\x} \\x", "new old"],
+    ["raisebox-empty", "\\raisebox{2pt}{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["raisebox-opt", "\\raisebox{2pt}[3pt][4pt]{$$\\def\\x{new}$$ \\x} \\x", "new old"],
+    ["fbox-inner-braces", "\\fbox{a {$$\\def\\x{new}$$ \\x} \\x} \\x", "new old old"], ["cell-empty", "\\begin{tabular}{l}$$\\def\\x{new}$$ \\x\\end{tabular} \\x", "new old"],
+    ["pcell-display", "\\begin{tabular}{p{5cm}}$$\\def\\x{new}\\x$$ \\x\\end{tabular} \\x", "new old old"], ["parbox-display", "\\parbox{5cm}{$$\\def\\x{new}\\x$$ \\x} \\x", "new old old"],
+    ["mbox-minipage", "\\mbox{\\begin{minipage}{5cm}$$\\def\\x{new}\\x$$ \\x\\end{minipage}} \\x", "new old old"], ["char-dollar", "\\char`$ \\def\\x{new}\\par\\x", "new"],
+    ["char-dollar-2", "\\char`$ a $\\def\\x{new}\\x$ \\x", "new old"], ["char-escaped", "\\char`\\$ \\def\\x{new}\\par\\x", "new"], ["url-bars", "\\url|a$b| \\def\\x{new}\\par\\x", "new"],
+    ["url-braces", "\\url{a$b} \\def\\x{new}\\par\\x", "new"], ["egroup-in-begingroup", "\\def\\x{mid}\\begingroup\\def\\x{new}\\egroup\\x\\endgroup{} \\x", "new mid"],
+    ["brace-in-begingroup", "\\def\\x{mid}\\begingroup\\def\\x{new}}\\x\\endgroup{} \\x", "new mid"], ["brace-in-env", "\\begin{quote}\\def\\x{new}a}\\x\\end{quote} \\x", "new old"],
+    ["brace-in-math", "$\\def\\x{new}a}\\x$ \\x", "new old"], ["let-display", "\\let\\D=$\\D\\D\\def\\x{new}A\\D\\D \\x", "old"], ["let-inline", "\\let\\D=$\\D\\def\\x{new}\\x\\D \\x", "new old"],
+    ["let-display-mixed", "\\let\\D=$$$\\def\\x{new}A\\D$ \\x", "old"], ["subarray", "\\[\\begin{subarray}{c}\\def\\x{new}A\\\\ \\x\\end{subarray}\\] \\x", "old old"],
+    ["CD", "\\[\\begin{CD}\\def\\x{new}A\\\\ @VVV\\\\ \\x\\end{CD}\\] \\x", "old old"], ["CD-arrow", "\\[\\begin{CD}\\def\\x{new}A @>>> \\x\\end{CD}\\] \\x", "old old"],
+    ["substack", "$\\substack{\\def\\x{new}\\x\\\\ \\x}$ \\x", "new old old"], ["shortstack", "\\shortstack{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"],
+    ["shortstack-opt", "\\shortstack[l]{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"], ["braces-break", "{\\def\\x{new}\\x\\\\ \\x} \\x", "new new old"],
+    ["crcr", "\\begin{tabular}{l}\\def\\x{new}A\\crcr \\x\\end{tabular} \\x", "old old"], ["cr", "\\begin{tabular}{l}\\def\\x{new}A\\cr \\x\\end{tabular} \\x", "old old"],
+    ["crcr-after", "\\begin{tabular}{l}\\def\\x{new}A\\\\ \\crcr \\x\\end{tabular} \\x", "old old"],
+    ["cr-crcr", "\\begin{tabular}{ll}\\def\\x{new}A&\\x\\cr\\crcr \\x&B\\crcr\\end{tabular} \\x", "old old old"], ["array-crcr", "$\\begin{array}{l}\\def\\x{new}A\\crcr \\x\\end{array}$ \\x", "old old"],
+    ["egroup-in-cell-brace", "\\begin{tabular}{ll}{\\def\\x{new}\\x} \\x & \\x\\end{tabular} \\x", "new old old old"],
+    ["bold-cell", "\\begin{tabular}{ll}\\bfseries\\def\\x{new} \\x & \\x\\end{tabular} \\x", "new old old"],
+    ["twice-cell", "\\def\\s{\\aftergroup\\setx}\\begin{tabular}{ll}A\\aftergroup\\s&\\x\\end{tabular} \\x", "new old"],
+    ["twice-row", "\\def\\s{\\aftergroup\\setx}\\begin{tabular}{ll}A\\aftergroup\\s\\\\ \\x&\\x\\end{tabular} \\x", "new old old"],
+    ["twice-foot", "\\def\\s{\\aftergroup\\setx}T\\footnote{A\\aftergroup\\s} \\x", "new"],
+    ["twice-caption", "\\def\\s{\\aftergroup\\setx}\\begin{figure}[h]\\caption{A\\aftergroup\\s} \\x\\end{figure} \\x", "old old"], ["brackets-Z", "\\[A\\aftergroup Z\\] \\x", "old"],
+    ["parens-set", "\\(A\\aftergroup\\setx\\) \\x", "new"], ["brackets-value", "\\[\\def\\x{new}A\\aftergroup\\x\\] \\x", "old old"],
+    ["align-set", "\\begin{align*}A\\aftergroup\\setx\\end{align*} \\x", "old"], ["align-set-row", "\\begin{align*}A\\aftergroup\\setx\\\\ \\x\\end{align*} \\x", "old old"],
+    ["center-set", "\\begin{center}A\\aftergroup\\setx\\end{center} \\x", "new"], ["substack-after", "$\\substack{A\\aftergroup\\setx\\\\ \\x}$ \\x", "old old"],
+    ["shortstack-next-line", "\\shortstack\n{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"], ["mbox-next-line", "\\mbox\n{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["shortstack-last-row", "\\shortstack{\\x\\\\ A\\aftergroup\\setx} \\x", "old old"], ["shortstack-after", "\\shortstack{A\\aftergroup\\setx\\\\ \\x} \\x", "old old"], ["pmatrix-after", "$\\begin{pmatrix}A\\aftergroup\\setx&\\x\\end{pmatrix}$ \\x", "old old"],
+    ["math-in-cell-after", "\\begin{tabular}{ll}$A\\aftergroup\\setx$ \\x&\\x\\end{tabular} \\x", "new old old"], ["thanks", "\\section*{B $A\\aftergroup\\setx$ \\x} \\x", "new old"],
+    ["nested-heading-foot", "\\section*{A\\footnote{\\def\\x{new}B\\aftergroup\\x} \\x} \\x", "old old old"],
+    ["semi-in-braces", "\\def\\x{mid}{\\begingroup\\def\\x{new}\\egroup\\x\\endgroup{} \\x} \\x", "new mid mid"],
+    ["semi-in-braces-2", "\\def\\x{mid}{\\def\\x{new}\\begingroup a}\\x\\endgroup} \\x", "new mid"], ["arg-loop", "\\def\\a{\\aftergroup\\a}\\section*{A\\a} \\x", "old"]]) { const h = text2(b), got = (h.match(/old|new|mid/g) || []).join(" "); check("group-end-" + n, got === want && !/not closed|\\crcr/.test(h), h.slice(0, 200)); }
+  // (amsmath's \] is an environment's end, wherever amsmath comes from)
+  for (const [cls, pkg, want] of [["article", "", "new"], ["article", "amsmath", "old"], ["article", "mathtools", "old"], ["article", "empheq", "old"], ["amsart", "", "old"], ["amsbook", "", "old"], ["amsproc", "", "old"], ["beamer", "", "old"], ["acmart", "", "old"], ["article", "amssymb", "new"]]) {
+    const h = new Engine().update(`\\documentclass{${cls}}${pkg ? `\\usepackage{${pkg}}` : ""}\n\\begin{document}\n\\def\\x{old}\\def\\setx{\\def\\x{new}}\\[A\\aftergroup\\setx\\] B\\x.\n\\end{document}\n`, { cold: true }).chunks.join("");
+    check(`group-end-brackets-${cls}-${pkg || "alone"}`, h.includes("B" + want), h.slice(0, 200)); }
+  // (the deferred letter after the display, not in it; and tokens that defer themselves again end)
+  { const h = text2("$$A\\aftergroup Z$$ B"), l = text2("\\def\\a{\\aftergroup\\a}\\begin{tabular}{ll}A\\a&\\x\\\\ B\\end{tabular} \\begin{figure}\\caption{A\\a} \\x\\end{figure} \\x"); check("group-end-aftergroup-display", /A\s+Z\s+B/.test(h) && !/\$/.test(h), h); check("group-end-aftergroup-itself", (l.match(/old/g) || []).length === 3, l); }
+  { const html = (b) => new Engine().update(doc2(b), { cold: true }).chunks.join(""), nrows = (b) => (html(b).match(/<tr\b/g) || []).length;
+    check("group-end-crcr-after-a-row-adds-none", nrows("\\begin{tabular}{l}A\\\\ \\crcr B\\end{tabular}") === 2 && nrows("\\begin{tabular}{l}A\\cr B\\crcr C\\end{tabular}") === 3, html("\\begin{tabular}{l}A\\\\ \\crcr B\\end{tabular}"));
+    check("group-end-crcr-after-a-row-end-and-space", nrows("\\begin{tabular}{l}A\\\\\n\\crcr B\\end{tabular}") === 2 && nrows("\\begin{tabular}{l}A\\\\[3pt]\\hline\n\\crcr B\\end{tabular}") === 2, html("\\begin{tabular}{l}A\\\\\n\\crcr B\\end{tabular}"));
+    // (\cr and \crcr take no [length]: a bracket after one is the next row's text; and a row of brackets or \verb is a row)
+    const rowsOf = (b) => { const h = html(b).replace(/<annotation[^>]*>[^<]*<\/annotation>/g, ""); return [...h.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).join("/"); };
+    for (const [n, b, want] of [["cr", "\\begin{tabular}{lr}Interval & Count\\cr\n[0,1] & 5\\cr\n[2,3] & 8\\end{tabular}", "Interval Count/[0,1] 5/[2,3] 8"], ["crcr", "\\begin{tabular}{lr}Interval & Count\\crcr\n[0,1] & 5\\crcr [2,3] & 8\\crcr\\end{tabular}", "Interval Count/[0,1] 5/[2,3] 8"],
+      ["after-a-rule", "\\begin{tabular}{l}A\\cr\\hline [x]\\crcr B\\end{tabular}", "A/[x]/B"], ["alone", "\\begin{tabular}{l}A\\cr [x]\\crcr [y]\\crcr B\\end{tabular}", "A/[x]/[y]/B"], ["in-braces", "\\begin{tabular}{l}A\\cr{[x]}\\cr B\\end{tabular}", "A/[x]/B"],
+      ["verb", "\\begin{tabular}{l}Code\\crcr \\verb|hello|\\crcr End\\end{tabular}", "Code/hello/End"], ["length", "\\begin{tabular}{l}A\\tabularnewline[3pt] \\crcr B\\end{tabular}", "A/B"]]) { const g = rowsOf(b); check("group-end-row-of-brackets-" + n, g === want, g); }
+    { const h = text2("$\\begin{array}{l}a\\cr [0,1]\\crcr [2]\\end{array}$"); check("group-end-row-of-brackets-math", /a\\cr ?\\relax ?\[0,1\]\\cr ?\\relax ?\[2\]/.test(h), h); }
+    // (a display in a \parbox in a box, and in a repeated paragraph column; $$ in a tabular*'s l column; a format in a \shortstack)
+    for (const [n, b, want] of [["parbox-in-fbox", "\\fbox{\\parbox{5cm}{$$\\def\\x{new}\\x$$ \\x}} \\x", "new old old"], ["repeated-paragraph-column", "\\begin{tabular}{*{2}{p{4cm}}}$$\\def\\x{new}\\x$$ \\x & \\x\\end{tabular}", "new old old"], ["starred-l-column", "\\begin{tabular*}{5cm}{l}$$\\def\\x{new}$$ \\x\\end{tabular*} \\x", "new old"]]) { const g = (text2(b).match(/old|new/g) || []).join(" "); check("group-end-display-in-" + n, g === want, g); }
+    { const h = text2("$\\substack{a\\\\ b}$ c"); check("group-end-substack-keeps-its-braces", /\\substack ?\{a\\\\ ?b\} c$/.test(h), h); }
+    { const h = text2("\\shortstack{\\renewcommand{\\thesection}{Q}A\\\\ B}\\section{Hello}"); check("group-end-format-in-a-shortstack", /1 Hello/.test(h) && !/Q/.test(h), h); }
+    // (\left...\right is a group: the usual spacing fix for them, whose \bgroup is closed by \aftergroup\egroup, ends with
+    //  the formula, and the text and headings after it are there; unmatched, each ends with its formula;
+    //  the KaTeX here says which commands it knows as the real one does: \left alone is an error)
+    { const { default: katex } = await import("katex");
+      setKatex((src, o) => { if (/^\\[A-Za-z]+(?:\{a\}(?:\{b\})?|\()?$/.test(src)) katex.renderToString(src, { ...o, throwOnError: true }); return src; });
+      const fix = "\\let\\originalleft\\left\\let\\originalright\\right\\renewcommand{\\left}{\\mathopen{}\\mathclose\\bgroup\\originalleft}\\renewcommand{\\right}{\\aftergroup\\egroup\\originalright}", inner = "\\let\\ol\\left\\let\\oR\\right\\def\\left{\\mathinner\\bgroup\\ol}\\def\\right{\\aftergroup\\egroup\\oR}";
+      const tail = " Tail \\x.\n\n\\section{North}\\label{n}\nMid \\x.\n\n\\section{South}\nSee \\ref{n}.", P = "\\left(\\def\\x{new}\\x\\right)";
+      for (const [pn, pre] of [["", ""], ["-fixed", fix], ["-inner", inner]]) for (const [n, b, want] of [["inline", "$" + P + "\\x$", "new old"], ["dollars", "$$" + P + "\\x$$", "new old"], ["brackets", "\\[" + P + "\\x\\]", "new old"], ["equation", "\\begin{equation*}" + P + "\\x\\end{equation*}", "new old"], ["align", "\\begin{align*}" + P + "&=\\x\\\\ \\x&=" + P + "\\end{align*}", "new old old new"],
+        ["cell", "\\begin{tabular}{l|l}$" + P + "$ & \\x\\\\ \\x & $" + P + "$\\end{tabular}", "new old old new"], ["nested", "$\\left[\\def\\x{new}\\left(\\x\\right)\\x\\right]\\x$", "new new old"], ["in-a-fraction", "$\\left(\\frac{" + P + "}{2}\\x\\right)\\x$", "new old old"], ["middle", "$\\left\\{\\def\\x{new}\\x\\middle|\\x\\right.\\x$", "new old old"], ["array", "$\\left\\{\\begin{array}{l}\\def\\x{new}\\x\\\\ \\x\\end{array}\\right.\\x$", "new old old"],
+        ["no-right", "$\\left(\\def\\x{new}\\x$ \\x", "new old"], ["no-left", "$\\def\\x{new}\\x\\right)$ \\x", "new old"], ["no-delimiter", "$\\left(\\def\\x{new}\\x\\right$ \\x", "new old"], ["no-egroup", "$\\x\\bgroup\\def\\x{new}\\x$ \\x", "old new old"], ["no-egroup-in-display", "$$\\x\\bgroup\\left(\\x\\right)$$ \\x", "old old old"], ["no-egroup-in-align", "\\begin{align*}\\x&\\bgroup\\x\\\\ \\x\\end{align*} \\x", "old old old old"], ["no-left-hbox", "$\\hbox\\bgroup\\def\\x{new}$\\x$ \\x\\egroup$ \\x", "new new old"], ["definition-after-bgroup-and-brace", "$\\left(\\x\\right)\\bgroup\\x}\\def\\x{new}\\x$ \\x", "old old new old"], ["bgroup-and-brace", "$\\left(\\x\\right)\\bgroup\\def\\x{new}\\x}\\x$ \\x", "old new old old"], ["then-definition-in-a-fraction", "$\\frac{\\left(\\x\\right)\\def\\x{new}\\x}{\\x}$ \\x", "old new old old"], ["middle-then-definition", "$\\left(\\x\\middle|\\def\\x{new}\\x\\right)\\x$ \\x", "old new old old"],
+        ["no-right-list", "$\\left(\\def\\x{new}\\x\\begin{itemize}\\item \\x\\end{itemize} \\x", "new old old"], ["no-egroup-in-a-user-environment", "\\newenvironment{rcase}{\\left.\\begin{aligned}}{\\end{aligned}\\right\\rbrace}$$\\begin{rcase}\\x&\\bgroup \\x\\\\ \\x\\end{rcase}$$ \\x", "old old old old"], ["no-left-bgroup-and-brace", "$\\bgroup\\def\\x{new}\\x}\\x$ \\x", "new old old"], ["no-left-brace-and-egroup", "${\\def\\x{new}\\x\\egroup\\x$ \\x", "new old old"],
+        ["definition-then-middle", "$\\left(\\def\\x{new}\\x\\middle|\\x\\right)$ \\x", "new old old"], ["relax-before-delimiter", "\\def\\rz{\\relax\\rangle}$\\left(\\def\\x{new}\\x\\right\\rz\\x$ \\x", "new old old"], ["space-before-delimiter", "\\def\\sp{ }$\\left(\\def\\x{new}\\x\\right\\sp)\\x$ \\x", "new old old"], ["no-egroup-in-left", "$\\left(\\bgroup\\def\\x{new}\\x\\right)$ \\x", "new old"], ["no-right-paragraph", "$\\left(\\def\\x{new}\\x\n\n\\x", "new old"], ["no-right-in-a-fraction", "$\\frac{\\left(\\x}{2}\\x$ \\x", "old old old"], ["no-right-in-a-cell", "\\begin{tabular}{l|l}$\\left(\\x$ & \\x\\end{tabular}", "old old"], ["no-right-in-equation", "\\begin{equation*}\\left(\\x\\end{equation*} \\x", "old old"], ["no-right-in-bold", "\\textbf{$\\left(\\x\\right$ \\x}", "old old"]]) {
+        const h = text2(pre + b + tail), got = (h.split("Tail")[0].replace(/middle/g, "").match(/old|new/g) || []).join(" "); check("group-end-left-right-" + n + pn, got === want && / 1 North/.test(h) && / 2 South/.test(h) && /Tail old\./.test(h) && /Mid old\./.test(h) && /See 1 ?\.$/.test(h), h);
+        if (pn && !n.startsWith("no-")) { const o = (h.split("Tail")[0].match(/\\math(?:close|inner) ?\{/g) || []).length, k = (h.split("Tail")[0].match(/\\left /g) || []).length; check("group-end-left-right-balanced-" + n + pn, o === k && k > 0 && !/[be]group|not closed|\\right ?(?:\\relax ?)?\}/.test(h), h); } }
+      // (a \bgroup in a box's text in a formula isn't the formula's; without its \egroup, it ends with the cell, the
+      //  environment, the argument or the braces around it; ulem's \ULon has the \egroup in it)
+      for (const [n, b, want] of [["text-in-a-formula", "$\\text{\\bgroup\\def\\x{new}\\x{} $\\x$ \\x\\egroup{} \\x}$ \\x", "new new new old old"],
+        ["hbox-to-in-a-formula", "$\\hbox to 5cm\\bgroup\\def\\x{new}\\hfil$\\x$ \\x\\hfil\\egroup\\x$ \\x", "new new old old"],
+        ["minipage-in-a-display", "\\[\\begin{minipage}{5cm}\\bgroup\\def\\x{new}$\\x$ \\x\\egroup{} \\x\\end{minipage}\\] \\x", "new new old old"],
+        ["ulem-in-a-cell", "\\begin{tabular}{l|l}\\hh{\\def\\x{new}\\x}&\\x\\\\ \\x&\\x\\end{tabular} \\x", "new old old old old"],
+        ["ulem-in-items", "\\begin{itemize}\\item\\hh{\\x} \\x\\item\\def\\x{new}\\hh{\\x}\\item\\x\\end{itemize} \\x", "old old new new old"],
+        ["ulem-in-text-in-align", "\\begin{align*}\\x&=\\text{\\hh{\\x}}\\\\ \\x&=\\x\\end{align*} \\x", "old old old old old"],
+        ["no-egroup-in-a-cell", "\\begin{tabular}{l|l}\\bgroup\\def\\x{new}\\x&\\x\\\\ \\bgroup\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old new old old"],
+        ["no-egroup-in-the-last-cell", "\\begin{tabular}{l|l}\\x&\\bgroup\\def\\x{new}\\x\\end{tabular} \\x", "old new old"], ["no-egroup-in-a-new-environment", "\\newenvironment{own}{A}{B}\\begin{own}\\bgroup\\def\\x{new}\\x\\end{own} \\x", "new old"],
+        ["and-brace-in-begingroup", "\\begingroup\\def\\x{new}\\bgroup\\def\\x{old}\\x}\\x\\endgroup{} \\x", "old new old"], ["no-egroup-in-a-heading", "\\section*{\\bgroup\\def\\x{new}\\x} \\x", "new old"],
+        ["no-egroup-in-an-environment", "\\begin{center}\\bgroup\\def\\x{new}\\x\\end{center} \\x", "new old"],
+        ["let-next", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}{\\def\\x{new}A \\zz{w} \\x} \\x", "new old"], ["let-next-in-a-parbox", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}\\fbox{\\parbox{3cm}{\\def\\x{new}A \\zz{w} \\x}} \\x", "new old"],
+        ["let-next-in-a-cell", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}\\begin{tabular}{l|l}{\\def\\x{new}\\zz{w} \\x}&\\x\\\\ \\zz{w}&\\x\\end{tabular} \\x", "new old old old"], ["centering-in-a-cell", "\\begin{tabular}{p{3cm}|l}\\bgroup\\centering\\def\\x{new}\\x\\\\ \\x\\egroup&\\x\\\\ \\x&\\x\\end{tabular} \\x", "new new old old old old"],
+        ["centering-ends-in-a-cell", "\\begin{tabular}{p{3cm}|l}\\bgroup\\centering A\\egroup\\def\\x{new}\\x\\\\ \\x&\\x\\end{tabular} \\x", "new old old old"], ["halign-in-a-cell", "\\begin{tabular}{l|l}\\vbox\\bgroup\\def\\x{new}\\halign\\bgroup#&#\\cr\\x&\\x\\cr\\x&\\x\\cr\\egroup\\egroup&\\x\\end{tabular} \\x", "new new new new old old"]]) {
+        const h = text2("\\newcommand\\hh{\\bgroup\\markoverwith{\\rule{2pt}{1pt}}\\ULon}" + b + tail), got = (h.split("Tail")[0].match(/old|new/g) || []).join(" ");
+        check("group-end-bgroup-" + n, got === want && / 1 North/.test(h) && / 2 South/.test(h) && /Tail old\./.test(h) && !/not closed|ULon|markoverwith|&/.test(h.replace(/&=|\\halign.*?\\cr old/g, "")), h); }
+      // (each leaves no group open: 255 are the most)
+      for (const [n, b] of [["cells", "\\begin{tabular}{l}\\bgroup a\\end{tabular} "], ["environments", "\\begin{own}\\bgroup a\\end{own} "]]) { const h = text2("\\newenvironment{own}{A}{B}" + b.repeat(300) + tail); check("group-end-bgroup-300-" + n, /Tail old\./.test(h) && !/stopped/.test(h), h.slice(0, 200)); }
+      check("group-end-ulem-300-times", /Tail old/.test(text2("\\newcommand\\hh{\\bgroup\\markoverwith{x}\\ULon}" + "w \\hh{q}\n\n".repeat(300) + tail)), "");
+      // (and drawn by the real KaTeX: each row of an alignment keeps its number)
+      setKatex(katex.renderToString, katex.__renderToHTMLTree);
+      for (const [pn, pre] of [["", ""], ["-fixed", fix], ["-inner", inner]]) {
+        const h = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n\\begin{align}a&=\\left(b\\right)\\label{x}\\\\c&=\\left[d\\middle|e\\right]\\label{y}\\end{align}\\begin{equation}z\\label{z}\\end{equation}\n\nSee \\ref{x} \\ref{y} \\ref{z}.\n\\end{document}\n", { cold: true }).chunks.join("");
+        check("group-end-left-right-numbers" + pn, /See (?:<[^>]+>)*1(?:<[^>]+>|\s)*2(?:<[^>]+>|\s)*3(?:<[^>]+>)*\./.test(h) && !/katex-error|#cc0000/.test(h), h.slice(-400)); }
+      setKatex((src) => src); }
+    // (a $ before \verb: \verb still reads its text from the line)
+    for (const [n, b, want] of [["", "A $\\verb|a%b|$ B", /A \\texttt\{a\\%b\} B/], ["-braces", "A $\\verb|a}b|=1$ and $\\verb|{|$ then $c$ B", /and \\texttt\{\\\{\} then c B/], ["-let", "\\let\\D=$A \\D\\verb|a%b|\\D{} B", /A \\texttt\{a\\%b\} B/], ["-next-line", "A $%\n\\verb|a%b|$ B", /a\\%b\} B/], ["-cell", "\\begin{tabular}{l|l}$\\verb|&|$ & B\\end{tabular}", /\\& ?\} B/]]) { const h = text2(b); check("group-end-dollar-before-verb" + n, want.test(h) && !/not closed/.test(h), h); }
+    // (a $$ over lines and after names; a line's end or a blank line between is none)
+    for (const [n, b, want] of [["comment", "$%\n  $\\def\\x{new}\\x$$ \\x", "new old"], ["names-over-lines", "\\let\\D=$\\D \n \\D\\def\\x{new}\\x\\D\\D \\x", "new old"], ["names-with-spaces", "\\let\\D=$\\D  \\D\\def\\x{new}\\x\\D \\D{} \\x", "new old"], ["a-blank-line", "$%\n\n$\\def\\x{new}\\x$ $a$ \\x", "new old"], ["two-dollars-apart", "$ $\\def\\x{new}\\x{} $a$ \\x", "new new"]]) { const g = (text2(b).match(/old|new/g) || []).join(" "); check("group-end-display-by-" + n, g === want, g); }
+    // (\bgroup and \egroup in a column's insertions)
+    for (const [n, b, want] of [["spec", "\\begin{tabular}{>{\\bgroup\\bfseries}l<{\\egroup}r}a & b\\\\ d & e\\end{tabular} \\x", "a b d e old"], ["multicolumn", "\\begin{tabular}{ll}\\multicolumn{1}{>{\\bgroup\\bfseries}c<{\\egroup}}{A} & b\\end{tabular}", "A b"], ["starred", "\\begin{tabular*}{5cm}{>{\\bgroup\\bfseries}l<{\\egroup}r}a & b\\end{tabular*}", "a b"]]) { const h = text2(b); check("group-end-bgroup-in-a-column-" + n, h === want, h); }
+    // (many braces too many, or unmatched brackets, take time in proportion)
+    { const t = (k, b) => { const d = doc2("\\begin{center}" + b.repeat(k) + "\\end{center}"); let m = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(); new Engine().update(d, { cold: true }); m = Math.min(m, performance.now() - a); } return m; };
+      for (const [n, b] of [["braces", "a {b} } "], ["brackets", "a]{b & c} "]]) { const a = t(2000, b), c = t(20000, b); check("group-end-extra-" + n + "-in-proportion", c < 25 * a + 50, [a, c]); } }
+    const u = text2("\\url|a$b| c"); check("group-end-url-bars-text", u === "a$b c", u);
+    const v = ["\\url|a$b c$ d", "\\url|{a}$b$| d"].map((b) => text2(b + "\n\nTail \\x.")); check("group-end-url-bars-not-an-address", v.every((h) => /d Tail old\.$/.test(h)) && /^\| ?ab c d/.test(v[0]) && /^\| ?ab\| d/.test(v[1]), v);
+    const c = text2("\\def\\s{\\aftergroup\\x}\\begin{figure}\\caption{A\\aftergroup\\s} B\\end{figure}"); check("group-end-twice-in-a-caption", /A\s*old\s+B/.test(c), c);
+    const m = text2("\\title{T}\\author{\\begingroup A}\\maketitle Body \\textbf{\\begingroup b} text."); check("group-end-begingroup-left-in-an-argument", /A.*Body b text\./.test(m), m); }
+  // (left open in an environment of the document's own: the text after it is text)
+  { const got = all(new Engine().update(doc("\\newenvironment{nt}{\\itshape}{}\\begin{nt}cost 5$ a\\end{nt} after $b$ end"), { cold: true })); check("formula-not-closed-in-own-environment", /not closed\s+after\s+b\s+end/.test(got), got); }
+}
 {
   // source positions (sync): each chunk's pos is the offset of the line where it begins; after an edit above them
   // (incremental: the later units' events are reused), the positions follow the text
@@ -1328,6 +1560,34 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   eng.update(doc, { inputs: { files: ei.files, resolve: ei.resolve, version: 1 } });
   const r2 = eng.update(doc, { inputs: { files: ei2.files, resolve: ei2.resolve, version: 2 } });
   check("input-change-rerenders", r2.stats.mode === "cold" && /\\mathbb ?\{Z\}/.test(r2.chunks.join("")), r2.stats.mode);
+  // A value of the state that is a string is compared as one: \frontmatter made \mainmatter changes every chapter after it
+  // (the text after the edit was kept as it was, its chapters numbered as before)
+  {
+    const doc = (m) => "\\documentclass{book}\n\\begin{document}\n\\chapter{Zero}\nText.\n\n" + m + "\nWords.\n\n\\chapter{One}\nMore.\n\n\\chapter{Two}\nEnd.\n\\end{document}\n";
+    const heads = (r) => r.chunks.join("\n").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/(?:Chapter \d+ )?(?:Zero|One|Two)/g)?.join("; "), cold = (m) => heads(new Engine().update(doc(m), { cold: true }));
+    const e = new Engine(); e.update(doc("\\frontmatter"), { cold: true });
+    const got = ["\\mainmatter", "\\backmatter", "\\mainmatter", "\\frontmatter"].map((m) => heads(e.update(doc(m))));
+    check("string-state-after-an-edit", got[0] === "Chapter 1 Zero; Chapter 2 One; Chapter 3 Two" && got[1] === "Chapter 1 Zero; One; Two" && got[2] === got[0] && got[3] === got[1] && got[0] === cold("\\mainmatter") && got[1] === cold("\\backmatter"), got);
+    // (a \let of a symbol to another; a definition made again in a group, the one before it back after the group)
+    setKatex((src) => src);
+    const seq = (...ds) => { const en = new Engine(), f = (r) => r.chunks.join("\n").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); let r; ds.forEach((d, i) => { r = en.update("\\documentclass{article}\n\\begin{document}\n" + d + "\n\\end{document}\n", { cold: !i }); }); return [f(r), f(new Engine().update("\\documentclass{article}\n\\begin{document}\n" + ds.at(-1) + "\n\\end{document}\n", { cold: true }))]; };
+    const sym = seq(...["\\vartheta", "\\Theta"].map((x) => "\\section{A}\n\\let\\theta" + x + "\nText.\n\\section{B}\nAngle $\\theta$.")), loc = seq(...[["one", ""], ["two", ""], ["two", " \\thefoo."]].map(([v, u]) => "\\section{A}\n\\def\\thefoo{" + v + "} text\n\\section{B}\n{\\def\\thefoo{x}} text\n\\section{C}\nend" + u));
+    check("symbol-let-after-an-edit", sym[0] === sym[1] && /Theta/.test(sym[0]) && !/vartheta/.test(sym[0]), sym);
+    check("group-restores-the-edited-definition", loc[0] === loc[1] && /end two\./.test(loc[0]), loc);
+    const t0 = performance.now(), sv = new Engine().update("\\documentclass{article}\n\\usepackage{shortvrb}\n\\begin{document}\n" + "\\MakeShortVerb{\\|}\\DeleteShortVerb{\\|}\n".repeat(8000) + "Last\n\\end{document}\n", { cold: true });
+    check("short-verbs-made-again", /Last/.test(sv.chunks.join("")) && performance.now() - t0 < 2500, Math.round(performance.now() - t0));
+    // (what the units after a checkpoint read is kept once for the document, not once for each unit: 200 headings before
+    //  2,000 definitions in groups took 400,000 entries for one edit)
+    {
+      const big = (w) => "\\documentclass{article}\n\\begin{document}\n" + Array.from({ length: 200 }, (_, i) => "\\section*{A}\n" + (i === 5 ? w : "Text") + ".\n").join("\n") + "\n" + Array.from({ length: 2000 }, (_, i) => "{\\def\\thelocal" + String(i).replace(/\d/g, (d) => "abcdefghij"[d]) + "{x}}").join("\n") + "\nEnd.\n\\end{document}\n";
+      const en = new Engine(), add = Set.prototype.add; let n = 0, r; en.update(big("Word"), { cold: true });
+      Set.prototype.add = function (x) { n++; return add.call(this, x); };
+      try { r = en.update(big("Work")); } finally { Set.prototype.add = add; }
+      check("an-edit-keeps-later-reads-once", n < 40000 && r.chunks.join("") === new Engine().update(big("Work"), { cold: true }).chunks.join(""), n);
+    }
+    const s = (v) => PMap.empty().set("k", v);
+    check("string-state-hash", !s("front").hashEquals(s("main")) && s("main").hashEquals(s("ma" + "in")) && !s("").hashEquals(s("x")) && s("a").set("k", "b").hashEquals(s("b")), "");
+  }
 }
 
 // ---- starred references, hyperref's \ref*{key} (and \pageref*, \autoref*, \nameref*, cleveref's \cref*): the same text
@@ -1427,6 +1687,21 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       const old = one("aastex"), a62 = one("aastex62"), a701 = one("aastex701");
       check("astronomy-journal-abbreviations-not-aastex6-under-aastex5", !/ApJL|PhRvD/.test(txt(old)) && ["apjl", "prd"].every((n) => old.problems.some((p) => p.kind === "command" && p.name === n)), [txt(old), old.problems.map((p) => p.name)]);
       check("astronomy-journal-abbreviations-aastex62-and-701", txt(a62) === txt(aas) && txt(a701) === txt(aas), [txt(a62), txt(a701)]);
+    }
+    // (\value{q} as a number: \setcounter{p}{\value{q}} set 0)
+    {
+      const v = txt(new Engine().update("\\documentclass{article}\n\\newcounter{q}\\newcounter{p}\\setcounter{q}{4}\\setcounter{p}{\\value{q}}\n\\begin{document}\n\\arabic{p}, \\setcounter{section}{\\value{p}}\\addtocounter{q}{\\value{q}}\\arabic{q}, \\ifnum\\value{q}>7 more\\fi\\section{A}\n\\end{document}\n", { cold: true })).replace(/\s+/g, "");
+      check("a-counters-value-as-a-number", v === "4,8,more5A", v);
+      // (a figure's counter, which only the preview's numbering has: said, as before)
+      const fv = new Engine().update("\\documentclass{article}\n\\newcounter{p}\n\\begin{document}\n\\begin{figure}\\caption{x}\\end{figure}\\setcounter{p}{\\value{figure}}\\arabic{p}\n\\end{document}\n", { cold: true });
+      check("a-renderers-counters-value-said", fv.problems.some((p) => p.name === "value"), fv.problems);
+    }
+    // (a class's own commands have a meaning before they are drawn: \ifdefined, \let, \providecommand, as pdflatex)
+    {
+      const run = (cls, pre, b) => txt(new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }));
+      const b = "\\ifdefined\\apj YES\\else NO\\fi. \\apj. \\alias. \\apjl.", pre = "\\let\\alias\\apj\\providecommand{\\apjl}{Fallback}";
+      const got = [run("aastex631", pre, b), run("article", "\\providecommand{\\apjl}{Fallback}", "\\ifdefined\\apj YES\\else NO\\fi. \\apjl."), run("mnras", "\\renewcommand{\\apj}{Mine}", "\\apj."), run("aastex631", "\\providecommand{\\affiliation}[1]{none}", "\\ifdefined\\affiliation YES\\else NO\\fi")];
+      check("class-commands-have-a-meaning", JSON.stringify(got) === JSON.stringify(["YES. ApJ. ApJ. ApJL.", "NO. Fallback.", "Mine.", "YES"]), got);
     }
     check("astronomy-journal-abbreviations-undefined-in-article", ["apj", "aap", "prd"].every((n) => art.problems.some((p) => p.kind === "command" && p.name === n)), art.problems.map((p) => p.name));
     // (Codex's final round of #19610: a note's own macros expanded, as LaTeX typesets it, and a journal's name in a note in
@@ -1668,6 +1943,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
           ["{article}", "\\usepackage[longnamesfirst]{natbib}\\title{On \\citet{a}}\\author{By \\citet{a}}\\date{}", "\\maketitle \\citet{a}", E(L), "On Ann and Al (2000) By Ann (2000) Ann (2000) References A."],
           ["{article}", "\\usepackage[longnamesfirst]{natbib}\\date{}", "\\title{On \\citet{a}} \\citet{a} \\maketitle", E(L), "Ann and Al (2000) On Ann (2000) References A."],
           ["{article}", N, "\\citep*{a} \\citet*{a}", E(["a", "Ann(2000){}"]), "(Ann, 2000) Ann (2000) References A."],
+          // (the options passed on to natbib)
+          ["{article}", "\\PassOptionsToPackage{numbers}{natbib}\\usepackage{natbib}", "\\citep{a,b} \\citet{b,a}", E(A, B), "[1, 2] Bob [2], Ann [1] References [1] A. [2] B."],
+          ["{article}", "\\PassOptionsToPackage{numbers}{natbib}\\usepackage[authoryear]{natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\PassOptionsToPackage{square,comma}{natbib}\\usepackage[round]{natbib}", "\\citep{a,b} \\citet{b,a}", E(A, B), "[Ann, 2000, Bob, 2001] Bob [2001], Ann [2000] References A. B."],
+          ["{article}", "\\usepackage{natbib}\\PassOptionsToPackage{numbers}{natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\PassOptionsToPackage{numbers}{url,natbib}\\usepackage{url,natbib}", "\\citep{a,b}", E(A, B), "(Ann, 2000; Bob, 2001) References A. B."],
+          ["{article}", "\\def\\o{square}\\PassOptionsToPackage{\\o}{natbib}\\usepackage{natbib}", "\\citep{a}", E(A), "[Ann, 2000] References A."],
           ["{article}", "\\usepackage[longnamesfirst]{natbib}", "\\citep{a}", E(["a", "Ann(2000){}"]), "(Ann, 2000) References A."],
           ["{article}", N, PT + "\\citet[see][p. 2]{a} \\citep[see][p. 2]{a}", E(["a", "Ann()"], B), "(Ann; Bob, 2001) Ann; Bob (2001) Ann, p. 2 (see Ann, p. 2) References A. B."],
           ["{article}", N, PT, yr("2020A", "2020B"), "(Ann, 2020A,B) Ann (2020A,B) References A. B."],
@@ -1768,8 +2050,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["beamer-href-options-in-a-frame", "beamer", "", "\\begin{frame}{T}\nA \\href[page=2]{guide.pdf}{Read} B.\nNext line.\n\\end{frame}", "T A Read B. Next line."],
       ["beamer-href-percent-in-a-fragile-frame", "beamer", "", "\\begin{frame}[fragile]{U}\nC \\href{my%20guide.pdf}{Read} D.\nNext line.\n\\end{frame}", "U C Read D. Next line."],
       ["achemso-url-percent", "achemso", "", "See \\url{a%2Fb} after.", "See a%2Fb after."],
+      ["revtex4-url-percent", "revtex4", "", "See \\url{my%20guide.pdf} for details.", "See my%20guide.pdf for details."],
       ["doi-package-href-percent", "article", "\\usepackage{doi}", "A \\href{my%20guide.pdf}{Read} B.", "A Read B."],
     ];
+    // (revtex4's own \\href reads % as a comment, as pdflatex does)
+    // (and it is no unknown class)
+    { const known = (c) => !new Engine().update("\\documentclass{" + c + "}\n\\begin{document}\nA\n\\end{document}\n", { cold: true }).problems.some((p) => p.kind === "class"); check("revtex4-is-a-known-class", known("revtex4") && !known("revtex5"), null); }
+    check("revtex4-href-comment", new Engine().update("\\documentclass{revtex4}\n\\begin{document}\nA \\href{http://x.org/%\ny}{Read} B.\n\\end{document}\n", { cold: true }).chunks.join("").includes('href="http://x.org/y"'), null);
     for (const [name, cls, pre, body, want] of rows) {
       const r = new Engine().update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });
       const t = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
@@ -1797,9 +2084,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ];
     for (const [name, b, want] of rows) { const r = one(b); check(name, txt(r) === want && !r.problems.length, [txt(r), r.problems.map((p) => p.kind + ":" + p.name)]); }
     // (and a format the preview can't give right is said, never a made-up value: a counter the renderer numbers itself (an
-    //  item's, the page's), a name that isn't a counter, one given through a macro, and values LaTeX refuses)
+    //  item's), a name that isn't a counter, one given through a macro, and values LaTeX refuses; the page's is the
+    //  page mark, sweep-thepage-known-difference)
     const said = [
-      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["Page [\\arabic{page}].", "arabic"], ["A[\\arabic{missing}].", "arabic"],
+      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["A[\\arabic{missing}].", "arabic"],
       ["\\newcounter{q}\\stepcounter{q}\\def\\which{q}A[\\arabic{\\which}].", "arabic"], ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
       ["\\newcounter{q}\\setcounter{q}{27}A[\\alph{q}].", "alph"], ["\\newcounter{q}\\setcounter{q}{100001}A[\\Roman{q}].", "Roman"],
     ];
@@ -1808,6 +2096,59 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     { const r = one("\\newcounter{ex}[enumi]\\begin{enumerate}\\item \\stepcounter{ex}A[\\arabic{ex}] \\item \\stepcounter{ex}B[\\arabic{ex}]\\end{enumerate} \\newcounter{sub}[section]\\section{X}\\stepcounter{sub}S[\\arabic{sub}].");
       check("format-of-a-counter-reset-by-an-item-is-said", !/[AB]\[\d+\]/.test(txt(r)) && r.problems.filter((p) => p.name === "arabic").length === 2 && /S\[1\]\.$/.test(txt(r)), [txt(r)]); }
     check("formats-it-cant-give-are-said", said.every(([b, cmd]) => { const r = one(b); return r.problems.some((p) => p.kind === "command" && p.name === cmd) && !/\[[\d∗†‡§¶‖]+\]/.test(txt(r).replace(/\\\w+/g, "")); }), said.map(([b]) => txt(one(b))));
+  }
+  // (the structure sweep, rank 3, each line pdflatex's for the probe: \footnotemark and \footnotetext, a minipage's own
+  //  lettered notes, a theorem's counter set, \verb*'s visible spaces; \thepage a documented difference)
+  {
+    const T = (d) => new Engine().update(d, { cold: true }).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,)\]])/g, "$1").trim();
+    const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n";
+    for (const [name, d, want] of [
+      ["sweep-footnotetext-after-footnotemark", doc("", "Leaf\\footnotemark{} and stem.\\footnotetext{Green.}"), "Leaf 1 and stem. 1 Green."],
+      ["sweep-footnotemark-with-a-number", doc("", "First\\footnote{Shared.} and next\\footnotemark[1]."), "First 1 and next 1. 1 Shared."],
+      ["sweep-footnotemarks-step-and-numbered-texts", doc("", "A\\footnotemark{} B\\footnotemark.\\footnotetext[1]{Red.}\\footnotetext[2]{Blue.}"), "A 1 B 2. 1 Red. 2 Blue."],
+      ["sweep-minipage-footnotes-lettered-apart", doc("", "\\begin{minipage}{4cm}Leaf\\footnote{Green.}\\end{minipage}\\par Stem\\footnote{Brown.}."), "Leaf a a Green. Stem 1. 1 Brown."],
+      ["sweep-minipage-numbered-notes-and-texts", doc("", "\\begin{minipage}{6cm}A\\footnote{Red.} B\\footnotemark{} C\\footnotetext{Blue.} D\\footnote[3]{Gold.} E\\footnotetext[2]{Grey.}\\end{minipage}"), "A a B 1 C D c E a Red. a Blue. c Gold. b Grey."],
+      ["sweep-title-notes-not-in-a-minipage", doc("\\title{T\\thanks{Note.}}\\author{A}\\date{}", "\\maketitle\\begin{minipage}{6cm}Box.\\end{minipage}\\par After."), "T ∗ A Box. After. ∗ Note."],
+      ["sweep-note-text-is-a-group", doc("", "\\def\\m{Outer}A\\footnotemark.\\footnotetext{\\def\\m{Inner}\\m} \\m\\footnote{\\def\\m{In}\\m} \\m."), "A 1. Outer 2 Outer. 1 Inner 2 In"],
+      ["sweep-mark-with-the-counters-value", doc("", "A\\footnote{Shared.} B\\footnotemark[\\value{footnote}] C\\footnote{New.}"), "A 1 B 1 C 2 1 Shared. 2 New."],
+      ["sweep-addtocounter-after-marks", doc("", "A\\footnotemark{} B\\footnotemark.\\addtocounter{footnote}{-1}\\footnotetext{Red.}"), "A 1 B 2. 1 Red."],
+      ["sweep-addtocounter-after-a-minipage", doc("", "\\begin{minipage}{6cm}A\\footnote{Note.}\\end{minipage}\\addtocounter{footnote}{1}B\\footnote{Page.}"), "A a a Note. B 2 2 Page."],
+      ["sweep-footnotetext-of-two-paragraphs", doc("", "A\\footnotemark.\\footnotetext{First.\\par Second.\n\nThird.} Tail."), "A 1. Tail. 1 First. Second. Third."],
+      ["sweep-footnotetext-label", doc("", "\\section{S}A\\footnotemark[5].\\footnotetext[5]{Note.\\label{n}}See \\ref{n}."), "1 S A 5.See 5. 5 Note."],
+      ["sweep-minipage-text-at-zero-label", doc("", "\\section{S}\\begin{minipage}{6cm}\\footnotetext{Note.\\label{z}}See [\\ref{z}].\\end{minipage}"), "1 S See []. Note."],
+      ["sweep-note-number-in-braces", doc("", "A\\footnotetext{Zero.} B\\footnotemark[\\value{footnote}] C\\footnote[{7}]{Seven.} D\\footnote{One.}"), "A B 0 C 7 D 1 0 Zero. 7 Seven. 1 One."],
+      ["sweep-footnotetext-steps-nothing-in-a-minipage", doc("", "\\begin{minipage}{6cm}A\\footnotetext{Zero.} B\\footnotemark[\\value{mpfootnote}] C\\footnote{One.}\\end{minipage}"), "A B 0 C a Zero. a One."],
+      ["sweep-mark-with-the-counters-own-format", doc("", "A\\footnote{One.\\label{f}} B\\footnotemark[\\thefootnote] C\\footnotemark[\\arabic{footnote}] D\\footnotemark[{1}] E\\footnotemark[\\ref{f}] F\\footnote{Two.}"), "A 1 B 1 C 1 D 1 E 1 F 2 1 One. 2 Two."],
+      ["sweep-counter-left-by-texts-and-numbers", doc("", "A\\footnote[7]{x}\\footnotetext{y}\\footnotemark[8]\\addtocounter{footnote}{1}B\\footnote{z}"), "A 7 8 B 2 7 x 0 y 2 z"],
+      ["sweep-each-minipage-from-a", doc("", "\\begin{minipage}{6cm}A\\footnote{One.}\\end{minipage}\\par\\begin{minipage}{6cm}B\\footnote{Two.}\\end{minipage}\\par\\begin{minipage}{6cm}\\addtocounter{mpfootnote}{1}C\\footnote{Three.}\\end{minipage}"), "A a a One. B a a Two. C b b Three."],
+      ["sweep-note-number-from-a-macro", doc("", "\\def\\m{3}A\\footnotemark[\\m].\\footnotetext[\\m]{Note.} B\\footnote[\\m]{Again.} C\\footnote{One.}"), "A 3. B 3 C 1 3 Note. 3 Again. 1 One."],
+      ["sweep-minipage-text-at-zero-unnumbered", doc("", "\\begin{minipage}{6cm}A\\footnotemark.\\footnotetext{Note.}\\end{minipage}"), "A 1. Note."],
+      ["sweep-minipage-counter-set-and-stepped", doc("", "\\begin{minipage}{6cm}\\setcounter{mpfootnote}{2}A\\footnote{Note.\\label{q}} \\stepcounter{mpfootnote}B\\footnote{Next.} See \\ref{q}.\\end{minipage}"), "A c B e See c. c Note. e Next."],
+      ["sweep-nested-minipages-count-on", doc("", "\\begin{minipage}{6cm}\\begin{minipage}{6cm}A\\footnote{Inner.}\\end{minipage}\\par C\\footnote{Last.}\\end{minipage}"), "A a a Inner. C b b Last."],
+      // (\\maketitle starts the footnotes again, \\value{footnote}'s too, but not beamer's, which counts the title's notes)
+      ["note-numbers-after-the-title", doc("\\title{T}\\author{Al}\\date{}", "A\\footnote{a}\\maketitle B\\footnotemark\\addtocounter{footnote}{1}\\footnotetext{t} C\\footnote{c} D\\footnotemark[\\value{footnote}]"), "A 1 T Al B 1 C 3 D 3 1 a 2 t 3 c"],
+      ["note-value-after-the-title", doc("\\title{T\\thanks{x}}\\author{Al\\footnote{y}}\\date{}", "\\maketitle B\\footnotemark[\\value{footnote}] \\addtocounter{footnote}{2}C\\footnotemark"), "T ∗ Al † B 0 C 3 ∗ x † y"],
+      ["sweep-footnotetext-star-is-its-text", doc("", "A\\footnotemark.\\footnotetext* Tail."), "A 1. Tail. 1 *"],
+      ["sweep-footnotemark-by-another-name", doc("", "\\let\\fm\\footnotemark A\\fm[4] B\\fm."), "A 4 B 1."],
+      ["sweep-notes-counted-again-by-chapter", doc("", "\\chapter{A}X\\footnote{a.}\\chapter{B}\\addtocounter{footnote}{2}Y\\footnotemark.\\footnotetext{b.}").replace("{article}", "{report}"), "Chapter 1 A X 1 1 a. Chapter 2 B Y 3. 3 b."],
+      ["sweep-setcounter-on-a-theorem", doc("\\usepackage{amsthm}\\newtheorem{claim}{Claim}", "\\setcounter{claim}{4}\\begin{claim}\\label{c}One.\\end{claim}See \\ref{c}."), "Claim 5. One. See 5."],
+      ["sweep-setcounter-on-a-shared-theorem-counter", doc("\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}", "\\setcounter{thm}{2}\\begin{lem}A.\\end{lem}\\addtocounter{thm}{3}\\begin{thm}B.\\end{thm}"), "Lemma 3 A. Theorem 7 B."],
+      ["sweep-verb-star-shows-its-spaces", doc("", "Use \\verb*|a b| here."), "Use a␣b here."],
+    ]) { const g = T(d); check(name, g === want, g); }
+    // (in math, a display's rows and \\text too: pdflatex sets the marks 1 and 2 and the notes 2 and 3)
+    { const m = new Engine().update(doc("\\usepackage{amsmath}", "\\begin{align} x&=1 \\footnotemark\\\\ y&=\\text{b\\footnotemark}\\end{align}\\footnotetext{One.} B\\footnote{Two.} $z\\footnotemark[1]$"), { cold: true }).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); check("sweep-footnotemark-in-math", /1 *\{\}\^\{1\}[^2]*b\{\}\^\{2\}.* B 3 z *\{\}\^\{1\} 2 One\. 3 Two\./.test(m), m); }
+    { const z = new Engine().update(doc("", "\\begin{minipage}{6cm}\\footnotetext{Note.}\\end{minipage}"), { cold: true }).chunks.join(""); check("sweep-minipage-text-at-zero-no-mark", /<div class="fn"[^>]*>Note\./.test(z), z); }
+    // (latex check: \setcounter or \addtocounter of a theorem's counter, its own or shared, is no problem)
+    {
+      const { checkResult: cr3 } = await import("./check.ts");
+      const probs = (src) => { const r = new Engine().update(src, { cold: true }); return [r.problems.length, cr3("a.tex", src, { outcome: "ok", beamer: false, problems: r.problems, frames: [], sage: [] }, []).problems.length]; };
+      const a = probs(doc("\\newtheorem{claim}{Claim}", "\\setcounter{claim}{4}\\begin{claim}A.\\end{claim}")), b = probs(doc("\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}", "\\addtocounter{thm}{2}\\begin{lem}A.\\end{lem}"));
+      check("sweep-setcounter-on-a-theorem-is-no-check-problem", a[0] === 0 && a[1] === 0 && b[0] === 0 && b[1] === 0, { a, b });
+    }
+    // (\thepage, a documented difference pinned side by side: pdflatex "Page 1. Page 2."; the preview doesn't lay out
+    //  pages, so a mark saying why, data-thepage for a pass after layout, never a made-up number nor \arabic shown)
+    const r = new Engine().update(doc("", "Page \\thepage.\\clearpage Page \\thepage."), { cold: true }), h = r.chunks.join("");
+    check("sweep-thepage-known-difference", /<span class="thepage" data-thepage="" title="page numbers aren’t known until the document is laid out in pages">#<\/span>/.test(h) && !r.problems.length && !/arabic/.test(h), [h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), "pdflatex: Page 1. Page 2."]);
   }
   // (the structure sweep against pdfLaTeX, rank 2, each expected line pdflatex's for the probe's source)
   {
@@ -2562,6 +2903,124 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-literal-katex-error-text-is-no-error", !lit.problems.some((p) => p.kind === "math") && lit.chunks.join("").includes("katex-error"), lit.problems);
   const bad = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\left( x$ more.\n\\end{document}\n");
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
+}
+
+// (\numberwithin{footnote}{section}: \footnotemark, its [n] and \footnote's too with the section's number, a minipage's
+//  notes lettered without it; expected values pdfLaTeX's)
+for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "1.1."]]) {
+  const r = new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\\numberwithin{footnote}{section}\n\\begin{document}" + ch + "\\section{S}\n\nA\\footnote{a} B\\footnotemark C\\footnotemark[7] D\\footnote[9]{d}\\begin{minipage}{5cm}M\\footnote{m} N\\footnotemark\\end{minipage} E\\footnote{e}\n\\end{document}\n");
+  const got = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), at = got.indexOf("A " + p);
+  check("footnotes-within-a-section-" + cls, got.slice(at) === "A 1 B 2 C 7 D 9 M a N 3 a m E 4 1 a 9 d 4 e".replace(/\d/g, (k) => p + k), got);
+}
+
+// (a document's own \thesection in the classes with chapters, with \numberwithin, a group's own and \appendix: the numbers
+//  pdfLaTeX writes to the .aux; amsbook's \numberwithin{section}{chapter} replaces the document's)
+{
+  const body = "\\chapter{C}\\section{S}\\label{s}\\subsection{U}\\label{u}\\begin{equation}x\\label{e}\\end{equation}{\\renewcommand{\\thesection}{G\\arabic{section}}\\section{T}\\label{g}}\\section{V}\\label{v}\\appendix\\chapter{A}\\section{B}\\label{a}\\begin{equation}x\\label{b}\\end{equation}\n\nRefs \\ref{s} \\ref{u} \\ref{e} \\ref{g} \\ref{v} \\ref{a} \\ref{b}.";
+  const refs = (cls, pre) => /Refs ([^<]*)\./.exec(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, ""))?.[1];
+  const own = "\\renewcommand{\\thesection}{\\Roman{section}}", eq = "\\numberwithin{equation}{section}";
+  for (const [n, cls, pre, want] of [
+    ["scrbook", "scrbook", own, "I I.1 1.1 G2 III I A.1"], ["scrbook-within", "scrbook", own + eq, "I I.1 I.1 G2 III I I.1"], ["memoir-within", "memoir", own + eq, "I I I.1 G2 III I I.1"],
+    ["amsbook", "amsbook", own, "I I.1 1 G2 III I 2"], ["amsbook-within", "amsbook", own + eq + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1.1 G2 1.3 A.1 A.1.1"],
+    ["scrreprt-then-within", "scrreprt", own + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1 G2 1.3 A.1 A.1"], ["amsbook-subsection-within-chapter", "amsbook", "\\numberwithin{subsection}{chapter}", "1 1.1 1 G2 3 1 2"],
+    ["scrreprt-chapter", "scrreprt", "\\renewcommand{\\thechapter}{\\Alph{chapter}}", "A.1 A.1.1 A.1 G2 A.3 A.1 A.1"],
+  ]) { const r = refs(cls, pre); check("own-heading-format-" + n, r === want, r); }
+}
+
+// (#9164: two titles, each with its own \maketitle: each as its fields are there. Expected values are pdfLaTeX's, but
+//  that memoir, beamer and titling list a title's notes again with the next one's, here once; what
+//  follows the first title is by class: a second title in beamer, memoir, KOMA's and llncs; its words as text in article,
+//  report, book and the AMS classes, whose \maketitle ends the title commands; nothing in IEEEtran and proc)
+{
+  const two = "\\title{First\\thanks{t1}}\\author{A. One\\thanks{a1}}\\date{May 1}\\maketitle Body one.\\footnote{f1} \\title{Second\\thanks{t2}}\\author{B. Two}\\date{May 2}\\maketitle Body two.\\footnote{f2}";
+  const R = (cls, body, opt = "") => new Engine().update("\\documentclass" + opt + "{" + cls + "}\n\\begin{document}\n" + body + "\n\\end{document}\n");
+  const words = (r) => r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), blocks = (r) => r.chunks.join("").split('class="titleblock"').length - 1;
+  for (const [c, t2, d1, d2] of [["memoir", "†", "May 1", "May 2"], ["scrartcl", "∗", "May 1", "May 2"], ["llncs", "∗", "No Institute Given", "No Institute Given"]]) {
+    const r = R(c, two), w = words(r);
+    check("two-titles-" + c, blocks(r) === 2 && w === "First ∗ A. One † " + d1 + " Body one. 1 ∗ t1 † a1 1 f1 Second " + t2 + " B. Two " + d2 + " Body two. 1 " + t2 + " t2 1 f2", w);
+  }
+  for (const [c, o] of [["article", ""], ["article", "[titlepage]"], ["report", ""], ["book", ""]]) {
+    const r = R(c, "\\title{First}\\author{A. One}\\date{May 1}\\maketitle Body one. \\title{Second\\thanks{t2}}\\author{B\\and C}\\date{May 2}\\maketitle Body two.", o), w = words(r);
+    check("two-titles-words-as-text-" + c + o, blocks(r) === 1 && w === "First A. One May 1 Body one. Secondt2B CMay 2Body two." && !r.problems.length, [w, r.problems]);
+  }
+  const am = R("amsart", "\\title{First}\\author{A}\\maketitle Body. \\keywords{kw}\\subjclass{11A}\\thanks{late}\\date{May 3} More.");
+  check("amsart-title-commands-after-maketitle", words(am) === "First A Body. kw11Alate More.", words(am));
+  for (const c of ["IEEEtran", "proc"]) { const r = R(c, two); check("two-titles-first-only-" + c, blocks(r) === 1 && /First/.test(words(r)) && !/Second|B\. Two/.test(words(r)) && /Body two/.test(words(r)), words(r)); }
+  const bm = R("beamer", "\\title{First}\\author{A. One}\\date{May 1}\\maketitle\\title{Second}\\maketitle\\begin{frame}\\titlepage\\end{frame}");
+  const bt = [...bm.chunks.join("").matchAll(/class="title">([^<]*)<\/div><div class="author"><span class="auth">([^<]*)/g)].map((m) => m[1] + "/" + m[2]).join();
+  check("two-titles-beamer-a-field-not-given-again-is-kept", bt === "First/A. One,Second/A. One,Second/A. One", bt);
+  // (what the text after one title may still give: llncs's \keywords, in its abstract; a \thanks, by class; titling, whose
+  //  \maketitle ends nothing)
+  for (const [n, c, body, want] of [
+    ["llncs-keywords", "llncs", "\\title{T}\\author{A}\\date{D}\\maketitle\\begin{abstract}Abs.\\keywords{kw1 \\and kw2}\\end{abstract}Body.", "T A No Institute Given Abstract Abs. Keywords: kw1 · kw2 Body."],
+    ["ieeetran-thanks", "IEEEtran", "\\title{T}\\author{A}\\maketitle Body.\\thanks{Funded.} More \\title{U\\thanks{q}}.", "T A Body.Funded. More ."],
+    ["tufte-thanks", "tufte-handout", "\\title{T}\\author{A}\\date{D}\\maketitle Body.\\thanks{Funded.} More.", "T A D Body. 1 More. 1 Funded."],
+    ["titling", "article", "\\usepackage{titling}\\title{First}\\author{A}\\date{D}\\maketitle One. \\title{Second}\\author{B}\\date{E}\\maketitle Two.", "First A D One. Second B E Two."],
+    ["titling-ieeetran", "IEEEtran", "\\usepackage{titling}\\title{First}\\author{A}\\date{D}\\maketitle One. \\title{Second}\\author{B}\\date{E}\\maketitle Two.", "First A D One. Second B E Two."],
+    ["titling-amsart", "amsart", "\\usepackage{titling}\\title{First}\\author{A}\\date{D}\\maketitle One. \\title{Second}\\author{B}\\date{E}\\maketitle Two.", "First D One. Second E Two."],
+    ["amsart-and", "amsart", "\\title{T}\\author{A}\\keywords{red \\and blue}\\maketitle \\keywords{green \\and black} \\author{B \\and C}", "T A green and black B and C Key words and phrases. red and blue."],
+    ["proc-no-date", "proc", "\\title{T}\\author{A}\\date{D}\\maketitle Body.", "T A Body."],
+    ["llncs-fields-cleared", "llncs", "\\title{T}\\author{A}\\institute{N}\\maketitle One. \\title{U}\\maketitle Two. \\author{B}\\maketitle", "T A N One. U No Author Given No Institute Given Two. No Title Given B No Institute Given"],
+    ["llncs-loose-notes", "llncs", "\\title{T}\\author{A}\\institute{N}Pre\\thanks{early}\\maketitle X\\thanks{late}\\title{U\\thanks{u}}\\author{B}\\institute{M}\\maketitle Y", "Pre 1 T A N X 1 ∗ early U ∗ B M Y ∗ late ∗ u"],
+    ["scrartcl-loose-notes", "scrartcl", "\\title{T\\thanks{t}}\\author{A}\\date{}\\maketitle X\\thanks{late}\\footnote{body}\\title{U\\thanks{u}}\\maketitle Y\\footnote{g}", "T ∗ A X 1 2 ∗ t 2 body ∗ late U ∗ A Y 1 ∗ u 1 g"],
+    ["article-loose-notes", "article", "Pre\\thanks{l1} P\\thanks{l2}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle Body\\footnote{f}", "Pre 1 P 2 T ‡ A § D Body 1 ∗ l1 † l2 ‡ t § a 1 f"],
+    ["report-footnote-first", "report", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A}\\date{D}\\maketitle Y\\footnote{y}", "X 1 1 x T 2 A D 2 t Y 1 1 y"],
+    ["beamer-notes", "beamer", "\\title{T\\thanks{t}}\\subtitle{S\\thanks{s}}\\author{A\\thanks{a}}\\institute{I\\thanks{i}}\\date{D\\thanks{d}}\\maketitle\\title{U}\\maketitle", "T 1 S 2 A 3 I 4 D 5 1 t 2 s 3 a 4 i 5 d U S 6 A 7 I 8 D 9 6 s 7 a 8 i 9 d"],
+    ["authblk-notes", "article", "\\usepackage{authblk}\\title{T\\thanks{t}}\\author[1]{A\\thanks{a}}\\date{}\\maketitle B\\footnote{f}", /T ∗ .*∗ t † a 1 f$/],
+    ["scrartcl-publishers-note", "scrartcl", "\\title{T\\thanks{t}}\\author{A}\\date{}\\publishers{P\\thanks{p}}\\maketitle B\\footnote{f}", /∗ t † p 1 f$/],
+    ["llncs-anonymous", "llncs", "\\title{T}\\author{Anonymous}\\institute{}\\maketitle Body.", "T Anonymous Body."],
+    ["paper-footnote-first", "paper", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A}\\date{D}\\maketitle Y\\footnote{y}", "X 1 T ∗ A D Y 1 ∗ t 1 x 1 y"],
+    ["acmart-abstract-footnote", "acmart", "\\title{T}\\author{A}\\begin{abstract}Abs\\footnote{x}\\end{abstract}\\maketitle Y\\footnote{y}", /Y 2 1 x 2 y$/],
+    ["tufte-notes", "tufte-handout", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle Y\\footnote{y}", "X 1 T 2 A 3 D Y 4 2 t 3 a 1 x 4 y"],
+    ["beamer-footer-no-mark", "beamer", "\\usetheme{Madrid}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle", /^T 1 A 2 D 1 t 2 a A T D 1 \/ 1$/],
+    ["footnotes-in-title-fields", "article", "\\title{T\\thanks{g}\\footnote{t}}\\author{A\\footnote{email}}\\date{}\\maketitle X\\footnote{body}", "T ∗ † A ‡ X 1 ∗ g † t ‡ email 1 body"],
+    ["footnotes-in-title-fields-title-page", "report", "\\title{T\\footnote{t}}\\author{A\\footnote{a}}\\date{D}\\maketitle X\\footnote{body}", "T 1 A 2 D 1 t 2 a X 1 1 body"],
+    ["footnotes-in-title-fields-beamer", "beamer", "\\title{T\\footnote{t}}\\author{A\\footnote{a}}\\date{D}\\maketitle\\begin{frame}X\\footnote{body}\\end{frame}", "T 1 A 2 D 1 t 2 a X 3 3 body"],
+    ["titling-amsart-no-date", "amsart", "\\usepackage{titling}\\title{First}\\author{Alpha}\\maketitle Body.", "First Body."],
+    ["titling-llncs", "llncs", "\\usepackage{titling}\\title{First}\\author{Alpha}\\date{}\\maketitle One.\\title{Second}\\maketitle Two.", "First Alpha One. Second Alpha Two."],
+    ["scrartcl-publishers-mark", "scrartcl", "\\title{T}\\author{A}\\date{D\\thanks{day}}\\publishers{P\\thanks{pub}}\\maketitle X", /P † .*D ∗ .*∗ day † pub$/],
+    ["footnotemark-in-a-title-field", "article", "\\title{T}\\author{A\\footnote{e}\\and B\\footnotemark}\\date{}\\maketitle X\\footnote{body}", "T A ∗ B † X 1 ∗ e 1 body"],
+    // (\footnotemark[n]: n as the class marks its title's notes, whichever notes there are, and nothing counted; pdfLaTeX's)
+    ...[["article", "\u2217", "\u2020", 1], ["scrartcl", "\u2217", "\u2020", 1], ["report", "1", "2", 1], ["book", "1", "2", 1], ["proc", "\u2217", "\u2020", 1], ["beamer", "1", "2", 3]].flatMap(([c, a, b, f]) => {
+      const T = (x) => "\\title{T}\\author{" + x + "}\\date{}" + (c === "beamer" ? "\\begin{frame}\\titlepage\\end{frame}\\begin{frame}X\\footnote{body}\\end{frame}" : "\\maketitle X\\footnote{body}");
+      const N = " " + a + " g1 " + b + " g2 ", end = (/^(report|book)$/.test(c) ? N + "X 1" : c === "beamer" ? N + "X 3" : " X 1" + N.trimEnd()) + " " + f + " body";
+      return [["mid", "A\\footnote{g1}\\and B\\footnotemark[2]\\and C\\footnote{g2}", [a, b, b]], ["later", "A\\footnotemark[2]\\and B\\footnote{g1}\\and C\\footnote{g2}", [b, a, b]], ["same", "A\\thanks{g1}\\and B\\footnotemark[1]\\and C\\thanks{g2}", [a, a, b]]]
+        .map(([n, x, m]) => ["footnotemark-n-" + n + "-" + c, c, T(x), "T A " + m[0] + " B " + m[1] + " C " + m[2] + end]);
+    }),
+    ["footnotemark-n-in-title-and-date", "article", "\\title{T\\thanks{t}}\\author{A\\footnotemark[1]\\and B\\footnotemark[0]}\\date{D\\footnotemark[2]}\\maketitle X\\footnote{body} Y\\footnotemark[1] Z\\footnotemark[7]", "T \u2217 A \u2217 B D \u2020 X 1 Y 1 Z 7 \u2217 t 1 body"],
+    ["ref-to-the-second-titles-note", "beamer", "\\title{T}\\author{A\\footnote{e}}\\date{}\\begin{frame}\\titlepage\\end{frame}\\title{U}\\author{B\\footnote{g\\label{grant}}}\\begin{frame}\\titlepage\\end{frame}\\begin{frame}See \\ref{grant}\\end{frame}", /U B 2 .*2 g .*See 2$/],
+    ["ref-to-a-title-note", "article", "\\title{T}\\author{A\\thanks{e\\label{eq}}\\and B\\footnotemark[1]}\\date{}\\maketitle X\\footnote{body} see \\ref{eq}", /see ∗ ∗ e 1 body$/],
+    ["footnote-in-revtex-title", "revtex4-2", "\\title{T\\footnote{n}}\\author{A}\\maketitle X", /^T 1 A X 1 n$/],
+    ["authblk-affil-note-order", "article", "\\usepackage{authblk}\\title{T}\\author{A\\thanks{an}}\\affil{I\\thanks{in}}\\date{D\\thanks{dn}}\\maketitle X", /D ‡ X ∗ an † in ‡ dn$/],
+    ["titling-llncs-no-institute", "llncs", "\\usepackage{titling}\\title{F}\\date{}\\maketitle X", "F No Author Given X"],
+    ["scrartcl-loose-then-second", "scrartcl", "\\title{T}\\author{A}\\date{D}\\maketitle X\\thanks{loose}\\title{U\\footnote{u}}\\maketitle Y\\footnote{b}", /∗ loose U ∗ A D Y 1 ∗ u 1 b$/],
+    ["beamer-date-only", "beamer", "\\title{}\\date{D}\\maketitle\\title{U}\\maketitle\\title{}\\date{}\\maketitle\\institute{I}\\maketitle", "D U D I"],
+  ]) {
+    const pk = /^\\usepackage\{\w+\}/.exec(body)?.[0] ?? "", pre = pk && pk + "\n", rest = body.slice(pk.length);
+    const w = words(new Engine().update("\\documentclass{" + c + "}\n" + pre + "\\begin{document}\n" + rest + "\n\\end{document}\n"));
+    check("after-the-title-" + n, want.test ? want.test(w) : w === want, w);
+  }
+  // (a \maketitle in the preamble, \patchcmd's, is not the first title)
+  for (const c of ["article", "report", "IEEEtran", "scrartcl", "amsart"]) {
+    const w = words(new Engine().update("\\documentclass{" + c + "}\n\\usepackage{etoolbox}\n\\patchcmd{\\maketitle}{x}{y}{}{}\n\\title{First}\\author{Ann}\\date{}\n\\begin{document}\n\\maketitle Body.\n\\end{document}\n"));
+    check("a-maketitle-in-the-preamble-" + c, w === "First Ann Body.", w);
+  }
+  // (a \sage in a \thanks after memoir's title isn't printed, so it isn't counted as shown)
+  const sg = R("memoir", "\\title{T\\thanks{n}}\\author{A}\\maketitle Body.\\thanks{\\sage{5}}"), sn = R("memoir", "\\title{T\\thanks{n \\sage{5}}}\\author{A}\\maketitle Body.");
+  check("after-the-title-hidden-sage", sg.sageItems.length === 1 && sg.sageItems[0].err === "hidden" && sn.sageItems.length === 1 && sn.sageItems[0].err !== "hidden", [sg.sageItems.map((x) => x.err), sn.sageItems.map((x) => x.err)]);
+  // (a \\thanks outside the fields is the next title's alone; so many of both don't repeat each other)
+  const lo = words(R("scrartcl", "\\title{T}\\author{A}\\date{D}Pre\\thanks{n0}\\maketitle One.\\thanks{n1}\\title{U}\\maketitle Two."));
+  check("two-titles-notes-between-them-once", lo.split("n0").length === 2 && lo.split("n1").length === 2 && lo.indexOf("n0") < lo.indexOf("One.") + 12 && lo.indexOf("n1") < lo.indexOf("U A"), lo);
+  const many = R("memoir", "\\title{T}\\author{A}" + "\\thanks{nn}\\maketitle\n\n".repeat(200)).chunks.join("");
+  check("two-titles-many-notes-linear", many.split("nn<").length - 1 === 200, many.split("nn<").length - 1);
+  // (the note's own type ends with it)
+  const bf = R("article", "\\title{T}\\author{A}\\date{}\\maketitle Before \\thanks{\\bfseries Bold} After.").chunks.join("");
+  check("after-the-title-thanks-is-a-group", /<(b|strong|span)[^>]*>\s*Bold\s*<\/\1>\s*After\./.test(bf), bf);
+  // (a replaced title's note isn't printed, so its \sage isn't counted as shown)
+  const rp = R("article", "\\title{T\\thanks{\\sage{5}}}\\title{U}\\author{A}\\date{}\\maketitle").sageItems;
+  check("a-replaced-titles-note-hidden-sage", rp.length === 1 && rp[0].err === "hidden", rp);
+  const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
+  check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
