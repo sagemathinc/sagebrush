@@ -123,7 +123,7 @@ export async function finishCocalcEntry(entry, { open, shown = () => true, root,
     // (with writes on, this tab's drafts, its session marker written first: web/cocalc/drafts.js)
     const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
     const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
-    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, onDownload, flushEdits, lockEdits, onSignedOut });
+    const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, files: writes ? files : null, onDownload, flushEdits, lockEdits, onSignedOut });
     if (store) {
       if (writes) store.historyStatus = bar.setHistory;
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and
