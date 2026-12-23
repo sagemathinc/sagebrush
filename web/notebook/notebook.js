@@ -3285,7 +3285,7 @@ export function createNotebook(root, opts = {}) {
       outstanding.add(key);
       leftChanged();
       guard();
-      emit("saved", unkeptSays(doc, what, e), { left: true });
+      emit("saved", unkeptSays(doc, what, e), { left: !(why?.shown && key === shown) });
     }
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
@@ -4652,11 +4652,11 @@ export function createNotebook(root, opts = {}) {
       if (n >= MAX_LEFT) throw Object.assign(new Error(`changes to ${n} notebooks you left aren't saved or kept yet${unkept.size ? ` (${[...unkept.values()].at(-1).error?.message ?? "not kept"})` : ""}: another opens once they are`), { leaving: true });
     },
     /** Resolves once no save of `st`'s notebook is under way, whether they were made or not. */
-    async settled(st) { for (let p; (p = unsettled.get(saveKey(st)));) await p; },
+    async storeSettled(st) { for (let p; (p = unsettled.get(saveKey(st)));) await p; },
     /** What isn't saved and waits for no save, a sentence for each notebook: those left, and the one shown while another
-     * tab writes it (nothing is sent from here then). */
+     * tab writes it (nothing is sent from here then). What the one shown says of its own save is not here ("saved"). */
     get unsaved() {
-      const out = new Map([...unkept].map(([key, u]) => [key, u.says]));
+      const out = new Map([...unkept].filter(([key, u]) => !(u.why?.shown && key === shown)).map(([key, u]) => [key, u.says]));
       for (const [key, f] of failed) {
         if (key !== shown) out.set(key, leftSays(f.sent, f.error?.message ?? f.error));
         else if (store?.readOnly) out.set(key, `not saved: ${meta.name ?? "this notebook"}, shown here: another tab is writing it, and your changes are saved once this one can`);

@@ -3142,7 +3142,7 @@ async function notOpened(e, left, asked) {
   if (e?.navWon) return true;
   const why = e?.message ?? String(e), back = left.store && left.id !== asked.id, asks = opensAsked;
   if (back) try {
-    await nb.settled(left.store);
+    await nb.storeSettled(left.store);
     if (nb.store || opensAsked !== asks) return false; // (another asked for meanwhile)
     // (and one asked for since that leaves this page first wins)
     await open(left.store, left.id, left.kind, null, { back: true, attach: attachSeq, current: () => opensAsked === asks });
@@ -3165,7 +3165,7 @@ async function notOpened(e, left, asked) {
   }, to = back ? left : asked, shown = cells().length > 0;
   notOpenedBar = [shown ? `The notebook couldn't be opened (${why}). What is shown here can't be edited or saved as it is. ` : `The notebook couldn't be opened (${why}). `,
     // (a journal's store let go since (openStore, openArrived) takes no more saves: opened by a new one, once its lock is free)
-    act("Try again", async () => (await gone, await nb.settled(to.store), !to.store.released ? open(to.store, to.id, to.kind) : to.store.initial ? openStore(await storeFor(to.id, to.store.initial), to.id) : openId(to.id)))];
+    act("Try again", async () => (await gone, await nb.storeSettled(to.store), !to.store.released ? open(to.store, to.id, to.kind) : to.store.initial ? openStore(await storeFor(to.id, to.store.initial), to.id) : openId(to.id)))];
   // (its cells and settings, not the share of the one it was)
   if (shown) notOpenedBar.push(" ", act("Keep it as a new notebook", () => {
     const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...doc } = nb.snapshot();
