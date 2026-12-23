@@ -3239,7 +3239,7 @@ export function createNotebook(root, opts = {}) {
   // before closing while there are any, their saves only here)
   const leftChanged = () => emit("left", leftCount());
   // (one whose save was busy stays outstanding until it is sent again: counted, asked about before closing)
-  const leftSettled = (s) => { if (!s.inflight && !unkept.has(s) && !busy.has(s) && !failed.has(s)) { outstanding.delete(s); s.followers = null; } leftChanged(); };
+  const leftSettled = (s) => { if (!s.inflight && !unkept.has(s) && !busy.has(s) && !failed.has(s)) { outstanding.delete(s); s.followers = s.last = null; } leftChanged(); };
   // (a save that failed, thrown or refused ("not saved: ..."), kept with ITS notebook, shown or left, with what it sent:
   // only a later save of that same notebook that succeeds clears it, never another notebook's; saved() sends a left one
   // again, and rejects, naming it, while any is still failed; a left one stays counted (LIMIT-900-2))
@@ -3252,8 +3252,9 @@ export function createNotebook(root, opts = {}) {
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
     failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error, landed: landed.get(saveKey(st)) ?? 0, n: ++failures });
     outstanding.add(mine);
-    // (the last text of a notebook left that is shown again (follow): unsaved here too, so the next flush sends it)
-    if (seq === mine.saveSeq && mine.followers?.has(shown)) lastJson = null;
+    // (the last text of a notebook left that is shown again (follow): unsaved here too, so the next flush sends it,
+    // unless a save of its own is on its way, which answers for both)
+    if (seq === mine.saveSeq && mine.followers?.has(shown) && !shown.inflight) lastJson = null;
   }
   function saveSucceeded(mine, seq) {
     if (unkept.get(mine)?.why?.shown) unkept.delete(mine); // (an earlier text of it, refused, its copy not kept)
@@ -3580,22 +3581,32 @@ export function createNotebook(root, opts = {}) {
   // (each notebook's saves not yet answered, in their order, {mine, doc, seen}; another array whenever one lands or is
   // answered: attach)
   const underWay = new Map();
-  // The last of the saves left under way (behind a lock, or a slow disk) for a notebook in this browser being opened, if
-  // it was made from `record`: the notebook opens with its text. Shown as the record has it, the person would type into
-  // an older text, and each save landing after would count as a change made elsewhere: put in place of what was typed
-  // (#23356). Not when something else wrote the record meanwhile: those saves are then kept beside it, as ever.
-  function lastUnderWay(key, record) {
-    const last = underWay.get(key)?.at(-1);
-    // (the revision it follows; a notebook made here and not saved since: its first)
-    return last && record.cells && !discarded.has(last.mine) && last.seen === last.mine.remoteSeen &&
-      record.rev === (last.mine.synced?.rev ?? 1) ? last : null;
+  // The last of the saves left under way (behind a lock, or a slow disk), or failed and to be sent again, for a notebook in
+  // this browser being opened, if it was made from `record`: the notebook opens with its text. Shown as the record has it,
+  // the person would type into an older text, and each save landing after would count as a change made elsewhere: put in
+  // place of what was typed (#23356). Not when something else wrote the record meanwhile: those saves are then kept beside
+  // it, as ever.
+  function lastUnsaved(key, record) {
+    if (!record.cells) return null;
+    // (the revision each follows; of a notebook made here and not saved since, its first)
+    const own = [...[...failed].filter(([, f]) => !f.st.late && saveKey(f.st) === key).map(([mine, f]) => ({ mine, doc: f.sent, seen: mine.remoteSeen })), ...(underWay.get(key) ?? [])]
+      .filter(({ mine, seen }) => !discarded.has(mine) && !mine.superseded && (mine.last || seen === mine.remoteSeen) && record.rev === (mine.synced?.rev ?? 1));
+    // (an older one sent again may wait behind a save of what followed it)
+    return own.findLast((e) => !own.some((x) => e.mine.followers?.has(x.mine))) ?? null;
+  }
+  // The notebook shown is left with saves waiting, or failed, that were made before a change from elsewhere it has taken in since: they
+  // send what it has now, as they would were it still shown, never the older text over that change.
+  function keepLast() {
+    if (store?.appliesSaves && !store.journaled && shown.remoteSeen && (shown.inflight || failed.has(shown))) shown.last = snapshot();
   }
   // The document just loaded, `last`'s text, is an edit of `record` that `last`'s showing saves. This one follows it, and
   // those it follows: `followers`, kept on the one left until all its saves are answered (leftSettled).
-  function follow(last, record) {
-    const list = record.cells;
+  function follow(last, record, s) {
+    const list = record.cells, me = shown;
     shown.synced = { ...syncedOf(record.rev, { ...record, cells: withCellIds(record.id, list) }), doc: baseOf(record.mode ?? mode, list) };
     for (const m of new Set([last.mine, ...outstanding])) if (m === last.mine || m.followers?.has(last.mine)) (m.followers ??= new Set()).add(shown);
+    // (its save failed, with none on its way: unsaved here, and tried again)
+    if (!last.mine.inflight && !s.readOnly) Promise.resolve().then(() => { if (shown === me && store === s) { lastJson = null; schedule(); } });
   }
   // `sent`, saved from the showing `mine`, is the record now, its revision `rev`; `made`: without the late results merged
   // into it as its save started. What follows `mine` was typed from that text or a later one, so it is their base too,
@@ -3609,7 +3620,11 @@ export function createNotebook(root, opts = {}) {
       if (made === sent) f.synced = { ...mine.synced, cells: new Map(mine.synced.cells) };
       else if (f === shown) f.synced = syncedOf(rev - 1, made);
     }
-    // (and what `mine` itself follows is all in this one: an edit of those that failed isn't sent again over it)
+    holds(mine);
+  }
+  // The text of `mine` is stored, or kept as a copy, and what it follows is all in it: an edit of those that failed isn't
+  // sent again.
+  function holds(mine) {
     for (const m of [...outstanding]) {
       if (!m.followers?.has(mine)) continue;
       m.superseded = true;
@@ -3655,6 +3670,7 @@ export function createNotebook(root, opts = {}) {
       if (!st.late) underWay.set(underWayKey, [...(underWay.get(underWayKey) ?? []), entry]);
       const start = () => {
         if (mine === shown && seen !== mine.remoteSeen) { sent = snapshot(); entry.seen = mine.remoteSeen; try { stamp = st.stamp?.() ?? stamp; } catch {} }
+        else if (mine.last && seen !== mine.remoteSeen) sent = mine.last;
         // (a later showing that follows this one has saved: this text is in that, or replaced there)
         if (mine.superseded && !st.late) return Promise.resolve({ superseded: true });
         const made = sent;
@@ -3793,18 +3809,20 @@ export function createNotebook(root, opts = {}) {
         }
       }
       // (a later text of it is still on its way: that save answers for this one, which sent after it would replace it)
-      if (m.inflight && f.seq < m.saveSeq) continue;
+      // (so does that of a notebook opened from it, with its text)
+      if ((m.inflight && f.seq < m.saveSeq) || [...(m.followers ?? [])].some((x) => x.inflight || failed.has(x))) continue;
       resent.set(m, f.seq);
       // A fresh load may omit its revision. Guard the whole-document retry even
       // when a reopen saved the late result instead of the detached writer.
       if (m.left) m.synced.rev ??= 0;
-      queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge, f.autosaveId);
+      queueSave(m, f.st, m.last ?? f.sent, f.json, m.remoteSeen, f.afterMerge, f.autosaveId);
     }
     await saveChain;
     for (const [m, seq] of resent) {
       const f = failed.get(m);
       if (!f || f.seq <= seq || m === shown || busy.has(m)) continue;
       failed.delete(m);
+      holds(m);
       saveChain = saveChain.then(() => keepDetached(m, f.sent, null, whyNot(f.error)));
     }
     await saveChain;
@@ -4596,14 +4614,15 @@ export function createNotebook(root, opts = {}) {
       if (my !== attachSeq) return overtaken();
       attaching = null;
       if (timer) flush();
+      keepLast();
       unsubscribe?.();
       unsubscribe = null;
       store = null;
       endHold?.();
-      const last = kept ? lastUnderWay(saveKey(s), doc) : null, record = doc;
-      if (last) doc = { ...withLateResult(last.mine, last.doc), rev: record.rev };
+      const last = kept ? lastUnsaved(saveKey(s), doc) : null, record = doc;
+      if (last) doc = { ...withLateResult(last.mine, last.mine.last ?? last.doc), rev: record.rev };
       load(doc, s);
-      if (last) follow(last, record);
+      if (last) follow(last, record, s);
       store = s;
       finish(true);
       // (another document now shown, said even when no cell is active (no "active" event then): what follows a document
@@ -4705,6 +4724,7 @@ export function createNotebook(root, opts = {}) {
       // counts (storeSnapshot) only describe the record when no save is in flight.
       if (store?.updateExisting && store.id === meta.id && [...runsUnderWay.values()].includes(store))
         shown.left = { st: store, doc: shown.inflight ? snapshot() : storeSnapshot() };
+      keepLast();
       unsubscribe?.(); unsubscribe = null;
       if (store?.journaled) store.onremote = null;
       store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard();
