@@ -145,6 +145,9 @@
     "differs": [
       "Uses little-endian storage. Refuses characters outside the basic multilingual plane, 64-bit integer results that lose precision, and bytes other than 0 and 1 as logical."
     ],
+    "tags": [
+      "data types"
+    ],
     "status": "partial"
   }
 ]

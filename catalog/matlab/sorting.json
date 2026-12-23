@@ -162,6 +162,9 @@
     "differs": [
       "Tables, timetables, categorical and datetime arrays and missing strings are unavailable. Row comparisons require real numeric, logical or character matrices."
     ],
+    "tags": [
+      "sorting"
+    ],
     "status": "partial"
   },
   {
@@ -178,6 +181,9 @@
     ],
     "differs": [
       "'rows' takes real or text matrices in ascending order only. A monotonic test of slices sorted in different directions is refused."
+    ],
+    "tags": [
+      "sorting"
     ],
     "status": "partial"
   }

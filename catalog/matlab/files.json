@@ -115,6 +115,9 @@
     "differs": [
       "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. Bracket patterns accept a list of literal nonspace characters. Inexact 64-bit integer results are refused."
     ],
+    "tags": [
+      "files"
+    ],
     "status": "partial"
   },
   {
@@ -152,6 +155,9 @@
       }
     ],
     "differs": [],
+    "tags": [
+      "files"
+    ],
     "status": "full"
   }
 ]
