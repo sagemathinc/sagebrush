@@ -162,3 +162,37 @@ test("expm1 and log1p of small complex numbers keep their digits", () => {
     "abs(expm1(2 + 3i) - (exp(2 + 3i) - 1)) < 1e-14 && abs(log1p(3 + 4i) - log(4 + 4i)) < 1e-15",
   ]);
 });
+
+test("mod and rem: an exact quotient and one that underflows keep the remainder", () => {
+  checks([
+    "isequal([mod(2^50 + .25, .5) rem(2^50 + .25, .5)], [.25 .25]) && isequal(mod([2^50 + .25 0.3], [.5 .1]), [.25 0])",
+    "isequal([mod(single(2^21 + .25), .5) rem(single(2^21 + .25), .5)], single([.25 .25])) && mod(single(0.3), single(0.1)) == 0",
+    "mod(eps(0), 2.5) == eps(0) && rem(eps(0), 2.5) == eps(0) && isequal(mod([eps(0) 3], 2.5), [eps(0) .5])",
+    "isequal(mod([2^50 + .25 0.3]*2^-1000, [.5 .1]*2^-1000), [.25 0]*2^-1000)",
+  ]);
+});
+
+test("round: the single just below a tie, and negative zero", () => {
+  checks([
+    "isequal([round(single(.5 - 2^-24)) round(single(.5 - 2^-24), 0)], single([0 0])) && round(0.49999999999999994, 0) == 0",
+    "isequal(1./round([0 -0]), [Inf -Inf]) && isequal(1./round(single([0 -0])), single([Inf -Inf]))",
+    "isequal(round([0.285 1.005 -1.005], 2), [0.29 1.01 -1.01]) && isequal(round(single([1.005 2.675]), 2), single([1.01 2.68]))",
+  ]);
+});
+
+test("64-bit integers with a double: a result just beside a tie is rounded once", () => {
+  checks([
+    "isequal([int64(1) + (0.5 - 2^-54), int64(3)*0.8333333333333333, int64(5)/3.3333333333333335], int64([1 2 1]))",
+    "int64(5)*0.3 == 1 && isequal([int64(5) 3]*0.3, int64([1 1])) && uint64(5)*0.3 == 1",
+    "isequal([int64(5)/int64(2) int64(-5)/2 int64(1) + 0.5 int64(3)*0.5], int64([3 -3 2 2]))",
+  ]);
+});
+
+test("idivide, bitand and bitshift refuse classes and shifts their pages rule out", () => {
+  errors([
+    ["idivide(int64(7), 2)", "int64"],
+    ["idivide(7, uint64(2))", "uint64"],
+    ["bitand(uint8(3), logical([1 0]))", "same class"],
+    ["bitshift(1, Inf)", "integer values"],
+  ]);
+});

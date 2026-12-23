@@ -581,7 +581,11 @@ def _pchip_pp(x, y, name="pchip"):
         # (complex values: the real and imaginary parts' own pchip slopes)
         if np.iscomplexobj(yv):
             return np.array(slopes(yv.real)) + 1j * np.array(slopes(yv.imag))
-        return np.array((_m._pchip_slopes if name == "pchip" else _m._makima_slopes)(list(X), [float(t) for t in yv]))
+        if name == "pchip":
+            f = _m._pchip_slopes
+        else:
+            from _matlab_poly import _makima_slopes as f  # (loaded here: it isn't in MATLAB's start)
+        return np.array(f(list(X), [float(t) for t in yv]))
     rows = [_cubic_coefs(X, Y[di], slopes(Y[di])) for di in range(dim)]
     pieces = rows[0].shape[0]
     C = np.zeros((pieces * dim, 4), dtype=np.result_type(*[r.dtype for r in rows]))
