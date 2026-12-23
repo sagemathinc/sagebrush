@@ -4183,7 +4183,8 @@ def _grow_dims(dims, args, vdims):
         return tuple(list(grown[:n - 1]) + list(dims[n - 1:])) if grown[:n - 1] != d[:n - 1] else dims
     # vdims: the right side's non-singleton dimensions, for colons over empty dimensions
     vnon = [x for x in vdims if x != 1]
-    none = _prod(dims) == 0 and any(a is not COLON and _ivec(a, d[k], k, True)[0].size == 0 for k, a in enumerate(args))
+    # (an empty right side, and a subscript that selects nothing: [] itself still takes the right side's size)
+    none = 0 in vdims and _prod(dims) == 0 and any(dims) and any(a is not COLON and _ivec(a, d[k], k, True)[0].size == 0 for k, a in enumerate(args))
     for k in range(n):
         a = args[k]
         if a is COLON:

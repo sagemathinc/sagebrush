@@ -39,6 +39,8 @@ test("indexed assignment and deletion: sizes must agree, and selecting nothing c
     ["A = magic(3); A(false) = [];", "isequal(A, magic(3))"],
     ["A = magic(3); A(5) = [];", "isequal(size(A), [1 8])"],
     ["A = zeros(0,16,5); A(:,:,1:0) = zeros(3,0);", "isequal(size(A), [0 16 5])"],
+    ["a = zeros(0,0); a([],:) = 1.5; b = zeros(0,0); b(:,[]) = 1.5;", "isequal(size(a), [0 1]) && isequal(size(b), [1 0])"],
+    ["a = zeros(0,0); a(:,[]) = zeros(3,0); b = zeros(0,3); b([],:) = 1.5;", "isequal(size(a), [3 0]) && isequal(size(b), [0 3])"],
     ["A = zeros(3); A(1,:) = [1;2;3];", "isequal(A(1,:), 1:3)"],
     ["A = zeros(2,2,2); A(:,1,:) = [1 2;3 4];", "isequal(A(:,1,2), [2;4])"],
     ["A = []; A(:,:) = [1 2;3 4];", "isequal(A, [1 2;3 4])"],
