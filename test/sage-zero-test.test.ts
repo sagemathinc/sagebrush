@@ -115,6 +115,9 @@ const NOT_ZERO = [
   // a denominator that is zero only once it is rewritten
   "1 + 1/(sinh(x)/x + cosh(x)/x - exp(x)/x)",
   "(sin(x)^2 + cos(x)^2 - 1)/(cos(2*x) - 2*cos(x)^2 + 1)",
+  // zero for the decimals, not for the doubles: 0.3 is not 3 times 0.1
+  "sgn(0.29*x - 29) - sgn(29*x/100 - 29)",
+  "sin(0.3*x) - 3*sin(0.1*x) + 4*sin(0.1*x)^3",
   // the last term is 1, and a rounded sum absorbs it
   "1e20*sin(2*x)^2 + 1e20*cos(2*x)^2 - 1e20 + 1/(sin(x)^2 + cos(x)^2)",
 ];
@@ -137,6 +140,12 @@ test("what isn't zero is never called zero, and never proved zero", () => {
 test("floating-point coefficients: zero, but not proved", () => {
   const rows = ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.3^2)/(x - 0.3) - x - 0.3", "(x^2 - 3.3^2)/(x - 3.3) - x - 3.3"];
   assert.deepEqual(answers(rows), rows.map(() => "True True False None"));
+});
+// Sage 10.10: 2 for both
+test("rows that differ by a double's rounding are independent", () => {
+  for (const row of ["sgn(0.29*x - 29), sgn(29*x/100 - 29)", "sin(0.3*x), 3*sin(0.1*x) - 4*sin(0.1*x)^3"]) {
+    assert.deepEqual(sage(`print(matrix(SR, [[${row}], [1, 1]]).rank())`), ["2"], row);
+  }
 });
 // Sage 10.10 raises an error here too
 test("a denominator that expands to zero is a division by zero", () => {

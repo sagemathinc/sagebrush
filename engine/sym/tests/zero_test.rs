@@ -269,6 +269,9 @@ fn floats_prove_nothing() {
         "1e20*sin(x)^2 + 1e20*cos(x)^2 - 1e20 + tan(x)*cot(x)",
         "1.0*x*(1e16*sin(x)^2 + 1e16*cos(x)^2 - 1e16 + sin(y)^2 + cos(y)^2)",
         "(x + 1.5)^(1e9) - y",
+        // zero for the decimals, not for the doubles
+        "sgn(0.29*x - 29) - sgn(29*x/100 - 29)",
+        "sin(0.3*x) - 3*sin(0.1*x) + 4*sin(0.1*x)^3",
     ] {
         assert_eq!((is_zero(&parse(s)), zero_test(&parse(s))), (false, Zero::Unknown), "{s}");
     }

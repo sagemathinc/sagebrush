@@ -95,7 +95,9 @@ pub fn zero_test(e: &Expr) -> Zero {
 /// `simplify_full` and not proved to be defined nowhere. A 0 made of doubles
 /// is confirmed with the decimals they were written as, so that no term is
 /// absorbed (1e20 + 1); there is nothing to confirm it with when one of them
-/// is the rounded result of a computation (3.3^2).
+/// is the rounded result of a computation (3.3^2). That check only takes a 0
+/// away. What proves a zero is the binary value of each double: 0.3*x is not
+/// 3*(0.1*x).
 pub fn is_zero(e: &Expr) -> bool {
     if e.is_zero() || exact(e) {
         return is_zero_as_it_is(e);
@@ -105,7 +107,7 @@ pub fn is_zero(e: &Expr) -> bool {
     }
     // (not simplify_full: it can take a thousand times longer with exact numbers)
     let proved = |x: Expr| x.is_zero() || has_kernel(&x) && by_normal_form(&x, &Work::new()) == Some(Zero::Proved);
-    exactly(e, decimal).is_some_and(proved) || exactly(e, |x| Some(q_from_f64(x))).is_some_and(proved)
+    exactly(e, |x| Some(q_from_f64(x))).is_some_and(proved)
 }
 
 fn is_zero_as_it_is(e: &Expr) -> bool {
