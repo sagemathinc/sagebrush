@@ -786,6 +786,18 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:as.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dimnames<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:proportions": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

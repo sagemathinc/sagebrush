@@ -59,6 +59,21 @@ def print_method(sess, value):
     return True
 
 
+def refuse_own_method(sess, generic, classes):
+    """Refuse a call of generic on a table, or of as.table(), where the program defines a method for one of the
+    classes: R runs it (rill-tests/table/test_6.R tab6-method-refused), and s3.py's dispatch is for the classes of
+    the program's own."""
+    for c in classes:
+        name, frame = generic + "." + c, sess.frame
+        while frame is not None and name not in frame.bindings:
+            frame = frame.parent
+        if frame is not None or name in sess.globals or sess.scopes or sess.attached:
+            from .s3 import find_method
+            if find_method(sess, name, sess.frame) is not None:
+                from .eval import NotSupported
+                raise NotSupported("calling %s as the program defines it" % name)
+
+
 OPS = frozenset("+ - * / ^ %% %/% == != < <= > >= & | !".split())
 
 
