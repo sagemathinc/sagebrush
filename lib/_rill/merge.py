@@ -5,9 +5,9 @@ black-box output shows it (rill-tests/df/test_12.R, test_76.R, test_84.R) and as
   as.character() texts joined by a carriage return.  Where that text would match rows whose values differ (0.1 + 0.2
   and 0.3, NA and "NA", a return inside a string) merge() is refused.
 - Rows.  Matched rows go by their key's first appearance in x, for each row of x its rows of y; then x's unmatched
-  rows (all.x), then y's (all.y).  Rows of one key are in the order _tied_order gives, which isn't their own from 9
-  rows on.  sort = TRUE then sorts stably: by the result's key columns when unmatched rows were added, else by what
-  was matched (a factor's labels, several keys' joined text).
+  rows (all.x), then y's (all.y).  Rows of one key keep their own order: ?merge promises none, and R 4.5.3's differs
+  from 9 rows on (design/rill.md section 14).  sort = TRUE then sorts stably: by the result's key columns when
+  unmatched rows were added, else by what was matched (a factor's labels, several keys' joined text).
 - Columns.  The keys from x (y's unmatched ones added as rbind() adds rows), the rest of x, the rest of y.
 
 Refused: other classes than data.frame, no key columns with no rows (R gives a matrix), a key column given twice."""
@@ -181,31 +181,6 @@ def _several_keys(xs, ys):
     return keys
 
 
-def _tied_order(codes):
-    """The positions of codes in increasing order, equal ones in the order R 4.5.3 leaves them.  Measured, not
-    documented: the order an insertion sort over decreasing gaps leaves the codes in, 0 (a row without a match) among
-    them, with the gaps 1, 4, 13, 40, 121, ... (h, then 3 h + 1), the next one used from 9 h rows on: at 9, 36, 117
-    and 360 rows the order changes and at 8, 35, 116 and 359 it has not (new-cases.R tied-*; test_84.R
-    merge-tied-rows).  Without ties, or in order already, any sort gives it."""
-    n = len(codes)
-    order = sorted(range(n), key=codes.__getitem__)
-    if n < 9 or all(codes[i] < codes[j] for i, j in itertools.pairwise(order)) or \
-            all(i < j for i, j in itertools.pairwise(order)):
-        return order
-    gaps = [1]
-    while n >= 9 * gaps[-1]:
-        gaps.append(3 * gaps[-1] + 1)
-    order, codes = list(range(n)), list(codes)
-    for h in reversed(gaps):
-        for i in range(h, n):
-            c, at, j = codes[i], order[i], i
-            while j >= h and codes[j - h] > c:
-                codes[j], order[j] = codes[j - h], order[j - h]
-                j -= h
-            codes[j], order[j] = c, at
-    return order
-
-
 def _matched(kx, ky):
     """(the matched rows of x in order, their partners in y by key, x's rows without a match, y's)."""
     there = set(ky)
@@ -215,7 +190,7 @@ def _matched(kx, ky):
         if k in there and k not in code:
             code[k] = len(code) + 1
     cx, cy = [code.get(k, 0) for k in kx], [code.get(k, 0) for k in ky]
-    ox, oy = _tied_order(cx), _tied_order(cy)
+    ox, oy = (sorted(range(len(c)), key=c.__getitem__) for c in (cx, cy))
     partners = {}
     for j in oy:
         if cy[j]:

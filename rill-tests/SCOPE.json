@@ -321,6 +321,7 @@
   "rill-tests/df/test_86.R",
   "rill-tests/df/test_87.R",
   "rill-tests/df/test_88.R",
+  "rill-tests/df/test_89.R",
   "rill-tests/files/test_4.R",
   "rill-tests/files/test_5.R",
   "rill-tests/sets/test_1.R",

@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "unsorted-by-first-in-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k  i  j\n1  2  1  2\n2  2  1  6\n3  2  3  2\n4  2  3  6\n5  1  2  1\n6  1  2  4\n7  1  5  1\n8  1  5  4\n9  3  4  5\n10 9  6 NA\n11 7  7 NA\n12 8 NA  3\n13 6 NA  7\n   k  i  j\n1  1  2  1\n2  1  2  4\n3  1  5  1\n4  1  5  4\n5  2  1  2\n6  2  1  6\n7  2  3  2\n8  2  3  6\n9  3  4  5\n10 6 NA  7\n11 7  7 NA\n12 8 NA  3\n13 9  6 NA\n"
+  },
+  {
+   "id": "several-keys-joined-text-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a b i.x i.y\n1   a 1   4   4\n2   A 1   5   5\n3   a 2   2   2\n4 a b c   1   1\n5 a.b c   3   3\n6  ab a   6   6\n    a b i.x i.y\n1   a 1   4   4\n2   a 2   2   2\n3   A 1   5   5\n4 a b c   1  NA\n5 a.b c   3   3\n6  ab a   6   6\n"
+  },
+  {
+   "id": "several-keys-na-as-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b i.x i.y\n1   MA 1   1   1\n2 <NA> 1   3   3\n3   NB 1   2   2\n4   nz 1   4   4\n     a b i.x i.y\n1   MA 1   1  NA\n2   NB 1   2   2\n3   nz 1   4   4\n4 <NA> 1   3   3\n"
+  },
+  {
+   "id": "date-key-order-by-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            k i j\n1  -768-02-04 4 4\n2  2020-01-01 3 2\n3  2020-01-01 3 3\n4  2020-01-01 2 2\n5  2020-01-01 2 3\n6 10183-09-21 1 1\n7        <NA> 5 5\n"
+  },
+  {
+   "id": "factor-key-order-by-label-or-code",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k i.x i.y\n1 a   1   1\n2 b   2   2\n  k i.x i.y\n1 b   2  NA\n2 a   1   1\n"
+  },
+  {
+   "id": "row-names-key-as-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Row.names  a  b\n1          1  1  1\n2         10 10 10\n3         11 11 11\n4          2  2  2\n5          3  3  3\n6          4  4  4\n7          5  5  5\n8          6  6  6\n9          7  7  7\n10         8  8  8\n11         9  9  9\n'data.frame':\t2 obs. of  3 variables:\n $ Row.names: chr  \"p\" \"q\"\n $ a.x      : int  1 2\n $ a.y      : int  NA 2\n  k z a\n1 q 1 2\n"
+  },
+  {
+   "id": "incomparable-one-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k i j\n1  1 2 1\n2 NA 1 2\n  k i j\n1 1 2 1\n   k  i  j\n1  1  2  1\n2  2  3 NA\n3  3 NA  3\n4 NA  1 NA\n5 NA NA  2\n   k i j\n1 NA 1 2\n"
+  },
+  {
+   "id": "incomparable-several-keys",
+   "status": 1,
+   "stderr": "Error in merge.data.frame(x, x, incomparables = NA) : \n  'incomparables' is supported only for merging on a single column\nCalls: merge -> merge.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "no-dups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"id\"   \"v\"    \"id.y\"\n[1] \"id\" \"v\"  \"id\"\n"
+  },
+  {
+   "id": "repeated-names-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"id\"    \"v.x.x\" \"v.y.x\" \"v.x.y\" \"v.y.y\"\n[1] \"id\"  \"v.x\" \"v.y\" \"v.x\" \"v.y\"\n"
+  },
+  {
+   "id": "by-empty-logical",
+   "status": 1,
+   "stderr": "Error: 'by' must match number of columns\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "by-list",
+   "status": 1,
+   "stderr": "Error: 'by' must specify one or more columns as numbers, names or logical\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/df/test_89.R",
+ "format": "rill-out",
+ "v": 1
+}
