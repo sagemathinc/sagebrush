@@ -2836,7 +2836,8 @@ def _text_more(art, kw, ax):
     c = kw.get("color", kw.get("c"))
     o["color_set"] = rcParams["text.color"] if c is None else c
     if kw.get("bbox") is not None and o.get("later") is None:
-        art._bbox = dict(kw["bbox"])
+        from matplotlib.text import _own_pad
+        art._bbox = _own_pad(kw["bbox"], art.get_fontsize())
     try:
         if kw.get("rotation_mode") is not None:
             from matplotlib.text import _rotation_mode
@@ -2874,15 +2875,21 @@ class _TextArtist(_Artist, _Boxed):
     """What ax.text returns: its string, font, color, place and box read and set, as matplotlib's Text"""
 
     def _box_changed(self):
-        from matplotlib._annotations import text_box
-        self._prim.options["box"] = None if self._bbox is None else text_box(self._bbox, self.get_fontsize())
+        from matplotlib._annotations import _Later, text_box
+        try:
+            self._prim.options["box"] = None if self._bbox is None else text_box(self._bbox, self.get_fontsize())
+        except _Later as e:  # (matplotlib's error when it is drawn)
+            self._prim.options["later"] = e.args
 
     def get_fontsize(self):
         return self._prim.options["fontsize"] / PT
 
     def set_fontsize(self, size):
+        from matplotlib._annotations import set_size
         from matplotlib.text import _font_size
-        self._prim.options["fontsize"] = _font_size(size) * PT
+        set_size(self._prim, _font_size(size))
+        if self._bbox is not None:
+            self._box_changed()
 
     get_size, set_size = get_fontsize, set_fontsize
 
@@ -2934,7 +2941,8 @@ class _TextArtist(_Artist, _Boxed):
 
     def get_color(self):
         o = self._prim.options
-        return o.get("color_set", o.get("color_given") or o.get("color")) or rcParams["text.color"]
+        c = o.get("color_set", o.get("color_given") or o.get("color"))
+        return rcParams["text.color"] if c is None else c
 
     def set_color(self, c):
         from matplotlib.text import _check_color
