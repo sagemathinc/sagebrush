@@ -279,11 +279,35 @@ export async function verify({ decision, release, stamp, afterState, cf, fetchIm
 }
 
 /**
+ * The site read again every pollMs, until two reads in a row are right: right after a deploy or a rollback, Cloudflare's
+ * servers don't all answer alike yet.  read() returns what is wrong (none: right); one that throws is wrong too.  As in
+ * verify, no read starts that shouldn't end by waitMs.  Returns nothing once it is settled, else what the last wrong read found
+ * (run 51234159031, Dec 23 2026, read the site once, too early, after its deploy and again after its rollback).
+ */
+export async function settle(read, { waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() } = {}) {
+  const t0 = now(), waited = () => Math.max(0, now() - t0);
+  let wrong = [];
+  for (let reads = 1, right = 0; ; reads++) {
+    const t = now();
+    let bad;
+    try { bad = await read(); } catch (e) { bad = [String(e?.message ?? e)]; }
+    if (bad.length) wrong = bad;
+    right = bad.length ? 0 : right + 1;
+    if (right === 2) return [];
+    if (reads > Math.floor(waitMs / pollMs) || waited() + pollMs + Math.max(0, now() - t) > waitMs)
+      return [...wrong, ...(right ? ["only the last read was right, and two in a row are needed"] : []), `(still so after ${Math.round(waited() / 1000)} s, ${reads} reads)`];
+    await sleep(pollMs);
+  }
+}
+
+/**
  * After a failure: the outcome, and whether it halts.  smoke() runs smoke-dev.sh (true when it passes).
+ * After a rollback the live version and the site are read until they are the prior ones (settle): the rollback itself is
+ * never repeated.
  * outcome: "rolled back, restore verified" | "rollback failed" | "restore check failed" |
  * "not ours" (another version is live: left alone) | "unknown" (the live version can't be read).
  */
-export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) {
+export async function recover({ priorState, afterState, cf, fetchImpl, smoke, ...timing }) {
   let now;
   try { now = await cf.activeVersion(); } catch (e) { return { outcome: "unknown", deployed: "unknown", halt: true, reason: `the live version can't be read: ${e.message}` }; }
   // (ownership is positive only: the version after.json recorded from this run's own message, before any recovery)
@@ -298,12 +322,16 @@ export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) 
   // (from here the version this run deployed goes in its failure record, deployed_version: what adopt_run identifies)
   try { await cf.rollbackTo(priorState.version); } catch (e) { return { outcome: "rollback failed", deployed: "true", halt: true, version: ours, reason: e.message }; }
   const why = [];
-  try {
+  why.push(...await settle(async () => {
+    const bad = [];
     const v = await cf.activeVersion();
-    if (v !== priorState.version) why.push(`the live version is ${v}, not the prior ${priorState.version}`);
+    if (v !== priorState.version) bad.push(`the live version is ${v}, not the prior ${priorState.version}`);
     const s = await siteState({ fetchImpl });
-    if (s.served !== priorState.served) why.push(`served n${s.served}, not the prior n${priorState.served}`);
-    if (priorState.stamp && !sameStamp(s.stamp, priorState.stamp)) why.push(`the stamp isn't the old one (${JSON.stringify(priorState.stamp)}): ${JSON.stringify(s.stamp)}`);
+    if (s.served !== priorState.served) bad.push(`served n${s.served}, not the prior n${priorState.served}`);
+    if (priorState.stamp && !sameStamp(s.stamp, priorState.stamp)) bad.push(`the stamp isn't the old one (${JSON.stringify(priorState.stamp)}): ${JSON.stringify(s.stamp)}`);
+    return bad;
+  }, timing));
+  try {
     if (!(await smoke())) why.push("the smoke checks failed");
   } catch (e) { why.push(e.message); }
   if (why.length) return { outcome: "restore check failed", deployed: "true", halt: true, version: ours, reason: why.join("; ") };

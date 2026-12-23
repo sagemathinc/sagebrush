@@ -49,6 +49,10 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   before anything in the artifact is used, and in `cocalc-entry.sh` before wrangler deploys the entry.
 - **What DEV runs is written down first.** `dev-state.mjs prior` reads the Worker's deployed version, the served n and
   the stamp, and refuses unless they are the baseline's: a version this workflow didn't make is never overwritten.
+- **What the site serves is read until it settles.** Cloudflare's servers can answer with the old version for a while after
+  a deploy or a rollback.  So the engine that `latest.json` names after a deploy, and the version, release n and stamp
+  after a rollback, are read every 5 s for up to 90 s, until two reads in a row are right (`dev-state.mjs`, `settle`).
+  Still wrong at the limit is a failure.
 - **The outcome is read back, never assumed.** On any failure or cancellation after `cf deploy`, `dev-state.mjs
   recover` rolls back only this run's own version, verifies the restore, and halts the automation until a person
   clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).

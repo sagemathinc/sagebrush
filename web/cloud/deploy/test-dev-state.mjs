@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cfApi, siteState, prior, after, verify, VERIFY_WAIT_MS, VERIFY_POLL_MS, recover, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
+import { cfApi, siteState, prior, after, verify, VERIFY_WAIT_MS, VERIFY_POLL_MS, recover, settle, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
 import { engineProblems } from "./engine-check.mjs";
 import { note, noteText, LABEL } from "./issue.mjs";
 import { attemptPayload, start as startAttempt, finish as finishAttempt } from "./attempt.mjs";
@@ -388,6 +388,35 @@ test("artifactStamp: STAMP.json listed in the MANIFEST, exactly a stamp, equal t
 
 const P = { version: V0, served: 37, stamp: STAMP0 };
 const ok = async () => true;
+// (a clock that only sleeping moves, for what polls; `slept` lists the sleeps)
+const fakeClock = () => {
+  let t = 0;
+  const slept = [];
+  return { slept, timing: { sleep: async (ms) => { slept.push(ms); t += ms; }, now: () => t } };
+};
+
+test("settle: two right reads in a row, every 5 s up to 90 s; a wrong or failed read starts the count again; the limit fails", async () => {
+  const run = async (reads, opts = {}) => {
+    const c = fakeClock();
+    let i = 0;
+    const r = await settle(async () => { const x = reads[Math.min(i++, reads.length - 1)]; if (x === "throws") throw new Error("no answer"); return x === "new" ? [] : ["it is the old one"]; }, { ...c.timing, ...opts });
+    return { r, reads: i, slept: c.slept };
+  };
+  assert.deepEqual(await run(["new"]), { r: [], reads: 2, slept: [5000] });
+  assert.deepEqual(await run(["old", "old", "new"]), { r: [], reads: 4, slept: [5000, 5000, 5000] });
+  assert.equal((await run(["new", "old", "new", "new", "old"])).reads, 4, "only at the end");
+  assert.equal((await run(["new", "throws", "new", "new", "old"])).reads, 4);
+  const never = await run(["old"]);
+  assert.deepEqual([never.reads, never.r], [19, ["it is the old one", "(still so after 90 s, 19 reads)"]]);
+  assert.match((await run(["throws"])).r[0], /no answer/);
+  // (servers that never agree: one right read, the last one too, isn't enough)
+  const flip = await run(["new", "old", "new"], { waitMs: 10000 });
+  assert.deepEqual([flip.reads, flip.r.slice(0, 2)], [3, ["it is the old one", "only the last read was right, and two in a row are needed"]]);
+  // (no read starts that shouldn't end by the limit, at the last one's duration)
+  let t = 0, n = 0;
+  await settle(async () => { n++; t += 30000; return ["slow"]; }, { sleep: async (ms) => { t += ms; }, now: () => t });
+  assert.equal(n, 2, "a third 30 s read would end at 100 s");
+});
 test("recover (H2): the prior version still live after an attempt is unknown and halts, never 'nothing deployed'", async () => {
   const w = fakeCf();
   for (const a of [{ deployed: "unknown", ours: null }, null]) {
@@ -413,7 +442,7 @@ test("recover (adopt_run of an unknown): the prior version still live but this r
 test("recover: this run's own version live: rolled back to the prior one, the restore verified (version, complete old stamp, smoke); halts", async () => {
   const w = fakeCf();
   w.deploy(V1, MSG);
-  const r = await recover({ priorState: P, afterState: { deployed: "true", ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+  const r = await recover({ priorState: P, afterState: { deployed: "true", ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok, ...fakeClock().timing });
   assert.deepEqual(r, { outcome: "rolled back, restore verified", deployed: "true", halt: true, version: V1 });
   assert.deepEqual(w.state.posts, [{ strategy: "percentage", versions: [{ version_id: V0, percentage: 100 }] }]);
 });
@@ -448,11 +477,41 @@ test("recover (T1): the rollback refused, or the restore not verified (smoke, se
   ]) {
     const x = fakeCf();
     x.deploy(V1, MSG);
-    const r2 = await recover({ priorState: P, afterState: { ours: V1 }, cf: x.cf, fetchImpl: fakeSite(site, x.state), smoke });
+    const r2 = await recover({ priorState: P, afterState: { ours: V1 }, cf: x.cf, fetchImpl: fakeSite(site, x.state), smoke, ...fakeClock().timing });
     assert.equal(r2.outcome, "restore check failed", why);
     assert.match(r2.reason, new RegExp(why));
     assert.equal(r2.halt, true);
   }
+});
+
+test("recover (Dec 23): the site still answers with the rolled-back version for a while: read again until two reads in a row are the prior ones; one rollback; the smoke checks after that", async () => {
+  // (run 51234159031 read it within a second of its rollback, and halted DEV with nothing wrong)
+  const run = async (answers) => {
+    const x = fakeCf(), c = fakeClock(), order = [];
+    x.deploy(V1, MSG);
+    let i = 0;
+    const real = { old: fakeSite(SITES, { active: V0 }), new: fakeSite(SITES, { active: V1 }) };
+    const fetchImpl = async (url) => {
+      const who = answers[Math.min(i, answers.length - 1)];
+      if (new URL(String(url)).pathname === "/api/version") { i++; order.push(who); }
+      return real[who](url);
+    };
+    const r = await recover({ priorState: P, afterState: { ours: V1 }, cf: x.cf, fetchImpl, smoke: async () => { order.push("smoke"); return true; }, ...c.timing });
+    return { r, order, posts: x.state.posts.length, slept: c.slept };
+  };
+  const late = await run(["new", "new", "old"]);
+  assert.deepEqual([late.r.outcome, late.order, late.posts, late.slept], ["rolled back, restore verified", ["new", "new", "old", "old", "smoke"], 1, [5000, 5000, 5000]]);
+  const flip = await run(["old", "new", "old", "old"]);
+  assert.deepEqual([flip.r.outcome, flip.order], ["rolled back, restore verified", ["old", "new", "old", "old", "smoke"]]);
+  // (Cloudflare's own answer to which version is live can be late too)
+  const x = fakeCf(), c = fakeClock(), said = [V1, V1, V0];
+  x.deploy(V1, MSG);
+  const slow = { ...x.cf, activeVersion: async () => (x.state.posts.length ? said.length > 1 ? said.shift() : said[0] : x.cf.activeVersion()) };
+  const lag = await recover({ priorState: P, afterState: { ours: V1 }, cf: slow, fetchImpl: fakeSite(SITES, x.state), smoke: ok, ...c.timing });
+  assert.deepEqual([lag.outcome, x.state.posts.length, c.slept], ["rolled back, restore verified", 1, [5000, 5000, 5000]]);
+  const never = await run(["new"]);
+  assert.deepEqual([never.r.outcome, never.r.halt, never.posts, never.r.version], ["restore check failed", true, 1, V1]);
+  assert.match(never.r.reason, /^served n38, not the prior n37; the stamp isn't the old one .*still so after 90 s, 19 reads/);
 });
 
 test("siteState: the floors must read; the stamp is optional unless needed; a malformed 200 is never 'no stamp'", async () => {
@@ -500,7 +559,28 @@ test("engine present: the manifest deep-equal and every object exact, with or wi
     return new Response("", { status: 404 });
   };
   assert.deepEqual(await engineProblems(SITE, man, { latest: false, fetchImpl: site() }), []);
-  assert.match((await engineProblems(SITE, man, { latest: true, fetchImpl: site() }))[0], /latest\.json names/, "deployed mode needs latest.json");
+  assert.match((await engineProblems(SITE, man, { latest: true, fetchImpl: site(), ...fakeClock().timing }))[0], /latest\.json names/, "deployed mode needs latest.json");
+  // (after a deploy, latest.json is read until two reads in a row name this engine: run 51234159031, Dec 23, read it once,
+  //  5 s after cf deploy, and got the old one)
+  const polled = async (answers, latest = true) => {
+    const c = fakeClock();
+    let i = 0;
+    const p = await engineProblems(SITE, man, { latest, ...c.timing, fetchImpl: async (url) => {
+      if (new URL(url).pathname !== "/engine/latest.json") return site()(url);
+      const a = answers[Math.min(i++, answers.length - 1)];
+      if (a === "down") throw new Error("no answer");
+      return new Response(JSON.stringify({ id: a === "new" ? man.id : "ffffffffffffffffffff" }), { status: 200 });
+    } });
+    return { p, reads: i };
+  };
+  assert.deepEqual(await polled(["old", "old", "new"]), { p: [], reads: 4 });
+  assert.deepEqual(await polled(["new", "old", "new", "new", "old"]), { p: [], reads: 4 });
+  assert.deepEqual(await polled(["down", "new"]), { p: [], reads: 3 });
+  const stale = await polled(["old"]);
+  assert.equal(stale.reads, 19);
+  assert.match(stale.p[0], /latest\.json names ffffffffffffffffffff, not 0123456789abcdef0123 \(still so after 90 s, 19 reads\)/);
+  assert.equal(stale.p.length, 1);
+  assert.equal((await polled(["old"], false)).reads, 0, "--present never reads latest.json");
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/manifest.json`]: new Response("", { status: 404 }) }) }))[0], /manifest: 404/);
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/manifest.json`]: new Response(JSON.stringify({ ...man, x: 1 }), { status: 200 }) }) }))[0], /isn't this build's/);
   assert.match((await engineProblems(SITE, man, { latest: false, fetchImpl: site({ [`/engine/${man.id}/a.wasm`]: new Response("other", { status: 200 }) }) }))[0], /1 of 1 engine objects/);

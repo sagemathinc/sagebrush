@@ -7,23 +7,30 @@
 //     auto-blocked:engine-unpublished (exit 3), until a person publishes it by the supervised path.
 //   node web/cloud/deploy/engine-check.mjs <site> <manifest.json>
 //     AFTER the deploy (ported from cloud-deploy-v3r3.sh's engine check, DEPLOY-CLOUD-1): the same, and the site's
-//     latest.json names this engine.
+//     latest.json names this engine: read again until two reads in a row do, up to 90 s (dev-state.mjs settle), since
+//     Cloudflare can answer with the old one for a while after a deploy.
 // 8 requests at a time.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
+import { settle } from "./dev-state.mjs";
 
 export const ENGINE_UNPUBLISHED = 3;
 
-/** Every problem with the site's copy of the engine `man` (empty when it is all there, exactly). */
-export async function engineProblems(site, man, { latest = true, fetchImpl = fetch } = {}) {
+/** Every problem with the site's copy of the engine `man` (empty when it is all there, exactly).  With `latest`,
+ * latest.json is polled first (`timing`: settle's). */
+export async function engineProblems(site, man, { latest = true, fetchImpl = fetch, ...timing } = {}) {
   const id = man?.id;
   if (typeof id !== "string" || !/^[0-9a-f]{20}$/.test(id)) return [`the local manifest has no engine id: ${id}`];
-  const get = (path) => fetchImpl(`${site}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60_000) });
+  const get = (path, ms = 60_000) => fetchImpl(`${site}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(ms) });
   if (latest) {
-    const l = await get("/engine/latest.json").then((r) => r.json()).catch(() => null);
-    if (l?.id !== id) return [`${site}/engine/latest.json names ${l?.id}, not ${id}`];
+    const bad = await settle(async () => {
+      // (15 s, as siteState's: one read that hangs leaves time for more)
+      const l = await get("/engine/latest.json", 15_000).then((r) => r.json()).catch(() => null);
+      return l?.id === id ? [] : [`${site}/engine/latest.json names ${l?.id}, not ${id}`];
+    }, timing);
+    if (bad.length) return [bad.join(" ")];
   }
   const r = await get(`/engine/${id}/manifest.json`).catch((e) => ({ status: String(e) }));
   if (r.status !== 200) return [`engine ${id}'s manifest: ${r.status}`];
