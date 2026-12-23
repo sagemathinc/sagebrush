@@ -14,6 +14,11 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
+ "lib/_sage_ec.py :: _settled_point :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "a function known to 53 bits only (erf, Ei) is evaluated with those when 53 bits are asked for; above that its own refusal is passed on; refuses nothing itself"
+ },
  "lib/_sage_ec.py :: independent_points :: def independent_points(a, cands, bad, rmax): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",

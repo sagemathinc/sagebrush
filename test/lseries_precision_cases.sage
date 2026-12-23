@@ -82,10 +82,44 @@ for M, prec in ((L, 128), (E.lseries().dokchitser(), 53)):
                 assert a[j][0] <= b[j][1] + max(t) + tiny and b[j][0] + min(t) - tiny <= a[j][1], (prec, n, e, j)
                 assert a[j][2] <= -min(t) + tiny and -max(t) - tiny <= a[j][3], (prec, n, e, j)
 
+# Taylor's formula beside n, on both sides of 1, against the evaluator called
+# directly with more bits: the enclosures meet, and are as narrow as promised
+for a, N in ((A, 11), ([0, 0, 1, -1, 0], 37)):
+    F = EllipticCurve(a)
+    F.lseries().dokchitser(prec=256)(2)
+    an = F.anlist(1200)
+    # (a real d and a complex one in turn, for 37a1 the other way round)
+    for i, (n, prec, e, k) in enumerate(((2, 53, 34, 2), (7, 53, 62, 2), (3, 20, 26, 2), (0, 53, 34, 2), (-1, 53, 40, 1), (-3, 53, 45, 1), (2, 128, 53, 1), (-1, 1, 21, 0))):
+        for d in ((Fraction(1, 2^e), 0), (Fraction(-3, 2^(e + 2)), Fraction(1, 2^(e + 1))))[(i + N) % 2:][:1]:
+            z = (n + d[0], d[1])
+            assert _ec._near_integer(N, z, k, prec), (n, prec, e, k)
+            u = _ec.lseries_values(F, z, k, prec)["derivs"]
+            w = ap.lfun(an, N, z, k, 200 if prec > 53 else 120)["derivs"]
+            assert len(u) == len(w) == k + 1
+            for x, y in zip(u, w):
+                size = max(1, abs(y[0]), abs(y[2]))
+                for t in (0, 2):
+                    assert x[t] <= y[t + 1] and y[t] <= x[t + 1], (N, n, prec, e, x, y)
+                    assert (x[t + 1] - x[t]) * 2^(prec - 2) < size, (N, n, prec, e, x)
+# (derivatives there; the values are PARI's, or at the integer itself)
+D = E.lseries().dokchitser()
+for s, k, n in ((2 + 1/2^60, 4, 2), (7 + 1/2^62, 5, 7), (-1 + 1/2^159, 2, -1), (-1 + 1/2^300, 1, -1), (float(2.0^-600), 1, 0)):
+    v = D.derivative(n, k)
+    assert abs(D.derivative(s, k) - v) < 1e-14 * abs(v), (s, k)
+near(L.derivative(7 + 1/2^137, 3), L.derivative(7, 3))
+assert _ec._near_integer(11, (1 + Fraction(1, 2^300), 0), 0, 53) is None
+
 # strings, and arrays of dimension 0
 near(L("1+2j"), "0.40432314778227363521168312392073267108", "0.89914488181856095701838673853290567419")
 for a, b in (("2", (2, 0)), (" 1 - 2.5e1*I", (1, -25)), ("-I", (0, -1)), ("(1e+2+3j)", (100, 3)), ("5e-1", (Fraction(1, 2), 0)), ("+j", (0, 1))):
     assert _ec._lfun_point(a, 128) == _ec._lfun_point(a, 53) == b, (a, _ec._lfun_point(a, 128))
+for t in ("1 2", "1 e5", "0x10", "(1", "1)", "()", "1 2j", "1+*j", "--1", "1__0", "1/2", "j2", "e", ".", b"2"):
+    for prec in (53, 128):
+        try:
+            v = _ec._lfun_point(t, prec)
+        except (ValueError, TypeError):
+            continue
+        raise AssertionError("%r was read as %s" % (t, v))
 assert L("0.3") == L(3/10) and E.lseries()("0.3") == E.lseries()(float(0.3))
 for x in (np.float64(0.1), np.int64(2), np.complex128(1 + 0.5j)):
     assert _ec._lfun_point(np.array(x), 128) == _ec._lfun_point(x, 128)
@@ -98,6 +132,24 @@ near(L(2^400 * log(1 + 2^-400)), "0.25384186085591068433775892335090946104")
 for a, b in ((pi*I, (0, pi)), (sqrt(2) + I, (sqrt(2), 1))):
     w = L(ComplexField(400)(RealField(400)(b[0]), RealField(400)(b[1])))
     near(L(a), w.real(), w.imag())
+
+# (beside a part that does not cancel; at 53 bits; parts that are 0 but do not
+# look so; functions known to 53 bits only)
+D = E.lseries().dokchitser()
+for a, b in ((2^400*log(1 + 2^-400) + exp(I), 1 + exp(I)), (2^500*log(1 + 2^-500) + exp(I), 1 + exp(I)), (1 + 2^9000*log(1 + 2^-9000), 2)):
+    assert abs(D(a) - D(b)) < 1e-15 * abs(D(b)), a
+null = (sqrt(2) + sqrt(3))^2 - 5 - 2*sqrt(6)
+assert abs(D(null)) < 1e-15 and abs(D(1 + I*null) - D(1)) < 1e-15
+for a, v in ((gamma(1/3), 0.697066347796412), (erf(1), 0.205710741543299), (Ei(1), 0.518653474981789)):
+    assert abs(D(a) - v) < 1e-14, (a, D(a))
+
+
+class Holds:
+    def __complex__(self):
+        return complex(1, 2)
+
+
+assert _ec._lfun_point(Holds(), 53) == _ec._lfun_point(Holds(), 128) == (1, 2)
 
 # the functional equation Lambda(s) = w Lambda(2 - s) at a complex s
 import mpmath
