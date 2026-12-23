@@ -1140,7 +1140,10 @@ export class SyncDoc extends DurableObject<SyncEnv> {
    * of the real one (as the account's testCkSessionSkew); 0 restores the real clock. */
   private ckSessionSkew = 0;
   async testCkSessionSkew(a: { ms: number }): Promise<void> {
-    if (testMode(this.env)) this.ckSessionSkew = Number.isSafeInteger(a.ms) ? a.ms : 0;
+    if (!testMode(this.env)) return;
+    // (refused, never taken as 0: a test would then run on the real clock without knowing it)
+    if (!Number.isSafeInteger(a.ms)) throw new Error(`testCkSessionSkew: ms is ${a.ms}, not an integer`);
+    this.ckSessionSkew = a.ms;
   }
 
   // ---- test seams (SYNC_TEST_PIN_MS bound, in web/cloud/sync/test-sync.mjs only): gates that hold one

@@ -2595,7 +2595,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * else this object times is affected; 0 restores the real clock. */
   private ckSessionSkew = 0;
   async testCkSessionSkew(a: { ms: number }): Promise<void> {
-    if (testMode(this.env)) this.ckSessionSkew = Number.isSafeInteger(a.ms) ? a.ms : 0;
+    if (!testMode(this.env)) return;
+    // (refused, never taken as 0: a test would then run on the real clock without knowing it)
+    if (!Number.isSafeInteger(a.ms)) throw new Error(`testCkSessionSkew: ms is ${a.ms}, not an integer`);
+    this.ckSessionSkew = a.ms;
   }
   private async ckGate(name: string): Promise<void> {
     const g = this.ckGates.get(name);
