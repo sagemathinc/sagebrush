@@ -260,6 +260,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 `npy_aquicksort`, `npy_heapsort` and `npy_aheapsort` in
 `numpy/_core/src/npysort/quicksort_generic.cpp` and `heapsort.cpp`, with the
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
+`searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
+`numpy/_core/src/npysort/binsearch.cpp`;
 and the
 size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
@@ -354,6 +356,18 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+**duccfft (BSD 3-Clause)**
+
+`lib/scipy/fft.py` adapts the type I–III cosine and sine transforms and
+root calculation from SciPy 1.18.1's duccfft (`fft.h` and `unity_roots.h`).
+The BSD 3-Clause terms and disclaimer printed for pocketfft above also
+apply to these portions, with the following copyright notices.
+
+    Copyright (C) 2010-2026 Max-Planck-Society
+    Copyright (C) 2019 Peter Bell
+    Copyright (C) 2019-2021 Max-Planck-Society
+    All rights reserved.
+
 ### SciPy (BSD 3-Clause)
 
 The filters, filter design, windows, splines, linear systems, waveforms
@@ -361,6 +375,10 @@ and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
 kernels are replaced by Python and NumPy implementations.
+
+`lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
+for argument handling, normalization and errors. `test/scipy_fft_examples.py`
+adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
 
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
@@ -441,6 +459,9 @@ tests follow SciPy 1.18.1's `_stats_py.py`, `_morestats.py`, `_stats_pythran.py`
 and `_ksstats.py`, with the one-sided tail following XSF's
 `include/xsf/cephes/kolmogorov.h`. Multiscale graph correlation follows
 `_mgc.py` and the local correlations in `_stats.pyx`.
+The warning defaults follow
+`_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
+adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -993,6 +1014,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### Boost.Math (Boost Software License 1.0, as SciPy carries it)
+
+The binomial tails and quantile in `lib/scipy/stats.py` and float32 Student
+and F tails in `lib/_scipy_stats_py.py` adapt Boost.Math's `binomial.hpp`,
+`inv_discrete_quantile.hpp`, `students_t.hpp`, `fisher_f.hpp`, `beta.hpp`,
+`gamma.hpp`, `lanczos.hpp` and `fraction.hpp`. Copyright John Maddock
+2005–2007, 2013–2020, Paul A. Bristow 2006–2007, 2012–2014, 2017,
+Thomas Mang 2012, Nikhar Agrawal 2013–2014 and Christopher Kormanyos
+2013–2014, 2020.
 
 `lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
 `_hg_cdf`, for `fisher_exact`) port Boost.Math's

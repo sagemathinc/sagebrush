@@ -1784,8 +1784,13 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   ]);
   // (an account deletion's purge, kind 'admin': the sync service's part too, through its registered hook (onAccountPurge,
   // sync/server.ts), an internal call to the account's object, never an HTTP route; a failure here leaves the purge
-  // running, retried when its lease ends, and the object takes a repeat of the same request as one)
-  if (admin && accountPurgeHook) await accountPurgeHook(env, account, rid);
+  // running, retried when its lease ends, and the object takes a repeat of the same request as one.  Fails closed: where
+  // sync is bound but its hook was never registered (an entry that didn't import sync/server.ts), the purge waits rather
+  // than finishing an account deletion with its synced data left behind)
+  if (admin) {
+    if (accountPurgeHook) await accountPurgeHook(env, account, rid);
+    else if (env.SYNC_ACCOUNT) throw new Error("the sync service's purge hook isn't registered: the account's purge waits");
+  }
   // (the account's remotes, web/remote: their enrolled keys, before the purge advances, so a failure here leaves it
   // running, retried when its lease ends; skipped where 0009 isn't applied yet)
   await purgeRemotes(env, account);
@@ -1803,7 +1808,9 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
     ...(admin ? [] : [db.prepare("DELETE FROM upload_receipts WHERE owner = ?1 AND state = 'retired' AND rowid NOT IN (SELECT rowid FROM upload_receipts WHERE owner = ?1 AND state = 'retired' ORDER BY retired DESC, rowid DESC LIMIT ?2)").bind(account, RETIRED_RECEIPTS_MAX)]),
     db.prepare("DELETE FROM holdings WHERE account_id = ?1").bind(account),
     db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(account),
-    db.prepare("UPDATE purges SET status = 'files', collections = ?2, bytes = ?3, lease = NULL WHERE request_id = ?1").bind(rid, counts?.c ?? 0, counts?.b ?? 0),
+    // (added to what an earlier run of it removed: a purge waiting for sync's deletion runs again, with nothing left to count.
+    // Its lease stays, as when it last ran: scheduled takes the least recently run first)
+    db.prepare("UPDATE purges SET status = 'files', collections = COALESCE(collections, 0) + ?2, bytes = COALESCE(bytes, 0) + ?3 WHERE request_id = ?1").bind(rid, counts?.c ?? 0, counts?.b ?? 0),
   ]);
 }
 
@@ -1821,7 +1828,8 @@ async function runPurge(env: ShareEnv, rid: string): Promise<void> {
 /**
  * Empty the outbox: delete each R2 object (or everything under a prefix,
  * a page at a time), and only then its row.  A prefix is done when it is
- * empty and its account has no upload still running; then its purge is.
+ * empty and its account has no upload still running; then its purge is
+ * (an account deletion's, once its synced data is deleted too).
  */
 export async function drain(env: ShareEnv, budget = 50): Promise<void> {
   const db = env.SHARE_DB!;
@@ -1842,12 +1850,16 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
       const left = await bucket.list({ prefix: r.key, limit: 1 });
       const uploading = r.account_id ? await db.prepare("SELECT 1 AS x FROM reservations WHERE account_id = ?1 AND expires > ?2 LIMIT 1").bind(r.account_id, now()).first() : null;
       if (left.objects.length || uploading) continue; // (again next time)
-      // done: every purge of this account (they coalesce) is.  An account deleted
+      // done: every purge of this account (they coalesce) is, but for an account deletion's (kind 'admin') whose sync
+      // part isn't: one that hasn't got to its files (its sync part not called yet, or failed: it keeps its lease and is
+      // retried when that ends), or, with sync bound, one whose synced data is still being deleted (scheduled runs it
+      // again until it is).  Decided in the batch itself, as below.  An account deleted
       // by the admin purge (it has a tombstone, whichever purge got here first) is gone;
       // one that only deleted its shared data can share again.  (Which one is
       // decided in the batch itself: a tombstone written meanwhile counts,
       // PRIV-SHARE-2.)
       const h = await accountHash(r.account_id!);
+      const synced = env.SYNC_ACCOUNT ? " AND NOT EXISTS (SELECT 1 FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged')" : "";
       await db.batch([
         // (the account's remotes once more, in the completion's own transaction: none outlives it (B106-PURGE-4))
         ...(await remoteDeletes(env, r.account_id!)),
@@ -1858,9 +1870,7 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(r.account_id),
         // (other holders' claims on the budget, last: each holder's own data went before this batch)
         ...((await budgetClaims(env)) ? [db.prepare("DELETE FROM budget_claims WHERE account_id = ?1").bind(r.account_id)] : []),
-        // (but not an account deletion's that hasn't got this far: its other parts, onAccountPurge's, may still be to do,
-        // so it runs again and queues this prefix itself)
-        db.prepare("UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND NOT (kind = 'admin' AND status IN ('pending', 'running'))").bind(h, now()),
+        db.prepare(`UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND (kind <> 'admin' OR (status = 'files'${synced}))`).bind(h, now()),
       ]);
     } catch {
       // (R2 or D1 failed: the row stays, and the next drain tries again)
@@ -1910,10 +1920,11 @@ export async function scheduled(env: ShareEnv): Promise<void> {
   if (!env.SHARE_DB || !env.SHARE_BUCKET) return;
   const db = env.SHARE_DB;
   const t = now();
-  // purges left waiting for a prefix another purge of the account finished (they coalesce: run again)
-  await db.prepare("UPDATE purges SET status = 'pending', lease = NULL WHERE status = 'files' AND account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM r2_deletes d WHERE d.prefix = 1 AND d.account_id = purges.account_id)").run();
-  // purges whose run was cut short
-  for (const p of (await db.prepare("SELECT request_id FROM purges WHERE kind <> 'collection' AND (status = 'pending' OR (status = 'running' AND lease < ?1)) LIMIT 20").bind(t).all<{ request_id: string }>()).results) {
+  // purges left waiting for a prefix another purge of the account finished (they coalesce: run again), or for sync's deletion
+  await db.prepare("UPDATE purges SET status = 'pending' WHERE status = 'files' AND account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM r2_deletes d WHERE d.prefix = 1 AND d.account_id = purges.account_id)").run();
+  // purges whose run was cut short: those never run first, then the least recently run (lease), so that however many wait
+  // for sync's deletion, or keep failing, every other one gets its turn
+  for (const p of (await db.prepare("SELECT request_id FROM purges WHERE kind <> 'collection' AND (status = 'pending' OR (status = 'running' AND lease < ?1)) ORDER BY lease, created, rowid LIMIT 20").bind(t).all<{ request_id: string }>()).results) {
     // (one purge failing (D1) leaves it running, retried when its lease ends; the others still run)
     await runPurge(env, p.request_id).catch(() => {});
   }
