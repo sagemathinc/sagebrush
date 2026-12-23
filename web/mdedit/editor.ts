@@ -81,7 +81,7 @@ export class Editor {
   shown = new Set<string>(); // (pictures of other sites asked for here)
   last: any = null; sel: any[] = []; refs = ""; refsAt = 0; drawn = 0;
   bar: HTMLElement | null = null; pop: any = null; shut: number | null = null;
-  later: { v: string; T: string; ops: [number, number, string][] } | null = null; // (what changed elsewhere while an input method was at work, and the text there now)
+  later: string | null = null; // (the text as changed elsewhere while an input method was at work)
   adding = 0; row: HTMLElement | null = null; spots = new Set<{ p: number }>(); // (files on their way, and where they go)
   gone: AbortController; sized: ResizeObserver;
   constructor(parent: Element, o: Options = {}) {
@@ -113,14 +113,24 @@ export class Editor {
   // with the end most of its lines had)
   get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v! : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
   set value(v) {
-    this.later = null;
+    this.stop();
     if (v !== this.value) this.whole("set", v);
   }
-  whole(kind, v) {
-    const was = this.was, T = this.ends(v), now = this.was, p = this.undos.at(-1);
-    this.spots.clear();
-    this.edit(kind, (m) => { m.T = T; m.a = m.f = T.length; m.pend = m.slot = m.born = m.rule = null; });
-    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1).was = [was, now].map((w) => w?.T !== undefined && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
+  // (another text is put here while an input method is at work: what it has so far goes with the old one)
+  stop() {
+    this.later = null;
+    if (!this.comp) return;
+    this.comp = null;
+    if (this.focused) { this.c.blur(); this.c.focus({ preventScroll: true }); } // (the browser's own part of it ends too)
+    this.fresh(); this.draw();
+  }
+  /** All of the text another; `stay`: the caret stays about where it was, and the page isn't told. */
+  whole(kind, v, stay = false) {
+    const was = this.was, T0 = this.m.T, T = this.ends(v), now = this.was, p = this.undos.at(-1), [s, x, y] = span(T0, T);
+    const at = (p) => (!stay ? T.length : p <= s ? p : p >= x ? p + y - x : y);
+    if (!stay) this.spots.clear();
+    this.edit(kind, (m) => { m.T = T; m.a = at(m.a); m.f = at(m.f); m.pend = m.slot = m.born = m.rule = null; }, stay);
+    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1)!.was = [was, now].map((w) => w?.T !== undefined && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
   }
   ends(v) {
     if (!v.includes("\r")) { this.was = null; return v; }
@@ -128,54 +138,12 @@ export class Editor {
     this.was = { v, T, crlf: 2 * n > T.split("\n").length - 1 };
     return T;
   }
-  load(v: string) { this.later = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
+  load(v: string) { this.stop(); this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
   /** Puts Markdown in place of the selection, as a paste does. */
   insert(text: string) { if (this.ta) this.rawCut(this.m.lo, this.m.hi, text); else this.edit("paste", (m) => m.paste(text)); }
-  /** A change made elsewhere (another person, the file on disk), in `value`: the caret and the selection stay at their
-   *  text, and it isn't one of the steps undone here. Steps whose own text it changed can't be undone any more. */
-  apply(from: number, to: number, text: string) {
-    const v = this.later?.v ?? this.value;
-    const lf = (s) => s.replace(/\r\n?/g, "\n"), now = v.slice(0, from) + text + v.slice(to), s = lf(v.slice(0, from)), d = lf(v.slice(from, to)), x = lf(v.slice(to)), t = lf(text);
-    if (s + d + x !== lf(v) || s + t + x !== lf(now)) return this.setFromOutside(now); // (a line's end cut in two)
-    const op: [number, number, string] = [s.length, s.length + d.length, t];
-    if (this.comp) { const l = (this.later ??= { v, T: this.m.T, ops: [] }); l.v = now; l.T = s + t + x; l.ops.push(op); }
-    else { this.ends(now); this.outside(...op); }
-  }
-  /** The whole text as it is elsewhere now: only what differs is changed. */
-  setFromOutside(v: string) {
-    // (never into an input method's work: when it is done, each change in its turn, so the caret stays at its text)
-    const l = this.comp && (this.later ??= { v, T: this.m.T, ops: [] }), T0 = l ? l.T : this.m.T, T = l ? v.replace(/\r\n?/g, "\n") : this.ends(v);
-    if (l) { l.v = v; l.T = T; }
-    if (T === T0) return;
-    for (const op of changes(T0, T)) if (l) l.ops.push(op); else this.outside(...op);
-  }
-  outside(from: number, to: number, text: string) {
-    const m = this.m;
-    // (a place in the text before the change, in the text after it)
-    const at = (p, s, e, n) => (p <= s ? p : p >= e ? p + n - (e - s) : s + n);
-    const through = (us: Change[], undo: boolean) => {
-      let s = from, e = to;
-      for (let i = us.length - 1; i >= 0; i--) {
-        const u = us[i], now = undo ? u.ins : u.del, then = undo ? u.del : u.ins, end = u.s + now.length, d = text.length - (e - s);
-        const near = (k: "a" | "f" | "a1" | "f1") => { u[k] = at(u[k], s, e, text.length); };
-        if (s < end && e > u.s || (s === e && s > u.s && s < end)) { us.splice(0, i + 1); return; }
-        if (undo) { near("a1"); near("f1"); } else { near("a"); near("f"); }
-        if (e <= u.s) u.s += d; else { const k = then.length - now.length; s += k; e += k; }
-        if (undo) { near("a"); near("f"); } else { near("a1"); near("f1"); }
-      }
-    };
-    through(this.undos, true); through(this.redos, false);
-    const { a, f } = m;
-    m.T = m.T.slice(0, from) + text + m.T.slice(to);
-    m.a = at(a, from, to, text.length); m.f = at(f, from, to, text.length);
-    if (from === to && a !== f && from === Math.min(a, f)) { if (a < f) m.a += text.length; else m.f += text.length; } // (put right before a selection: not in it)
-    m.pend = m.slot = m.born = m.rule = null;
-    for (const o of this.spots) o.p = at(o.p, from, to, text.length);
-    if (!this.ta) m.norm();
-    this.pasteBar(null);
-    this.draw();
-    this.o.onSelect?.(this); this.menu();
-  }
+  /** The whole text as it was changed elsewhere (an agent, the file on disk): one step, which can be undone here like any
+   *  other. Never into an input method's work: when that is done. */
+  setFromOutside(v: string) { if (this.comp) this.later = v; else if (v !== this.value) this.whole("outside", v, true); }
   /** The caret, for a menu of the page's own: where it is, its line's text before and after it, and its rectangle; or
    *  null (a selection, an input method at work, or the caret in code or a formula). */
   caret(): { at: number; before: string; after: string; rect: ReturnType<Editor["rect"]> } | null {
@@ -191,13 +159,13 @@ export class Editor {
     if (this.ta) this.rawCut(s, e, text); else this.edit("fix", (m) => { m.a = s; m.f = e; m.erase(); m.insert(text); });
   }
   rawCut(s, e, text) { text = text.replace(/\r\n?/g, "\n"); this.rawEdit((m) => { m.T = m.T.slice(0, s) + text + m.T.slice(e); m.a = m.f = s + text.length; }, "fix"); this.ta.setSelectionRange(this.m.f, this.m.f); }
-  rawEdit(op, kind = "type") { const m = this.m; m.norm = () => {}; try { this.edit(kind, op); } finally { delete m.norm; } } // (in the source the caret can be anywhere)
+rawEdit(op, kind = "type") { this.edit(kind, op); }
   /** Takes the editor off the page, with everything it listens to. */
   destroy() { this.gone.abort(); this.sized.disconnect(); this.spots.clear(); this.pasteBar(null); this.row?.remove(); this.pop?.remove(); this.pop = null; this.root.kids.forEach((k) => this.drop(k)); if (this.hl) colours({ map: [], hl: this.hl._hl }, null); this.el.remove(); }
-  clear() { this.later = null; this.whole("clear", ""); }
+  clear() { this.stop(); this.whole("clear", ""); }
   /** Everything to come back to later: the text, the caret, the history. */
   state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length + (u.was ?? []).reduce((n, w) => n + (w?.v ? w.v.length + w.T.length : 0), 0)) < 5e5).reverse().map((u) => ({ ...u })) }; }
-  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); if (s.raw) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.setRaw(true); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); } }
+  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); this.setRaw(!!s.raw); if (this.ta) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); this.ta.setSelectionRange(this.m.lo, this.m.hi); } }
   focus(at?: "start" | "end") {
     if (at === "end") this.m.set(this.m.T.length); else if (at === "start") this.m.set(0);
     if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi); }
@@ -205,15 +173,13 @@ export class Editor {
   }
 
   /* ---- every change goes through here ---- */
-  edit(kind, op) {
+  edit(kind, op, quiet = false) {
     const t0 = performance.now(), m = this.m, T = m.T, a = m.a, f = m.f;
     const r = op(m);
-    m.norm();
+    if (!this.ta) m.norm(); // (in the source the caret can be anywhere)
     if (m.T !== T) {
       m.slot = null;
-      let s = 0, e0 = T.length, e1 = m.T.length;
-      while (s < e0 && s < e1 && T.charCodeAt(s) === m.T.charCodeAt(s)) s++;
-      while (e0 > s && e1 > s && T.charCodeAt(e0 - 1) === m.T.charCodeAt(e1 - 1)) { e0--; e1--; }
+      const [s, e0, e1] = span(T, m.T);
       const u = { s, del: T.slice(s, e0), ins: m.T.slice(s, e1), a, f, a1: m.a, f1: m.f, kind, t: Date.now() }, p = this.undos[this.undos.length - 1];
       // (letters typed one after another undo together, a word or so at a time)
       if (p && kind === "type" && p.kind === "type" && !this.redos.length && !u.del && u.s === p.s + p.ins.length && u.t - p.t < 1500 && !(/\s$/.test(p.ins) && /^\S/.test(u.ins)) && p.ins.length < 40 && !u.ins.includes("\n")) { p.ins += u.ins; p.a1 = u.a1; p.f1 = u.f1; p.t = u.t; }
@@ -224,8 +190,7 @@ export class Editor {
       this.moved(s, e0 - s, e1 - s);
       if (this.bar && kind !== "paste") this.pasteBar(null);
       this.draw();
-      this.show();
-      this.o.onChange?.(this.value);
+      if (!quiet) { this.show(); this.o.onChange?.(this.value); }
     } else { if (m.doc !== this.doc) this.draw(); /* (changed, and back) */ else { this.opens(); this.select(); } this.show(); }
     this.time(performance.now() - t0);
     this.o.onSelect?.(this);
@@ -729,12 +694,13 @@ export class Editor {
     on("compositionend", (e) => {
       const k = this.comp;
       this.comp = null;
-      if (!k) return;
+      if (!k) { this.fresh(); this.draw(); return; }
       this.m.a = k.a; this.m.f = k.f; this.m.pend = k.pend;
       this.fresh();
       const late = this.later;
       this.later = null;
-      if (late) { for (const x of late.ops) this.outside(...x); this.ends(late.v); } // (what was composed isn't in the text yet: it goes to the caret's place)
+      // (what was composed isn't in the text yet: it goes to the caret's place; and never over a selection changed elsewhere)
+      if (late !== null) { this.m.a = this.m.f; this.setFromOutside(late); }
       if (e.data) this.edit("type", (m) => m.insert(e.data)); else { this.draw(); }
     });
     on("input", (e) => { if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
@@ -1050,33 +1016,12 @@ export class Editor {
   }
 }
 
-// What makes `b` of `a`, from the last change to the first: [from, to, text] of `a`. Changes in several lines are several.
-export function changes(a: string, b: string): [number, number, string][] {
-  const trim = (s, x, t, y): [number, number, string] | null => { // (a[s, x) to be b[t, y): what both begin and end with left out)
-    while (s < x && t < y && a[s] === b[t]) { s++; t++; }
-    while (x > s && y > t && a[x - 1] === b[y - 1]) { x--; y--; }
-    return s < x || t < y ? [s, x, b.slice(t, y)] : null;
-  };
-  const one = trim(0, a.length, 0, b.length);
-  if (!one) return [];
-  const s = a.lastIndexOf("\n", one[0] - 1) + 1, xs = a.slice(s, one[1]).split("\n"), ys = b.slice(s, one[0] + one[2].length).split("\n"), n = xs.length, m = ys.length, w = m + 1;
-  if (n < 2 || m < 2 || n * m > 4e5) return [one];
-  // (the lines that stay: a longest common subsequence)
-  const most = new Uint32Array((n + 1) * w), o: ([number, number, string] | null)[] = [];
-  for (let i = n; i--;) for (let j = m; j--;) most[i * w + j] = xs[i] === ys[j] ? most[(i + 1) * w + j + 1] + 1 : Math.max(most[(i + 1) * w + j], most[i * w + j + 1]);
-  let p = s, q = s, p0 = s, q0 = s;
-  for (let i = 0, j = 0; i < n || j < m;) {
-    if (i < n && j < m && xs[i] === ys[j]) { if (p > p0 || q > q0) o.push(trim(p0, p, q0, q)); p += xs[i++].length + 1; q += ys[j++].length + 1; p0 = p; q0 = q; }
-    else if (j === m || (i < n && most[(i + 1) * w + j] >= most[i * w + j + 1])) p += xs[i++].length + 1; else q += ys[j++].length + 1;
-  }
-  // (the last lines end where the change does, with no line end of their own)
-  const x = one[1], y = one[0] + one[2].length;
-  if (p0 > x || q0 > y) { p0--; q0--; }
-  o.push(trim(p0, x, q0, y));
-  const ops = o.filter((c) => c !== null).reverse();
-  let t = a;
-  for (const [s, e, r] of ops) t = t.slice(0, s) + r + t.slice(e);
-  return t === b && ops.length < 50 ? ops : [one];
+// Where two texts differ: from s, up to x in the first and y in the second.
+function span(a: string, b: string) {
+  let s = 0, x = a.length, y = b.length;
+  while (s < x && s < y && a.charCodeAt(s) === b.charCodeAt(s)) s++;
+  while (x > s && y > s && a.charCodeAt(x - 1) === b.charCodeAt(y - 1)) { x--; y--; }
+  return [s, x, y];
 }
 
 // A copied piece of a screen with small pixels has two of them (or so) for each of the page's: its width here is what it

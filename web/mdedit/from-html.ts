@@ -76,7 +76,7 @@ function settle(t) {
     if (k < 0) continue;
     if (k % 2 === 0) { open.push(i); continue; }
     const s = open.pop(), a = past(s, -1, 0), b = past(s, 1, 0), c = past(i, -1, 1), e = past(i, 1, 1);
-    const fine = kind(a) < 0 && kind(e) < 0 && !blank(b) && !blank(c) && (!mark(b) || blank(a) || mark(a)) && (!mark(c) || blank(e) || mark(e));
+    const fine = kind(a) < 0 && kind(e) < 0 && !blank(b) && !blank(c) && b !== "~" && c !== "~" && (!mark(b) || blank(a) || mark(a)) && (!mark(c) || blank(e) || mark(e));
     out[s] = fine ? MD[k >> 1] : `<${TAG[k >> 1]}>`; out[i] = fine ? MD[k >> 1] : `</${TAG[k >> 1]}>`;
   }
   return out.join("").replace(/^((?:>|[-*] |\d{1,9}\. |\[[ x]\] | )*)\ufdd0(\d{1,9})?/gm, "$1$2\\").replaceAll("\ufdd0", "");

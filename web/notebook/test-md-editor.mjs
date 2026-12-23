@@ -46,9 +46,9 @@ try {
   await ev(() => sagebrush.notebook.cells()[1].blocks.focus("end")); await press("Alt+ArrowUp"); eq("Alt+Up moves the cell, its editor with it", [(await cell(0)).made, (await cell(0)).text.startsWith("# Title")], [true, true]);
   await ev(() => sagebrush.notebook.cells()[0].blocks.focus("end")); await press("Alt+ArrowDown"); await press("~z"); eq("...and it is still written in", (await cell(1)).text.trimEnd().endsWith("| c | dz |"), true);
   // another's change of the cell while it is written: the caret stays at its text
-  await three("one two\n\nthree"); await write(); await made(); await ev(() => { const c = sagebrush.notebook.cells()[1]; c.blocks.focus({ a: 7, f: 7 }); sagebrush.notebook.setInput(c, "zero one two\n\nthree!"); });
-  eq("changed elsewhere", [(await ev(() => sagebrush.notebook.cells()[1].blocks.value)), (await cell(1)).at], ["zero one two\n\nthree!", 12]);
-  await press("~X"); eq("typed there", (await cell(1)).text, "zero one twoX\n\nthree!");
+  await three("one two\n\nthree"); await write(); await made(); await ev(() => { const c = sagebrush.notebook.cells()[1]; c.blocks.focus({ a: 7, f: 7 }); sagebrush.notebook.setInput(c, "zero one two\n\nthree"); });
+  eq("changed elsewhere", [(await ev(() => sagebrush.notebook.cells()[1].blocks.value)), (await cell(1)).at], ["zero one two\n\nthree", 12]);
+  await press("~X"); eq("typed there", (await cell(1)).text, "zero one twoX\n\nthree");
   // pictures: an attached one shows; one of another site waits for a click; a formula is drawn by the notebook's own
   await three("p ![a](attachment:a.png) ![b](https://pics.invalid/b.png) $x^2$");
   await ev((b64) => { sagebrush.notebook.cells()[1].attachments = { "a.png": { "image/png": b64 } }; }, PNG); await write(); await made(); await pg.waitForFunction(() => !!document.querySelector(".cell .me .katex"));

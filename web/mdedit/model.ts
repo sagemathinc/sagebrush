@@ -232,7 +232,7 @@ export class Model {
     if (!L.segs.length) return this.codeCut(L, L.closeAt, L.closeAt, pre + text + "\n", -1);
     const k = L.segs.length - 1, [s, e] = L.segs[k];
     // (the fence typed under the code: its end, which is there already)
-    if (L.fence && k && p === e && this.T.slice(s, e) + text === L.fence) { this.cut([[L.segs[k - 1][1], e, ""]]); return this.paragraphAfter(this.leafAt(L.s)); }
+    if (L.fence && k && p === e && text.length === 1 && this.T.slice(s, e) + text === L.fence) { this.cut([[L.segs[k - 1][1], e, ""]]); return this.paragraphAfter(this.leafAt(L.s)); }
     this.codeCut(L, p, p, text);
   }
   // other text in a code block, the caret after it; and no line of the code may end the block, so the fence grows with it
