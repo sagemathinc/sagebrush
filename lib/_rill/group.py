@@ -242,11 +242,13 @@ def _take_need(v):
 # ---------------------------------------------------------------- interaction
 
 def _missing_dropped(f):
-    """f's codes with those at an NA level missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
-    if None not in levels_of(f):
+    """f without its NA level, whose elements are missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
+    levels = levels_of(f)
+    if None not in levels:
         return f
-    levels = list(levels_of(f))
-    return RVector(f.type, [None if c is None or levels[c - 1] is None else c for c in f.data], f.attrs)
+    na = levels.index(None) + 1
+    return RVector(f.type, [None if c is None or c == na else c - (c > na) for c in f.data],
+                   {**f.attrs, "levels": RVector("character", [l for l in levels if l is not None])})
 
 
 def _unused_dropped(sess, f):

@@ -41,3 +41,9 @@ f <- factor(c("b", NA, "a", NA), exclude = NULL); o <- factor(c("b", NA, "a"), l
 sort(f); sort(f, decreasing = TRUE); order(f); order(f, decreasing = TRUE); rev(f); rep(f, 2); rep(o, each = 2)
 head(f, 2); tail(f, 1); unique(f); duplicated(f); match(NA, f); match(f, c("b", NA)); f %in% NA; paste(f, "k")
 table(f); table(o, useNA = "always"); summary(f); str(o); seq_along(f); identical(f, factor(f, exclude = NULL))
+#-- nalev-text-numbers
+f <- factor(c("b", NA, "a", NA), exclude = NULL); t <- function(e) tryCatch(print(e), error = function(e) cat("error\n"))
+as.numeric(f); as.double(f); is.numeric(f); is.character(f); is.vector(f); is.list(f); inherits(f, "factor"); dim(f); is.finite(f)
+toupper(f); tolower(f); substr(f, 1, 1); paste0(f, 1); sprintf("%s|", f); format(f); cat(f, "\n"); tabulate(f); rank(f)
+names(f) <- c("p", "q", "r", "s"); f; suppressWarnings(f + 1); t(nchar(f)); t(median(f)); suppressWarnings(mean(f)); t(f$a)
+split(1:4, f, drop = TRUE); split(1:4, f)
