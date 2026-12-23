@@ -183,29 +183,32 @@ class _State:
         return qnorm(u / BIG, 0.0, 1.0, True, False)
 
     def index(self, n):
-        """An index below n (a float; a population may be fractional), by the sample kind (?RNGkind names the two).
-        The steps are the ones that give R 4.5.3's draws and positions; the cases of rill-tests/rng/test_3.R and
-        test_5.R named here fail with the neighbouring choice.
-        Rejection: random bits, drawn again while the number they make isn't below n.  ceil(log2 n) bits are needed,
-        for a fractional n too (index-bits; fractional-populations: 2147483647.5 needs 32).  They come 16 at a time,
-        the first uniform's the highest, and bits // 16 + 1 uniforms are used, so 65536 (16 bits) takes two each time
-        (index-bits: 65535, 65536 and 65537 and the positions after them); the bits above are masked off.
-        Rounding: floor(n u); past 2147483647, u is made of two uniforms, the first giving 25 bits
-        (rounding-past-the-integer-range: 24 or 26 bits differ; rounding-at-the-integer-range: 2147483647 takes one
-        uniform a draw, 2147483648 two)."""
+        """An index below n, a whole number up to 4.5e15, by the sample kind (?RNGkind names the two).  The cases are
+        those of rill-tests/rng/test_3.R and test_5.R.
+
+        Rounding: floor(n X) for a uniform X (Ottoboni and Stark, "Random problems with R", arXiv:1809.06520v3, p. 1);
+        for n "larger than the largest integer" (?sample) X is made of two uniforms, (floor(U R1) + R2) / U with
+        U = 2^25 (the same, p. 3): rounding-at-the-integer-range, 2147483647 takes one uniform and 2147483648 two.
+
+        Rejection: k random bits, drawn again while the number they make isn't below n (Ottoboni and Stark, p. 2;
+        M. E. O'Neill, "Efficiently Generating a Number in a Range", pcg-random.org, 2018, "Bitmask with Rejection":
+        the bits above the lowest k are masked off).  They come in blocks of 16 bits (L. Tierney, R-devel, 19 February
+        2019), floor(65536 u), the first block the highest: with the first one the lowest, or with the highest k bits
+        kept, index-bits is another.  _blocks() says how many blocks."""
         if self.code // 10000 == 0:
             if n > _INT_MAX:
-                u = (math.floor(2.0 ** 25 * self.unif()) + self.unif()) / 2.0 ** 25
-                return int(n * u)
-            return int(n * self.unif())
-        if n <= 0:
+                r = self.unif()
+                return math.floor(n * ((math.floor(33554432.0 * r) + self.unif()) / 33554432.0))
+            return math.floor(n * self.unif())
+        if n == 0:
+            # (a population below 1: element 1 without a uniform; 1 itself uses one: rng/test_5.R, populations-below-one)
             return 0
-        bits = (int(n) - 1).bit_length() if n == int(n) else math.ceil(math.log2(n))
-        mask = (1 << bits) - 1
+        mask = (1 << _kept_bits(n)) - 1
+        blocks = _blocks(n)
         while True:
             v = 0
-            for _ in range(bits // 16 + 1):
-                v = 65536 * v + int(65536 * self.unif())
+            for _ in range(blocks):
+                v = 65536 * v + math.floor(65536.0 * self.unif())
             v &= mask
             if v < n:
                 return v
@@ -213,6 +216,23 @@ class _State:
     def put(self):
         words, pos = self.mt.state()
         self.sess.globals[".Random.seed"] = RVector("integer", [self.code, pos] + [_signed(w) for w in words])
+
+
+def _kept_bits(n):
+    """The least k with 2^k >= n, as the ceiling of log2(n) taken in doubles.  log2(2^e + j) is e + j / (2^e ln 2) and
+    doubles in [32, 64) lie 2^-47 apart, so for j / (2^e ln 2) below half of that it rounds to e, one bit fewer: j = 1
+    at e = 49, up to 2 at e = 50 and up to 5 at e = 51 (rill-tests/rng/test_5.R, bits-just-past-a-power-of-two, has
+    the j on both sides of each)."""
+    k = (n - 1).bit_length()
+    if k >= 50 and (n - 2 ** (k - 1)) / math.log(2) < 2.0 ** (k - 49):
+        k -= 1
+    return k
+
+
+def _blocks(n):
+    """How many uniforms one try takes: k for 2^(16 k - 17) < n <= 2^(16 k - 1) (rill-tests/rng/test_5.R,
+    uniforms-per-draw, has n on both sides of each limit)."""
+    return (n - 1).bit_length() // 16 + 1
 
 
 def _put_seed(sess, seed, code=CODE):
@@ -328,8 +348,8 @@ def _unif(st, a, b):
         return math.nan
     if a == b:
         return a
-    # (u on (0, 1) moved to (a, b); in this order: rill-tests/rng/test_5.R, runif-order-of-operations, where
-    # a (1 - u) + b u, a + (b u - a u) and b - (b - a)(1 - u) differ in the last digit)
+    # (a + (b - a) u: L. Devroye, Non-Uniform Random Variate Generation, 1986, II.3, p. 43; rill-tests/rng/test_5.R,
+    # runif-order-of-operations, where a (1 - u) + b u, a + (b u - a u) and b - (b - a)(1 - u) differ in the last digit)
     return a + (b - a) * st.unif()
 
 
@@ -340,7 +360,7 @@ def _norm(st, mu, sigma):
         return mu
     if st.normal_kind() != 4:
         raise NotSupported("rnorm() with another normal.kind than Inversion")
-    # (a standard normal scaled and moved; in this order: rill-tests/rng/test_5.R, rnorm-order-of-operations)
+    # (mean + sd z: Devroye, I.4, example 4.1; rill-tests/rng/test_5.R, rnorm-order-of-operations)
     return mu + sigma * st.norm()
 
 
@@ -491,7 +511,7 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
     # (4.5e15 is accepted, 4.5e15 + 1 isn't: rill-tests/rng/test_3.R, population-bound)
     if n < 0 or n > 4.5e15:
         raise _sample_error("invalid first argument", call, via)
-    # (the population is kept as given: a fractional one is drawn against with its fraction, R 4.5.3)
+    # (?sample: "Non-integer positive numerical values of n or x will be truncated to the next smallest integer")
     dn, n = n, int(n)
     if hashed:
         rep = False
@@ -506,6 +526,9 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
         raise _sample_error("invalid first argument", call, via)
     if not rep and k > dn:
         raise _sample_error("cannot take a sample larger than the population when 'replace = FALSE'", call, via)
+    if dn != n and k and (hashed or dn > _INT_MAX):
+        # (R 4.5.3 doesn't truncate it here, unlike its help page: rill-tests/rng/test_3.R, fractional-populations)
+        raise NotSupported("sample() and sample.int() from a fractional population this large")
     kind = "double" if dn > _INT_MAX else "integer"
     # (the population's pool only when it is drawn from twice or more; the hashed path's taken set, a set entry
     # and its integer per draw)
@@ -514,19 +537,14 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
         st = _State(sess, call)
         out = []
         if rep:
-            # (with replacement a fractional population is truncated first, up to 2147483647, and drawn against with
-            # its fraction past it: rill-tests/rng/test_3.R, fractional-populations-truncated,
-            # fractional-populations and rounding-past-the-integer-range)
-            m = dn if dn > _INT_MAX else n
             for _ in range(k):
-                out.append(st.index(m) + 1)
+                out.append(st.index(n) + 1)
         elif hashed:
-            # (drawn again while already taken: what is kept is uniform on the indices left, as a draw from a uniform one
-            # is on any subset it is conditioned to be in.  The fraction stays: rill-tests/rng/test_3.R,
-            # fractional-populations and fractional-populations-rounding)
+            # (drawn again while already taken: Devroye, 1986, XII.2.2, p. 613; rill-tests/rng/test_3.R,
+            # large-population-hashed)
             seen = set()
             while len(out) < k:
-                j = st.index(dn)
+                j = st.index(n)
                 if j not in seen:
                     seen.add(j)
                     out.append(j + 1)
@@ -536,9 +554,8 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
             if k == 1:
                 out.append(st.index(n) + 1)
         else:
-            # (each draw from the population left, the last element moved into the drawn one's place: Durstenfeld,
-            # "Algorithm 235: Random permutation", Commun. ACM 7 (1964), 420, without storing the drawn one; closing the
-            # gap instead gives other samples: rill-tests/rng/test_3.R, permutation)
+            # (each draw from the population left, the last element moved into the drawn one's place: Devroye, 1986,
+            # XII.2.1, p. 612; closing the gap instead gives other samples: rill-tests/rng/test_3.R, permutation)
             pool = list(range(n))
             m = n
             for _ in range(k):

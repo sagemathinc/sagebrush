@@ -37,3 +37,48 @@ tail(x, 3)
 set.seed(1)
 .Random.seed[2] <- 625L
 print(runif(2), digits = 17)
+#-- uniforms-per-draw
+for (n in c(2^15, 2^15 + 1, 2^31, 2^31 + 1, 2^47, 2^47 + 1)) {
+  set.seed(1)
+  cat(format(n, digits = 17), ":", format(sample.int(n, 4, TRUE), digits = 17), .Random.seed[2], "\n")
+}
+#-- bits-just-past-a-power-of-two
+for (n in c(2^49 + 1, 2^49 + 2, 2^50 + 2, 2^50 + 3, 2^51 + 5, 2^51 + 6)) {
+  set.seed(1)
+  cat(format(n, digits = 17), ":", format(sample.int(n, 8, TRUE), digits = 17), .Random.seed[2], "\n")
+}
+#-- populations-up-to-the-largest
+for (n in c(2251800813685249, 3000000000000007, 3999999999999999, 4499999999999999, 4.5e15)) {
+  set.seed(2)
+  cat(format(n, digits = 17), ":", format(sample.int(n, 6), digits = 17), .Random.seed[2], "\n")
+}
+#-- permutation-of-fifty-thousand
+set.seed(1)
+x <- sample(50000)
+print(c(x[1:4], x[49997:50000]))
+sum(x * (seq_along(x) %% 1009))
+print(runif(1), digits = 17)
+#-- five-thousand-of-seventy-thousand
+set.seed(1)
+x <- sample(70000, 5000)
+print(c(x[1:4], x[4997:5000]))
+sum(x * (seq_along(x) %% 1009))
+print(runif(1), digits = 17)
+#-- fractional-populations-answered
+set.seed(1)
+sample.int(0.5, 1, TRUE)
+.Random.seed[2]
+x <- sample.int(1000.9, 300, TRUE)
+c(max(x), .Random.seed[2])
+sample.int(3.7, 3)
+.Random.seed[1] <- 403L
+sample.int(10.5, 3, TRUE)
+print(sample.int(3e9, 3, TRUE), digits = 12)
+.Random.seed[2]
+#-- populations-below-one
+f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+for (k in c(10403L, 403L)) for (n in c(0.2, 0.999, 1)) {
+  set.seed(1)
+  .Random.seed[1] <- k
+  cat(k, n, ":", f(sample.int(n, 3, TRUE)), .Random.seed[2], ":", f(sample.int(n, 1)), .Random.seed[2], "\n")
+}
