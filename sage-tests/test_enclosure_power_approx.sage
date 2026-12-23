@@ -19,7 +19,7 @@ for n, a in bases:
     for m, c in constants[:2]:
         for k, f in (('+ 1', lambda v: v + 1), ('*2', lambda v: v*2), ('+ pi', lambda v: v + pi), ('^2', lambda v: v^2), ('1/', lambda v: 1/v), ('-', lambda v: -v), ('exp', lambda v: exp(v))):
             show('%s^(%s) %s' % (n, m, k), lambda: f(a^c).n(40))
-        for k, f in (('float', float), ('complex', complex), ('RR', RR), ('CC', CC)):
+        for k, f in (('float', float), ('complex', complex), ('RR', RR), ('CC', CC), ('RealField(100)', RealField(100)), ('ComplexField(100)', ComplexField(100))):
             show('%s^(%s) %s' % (n, m, k), lambda: f(a^c))
 for n, a in bases:
     for m, c in (('pi', pi), ('log(2)', log(2)), ('pi + 1', pi + 1), ('sqrt(2)', sqrt(2)), ('e', e)):

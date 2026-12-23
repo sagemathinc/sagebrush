@@ -32,15 +32,14 @@ _KEPT = "kept"  # (the form of what depends on a power pi^RIF(0, 1): its approxi
 
 def _middle(v):
     """The exact middle of the enclosure v as an expression, None for one without."""
-    parts = []
-    for x in (v.real(), v.imag()):
-        if isinstance(x._lo, float) or isinstance(x._hi, float):
-            return None
-        parts.append(_expr((x._lo + x._hi) / 2))
+    from _sage_real import _middle as middle
+    parts = [middle(x) for x in (v.real(), v.imag())]
+    if any(isinstance(m, float) for m in parts):
+        return None
     if not v.imag():
-        return parts[0]
+        return _expr(parts[0])
     from _sage_expr import I
-    return parts[0] + parts[1] * I
+    return _expr(parts[0]) + _expr(parts[1]) * I
 
 
 def _power_form(a, c):

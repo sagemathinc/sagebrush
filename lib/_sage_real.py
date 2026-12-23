@@ -34,6 +34,16 @@ def _enclosed(x):
     return x._enclosure() if isinstance(x, _EnclosureAtom) else x
 
 
+def _approximated(x):
+    """What a floating-point field takes of x: the expression a symbolic power of an enclosure is approximated by, or
+    the enclosure (_enclosed)."""
+    if isinstance(x, _EnclosureAtom):
+        form = x._approximation()
+        if form is not None and not isinstance(form, str):
+            return form
+    return _enclosed(x)
+
+
 def _middle(x):
     """The middle of the interval or ball x, exactly (a ball's own midpoint; an infinity or NaN as a float)."""
     if x._ball:
@@ -1798,7 +1808,7 @@ def _to_real(R, x, base=10):
         if x._im:
             raise TypeError("unable to convert %r to a real number" % (x,))
         return _to_real(R, x._re)
-    x = _enclosed(x)
+    x = _approximated(x)
     if isinstance(x, _Enclosure):
         if x._complex:
             if x._y:
@@ -4857,7 +4867,7 @@ class ComplexField_(_ParentMethods):
             # (CC, CDF and Python complex: their two doubles; ComplexField(30)(CDF(1, 2)) was a TypeError)
             z = complex(x)
             return ComplexNumberMP(self, R(z.real), R(z.imag))
-        x = _enclosed(x)
+        x = _approximated(x)
         if isinstance(x, _Enclosure):
             return ComplexNumberMP(self, R(x._x), R(x._y)) if x._complex else ComplexNumberMP(self, R(x), R(0))
         s = getattr(x, "_s", None)
