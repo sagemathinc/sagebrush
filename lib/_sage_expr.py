@@ -7431,14 +7431,14 @@ def _in_ring(e, ring):
         names = e._names()
         if not names:
             return ring([_in_base(B, e)]), one
-        others = [n for n in names if n != name]
-        if others:
-            raise (NotImplementedError if algebraic else TypeError)("%s is not a variable of %r" % (others[0], ring))
+        if any(n != name for n in names):
+            raise (NotImplementedError if algebraic else TypeError)("%s is not a variable of %r" % (foreign[0], ring))
         raise (ValueError if kind.startswith("_Algebraic") and tag != "pow" else TypeError)("%s is not a polynomial in %s" % (e, name))
 
     if not e._names():
         return ring([_in_base(B, e)])
     one = ring(1)
+    foreign = [str(u) for u in e.variables() if str(u) != name]  # (the first of these is named, as in Sage)
     try:
         u, v = fraction(e)
     except (TypeError, ZeroDivisionError):
