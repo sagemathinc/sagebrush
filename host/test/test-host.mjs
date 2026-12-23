@@ -206,13 +206,14 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => /#pair=/.test(r.out), 15_000), "in a terminal it prints a link");
   await stop(r);
   if (process.getuid?.() !== 0) {
-    // (a port this user can't have, and one that can't be kept: the same waiting)
-    const low = Bun.spawnSync([process.execPath, "-e", "try { Bun.listen({ hostname: '127.0.0.1', port: 1, socket: { data() {} } }); } catch (e) { process.stdout.write(String(e.code)); }"]).stdout.toString();
+    // (a port this user can't have, and one that can't be kept: the same waiting.  Where the port may be had, as in most
+    //  containers, the child lets go of it: left listening, it never ended, and this test with it)
+    const low = Bun.spawnSync([process.execPath, "-e", "try { Bun.listen({ hostname: '127.0.0.1', port: 1, socket: { data() {} } }).stop(true); } catch (e) { process.stdout.write(String(e.code)); }"], { timeout: 15_000 }).stdout.toString();
     if (low === "EACCES") {
       r = start(["--port", "1"]);
       ok(await until(async () => /EACCES/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && r.p.exitCode === null, "a port this user may not listen on: waits, saying so", r.out);
       await stop(r);
-    }
+    } else console.log(`     (left out: a port this user may not listen on; port 1 is ${low || "allowed"} here)`);
     const Q = await freePort(), pf = join(dir, "state", "loopback-port.json");
     rmSync(pf); mkdirSync(pf); writeFileSync(join(pf, "x"), "");
     r = start(["--port", String(Q)]);

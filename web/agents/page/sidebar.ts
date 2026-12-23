@@ -92,7 +92,7 @@ async function deleteThread(t: Thread) {
   if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
   // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
-  state.threads = state.threads.filter((x) => x.id !== t.id);
+  session.remove(t);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
   // (a host's chat shown while it was deleted stays shown)
