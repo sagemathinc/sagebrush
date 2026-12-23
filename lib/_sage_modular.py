@@ -1310,6 +1310,9 @@ class DirichletGroup:
             for c in orbit:
                 seen.add(c._e)
             out.append(chi if reps_only else orbit)
+        if not reps_only:
+            for orbit in out:
+                orbit.sort(key=self._orbit_key)
         out.sort(key=self._orbit_key if reps_only else lambda o: self._orbit_key(o[0]))
         return out
 

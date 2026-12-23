@@ -11,6 +11,7 @@ runs --check (see that script for what it verifies).
 # public name -> the module that defines it
 NAMES = {
     'AA': '_sage_qqbar',
+    'AbelianGroup': '_sage_groups',
     'AffineSpace': '_sage_mpoly',
     'AlphabeticStrings': '_sage_coding',
     'AlternatingGroup': 'sage_permgroup',
@@ -46,6 +47,7 @@ NAMES = {
     'FiniteRankFreeModule': '_sage_manifolds',
     'Frac': '_sage_poly',
     'GF': '_sage_ff',
+    'GL': '_sage_groups',
     'Gamma0': '_sage_modular',
     'Gamma1': '_sage_modular',
     'Graph': '_sage_graph',
@@ -67,6 +69,7 @@ NAMES = {
     'LaurentSeriesRing': '_sage_series',
     'LinearCode': '_sage_coding',
     'MathieuGroup': 'sage_permgroup',
+    'MatrixGroup': '_sage_groups',
     'MatrixSpace': '_sage_matrix',
     'MixedIntegerLinearProgram': '_sage_milp',
     'Mod': '_sage_ff',
@@ -104,6 +107,7 @@ NAMES = {
     'SandpileConfig': '_sage_sandpile',
     'SandpileDivisor': '_sage_sandpile',
     'Set': '_sage_combinat',
+    'Sp': '_sage_groups',
     'Subsets': '_sage_combinat',
     'SubstitutionCryptosystem': '_sage_coding',
     'SymmetricGroup': 'sage_permgroup',
@@ -345,6 +349,7 @@ ALIASES = {
 # the names `from sage_all import *` gives (sage_all.__all__)
 ALL = (
     'AA',
+    'AbelianGroup',
     'AffineSpace',
     'AlphabeticStrings',
     'AlternatingGroup',
@@ -383,6 +388,7 @@ ALL = (
     'FiniteRankFreeModule',
     'Frac',
     'GF',
+    'GL',
     'Gamma0',
     'Gamma1',
     'Graph',
@@ -407,6 +413,7 @@ ALL = (
     'LinearCode',
     'MathieuGroup',
     'Matrix',
+    'MatrixGroup',
     'MatrixSpace',
     'MixedIntegerLinearProgram',
     'Mod',
@@ -450,6 +457,7 @@ ALL = (
     'SandpileConfig',
     'SandpileDivisor',
     'Set',
+    'Sp',
     'Subsets',
     'SubstitutionCryptosystem',
     'SymmetricGroup',
