@@ -1,0 +1,27 @@
+{
+ "lib/_sage_matrix_poly.py :: _cross_over_one.g :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors over rings that don't meet have no cross product, as Sage; not a cap"
+ },
+ "lib/_sage_matrix_poly.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, S, self.parent()) if left else (op, self.parent(), S))) #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a type refusal, not a resource limit: two operands whose rings don't meet, or a matrix that isn't square plus a scalar, are a TypeError, as in Sage"
+ },
+ "lib/_sage_matrix_poly.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, b, a) if left else (\"*\" if op == \"/\" else op, a, b))) #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a type refusal, not a resource limit: two operands whose rings don't meet, or a matrix that isn't square plus a scalar, are a TypeError, as in Sage"
+ },
+ "lib/_sage_matrix_poly.py :: _scale_poly_vector :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Catches the refusal of a common ring that is not modelled and scales entry by entry, with the ring read off the result."
+ },
+ "lib/_sage_matrix_poly.py :: _values :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an embedded number field at a decimal is evaluated coefficient by coefficient; any other pair is refused as before; not a cap"
+ }
+}

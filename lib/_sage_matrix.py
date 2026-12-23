@@ -13,7 +13,6 @@ import sys as _sys
 from fractions import Fraction as _F
 
 
-
 def _is_symbolic_function(v):
     """Whether v is a callable expression f(x) = ... (_sage_lang's
     SymbolicFunction, whose type shows as Sage's Expression)."""
@@ -309,65 +308,17 @@ def _poly_base(B):
             (frac is not None and isinstance(B, frac._FractionField)))
 
 
-def _poly_action(v, scalar, divide=False):
-    # Extend the coefficient ring before scaling, including for empty
-    # vectors. In particular a vector never supplies polynomial coefficients.
-    from _sage_frac import FractionFieldElement, _FractionField
-    frac = isinstance(scalar, FractionFieldElement)
-    R = scalar._num.parent() if frac else scalar.parent()
-    B = v.base_ring()
-    field = isinstance(B, _FractionField)
-    if _poly_base(B):
-        S = B.ring() if field else B
-        if S.variable_name() != R.variable_name():
-            return NotImplemented
-        B = S.base_ring()
-    C = R.base_ring()
-    if (B is _sa().QQ and C is _sa().ZZ) or (_ffmat()._nf_base(B) and C in (_sa().ZZ, _sa().QQ)):
-        R = B[R.variable_name()]
-        scalar = FractionFieldElement(R(scalar._num), R(scalar._den)) if frac else R(scalar)
-    elif B not in (_sa().ZZ, _sa().QQ, C):
-        return NotImplemented
-    if divide:
-        scalar = 1 / scalar
-    if field and not isinstance(scalar, FractionFieldElement):
-        scalar = R.fraction_field()(scalar)
-    return scalar
+def _mp():
+    """lib/_sage_matrix_poly.py, loaded on first use: matrices and vectors
+    of polynomials and of their fractions."""
+    import _sage_matrix_poly
+    return _sage_matrix_poly
 
 
 def _scale_poly_vector(v, c, divide=False):
-    """v*c, or v/c, for a vector v over a ring of polynomials (or fractions)
-    and a scalar c: over the ring where the two meet, as Sage; None when v
-    or c is something else, or the rings' meeting isn't modelled."""
-    if not _poly_base(v._ring) or _poly_scalar(c):
-        return None
-    sa = _sa()
-    S = _scalar_field(c) or _ffmat()._scalar_parent(c)
-    if S is None or S is sa.SR:
-        return None
-    if divide:
-        if not c:
-            raise ZeroDivisionError("division by zero")
-        S = sa.QQ if S is sa.ZZ else S
-        c = S(1) / S(c)
-    from _sage_frac import _FractionField
-    if isinstance(v._ring, _FractionField):
-        # (a rational number is in the ring already, over ZZ too)
-        if S is not sa.ZZ and S is not sa.QQ:
-            return None
-        P, c = v._ring, _F(c)
-        c = P(c.numerator) / P(c.denominator)
-    else:
-        try:
-            P = _ffmat()._vector_pushout(v._ring, S)
-        except NotImplementedError:
-            return None
-        if P is None or P is sa.SR:
-            return None
-        c = P(c)
-    w = Vector(P(a) * c for a in v)
-    w._ring = P
-    return w
+    """v*c or v/c for a vector v of polynomials and a scalar c, else None
+    (_sage_matrix_poly)."""
+    return _mp()._scale_poly_vector(v, c, divide) if _poly_base(v._ring) and not _poly_scalar(c) else None
 
 
 def _scalar_field(o):
@@ -567,7 +518,7 @@ class Vector(list):
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
-            other = _poly_action(self, other)
+            other = _mp()._poly_action(self, other)
             if other is NotImplemented:
                 return NotImplemented
         if getattr(self, "_ring", None) is _sa().SR:
@@ -645,7 +596,7 @@ class Vector(list):
         if _poly_scalar(other):
             if self.base_ring() is _sa().SR:
                 return self * (1 / other)
-            scalar = _poly_action(self, other, divide=True)
+            scalar = _mp()._poly_action(self, other, divide=True)
             return NotImplemented if scalar is NotImplemented else Vector.__mul__(self, scalar)
         nf = _sys.modules.get("_sage_nf")
         if nf is not None and isinstance(other, nf.NumberFieldElement) and not other:
@@ -708,10 +659,8 @@ class Vector(list):
             (10, 25, 125/4)
         """
         from _sage_expr import _expr
-        if self._ring is not None and any(type(x).__name__ in _POLYNOMIALS for x in self):
-            # (in the same ring of polynomials where it holds the values, as Sage)
-            xs = _substituted(self._ring, list(self), args, kw)
-            return _sa().vector([self._ring(x) for x in xs] if not any(_is_sr_scalar(x) for x in xs) else xs)
+        if self._ring is not None and not kw and args and not isinstance(args[0], dict) and any(type(x).__name__ in _POLYNOMIALS for x in self):
+            return _mp()._values(self._ring, list(self), args)
         if args and not kw and len(args) == 1 and isinstance(args[0], dict):
             kw = {str(k): v for k, v in args[0].items()}
             args = ()
@@ -722,7 +671,27 @@ class Vector(list):
             kw = dict(zip(names, args))
         return Vector(_norm(_expr(a).subs(**kw)) for a in self)
 
-    subs = substitute = __call__
+    def subs(self, *args, **kw):
+        """Substitution in each entry (also substitute); for a vector of
+        polynomials in its own ring, as Sage.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ); v = vector([x, x^2 + 1]); v.subs(x=2), v.subs(x=2).base_ring() is v.base_ring(), v(2).base_ring()
+            ((2, 5), True, Rational Field)
+            sage: v(polygen(QQ, 'y')), v(0.5)
+            ((y, y^2 + 1), (0.500000000000000, 1.25000000000000))
+            sage: v.subs(x=QuadraticField(2).gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: Unable to coerce a to a rational
+        """
+        P = self._ring
+        if P is None or not any(type(x).__name__ in _POLYNOMIALS for x in self):
+            return self(*args, **kw)
+        return _mp()._vector_subs(P, self, args, kw)
+
+    substitute = subs
 
     def diff(self, *args):
         """The derivative of the entries.
@@ -924,9 +893,10 @@ class Vector(list):
         if self._is_symbolic():
             # Sage's norm over SR: sqrt(sum |a|^2)
             sa = _sa()
+            import _sage_matrix_more
             from _sage_expr import _expr
             return sa.sqrt(sum(_norm(abs(_expr(a))) ** 2 for a in self)).simplify_rational() if False else \
-                _sqrt_content(sum(abs(_expr(a)) ** 2 for a in self))
+                _sage_matrix_more._sqrt_content(sum(abs(_expr(a)) ** 2 for a in self))
         return _sa().sqrt(sum(a * a for a in self))
 
     def _rational_norm(self, p):
@@ -1083,16 +1053,7 @@ def _over_qq(r, *operands):
     when an operand is a vector over SR."""
     sa = _sa()
     if r._ring is not None and _ffmat()._poly_ring(r._ring):
-        # (its entries' ring, _one_ring, with the operands')
-        P = r._ring
-        for o in operands:
-            R = o.base_ring() if isinstance(o, (Vector, Matrix)) else sa.QQ if isinstance(o, _F) else _ffmat()._scalar_parent(o)
-            P = P if R is None or R is sa.SR else _ffmat()._meet_ring(P, R)
-        if P is None or P is r._ring:
-            return r
-        v = Vector([P(x) for x in r])
-        v._ring = P
-        return v
+        return r  # (over the ring where the operands met, _over_one)
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
         return r
@@ -1140,41 +1101,6 @@ def _qq_scalar(x, *operands):
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
     return x
-
-
-def _sqrt_content(e):
-    """sqrt(e) with the rational content of the sum e taken out
-    (sqrt(9/16*a + 4) = 1/4*sqrt(9*a + 64))."""
-    sa = _sa()
-    from _sage_expr import _expr
-    e = _expr(e).expand()
-    try:
-        ops = e.operands() if e._op()[0] == "add" else [e]
-        dens, nums = [], []
-        for t in ops:
-            c = t
-            for f in (t.operands() if t._op()[0] == "mul" else [t]):
-                if f.is_numeric():
-                    c = f
-                    break
-            else:
-                c = 1
-            q = _F(c._rational_() if hasattr(c, "_rational_") else c)
-            dens.append(q.denominator)
-            nums.append(q.numerator)
-        import math
-        d = 1
-        for x in dens:
-            d = d * x // math.gcd(d, x)
-        g = 0
-        for x, y in zip(nums, dens):
-            g = math.gcd(g, abs(x * d // y))
-        # sqrt(g/d * (d/g e)): take out the square part of g/d
-        c = _F(g, d)
-        sq = sa.sqrt(_expr(c))
-        return sq * sa.sqrt((e / c).expand())
-    except Exception:
-        return sa.sqrt(e)
 
 
 # (a power's entries and all of them together, in bits: HARD-CA8-1)
@@ -2324,6 +2250,8 @@ class Matrix:
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
+        if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
+            return _in_ring(R, self)
         return Matrix(R, self._rows, self._nc)
 
     # ---- arithmetic
@@ -3185,11 +3113,16 @@ class Matrix:
 
             sage: B = matrix(ZZ, [[2, 4], [3, 5]]).rref(); B.list(), B.base_ring()
             ([1, 0, 0, 1], Rational Field)
+            sage: t = polygen(QQ, 't'); B = matrix([[t, t^2]]).rref(); B, B.base_ring()
+            ([1 t], Fraction Field of Univariate Polynomial Ring in t over Rational Field)
             sage: matrix(ZZ, 0, 3, []).rref().dimensions()
             (0, 3)
         """
         if self._base is _sa().ZZ:
             return Matrix(_sa().QQ, self._rows, self._nc).echelon_form()
+        if self._poly is not None:
+            import _sage_matrix_sr
+            return _sage_matrix_sr.field_echelon_form(self)
         return self.echelon_form()
 
     # ---- symbolic matrices (over SR: _sage_matrix_sr)
@@ -3233,7 +3166,9 @@ class Matrix:
             )
         """
         if self._poly is not None:
-            return _sa().matrix([_substituted(self._poly, r, args, kw) for r in self._rows])
+            if not self.ncols() or not self._rows:
+                return Matrix(_sa().ZZ, [[] for _ in self._rows], self.ncols())
+            return _sa().matrix([_mp()._substituted(self._poly, r, args, kw) for r in self._rows])
         return self._symbolic("subs").entrywise(self, lambda e: e.subs(*args, **kw))
 
     substitute = subs
@@ -4586,6 +4521,32 @@ class _AmbientOther:
         """
         return self._R
 
+    def dimension(self):
+        """The number of entries.
+
+        EXAMPLES::
+
+            sage: (Frac(QQ['t']).gen()*vector(QQ, [1, 2])).parent().dimension()
+            2
+        """
+        return _sa().Integer(self._n)
+
+    rank = degree = dimension
+
+    def __eq__(self, other):
+        """Whether the two spaces have the same base ring and dimension.
+
+        EXAMPLES::
+
+            sage: t = Frac(QQ['t']).gen(); V = [(t*vector(QQ, v)).parent() for v in ([1, 2], [3, 4], [1, 2, 3])]
+            sage: V[0] == V[1], V[0] == V[2], len(set(V))
+            (True, False, 2)
+        """
+        return isinstance(other, _AmbientOther) and self._n == other._n and self._R == other._R
+
+    def __hash__(self):
+        return hash((self._R, self._n))
+
 
 def _poly_at(g, A):
     """g(A) for a polynomial g over ZZ or QQ and a square matrix A over QQ, by Horner's rule."""
@@ -4822,7 +4783,6 @@ def _matrix_data(entries, m, n, admit):
     return [list(entries[i * n:(i + 1) * n]) for i in range(m)]
 
 
-
 def vector(*args):
     """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
 
@@ -4891,6 +4851,9 @@ def vector(*args):
             entries = conv
         elif ring is None:
             raise TypeError("unable to find a common ring for all elements")
+    if ring is None and any(type(x).__name__ in _POLYNOMIALS for x in entries) and not any(_is_sr_scalar(x) for x in entries):
+        # (before a decimal beside a polynomial is taken for its exact value)
+        return Vector(entries)
     if ring is None:
         ring = _inferred_field([entries], adapt=False)
         if _sage_ffmat._is_ff(ring):
@@ -4910,8 +4873,8 @@ def vector(*args):
     if ring is sa.SR:
         entries = [_sr_entry(x) for x in entries]
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
-        # (an element of a number field beside symbolic entries: in SR, by the field's embedding)
-        entries = [_sage_ffmat._sr_entry(x) for x in entries]
+        # (an element of a number field, or a polynomial, beside symbolic entries: in SR, by the field's embedding)
+        entries = [_mp()._symbolic_polynomial(x) for x in entries]
     if ring is sa.SR:
         # (a number in SR as Sage converts it, as a matrix over SR does: a
         # Python float or complex stays one; it was made an exact rational,
@@ -5251,28 +5214,12 @@ def _inferred_field(rows, extra=(), adapt=True):
 
 
 def _one_ring(rows):
-    """(P, rows over P) for rows that hold a polynomial or a fraction of
-    polynomials: every entry in the ring P where all of them meet, as
-    Sage's matrices and vectors (the field of an element beside a
-    polynomial is then not lost by an entry, a trace or a product that
-    doesn't show it); TypeError where they don't meet. (None, rows) for
-    any others and beside symbolic entries."""
-    es = [x for r in rows for x in r]
-    if not any(type(x).__name__ in _POLYNOMIALS for x in es) or any(_is_sr_scalar(x) for x in es):
-        return None, rows
-    sa, f = _sa(), _ffmat()
-    P = None
-    for x in es:
-        R = sa.ZZ if isinstance(x, int) else sa.QQ if isinstance(x, _F) else f._scalar_parent(x)
-        if R is None:
-            raise TypeError("unable to find a common ring for all elements")
-        if P is None or R is P:
-            P = R
-            continue
-        P = f._meet_ring(P, R)
-        if P is None:
-            raise TypeError("unable to find a common ring for all elements")
-    return P, [[P(x) for x in r] for r in rows]
+    """(P, rows over P) for rows with a polynomial or a fraction of
+    polynomials, P the ring where all entries meet (_sage_matrix_poly);
+    (None, rows) for any others."""
+    if any(type(x).__name__ in _POLYNOMIALS for r in rows for x in r):
+        return _mp()._one_ring(rows)
+    return None, rows
 
 
 def _polynomials_ring(A):
@@ -5285,16 +5232,7 @@ def _polynomials_ring(A):
 
 
 def _in_ring(P, r):
-    """The matrix or vector r over the ring of polynomials P; any other r
-    as it is."""
-    if isinstance(r, Matrix):
-        if r._poly is not P:
-            r = _loose_matrix([[P(x) for x in row] for row in r._rows], r.ncols())
-            r._poly = P
-    elif isinstance(r, Vector) and r._ring is not P:
-        r = Vector([P(x) for x in r])
-        r._ring = P
-    return r
+    return _mp()._in_ring(P, r)
 
 
 def _as_held(A, M):
@@ -5305,128 +5243,31 @@ def _as_held(A, M):
 
 def _over_one(f, op, left=False):
     """The method f of a matrix or vector, for op, that first takes the two
-    operands to the ring where they meet when either has polynomials (or
-    is one): the result is then over that ring, as in Sage, also where its
-    entries don't show it.
-
-    EXAMPLES::
-
-        sage: K.<s> = QuadraticField(2); x = polygen(QQ); I = identity_matrix(QQ, 2)
-        sage: v = matrix(K, I)*vector([x, 1]); v, v.base_ring() is K['x']
-        ((x, 1), True)
-        sage: (1/x*matrix(K, I)).base_ring() == K['x'].fraction_field()
-        True
-        sage: matrix(RR, I)*vector([x, 1])
-        (x, 1.00000000000000)
-        sage: g = QQ['g, h'].gen(0); g*vector(K, [1, 2])
-        (g, 2*g)
-        sage: vector([x, 1])*GF(7)(3)
-        (3*x, 3)
-    """
+    operands to the ring where they meet when either has polynomials or is
+    one (_sage_matrix_poly._over_one)."""
     @_ft.wraps(f)
-    def g(self, o):
-        R = _polynomials_ring(self)
-        whole = isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)
-        if R is None and (_polynomials_ring(o) is None if whole else type(o).__name__ not in _POLYNOMIALS):
-            return f(self, o)
-        if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or type(o) in (float, complex) or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):
-            return f(self, o)
-        sa, m = _sa(), _ffmat()
-        R = R or self.base_ring()
-        S = o.base_ring() if whole else sa.ZZ if isinstance(o, int) else sa.QQ if isinstance(o, _F) else m._scalar_parent(o)
-        if S is None or R is sa.SR or S is sa.SR or any(m._tower(X) or m._tower(getattr(X, "base_ring", int)()) for X in (R, S)):
-            return f(self, o)
-        if op == "/":
-            # (times the inverse in its own ring, as Sage; an integer's in the finite field or Z/n of the matrix's polynomials)
-            B = getattr(R, "base_ring", lambda: None)()
-            if S is sa.ZZ and B is not None and m._is_ff(B):
-                o, S = B(o), B
-        if op == "/":
-            o = sa.QQ(1) / sa.QQ(o) if S is sa.ZZ or S is sa.QQ else 1 / o
-            S = m._scalar_parent(o)
-        P = m._meet_ring(R, S)
-        if P is None and not whole and op in "*/":
-            P = _finite_scale(R, S)
-        elif R is sa.QQ and P == S and not whole and op in "*/" and type(S).__name__ == "_FractionField" and S.ring().base_ring() is sa.ZZ:
-            # (a rational vector or matrix times a fraction of ZZ[x] is over the fractions of QQ[x], as Sage, though QQ lies in ZZ[x]'s)
-            N = S.ring()
-            P = (N.change_ring(sa.QQ) if type(N).__name__ == "MPolynomialRing_" else sa.QQ[N.variable_name()]).fraction_field()
-        if P is None:
-            a, b = self.parent(), o.parent() if whole else S
-            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op, b, a) if left else ("*" if op == "/" else op, a, b)))
-        if whole:
-            if P is R and P is S and isinstance(self, (Vector, Matrix)) and isinstance(o, (Vector, Matrix)):
-                return _in_ring(P, f(self, o))
-            A, B = (_in_ring(P, _plain_over(x)) for x in (self, o))
-            A, B = (B, A) if left else (A, B)
-            return A + B if op == "+" else A - B if op == "-" else A * B
-        c = P(o)
-        if not isinstance(self, Matrix) and not getattr(self, "_is_ffmatrix", False):
-            return _in_ring(P, Vector([P(x) * c for x in self])) if op in "*/" else f(self, o)
-        rows = self._rows
-        if op in "*/":
-            rows = [[P(x) * c for x in r] for r in rows]
-        else:
-            if c and self.nrows() != self.ncols():
-                raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op, S, self.parent()) if left else (op, self.parent(), S)))
-            sign, c = (-1, c) if left and op == "-" else (1, -c if op == "-" else c)
-            rows = [[P(x) * sign + c if i == j else P(x) * sign for j, x in enumerate(r)] for i, r in enumerate(rows)]
-        M = _loose_matrix(rows, self.ncols())
-        M._poly = P
-        return M
+    def g(self, *args, **kw):
+        o = args[0] if args else None
+        if _polynomials_ring(self) is None and type(o).__name__ not in _POLYNOMIALS and not (
+                (isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)) and _polynomials_ring(o) is not None):
+            return f(self, *args, **kw)
+        return getattr(_mp(), {"solve": "_solve_over_one", "dot": "_dot_over_one", "cross": "_cross_over_one"}.get(op, "_over_one"))(f, op, left)(self, *args, **kw)
     return g
 
 
-def _finite_scale(R, S):
-    """The ring of a matrix over R, polynomials over QQ or QQ itself, times
-    a scalar of S, a finite field or polynomials over one: Sage reads the
-    rationals there (z*identity_matrix(QQ, 2), z over GF(7)); else None."""
-    sa, f = _sa(), _ffmat()
-    if R is sa.QQ:
-        return S if f._poly_ring(S) and hasattr(S, "variable_name") and f._is_ff(S.base_ring()) else None
-    if f._is_ff(S) and getattr(R, "base_ring", lambda: None)() is sa.QQ:
-        return R.change_ring(S) if type(R).__name__ == "MPolynomialRing_" else S[R.variable_name()] if hasattr(R, "variable_name") else None
-    return None
-
-
-def _plain_over(A):
-    """The matrix or vector A as one that can hold polynomials."""
-    if isinstance(A, (Matrix, Vector)):
-        return A
-    if getattr(A, "_is_ffmatrix", False):
-        return _loose_matrix(A._rows, A.ncols())
-    return Vector(list(A))
-
-
 def _meet_first(*classes):
-    """Put _over_one before the arithmetic of the classes."""
+    """Put _over_one before the arithmetic of the classes, and before their
+    solve_right, dot_product and cross_product."""
     for C in classes:
         for name, op, left in (("__add__", "+", False), ("__radd__", "+", True), ("__sub__", "-", False), ("__rsub__", "-", True),
-                               ("__mul__", "*", False), ("__rmul__", "*", True), ("__truediv__", "/", False)):
+                               ("__mul__", "*", False), ("__rmul__", "*", True), ("__truediv__", "/", False),
+                               ("solve_right", "solve", False), ("dot_product", "dot", False), ("cross_product", "cross", False)):
             if name in C.__dict__:
                 setattr(C, name, _over_one(C.__dict__[name], op, left))
 
 
 _POLYNOMIALS = frozenset(("Polynomial", "Polynomial_nf", "Polynomial_ff", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction"))
 _meet_first(Vector, Matrix)
-
-
-def _substituted(P, xs, args, kw):
-    """The elements xs of the ring of polynomials (or fractions) P with
-    values for its variables: a dict {variable: value}, names, or a value
-    for a single variable; one that isn't P's changes nothing."""
-    R = P.ring() if type(P).__name__ == "_FractionField" and hasattr(P, "ring") else P
-    values = {str(k): v for k, v in args[0].items()} if args and isinstance(args[0], dict) else {}
-    if not hasattr(R, "variable_name") or type(R).__name__ == "MPolynomialRing_":
-        return [x.subs(*args, **kw) for x in xs]
-    name = R.variable_name()
-    if args and not isinstance(args[0], dict):
-        values[name] = args[0]
-    values.update(kw)
-    if name not in values:
-        return list(xs)
-    v = values[name]
-    return [x(v) if R is P else x._num(v) / x._den(v) for x in xs]
 
 
 def _loose_matrix(rows, ncols):
@@ -5460,39 +5301,11 @@ def _algebraic_element(x):
 
 
 def _sr_entry(x, keep=True):
-    """x as an entry over SR, as Sage converts it. keep (a matrix, or
-    vector(SR, ...)): a Python float or complex stays one (0.1, inf,
-    (1+2j)), one with a nan part is SR's NaN; else (vector(list) over SR): a
-    finite float stays one, another is SR's NaN, +infinity or -infinity, and
-    a complex is SR's complex number (1.0 + 2.0*I). An element of a quadratic
-    field with its standard embedding is c + d*sqrt(D); an element of AA or
-    QQbar is _symbolic_entry's; an element of a number field that SR has no
-    exact form for here is NotImplementedError."""
-    sa = _sa()
-    if type(x) in (float, complex):
-        import _sage_expr
-        if type(x) is complex and not keep:
-            import _sage_rdf
-            return sa.SR(_sage_rdf.CDF(x))
-        if x != x or (not keep and x - x != 0):
-            return sa.SR(x if x == x else float("nan"))
-        return _sage_expr._ObjectExpression(x)
-    import _sage_nf
-    if isinstance(x, _sage_nf.NumberFieldElement):
-        K = x.parent()
-        uf, emb = getattr(K, "_uf", ()), str(getattr(K, "_emb", None) or "")
-        if len(uf) == 3 and uf[1] == 0 and uf[2] == 1 and _F(uf[0]).denominator == 1 and emb and not emb.lstrip().startswith("-"):
-            c = x.list()
-            return sa.SR(c[0]) + sa.SR(c[1]) * sa.SR(-int(uf[0])).sqrt()
-        known = _sage_nf._nf_embedded(K)  # (by the field's embedding: CyclotomicField(5)'s zeta5)
-    else:
+    """x as an entry over SR, as Sage converts it (_sage_matrix_more)."""
+    if type(x) is int:
         return _symbolic_entry(x)
-    if known:
-        try:
-            return sa.SR(x)
-        except (TypeError, NotImplementedError):
-            pass
-    raise NotImplementedError("%r in the symbolic ring is not available in sagebrush yet" % (x,))
+    import _sage_matrix_more
+    return _sage_matrix_more._sr_entry(x, keep)
 
 
 # (the degree up to which cyclotomic entries are put in the field of all of them)
@@ -5865,52 +5678,6 @@ def _is_parent(R):
             or (ideals is not None and isinstance(R, ideals.Order)))
 
 
-def _kwd_dims(args, nr, nc):
-    """matrix's arguments with nrows=nr and ncols=nc (either may be None)
-    made positional, as Sage reads them: the data after the ring, if any,
-    is the entries (a scalar, rows, or entries filled in by rows), and a
-    dimension the entries do not fill is Sage's ValueError; the dimensions
-    given both ways, Sage's TypeError."""
-    data_like = lambda a: isinstance(a, (list, tuple, range, dict, int)) or _is_ffvector(a)
-    sa = _sa()
-    head = args[:1] if args and not data_like(args[0]) and (args[0] is sa.SR or _ffmat()._is_ff(args[0]) or _is_parent(args[0])) else ()
-    rest = args[len(head):]
-    if len(rest) > 1:
-        raise TypeError("too many arguments in matrix constructor")
-    nr, nc = [None if d is None else _dim(d) for d in (nr, nc)]
-    if rest and any(k.__name__ == "GenericGraph" for k in type(rest[0]).__mro__):
-        # (a graph's adjacency matrix, whose dimensions must be the given ones)
-        return head + tuple(d for d in (nr, nc) if d is not None) + rest
-    if not rest or not _is_matrix_row(rest[0]) or _is_sr_scalar(rest[0]) or isinstance(rest[0], dict):
-        if isinstance(rest[0] if rest else None, dict) or nr is None and nc is None:
-            raise NotImplementedError("matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet")
-        # (a scalar, or none: that multiple of the identity, or zero; a
-        # dimension not given is the other's)
-        nr = nc if nr is None else nr
-        nc = nr if nc is None else nc
-        return head + (nr, nc) + rest
-    data = rest[0]
-    ent = data if isinstance(data, (list, tuple, range)) or _is_ffvector(data) else _bounded_list(data)
-    if len(ent) and _is_matrix_row(ent[0]):
-        # rows: the dimensions must be theirs
-        if (nr is not None and nr != len(ent)) or (nc is not None and any(len(r) != nc for r in ent)):
-            raise ValueError("the entries do not fill a matrix of the given dimensions")
-        return head + (ent,)
-    n = len(ent)
-    if nr is not None and nc is not None:
-        if nr * nc != n:
-            raise ValueError("entries has the wrong length")
-    else:
-        d = nr if nr is not None else nc
-        if d == 0 and n == 0:
-            nr = nc = 0  # (no entries and a dimension 0: 0 x 0, as Sage)
-        elif d == 0 or n % d:
-            raise ValueError("entries has the wrong length")
-        else:
-            nr, nc = (d, n // d) if nr is not None else (n // d, d)
-    return head + (nr, nc, ent)
-
-
 def _int_dims(args):
     """args with each integral Rational among the first three (a ring and
     two dimensions) as an int; a scalar entry there keeps its value (the
@@ -6049,7 +5816,8 @@ def matrix(*args, **kwds):
         kwds = dict(kwds)
         immutable = kwds.pop("immutable", False)
         if "nrows" in kwds or "ncols" in kwds:
-            args = _kwd_dims(args, kwds.pop("nrows", None), kwds.pop("ncols", None))
+            import _sage_matrix_more
+            args = _sage_matrix_more._kwd_dims(args, kwds.pop("nrows", None), kwds.pop("ncols", None))
         if set(kwds) - {"sparse"}:
             raise NotImplementedError("matrix(..., %s=...) is not available in sagebrush yet" % sorted(set(kwds) - {"sparse"})[0])
         M = matrix(*args, **kwds)
@@ -7789,7 +7557,6 @@ class ComplexNumber(complex):
     __hash__ = complex.__hash__
 
 
-
 # Sage's methods of CC's elements: the transcendental ones are the 53-bit MP
 # field's, which are Sage's ComplexNumber methods step by step (MPFR's
 # exponents and all); a value past the doubles is refused, never an infinity
@@ -7966,7 +7733,6 @@ def _cc_predicates():
 
 
 _cc_predicates()
-
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)

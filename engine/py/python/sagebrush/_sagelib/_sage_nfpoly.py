@@ -118,6 +118,20 @@ class PolynomialRing_nf_:
     def __hash__(self):
         return hash((self._name, self._base))
 
+    def zero(self):
+        """The polynomial 0.
+
+        EXAMPLES::
+
+            sage: P = QuadraticField(2)['t']; P.zero(), P.one()
+            (0, 1)
+        """
+        return self(0)
+
+    def one(self):
+        """The polynomial 1."""
+        return self(1)
+
     def base_ring(self):
         """The number field.
 

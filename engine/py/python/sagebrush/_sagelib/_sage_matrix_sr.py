@@ -231,8 +231,22 @@ def echelon_form(a):
     """
     r, w = _shape(a.nrows(), a.ncols())
     _sr_guard(r, w)
-    _fractions(a, "the echelon form")
+    P = getattr(a, "_poly", None)
+    if P is not None:
+        if type(P).__name__ == "_FractionField":
+            return field_echelon_form(a)
+        raise NotImplementedError("the echelon form of a matrix over %r is not available in sagebrush yet; rref() gives the one over its field of fractions" % (P,))
     E = _sr_matrix(_echelon(a._rows, w)[0], w)
+    E.set_immutable()   # (as Sage's: a change needs a copy)
+    return E
+
+
+def field_echelon_form(a):
+    """The reduced echelon form of a matrix of polynomials over the field of
+    their fractions."""
+    from _sage_matrix import _in_ring
+    F = _fractions(a)
+    E = _in_ring(F, _sr_matrix(_field_echelon(a._rows, a.ncols(), F)[0], a.ncols()))
     E.set_immutable()   # (as Sage's: a change needs a copy)
     return E
 

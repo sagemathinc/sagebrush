@@ -420,11 +420,6 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _kwd_dims :: raise NotImplementedError(\"matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
- },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
@@ -489,16 +484,6 @@
   "owner": "Sage-mode vectors (operands that are no vectors)",
   "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
  },
- "lib/_sage_matrix.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, S, self.parent()) if left else (op, self.parent(), S))) #0": {
-  "class": "none",
-  "owner": "symbolic linear algebra",
-  "reason": "a type refusal, not a resource limit: two operands whose rings don't meet, or a matrix that isn't square plus a scalar, are a TypeError, as in Sage"
- },
- "lib/_sage_matrix.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, b, a) if left else (\"*\" if op == \"/\" else op, a, b))) #0": {
-  "class": "none",
-  "owner": "symbolic linear algebra",
-  "reason": "a type refusal, not a resource limit: two operands whose rings don't meet, or a matrix that isn't square plus a scalar, are a TypeError, as in Sage"
- },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
   "owner": "sage layer (QQ product engine route)",
@@ -538,26 +523,6 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
- },
- "lib/_sage_matrix.py :: _scale_poly_vector :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "Catches the refusal of a common ring that is not modelled and scales entry by entry, with the ring read off the result."
- },
- "lib/_sage_matrix.py :: _sr_entry :: exact form for here is NotImplementedError.\"\"\" #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (ring inference)",
-  "reason": "the docstring of a symbolic conversion's refusal: refuses nothing"
- },
- "lib/_sage_matrix.py :: _sr_entry :: except (TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (ring inference)",
-  "reason": "an algebraic number SR does not take is refused below, never kept: refuses nothing itself"
- },
- "lib/_sage_matrix.py :: _sr_entry :: raise NotImplementedError(\"%r in the symbolic ring is not available in sagebrush yet\" % (x,)) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "an algebraic number with no exact symbolic form here: an unsupported feature, not a cap"
  },
  "lib/_sage_matrix.py :: _strict_scalar_ring :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (base, P)) #0": {
   "class": "none",

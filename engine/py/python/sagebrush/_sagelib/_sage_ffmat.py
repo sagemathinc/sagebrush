@@ -943,10 +943,11 @@ def _embedded(K):
 
 def _poly_ring(R):
     """Whether R is a univariate polynomial ring or its fraction field."""
-    m = {n: _sys.modules.get(n) for n in ("_sage_poly", "_sage_nfpoly", "_sage_frac", "_sage_ff")}
+    m = {n: _sys.modules.get(n) for n in ("_sage_poly", "_sage_nfpoly", "_sage_frac", "_sage_ff", "_sage_rpoly")}
     return any(m[n] is not None and isinstance(R, getattr(m[n], c)) for n, c in
                (("_sage_poly", "PolynomialRing_"), ("_sage_nfpoly", "PolynomialRing_nf_"),
-                ("_sage_frac", "_FractionField"), ("_sage_ff", "PolynomialRing_ff_")))
+                ("_sage_frac", "_FractionField"), ("_sage_ff", "PolynomialRing_ff_"),
+                ("_sage_rpoly", "PolynomialRingInexact")))
 
 
 def _poly_meet(R, S):
@@ -958,6 +959,9 @@ def _poly_meet(R, S):
         return _sa().SR
     if _sa().QQ in (R, S) and any(isinstance(X, _FractionField) and X.ring().base_ring() is _sa().ZZ for X in (R, S)):
         # (the fractions of ZZ[x] hold the rationals)
+        return R if S is _sa().QQ else S
+    if _sa().QQ in (R, S) and any(isinstance(X, _FractionField) and _is_ff(X.ring().base_ring()) for X in (R, S)):
+        # (a field of characteristic p reads the rationals without p in the denominator, as Sage; polynomials over GF(p) don't)
         return R if S is _sa().QQ else S
     rings = [X.ring() if isinstance(X, _FractionField) else X for X in (R, S)]
     names = {X.variable_name() for X in rings if _poly_ring(X)}
@@ -1076,7 +1080,10 @@ def _meet_ring(R, S):
             return P if N is M else P.fraction_field()
         if any(type(X).__name__ == "MPolynomialRing_" for X in (R, S)) and not {"SR", "num", "AA", "QQbar"} & set(classes):
             # (polynomials in several variables beside a number field, a finite field or one another)
-            return (R.gen(0) * S.gen(0)).parent()
+            try:
+                return (R.gen(0) * S.gen(0)).parent()
+            except TypeError:
+                return None  # (GF(7) and QQ['g, h'])
         return _vector_pushout(R, S)
     if not _tower(R):
         R, S = S, R
@@ -1328,7 +1335,7 @@ def _shape(x):
     if getattr(x, "_is_ffmatrix", False):
         return ("matrix", x._base, x._rows, x._ncols)
     if isinstance(x, _sage_matrix.Matrix):
-        return ("matrix", x._base, x._rows, x.ncols())
+        return ("matrix", x._poly or x._base, x._rows, x.ncols())
     if isinstance(x, FFVector):
         return ("vector", x._base, (x._e,), len(x._e))
     if isinstance(x, _sage_matrix.Vector) and not isinstance(x, _sage_matrix.SeriesVector):
@@ -1361,6 +1368,50 @@ def _sr_equal(u, v):
     return bool(SR(f(u)) == SR(f(v)))
 
 
+_POLYNOMIAL_RINGS = frozenset(("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField"))
+
+
+def _fractions_equal(P, u, v):
+    """Whether u and v, fractions of polynomials or elements of P, are equal
+    as fractions of P."""
+    (a, b), (c, d) = ((P(x._num), P(x._den)) if hasattr(x, "_den") else (P(x), P(1)) for x in (u, v))
+    return bool(a * d == c * b)
+
+
+def _degrees_differ(R, S, x, y):
+    """Whether two entries of the vectors or matrices x and y, over R and S,
+    have different degrees as polynomials: they are then unequal over every
+    ring where R and S meet, also one that isn't available."""
+    deg = lambda e: e.degree() if type(e).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact") else 0
+    return "_FractionField" not in (type(R).__name__, type(S).__name__) and any(max(deg(u), 0) != max(deg(v), 0) for u, v in zip(x, y))
+
+
+def _compare_over(R, S):
+    """(P, field): the ring P where elements of R and S are compared, None
+    when they don't meet; with field true they are fractions of elements of
+    P, whose fraction field isn't available (over RDF, say).
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ); g = QQ['g, h'].gen(0)
+        sage: vector([g, 1]) == vector(RR, [1, 1]), vector([x, 1]) == vector([x, 1.0])
+        (False, True)
+        sage: vector([1/x, 1]) == vector(RDF, [1, 1])
+        False
+    """
+    if not {type(R).__name__, type(S).__name__} & _POLYNOMIAL_RINGS:
+        return _vector_pushout(R, S), False
+    if _sa().SR in (R, S):
+        return _sa().SR, False
+    try:
+        return _meet_ring(R, S), False
+    except NotImplementedError:
+        A, B = (X.ring() if type(X).__name__ == "_FractionField" else X for X in (R, S))
+        if A is R and B is S:
+            raise
+        return _meet_ring(A, B), True
+
+
 def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
@@ -1371,7 +1422,7 @@ def _coerced_eq(x, y):
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
     import _sage_matrix
-    if _sage_matrix._poly_scalar(y):
+    if _sage_matrix._poly_scalar(y) and _sage_matrix._polynomials_ring(x) is None:
         frac = _sys.modules.get("_sage_frac")
         if frac is not None and isinstance(y, frac.FractionFieldElement):
             if y._num.degree() > 0 or y._den.degree() > 0:
@@ -1394,7 +1445,7 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
-        P = _vector_pushout(R, b[1])
+        P, field = _compare_over(R, b[1])
         if P is None:
             # (Sage meets a ring of positive characteristic and the symbolic
             # ring in SR, where sagebrush has no images of its elements; the
@@ -1403,6 +1454,8 @@ def _coerced_eq(x, y):
             return not rows and b[1] is _sa().SR and _characteristic(R) > 0
         if P is _sa().SR:
             return all(_symbolic_equal(e, y if i == j else 0) for i, r in enumerate(rows) for j, e in enumerate(list.__iter__(r)))
+        if field:
+            return all(_fractions_equal(P, e, y if i == j else 0) for i, r in enumerate(rows) for j, e in enumerate(list.__iter__(r)))
         c, zero = P(y), P(0)  # (the image of the scalar: c times the identity)
         for i, r in enumerate(rows):
             for j, e in enumerate(list.__iter__(r)):
@@ -1423,9 +1476,16 @@ def _coerced_eq(x, y):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:
             return r
-    P = _vector_pushout(R, b[1])
+    try:
+        P, field = _compare_over(R, b[1])
+    except NotImplementedError:
+        if _degrees_differ(R, b[1], _entries(rows), _entries(b[2])):
+            return False
+        raise
     if P is None:
         return False
+    if field:
+        return all(_fractions_equal(P, u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     if P is _sa().SR:
         if _nf_ring(R) or _nf_ring(b[1]):
             # (an algebraic number may have no symbolic form here)
