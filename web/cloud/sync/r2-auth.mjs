@@ -33,6 +33,8 @@ const SECRET = /^[0-9a-f]{64}$/;
 const VID = /^[a-z2-7]{26}$/;
 const PUSH = /^[a-z2-7]{26}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+/** a locator shard's id: <index file id, or set-<32 hex>>/<the shard's name> */
+export const LOC_SHARD = /^(?:[0-9a-f]{64}|set-[0-9a-f]{32})\/[0-9a-f]{2,4}$/;
 
 export const R2_AUTH = {
   /** a read credential's life at most (condition 1: reads at most 15 minutes) */
@@ -195,10 +197,11 @@ export async function presignPut(c, vid, push, name, size, now = Date.now(), not
   return { url, headers: { "x-amz-checksum-sha256": checksum }, expires_ms: signedAt + life * 1000 };
 }
 
-/** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/ or keys/, or its config. */
+/** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/ or keys/, a locator shard, or its config. */
 export function readKey(vid, kind, id) {
   if (!VID.test(vid)) throw new RangeError("a volume id");
   if (kind === "config" && id === undefined) return `v/${vid}/config`;
+  if (kind === "locator" && LOC_SHARD.test(id ?? "")) return `v/${vid}/sbx/loc/${id}`;
   if (!HEX64.test(id ?? "")) throw new RangeError("an object id");
   if (kind === "data") return `v/${vid}/data/${id.slice(0, 2)}/${id}`;
   if (kind === "index" || kind === "snapshots" || kind === "keys") return `v/${vid}/${kind}/${id}`;

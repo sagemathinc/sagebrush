@@ -28,9 +28,15 @@
 //   POST /api/cloud/v1/volumes/<vid>/read-urls                 {objects: [{kind, id?}]} -> {urls: [{kind, id, url,
 //                                                              expires_ms}]}: presigned GETs, the browser's reads (A2)
 //   POST /api/cloud/v1/volumes/<vid>/credentials               {mode: "read"} -> a read credential (A2; CLI and devices)
-//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config   (one Range at most)
+//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config,
+//                                                              .../objects/locator/<object>/<shard>   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
-//                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}
+//                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}.
+//                                                              locator: null, "keep" (HEAD's), or this push's own set
+//   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/locator     {object, shards: [{shard, sha256}]} -> {stored}: staged
+//                                                              locator shards put in place (volume.ts, the locator)
+//   POST /api/cloud/v1/volumes/<vid>/locator                   {push_id, base_generation, locator: {set, p, covers}} ->
+//                                                              {generation}, unchanged; 409 {head}: a compaction
 //   WS   /api/cloud/v1/volumes/<vid>/feed?since=<generation>   {type: "head", generation, snapshot, device, time_ms}: each
 //                                                              new HEAD, and HEAD as it is if since is another (or absent).
 //                                                              The token is the second subprotocol, after FEED_PROTOCOL
@@ -40,7 +46,7 @@
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
 import { allowed, testMode } from "../../sync/env.ts";
-import { r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
+import { LOC_SHARD, r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
 import { FEED_PROTOCOL, HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
 import type { SyncAccount } from "./account.ts";
@@ -341,8 +347,8 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const objects = b.objects;
     if (!Array.isArray(objects) || objects.length < 1 || objects.length > UPLOAD_URLS_MAX) return no(400, "invalid", `objects: 1 to ${UPLOAD_URLS_MAX}`);
     for (const o of objects as { kind?: unknown; id?: unknown }[]) {
-      const good = o && typeof o === "object" && (o.kind === "config" ? o.id === undefined : ["data", "index", "snapshots", "keys"].includes(o.kind as string) && typeof o.id === "string" && HEX64.test(o.id));
-      if (!good) return no(400, "invalid", "an object: {kind: data|index|snapshots|keys, id: 64 hex} or {kind: config}");
+      const good = o && typeof o === "object" && (o.kind === "config" ? o.id === undefined : typeof o.id === "string" && (o.kind === "locator" ? LOC_SHARD : HEX64).test(o.id) && ["data", "index", "snapshots", "keys", "locator"].includes(o.kind as string));
+      if (!good) return no(400, "invalid", "an object: {kind: data|index|snapshots|keys, id: 64 hex}, {kind: locator, id: <object>/<shard>} or {kind: config}");
     }
     const c = r2Config(env);
     if ("missing" in c) return no(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
@@ -381,10 +387,22 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if ("error" in h) return fromVol(h, () => json(200, {}));
     const [kind, id] = [path[3], path[4]];
     if (path.length === 4 && kind === "config") return getObject(env.CLOUD_BUCKET, keys.config(vid), req);
+    const shard = path.slice(4).join("/");
+    if (kind === "locator" && LOC_SHARD.test(shard)) return getObject(env.CLOUD_BUCKET, keys.locator(vid) + shard, req);
     if (path.length !== 5 || !HEX64.test(id ?? "")) return no(404, "missing", "not found");
     const key = kind === "data" ? keys.data(vid, id) : kind === "index" ? keys.index(vid, id) : kind === "snapshots" ? keys.snapshot(vid, id) : kind === "keys" ? keys.key(vid, id) : null;
     if (!key) return no(404, "missing", "not found");
     return getObject(env.CLOUD_BUCKET, key, req);
+  }
+  if (req.method === "POST" && path.length === 5 && path[2] === "pushes" && path[4] === "locator") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    return fromVol(await vol(vid).locatorShards({ owner, device: member.device, push_id: path[3], object: b.object, shards: b.shards }), (v) => json(200, v));
+  }
+  if (req.method === "POST" && rest === "locator") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    return fromVol(await vol(vid).setLocator({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, locator: b.locator }), (v) => json(200, v));
   }
   if (req.method === "POST" && rest === "commit") {
     const b = await body(req);

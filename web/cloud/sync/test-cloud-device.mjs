@@ -156,6 +156,19 @@ try {
     ok(unsaid.status === 503 && (await head()).generation === 1, "the account can't say at the swap: 503, HEAD where it was: " + JSON.stringify(unsaid));
     const r = await commit(cA1, p1.token, again);
     ok(r.status === 200 && r.generation === 2, "and commits: " + JSON.stringify(r));
+    // (a compaction asks at its swap as well)
+    const { push_id: p } = await cloud(cA1, p1.token, "POST", `volumes/${vid}/pushes`, { json: { base_generation: 2 } }), set = "set-" + "a".repeat(32);
+    await cloud(cA1, p1.token, "PUT", `volumes/${vid}/pushes/${p}/objects/${sha("shard")}`, { body: "shard" });
+    ok((await cloud(cA1, p1.token, "POST", `volumes/${vid}/pushes/${p}/locator`, { json: { object: set, shards: [{ shard: "00", sha256: sha("shard") }] } })).status === 200, "a set stored");
+    const compact = () => cloud(cA1, p1.token, "POST", `volumes/${vid}/locator`, { json: { push_id: p, base_generation: 2, locator: { set, p: 2, covers: again.index } } });
+    await volume.testHold({ name: "swap" });
+    const swapping = compact();
+    await Promise.race([volume.testReached(), swapping.then((r) => { throw new Error("the compaction wasn't held: " + JSON.stringify(r)); })]);
+    await account.testFailDevice();
+    await volume.testOpen({ name: "swap" });
+    const no = await swapping;
+    ok(no.status === 503 && (await head()).locator === null, "the account can't say at a compaction's swap: 503, HEAD as it was: " + JSON.stringify(no));
+    ok((await compact()).status === 200 && (await head()).locator?.set === set, "and it compacts");
   }
 
   // ---- the page's client: a challenge answered by this browser's device; none here, said so
