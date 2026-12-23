@@ -1,0 +1,78 @@
+{
+  "pyjs": {
+    "sage": {
+      "rankZZ": {"2": {"sb_call": 1}, "32": {"sb_call": 1}, "96": {"sb_call": 1}},
+      "mul61": {"8": {"sb_bin_call": 1}, "24": {"sb_bin_call": 1}, "64": {"sb_bin_call": 1}, "160": {"sb_bin_call": 1}},
+      "mul89": {"4": {}, "24": {}, "64": {}, "160": {}},
+      "kernel": {"4": {"sb_bin_call": 3}, "32": {"sb_bin_call": 3}, "64": {"sb_bin_call": 3}},
+      "minpoly": {"2": {"sb_bin_call": 4}, "8": {"sb_bin_call": 18}},
+      "inv2": {"4": {"sb_bin_call": 1}, "32": {"sb_bin_call": 1}, "64": {"sb_bin_call": 1}},
+      "rankK": {"2": {}, "6": {}},
+      "charK": {"2": {}, "6": {}},
+      "LLL": {"2": {"sb_call": 1}, "16": {"sb_call": 1}, "40": {"sb_call": 1}, "72": {"sb_call": 1}},
+      "mulQ": {"2": {"sb_call": 1}, "64": {"sb_call": 1}, "1024": {"sb_call": 1}, "4096": {"sb_call": 1}},
+      "mul2": {"16": {"sb_bin_call": 1}, "256": {"sb_bin_call": 1}, "1024": {"sb_bin_call": 1}},
+      "quo": {"32": {"sb_bin_call": 1}, "256": {"sb_bin_call": 1}},
+      "compose": {"3": {}, "24": {"sb_bin_call": 46}},
+      "multi": {"2": {}, "64": {}},
+      "resultant": {"2": {"sb_mp_call": 15}, "5": {"sb_mp_call": 176}},
+      "elim": {"2": {"sb_mp_call": 8}},
+      "sat": {"2": {"sb_mp_call": 52}},
+      "quotient": {"2": {"sb_mp_call": 23}},
+      "intersect": {"2": {"sb_mp_call": 9}},
+      "minK": {"2": {}, "4": {}},
+      "galois": {"2": {"sb_call": 3}, "3": {"sb_call": 3}},
+      "Tate": {"37": {}},
+      "Delta": {"8": {"sb_call": 3}, "32": {"sb_call": 3}},
+      "E4": {"8": {"sb_call": 4}, "32": {"sb_call": 4}},
+      "cusp": {"12": {"sb_call": 1}, "24": {"sb_call": 1}}
+    },
+    "numeric": {
+      "gemm": {"16": {"dgemm": 1}, "96": {"dgemm": 1}, "1024": {"nd_gemm_part": 1}},
+      "gemv": {"4": {"gemvT": 1}, "128": {"gemvT": 1}, "1024": {"gemvT": 1}},
+      "fft": {"4": {"pocketfft_rows": 1}, "1024": {"pocketfft_rows": 1}},
+      "fft2": {"4": {"pocketfft_rows": 2}, "32": {"pocketfft_rows": 2}},
+      "conv": {"4": {}, "256": {}},
+      "minimize": {"1": {}, "4": {"gemvT": 3}},
+      "ivp": {"1": {}, "4": {}},
+      "quad": {"1": {}, "8": {}},
+      "assign": {"2": {}, "32": {}},
+      "multiDot": {"16": {"dgemm": 2}, "128": {"dgemm": 2}}
+    },
+    "matlab": {
+      "A*B": {"16": {"dgemm": 1}, "96": {"dgemm": 1}},
+      "chol": {"48": {"nd_potrf": 1}, "96": {"nd_potrf": 1}},
+      "lu": {"256": {"nd_solve": 1}, "320": {"nd_solve": 1}},
+      "solve": {"16": {"nd_solve": 1}, "96": {"nd_solve": 1}}
+    }
+  },
+  "cpython": {
+    "sage": {
+      "rankZZ": {"2": {"call": 1}, "32": {"call": 1}, "96": {"call": 1}},
+      "mul61": {"8": {"call_bin": 1}, "24": {"call_bin": 1}, "64": {"call_bin": 1}, "160": {"call_bin": 1}},
+      "mul89": {"4": {}, "24": {}, "64": {}, "160": {}},
+      "kernel": {"4": {"call_bin": 3}, "32": {"call_bin": 3}, "64": {"call_bin": 3}},
+      "minpoly": {"2": {"call_bin": 4}, "8": {"call_bin": 18}},
+      "inv2": {"4": {"call_bin": 1}, "32": {"call_bin": 1}, "64": {"call_bin": 1}},
+      "rankK": {"2": {}, "6": {}},
+      "charK": {"2": {}, "6": {}},
+      "LLL": {"2": {"call": 1}, "16": {"call": 1}, "40": {"call": 1}, "72": {"call": 1}},
+      "mulQ": {"2": {"call": 1}, "64": {"call": 1}, "1024": {"call": 1}, "4096": {"call": 1}},
+      "mul2": {"16": {"call_bin": 1}, "256": {"call_bin": 1}, "1024": {"call_bin": 1}},
+      "quo": {"32": {"call_bin": 1}, "256": {"call_bin": 1}},
+      "compose": {"3": {}, "24": {"call_bin": 46}},
+      "multi": {"2": {}, "64": {}},
+      "resultant": {"2": {"mpoly_call": 15}, "5": {"mpoly_call": 176}},
+      "elim": {"2": {"mpoly_call": 8}},
+      "sat": {"2": {"mpoly_call": 52}},
+      "quotient": {"2": {"mpoly_call": 23}},
+      "intersect": {"2": {"mpoly_call": 9}},
+      "minK": {"2": {}, "4": {}},
+      "galois": {"2": {"call": 3}, "3": {"call": 3}},
+      "Tate": {"37": {}},
+      "Delta": {"8": {"dims": 2, "newforms": 1}, "32": {"dims": 2, "newforms": 1}},
+      "E4": {"8": {"dims": 3, "call": 1}, "32": {"dims": 3, "call": 1}},
+      "cusp": {"12": {"dims": 1}, "24": {"dims": 1}}
+    }
+  }
+}
