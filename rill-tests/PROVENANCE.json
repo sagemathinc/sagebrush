@@ -648,7 +648,7 @@
   "rill-tests/graphics/test_6.R": {
    "cases": 30,
    "out_sha256": "47c046a47446e9a2dc720db7fbc80d06fef3f0d19d2bf57f62ec20cce5e7ce3f",
-   "r_sha256": "b72ef024b1c26e7a1d9fff753dc1bb589b1318c258e3c54736d5ce829a2ead03"
+   "r_sha256": "0422e41100f131946fe540cb9cb637e8264c61b61688d6483c3bb9176b737fa1"
   },
   "rill-tests/graphics/test_7.R": {
    "cases": 33,

@@ -42,7 +42,10 @@ def _call(text):
     return parse(text)[0]
 
 
-def _error(message, call_text, frames):
+def _error(message, call_text=None, frames=None):
+    """call_text None: an error raised inside one of R's functions, shown by its message alone."""
+    if call_text is None:
+        return RError(message)
     e = RError(message, _call(call_text))
     e.frames = frames
     return e
@@ -60,15 +63,14 @@ def _under(outer, first, draw):
         raise
 
 
-def _limits(args, fn, pairs, call_text, frames):
-    """fn's limits, read in pairs (its argument, the axis R's plot.window() names) in the order R checks them, where
-    fn calls plot.window() itself, as call_text from frames."""
+def _limits(args, fn, pairs):
+    """fn's limits, read in pairs (its argument, the axis an error names) in the order R checks them."""
     out = []
     for name, axis in pairs:
         try:
             out.append(_lim(_arg(args, name), "%s(%s =)" % (fn, name), axis))
         except RError as e:
-            raise _error(e.message, call_text, frames + ["plot.window"])
+            raise _error(e.message)
     return out
 
 
@@ -668,7 +670,7 @@ def _logged(values, axis, log, sess=None):
         n = sum(1 for v in values if v is not None and v <= 0)
         if n:
             sess.warn("%d %s value%s <= 0 omitted from logarithmic plot" % (n, axis, "" if n == 1 else "s"),
-                      _call(_XY_COORDS["plot"][0]))
+                      None)
     return [math.log10(v) if v is not None and v > 0 and math.isfinite(v) else None for v in values]
 
 
@@ -678,16 +680,14 @@ def _plot_window(sess, args, xs, ys, log, fn):
         limits = _lim(_arg(args, axis + "lim"), "%s(%slim =)" % (fn, axis), axis)
         if axis in log and limits is not None:
             if min(limits) < 0:
-                raise _error("Logarithmic axis must have positive limits", "plot.window(...)",
-                             ["plot", "plot.default", "localWindow", "plot.window"])
+                raise _error("Logarithmic axis must have positive limits")
             if min(limits) == 0:
                 raise NotSupported("%s() with zero logarithmic limits" % fn)
             limits = _logged(limits, axis, log)
         if axis in log and limits is None and not any(v is not None for v in values):
-            sess.warn("no non-missing arguments to min; returning Inf", _call("min(x)"))
-            sess.warn("no non-missing arguments to max; returning -Inf", _call("max(x)"))
-            raise _error("need finite '%slim' values" % axis, "plot.window(...)",
-                         ["plot", "plot.default", "localWindow", "plot.window"])
+            sess.warn("no non-missing arguments to min; returning Inf", None)
+            sess.warn("no non-missing arguments to max; returning -Inf", None)
+            raise _error("need finite '%slim' values" % axis)
         bounds = _window(limits, values, axis)
         # (.Machine$double.xmin and double.xmax, ?.Machine)
         if axis in log and (bounds[0] < math.log10(2.2250738585072014e-308)
@@ -1500,7 +1500,7 @@ def layout(sess, call, args):
         raise RError("'respect' must be logical or matrix with same dimension as 'mat'", call)
     if (not nr or not nc or not isinstance(respect, RVector) or respect.type != "logical"
             or len(respect.data) != 1
-            or _flag(respect, "if (respect) NULL", ["layout"])):
+            or _flag(respect)):
         raise NotSupported("layout() with empty dimensions or respect")
     with mem.reserve(nr * nc, "integer", (6 * nr * nc, "double")):
         bounds = {}
@@ -2508,7 +2508,7 @@ def _method_call(name, call):
     return Lang(sym(name), call.args)
 
 
-def _flag(v, if_text, frames, call_text=None):
+def _flag(v, if_text=None, frames=None, call_text=None):
     """A TRUE/FALSE argument R reads with if (): its value; NA and length zero are R's errors in that if (R 4.5.3,
     hist(1:3, plot = NA) is "Error in if (plot) { : missing value where TRUE/FALSE needed")."""
     if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and not (v.attrs and "class" in v.attrs):
@@ -2727,8 +2727,7 @@ def barplot(sess, call, args):
     horiz = _yes(args, "horiz", "barplot", False)
     plot = _arg(args, "plot")
     if isinstance(plot, RVector) and len(plot.data) > 1:
-        raise _error("'length = %d' in coercion to 'logical(1)'" % len(plot.data), "plot && axisnames",
-                     ["barplot", "barplot.default"])
+        raise _error("'length = %d' in coercion to 'logical(1)'" % len(plot.data))
     plot = True if plot is MISSING else _flag(plot, _IF_BARPLOT, ["barplot", "barplot.default"], "barplot(plot =)")
     if dim is not None and len(dim.data) == 1:
         dim = None
@@ -2838,8 +2837,7 @@ def barplot(sess, call, args):
     main = _string1(_arg(args, "main"), "barplot(main =)")
     xlab = _string1(_arg(args, "xlab"), "barplot(xlab =)") or ""
     ylab = _string1(_arg(args, "ylab"), "barplot(ylab =)") or ""
-    xlim, ylim = _limits(args, "barplot", (("xlim", "x"), ("ylim", "y")), "plot.window(xlim, ylim, log = log, ...)",
-                         ["barplot", "barplot.default"])
+    xlim, ylim = _limits(args, "barplot", (("xlim", "x"), ("ylim", "y")))
     if horiz:
         value, along = _value_window(xlim, ends), _window(ylim, span, "y")
         usr = tuple(value) + tuple(along)
@@ -2932,15 +2930,6 @@ _BOX_DRAWN = ("x", "range", "outline", "names", "plot", "border", "col", "log", 
 _BOX_DEFAULTS = {"varwidth": False, "ann": True, "axes": True}
 _BOX_PARS = ("main", "xlab", "ylab", "xlim", "ylim")
 # (the drawing function boxplot() calls, as R names it in its errors and warnings: the arguments ?bxp gives it)
-_BXP_FRAMES = ["boxplot", "boxplot.default", "do.call", "<Anonymous>"]
-
-
-def _bxp_call():
-    from .values import RClosure
-    definition = _call("function(z, notch = FALSE, width = NULL, varwidth = FALSE, outline = TRUE) NULL")
-    return Lang(RClosure(definition, None, None), [])
-
-
 def _box_drawable(args, named=False):
     """Refuse what boxplot() would draw without: every option it doesn't implement, rather than a plot that
     silently ignores it (R 4.5.3: yaxs = "i" changes the limits). The arguments with pars' elements added, each
@@ -3249,21 +3238,18 @@ def _boxplot(sess, call, args, groups=None):
     if names_arg not in (MISSING, NULL) and len(labels) < m:
         raise NotSupported("boxplot(names =) of fewer names than groups")
     notch = _arg(args, "notch")
-    notch = notch not in (MISSING, NULL) and _flag(notch, "if (notch) z$conf[is.finite(z$conf)]", _BXP_FRAMES,
-                                                   "boxplot(notch =)")
+    notch = notch not in (MISSING, NULL) and _flag(notch, call_text="boxplot(notch =)")
     at = _arg(args, "at")
     if at in (MISSING, NULL):
         at = [float(k + 1) for k in range(m)]
     else:
         at = _numbers(at, "boxplot(at =)")
         if len(at) != m:
-            e = RError("'at' must have same length as 'z$n', i.e. %d" % m, _bxp_call())
-            e.frames = _BXP_FRAMES
-            raise e
+            raise _error("'at' must have same length as 'z$n', i.e. %d" % m)
         if any(e is None or not math.isfinite(e) for e in at):
             raise NotSupported("boxplot(at =) with a missing or infinite position")
     add = _arg(args, "add")
-    add = add not in (MISSING, NULL) and _flag(add, "if (!add) {\n    NULL\n}", _BXP_FRAMES, "boxplot(add =)")
+    add = add not in (MISSING, NULL) and _flag(add, call_text="boxplot(add =)")
     # (the formula method labels the axes with its variables, ?boxplot's mklab)
     xlab, ylab = "", ""
     x = _arg(args, "x")
@@ -3283,17 +3269,14 @@ def _boxplot(sess, call, args, groups=None):
         _open(sess)
         page = _page(sess)
         if page is None:
-            raise _error("plot.new has not been called yet", "xypolygon(xx, yy, lty = \"blank\", col = boxfill[i])",
-                         _BXP_FRAMES + ["bplt", "xypolygon"])
+            raise _error("plot.new has not been called yet")
         if page.log:
             raise NotSupported("boxplot(add = TRUE) on a logarithmic axis")
     else:
         if horiz:
-            ylim, xlim = _limits(args, "boxplot", (("ylim", "x"), ("xlim", "y")),
-                                 "plot.window(ylim = xlim, xlim = ylim, log = log, xaxs = pars$yaxs)", _BXP_FRAMES)
+            ylim, xlim = _limits(args, "boxplot", (("ylim", "x"), ("xlim", "y")))
         else:
-            xlim, ylim = _limits(args, "boxplot", (("xlim", "x"), ("ylim", "y")),
-                                 "plot.window(xlim = xlim, ylim = ylim, log = log, yaxs = pars$yaxs)", _BXP_FRAMES)
+            xlim, ylim = _limits(args, "boxplot", (("xlim", "x"), ("ylim", "y")))
         # (notch = TRUE: the notches' ends count in the value axis's range)
         values = stats + (outs if outline else []) + (confs if notch else [])
         # (half a unit each side: R 4.5.3's par("usr") is 0.42 2.58 for two boxes, 0.46 1.54 for one)
@@ -3346,10 +3329,10 @@ def _boxplot(sess, call, args, groups=None):
                 "are" if len(inf) > 1 else "is"),
                 parse("bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group == i])")[0])
     if outside:
-        sess.warn("some notches went outside hinges ('box'): maybe set notch=FALSE", _bxp_call())
+        sess.warn("some notches went outside hinges ('box'): maybe set notch=FALSE", None)
     # (the outliers as points, and the groups' names under their boxes, R 4.5.3's bxp)
     if outline and outs and border != "none":
-        style = dict(_style([], "boxplot", "bxp(...)", ["boxplot"]), col=border)
+        style = dict(_style([], "boxplot", None, None), col=border)
         pts = [((v, at[int(g) - 1]) if horiz else (at[int(g) - 1], v)) for v, g in zip(outs, grp) if math.isfinite(v)]
         if pts:
             put(("xy", pts, "p", style))

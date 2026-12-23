@@ -1,5 +1,5 @@
 # boxplot()'s positions, overlays, notches and pars, as R 4.5.3 runs them: par("usr") shows the window each one draws
-# in, and the errors and the warning are the drawing function's, which R calls without a name.
+# in.
 #-- boxplot-at-one
 boxplot(1:5, at=3); print(par("usr"))
 #-- boxplot-at-two
