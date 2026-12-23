@@ -1581,10 +1581,13 @@ function useKernel(id) {
 // writes beside it. They are asynchronous, and the empty file Python creates must not land after what it then writes
 // (it did on Windows); nor may one of them come between a save's check of its file and its write.
 const diskWrites = new Map();
-// (by its whole path, as a disk that ignores case or accents' form would take it: two files sharing a turn only wait)
-const diskKey = (f, name = null) => { const { dir, sep } = splitPath(f.path); return (name === null ? f.path : dir + sep + name).normalize("NFC").toLowerCase(); };
+// (which file, wherever that is asked: its turn here, and its saves' in the notebook (saveKey). Its whole path, as a disk
+// that ignores case or accents' form would take it: of two files taken for one, one only waits for the other, or a text
+// that failed is kept as a copy)
+const diskKey = (f, name = null) => { const { dir, sep } = splitPath(f.path); return (name === null ? f.path : dir + sep + name).normalize("NFC").toLowerCase().replace(/[\\/]+/g, "/"); };
 function diskTurn(key, job) {
-  const done = (diskWrites.get(key) ?? Promise.resolve()).then(job);
+  // (the job is given whether another write of the file is waiting behind it by now)
+  const done = (diskWrites.get(key) ?? Promise.resolve()).then(() => job(() => diskWrites.get(key) !== next));
   const next = done.catch(() => {}).then(() => { if (diskWrites.get(key) === next) diskWrites.delete(key); });
   diskWrites.set(key, next);
   return done;
@@ -2195,7 +2198,7 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
   // (`why`: a save refused or failed, not a change made elsewhere: the copy's name and the line say so)
   const was = String(doc.name || "Untitled"), name = was + (why ? " (your changes, not saved there)" : " (your changes, made while it changed elsewhere)");
   const said = () => (statusEl.textContent = why
-    ? `Your changes to "${was}" weren't saved after you left it (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): they are kept as "${name}"`
+    ? `Your changes to "${was}" weren't saved${why.shown ? "" : " after you left it"} (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): they are kept as "${name}"`
     : `"${was}" was changed elsewhere after you left it: your changes are kept as "${name}"`);
   const copy = nbKept.get(key);
   if (copy && (await idb(db, "notebooks", "readonly", (st) => st.get(copy.id)))) {
@@ -2795,7 +2798,7 @@ async function localRename() {
 // that cannot be read or is not a notebook is shown as an error and never
 // saved over.
 class TextFileStore {
-  constructor(name, read, write, label, turn = null) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = this.known = null; this.failed = null; if (turn) this.turn = turn; }
+  constructor(name, read, write, label, turn = null) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = this.known = null; this.check = false; this.ours = []; this.failed = null; if (turn) this.turn = turn; }
   // (`job` after every earlier write of the file: a slow one never lands after, and over, a later one)
   turn(job) {
     const p = (this.queue ?? Promise.resolve()).then(job);
@@ -2816,26 +2819,36 @@ class TextFileStore {
       return { name, mode: "sage", cells: [{ id: cellId(), type: "markdown", code: `**${this.failed.replace(/[*_`\\[\]<>]/g, "\\$&")}**\n\nThe file is left as it is: nothing here is saved to it.` }] };
     }
   }
-  /** Nothing counts as saved until the file is written whole again: a Save As over it, `by` another store, failed, and
-   *  may have left part of its text. */
-  unsure(by) { this.last = null; this.tried = by.tried; }
-  /** `unlessReplaced` (an earlier save sent again): refused if the file now holds what this store neither read nor wrote
-   *  (nor part of a write of it that failed), another program's or notebook's, or can't be read. Checked and written in
-   *  one turn, so nothing of this page's comes between; another program could, as no file API here writes conditionally. */
-  save(doc, { unlessReplaced = false } = {}) {
-    return this.turn(async () => {
+  /** A Save As over the file, `by` another store: it holds that text now, or, the write failed, perhaps part of it. */
+  unsure(by) { this.last = null; this.check = true; this.ours.push(...(by.ours ?? [])); }
+  /** A write that fails may leave part of its text: nothing counts as saved then until one succeeds (`last`), and until
+   *  then every save checks the file first (`check`). It is refused (`replaced`) if the file holds neither what this store
+   *  last knew there (`known`) nor part of its own (`ours`): another program's text, or a cell's; or if
+   *  a cell's write of it is waiting behind this one (`behind`), which would leave this text nowhere. A file that can't be
+   *  read is a save that failed, as any: tried again by the next; one that is gone is written anew.
+   *  Checked and written in one turn, so nothing of this page's comes between; another program could, as no file API here
+   *  writes conditionally. */
+  save(doc) {
+    return this.turn(async (behind = () => false) => {
       if (this.failed) throw new Error(this.failed + " (not saved, so as not to overwrite it)");
       const text = toIpynb(doc);
-      if (unlessReplaced) {
-        const now = await this.read().catch(() => undefined);
-        if (now === undefined || (now !== null && now !== this.known && !(this.tried ?? "").startsWith(now))) throw Object.assign(new Error(`${this.label} was changed since`), { replaced: true });
+      const checked = this.check, refused = (why) => Object.assign(new Error(`${this.label} ${why}`), { replaced: true });
+      if (checked) {
+        const now = await this.read().catch((e) => { if (/os error 2\b|no such file|not found/i.test(String(e?.message ?? e))) return null; throw new Error(`${this.label} can't be read: ${e?.message ?? e}`); });
+        // (cut inside a character, it reads with U+FFFD at its end)
+        const part = now?.replace(/\uFFFD+$/, "");
+        if (now != null && now !== this.known && !this.ours.some((t) => t.startsWith(part))) throw refused("was changed by something else");
+        this.known = now;
+        if (behind()) throw refused("is being changed by something else");
       }
       if (text === this.last) return "saved to " + this.label;
-      // (a write that fails may leave part of it: nothing counts as saved until one succeeds; `known`, what it held before)
       this.last = null;
-      this.tried = text;
+      this.check = true;
+      this.ours = [text];
       await this.write(text);
+      if (checked && behind()) throw refused("is being changed by something else");
       this.last = this.known = text;
+      this.check = false;
       return "saved to " + this.label;
     });
   }
@@ -3430,7 +3443,7 @@ async function bindDiskFile(o, doc = null) {
     // (what is written there is a notebook, whatever the file is called: read again as one)
     const store = new TextFileStore(/\.ipynb$/i.test(name) ? name : name + ".ipynb", () => io.readText(), (text) => io.writeText(text), name, (job) => diskTurn(diskKey(f), job));
     store.disk = f;
-    store.saveKey = "file:" + path; // (a new store each time the file is opened: its saves still in one order)
+    store.saveKey = "file:" + diskKey(f); // (a new store each time the file is opened: its saves still in one order)
     if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave();
       // (nothing is shown while a notebook is being opened: what is on screen is the one left, its interpreter another's)
       if (nameHold) throw new Error("a notebook is being opened: save it once it is shown");

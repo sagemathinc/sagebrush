@@ -3054,6 +3054,7 @@ export function createNotebook(root, opts = {}) {
     outstanding.add(mine);
   }
   function saveSucceeded(mine, seq) {
+    if (unkept.get(mine)?.why?.shown) unkept.delete(mine); // (an earlier text of it, refused, its copy not kept)
     if ((failed.get(mine)?.seq ?? Infinity) <= seq) failed.delete(mine);
   }
   // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
@@ -3354,8 +3355,7 @@ export function createNotebook(root, opts = {}) {
     const pending = done.then(() => {}, () => {}).then(() => { if (unsettled.get(key) === pending) unsettled.delete(key); });
     unsettled.set(key, pending);
   }
-  // (`again`: a save that failed, sent once more: a file's store refuses it if the file was changed since)
-  function queueSave(mine, st, doc, json, seen, afterMerge, autosaveId, again = false) {
+  function queueSave(mine, st, doc, json, seen, afterMerge, autosaveId) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
       // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: the correctness review's
@@ -3378,7 +3378,7 @@ export function createNotebook(root, opts = {}) {
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
-        const opts = { base: mine.synced?.doc ?? null, ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}), ...(again ? { unlessReplaced: true } : {}) };
+        const opts = { base: mine.synced?.doc ?? null, ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
         try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); }
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
@@ -3449,16 +3449,67 @@ export function createNotebook(root, opts = {}) {
         if (mine !== shown || store !== st) return;
         emit("saved", (t && typeof t === "object" ? t.saved : t) ?? "saved");
       }, (e) => {
+        // (a file changed since by something else, after a save of it that failed: its store writes nothing over that,
+        // whichever save asks, the notebook shown or left; what this one had is kept as a copy, always the same one, before
+        // it counts as answered; the one shown is tried again with the next save asked for: the file may be as it was)
+        if (e?.replaced) {
+          if (lastJson === json) lastJson = null;
+          saveSucceeded(mine, seq);
+          if (mine === shown) emit("saved", "not saved: " + e.message);
+          return keepDetached(mine, sent, null, { ...whyNot(e), shown: mine === shown });
+        }
         if (lastJson === json) lastJson = null;
         // (a busy one superseded by a later save of this document, asked for since: that one answers for it)
         if (e?.busy && seq !== mine.saveSeq) return;
         if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
         saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, e ?? new Error("not saved"));
-        if (!e?.replaced) emit("saved", "not saved: " + (e?.message ?? e)); // (that one is kept as a copy, and the page says so)
+        emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
       settles(key, done);
       saveChain = others ? Promise.all([others, done]) : done;
     }
+  }
+  const whyNot = (e) => ({ refused: !!e?.refused, message: String(e?.message ?? e ?? "not saved") });
+  let resending = null;
+  async function resendLeft() {
+    // (failed ones of documents left sent again once, as they were, through their own store: a refusal that has
+    // passed recovers here; one that fails again (refused, or a store that can no longer write it) is kept as a
+    // copy beside it, as a conflict's is, never written over it; a copy not kept is unkept, tried again below)
+    const resent = new Map();
+    // Keep the busy retries first, in lock refusal order. A busy save is also in failed:
+    // queue it just once, even though queueSave clears its busy flag.
+    for (const m of new Set([...busy.keys(), ...failed.keys()])) {
+      let f = failed.get(m);
+      if (!f || m === shown) continue;
+      // (a file has no revision to check. Its saves still under way first; then, if a save of it succeeded since, it is
+      // shown again (or being read to be), or a later text of it failed too, this one is kept as a copy, never written
+      // over that; changed by anything else, its store refuses it, and it is kept so by its save)
+      if (f.st.id === undefined && f.st.saveKey !== undefined) {
+        const key = f.st.saveKey;
+        while (unsettled.has(key)) await unsettled.get(key);
+        f = failed.get(m);
+        if (!f || m === shown) continue;
+        if ((landed.get(key) ?? 0) > f.landed || [store, attaching?.store].some((s) => s && saveKey(s) === key) || [...failed.values()].some((x) => x.n > f.n && saveKey(x.st) === key)) {
+          failed.delete(m);
+          busy.delete(m);
+          saveChain = Promise.all([saveChain, keepDetached(m, f.sent, null, whyNot(f.error))]);
+          continue;
+        }
+      }
+      resent.set(m, f.seq);
+      // A fresh load may omit its revision. Guard the whole-document retry even
+      // when a reopen saved the late result instead of the detached writer.
+      if (m.left) m.synced.rev ??= 0;
+      queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge, f.autosaveId);
+    }
+    await saveChain;
+    for (const [m, seq] of resent) {
+      const f = failed.get(m);
+      if (!f || f.seq <= seq || m === shown || busy.has(m)) continue;
+      failed.delete(m);
+      saveChain = saveChain.then(() => keepDetached(m, f.sent, null, whyNot(f.error)));
+    }
+    await saveChain;
   }
   // Every change so far saved: resolves once the saves asked for (this one
   // too, and a merge a conflict asked for) are done; rejects with why, if
@@ -3468,46 +3519,15 @@ export function createNotebook(root, opts = {}) {
   async function saved() {
     for (let i = 0; i < 5; i++) {
       flush();
-      // (failed ones of documents left sent again once, as they were, through their own store: a refusal that has
-      // passed recovers here; one that fails again (refused, or a store that can no longer write it) is kept as a
-      // copy beside it, as a conflict's is, never written over it; a copy not kept is unkept, tried again below)
-      const resent = new Map();
-      // Keep the busy retries first, in lock refusal order. A busy save is also in failed:
-      // queue it just once, even though queueSave clears its busy flag.
-      for (const m of new Set([...busy.keys(), ...failed.keys()])) {
-        let f = failed.get(m);
-        if (!f || m === shown) continue;
-        // (a file has no revision to check. Its saves still under way first; then, if a save of it succeeded since, it is
-        // shown again (or being read to be), or a later text of it failed too, this one is kept as a copy, never written
-        // over that; changed by anything else, its store refuses it (`unlessReplaced`), and it is kept so below)
-        if (f.st.id === undefined && f.st.saveKey !== undefined) {
-          const key = f.st.saveKey;
-          while (unsettled.has(key)) await unsettled.get(key);
-          f = failed.get(m);
-          if (!f || m === shown) continue;
-          if ((landed.get(key) ?? 0) > f.landed || [store, attaching?.store].some((s) => s && saveKey(s) === key) || [...failed.values()].some((x) => x.n > f.n && saveKey(x.st) === key)) {
-            failed.delete(m);
-            busy.delete(m);
-            // (counted as a save, in their chain: another saved() waits for the copy too)
-            savesPending++;
-            saveChain = Promise.all([saveChain, keepDetached(m, f.sent, null, { refused: !!f.error?.refused, message: String(f.error?.message ?? f.error ?? "not saved") }).finally(() => { savesPending--; guard(); })]);
-            continue;
-          }
-        }
-        resent.set(m, f.seq);
-        // A fresh load may omit its revision. Guard the whole-document retry even
-        // when a reopen saved the late result instead of the detached writer.
-        if (m.left) m.synced.rev ??= 0;
-        queueSave(m, f.st, f.sent, f.json, m.remoteSeen, f.afterMerge, f.autosaveId, true);
-      }
-      await saveChain;
-      for (const [m, seq] of resent) {
-        const f = failed.get(m);
-        if (!f || f.seq <= seq || m === shown || busy.has(m)) continue;
-        failed.delete(m);
-        saveChain = saveChain.then(() => keepDetached(m, f.sent, null, { refused: !!f.error?.refused, message: String(f.error?.message ?? f.error ?? "not saved") }));
-      }
-      await saveChain;
+      // (one such round at a time, counted as a save from its start until each is written or its copy is kept: another
+      // saved() waits for it, then looks again)
+      while (resending) await resending;
+      if ([...busy.keys(), ...failed.keys()].some((m) => m !== shown)) {
+        savesPending++;
+        resending = resendLeft().finally(() => { resending = null; savesPending--; guard(); });
+        await resending;
+      } else await saveChain;
+      await saveChain; // (and a save one of those led to, a late result's)
       // (still failed: the shown notebook's, said as it is; else the first notebook left, named)
       if (failed.has(shown)) throw failed.get(shown).error;
       if (failed.size) {
@@ -4298,6 +4318,7 @@ export function createNotebook(root, opts = {}) {
       const done = (before ? before.then(write) : Promise.resolve().then(write)).then((r) => {
         landedNow(st);
         if (mine) {
+          own.unsure?.(st);
           const said = failed.has(mine);
           saveSucceeded(mine, seq);
           if ((busy.get(mine) ?? Infinity) <= seq) busy.delete(mine);
@@ -4306,12 +4327,12 @@ export function createNotebook(root, opts = {}) {
         }
         return r;
       }, (e) => {
-        // (it may be cut short now: the notebook that was shown from it is written again, whole, or says it isn't saved)
+        // (it may be cut short now: the notebook that was shown from it, left since or not, is saved again, whole, as any
+        // save after one that failed: never over what something else wrote there since)
         if (mine) {
           own.unsure?.(st);
           if (mine === shown && store === own) { lastJson = null; flush(); }
-          // (left meanwhile: only over what that write left, never over what was written there since)
-          else if ((mine.saveSeq ?? 0) === seq) queueSave(mine, own, doc, JSON.stringify(doc), mine.remoteSeen, undefined, undefined, true);
+          else if ((mine.saveSeq ?? 0) === seq) queueSave(mine, own, doc, JSON.stringify(doc), mine.remoteSeen);
         }
         throw e;
       });
