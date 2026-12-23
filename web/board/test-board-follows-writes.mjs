@@ -217,8 +217,9 @@ try {
   check(await A.until(`${outOf("p3")}.then((o) => /p3 7/.test(o))`, 60000), "…and run", await A.ev(outOf("p3")));
   await write(board(last, ["p2", "p1", "p3"]));
   await expect({ p2: "", p1: "", p3: "stale" }, "the values exchanged: the previous result's reader is stale");
-  // (another edit meanwhile, that it doesn't read: it stays stale while the two are compared again)
-  await A.ev(`(window.__seen = [], (async () => { while (window.__seen) { window.__seen.push((await window.sagebrush.board.outputs()).find((o) => o.id === "p3")?.state); await new Promise((r) => setTimeout(r, 2)); } })(), 1)`);
+  // (another edit meanwhile, that it doesn't read: it stays stale while the two are compared again; looked at without a
+  // timer, which a tab in the background has once a second)
+  await A.ev(`(window.__seen = [], (async () => { const ch = new MessageChannel(); while (window.__seen) { window.__seen.push((await window.sagebrush.board.outputs()).find((o) => o.id === "p3")?.state); await new Promise((r) => { ch.port1.onmessage = r; ch.port2.postMessage(0); }); } })(), 1)`);
   await write({ ...board(last, ["p2", "p1", "p3"]), nodes: [...board(last, ["p2", "p1", "p3"]).nodes, { id: "p4", title: "p4", code: "z = 1" }] });
   await A.until(`${items} === 4`, 15000);
   await sleep(1000);
