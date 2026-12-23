@@ -31,6 +31,13 @@ _FRAC = 160    # a Fraction (the object and its two ints), plus their bits / 8
 
 
 def _nbytes(x):
+    # (exact types first: isinstance against Fraction's abstract base
+    # dominated the ledger's cost on large matrices)
+    t = type(x)
+    if t is _Fr:
+        return _FRAC + (x.numerator.bit_length() + x.denominator.bit_length()) // 8
+    if t is int:
+        return _INT + abs(x).bit_length() // 8
     if isinstance(x, _Fr):
         return _FRAC + (x.numerator.bit_length() + x.denominator.bit_length()) // 8
     return _INT + abs(int(x)).bit_length() // 8
@@ -39,18 +46,35 @@ def _nbytes(x):
 def _row_bytes(r):
     """The charge of a row: a dict {column: number} or a list of numbers."""
     vals = r.values() if isinstance(r, dict) else r
-    return sum(_SLOT + _nbytes(v) for v in vals)
+    return _SLOT * len(vals) + sum(map(_nbytes, vals))
 
 
 def _bits(x):
     """The bits of a number: numerator and denominator for a Fraction."""
+    t = type(x)
+    if t is _Fr:
+        return x.numerator.bit_length() + x.denominator.bit_length()
+    if t is int:
+        return abs(x).bit_length()
     if isinstance(x, _Fr):
         return x.numerator.bit_length() + x.denominator.bit_length()
     return abs(int(x)).bit_length()
 
+def _intbits(r):
+    """The bits of the largest entry of a nonempty row of ints."""
+    return max(max(r), -min(r)).bit_length()
+
+def _int_row_bytes(r):
+    """_row_bytes of a row of ints, or slightly more (one floor for the row)."""
+    return len(r) * (_SLOT + _INT) + sum(map(int.bit_length, map(abs, r))) // 8
+
+def _den(x):
+    t = type(x)
+    return x.denominator if t is _Fr else 1 if t is int else _Fr(x).denominator
+
 def _maxbits(r):
     vals = r.values() if isinstance(r, dict) else r
-    return max((_bits(v) for v in vals), default=0)
+    return max(map(_bits, vals), default=0)
 
 def _sum_bits(terms, count):
     """A sound bound, in bits (numerator and denominator alike), for a sum
@@ -514,19 +538,8 @@ class Space:
         if N > 1 and _gcd(_gcd(nc, nd), N) != 1:
             return {}
         q = self._pidx[self._norm(nc, nd)]
-        w = self.k - 2
-        out = {}
-        # X^i Y^(w-i) -> (a X + b Y)^i (gc X + gd Y)^(w-i)
-        for s in range(i + 1):
-            cs = _comb(i, s) * a ** s * b ** (i - s)
-            if not cs:
-                continue
-            for t in range(w - i + 1):
-                v = cs * _comb(w - i, t) * gc ** t * gd ** (w - i - t)
-                if v:
-                    key = (s + t) * self._np + q
-                    out[key] = out.get(key, 0) + v
-        return {key: v for key, v in out.items() if v}
+        np = self._np
+        return {e * np + q: v for e, v in _monomial_image(g, self.k - 2, i)}
 
     def _path(self, i, dest, scale):
         f = self._farey
@@ -827,16 +840,16 @@ class Space:
         ch.give(scratch + sparse)
         return out
 
-    def hecke_matrix(self, n):
+    def hecke_matrix(self, n, live=()):
         """T_n's matrix (rows: the images of the basis), entries Fractions;
         cached, the cache counted against the allowance with the space (the
-        oldest matrices evicted to make room)."""
+        oldest matrices evicted to make room); live: as in work."""
         if not self.basis:
             return []
         if n in self._hecke:
             return self._hecke[n]
         with self.work("The Hecke operator T_%d on modular symbols of level %d and weight %d (dimension %d)"
-                       % (n, self.N, self.k, len(self.basis))) as ch:
+                       % (n, self.N, self.k, len(self.basis)), live=live) as ch:
             if self._farey is not None:
                 start = ch.used
                 held = self._held
@@ -863,18 +876,38 @@ class Space:
                 # (the products of the row sums), summed over H for vec.
                 bits = (self.k - 2) * (2*n).bit_length() + len(H).bit_length() + 1
                 entry = _SLOT + _INT + (bits + 7) // 8
-                ch.take((self.k - 1) * 2 * entry)  # _act and its filtered copy
+                # (each matrix's images of the monomials the basis uses, as
+                # _act forms them, computed once rather than for every
+                # symbol: at most w + 1 terms each)
+                w, N, np = self.k - 2, self.N, self._np
+                used = sorted({i for i, _ in self.basis})
+                ch.take(len(H) * len(used) * (2 * _SLOT + (w + 1) * (2 * _SLOT + entry)))
+                images = [_monomial_images(h, w, used) for h in H]
+                # (the normalized point of each bottom row mod N met, or
+                # None off P^1; charged as met, not to the matrix)
+                points, extra = {}, 0
                 M = []
                 start = ch.used
                 for i, (c, d) in self.basis:
                     vec = {}
-                    for h in H:
-                        for key, v in self._act(i, c, d, h).items():
+                    for (a, b, gc, gd), rows in zip(H, images):
+                        pair = ((c * a + d * gc) % N, (c * b + d * gd) % N)
+                        q = points.get(pair, -1)
+                        if q == -1:
+                            ch.take(4 * _SLOT + 3 * _INT)
+                            extra += 4 * _SLOT + 3 * _INT
+                            q = None if N > 1 and _gcd(_gcd(*pair), N) != 1 else self._pidx[self._norm(*pair)]
+                            points[pair] = q
+                        if q is None:
+                            continue
+                        for e, v in rows[i]:
+                            key = e * np + q
                             if key not in vec:
                                 ch.take(entry)
                             vec[key] = vec.get(key, 0) + v
                     M.append(self.coordinates(vec))
                     ch.give(len(vec) * entry)
+                start += extra
         size = ch.used - start
         # (the cache: the oldest evicted while the space and its cache would
         # pass half the allowance with this one)
@@ -882,6 +915,27 @@ class Space:
         self._hecke[n] = M
         self._hecke_bytes[n] = size
         return M
+
+
+def _monomial_image(g, w, i):
+    """For g = [a, b; c, d], the image (a X + b Y)^i (c X + d Y)^(w-i) of
+    the monomial X^i Y^(w-i): a list of (power of X, nonzero coefficient)."""
+    a, b, gc, gd = g
+    out = {}
+    for s in range(i + 1):
+        cs = _comb(i, s) * a ** s * b ** (i - s)
+        if not cs:
+            continue
+        for t in range(w - i + 1):
+            v = cs * _comb(w - i, t) * gc ** t * gd ** (w - i - t)
+            if v:
+                out[s + t] = out.get(s + t, 0) + v
+    return [(e, v) for e, v in out.items() if v]
+
+
+def _monomial_images(g, w, used):
+    """{i: _monomial_image(g, w, i)} for the exponents i in used."""
+    return {i: _monomial_image(g, w, i) for i in used}
 
 
 def _relations(buckets, ch):
@@ -1039,64 +1093,64 @@ def _rref(rows, ncols):
 # ---- dense exact linear algebra on lists of Fractions (subspaces)
 
 def _rref_int(rows, n):
-    """_rref of dense rationals rows, by integer elimination: each row
-    scaled to integers and kept primitive (divided by its content) as it
-    is reduced, so the entries stay small; Fractions only at the end.  Each
-    new row is reserved before it is computed (n entries of at most the
-    bits a product and difference of its operands can have) and settled."""
+    """_rref of dense rationals rows: each row scaled to integers and made
+    primitive (divided by its content), each reserved before it is made;
+    then the engine's exact elimination (_engine_rref)."""
     from math import lcm
     ch = _charge()
     A = []
     for r in rows:
-        d = 1
-        for x in r:
-            d = lcm(d, _Fr(x).denominator)
+        d = lcm(1, *map(_den, r))
         res = _reserve(ch, n, _maxbits(r) + d.bit_length(), frac=False)
-        v = [int(_Fr(x) * d) for x in r]
+        if d == 1:
+            v = [x if type(x) is int else int(x) for x in r]
+        else:
+            v = [x.numerator * (d // x.denominator) if type(x) is _Fr else int(_Fr(x) * d) for x in r]
         if any(v):
             v = _primitive(v)
             _settle(ch, res, v)
             A.append(v)
         else:
             ch.give(res)
-    piv = []
-    prow = 0
-    for c in range(n):
-        sel = next((i for i in range(prow, len(A)) if A[i][c]), None)
-        if sel is None:
-            continue
-        A[prow], A[sel] = A[sel], A[prow]
-        P = A[prow]
-        pc = P[c]
-        pb = _maxbits(P)
-        for i in range(len(A)):
-            if i != prow and A[i][c]:
-                a = A[i][c]
-                old = A[i]
-                res = _reserve(ch, n, pc.bit_length() + _maxbits(old) + a.bit_length() + pb + 1, frac=False)
-                new = _primitive([pc * x - a * y for x, y in zip(old, P)])
-                _settle(ch, res, new)
-                ch.give(_row_bytes(old))
-                A[i] = new
-        piv.append(c)
-        prow += 1
+    if not A:
+        return [], []
+    return _engine_rref(A, n, ch)
+
+
+def _engine_rref(A, n, ch):
+    """The reduced echelon form of the integer rows A (n columns) by the
+    engine's exact elimination: (pivot columns, rows {column: Fraction}),
+    as _rref_int's. The request text is charged before it is written (a
+    decimal digit per 3.3 bits, and a separator). The engine's working
+    storage is outside this ledger and the reply has no cheap sharp bound
+    beforehand, so the reply is charged as it arrives, before it is parsed
+    (each entry at most the reply's digits over its common denominator),
+    as _rref_exact's is."""
+    from _sagebrush_lib import linalg
+    from _sagebrush_lib._engine import call
+    text = sum(len(r) * ((_intbits(r) * 78 >> 8) + 3) for r in A if r)
+    ch.take(text)
+    r = call("mat_rref", m=linalg._enc(A), wire="csv")
+    ch.give(text)
+    piv = [int(c) for c in r["pivots"]]
+    den, body = int(r["den"]), r["rows"]
+    res = len(piv) * n * (_SLOT + _FRAC + (den.bit_length() + 7) // 8) + 2 * len(body)
+    ch.take(res)
     out = []
-    for i, c in enumerate(piv):
-        pc = A[i][c]
-        res = _reserve(ch, n, _maxbits(A[i]) + pc.bit_length())
-        row = {j: _Fr(x, pc) for j, x in enumerate(A[i]) if x}
-        _settle(ch, res, row)
-        out.append(row)
+    used = 0
+    for row in linalg._dec(body):
+        d = {j: _Fr(x, den) for j, x in enumerate(row) if x}
+        used += _row_bytes(d)
+        out.append(d)
+    del body, r
+    if len(out) != len(piv):
+        raise ArithmeticError("internal error: engine echelon form of rank %d with %d pivots" % (len(out), len(piv)))
+    _settle_bytes(ch, res, used)
     return piv, out
 
 
 def _primitive(v):
-    g = 0
-    for x in v:
-        if x:
-            g = _gcd(g, x)
-            if g == 1:
-                break
+    g = _gcd(*v)
     return [x // g for x in v] if g > 1 else v
 
 
@@ -1129,58 +1183,139 @@ def _kernel(M, n):
 
 
 def _mat_mul(A, B):
-    n = len(B[0]) if B else 0
+    return _qq_product(A, B)
+
+
+def _scaled(rows, ch):
+    """Rows of rationals as integer rows over one denominator each, each
+    reserved before it is made: (integer rows, denominators, numerator
+    bits, bytes reserved)."""
+    from math import lcm
+    out, dens, bits, held = [], [], [], 0
+    for r in rows:
+        d = lcm(1, *map(_den, r))
+        held += _reserve(ch, len(r), _maxbits(r) + d.bit_length(), False)
+        v = [x.numerator * (d // x.denominator) if type(x) is _Fr else int(_Fr(x) * d) for x in r]
+        out.append(v)
+        dens.append(d)
+        bits.append(_intbits(v) if v else 0)
+    return out, dens, bits, held
+
+
+def _engine_mul(A, B, ch, bits):
+    """The product of integer matrices by the engine, as integer rows. The
+    request and the reply's text (bits[i]: a bound on the bits of row i's
+    entries) are charged before the call, at a decimal digit per 3.3 bits
+    and a separator, and let go once the reply is parsed."""
+    from _sagebrush_lib import linalg
+    from _sagebrush_lib._engine import call
+    m = len(B[0]) if B else 0
+    text = sum(len(r) * ((_intbits(r) * 78 >> 8) + 3) for M in (A, B) for r in M if r)
+    text += sum(m * ((b * 78 >> 8) + 3) for b in bits)
+    ch.take(text)
+    out = linalg._dec(call("mat_mul", a=linalg._enc(A), b=linalg._enc(B), wire="csv"))
+    ch.give(text)
+    return out
+
+
+# (the multiply-adds below which a product stays in Python)
+_SMALL_PRODUCT = 512
+
+
+def _qq_product(A, B, cols=None):
+    """The exact product A B of rational matrices (rows), or of A and the
+    columns cols of B, as rows of Fractions, by one integer product in the
+    engine: row i of A times D_i and B times E are integral, so entry
+    (i, j) is an integer over D_i E, of at most the bits of row i's
+    largest scaled entry plus B's plus those of the inner dimension. Each
+    integer copy is reserved before it is made, and the result's rows,
+    from those bounds, before the product is formed; then settled."""
     ch = _charge()
-    bmax = [_maxbits(r) for r in B]
-    out = []
-    for r in A:
-        terms = [(_bits(a), bmax[t]) for t, a in enumerate(r) if a]
-        res = _reserve(ch, n, _sum_bits(terms, len(terms)))
-        row = [sum((a * B[t][j] for t, a in enumerate(r) if a), _Fr(0)) for j in range(n)]
-        _settle(ch, res, row)
+    if not A:
+        return []
+    k = len(B)
+    m = (len(B[0]) if B else 0) if cols is None else len(cols)
+    if not k or not m:
+        _reserve(ch, len(A) * m, 1)
+        return [[_Fr(0)] * m for _ in A]
+    if len(A) * k * m <= _SMALL_PRODUCT:
+        # (below an engine call's overhead: row by row, as Fractions)
+        cols = range(m) if cols is None else cols
+        bmax = [_maxbits(r) for r in B]
+        out = []
+        for r in A:
+            terms = [(_bits(a), bmax[t]) for t, a in enumerate(r) if a]
+            res = _reserve(ch, m, _sum_bits(terms, len(terms)))
+            row = [sum((a * B[t][j] for t, a in enumerate(r) if a), _Fr(0)) for j in cols]
+            _settle(ch, res, row)
+            out.append(row)
+        return out
+    from math import lcm
+    held = 0
+    if cols is not None:
+        held = k * (m + 2) * _SLOT
+        ch.take(held)
+        B = [[r[j] for j in cols] for r in B]
+    E = 1
+    for r in B:
+        E = lcm(E, *map(_den, r))
+    held += _reserve(ch, k * m, max(map(_maxbits, B)) + E.bit_length(), False)
+    Bi = [[x.numerator * (E // x.denominator) if type(x) is _Fr else int(_Fr(x) * E) for x in r] for r in B]
+    Ai, D, abits, more = _scaled(A, ch)
+    held += more
+    bb = max(_intbits(r) for r in Bi)
+    wbits = [a + bb + k.bit_length() for a in abits]
+    res = sum(_reserve(ch, m, w + d.bit_length() + E.bit_length()) for w, d in zip(wbits, D))
+    W = _engine_mul(Ai, Bi, ch, wbits)
+    del Ai, Bi
+    out, used = [], 0
+    for w, d in zip(W, D):
+        q = d * E
+        row = [_Fr(x, q) for x in w]
+        used += _row_bytes(row)
         out.append(row)
+    del W
+    _settle_bytes(ch, res, used)
+    ch.give(held)
     return out
 
 
 def _poly_at(coeffs, M):
     """A nonzero rational multiple of sum c_i M^i (coeffs constant first)
-    for the square matrix M, computed in integers (Horner on the matrix
-    scaled to integers): only its kernel and image are used.  Each row of
-    each step is reserved before it is computed, from the bits of the
-    operands, and settled; the previous step's matrix is let go."""
+    for the square matrix M, as integer rows (Horner on the matrix scaled
+    to integers, the products in the engine): only its kernel and image
+    are used.  Each step's rows are reserved before they are computed,
+    from the bits of the operands, and settled; the previous step's matrix
+    is let go."""
     n = len(M)
     from math import lcm
     ch = _charge()
     den = 1
     for r in M:
-        for x in r:
-            den = lcm(den, _Fr(x).denominator)
+        den = lcm(den, *map(_den, r))
     A = []
     for r in M:
         res = _reserve(ch, n, _maxbits(r) + den.bit_length(), frac=False)
-        row = [int(_Fr(x) * den) for x in r]
-        _settle(ch, res, row)
+        row = [x.numerator * (den // x.denominator) if type(x) is _Fr else int(_Fr(x) * den) for x in r]
+        _settle_bytes(ch, res, _int_row_bytes(row))
         A.append(row)
     cden = 1
     for c in coeffs:
         cden = lcm(cden, _Fr(c).denominator)
     c = [int(_Fr(x) * cden) for x in coeffs]
     deg = len(c) - 1
-    ab = max((_maxbits(r) for r in A), default=0) + n.bit_length() + 1
+    ab = max((_intbits(r) for r in A if r), default=0) + n.bit_length() + 1
     # den^deg e(M) = sum c_i A^i den^(deg - i)
     res = _reserve(ch, n * n, abs(c[deg]).bit_length(), frac=False)
     R = [[c[deg] if i == j else 0 for j in range(n)] for i in range(n)]
     held = res
     for i in range(deg - 1, -1, -1):
-        cols = list(zip(*A))
-        rb = max((_maxbits(r) for r in R), default=0)
-        new, size = [], 0
-        for r in R:
-            res = _reserve(ch, n, rb + ab, frac=False)
-            row = [sum(x * y for x, y in zip(r, col)) for col in cols]
-            _settle(ch, res, row)
-            size += _row_bytes(row)
-            new.append(row)
+        rb = max((_intbits(r) for r in R if r), default=0)
+        # (every row of the product reserved before the engine forms it)
+        res = _reserve(ch, n * n, rb + ab, frac=False)
+        new = _engine_mul(R, A, ch, [rb + ab] * n)
+        size = sum(map(_int_row_bytes, new))
+        _settle_bytes(ch, res, size)
         # (the previous step's matrix is let go)
         ch.give(held)
         R, held = new, size
@@ -1190,13 +1325,7 @@ def _poly_at(coeffs, M):
         s = c[i] * den ** (deg - i)
         for j in range(n):
             R[j][j] += s
-    out = []
-    for r in R:
-        res = _reserve(ch, n, _maxbits(r))
-        row = [_Fr(x) for x in r]
-        _settle(ch, res, row)
-        out.append(row)
-    return out
+    return R
 
 
 def _restrict(B, M):
@@ -1205,18 +1334,28 @@ def _restrict(B, M):
     if not B:
         return []
     n = len(B[0])
-    _, piv = _echelon(B, n)
-    ch = _charge()
-    mmax = [_maxbits(r) for r in M]
-    out = []
-    for b in B:
-        terms = [(_bits(b[t]), mmax[t]) for t in range(n) if b[t]]
-        res = _reserve(ch, n, _sum_bits(terms, len(terms)))
-        w = [sum((b[t] * M[t][j] for t in range(n) if b[t]), _Fr(0)) for j in range(n)]
-        _settle(ch, res, w)
-        # in an echelon basis, the coordinate on row i is w's entry at its pivot
-        out.append([w[p] for p in piv])
-    return out
+    piv = _reduced_pivots(B)
+    if piv is None:
+        _, piv = _echelon(B, n)
+    # in an echelon basis, the coordinate on row i is b M's entry at its
+    # pivot: only those columns of M are needed
+    return _qq_product(B, M, piv)
+
+
+def _reduced_pivots(B):
+    """The pivot columns of B when its rows are already in reduced echelon
+    form (else None): the leading columns, strictly increasing, with a 1
+    there and zeros above and below."""
+    piv = []
+    for r in B:
+        j = next((j for j, x in enumerate(r) if x), None)
+        if j is None or (piv and j <= piv[-1]) or r[j] != 1:
+            return None
+        piv.append(j)
+    for i, j in enumerate(piv):
+        if any(B[h][j] for h in range(len(B)) if h != i):
+            return None
+    return piv
 
 
 # ---- degeneracy maps and the new subspace
@@ -1312,13 +1451,69 @@ def _degeneracy_rows(src, target, t):
         a, b, cc, dd = _lift(c, d, src.N)
         m = (t * a, t * b, cc, dd)  # [t, 0; 0, 1] g
         Q = _poly_left(i, w, m)
-        beta = None if cc == 0 else _Fr(t * a, cc)
-        alpha = None if dd == 0 else _Fr(t * b, dd)
-        vec = _symbols_of(target, Q, beta)
-        for key, v in _symbols_of(target, Q, alpha).items():
-            vec[key] = vec.get(key, 0) - v
-        rows.append(target.coordinates({key: v for key, v in vec.items() if v}))
+        rows.append(target.coordinates(_path_symbols(target, Q, (t*a, cc), (t*b, dd))))
     return rows
+
+
+def _path_symbols(sp, Q, end, start):
+    """Manin coordinates before reduction for Q {start, end}."""
+    def path(pair):
+        a, b = pair
+        return _symbols_of(sp, Q, _Fr(a, b) if b else None)
+
+    vec = path(end)
+    for key, v in path(start).items():
+        vec[key] = vec.get(key, 0) - v
+    return {key: v for key, v in vec.items() if v}
+
+
+def _old_rows(sp, low):
+    """Transfer from M to N and its Fricke translate. Each lift of a
+    projective point contributes the same monomial. W_N exchanges the
+    two degeneracy images, up to W_M on the source and a scalar."""
+    if not low.basis:
+        return []
+    ch = _charge()
+    ch.take((sp._np + low._np) * (4*_SLOT + 2*_INT))
+    lifts = {}
+    for j, point in enumerate(sp.syms[:sp._np]):
+        lifts.setdefault(low._norm(*point[1]), []).append(j)
+    rows = []
+    w = sp.k - 2
+    for i, point in low.basis:
+        fiber = lifts[point]
+        rows.append(sp.coordinates({i*sp._np + j: 1 for j in fiber}))
+        vec = {}
+        # W_N g and its endpoint convergents have O(log N) bits.
+        # Reserve temporary storage for the two paths of one lift.
+        bits = 2 * sp.N.bit_length() + 2
+        scratch = _reserve(ch, 4 * bits * (w + 1), 2 * (bits + 1) * (w + 1), False)
+        for j in fiber:
+            a, b, c, d = _lift(*sp.syms[j][1], sp.N)
+            # W_N g = [-c,-d; Na,Nb].
+            Q = _poly_left(i, w, (-c, -d, sp.N*a, sp.N*b))
+            for key, v in _path_symbols(sp, Q, (-c, sp.N*a), (-d, sp.N*b)).items():
+                vec[key] = vec.get(key, 0) + v
+        rows.append(sp.coordinates(vec))
+        ch.give(scratch)
+    return rows
+
+
+def _new_everywhere(new_at, N):
+    """Whether new_at records newness at every prime dividing N."""
+    return all(new_at % q == 0 for q, _ in _factor(N))
+
+
+def _lower_primes(N, p):
+    if p is None:
+        return [q for q, _ in _factor(N)]
+    from sage_all import ZZ
+    p = int(ZZ(p))
+    if N % p:
+        raise ValueError("p must divide the level")
+    if p < 0:
+        raise ArithmeticError("negative lower level")
+    return [p]
 
 
 def _cuspidal_vectors(sp, want, new=False):
@@ -1528,7 +1723,7 @@ def _intersect(B1, B2, n):
 # ---- the Sage-mode surface loaded on first use (lib/_sage_modular.py's
 # Gamma0 and ModularSymbols resolve these names here; Cusp is built here)
 
-from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _phi,
+from _sage_modular import (Gamma0, ModularSymbols, _factor, _gamma0_index, _divisors, _hecke_index, _phi,
                            _positive_level)
 
 class _Cusp:
@@ -1636,6 +1831,357 @@ class _ManinSymbol:
         return hash((self.i, self.u, self.v, self._k))
 
 
+class _ManinSymbols:
+    """All Manin generators before imposing relations, in projective-line order."""
+
+    def __init__(self, N, k):
+        self._N, self._k = N, k
+        _Charge("The Manin generators").take(Space._tables(N, k, True))
+        self._pts, self._norm = _p1(N)
+
+    def level(self):
+        return self._N
+
+    def weight(self):
+        return self._k
+
+    def __len__(self):
+        return (self._k - 1) * len(self._pts)
+
+    def __getitem__(self, j):
+        if isinstance(j, slice):
+            return [self[t] for t in range(*j.indices(len(self)))]
+        if j < 0:
+            j += len(self)
+        if not 0 <= j < len(self):
+            raise IndexError("Manin symbol index out of range")
+        i, t = divmod(j, len(self._pts))
+        return _ManinSymbol(i, *self._pts[t], self._k)
+
+    def list(self):
+        return list(self)
+
+    def index(self, x):
+        i, c, d = x[0], x[1], x[2]
+        if not 0 <= i < self._k - 1 or _gcd(_gcd(c, d), self._N) != 1:
+            return -1
+        return i * len(self._pts) + self._pts.index(self._norm(int(c), int(d)))
+
+    def symbol_list(self):
+        return [(i, c, d) for i in range(self._k - 1) for c, d in self._pts]
+
+    def __repr__(self):
+        return "Manin Symbol List of weight %d for Gamma0(%d)" % (self._k, self._N)
+
+
+class _SymbolElement:
+    """An element of a space of modular symbols, printed on its Manin basis.
+
+    EXAMPLES::
+
+        sage: M = ModularSymbols(11, sagemath_basis=True); x = M.basis()[0]  # sagebrush only
+        sage: x, x == M.modular_symbol([Infinity, 0]), M.star_involution()(x)  # sagebrush only
+        ((1,0), True, (1,0))
+        sage: x + x, x - x, -x/2, bool(x), bool(x - x)  # sagebrush only
+        (2*(1,0), 0, -1/2*(1,0), True, False)
+
+    The image of a symbol under a map on a subspace lies in the map's
+    codomain, and keeps it as its parent::
+
+        sage: S = M.cuspidal_submodule(); y = S.star_involution()(M.modular_symbol([-1/8, 0]))  # sagebrush only
+        sage: y, y.parent() == S, y.parent().hecke_matrix(2).trace(), (2*y).parent() == S, (x + y).parent() == M  # sagebrush only
+        (-(1,8) + (1,9), True, -4, True, True)
+
+    Symbols of two subspaces add in the ambient space (Sage 10.10 refuses
+    the sum of two different subspaces' symbols)::
+
+        sage: M = ModularSymbols(37, sagemath_basis=True); A, B = M.cuspidal_submodule().decomposition()  # sagebrush only
+        sage: y = 0*A.star_involution()(0) + 0*B.star_involution()(0); y, y.parent() == M  # sagebrush only
+        (0, True)
+    """
+
+    def __init__(self, M, row=None, unit=None, parent=None):
+        # The coordinates are those of the ambient space M. The parent is M,
+        # or the subspace that a map on it took the symbol to.
+        # (a basis vector is known by its place until its row is needed)
+        self._M, self._unit, self._row = M, unit, None
+        self._parent = M if parent is None else parent
+        if unit is None:
+            from sage_all import QQ, Rational, vector
+            self._row = vector(QQ, [Rational._from_coprime_ints(x.numerator, x.denominator) for x in row])
+
+    @property
+    def _v(self):
+        if self._row is None:
+            from sage_all import QQ, vector
+            self._row = vector(QQ, [int(i == self._unit) for i in range(self._M.dimension())])
+        return self._row
+
+    def parent(self):
+        return self._parent
+
+    def ambient_module(self):
+        return self._M
+
+    def list(self):
+        return list(self._v)
+
+    def element(self):
+        """The coordinates, as a new vector each time: symbols are shared,
+        so changing it must not change the symbol (Sage's is immutable)."""
+        from sage_all import QQ, vector
+        return vector(QQ, list(self._v))
+
+    def is_zero(self):
+        return self._unit is None and not any(self._v)
+
+    def __bool__(self):
+        return not self.is_zero()
+
+    def _with(self, v, parent=None):
+        from _sage_modular import _qfrac
+        return type(self)(self._M, [_qfrac(x) for x in v], parent=parent or self._parent)
+
+    def __add__(self, other):
+        if not isinstance(other, _SymbolElement):
+            return self if isinstance(other, int) and other == 0 else NotImplemented
+        if type(self) is not type(other) or self._M != other._M:
+            raise TypeError("the symbols are in different spaces")
+        # (symbols of different subspaces add in the ambient space)
+        P = self._parent
+        return self._with(self._v + other._v, P if P is other._parent or P == other._parent else self._M)
+
+    __radd__ = __add__
+
+    def __neg__(self):
+        return self._with(-self._v)
+
+    def __sub__(self, other):
+        if not isinstance(other, _SymbolElement):
+            return self + other
+        return self + -other
+
+    def __rsub__(self, other):
+        return -self + other
+
+    def __pos__(self):
+        return self
+
+    def __mul__(self, c):
+        from _sage_modular import _rational_scalar
+        from sage_all import QQ
+        c = _rational_scalar(c)
+        return NotImplemented if c is None else self._with(QQ(c) * self._v)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, c):
+        from _sage_modular import _rational_scalar
+        c = _rational_scalar(c)
+        if c is None:
+            return NotImplemented
+        if not c:
+            raise ZeroDivisionError("rational division by zero")
+        return self * (1 / c)
+
+    def __eq__(self, other):
+        if isinstance(other, _SymbolElement):
+            return type(self) is type(other) and self._M == other._M and self._v == other._v
+        return isinstance(other, int) and other == 0 and self.is_zero()
+
+    __hash__ = None  # (unhashable, as Sage's)
+
+    def __repr__(self):
+        if self._unit is not None:
+            return repr(self._M._manin_basis()[self._unit])
+        terms = []
+        for a, sym in zip(self._v, self._M._manin_basis()):
+            if a:
+                sign = (" - " if terms else "-") if a < 0 else (" + " if terms else "")
+                terms.append(sign + ("" if abs(a) == 1 else "%s*" % abs(a)) + repr(sym))
+        return "".join(terms) or "0"
+
+
+class _BoundaryElement(_SymbolElement):
+    """An element of a space of boundary symbols, the image of a symbol:
+    printed as its coordinates, one for each cusp.
+
+    EXAMPLES::
+
+        sage: M = ModularSymbols(11, sagemath_basis=True); d = M.boundary_map()  # sagebrush only
+        sage: x, y, z = [d(b) for b in M.basis()]; x, y  # sagebrush only
+        ((1, -1), (0, 0))
+        sage: bool(x), y.is_zero(), y.parent() == d.codomain(), x + y == x  # sagebrush only
+        (True, True, True, True)
+    """
+
+    def __repr__(self):
+        return repr(self._v)
+
+
+def _in_domain(M, x):
+    """The coordinates in the basis of M, a space or a subspace, of the
+    symbol x (or the int 0), for the maps on M."""
+    A = M.ambient()
+    if isinstance(x, int) and x == 0:
+        return [_Fr(0)] * M.dimension()
+    if type(x) is _SymbolElement and x._M == A:
+        from _sage_modular import _qfrac
+        v = [_qfrac(a) for a in x._v]
+        if M is not A:
+            from _sage_modsym_split import _solve_left
+            with A._exact().work("A symbol in a subspace", live=[sum(_row_bytes(r) for r in M._B)]):
+                v = _solve_left(M._B, v)
+        if v is not None:
+            return v
+    raise TypeError("%r is not in the map's domain %s" % (x, M))
+
+
+def _apply(M, x, matrix):
+    """The image of the symbol x of M under the matrix, as Fractions."""
+    from _sage_modular import _qfrac
+    v = _in_domain(M, x)
+    return [sum((a * _qfrac(matrix[i, j]) for i, a in enumerate(v) if a), _Fr(0)) for j in range(matrix.ncols())]
+
+
+class _BoundarySpace:
+    """The boundary symbols (cusps) of a space. Its rank is that of the
+    whole boundary, whether or not the cusps were computed yet."""
+
+    def __init__(self, M):
+        self._M = M
+
+    def __eq__(self, other):
+        # The sign affects the rank, but is not part of the comparison.
+        return (isinstance(other, _BoundarySpace) and self.group() == other.group()
+                and self.weight() == other.weight() and self.base_ring() == other.base_ring())
+
+    def __ne__(self, other):
+        return not self == other
+
+    # Keep recently used parents alive between independent expressions,
+    # including those visited during descent. The weak parent lookup still
+    # finds live spaces after eviction from this part of the cache.
+    _recent = {}
+
+    def _discover(self):
+        # (now only keeps the parent alive: the rank does not depend on it)
+        M = self._M
+        recent = self._recent
+        if not M._use_cache or M in recent:
+            return
+        import _capacity
+        recent[M] = None
+        budget = _capacity.heap_figure() // _SHARE // 2
+        for A in reversed(list(recent)):
+            sp = getattr(A, "_space", None)
+            budget -= (32 + len(getattr(A, "_hecke_ops", {}))) * _SLOT
+            budget -= sum(_row_bytes(r) for rows in A._polys.values() for r in rows)
+            if sp is not None:
+                budget -= sp.held()
+            if budget < 0:
+                del recent[A]
+
+    def group(self):
+        return Gamma0(self.level())
+
+    def level(self):
+        return self._M.level()
+
+    def weight(self):
+        return self._M.weight()
+
+    def sign(self):
+        return self._M.sign()
+
+    def base_ring(self):
+        return self._M.base_ring()
+
+    def dimension(self):
+        # Sage 10.10 reports only the cusps met so far, so a fresh space
+        # has rank 0 there. Here the rank is always that of the full space:
+        # the image of the boundary map has dimension dim M - dim S, and in
+        # weight two the plus part also has the degree relation. (At level
+        # one in weight two the symbols are zero, but the cusp is not: rank 1.)
+        cusp = (1 if self.sign() else 2) * self.group().dimension_cusp_forms(self.weight())
+        return self._M.dimension() - cusp + int(self.weight() == 2 and self.sign() != -1)
+
+    rank = dimension
+
+    def __repr__(self):
+        return "Space of Boundary Modular Symbols for %s of weight %d over %s" % (
+            self.group(), self.weight(), self.base_ring())
+
+
+def _short(X):
+    """A space's name as Sage shortens it in a map: ten words, fewer past 69 characters."""
+    w = str(X).split()[:10]
+    while len(" ".join(w)) > 69:
+        w.pop()
+    return " ".join(w) + " ..."
+
+
+class _Star:
+    """Complex conjugation induced by diag(-1, 1) on Manin symbols."""
+
+    def __init__(self, M):
+        self._M = M
+        A = M.ambient()
+        sp = A._exact()
+        B = None if A is M else M._B
+        with sp.work("Star involution", live=[sum(_row_bytes(r) for r in B or ())]) as ch:
+            if M.sign():
+                d = M.dimension()
+                _reserve(ch, d*d, 1)
+                rows = [[_Fr(M.sign() if i == j else 0) for j in range(d)] for i in range(d)]
+            else:
+                rows = [sp.coordinates(sp._act(i, c, d, (-1, 0, 0, 1))) for i, (c, d) in sp.basis]
+                if B is not None:
+                    rows = _restrict(B, rows)
+            self._matrix = _qq_matrix(rows)
+            self._matrix.set_immutable()
+
+    def __call__(self, x):
+        v = _apply(self._M, x, self._matrix)
+        A = self._M.ambient()
+        if self._M is not A:
+            v = [sum((a * b[j] for a, b in zip(v, self._M._B) if a), _Fr(0)) for j in range(A.dimension())]
+        return _SymbolElement(A, v, parent=self._M)
+
+    def domain(self):
+        return self._M
+
+    codomain = domain
+
+    def image(self):
+        """Star is invertible. Its image is the full domain in ambient coordinates."""
+        M = self._M
+        A = M.ambient()
+        B = M._B if M is not A else _ambient_basis(A._exact())
+        return _ModularSymbolsSubspace(A, B, "image")
+
+    def matrix(self):
+        return self._matrix
+
+    def charpoly(self, var="x"):
+        return self._matrix.charpoly(var)
+
+    characteristic_polynomial = charpoly
+
+    def __repr__(self):
+        M = self._M
+        name = " Star involution on %s" % M if M is M.ambient() else ""
+        return "Hecke module morphism%s defined by the matrix\n%s\nDomain: %s\nCodomain: %s" % (
+            name, self._matrix, _short(M), _short(M))
+
+
+def _ambient_basis(sp):
+    d = sp.dimension()
+    with sp.work("The ambient basis") as ch:
+        _reserve(ch, d*d, 1)
+        return [[_Fr(int(i == j)) for j in range(d)] for i in range(d)]
+
+
 def _gamma1_hecke(M, p):
     """Multiply the character summands of Gamma1 over a common cyclotomic field."""
     from _sage_modular import DirichletGroup, _Cyc
@@ -1658,6 +2204,10 @@ def _gamma1_hecke(M, p):
     return [[int(c.c[0])] for c in product]
 
 
+_QEXP_SCOPE = ("q_expansion_basis is available for the cuspidal submodule, "
+               "its p-new parts for primes p and its simple factors")
+
+
 class _ModularSymbolsSubspace:
     """A Hecke-stable subspace of a space of modular symbols (the cuspidal
     or Eisenstein one), with its echelon basis, as Sage's.
@@ -1670,9 +2220,23 @@ class _ModularSymbolsSubspace:
         x^6 + 6*x^5 + 9*x^4 - 8*x^3 - 24*x^2 + 16
     """
 
-    def __init__(self, ambient, basis, kind, new_at=1):
-        self._A, self._basis, self._kind = ambient, basis, kind
-        self._new_at = new_at  # divisibility by p records a p-new restriction
+    def __init__(self, parent, basis, kind, sign=None, *, new_at=1):
+        # Coordinates always belong to the ambient module. A restriction
+        # inherits its parent's star sign, even when its basis is empty.
+        self._A, self._basis, self._kind = parent.ambient(), basis, kind
+        self._sign = parent.sign() if sign is None else sign
+        # The product of the primes p at which the subspace is known to be
+        # p-new (or the level, for the new subspace). A composite p in
+        # new_submodule(p) proves nothing about its prime factors and is
+        # not recorded. The subspace lies in the p-new part for the primes
+        # recorded, so q_expansion_basis, which compares dimensions with
+        # that part, refuses exactly the subspaces it cannot describe.
+        self._new_at = new_at
+        self._orbit = False  # a simple cuspidal factor: one newform orbit
+
+    def __setstate__(self, state):
+        # (pickles made before subspaces had a sign of their own)
+        self.__dict__.update({"_sign": state["_A"]._sign, "_orbit": False}, **state)
 
     @property
     def _B(self):
@@ -1700,8 +2264,8 @@ class _ModularSymbolsSubspace:
     rank = dimension
 
     def sign(self):
-        """The sign of the ambient space."""
-        return self._A.sign()
+        """The selected star sign, or the ambient sign before splitting."""
+        return self._sign
 
     def weight(self):
         """The weight."""
@@ -1783,6 +2347,56 @@ class _ModularSymbolsSubspace:
 
         return K, [coeff(n) for n in indices]
 
+    def _orbit_rows(self, prec):
+        """Echelon coefficient rows of a simple cuspidal factor's newforms.
+
+        The factor D is new at its level L and irreducible: the Hecke
+        algebra acts on it through a field K of degree d = dim D, and D is
+        one-dimensional over K. So v -> v rho(t) is a bijection K -> D for
+        the first basis vector v, and the coordinates of v rho(T_n) are d
+        linear functionals on K that span its dual. Their series
+        sum_n (v rho(T_n))_j q^n therefore span the forms of the Galois
+        orbit. Rows are computed past the Sturm bound, where d independent
+        forms stay independent, then echelonized and truncated."""
+        from _sage_modular import _cusp_echelon
+        from sage_all import prime_range
+        d = self.dimension()
+        L, k = self.level(), self.weight()
+        work = max(prec, int(self._A.sturm_bound()) + 2)
+        ch = _charge()
+        rho = {}  # rho(T_(p^r)) for the prime powers below work, in basis rows
+        for p in prime_range(work):
+            H = self.hecke_matrix(p)
+            Tp = [[_Fr(str(H[i, j])) for j in range(d)] for i in range(d)]
+            ch.take(sum(_row_bytes(r) for r in Tp))
+            prev, cur, q = [[_Fr(int(i == j)) for j in range(d)] for i in range(d)], Tp, p
+            rho[p] = Tp
+            while q * p < work:
+                nxt = _mat_mul(cur, Tp)
+                if L % p:
+                    # T_(p^(r+1)) = T_p T_(p^r) - p^(k-1) T_(p^(r-1)) away from L.
+                    c = p ** (k - 1)
+                    nxt = [[a - c * b for a, b in zip(r1, r2)] for r1, r2 in zip(nxt, prev)]
+                q *= p
+                rho[q] = nxt
+                prev, cur = cur, nxt
+        rows = [[_Fr(0)] * work for _ in range(d)]
+        for n in range(1, work):
+            v = [_Fr(int(j == 0)) for j in range(d)]
+            m = n
+            for p, _ in (_factor(n) if n > 1 else []):
+                q = 1
+                while m % p == 0:
+                    m //= p
+                    q *= p
+                v = _mat_mul([v], rho[q])[0]
+            for j in range(d):
+                rows[j][n] = v[j]
+        basis = _cusp_echelon(rows)
+        if len(basis) != d:
+            raise ArithmeticError("internal error: a simple factor gave %d forms, expected %d" % (len(basis), d))
+        return [r[:prec] for r in basis]
+
     def q_expansion_basis(self, prec=None):
         """Echelon q-expansions of the cuspidal forms, with each sign counted once."""
         from _sage_modular import _Basis, _prec_arg, _qbasis, _series
@@ -1790,23 +2404,23 @@ class _ModularSymbolsSubspace:
         prec = 8 if prec is None else _prec_arg(prec)
         if prec == 0:
             raise ValueError("prec (=0) must be >= 1")
-        if self._kind != "cuspidal":
+        if self._kind != "cuspidal" and not self._orbit:
             raise NotImplementedError("q_expansion_basis outside the full cuspidal submodule")
-        # The zero module at sign zero fails before truncation in Sage
-        # 10.10. A specified sign gives an empty basis instead.
+        # The zero module has the empty basis at every sign. (Sage 10.10
+        # raises TypeError at sign zero: design/sage-deviations.md.)
         if not self.dimension():
-            if self.sign() == 0:
-                raise TypeError("other must be a free module")
             return _Basis()
         if prec == 1:
             return _Basis()
+        if self._orbit:
+            return _Basis(_series(r, prec) for r in self._orbit_rows(prec)[:prec-1])
         if self._A._chi is None:
             if self._A._gamma1:
                 rows = self._gamma1_rows(prec)
             else:
                 rows = _qbasis(self.level(), self.weight(), "cusp", prec, new_at=self._new_at)
             if len(rows) * (2 if self.sign() == 0 else 1) != self.dimension():
-                raise ArithmeticError("unexpected dimension of the cuspidal q-expansion basis")
+                raise NotImplementedError(_QEXP_SCOPE)
             # Sage truncates the list to prec - 1, retaining any zero
             # series caused by gaps in the pivot exponents.
             return _Basis(_series(r, prec) for r in rows[:prec-1])
@@ -1826,9 +2440,7 @@ class _ModularSymbolsSubspace:
             [-24   0]
             [  0 -24]
         """
-        n = int(n)
-        if n <= 0:
-            raise IndexError("n must be positive.")
+        n = _hecke_index(n)
         if self._A._gamma1:
             self._gamma0_cusps()
             if self._cusp_dimension() > 1:
@@ -1845,10 +2457,11 @@ class _ModularSymbolsSubspace:
         # (a deferred basis is made first: making it may trim the cache,
         # which must not drop T while T is in use)
         B = self._B
-        T = sp.hecke_matrix(n)
+        live = [sum(ms._row_bytes(r) for r in B)]
+        T = sp.hecke_matrix(n, live)
         # (T stays pinned in the cache while it is used; the basis is live)
         with sp.work("T_%d on a subspace of dimension %d of %r" % (n, len(B), self._A),
-                     pin=(n,), live=[sum(ms._row_bytes(r) for r in B)]):
+                     pin=(n,), live=live):
             M = _qq_matrix(ms._restrict(B, T))
         M.set_immutable()
         return M
@@ -1880,12 +2493,159 @@ class _ModularSymbolsSubspace:
             return (PolynomialRing(K, var).gen() - values[0]) ** self.dimension()
         return self.hecke_matrix(n).charpoly(var)
 
+    def decomposition(self, bound=None):
+        """Decompose under Hecke operators away from the level.
+
+        The blocks agree with Sage 10.10's, but blocks of equal dimension
+        can come in a different order.
+
+        EXAMPLES::
+
+            sage: [D.dimension() for D in ModularSymbols(37).decomposition()]
+            [1, 2, 2]
+            sage: ModularSymbols(11).cuspidal_submodule().decomposition()
+            [Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field]
+
+        Blocks are primary for the algebra generated by the operators,
+        not for each operator alone. Two orbits with eigenvalues
+        (sqrt2, sqrt2) and (sqrt2, -sqrt2) for two operators have
+        characteristic polynomial (x^2 - 2)^2 for each operator, and
+        together they split::
+
+            sage: import _sage_modsym_split as sd  # sagebrush only
+            sage: from fractions import Fraction as Fr  # sagebrush only
+            sage: z = [Fr(0)] * 2  # sagebrush only
+            sage: diag = lambda a, b: [r + z for r in a] + [z + r for r in b]  # sagebrush only
+            sage: r = [[Fr(0), Fr(2)], [Fr(1), Fr(0)]]  # sagebrush only
+            sage: m = [[-x for x in row] for row in r]  # sagebrush only
+            sage: one = [[Fr(int(i == j)) for j in range(4)] for i in range(4)]  # sagebrush only
+            sage: sorted((len(B), P.r) for B, P in sd._refine(one, sd._Prim(diag(r, r), 2), diag(r, m), 4))  # sagebrush only
+            [(2, 2), (2, 2)]
+        """
+        import _sage_modsym_split as split
+        return split._decompose(self, bound)
+
+    def simple_factors(self):
+        """Return distinct simple factors, descending old cusp forms."""
+        import _sage_modsym_split as split
+        return split._simple_factors(self)
+
+    def is_simple(self):
+        """Whether this module is a single simple factor, or zero."""
+        factors = self.simple_factors()
+        return not self.dimension() or (len(factors) == 1 and factors[0].dimension() == self.dimension())
+
+    def star_involution(self):
+        """The involution induced by reflection of the cusps."""
+        return _Star(self)
+
+    def boundary_map(self):
+        """The map to the boundary symbols (the cusps); its kernel is cuspidal.
+
+        EXAMPLES::
+
+            sage: d = ModularSymbols(11).boundary_map(); d.matrix().rank(), d.kernel().dimension()
+            (1, 2)
+        """
+        import _sage_modsym_split as split
+        return split._BoundaryMap(self)
+
+    def dual_hecke_matrix(self, n):
+        """The matrix of T_n on the embedded dual, in its echelon basis.
+
+        EXAMPLES::
+
+            sage: C = ModularSymbols(22, sagemath_basis=True).cuspidal_submodule()  # sagebrush only
+            sage: C.old_submodule().dual_hecke_matrix(2) == C.dual_hecke_matrix(2)  # sagebrush only
+            True
+
+        A fractional index is refused (Sage 10.10 truncates it: T_2 here)::
+
+            sage: ModularSymbols(11).cuspidal_submodule().dual_hecke_matrix(QQ(5)/2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+        """
+        n = _hecke_index(n)
+        if self is self.ambient():
+            return self.hecke_matrix(n).transpose()
+        if not self.dimension():
+            # The zero module's dual is zero. (Sage 10.10 raises TypeError on
+            # a fresh space: design/sage-deviations.md.)
+            return _qq_matrix([])
+        if self.dimension() == self._A.dimension():
+            return self.hecke_matrix(n).transpose()
+        if self._A._gamma1 or self._A._chi is not None:
+            # (T_n is a scalar there, or refused)
+            return self.hecke_matrix(n).transpose()
+        import _sage_modsym_split as split
+        B = split._dual_basis(self)
+        if B is None:
+            # Unsigned spaces hold both star copies of the cuspidal
+            # factors, so a mixed subspace has no complement.
+            if not self.sign() and not self.is_eisenstein():
+                raise RuntimeError("no complementary Hecke subspace")
+            B = split._new_dual(self)
+        sp = self._A._exact()
+        T = sp.hecke_matrix(n)
+        with sp.work("Dual Hecke action", pin=(n,), live=[sum(_row_bytes(r) for r in B)]) as ch:
+            ch.take(sp.dimension() ** 2 * _SLOT)
+            return _qq_matrix(_restrict(B, list(zip(*T))))
+
+    def q_expansion_cuspforms(self, prec=8):
+        """Return the function giving entry (i,j) of the dual Hecke series."""
+        from _sage_modular import _prec_arg, _series, _qfrac
+        if not self.is_cuspidal():
+            raise ArithmeticError("self must be cuspidal")
+        if not self.dimension():
+            raise TypeError("empty cuspidal module")
+        prec = _prec_arg(prec)
+
+        def expansion(i, j):
+            ch = _Charge("The dual Hecke series")
+            ch.take(prec * (_SLOT + _FRAC))
+            coeffs = [_Fr(0)]
+            for n in range(1, prec):
+                x = _qfrac(self.dual_hecke_matrix(n)[i, j])
+                ch.take(_nbytes(x))
+                coeffs.append(x)
+            return _series(coeffs, prec)
+        return expansion
+
+    def intersection(self, other):
+        """The intersection in a common ambient space."""
+        if not isinstance(other, (ModularSymbols, _ModularSymbolsSubspace)) or self.ambient() != other.ambient():
+            raise ArithmeticError("intersection only defined for subspaces of a common ambient modular symbols space")
+        if self is self.ambient():
+            return other
+        if other is other.ambient():
+            return self
+        if other.sign() and not self.sign():
+            return other._meet(self._B, "intersection")
+        return self._meet(other._B, "intersection")
+
+    def __add__(self, other):
+        if not isinstance(other, (ModularSymbols, _ModularSymbolsSubspace)):
+            return NotImplemented
+        if self._A != other.ambient():
+            raise ArithmeticError("sum only defined for submodules of a common ambient space")
+        if other is other.ambient():
+            return other
+        B, C = self._B, other._B
+        with self._A._exact().work("The sum of two subspaces",
+                                   live=[sum(_row_bytes(r) for rows in (B, C) for r in rows)]) as ch:
+            ch.take((len(B) + len(C)) * _SLOT)
+            basis = _echelon(B + C, self._A.dimension())[0]
+            return _ModularSymbolsSubspace(self._A, basis, "sum")
+
+    __radd__ = __add__
+
     def _meet(self, other, kind, new_at=1):
         import _sage_modsym as ms
         with self._A._exact().work("The intersection of two subspaces of %r" % (self._A,),
                                    live=[sum(ms._row_bytes(r) for r in self._B + list(other))]):
             basis = ms._intersect(self._B, other, self._A.dimension())
-            return _ModularSymbolsSubspace(self._A, basis, kind, _lcm(self._new_at, new_at))
+            return _ModularSymbolsSubspace(self, basis, kind, new_at=_lcm(self._new_at, new_at))
 
     def is_cuspidal(self):
         """Whether the subspace is cuspidal.
@@ -1927,25 +2687,52 @@ class _ModularSymbolsSubspace:
             sage: ModularSymbols(33).cuspidal_submodule().new_submodule().dimension()
             2
         """
-        if self._new_at == self.level():
+        if _new_everywhere(self._new_at, self.level()):
             return self
-        new = self._A.new_submodule(p)
-        return self._meet(new._B, self._kind, new._new_at)
+        other = self._A.new_submodule(p)
+        if other is self._A:
+            return self
+        return self._meet(other._B, self._kind, other._new_at)
+
+    def old_submodule(self, p=None):
+        """Intersection with the degeneracy images from lower levels."""
+        other = self._A.old_submodule(p)
+        return self if other is self._A else self._meet(other._B, "old")
+
+    def is_new(self, p=None):
+        """Whether all symbols lie in the new part (optionally at p)."""
+        if p is not None and self is self.ambient() and self.dimension():
+            _lower_primes(self.level(), p)
+        return self.new_submodule(p).dimension() == self.dimension()
+
+    old_subspace = old_submodule
+    new_subspace = new_submodule
 
     cuspidal_subspace = cuspidal_submodule
     eisenstein_subspace = eisenstein_submodule
 
     def __eq__(self, o):
+        """Equal ambient space, equal subspace and equal sign.
+
+        The sign is part of a subspace's identity, as in Sage 10.10: a
+        star eigenspace D of a sign-zero space has sign 1 or -1, while
+        D + D and the star image of D have sign 0, so they compare unequal
+        to D although they span the same vectors."""
         if self is o:
             return True
         if isinstance(o, ModularSymbols):
-            return o == self._A and self.dimension() == o.dimension()
-        if not isinstance(o, _ModularSymbolsSubspace) or o._A != self._A:
+            return self._A == o and self.sign() == o.sign() and self.dimension() == o.dimension()
+        if not isinstance(o, _ModularSymbolsSubspace) or self._A != o._A or self.sign() != o.sign():
             return False
         # Full cuspidal spaces can be compared without a Manin basis.
         if self._basis is None and o._basis is None and self._kind == o._kind:
             return True
-        return o._B == self._B
+        # Each basis is in reduced echelon form in the ambient coordinates,
+        # including deferred cuspidal and Eisenstein bases.
+        return self.dimension() == o.dimension() and self._B == o._B
+
+    def __ne__(self, other):
+        return not self == other
 
     def __hash__(self):
         # (equal subspaces have equal ambient spaces, and a subspace equal to an ambient space is that space:
@@ -2151,6 +2938,67 @@ class ModularSymbolsMethods:
     """ModularSymbols' methods loaded on first use (copied onto
     ModularSymbols by _sage_modular._load_modsym; not instantiated)."""
 
+    def ambient(self):
+        """The ambient module of this space."""
+        return self
+
+    ambient_module = ambient
+    intersection = _ModularSymbolsSubspace.intersection
+    is_new = _ModularSymbolsSubspace.is_new
+    decomposition = _ModularSymbolsSubspace.decomposition
+    simple_factors = _ModularSymbolsSubspace.simple_factors
+    is_simple = _ModularSymbolsSubspace.is_simple
+    star_involution = _ModularSymbolsSubspace.star_involution
+    boundary_map = _ModularSymbolsSubspace.boundary_map
+    dual_hecke_matrix = _ModularSymbolsSubspace.dual_hecke_matrix
+    q_expansion_cuspforms = _ModularSymbolsSubspace.q_expansion_cuspforms
+
+    def boundary_space(self):
+        """The space generated by cusps encountered in the boundary map."""
+        if self._gamma1 or self._chi is not None:
+            self._exact()
+        if getattr(self, "_boundary", None) is None:
+            self._boundary = _BoundarySpace(self)
+        return self._boundary
+
+    def manin_symbols(self):
+        """The full list of Manin symbols before quotienting by relations."""
+        if self._gamma1 or self._chi is not None:
+            self._exact()
+        return _ManinSymbols(self._N, self._k)
+
+    def modular_symbol(self, x, check=True):
+        """Reduce [i, alpha, beta] or [alpha, beta] (i=0) to the chosen basis."""
+        from sage_all import ZZ
+        if not check:
+            i, a, b = x[0], x[1], x[2]
+        elif len(x) == 2:
+            i, a, b = 0, x[0], x[1]
+        elif len(x) == 3:
+            i, a, b = x
+            i = int(ZZ(i))
+        else:
+            raise ValueError("expected two cusps and an optional exponent")
+        if not 0 <= i <= self._k - 2:
+            raise ValueError("exponent outside the coefficient module")
+
+        def endpoint(c):
+            if check:
+                c = _Cusp(c)
+            return (1, 0) if c.is_infinity() else (int(c.numerator()), int(c.denominator()))
+
+        a, b = endpoint(a), endpoint(b)
+        sp = self._exact()
+        with sp.work("Reduction of a modular symbol") as ch:
+            if not sp.basis:
+                return _SymbolElement(self, [])
+            bits = max(abs(v).bit_length() for v in a + b) + 1
+            # Convergents have at most the endpoint bit size, and at
+            # most two steps per bit, by the Euclidean algorithm.
+            _reserve(ch, 4*bits*(sp.k - 1), 2*bits*sp.k, False)
+            vec = _path_symbols(sp, {i: 1}, b, a)
+            return _SymbolElement(self, sp.coordinates(vec))
+
     def _exact(self):
         if self._gamma1:
             raise NotImplementedError("Manin basis and ambient Hecke matrices for Gamma1")
@@ -2186,9 +3034,7 @@ class ModularSymbolsMethods:
             ...
             ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
-        n = int(n)
-        if n <= 0:
-            raise IndexError("n must be positive.")
+        n = _hecke_index(n)
         M = _qq_matrix(self._exact().hecke_matrix(n))
         M.set_immutable()
         return M
@@ -2205,6 +3051,11 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(1, 12).basis()
             ([X^8*Y^2,(0,0)], [X^9*Y,(0,0)], [X^10,(0,0)])
         """
+        if self.__dict__.get("_basis_vectors") is None:
+            self._basis_vectors = tuple(_SymbolElement(self, unit=i) for i in range(len(self._manin_basis())))
+        return self._basis_vectors
+
+    def _manin_basis(self):
         b = self.__dict__.get("_basis_syms")
         if b is None:
             sp = self._exact()
@@ -2226,7 +3077,7 @@ class ModularSymbolsMethods:
             sage: s, m.basis(), m.manin_symbols_basis()  # sagebrush only
             ((2,0), ((1,0), (1,8), (1,9)), [(1,0), (1,8), (1,9)])
         """
-        return [_ManinSymbol(x.i, x.u, x.v, x._k) for x in self.basis()]
+        return [_ManinSymbol(x.i, x.u, x.v, x._k) for x in self._manin_basis()]
 
     def sturm_bound(self):
         """The Sturm bound of the space: ceil(k index / 12).
@@ -2241,6 +3092,7 @@ class ModularSymbolsMethods:
         return Gamma0(self._N).sturm_bound(self._k)
 
     def _split(self):
+        self.boundary_space()._discover()
         # the cuspidal and Eisenstein subspaces: the generalized eigenspaces
         # of T_p for its cuspidal and Eisenstein factors; an irreducible
         # factor g of degree d is cuspidal iff g(0)^2 <= 4^d p^((k-1) d)
@@ -2296,6 +3148,8 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11, 2).cuspidal_submodule()
             Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
         """
+        if not self._gamma1 and self._chi is None:
+            self.boundary_space()._discover()
         if self._gamma1 or self._chi is not None or self._k == 2:
             return _ModularSymbolsSubspace(self, None, "cuspidal")
         return _ModularSymbolsSubspace(self, self._cuspidal_basis(), "cuspidal")
@@ -2321,7 +3175,10 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(33, 2).eisenstein_submodule().dimension()
             3
         """
-        if not self._gamma1 and self._chi is None and self._k == 2:
+        self.boundary_space()._discover()
+        if not Gamma0(self._N).dimension_cusp_forms(self._k):
+            return self
+        if self._k == 2:
             return _ModularSymbolsSubspace(self, None, "eisenstein")
         return _ModularSymbolsSubspace(self, self._split()[1], "eisenstein")
 
@@ -2333,7 +3190,7 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11).is_cuspidal(), ModularSymbols(1, 12).cuspidal_submodule().is_cuspidal()
             (False, True)
         """
-        return len(self._split()[0]) == self.dimension()
+        return self.cuspidal_submodule().dimension() == self.dimension()
 
     def is_eisenstein(self):
         """Whether the whole space is Eisenstein.
@@ -2343,7 +3200,7 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11).is_eisenstein()
             False
         """
-        return len(self._split()[1]) == self.dimension()
+        return self.eisenstein_submodule().dimension() == self.dimension()
 
     def new_submodule(self, p=None):
         """The new subspace: the intersection of the kernels of the
@@ -2358,36 +3215,49 @@ class ModularSymbolsMethods:
             x^3 - 5*x^2 + 7*x - 3
         """
         import _sage_modsym as ms
+        from sage_all import is_prime
         sp = self._exact()
-        primes = [q for q, _ in _factor(self._N)] if p is None else [int(p)]
+        if not sp.basis or (self._k == 2 and is_prime(self._N)):
+            return self
+        qs = _lower_primes(self._N, p)
         cols = [[] for _ in sp.basis]
-        qs = [q for q in primes if self._N % q == 0]
         with sp.work("The new subspace of %r" % (self,)) as ch:
             # (each lower level's space charged to the running total, the
             # ambient included, as it is built; held while the maps are built)
             # (each built inside this charge: one ledger for the ambient
             # space, the lower levels and the maps)
-            lows = [ModularSymbols(self._N // q, self._k, sign=self._sign)._exact() for q in qs]
+            lows = [Space(self._N // q, self._k, self._sign) for q in qs]
             for q, low in zip(qs, lows):
                 for t in (1, q):
                     for r, row in zip(cols, ms._degeneracy_rows(sp, low, t)):
                         r.extend(row)
             ncols = len(cols[0]) if cols else 0
-            new_at = self._N if p is None else (qs[0] if qs else 1)
-            return _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at)
+            if not ncols:
+                return self
+            # Only a prime records newness: a composite q proves nothing
+            # about its prime factors.
+            new_at = self._N if p is None else (qs[0] if is_prime(qs[0]) else 1)
+            return _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at=new_at)
 
     def old_submodule(self, p=None):
-        """Not available yet (Sage's: the images of the degeneracy maps from
-        lower levels).
+        """The span of both degeneracy images from each level N/q.
 
         EXAMPLES::
 
-            sage: ModularSymbols(33).old_submodule()  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: the old subspace of modular symbols is not supported yet
+            sage: ModularSymbols(33).old_submodule().dimension()
+            7
         """
-        raise NotImplementedError("the old subspace of modular symbols is not supported yet")
+        sp = self._exact()
+        if not sp.basis:
+            return self
+        with sp.work("The old subspace of %r" % self):
+            rows = []
+            for q in _lower_primes(self._N, p):
+                low = Space(self._N // q, self._k, self._sign)
+                rows.extend(_old_rows(sp, low))
+            return _ModularSymbolsSubspace(self, _echelon(rows, sp.dimension())[0], "old")
 
+    old_subspace = old_submodule
+    new_subspace = new_submodule
     cuspidal_subspace = cuspidal_submodule
     eisenstein_subspace = eisenstein_submodule

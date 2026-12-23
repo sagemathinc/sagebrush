@@ -1,0 +1,8 @@
+# test_modsym_certified: recorded deviations from Sage 10.10
+
+Lines 1-32 and 35-50 of test_modsym_certified.out are Sage 10.10's output. Lines 33-34 and 51-52 are Sagebrush's, and each row prints its own check alongside ([design/sage-deviations.md](../design/sage-deviations.md#modular-symbols-boundary-rank-and-zero-cuspidal-spaces)).
+
+- Line 33 (`fresh boundary rank`): Sage 10.10 prints `[(0, 2), (0, 4), (0, 12)]`; Sagebrush prints `[(2, 2), (4, 4), (12, 12)]`. Proof: in weight 2 with sign 0 the boundary space has one generator for each cusp, and Gamma0(11), Gamma0(33) and Gamma0(36) have 2, 4 and 12 cusps (the second entry). Sage 10.10 reports these ranks too, but only after a cuspidal computation in the same parent.
+- Line 34 (`zero cuspidal`): Sage 10.10 raises TypeError; Sagebrush prints `[([], (0, 0), 0), ([], (0, 0), 0)]`. Proof: S_2(Gamma0(10)) and S_4(Gamma0(4)) are zero (the third entry, `CuspForms(N, k).dimension()`). The basis of the zero space is empty, and the dual Hecke operator on it is the 0 x 0 matrix. Sage 10.10 already returns `[]` at signs 1 and -1.
+- Line 51 (`q at 4 only`): both refuse, Sage 10.10 with RuntimeError and Sagebrush with NotImplementedError. The space has dimension 4, more than the 2-new part (dimension 2), so it contains forms that are old at 2; neither system computes a basis for it.
+- Line 52 (`level one boundary`): Sage 10.10 prints `([0, 0, 0], 1)`; Sagebrush prints `([1, 1, 0], 1)`. Proof: in weight 2 the boundary symbol of a cusp is fixed by the star involution, so it lies in the sign 0 and sign 1 spaces and not in the sign -1 space, and Gamma0(1) has one cusp (the second entry). The modular symbols themselves are zero, which is why Sage reports rank 0.
