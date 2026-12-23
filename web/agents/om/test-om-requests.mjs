@@ -10,6 +10,8 @@ const kept = new Map();
 globalThis.localStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k), key: (i) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
 const { openModels, STOP_MS } = await import("./open-model.ts");
 const { folderOf, leftOut, leftWords, oldFolders, openedAgain, tabsOfClone } = await import("./folder.ts");
+const { setPythonWorker } = await import("./py-tools.ts");
+const { mergeThread } = await import("../../workspace/agent-chat/thread-merge.ts");
 const { ChatSession } = await import("../../workspace/agent-chat/session.ts");
 const { withEngine, WEBLLM_MODELS } = await import("./webllm/engine.ts");
 const { putMarker, sinceClear } = await import("../../workspace/agent-chat/events.ts");
@@ -267,6 +269,62 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
   await d.clear(); delete d.t.openModel.preamble;
   const h = d.send("say"); await d.idle();
   ok(!d.asked(h).body.includes(summary), "…and never after a clear");
+  // (cleared in one tab while another changed the model: the two copies made one, either way round, and as each copy is)
+  for (const [name, mine] of [["the cleared copy's", 0], ["the other's", 1], ["cleared, its record still holding it", null]]) {
+    const f = chat(); give(f); f.send("say"); await f.idle();
+    const was = structuredClone(f.t), other = structuredClone(f.t);
+    set({ t: other }, "m3"); await f.clear();
+    if (mine === null) set(f, "m3");
+    else {
+      delete f.t.openModel.preamble;
+      const got = mergeThread(was, ...(mine ? [other, f.t] : [f.t, other]));
+      ok(got.openModel.model === "stand/m3" && !JSON.stringify(got.openModel).includes("SUMMARYQ"), `…cleared in one tab, its model changed in another (${name} tab's merge): the chat no longer holds it`, got.openModel);
+      // (a copy an earlier version of the page merged holds it still)
+      Object.assign(f.t, got, { openModel: { ...got.openModel, preamble: summary } });
+    }
+    const i = f.send("say"); await f.idle();
+    ok(!f.asked(i).body.includes(summary), `…and it isn't sent (${name})`, f.asked(i).body.slice(-600));
+    set(f, "m4");
+    ok(f.t.openModel.preamble === undefined, `…nor kept through another change of model (${name})`);
+  }
+}
+// ---- the working folder named in one tab, a file of the old one opened again in another: both kept
+{
+  const c = chat(), a = c.send("write"); await c.idle();
+  const file = `${c.t.omFolder}/file${a}.txt`; await c.clear();
+  const was = structuredClone(c.t), other = structuredClone(c.t);
+  ok(openedAgain(other, file), "a file of the folder before the clear opened again, in another tab");
+  c.send("say"); await c.idle();
+  const got = mergeThread(was, c.t, other); Object.assign(c.t, got);
+  const e = c.send("say"); await c.idle();
+  ok(c.t.omFolder !== was.omFolder && c.asked(e).body.includes(`file${a}.txt`), "…while this one named its new folder: the next message is told of the file", c.asked(e).body.slice(-700));
+}
+// ---- a call written as text that never answers, the model's answer after it: the turn ends, and what waits is sent
+{
+  const L = browserLoc(), read = L.read; await L.create("/a.txt", enc.encode("a"));
+  let late; const slow = new Promise((r) => (late = r));
+  L.read = async (...a) => { await slow; return read(...a); };
+  const c = chat(L); const t0 = Date.now(); c.send("astext"); const b = c.send("say", "queued");
+  await until(() => c.asked(b), "the message waiting"); await c.idle();
+  const turn = c.t.entries.find((e) => e.kind === "turn"), row = Object.values(turn.tools)[0];
+  ok(turn.outcome === "completed" && row.status === "error" && /didn't answer/.test(row.output) && Date.now() - t0 < 6000, "a call written as text that never answers: its row says so, its turn ends, the message waiting is sent", [turn.outcome, row, Date.now() - t0]);
+  late(); await new Promise((r) => setTimeout(r, 30));
+  ok(Object.values(turn.tools)[0].status === "error" && turn.outcome === "completed", "…and an answer that comes after the turn changes nothing", turn.tools);
+}
+// ---- run_python's folder of many files, stopped at its first read: no other is read, and no interpreter started
+{
+  const L = browserLoc(), read = L.read; let reads = 0;
+  const c = chat(L); c.send("write"); await c.idle();
+  for (let i = 0; i < 210; i++) await L.create(`${c.t.omFolder}/d${i}.csv`, enc.encode(`${i}`));
+  let first; const held = new Promise((r) => (first = r));
+  L.read = async (...a) => { reads++; await held; return read(...a); };
+  let started = 0; setPythonWorker(() => { started++; return { postMessage() {}, terminate() {}, onmessage: null, onerror: null }; });
+  c.send(`call ${JSON.stringify({ name: "run_python", args: { code: "print(1)" } })}`); await until(() => reads, "its first read");
+  const t0 = Date.now(); c.s.interrupt(c.t); await until(() => !c.running(), "the stop");
+  ok(Date.now() - t0 < 500 && c.t.entries.at(-1).outcome === "interrupted", "run_python stopped while its folder is read: the turn ends at once", [Date.now() - t0, c.t.entries.at(-1).outcome]);
+  await new Promise((r) => setTimeout(r, 100)); first(); await new Promise((r) => setTimeout(r, 50));
+  ok(reads === 1 && started === 0, "…no other file is read, and no interpreter started", [reads, started]);
+  setPythonWorker(null);
 }
 // ---- a clone: told of its source's open files until its own clear; never its source's folder after, nor as its own
 {

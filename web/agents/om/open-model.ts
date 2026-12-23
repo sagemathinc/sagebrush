@@ -19,7 +19,7 @@
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
@@ -31,7 +31,7 @@ import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { filesMade, folderFor, folderOf, leftOut, nameFolder } from "./folder";
+import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
@@ -277,6 +277,9 @@ export function earlierOf(t: Thread): string {
   if (text.length > HISTORY_CHARS) text = "(earlier parts left out)\n" + text.slice(-HISTORY_CHARS);
   return `[Earlier in this conversation, for context only (answer only the new message below):\n${text}]`;
 }
+/** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
+ *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
+const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
 /** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
 export function historyOf(t: Thread): Msg[] {
   const es = sinceClear(t.entries);
@@ -386,8 +389,8 @@ export function openModels(d: OMDeps) {
       }
       // (a clone's summary of the chat it came from (chat-clone.ts): kept until the context is cleared, and given whenever
       //  the model's own transcript doesn't hold it: at first, after a turn that was stopped or failed, to another model)
-      const summary = m.preamble;
-      if (summary && !own?.some((x) => userTextOf(x)?.includes(summary))) text = `${summary}\n\n---\n\n${text === asked ? `${NEW_MESSAGE}\n${asked}` : text}`;
+      const summary = summaryOf(t);
+      if (summary && !own?.some((x) => userTextOf(x)?.includes(summary))) text = `${summary}${SUMMARY_END}${text === asked ? `${NEW_MESSAGE}\n${asked}` : text}`;
       // (its working folder in this browser: named at its first turn with the tools, and at the first one after a clear,
       //  and kept with the chat; never the name of a folder there is)
       if (withTools && !folderOf(t)) {
@@ -472,6 +475,8 @@ export function openModels(d: OMDeps) {
           const walk = async (dir: string, depth: number) => {
             const es = await orStop(loc.list(dir)).catch(() => []);
             for (const e of es) {
+              // (stopped: no other file is asked for)
+              if (ac.signal.aborted) return;
               if (e.kind === "folder") { if (depth < FOLDER_DEPTH) await walk(e.path, depth + 1); else out.push({ path: e.path, bytes: null, sha256: "" }); continue; }
               if (/\.ipynb$|\.board\.json$/i.test(e.path)) continue;
               const got = given < FOLDER_FILES && e.size <= PAGE_READ_MAX && total + e.size <= FOLDER_MAX ? await orStop(loc.read(e.path)).catch(() => null) : null;
@@ -700,7 +705,7 @@ export function openModels(d: OMDeps) {
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
         ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}),
         // (a clone's summary: the chat's, whichever its model)
-        ...(was?.preamble ? { preamble: was.preamble } : {}) };
+        ...(summaryOf(t) ? { preamble: summaryOf(t) } : {}) };
       d.save();
     },
   };

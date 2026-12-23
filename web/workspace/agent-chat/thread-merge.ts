@@ -122,7 +122,8 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
 const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent", "reader"]);
 // (an open model's working folder (web/agents/om/folder.ts): its name, the clear it was named at, the folders before it
-//  and the files of theirs opened again say one thing together, so they come from one copy)
+//  and the files of theirs opened again say one thing together, so they come from one copy; the files opened again in
+//  the other copy since the same clear are put with them (backOf))
 const FOLDER = ["omFolder", "omFolderAt", "omOld", "omBack"];
 
 /** The copy whose working folder a merged chat has: the only one that changed it since the base; of two that did, the one
@@ -135,6 +136,14 @@ function folderSide(M: Record<string, unknown>, T: Record<string, unknown>, B: R
   const m = at(M), t = at(T);
   return m !== t ? (m > t ? M : T) : B ? M : T;
 }
+type Back = { at: string; paths: string[] };
+/** The files of older folders the person opened again since the chat's last clear, in either copy (a file is only ever
+ *  added there); undefined when neither has any: then what `folderSide` chose. */
+function backOf(m: unknown, t: unknown, at: string): Back | undefined {
+  const of = (x: unknown) => { const b = x as Back | undefined; return b && b.at === at && Array.isArray(b.paths) ? b : null; };
+  const a = of(t), b = of(m);
+  return a && b ? { at, paths: [...new Set([...a.paths, ...b.paths])].slice(-200) } : a ?? b ?? undefined;
+}
 
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
@@ -143,15 +152,27 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   const out: Record<string, unknown> = { id: mine.id };
   const M = mine as unknown as Record<string, unknown>, T = theirs as unknown as Record<string, unknown>, B = base as unknown as Record<string, unknown> | undefined;
   const keys = [...new Set([...Object.keys(T), ...Object.keys(M), ...(B ? Object.keys(B) : [])])];
+  const entries = mergeEntries(mine.entries, theirs.entries);
+  const cleared = entries.findLast((e) => e.kind === "user" && e.marker === "context-cleared") as UserEntry | undefined;
+  // (a clone's summary (openModel.preamble) goes when the context is cleared: never brought back by the copy that hadn't
+  //  been, nor its going taken for a change of model over the other copy's)
+  const field = (x: Record<string, unknown> | undefined, k: string) => {
+    const v = x?.[k];
+    if (k !== "openModel" || !cleared || !v || (v as { preamble?: string }).preamble === undefined) return v;
+    const { preamble: _gone, ...rest } = v as { preamble?: string };
+    return rest;
+  };
   for (const k of keys) {
     if (OWN.has(k) || FOLDER.includes(k)) continue;
     // (changed here since the base: mine; else theirs (without a base, theirs if it has it))
-    const v = B ? (!same(M[k], B[k]) ? M[k] : T[k]) : T[k] !== undefined ? T[k] : M[k];
+    const m = field(M, k), t = field(T, k), v = B ? (!same(m, field(B, k)) ? m : t) : t !== undefined ? t : m;
     if (v !== undefined) out[k] = v;
   }
-  out.entries = mergeEntries(mine.entries, theirs.entries);
+  out.entries = entries;
   const folder = folderSide(M, T, B, out.entries as Entry[]);
   for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
+  const back = backOf(M.omBack, T.omBack, cleared?.id ?? "");
+  if (back) out.omBack = back;
   out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id);
   if (mine.closed || theirs.closed) out.closed = mergeList3<string>(base?.closed, mine.closed ?? [], theirs.closed ?? [], (x) => x);
   out.applied_seq = Math.max(mine.applied_seq || 0, theirs.applied_seq || 0);

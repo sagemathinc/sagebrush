@@ -225,6 +225,8 @@ export const REPEAT_PAUSE = 5;
 export type PiRunResult = RunResult & { session: AgentMessage[] };
 
 /** Runs `prompt` on Pi's Agent with our tools (specs: the toolset's, without "final": the answer is the model's text). */
+/** How long a call the model wrote as text may still take once the model has answered (ms). */
+const TEXT_RUN_MS = 3000;
 export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: PiRunOpts & { specs: ToolSpec[]; system: string }): Promise<PiRunResult> {
   const t0 = performance.now();
   const steps: Step[] = [], errors: string[] = [], providers: string[] = [];
@@ -232,7 +234,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
   //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
   const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
-  const byId = new Map<string, Step>(), textRuns: Promise<void>[] = [];
+  const byId = new Map<string, Step>(), textRuns: { got: (r: ToolOut) => void; done: Promise<void> }[] = [];
   // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
   //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
   const failing = new Map<string, number>();
@@ -281,7 +283,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         o.onRetract?.(calls);
         const s: Step = { turn: calls, raw: "", ms: 0, tool: tc.name, args: tc.args, note: "written as text: run for it" };
         steps.push(s); o.onCall?.(s);
-        textRuns.push(tools.call(tc.name, tc.args, o.signal).then((r) => { s.result = r; o.onStep?.(s); }, (e) => { s.result = { text: errText(e), isError: true }; o.onStep?.(s); }));
+        const got = (r: ToolOut) => { if (s.result) return; s.result = r; o.onStep?.(s); };
+        textRuns.push({ got, done: tools.call(tc.name, tc.args, o.signal).then(got, (e) => got({ text: errText(e), isError: true })) });
         agent.steer({ role: "user", content: TEXT_CALL_NUDGE, timestamp: Date.now() });
         return { action: "continue" };
       }
@@ -362,8 +365,13 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
   if (!o.signal.aborted) try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
-  // (the calls it wrote as text: their rows done before the turn is)
-  await Promise.all(textRuns);
+  // (the calls it wrote as text: their rows done before the turn is; one that hasn't answered TEXT_RUN_MS after the model
+  //  has says so, and holds up neither the turn nor what waits for its end)
+  if (textRuns.length) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all(textRuns.map((x) => x.done)), new Promise<void>((r) => { timer = setTimeout(r, TEXT_RUN_MS); })]).finally(() => clearTimeout(timer));
+    for (const x of textRuns) x.got({ text: "It didn't answer.", isError: true });
+  }
   if (o.signal.aborted || repeatStopped) stop = "aborted";
   else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
   if (stop === "cap") errors.push(answer === null && calls < o.maxSteps ? "ended without an answer" : `no final answer in ${o.maxSteps} turns`);
@@ -409,6 +417,9 @@ export type JsonStepOpts = {
 /** What introduces the person's new message after the earlier conversation said as one block (a chat that changed
  *  models, open-model.ts): from it on is the current request, which fitMsgs never cuts. */
 export const NEW_MESSAGE = "The person's new message:\n";
+/** What ends a clone's summary of the chat it came from, before what its own chat said: fitMsgs keeps the summary and
+ *  cuts what's between, while there's room for it. */
+export const SUMMARY_END = "\n\n---\n(That was the other chat. This chat starts here.)\n\n";
 /** The transcript as our backend's messages, fitted: tool results but the last `keep` cut to their first line, then,
  *  over `budget` characters, older turns shortened, then left out, oldest first. `current`: the index of the person's
  *  latest message (default: the last user message that isn't a tool result). The system prompt and the current request
@@ -440,8 +451,10 @@ export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity, current
   if (over() > 0) {
     const c = out[cur].content, k = c.lastIndexOf(NEW_MESSAGE);
     if (k > 0) {
-      const head = c.slice(0, k), n = Math.max(0, head.length - over() - 60);
-      out[cur] = { ...out[cur], content: `${n > 0 ? `[earlier part cut to fit the model's context] …${head.slice(head.length - n)}` : "[the earlier conversation left out to fit the model's context]\n\n"}${c.slice(k)}` };
+      // (a clone's summary at its start: kept whole when what's after it gives the room)
+      const e = c.indexOf(SUMMARY_END), end = e + SUMMARY_END.length, at = e > 0 && end <= k && k - end >= over() + 70 ? end : 0;
+      const head = c.slice(at, k), n = Math.max(0, head.length - over() - 60);
+      out[cur] = { ...out[cur], content: `${c.slice(0, at)}${n > 0 ? `[earlier part cut to fit the model's context] …${head.slice(head.length - n)}` : "[the earlier conversation left out to fit the model's context]\n\n"}${c.slice(k)}` };
     }
   }
   // 4. this turn's steps after the current message, but the last, left out, oldest first
