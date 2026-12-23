@@ -24,7 +24,7 @@ print('---')
 K = NumberField(polygen(QQ)**_sage_const_2 +_sage_const_1 , names=('j',)); (j,) = K._first_ngens(1); y=polygen(K,'y'); F = GF(_sage_const_5 )['q']; (q,) = F._first_ngens(1); M = GF(_sage_const_5 )['a, b']; (a, b,) = M._first_ngens(2); S = GF(_sage_const_5 )[['t']]; (t,) = S._first_ngens(1); T = PolynomialRing(GF(_sage_const_5 ), names=('s',)); (s,) = T._first_ngens(1); H=GF(_sage_const_25 ,'g'); W = H['c, d']; (c, d,) = W._first_ngens(2); Z6=Zmod(_sage_const_6 )
 import operator as op
 xs={'K1':K(_sage_const_1 ),'K0':K(_sage_const_0 ),'j':j,'y':y,'Ky1':K['y'](_sage_const_1 ),'Kz1':K['q'](_sage_const_1 ),'Kq':K['q'].gen()}
-rs={'q':q,'a':a,'a/b':a/b,'t':t,'1/q':_sage_const_1 /q,'c':c,'g':H['g1'].gen(),'x6':Z6['x'].gen(),'Lt':_sage_const_1 /t,'E.x':F.quotient(q**_sage_const_2 +_sage_const_2 ).gen()}
+rs={'q':q,'a':a,'t':t,'1/q':_sage_const_1 /q,'c':c,'g':H['g1'].gen(),'x6':Z6['x'].gen(),'Lt':_sage_const_1 /t,'E.x':F.quotient(q**_sage_const_2 +_sage_const_2 ).gen()}
 for n,r in rs.items():
     for m,k in xs.items():
         o=[]

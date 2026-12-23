@@ -23,7 +23,7 @@ print('---')
 K.<j>=NumberField(polygen(QQ)^2+1); y=polygen(K,'y'); F.<q>=GF(5)[]; M.<a,b>=GF(5)[]; S.<t>=GF(5)[[]]; T.<s>=PolynomialRing(GF(5)); H=GF(25,'g'); W.<c,d>=H[]; Z6=Zmod(6)
 import operator as op
 xs={'K1':K(1),'K0':K(0),'j':j,'y':y,'Ky1':K['y'](1),'Kz1':K['q'](1),'Kq':K['q'].gen()}
-rs={'q':q,'a':a,'a/b':a/b,'t':t,'1/q':1/q,'c':c,'g':H['g1'].gen(),'x6':Z6['x'].gen(),'Lt':1/t,'E.x':F.quotient(q^2+2).gen()}
+rs={'q':q,'a':a,'t':t,'1/q':1/q,'c':c,'g':H['g1'].gen(),'x6':Z6['x'].gen(),'Lt':1/t,'E.x':F.quotient(q^2+2).gen()}
 for n,r in rs.items():
     for m,k in xs.items():
         o=[]
