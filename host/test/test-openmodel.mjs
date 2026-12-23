@@ -12,7 +12,7 @@ import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts"
 import { textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
-import { notebookText } from "../src/agents/openmodel/notebook-text.ts";
+import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -202,6 +202,9 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
       const changed = /# New|raw words/.test(JSON.stringify(cells));
       kept.push(changed && JSON.stringify(cells.map((c) => [c.id, c.cell_type, c.attachments ?? null])) === JSON.stringify([["h", "markdown", null], ["r", "raw", files], ["m", "markdown", pic]]) ? "kept" : e.isError ? e.text : cells);
     }
+    // (a number JavaScript's JSON rounds, in attachments: written back as it was)
+    const big = book.replace('"keep me"', '{"id": 9007199254740993, "x": 1e400}').replace('"AAAA"', '{"id": 9007199254740995}'), back = notebookFromText("att.ipynb", notebookText("att.ipynb", big).replace("# Old", "# New"), big);
+    ok(back.includes("# New") && /"id": 9007199254740993,\s*"x": 1e400/.test(back) && back.includes('"id": 9007199254740995') && !back.includes("sagebrush-number") && !/"numbers"/.test(back), "(18b) …their numbers digit for digit, past 2^53 too", back);
     ok(kept.join() === "kept,kept,kept", "(18b) an edit or a whole write of a notebook keeps the attachments of its raw and Markdown cells", kept);
   }
   // (19) a whole write that drops one of two cells with the same code: the one kept keeps its own results, whichever it is

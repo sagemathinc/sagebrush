@@ -51,10 +51,11 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
-    const base = { id: c.id, metadata: mdOf(c), source: toLines(c.code) };
     if (c.type === "markdown" || c.type === "raw") {
-      return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
+      const { metadata, attachments } = putNumbers({ metadata: c.metadata ?? {}, attachments: c.attachments });
+      return { cell_type: c.type, id: c.id, metadata, source: toLines(c.code), ...(attachments ? { attachments } : {}) };
     }
+    const base = { id: c.id, metadata: mdOf(c), source: toLines(c.code) };
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported

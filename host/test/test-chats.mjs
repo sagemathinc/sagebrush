@@ -211,6 +211,14 @@ const k = C.create("codex", "on codex");
     ok(got.join(" ") === "claude-sonnet-5-6/max default/default gpt-5.5/low claude-sonnet-5-6/max claude-sonnet-5-6/max gpt-5.5/low gpt-6/low claude-opus-5-6/max", "switching agents: each has its own model and thinking level, or its default, never the other's", got);
     ok(!("others" in C.list().find((c) => c.id === d.id)), "…and what the other had isn't in the list a client gets");
     C.remove(d.id);
+    // (as an older host saved it: one model for whichever agent, here the other's, left there by a switch)
+    const o = C.create("codex", "old"), ol = C.get(o.id), sw = (agent) => { C.set(o.id, { agent }); return C.optsOf(o.id).model ?? "default"; };
+    ol.saveMeta({ ...ol.meta, model: "claude-sonnet-5-6" });
+    const o1 = [sw("claude"), sw("codex")];
+    ol.saveMeta({ ...ol.meta, agent: "claude", model: "gpt-5.5", others: undefined });
+    const o2 = [C.optsOf(o.id).model, sw("codex"), sw("claude")];
+    ok(o1.join() === "claude-sonnet-5-6,default" && o2.join() === "claude-opus-5-6,gpt-5.5,claude-opus-5-6", "a conversation an older host left with the other agent's model: it goes back to the agent it's one of", [o1, o2]);
+    C.remove(o.id);
   }
   let r = null; try { C.set(k.id, { agent: "claude", model: "gpt-5.5" }); } catch (x) { r = x; }
   ok(r && /model: one of/.test(r.message) && C.get(k.id).meta.agent === "codex", "switching to Claude with a model naming no Claude line: refused, all of it (still on Codex)", r?.message);

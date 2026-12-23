@@ -206,8 +206,9 @@ export function openSensors(o: SensorsOptions) {
   const running = new Set<string>();
   /** the process groups of runs under way (killed at stop) */
   const groups = new Set<number>();
-  /** runs waiting for a slot, each for the approval it was due under (a run of a version since replaced is dropped) */
-  const queue: { s: Sensor; by?: "person"; sha: string }[] = [];
+  /** runs waiting for a slot, each for the approval it was due under (a run of a version since replaced is dropped; the
+   *  person's runs the version approved as it starts). asked: the schedule's, and the person asked for one too */
+  const queue: { s: Sensor; by?: "person"; asked?: true; sha: string }[] = [];
   let active = 0, stopped = false;
   const live = () => st.sensors.filter((s) => s.state === "active" || s.state === "paused" || s.state === "pending");
 
@@ -372,8 +373,10 @@ export function openSensors(o: SensorsOptions) {
     // (one waiting run per sensor; one waiting under an approval since replaced gives way to this one)
     const i = queue.findIndex((q) => q.s.id === s.id);
     if (i >= 0) {
-      // (the schedule's own waiting run is dropped if the sensor is paused by then: the person's isn't)
-      if (queue[i].sha === s.approved.sha) { if (by && s.state !== "active") queue[i].by = by; return; }
+      const q = queue[i];
+      if (q.by) return;
+      if (q.sha === s.approved.sha) { if (by) q.asked = true; return; }
+      if (q.asked) { q.by = "person"; return; }
       queue.splice(i, 1);
     }
     queue.push({ s, by, sha: s.approved.sha });
@@ -385,7 +388,11 @@ export function openSensors(o: SensorsOptions) {
       // (never two runs of one sensor at once: the next whose sensor isn't running)
       const i = queue.findIndex((q) => !running.has(q.s.id));
       if (i < 0) break;
-      const [{ s, by, sha }] = queue.splice(i, 1);
+      const [q] = queue.splice(i, 1), s = q.s;
+      // (the schedule's own waiting run is dropped if the sensor is paused, or has a new version, by then: one the person
+      //  asked for isn't, and runs what's approved now)
+      const by = q.by ?? (q.asked && (s.state !== "active" || s.approved?.sha !== q.sha) ? "person" as const : undefined);
+      const sha = by ? s.approved?.sha ?? q.sha : q.sha;
       // (a run waiting under an approval since replaced is dropped here, before it takes a slot)
       if (s.approved?.sha !== sha) continue;
       active++; running.add(s.id);

@@ -454,6 +454,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await ss.idle();
   ok(first === "started" && second === "queued" && third === "queued" && lines(out).join() === "start-old,end-old,start-new,end-new", "run now while the version it replaced still runs: queued, and the new one runs once that ends (once, however often it's asked)", { first, second, third, out: lines(out) });
   ok(ss.runNow("s00000000") === null, "…a sensor that isn't there: neither");
+  // (a new version approved while the person's run waits: the run asked for runs the new version)
+  {
+    const o1 = join(work, "runnow-waits.out"), sc = (w) => ({ kind: "script", title: "w", language: "sh", script: `echo start-${w} >> "${o1}"; sleep 0.4; echo end-${w} >> "${o1}"`, schedule: { kind: "interval", minutes: 60 } });
+    const w = approved(ss, "c1", sc("A"));
+    ss.runNow(w.id); await sleep(100);
+    const wait = ss.runNow(w.id), v2 = ss.propose("c1", sc("B"), w.id);
+    ss.approve(w.id, v2.sensor.proposal.sha);
+    await ss.idle();
+    ok(wait === "queued" && lines(o1).join() === "start-A,end-A,start-B,end-B", "a new version approved while the person's run waits for one under way: the new version runs, once, after it", lines(o1));
+    ws.setPaused(true);
+    const again = ss.runNow(w.id), v3 = ss.propose("c1", sc("C"), w.id);
+    ss.approve(w.id, v3.sensor.proposal.sha);
+    ws.setPaused(false); ss.tick(); await ss.idle();
+    ok(again === "queued" && lines(o1).slice(4).join() === "start-C,end-C", "…and while wake-ups are paused: it runs on resume", lines(o1));
+    // (the schedule's run and the person's waiting as one)
+    t += 60 * 60_000; for (let i = 0; i < 4; i++) ss.runNow(approved(ss, "c1", { kind: "script", title: `z${i}`, language: "sh", script: "sleep 1", schedule: { kind: "interval", minutes: 600 } }).id);
+    ss.tick(); const both = ss.runNow(w.id), v4 = ss.propose("c1", sc("D"), w.id);
+    ss.approve(w.id, v4.sensor.proposal.sha);
+    await ss.idle();
+    ok(both === "queued" && lines(o1).slice(6).join() === "start-D,end-D", "…and one asked for while the schedule's own run waits: the new version runs, once", lines(o1));
+  }
   const p = join(work, "runnow-paused.out"), q = approved(ss, "c1", { kind: "script", title: "q", language: "sh", script: `echo ran >> "${p}"`, schedule: { kind: "interval", minutes: 60 } });
   ws.setPaused(true);
   const held = ss.runNow(q.id); await sleep(100);
