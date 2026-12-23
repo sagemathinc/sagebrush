@@ -1,0 +1,1037 @@
+"""numpy's functions few programs call: np.einsum, np.block and the readers and writers of files. numpy.__getattr__
+imports this module at the first use of one of them, so that a start of numpy loads none of their code. They are numpy's
+own (their __module__ is "numpy"), and read its names at each call, as they would there: a name replaced in numpy for a
+while (a test's patch) is not kept."""
+import numpy as np
+
+
+# NumPy 2.5.1, _core/shape_base.py (BSD-3-Clause, see NOTICE.md).
+# Check all list depths before joining anything. An empty list counts as
+# another level for mismatch diagnostics, then fails at its own location.
+def _block_depth(arrays, path=()):
+    if isinstance(arrays, tuple):
+        raise TypeError(f"{_block_path(path)} is a tuple. Only lists can be used to arrange blocks, "
+                        "and np.block does not allow implicit conversion from tuple to ndarray.")
+    if not isinstance(arrays, list):
+        a = np.asarray(arrays)
+        return path, a.ndim, a.size
+    if not arrays:
+        return path + (None,), 0, 0
+    first, rank, total = _block_depth(arrays[0], path + (0,))
+    for i in range(1, len(arrays)):
+        leaf, dim, count = _block_depth(arrays[i], path + (i,))
+        total += count
+        if len(first) != len(leaf):
+            raise ValueError(f"List depths are mismatched. First element was at depth {len(first)}, "
+                             f"but there is an element at depth {len(leaf)} ({_block_path(leaf)})")
+        if leaf[-1] is None:
+            first = leaf
+        rank = np._builtins.max(rank, dim)
+    return first, rank, total
+
+
+def _block_path(path):
+    return "arrays" + "".join(f"[{i}]" for i in path if i is not None)
+
+
+def _block_join(arrays, depth, rank):
+    if not depth:
+        return np.array(np.asarray(arrays), ndmin=rank, copy=False)
+    return np._index_join([_block_join(a, depth - 1, rank) for a in arrays], -depth)
+
+
+def _block_layout(arrays, depth, rank):
+    if not depth:
+        a = np.array(np.asarray(arrays), ndmin=rank, copy=False)
+        return a.shape, [((), a)]
+    axis = rank - depth
+    shape, pieces, offset = None, [], 0
+    for child in arrays:
+        dims, leaves = _block_layout(child, depth - 1, rank)
+        outer = dims[:axis] + dims[axis + 1:]
+        if shape is not None and outer != shape:
+            raise ValueError(f"Mismatched array shapes in block along axis {axis}.")
+        shape = outer
+        end = offset + dims[axis]
+        pieces.extend(((slice(offset, end),) + key, a) for key, a in leaves)
+        offset = end
+    return shape[:axis] + (offset,) + shape[axis:], pieces
+
+
+def block(arrays):
+    """Assemble nested lists of blocks, joining innermost lists on the last axis."""
+    leaf, rank, total = _block_depth(arrays)
+    if not leaf:
+        return np.array(arrays, copy=True)
+    if leaf[-1] is None:
+        raise ValueError(f"List at {_block_path(leaf)} cannot be empty")
+    depth = len(leaf)
+    rank = np._builtins.max(rank, depth)
+    # NumPy's crossover changes observable promotion: the slicing path
+    # combines all leaf dtypes at once and casts each leaf directly.
+    if depth * total <= 2 * 512 * 512:
+        return _block_join(arrays, depth, rank)
+    shape, pieces = _block_layout(arrays, depth, rank)
+    dtypes = [a.dtype for _, a in pieces]
+    if np._builtins.any(dt.kind in "OU" for dt in dtypes):
+        # The runtime implements string promotion in concatenate.
+        dt = np.concatenate([np.empty(0, t) for t in dtypes]).dtype
+    else:
+        dt = np.result_type(*dtypes)
+    f = np._builtins.all(a.flags.f_contiguous for _, a in pieces)
+    c = np._builtins.all(a.flags.c_contiguous for _, a in pieces)
+    out = np.empty(shape, dtype=dt, order="F" if f and not c else "C")
+    for key, a in pieces:
+        out[(Ellipsis,) + key] = a
+    return out
+
+
+def einsum(subscripts, *operands, optimize=False):
+    ops = [np.asarray(o) for o in operands]
+    subscripts = subscripts.replace(" ", "")
+    if "->" in subscripts:
+        ins, out = subscripts.split("->")
+    else:
+        ins = subscripts
+        letters = "".join(ins.split(","))
+        out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    if optimize:
+        # (the optimizing path's checks, einsum_path's, in its order and words: the output's letters, the operand
+        # count, each operand's subscripts against its dimensions (naming the subscripts string's character at the
+        # operand's number, as NumPy's does), then each letter's length across the operands, a length 1 broadcasting)
+        for c in out:
+            if out.count(c) != 1:
+                raise ValueError("Output character %s appeared more than once in the output." % c)
+            if c not in ins:
+                raise ValueError("Output character %s did not appear in the input" % c)
+        if len(ins.split(",")) != len(ops):
+            raise ValueError("Number of einsum subscripts must be equal to the number of operands.")
+        sizes = {}
+        for k, (spec, op) in enumerate(zip(ins.split(","), ops)):
+            if len(spec) != op.ndim:
+                raise ValueError("Einstein sum subscript %s does not contain the correct number of indices for "
+                                 "operand %d." % (ins[k], k))
+            for c, n in zip(spec, op.shape):
+                if sizes.get(c, 1) == 1:
+                    sizes[c] = n
+                elif n not in (1, sizes[c]):
+                    raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
+                                     % (c, k, sizes[c], n))
+        # (two operands: one contraction, NumPy's bmm_einsum, of the second operand with the first, as its path
+        # takes them; one, or every letter kept: its plain einsum. Not complex operands: NumPy's matmul runs
+        # OpenBLAS's zgemv/cgemv for them, which Sagebrush's complex matmul does not follow; they keep the products
+        # and sums below, as before)
+        if len(ops) == 2 and np._builtins.all(op.dtype.kind in "biuf" for op in ops):
+            a_term, b_term = ins.split(",")
+            return _bmm_einsum(b_term + "," + a_term + "->" + out, ops[1], ops[0])
+        # (three or more operands, a letter summed: NumPy's path of contractions (einsum_path's greedy or optimal,
+        # its memory limit the largest operand or output), each pair by bmm_einsum and any other step by its plain
+        # einsum, so each intermediate, and the result, are laid out as NumPy's. Not complex operands, as above)
+        path = _einsum_opt_path(ins, out, sizes, ops, optimize)
+        if path is not None and np._builtins.all(op.dtype.kind in "biuf" for op in ops):
+            terms, pending = ins.split(","), list(ops)
+            for num, inds in enumerate(path):
+                inds = tuple(sorted(inds, reverse=True))
+                tmp = [pending.pop(x) for x in inds]
+                tmp_terms = [terms.pop(x) for x in inds]
+                if num == len(path) - 1:
+                    res = out
+                else:
+                    keep = set(out).union(*[set(t) for t in terms])
+                    res = "".join(sorted(set("".join(tmp_terms)) & keep, key=lambda c: (sizes[c], c)))
+                eq = ",".join(tmp_terms) + "->" + res
+                pending.append(_bmm_einsum(eq, tmp[0], tmp[1]) if len(tmp) == 2 else einsum(eq, *tmp))
+                terms.append(res)
+            # (as NumPy's: the last step's result as it is, a 0-d matmul product left a 0-d array)
+            return pending[0]
+    ins = ins.split(",")
+    # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
+    # operand's subscripts against its dimensions, then the output's letters)
+    if len(ops) < len(ins):
+        raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
+    if len(ops) > len(ins):
+        raise ValueError("fewer operands provided to einstein sum function than specified in the subscripts string")
+    for k, (spec, op) in enumerate(zip(ins, ops)):
+        if len(spec) > op.ndim:
+            raise ValueError("einstein sum subscripts string contains too many subscripts for operand %d" % k)
+        if len(spec) < op.ndim:
+            raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
+                             "ellipsis provided to broadcast the extra dimensions.")
+    for i, c in enumerate(out):
+        if c in out[i + 1:]:
+            raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
+        if not np._builtins.any(c in spec for spec in ins):
+            raise ValueError("einstein sum subscripts string included output subscript '%s' which never appeared in "
+                             "an input" % c)
+    # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
+    # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
+    # message: the optimizing path's wording, or the plain one's, which names a lone operand that is only viewed)
+    lone_view = len(ops) == 1 and set(out) == set(ins[0])
+    for k, spec in enumerate(ins):
+        op = ops[k]
+        for j, c in enumerate(spec):
+            i = spec.index(c)
+            if i < j and op.shape[i] != op.shape[j]:
+                if optimize:
+                    raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
+                                     % (c, k, op.shape[i], op.shape[j]))
+                raise ValueError("dimensions in %s for collapsing index '%s' don't match (%d != %d)"
+                                 % ("single operand" if lone_view else "operand %d" % k, c, op.shape[i], op.shape[j]))
+        while len(set(spec)) != len(spec):
+            c = next(c for c in spec if spec.count(c) > 1)
+            i = spec.index(c)
+            j = spec.index(c, i + 1)
+            # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
+            # going through, read-only where it is; where letters are summed or operands multiplied, the sums run
+            # over the view's strides, as NumPy's)
+            op = np._np.diagonal_view(op, i, j)
+            spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
+        ins[k], ops[k] = spec, op
+    # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
+    dims = {}
+    for spec, op in zip(ins, ops):
+        for c, n in zip(spec, op.shape):
+            if dims.get(c, 1) == 1:
+                dims[c] = n
+            elif n != 1 and n != dims[c]:
+                shapes = " ".join("%s->%s" % (t, t) for t in (
+                    "(" + ",".join(str(m) for m in o.shape) + ("," if o.ndim == 1 else "") + ")" for o in ops))
+                raise ValueError("operands could not be broadcast together with remapped shapes "
+                                 "[original->remapped]: %s " % shapes)
+    letters = sorted(dims)
+    # (the products and sums in the operands' common dtype, as NumPy's: a bool or narrow integer is not widened; an
+    # operand already of it is used as it is, so a lone operand's result stays a view of it; strings are not numbers)
+    numeric = np._builtins.all(op.dtype.kind in "biufc" for op in ops)
+    common = np.result_type(*ops) if numeric else None
+    # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
+    # size; nothing is cast or multiplied)
+    # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
+    viewed = len(ops) == 1 and set(out) == set(ins[0]) and (common is None or ops[0].dtype == common)
+    if numeric and not viewed and np._builtins.any(op.size == 0 for op in ops):
+        # (laid out as NumPy's einsum allocates its output: its axes in the iterator's order)
+        return np._np.einsum_zeros(ops, ",".join(ins) + "->" + out, common)
+    # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
+    # laid out as NumPy allocates it. Not an optimized einsum of three or more operands, whose path of pairwise
+    # contractions is not followed here, nor an optimized complex one of two, whose matmul is zgemv's or cgemv's:
+    # those are summed as before)
+    # (summed as before: an optimized complex contraction, its products and sums left as they come out, transposed to
+    # the output, as before; NumPy's matmul of its path's last step leaves its result much the same way)
+    summed_before = optimize and ((len(ops) > 2 and set(out) != set(letters)) or (len(ops) == 2 and common is not None
+                                                                                   and common.kind == "c"))
+    if numeric and not viewed and common.kind in "fc" and not summed_before:
+        return np._np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
+    acc = None
+    for spec, op in zip(ins, ops):
+        if numeric and op.dtype != common:
+            op = op.astype(common)
+        o = np.transpose(op, [spec.index(c) for c in letters if c in spec])
+        o = o.reshape([o.shape[[c for c in letters if c in spec].index(c)] if c in spec else 1 for c in letters])
+        acc = o if acc is None else acc * o
+    summed = tuple(i for i, c in enumerate(letters) if c not in out)
+    if summed:
+        acc = np.broadcast_to(acc, tuple(dims[c] for c in letters))
+    r = np.asarray((np._sum0(acc, axis=summed, dtype=common) if common is not None else np._sum0(acc, axis=summed)) if summed else acc)
+    remaining = [c for c in letters if c in out]
+    if remaining:
+        r = np.transpose(r, [remaining.index(c) for c in out])
+    # (a result computed, not a lone operand's view: a fresh array owning its data, laid out as NumPy's einsum
+    # allocates it)
+    if not viewed and numeric and not summed_before:
+        r = np._np.einsum_laid(r, ops, ",".join(ins) + "->" + out)
+    if not viewed and r.base is not None and not summed_before:
+        r = np._np.copy_k(r)
+    return r if r.ndim else r[()]
+
+
+def _einsum_opt_path(ins, out, sizes, ops, optimize):
+    # (einsum_path's path, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause): None for one or two operands, where
+    # every letter is kept, or where the optimize argument is not one followed here; else a list of tuples of operand
+    # positions)
+    import itertools as _it
+    terms = ins.split(",")
+    if len(terms) < 3:
+        return None
+    kind, limit = optimize, None
+    if kind is True:
+        kind = "greedy"
+    if isinstance(kind, (list, tuple)) and len(kind) and kind[0] == "einsum_path":
+        return [tuple(p) for p in kind[1:]]
+    if isinstance(kind, (list, tuple)) and len(kind) == 2 and isinstance(kind[0], str) \
+            and isinstance(kind[1], (int, float)) and not isinstance(kind[1], np.bool):
+        kind, limit = kind[0], int(kind[1])
+    if kind not in ("greedy", "optimal"):
+        return None
+    sets, oset = [set(t) for t in terms], set(out)
+    if set("".join(terms)) == oset:
+        return None
+    def size(ix):
+        n = 1
+        for c in ix:
+            n *= sizes[c]
+        return n
+    if limit is None:
+        limit = np._builtins.max(size(t) for t in terms + [out])
+    def flops(contract, inner, nterms):
+        f = np._builtins.max(1, nterms - 1)
+        return size(contract) * (f + 1 if inner else f)
+    def find(pos, isets):
+        contract, remain, rest = set(), set(oset), []
+        for i, s in enumerate(isets):
+            if i in pos:
+                contract |= s
+            else:
+                rest.append(s)
+                remain |= s
+        new = remain & contract
+        rest.append(new)
+        return new, rest, contract - new, contract
+    n = len(sets)
+    if kind == "optimal":
+        full = [(0, [], sets)]
+        for it in range(n - 1):
+            results = []
+            for cost, positions, remaining in full:
+                for con in _it.combinations(range(n - it), 2):
+                    new, nsets, removed, contract = find(con, remaining)
+                    if size(new) > limit:
+                        continue
+                    results.append((cost + flops(contract, removed, len(con)), positions + [con], nsets))
+            if results:
+                full = results
+            else:
+                return np._builtins.min(full, key=lambda x: x[0])[1] + [tuple(range(n - it))]
+        return np._builtins.min(full, key=lambda x: x[0])[1]
+    _, _, removed, contract = find(range(n), sets)
+    naive = flops(contract, removed, n)
+    def parse(pos, isets, path_cost):
+        new, nsets, removed, contract = find(pos, isets)
+        nsize = size(new)
+        if nsize > limit:
+            return None
+        cost = flops(contract, removed, len(pos))
+        if path_cost + cost > naive:
+            return None
+        return [(-(np._builtins.sum(size(isets[p]) for p in pos) - nsize), cost), pos, nsets]
+    combos = _it.combinations(range(n), 2)
+    known, path, path_cost = [], [], 0
+    for it in range(n - 1):
+        for pos in combos:
+            if sets[pos[0]].isdisjoint(sets[pos[1]]):
+                continue
+            r = parse(pos, sets, path_cost)
+            if r is not None:
+                known.append(r)
+        if not known:
+            for pos in _it.combinations(range(len(sets)), 2):
+                r = parse(pos, sets, path_cost)
+                if r is not None:
+                    known.append(r)
+            if not known:
+                path.append(tuple(range(len(sets))))
+                break
+        best = np._builtins.min(known, key=lambda x: x[0])
+        bx, by = best[1]
+        moved = []
+        for cost, (x, y), csets in known:
+            if x in best[1] or y in best[1]:
+                continue
+            del csets[by - int(by > x) - int(by > y)]
+            del csets[bx - int(bx > x) - int(bx > y)]
+            csets.insert(-1, best[2][-1])
+            moved.append((cost, (x - int(x > bx) - int(x > by), y - int(y > bx) - int(y > by)), csets))
+        known = moved
+        sets = best[2]
+        last = len(sets) - 1
+        combos = ((i, last) for i in range(last))
+        path.append(best[1])
+        path_cost += best[0][1]
+    return path
+
+
+def _bmm_einsum(eq, a, b):
+    # (NumPy's bmm_einsum and _parse_eq_to_batch_matmul, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause, after
+    # jcmgray/einsum_bmm): a two-operand contraction as a matmul of the operands each made 3-D or 2-D (each first
+    # given its diagonals, sums and transpose by a one-operand einsum), the product reshaped and transposed to the
+    # output; with no letter contracted, a broadcast multiply)
+    lhs, out = eq.split("->")
+    a_term, b_term = lhs.split(",")
+    sizes, singletons, left, right = {}, set(), {}, {}
+    for ix, d in zip(a_term, a.shape):
+        if d == 1:
+            singletons.add(ix)
+            continue
+        sizes.setdefault(ix, d)
+        left[ix] = True
+    for ix, d in zip(b_term, b.shape):
+        if d == 1:
+            if ix not in left:
+                singletons.add(ix)
+            continue
+        singletons.discard(ix)
+        sizes.setdefault(ix, d)
+        right[ix] = True
+    bat, con, a_keep, b_keep = [], [], [], []
+    for ix in left:
+        if right.pop(ix, False):
+            (bat if ix in out else con).append(ix)
+        elif ix in out:
+            a_keep.append(ix)
+    for ix in right:
+        if ix in out:
+            b_keep.append(ix)
+    def size(group):
+        n = 1
+        for ix in group:
+            n *= sizes[ix]
+        return n
+    if not con:
+        desired_a = "".join(ix for ix in out if ix in a_term)
+        desired_b = "".join(ix for ix in out if ix in b_term)
+        shape_a = [a.shape[a_term.index(ix)] if ix in a_term else 1 for ix in out]
+        shape_b = [b.shape[b_term.index(ix)] if ix in b_term else 1 for ix in out]
+        if desired_a != a_term:
+            a = einsum(a_term + "->" + desired_a, a)
+        a = np.reshape(a, shape_a)
+        if desired_b != b_term:
+            b = einsum(b_term + "->" + desired_b, b)
+        b = np.reshape(b, shape_b)
+        # (a ufunc's 0-d result is a scalar; the product laid out as NumPy's multiply allocates it, order 'K': its axes
+        # in the iterator's order over the two operands' strides)
+        r = np.multiply(a, b)
+        if r.ndim < 2:
+            return r if r.ndim else r[()]
+        return np._np.einsum_laid(r, [a, b], out + "," + out + "->" + out)
+    singletons = [ix for ix in out if ix in singletons]
+    desired_a = "".join(bat + a_keep + con)
+    desired_b = "".join(bat + con + b_keep)
+    if a_term != desired_a:
+        a = einsum(a_term + "->" + desired_a, a)
+    if b_term != desired_b:
+        b = einsum(b_term + "->" + desired_b, b)
+    lgroups, rgroups, ogroups = ((bat, a_keep, con), (bat, con, b_keep), (bat, a_keep, b_keep)) if bat else \
+        ((a_keep, con), (con, b_keep), (a_keep, b_keep))
+    if np._builtins.any(len(g) != 1 for g in lgroups):
+        a = np.reshape(a, tuple(size(g) for g in lgroups))
+    if np._builtins.any(len(g) != 1 for g in rgroups):
+        b = np.reshape(b, tuple(size(g) for g in rgroups))
+    ab = np._np.matmul(a, b)
+    if np._builtins.any(len(g) != 1 for g in ogroups) or singletons:
+        ab = np.reshape(ab, (1,) * len(singletons) + tuple(sizes[ix] for g in ogroups for ix in g))
+    produced = "".join(singletons + bat + a_keep + b_keep)
+    if produced != out:
+        ab = np.asarray(ab).transpose(tuple(produced.index(ix) for ix in out))
+    return ab
+
+
+class _StrArray(list):
+    """A read-only array of strings (dtype '<Un', from np.load): sagebrush's
+    numpy has no string arrays, so this indexes, iterates and prints like one."""
+
+    def __init__(self, items, shape, n):
+        super().__init__(items)
+        self.shape, self.ndim, self.size = tuple(shape), len(shape), len(items)
+        self.dtype = "<U%d" % n
+
+    def tolist(self):
+        return list(self)
+
+    def __repr__(self):
+        return "array([%s], dtype='%s')" % (", ".join(repr(x) for x in self), self.dtype)
+
+    def __str__(self):
+        return "[%s]" % " ".join(repr(x) for x in self)
+
+
+_NPY_TYPES = {"f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i2": "int16", "i1": "int8",
+              "u8": "uint64", "u4": "uint32", "u2": "uint16", "u1": "uint8", "b1": "bool"}
+
+
+def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="ASCII"):
+    """An array saved by np.save (the .npy format, version 1, 2 or 3):
+    numbers and booleans, either byte order, C or Fortran order; and arrays
+    of strings ('<Un'), read only."""
+    if isinstance(file, (bytes, bytearray)):
+        data = bytes(memoryview(file))
+    elif hasattr(file, "read"):
+        data = file.read()
+    else:
+        with open(file, "rb") as f:
+            data = f.read()
+    if data[:6] != b"\x93NUMPY":
+        if data[:2] == b"PK":
+            raise ValueError("np.load: .npz archives are not supported yet")
+        raise ValueError("np.load: not a .npy file (the pickle format is not supported)")
+    major = data[6]
+    if major == 1:
+        hlen, start = data[8] | (data[9] << 8), 10
+    else:
+        hlen, start = int.from_bytes(data[8:12], "little"), 12
+    import re as _re
+    header = data[start:start + hlen].decode("latin1")
+    m_d = _re.search(r"'descr':\s*'([^']*)'", header)
+    m_f = _re.search(r"'fortran_order':\s*(True|False)", header)
+    m_s = _re.search(r"'shape':\s*\(([^)]*)\)", header)
+    if not (m_d and m_f and m_s):
+        raise ValueError("np.load: cannot read the header %r" % header)
+    descr, fortran = m_d.group(1), m_f.group(1) == "True"
+    shape = tuple(int(x) for x in m_s.group(1).replace(" ", "").split(",") if x)
+    body = data[start + hlen:]
+    count = 1
+    for d in shape:
+        count *= d
+    order, kind = descr[0], descr[1:]
+    if kind.startswith("U"):
+        n = int(kind[1:])
+        bo = "big" if order == ">" else "little"
+        items = ["".join(chr(int.from_bytes(body[4 * (n * i + k):4 * (n * i + k + 1)], bo)) for k in range(n)).rstrip("\x00")
+                 for i in range(count)]
+        return _StrArray(items, shape, n)
+    if kind not in _NPY_TYPES:
+        raise ValueError("np.load: dtype %r is not supported" % descr)
+    a = np.frombuffer(body, dtype=(">" if order == ">" else "<") + kind if kind != "b1" else "bool", count=count)
+    # (a writeable array of its own, as NumPy's load reads into one:
+    # frombuffer's of bytes is read-only)
+    a = a.copy()
+    if fortran:
+        return a.reshape(tuple(reversed(shape))).T.copy() if len(shape) > 1 else a.reshape(shape)
+    return a.reshape(shape)
+
+
+def save(file, arr, allow_pickle=True, fix_imports=True):
+    """Write an array in the .npy format (version 1.0, little-endian, C order)."""
+    a = np.asarray(arr)
+    kinds = {v: k for k, v in _NPY_TYPES.items()}
+    kind = kinds.get(str(a.dtype))
+    if kind is None:
+        raise ValueError("np.save: dtype %s is not supported" % a.dtype)
+    descr = ("|" if kind in ("u1", "i1", "b1") else "<") + kind
+    shape = tuple(a.shape)
+    header = "{'descr': '%s', 'fortran_order': False, 'shape': %s, }" % (descr, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
+    pad = 64 - (10 + len(header) + 1) % 64
+    header = header + " " * pad + "\n"
+    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + a.tobytes()
+    if hasattr(file, "write"):
+        file.write(out)
+        return
+    if not str(file).endswith(".npy"):
+        file = str(file) + ".npy"
+    with open(file, "wb") as f:
+        f.write(out)
+
+
+def _gz_bytes(data):
+    """data (bytes) as a gzip file (RFC 1952), from zlib's deflate stream."""
+    import zlib
+    import struct
+    z = zlib.compress(data)
+    raw = z[2:-4]  # without the zlib header and Adler-32 trailer
+    return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + raw + struct.pack("<II", zlib.crc32(data) & 0xFFFFFFFF, len(data) & 0xFFFFFFFF)
+
+
+def _read_lines(fname, encoding=None):
+    """fname's lines, each with its end, where the file itself ends them, as NumPy takes them: an open file's are those
+    its iteration gives (so its own newline setting's), bytes read by encoding, else as latin1; a path's, a .gz one's too, end at \\n,
+    \\r\\n and \\r"""
+    if not hasattr(fname, "read"):
+        t = _read_text(fname, encoding)
+        if str(fname).endswith(".gz"):
+            t = t.replace("\r\n", "\n").replace("\r", "\n")
+    else:
+        t = _read_whole(fname, encoding or "latin1")
+        if t is None:
+            if hasattr(fname, "__iter__"):
+                return [l.decode(encoding or "latin1") if isinstance(l, bytes) else l for l in fname]
+            t = fname.read()
+            if isinstance(t, bytes):
+                t = t.decode(encoding or "latin1")
+    lines = t.split("\n")
+    last = lines.pop()
+    lines = [l + "\n" for l in lines]
+    return lines + [last] if last else lines
+
+
+def _read_whole(f, encoding):
+    """The rest of an open file read at once, which is faster, where its lines are surely those ended by \\n; else None,
+    the file where it was. Only for io's own classes and open()'s: a subclass may iterate as it likes"""
+    import io, sys
+    files = sys.modules.get("_pyjs_open")
+    kind = type(f)
+    if kind is io.BytesIO or files is not None and kind is files.BinaryFile:
+        # (another encoding is decoded line by line, as NumPy does: \n may not be one byte there, or a mark begin the text)
+        return f.read().decode(encoding) if encoding.lower() in ("latin1", "latin-1", "utf-8", "utf8", "ascii") else None
+    if kind is not io.StringIO and (files is None or kind is not files.TextFile):
+        return None
+    try:
+        at = f.tell()
+    except OSError:
+        return None  # (not seekable, or its iteration has begun)
+    t = f.read()
+    # (a text without \r: a StringIO's lines end at \n whatever its newline setting, which its text went through; a
+    # file's do with newline None or "")
+    if "\r" not in t and (kind is io.StringIO or f._nlnone or f._nlempty):
+        return t
+    f.seek(at)
+    return None
+
+
+def _read_text(fname, encoding=None):
+    if str(fname).endswith(".gz"):
+        # every member of the file, as gzip.open reads it (zlib.decompress
+        # stops after the first: rows were dropped, the systematic review's
+        # R2-DOC-F5); each member's CRC and length are checked
+        import zlib
+        with open(fname, "rb") as f:
+            data = f.read()
+        parts, pos = [], 0
+        while pos < len(data):
+            if data[pos:].strip(b"\x00") == b"":
+                break  # trailing zero padding, which gzip allows
+            out, pos = zlib._gzip_member(data, pos)
+            parts.append(out)
+        data = b"".join(parts)
+        _utf16_mark(data[:2], encoding)
+        return data.decode(encoding or "utf-8")
+    if encoding is not None:
+        with open(fname, "rb") as f:
+            _utf16_mark(f.read(2), encoding)
+    with open(fname, encoding=encoding) as f:
+        return f.read()
+
+
+def _utf16_mark(b, encoding):
+    # (a file read as utf-16 begins with its byte order mark, as CPython's StreamReader and TextIOWrapper have it)
+    if encoding is not None and encoding.lower().replace("_", "-") in ("utf-16", "utf16") and len(b) == 2 and b not in (b"\xff\xfe", b"\xfe\xff"):
+        raise UnicodeDecodeError("utf-16", b, 0, 2, "Stream does not start with BOM")
+
+
+def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", footer="", comments="# ", encoding=None):
+    X = np.asarray(X)
+    X = X.reshape(-1, 1) if X.ndim == 1 else X
+    lines = []
+    # every line of a multiline header/footer is a comment (never data)
+    if header:
+        lines.append(comments + header.replace("\n", "\n" + comments))
+    for row in X.tolist():
+        lines.append(delimiter.join(fmt % v for v in row))
+    if footer:
+        lines.append(comments + footer.replace("\n", "\n" + comments))
+    text = newline.join(lines) + newline
+    if hasattr(fname, "write"):
+        fname.write(text)
+    elif str(fname).endswith(".gz"):
+        # NumPy's convention: a .gz name is written gzip-compressed
+        with open(fname, "wb") as f:
+            f.write(_gz_bytes(text.encode()))
+    else:
+        with open(fname, "w") as f:
+            f.write(text)
+
+
+def _loadtxt_field(t, conv, dtype, row, col):
+    """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores (a complex
+    one by its own grammar, which may have such whitespace inside its parentheses)"""
+    s = t.strip()
+    if conv is _loadtxt_complex or s.isascii() and "_" not in s:
+        try:
+            return conv(s)
+        except ValueError:
+            pass
+    raise ValueError("could not convert string %r to %s at row %d, column %d." % (t, dtype, row, col + 1))
+
+
+def _loadtxt_complex(t):
+    """The complex number of a field as NumPy's C reader reads it (to_complex_int): a number, a number and j, or two with
+    a sign between (+ and then the second's own sign too: 1+-2j, 1++2j), parentheses around it, whitespace only inside
+    and outside those"""
+    import re
+    t = t.strip()
+    if t[:1] == "(":
+        if t[-1] != ")":
+            raise ValueError
+        t = t[1:-1].strip()
+    num = r"([+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[iI][nN][fF](?:[iI][nN][iI][tT][yY])?|[nN][aA][nN]))"
+    m = re.fullmatch(num + r"(?:(j)|(?:\+|(?=-))" + num + "j)?", t)
+    if m is None:
+        raise ValueError
+    a, j, b = m.groups()
+    return complex(0.0, float(a)) if j else complex(float(a), float(b) if b else 0.0)
+
+
+def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecols=None, unpack=False, ndmin=0):
+    if ndmin not in (0, 1, 2):
+        raise ValueError("Illegal value of ndmin keyword: %s" % (ndmin,))
+    if isinstance(delimiter, bytes):
+        delimiter = delimiter.decode("latin1")
+    if delimiter is not None:
+        if not isinstance(delimiter, str) or len(delimiter) != 1:
+            raise TypeError("Text reading control character must be a single unicode character or None; but got: %r" % (delimiter,))
+        if delimiter in "\r\n":
+            raise TypeError("control character 'delimiter' cannot be a newline (`\\r` or `\\n`).")
+    lines = _read_lines(fname)
+    if usecols is not None:
+        # (read once: a map or a generator gives its columns one time)
+        try:
+            usecols = list(usecols)
+        except TypeError:
+            usecols = [usecols]
+    import numpy as _self
+    kind = _self.dtype(dtype).kind
+    conv = str if kind in "UO" else _loadtxt_complex if kind == "c" else int if kind in "iub" else float
+    rows, ncols = [], None
+    # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
+    # line of blanks is a row, and a field's blanks are its own)
+    for i, line in enumerate(lines):
+        if i < skiprows:
+            continue
+        # (a comment ends the line whatever follows it, else its own end does; an end before a comment isn't the
+        # line's, but for a comment of several characters, which NumPy cuts off before it reads the line)
+        cut = False
+        if comments and comments in line:
+            line = line.split(comments, 1)[0]
+            cut = len(comments) == 1
+        if not cut:
+            if line[-1:] == "\n":
+                line = line[:-1]
+            if line[-1:] == "\r":
+                line = line[:-1]
+        if "\r" in line or "\n" in line:
+            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
+        parts = line.split(delimiter) if line else []
+        if not parts:
+            continue
+        if ncols is None:
+            ncols = len(parts)
+        width = len(parts)
+        if usecols is not None:
+            try:
+                parts = [parts[c] for c in usecols]
+            except IndexError:
+                c = next(c for c in usecols if not -width <= c < width)
+                raise ValueError("invalid column index %d at row %d with %d columns" % (c, len(rows) + 1, width)) from None
+        elif width != ncols:
+            raise ValueError("the number of columns changed from %d to %d at row %d; use `usecols` to select a subset and avoid this error" % (ncols, width, len(rows) + 1))
+        try:
+            # (float() also reads underscores and Unicode digits, and doesn't strip \x1c-\x1f: _loadtxt_field)
+            if conv is not str and ("_" in line or not line.isascii()):
+                raise ValueError
+            rows.append([conv(p) for p in parts])
+        except ValueError:
+            # (the column in the file, which usecols may count from its end)
+            at = range(width) if usecols is None else [c + width if c < 0 else c for c in usecols]
+            rows.append([_loadtxt_field(p, conv, _self.dtype(dtype), len(rows), j) for j, p in zip(at, parts)])
+    if not rows:
+        import warnings
+        warnings.warn(f'loadtxt: input contained no data: "{fname}"', UserWarning, stacklevel=2)
+    a = np.array(rows, dtype=dtype)
+    # NumPy: squeeze extra dimensions, then at least ndmin of them
+    if a.ndim > ndmin:
+        a = np.squeeze(a)
+    if a.ndim < ndmin:
+        a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a).T
+    return a.T if unpack else a
+
+
+def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, skip_footer=0,
+               converters=None, missing_values=None, filling_values=None, usecols=None,
+               names=None, excludelist=None, deletechars=None, replace_space="_",
+               autostrip=False, case_sensitive=True, defaultfmt="f%i", unpack=None,
+               usemask=False, loose=True, invalid_raise=True, max_rows=None,
+               encoding=None, *, ndmin=0, like=None):
+    """An array from a text file (or a list of lines) whose fields may be
+    missing, as NumPy 2.5's genfromtxt: missing fields ('' or missing_values)
+    and fields that don't convert take filling_values (nan for floats, -1
+    for integers); a row with another number of columns is an error, or is
+    skipped with a ConversionWarning (invalid_raise=False).
+
+    Examples:
+        >>> import numpy as np, io
+        >>> np.genfromtxt(io.StringIO("1,2,3\\n4,,6\\n"), delimiter=",")
+        array([[ 1.,  2.,  3.],
+               [ 4., nan,  6.]])
+        >>> np.genfromtxt(io.StringIO("x,y\\n1,2\\n3,N/A\\n"), delimiter=",", skip_header=1, missing_values="N/A", filling_values=0)
+        array([[1., 2.],
+               [3., 0.]])
+    """
+    import numpy as _self
+    if names is not None:
+        raise NotImplementedError("genfromtxt with names=: structured arrays are not supported by sagebrush's numpy yet")
+    if usemask:
+        raise NotImplementedError("genfromtxt with usemask=True: masked arrays are not supported by sagebrush's numpy yet")
+    if ndmin not in (0, 1, 2):
+        raise ValueError("Illegal value of ndmin keyword: %s" % (ndmin,))
+    if max_rows is not None:
+        if skip_footer:
+            raise ValueError("The keywords 'skip_footer' and 'max_rows' can not be specified at the same time.")
+        if max_rows < 1:
+            raise ValueError("'max_rows' must be at least 1.")
+    # (a column name as a dictionary key: NumPy looks it up in names=, which
+    # this numpy doesn't have, so the key is refused in words, never ignored)
+    for opt in (missing_values, filling_values, converters):
+        if isinstance(opt, dict):
+            for c in opt:
+                if isinstance(c, str):
+                    raise ValueError("genfromtxt: column name key %r needs names=" % (c,))
+    # (NumPy skips no lines for a negative count)
+    # (this module's max is numpy's: plain comparisons here)
+    skip_header = skip_header if skip_header > 0 else 0
+    skip_footer = skip_footer if skip_footer > 0 else 0
+    listed = isinstance(fname, (list, tuple)) or (not hasattr(fname, "read") and not isinstance(fname, (str, bytes)) and hasattr(fname, "__iter__"))
+    # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
+    if encoding == "bytes":
+        encoding = None
+    lines = [l.decode(encoding or "latin1") if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname, encoding)
+    nl = [l.endswith("\n") for l in lines]
+    lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
+    if isinstance(dtype, (list, tuple, dict)):
+        raise NotImplementedError("genfromtxt with a structured dtype: structured arrays are not supported by sagebrush's numpy yet")
+    if dtype is not None:
+        # (str, bytes, object and the like: string arrays, which this numpy doesn't have)
+        try:
+            kind = _self.dtype(dtype).kind
+        except TypeError:
+            kind = "U"
+        if kind not in "biufc":
+            raise NotImplementedError("string arrays are not supported by sagebrush's numpy yet")
+    # the splitting, as NumPy's LineSplitter: a string (empty: whitespace),
+    # widths (a list: one per field; an int: every field; 0: whitespace)
+    if delimiter is not None and not isinstance(delimiter, str) and not hasattr(delimiter, "__iter__"):
+        delimiter = int(delimiter) or None
+    if isinstance(delimiter, str):
+        delimiter = delimiter or None
+    slices = None
+    if delimiter is not None and not isinstance(delimiter, (str, int)):
+        slices, at = [], 0
+        for w in delimiter:
+            slices.append((at, at + w))
+            at += w
+    # the data rows: (line number, fields), after the header, comments and blank lines
+    rows = []
+    for k in range(skip_header, len(lines)):
+        if max_rows is not None and len(rows) >= max_rows:
+            break
+        line = lines[k]
+        cut = False
+        if comments:
+            parts = line.split(comments, 1)
+            cut = len(parts) > 1
+            line = parts[0]
+        if delimiter is None or isinstance(delimiter, str):
+            line = line.strip(" \r\n")
+            if not line:
+                continue
+            fields = line.split(delimiter)
+        elif slices is None:
+            line = line.strip("\r\n")
+            fields = [line[i:i + delimiter] for i in range(0, len(line), delimiter)]
+        else:
+            # (the line keeps its newline, as NumPy's, so a field that reaches it has it, which a converter sees, and
+            # a blank line is a row of missing fields: only a comment's or a bare one is nothing)
+            if nl[k] and not cut:
+                line += "\n"
+            if not line:
+                continue
+            fields = [line[a:b] for a, b in slices]
+        if not fields:
+            continue
+        rows.append((k + 1, [f.strip() for f in fields] if autostrip else fields))
+    found = np._builtins.bool(rows)
+    if skip_footer > 0:
+        rows = rows[:-skip_footer] if skip_footer < len(rows) else []
+    if not rows:
+        # (no data at all: NumPy's warning; data all in the footer: none)
+        if not found:
+            import warnings
+            warnings.warn('genfromtxt: Empty input file: "%s"' % (fname,), UserWarning, stacklevel=2)
+        a = np.array([], dtype=float if dtype is None else dtype)
+        if ndmin == 2:
+            a = a.reshape((0, 1))
+        return a.T if unpack else a
+    if usecols is not None and not isinstance(usecols, str):
+        try:
+            usecols = list(usecols)
+        except TypeError:
+            usecols = [usecols]
+    ncols = len(rows[0][1])
+    # (usecols as NumPy normalizes it: a negative column counted from the end of the first row)
+    cols = [c + ncols if c < 0 else c for c in usecols] if usecols is not None else list(range(ncols))
+    # a row of another number of columns: an error, or skipped (invalid_raise=False)
+    errors, kept = [], []
+    for ln, fields in rows:
+        if usecols is not None:
+            try:
+                fields = [fields[c] for c in cols]
+            except IndexError:
+                errors.append("    Line #%d (got %d columns instead of %d)" % (ln, len(fields), len(usecols)))
+                continue
+            kept.append(fields)
+        elif len(fields) != ncols:
+            errors.append("    Line #%d (got %d columns instead of %d)" % (ln, len(fields), ncols))
+        else:
+            kept.append(fields)
+    if errors:
+        msg = "Some errors were detected !\n" + "\n".join(errors)
+        if invalid_raise:
+            raise ValueError(msg)
+        import warnings
+        warnings.warn(np._ConversionWarning(msg), stacklevel=2)
+    width = len(cols)
+    # a dictionary key's slot, as NumPy's: a column usecols selects is its
+    # position there; any other key is a position itself (negative from the end)
+    slot = lambda c: cols.index(c) if c in cols else c
+    # each column's missing strings: '' and missing_values (a dict: by column,
+    # None for all; a list or tuple: one per column; a string: split at commas)
+    missings = [{""} for _ in range(width)]
+    if isinstance(missing_values, bytes):
+        missing_values = missing_values.decode("latin1")
+    if isinstance(missing_values, dict):
+        for c, v in missing_values.items():
+            vals = {str(x) for x in v} if isinstance(v, (list, tuple)) else {str(v)}
+            if c is None:
+                for m in missings:
+                    m |= vals
+            else:
+                missings[slot(c)] |= vals
+    elif isinstance(missing_values, (list, tuple)):
+        for m, v in zip(missings, missing_values):
+            m.add(str(v))
+    elif isinstance(missing_values, str):
+        for m in missings:
+            m |= set(missing_values.split(","))
+    elif missing_values:
+        for m in missings:
+            m.add(str(missing_values))
+    # the filling values given (a dict: by column; a list or tuple: one per column; else every column's), None where
+    # the dtype's default fills
+    fills = [None] * width
+    if isinstance(filling_values, dict):
+        for c, v in filling_values.items():
+            j = slot(c)
+            if not -width <= j < width:
+                raise IndexError("list assignment index out of range")
+            fills[j] = v
+    elif isinstance(filling_values, (list, tuple)):
+        for j, v in enumerate(filling_values[:width]):
+            fills[j] = v
+    elif filling_values is not None:
+        fills = [filling_values] * width
+    # the columns with their own converters (through usecols when given)
+    locked = {}
+    for c, f in (converters or {}).items():
+        if usecols:
+            if c in cols:
+                locked[cols.index(c)] = f
+        elif -width <= c < width:
+            locked[c % width] = f
+
+    def conv_dtype(j):
+        # (NumPy's StringConverter.update: the type of the column's filling value when one is given, else of the
+        # converter's value for the first row's field ('1' when it's empty); None for a failed call or anything but a
+        # number, NumPy's object type)
+        v = fills[j]
+        if v is None:
+            t = kept[0][j] if kept else ""
+            try:
+                v = locked[j](t or "1")
+            except (TypeError, ValueError):
+                return None
+        try:
+            d = np.asarray(v).dtype
+        except Exception:
+            return None
+        return d if d.kind in "biufc" else None
+    # the column types: dtype=None infers one (each column's own would be a structured array)
+    if dtype is None:
+        # (as NumPy's: a column's own converter is locked, so with dtype=None a
+        # value it rejects (ValueError) that isn't a missing value is
+        # ConverterError, the column in order, then the row; its line is
+        # counted from the first row read, plus skip_header, as NumPy counts it)
+        for j, f in sorted(locked.items()):
+            for i, fields in enumerate(kept):
+                t = fields[j]
+                try:
+                    f(t)
+                except ValueError:
+                    if t.strip() not in missings[j]:
+                        raise np._ConverterError("Converter #%i is locked and cannot be upgraded: (occurred line #%i for value '%s')" % (j, i + 1 + skip_header, t)) from None
+
+        def col_type(j):
+            if j in locked:
+                # (a converter's column has its converter's type, as NumPy's; one with a missing value, a structured
+                # array in NumPy, and one of objects are refused)
+                d = conv_dtype(j)
+                if d is None:
+                    raise NotImplementedError("genfromtxt with dtype=None and a converter whose values aren't numbers: object arrays from genfromtxt are not supported by sagebrush's numpy yet")
+                if np._builtins.any(r[j].strip() in missings[j] for r in kept):
+                    raise NotImplementedError("genfromtxt with dtype=None and a missing value in a converter's column: structured arrays are not supported by sagebrush's numpy yet")
+                return d
+            vals = [r[j] for r in kept if r[j].strip() not in missings[j]]
+            def ok(conv):
+                try:
+                    for v in vals:
+                        conv(v)
+                    return True
+                except ValueError:
+                    return False
+            return np.int64 if ok(int) else np.float64 if ok(float) else np.complex128 if ok(complex) else "U"
+        types = [col_type(j) for j in range(width)]
+        if "U" in types:
+            raise NotImplementedError("genfromtxt with dtype=None and text fields: string arrays are not supported by sagebrush's numpy yet")
+        if len({_self.dtype(t) for t in types}) > 1:
+            raise NotImplementedError("genfromtxt with dtype=None and columns of different types: structured arrays are not supported by sagebrush's numpy yet")
+        dtype = types[0]
+    elif locked:
+        # (as NumPy's: a converter whose values aren't of the dtype changes it, to its own type for one column, else to
+        # a structured array (refused, as is an object one))
+        given = _self.dtype(dtype)
+        for j in sorted(locked):
+            d = conv_dtype(j)
+            if d is None or d != given:
+                if width != 1 or d is None:
+                    raise NotImplementedError("genfromtxt: a converter whose values aren't of the dtype %s makes an object or structured array, which sagebrush's numpy doesn't support yet" % (given,))
+                dtype = d
+    kind = _self.dtype(dtype).kind
+    default_fill = False if kind == "b" else -1 if kind in "iu" else complex(float("nan"), 0) if kind == "c" else float("nan")
+    # (None: the dtype's own default, as NumPy's)
+    fills = [default_fill if f is None else f for f in fills]
+    def str2bool(t):
+        # (NumPy's: TRUE or FALSE, in any case; nothing else is a bool)
+        if t.upper() == "TRUE":
+            return True
+        if t.upper() == "FALSE":
+            return False
+        raise ValueError("Invalid boolean")
+    conv = str2bool if kind == "b" else int if kind in "iu" else complex if kind == "c" else float
+    convs = [conv] * width
+    # (a converter's column: through usecols when given, an unselected one unused, as NumPy's)
+    for c, f in (converters or {}).items():
+        if usecols:
+            if c in cols:
+                convs[cols.index(c)] = f
+        else:
+            # (NumPy reads its converter list first: a column past the row is IndexError's
+            # "list index out of range", not the assignment's)
+            convs[c]
+            convs[c] = f
+    out = []
+    for fields in kept:
+        row = []
+        for j, t in enumerate(fields):
+            # (as NumPy's converters: the conversion first, so a missing value that
+            # converts is that value; one that doesn't is filled, and with
+            # loose=False, so is only one of its column's missing values)
+            try:
+                row.append(convs[j](t))
+            except (ValueError, TypeError):
+                if not loose and t.strip() not in missings[j]:
+                    raise ValueError("Cannot convert string '%s'" % t)
+                row.append(fills[j])
+        out.append(row)
+    a = np.squeeze(np.array(out, dtype=dtype))
+    if a.ndim < ndmin:
+        a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a)
+    return a.T if unpack else a
+
+
+for _f in (block, einsum, genfromtxt, load, loadtxt, save, savetxt):
+    _f.__module__ = "numpy"
+del _f
