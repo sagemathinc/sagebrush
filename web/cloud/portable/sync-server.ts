@@ -391,7 +391,11 @@ export async function startSyncServer(opts: SyncServerOptions) {
       if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) return new Response("try again later", { status: 503, headers: { "retry-after": "5" } });
       throw e;
     }
-  }, clientIp, { perAddress: opts.site.downloadsPerAddress }) : null;
+  }, clientIp, {
+    perAddress: opts.site.downloadsPerAddress,
+    // (as sync's own answers there: the workspace reads the 503 and when to ask again, and keeps its link)
+    refusal: { "access-control-allow-origin": opts.site.origin, vary: "origin", "access-control-expose-headers": "retry-after", "cross-origin-resource-policy": "cross-origin", "cache-control": "no-store" },
+  }) : null;
   runtime.start();
   // (the site's daily jobs, under their durable claim: daily.ts)
   const daily = scheduled && (opts.site?.dailyHourUtc ?? 9) < 24 ? startDaily(d1.db, "site", scheduled, { hourUtc: opts.site?.dailyHourUtc ?? 9 }) : null;

@@ -190,7 +190,8 @@ restore
 src=$here/web/cloud/portable/files-listener.ts
 cp "$src" "$orig"
 mutant stopped-reader-held files-limits 'else if (now - u.since >= stallMs) u.s.destroy();' ''
-mutant slow-reader-cut-off files-limits ' ${kernel.get(u.port ?? 0)}`' '`'
+mutant slow-reader-cut-off files-limits ' ${kernel.get(u.conn)}`' '`'
+mutant ports-only files-limits 'if (x) m.set(x[1], x[2]);' 'if (x) for (const k of [x[1], x[1].replace(/(\w+):(\w+)$/, "0200007F:$2")]) m.set(k, (m.get(k) ?? "") + x[2]);'
 mutant slow-source-cut-off files-limits 'if (u.s.writableLength > 0) waiting' 'if (true) waiting'
 mutant one-address-takes-all files-limits '(by.get(who)?.length ?? 0) >= perAddress' 'false'
 mutant no-limit-in-all files-limits 'under.size >= inAll' 'false'

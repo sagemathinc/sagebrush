@@ -3,7 +3,7 @@
 // that doesn't state its size, so a synced file never reached a second device.  node:http sends the length as stated.
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -19,18 +19,19 @@ const STALL_MS = 30 * 60_000;
  * open takes about 2 MB.  An answer is one file and lasts as long as its download, so many people fit behind one address */
 const PER_ADDRESS = 100, IN_ALL = 300;
 
-export interface FilesLimits { stallMs?: number; perAddress?: number; inAll?: number }
+/** `refusal`: headers for the 503 (the site's page must be able to read it, as it does every other answer here) */
+export interface FilesLimits { stallMs?: number; perAddress?: number; inAll?: number; refusal?: Record<string, string> }
 export interface FilesListener { hostname: string; port: number; stop(force?: boolean): void }
 
-/** An answer under way: for whom, what waited for its reader when that last changed (null: nothing), and when that was */
-interface Under { s: ServerResponse; port: number | undefined; who: string; waits: string | null; since: number }
+/** An answer under way: its connection as the kernel names it, for whom it is, what waited for its reader when that last
+ * changed (null: nothing), and when that was */
+interface Under { s: ServerResponse; conn: string; who: string; waits: string | null; since: number }
 
-/** What the kernel still holds for the readers of our connections, by the reader's port (/proc/net/tcp).  Only this shows a
- * slow reader taking some: the stream asks for more only once about 1 MB has gone, and under Bun socket.bytesWritten
- * counts what is queued, not what has left.
- * (Two readers with one port, at two addresses, show as one: either's progress then counts for both) */
-function unsent(ours: number): Map<number, string> {
-  const m = new Map<number, string>();
+/** What the kernel still holds for the reader of each connection (/proc/net/tcp).  Only this shows a slow reader taking
+ * some: the stream asks for more only once about 1 MB has gone, and under Bun socket.bytesWritten counts what is queued,
+ * not what has left. */
+function unsent(): Map<string, string> {
+  const m = new Map<string, string>();
   for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) {
     let rows: string[] = [];
     try {
@@ -40,27 +41,51 @@ function unsent(ours: number): Map<number, string> {
     }
     for (const row of rows) {
       // (number, our address:port, the reader's address:port, state, unsent:unread, all in hexadecimal)
-      const x = /^ *\d+: \w+:(\w+) \w+:(\w+) \w+ (\w+):/.exec(row);
-      if (!x || parseInt(x[1], 16) !== ours) continue;
-      const p = parseInt(x[2], 16);
-      m.set(p, `${m.get(p) ?? ""} ${x[3]}`);
+      const x = /^ *\d+: (\w+:\w+ \w+:\w+) \w+ (\w+):/.exec(row);
+      if (x) m.set(x[1], x[2]);
     }
   }
   return m;
 }
 
+/** An IPv6 address's 8 groups, or null for anything else */
+function groups(ip: string): number[] | null {
+  if (!ip.includes(":")) return null;
+  let h: string;
+  try {
+    // (one spelling for each address, "::" for its zeros)
+    h = new URL(`http://[${ip.replace(/%.*$/, "")}]`).hostname.slice(1, -1);
+  } catch {
+    return null;
+  }
+  const [head, tail] = h.split("::").map((x) => (x ? x.split(":") : []));
+  return (tail ? [...head, ...Array<string>(8 - head.length - tail.length).fill("0"), ...tail] : head).map((x) => parseInt(x, 16));
+}
+
+/** A connection as /proc/net/tcp writes it: each address as 32-bit words in the machine's own (little-endian) order */
+function named(k: Socket): string {
+  const end = (ip = "", port = 0) => {
+    const b = groups(ip)?.flatMap((g) => [g >> 8, g & 255]) ?? ip.split(".").map(Number);
+    const hex = (n: number, w: number) => n.toString(16).toUpperCase().padStart(w, "0");
+    let out = "";
+    for (let i = 0; i < b.length; i += 4) out += b.slice(i, i + 4).reverse().map((x) => hex(x, 2)).join("");
+    return `${out}:${hex(port, 4)}`;
+  };
+  return `${end(k.localAddress, k.localPort)} ${end(k.remoteAddress, k.remotePort)}`;
+}
+
 type Handle = (req: Request, peer: string) => Promise<Response>;
 type Who = (req: Request, peer: string) => string;
 /** A place among the answers under way: called to give it back; null when that address has all of its own */
-type Enter = (s: ServerResponse, port: number | undefined, who: string) => (() => void) | null;
+type Enter = (s: ServerResponse, conn: Socket, who: string) => (() => void) | null;
 
 /** `handle` gets each request without a body (the files origin takes none) and its peer's address; `who`: the address a
  * request counts for (network()) */
 export async function listenFiles(hostname: string, port: number, handle: Handle, who: Who = (_, peer) => peer, limits: FilesLimits = {}): Promise<FilesListener> {
-  const { stallMs = STALL_MS, perAddress = PER_ADDRESS, inAll = Math.max(IN_ALL, 3 * perAddress) } = limits;
+  const { stallMs = STALL_MS, perAddress = PER_ADDRESS, inAll = Math.max(IN_ALL, 3 * perAddress), refusal = {} } = limits;
   // (oldest first)
   const under = new Set<Under>();
-  const enter: Enter = (s, port, who) => {
+  const enter: Enter = (s, conn, who) => {
     const by = new Map<string, Under[]>();
     for (const u of under) {
       const of = by.get(u.who);
@@ -73,11 +98,11 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
       under.delete(oldest);
       oldest.s.destroy();
     }
-    const u: Under = { s, port, who, waits: null, since: 0 };
+    const u: Under = { s, conn: named(conn), who, waits: null, since: 0 };
     under.add(u);
     return () => under.delete(u);
   };
-  const server = createServer({ keepAliveTimeout: KEEP_ALIVE_MS }, (q, s) => void answer(q, s, handle, who, enter));
+  const server = createServer({ keepAliveTimeout: KEEP_ALIVE_MS }, (q, s) => void answer(q, s, handle, who, enter, refusal));
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen(port, hostname, () => {
@@ -85,7 +110,6 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
       done();
     });
   });
-  const ours = (server.address() as AddressInfo).port;
   // (the readers who take nothing: all that waits for them, in the stream and in the kernel, is as it was `stallMs` ago)
   const look = setInterval(() => {
     const waiting: Under[] = [];
@@ -94,9 +118,9 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
       else u.waits = null;
     }
     if (!waiting.length) return;
-    const kernel = unsent(ours), now = performance.now();
+    const kernel = unsent(), now = performance.now();
     for (const u of waiting) {
-      const waits = `${u.s.writableLength} ${u.s.socket?.bytesWritten} ${kernel.get(u.port ?? 0)}`;
+      const waits = `${u.s.writableLength} ${u.s.socket?.bytesWritten} ${kernel.get(u.conn)}`;
       if (waits !== u.waits) Object.assign(u, { waits, since: now });
       else if (now - u.since >= stallMs) u.s.destroy();
     }
@@ -104,7 +128,7 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
   look.unref();
   return {
     hostname,
-    port: ours,
+    port: (server.address() as AddressInfo).port,
     stop(force) {
       clearInterval(look);
       server.close();
@@ -115,19 +139,11 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
 
 /** What an address counts as: itself, or an IPv6 one's first 64 bits, which one home or one machine usually has all of */
 export function network(ip: string): string {
-  if (!ip.includes(":")) return ip;
-  let h: string;
-  try {
-    // (one spelling for each address, "::" for its zeros)
-    h = new URL(`http://[${ip.replace(/%.*$/, "")}]`).hostname.slice(1, -1);
-  } catch {
-    return ip;
-  }
-  const [head, tail] = h.split("::").map((x) => (x ? x.split(":") : []));
-  const g = tail ? [...head, ...Array<string>(8 - head.length - tail.length).fill("0"), ...tail] : head;
+  const g = groups(ip);
+  if (!g) return ip;
   // (an IPv4 address written as IPv6)
-  if (g.slice(0, 6).join() === "0,0,0,0,0,ffff") return [g[6], g[7]].flatMap((x) => [parseInt(x, 16) >> 8, parseInt(x, 16) & 255]).join(".");
-  return `${g.slice(0, 4).join(":")}::/64`;
+  if (g.slice(0, 6).join() === "0,0,0,0,0,65535") return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join(".");
+  return `${g.slice(0, 4).map((x) => x.toString(16)).join(":")}::/64`;
 }
 
 /** Passes a body on, and fails it when its bytes turn out more or fewer than the length stated */
@@ -142,7 +158,7 @@ function exactly(stated: string | null): (body: AsyncIterable<Uint8Array>) => As
   };
 }
 
-async function answer(q: IncomingMessage, s: ServerResponse, handle: Handle, who: Who, enter: Enter): Promise<void> {
+async function answer(q: IncomingMessage, s: ServerResponse, handle: Handle, who: Who, enter: Enter, refusal: Record<string, string>): Promise<void> {
   let r: Response, leave: ReturnType<Enter> = null;
   try {
     const headers = new Headers();
@@ -156,9 +172,9 @@ async function answer(q: IncomingMessage, s: ServerResponse, handle: Handle, who
       return;
     }
     const peer = q.socket.remoteAddress ?? "unknown";
-    leave = enter(s, q.socket.remotePort, network(who(req, peer)));
+    leave = enter(s, q.socket, network(who(req, peer)));
     if (!leave) {
-      s.writeHead(503, { "retry-after": "5", "content-type": "text/plain; charset=utf-8" }).end("This site is sending many files to your network right now. Please try again in a few seconds.\n");
+      s.writeHead(503, { ...refusal, "retry-after": "5", "content-type": "text/plain; charset=utf-8" }).end("This site is sending many files to your network right now. Please try again in a few seconds.\n");
       return;
     }
     r = await handle(req, peer);

@@ -23,9 +23,11 @@ const files = () => readdirSync("/proc/self/fd").length;
 const READER = `
 import socket, sys, threading, time
 port, path, who, n, rate, secs = int(sys.argv[1]), sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), float(sys.argv[6])
+from_ = sys.argv[7].split(":")
 def one():
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+    s.bind((from_[0], int(from_[1])))
     s.connect(("127.0.0.1", port))
     s.sendall(f"GET {path} HTTP/1.1\\r\\nhost: x\\r\\nx-who: {who}\\r\\nconnection: close\\r\\n\\r\\n".encode())
     got, t = b"", time.time()
@@ -49,8 +51,8 @@ ts = [threading.Thread(target=one) for _ in range(n)]
 for x in ts: x.start()
 for x in ts: x.join()
 `;
-function readers(port: number, path: string, o: { who?: string; n?: number; rate?: number; secs?: number } = {}) {
-  const p = Bun.spawn(["python3", "-c", READER, String(port), path, o.who ?? "a", String(o.n ?? 1), String(o.rate ?? 0), String(o.secs ?? 0)], { stdout: "pipe" });
+function readers(port: number, path: string, o: { who?: string; n?: number; rate?: number; secs?: number; from?: string } = {}) {
+  const p = Bun.spawn(["python3", "-c", READER, String(port), path, o.who ?? "a", String(o.n ?? 1), String(o.rate ?? 0), String(o.secs ?? 0), o.from ?? "127.0.0.1:0"], { stdout: "pipe" });
   return new Response(p.stdout).text().then((t) => t.trim().split("\n").map((l) => l.split(" ").map(Number) as [number, number]));
 }
 
@@ -92,6 +94,11 @@ const listen = (limits: FilesLimits) =>
   const [slow, source] = await Promise.all([readers(l.port, "/big", { rate: 100_000, secs: 7 }), readers(l.port, "/slow")]);
   ok(slow.join() === `200,${SIZE}`, `one that takes 100 kB a second, so less than what is buffered for it in four times the limit, gets it all (${slow})`);
   ok(source.join() === `200,${2 * PIECE}`, `one that waits twice the limit for the server gets it all (${source})`);
+
+  // (two addresses, one port: one takes nothing, the other a little)
+  const p = 20_000 + Math.floor(Math.random() * 10_000);
+  const [none, some] = await Promise.all([readers(l.port, "/big", { secs: 5, from: `127.0.0.2:${p}` }), readers(l.port, "/big", { rate: 100_000, secs: 5, from: `127.0.0.3:${p}` })]);
+  ok(none[0][1] < SIZE && some.join() === `200,${SIZE}`, `of two readers with the same port, at two addresses, only the one that takes nothing is let go (${none}; ${some})`);
   l.stop(true);
 }
 
