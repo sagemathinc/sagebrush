@@ -20,11 +20,11 @@ from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
     # permutation groups (Sagebrush's engine)
-    "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
+    "GroupAlgebra", "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
     "AffineSpace", "Curve",
     # modular forms and elliptic curves (Sagebrush's engines)
-    "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
+    "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Gamma1", "Cusp", "DirichletGroup", "EllipticCurve", "EllipticCurve_from_j",
     "Newforms", "newform_orbits",
     # Hilbert modular forms over Q(sqrt(5)) (engine/hmf; PSAGE's names)
     "HilbertModularForms",
@@ -36,9 +36,9 @@ __all__ = [
     "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
     "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "ComplexNumber", "vector",
-    "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel",
+    "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel", "transpose",
     "Rational", "Integer", "ZZ", "QQ", "RR", "factor", "Factorization",
-    "PolynomialRing", "polygen", "parent", "copy", "deepcopy",
+    "PolynomialRing", "Frac", "polygen", "parent", "copy", "deepcopy",
     "is_pseudoprime", "next_probable_prime", "trial_division", "carmichael_lambda", "squarefree_part",
     "radical", "CRT", "CRT_list", "quadratic_residues", "solve_mod", "rational_reconstruction", "hilbert_symbol",
     "two_squares", "three_squares", "four_squares", "sum_of_k_squares", "lucas_number1", "lucas_number2",
@@ -51,7 +51,7 @@ __all__ = [
     "binomial", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
     "IntegerListsLex", "attrcall",
-    "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
+    "Partition", "Partitions", "Compositions", "DisjointUnionEnumeratedSets", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
     # the language: [a..b], 1.5, f(x) = ...
@@ -138,7 +138,7 @@ def show(obj, *more, **options):
 
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
-from _sage_poly import ZZ, QQ, PolynomialRing, polygen, Polynomial as _Polynomial
+from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 true, false = True, False
 
@@ -868,6 +868,9 @@ class Rational(_Fraction):
                 # uint64 held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53;
                 # audit B1404)
                 return _Fraction.__new__(cls, int(x.numerator), int(x.denominator))
+            if hasattr(x, "_rational_"):
+                # (a rational element of a number field: vector([sqrt2, 3])[1])
+                return _Fraction.__new__(cls, x._rational_())
         return _Fraction.__new__(cls, x)
 
     def __repr__(self):
@@ -2005,6 +2008,9 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    if hasattr(x, "_is_rational"):
+        # (an element of a number field: K(1/2) is refused, where int() truncates it)
+        return int(x._integer_())
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
         try:
             return int(x)
@@ -3021,6 +3027,11 @@ def _factor_into(n, out):
     _factor_into(n // d, out)
 
 
+def _is_real_number(p):
+    """Whether p is a real number (of ZZ, QQ, RR or RDF)."""
+    return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
+
+
 class Factorization(list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
@@ -3037,11 +3048,55 @@ class Factorization(list):
         super().__init__(pairs)
         self.unit = unit
 
+    def _parts(self, show, power):
+        """The printed unit and factors: show(p) is a factor's text, and
+        power(s, e) the text of the power s^e.
+
+        As Sage: among real numbers the unit and the factors stand bare;
+        among other factors the unit is in parentheses, and so is a factor
+        whose text has a sign or a space.  Where that text would mean another
+        value, the base of a power is in parentheses too: (-3)^2 and
+        (a*b)^2, which Sage prints as -3^2 and a*b^2.
+        """
+        real = all(_is_real_number(p) for p, _ in self)
+        parts = []
+        for p, e in self:
+            s = show(p)
+            if e != 1:
+                if any(c in s for c in "+-*/^\\ "):
+                    s = "(%s)" % s
+                s = power(s, e)
+            elif not real and any(c in s for c in "+- "):
+                s = "(%s)" % s
+            parts.append(s)
+        unit = None if bool(self.unit == 1) else show(self.unit)
+        return unit, parts, real and _is_real_number(self.unit)
+
     def __repr__(self):
+        """The factorization, as Sage prints it.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: Factorization([(-x, 2)]), Factorization([(-x, 1), (x + 1, 2)])
+            ((-x)^2, (-x) * (x + 1)^2)
+            sage: Factorization([(-x, 1)]), Factorization([(x, 2)], unit=1/2)
+            (-x, (1/2) * x^2)
+
+        A power is printed with its base in parentheses where it needs them
+        (Sage prints -3^2, which is -9)::
+
+            sage: Factorization([(-3, 2)]), Factorization([(1/2, 3)])
+            ((-3)^2, (1/2)^3)
+        """
         if not self:
             return str(self.unit)
-        s = " * ".join(f"{p}^{e}" if e != 1 else str(p) for p, e in self)
-        return ("-1 * " if self.unit == -1 else "") + s
+        if len(self) == 1 and self[0][1] == 1 and bool(self.unit == 1):
+            return str(self[0][0])
+        unit, parts, bare = self._parts(str, lambda s, e: "%s^%s" % (s, e))
+        if unit is not None:
+            parts.insert(0, unit if bare else "(%s)" % unit)
+        return " * ".join(parts)
 
     __str__ = __repr__
 
@@ -3052,12 +3107,16 @@ class Factorization(list):
 
             sage: latex(factor(2^10*3^15*7)), latex(factor(-12)), latex(factor(-1))
             (2^{10} \\cdot 3^{15} \\cdot 7, -1 \\cdot 2^{2} \\cdot 3, -1)
+            sage: R.<x> = ZZ[]
+            sage: latex(Factorization([(-x, 2)]))
+            (-x)^{2}
         """
-        from _sage_poly import _latex_factorization
         if not self:
             return str(latex(self.unit))
-        return _latex_factorization([(str(latex(p)), e) for p, e in self],
-                                    "-1" if self.unit == -1 else None, bare_unit=True)
+        unit, parts, bare = self._parts(lambda p: str(latex(p)), lambda s, e: "%s^{%s}" % (s, e))
+        if unit is not None:
+            parts.insert(0, unit if bare else "\\left(%s\\right)" % unit)
+        return " \\cdot ".join(parts)
 
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
@@ -3420,6 +3479,22 @@ def _poly_like(a):
     return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf")
 
 
+def _nf_gcd(args, listed, op):
+    """gcd or lcm of args when one of them is an element of a number field, else None.  A list folds
+    from the integer 0 or 1, as Sage's: gcd([K(4)]) is 1, lcm([a, 2]) is 2 where lcm([2, a]) is 1,
+    and lcm([2/3, K(3)]) is lcm(2, K(3)) = 6."""
+    m = _sys0.modules.get("_sage_nf")
+    i = next((i for i, a in enumerate(args) if isinstance(a, m._RationalValue)), None) if m is not None else None
+    if i is None:
+        return None
+    if listed or len(args) > 2:  # (Sage takes two arguments or a list)
+        r, f = int(op == "lcm"), gcd if op == "gcd" else lcm
+        for a in args:
+            r = f(r, a)
+        return r
+    return getattr(args[i], op)(args[1 - i])
+
+
 def gcd(*args):
     """The greatest common divisor.
 
@@ -3427,6 +3502,8 @@ def gcd(*args):
 
         sage: gcd(12, 18), gcd([12, 18, 27]), gcd(2/3, 4/9)
         (6, 3, 2/9)
+        sage: K.<a> = QuadraticField(2); gcd([K(4)]), gcd(K(4), 2/3), lcm([a, 2]), lcm(vector([a, 2, 3]))
+        (1, 1, 2, 6)
 
     Two large integers go to the engine (its half-gcd; from 2^15 bits under
     CPython, 2^11 in the browser)::
@@ -3434,19 +3511,30 @@ def gcd(*args):
         sage: gcd(3^50000 * 2^10, 6^41300) == 2^10 * 3^41300
         True
     """
-    if len(args) == 1:
+    listed = len(args) == 1
+    if listed:
         args = tuple(args[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
         return r
+    nf = _nf_gcd(args, listed, "gcd")
+    if nf is not None:
+        return nf
     if any(isinstance(a, _Fraction) for a in args):
         r = _Fraction(0)
         for a in args:
             a = _Fraction(a)
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        # (elements of a number field: 1 there, or 0)
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.gcd(a)
+        return k
     if len(args) == 2 and _exact_int(args[0]) and _exact_int(args[1]) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
         # (the arguments' own values, as math.gcd reads them: no __int__ or
         # __abs__ of a subclass)
@@ -3462,18 +3550,28 @@ def lcm(*args):
         sage: lcm(4, 6), lcm([2, 3, 4, 5]), lcm(2/3, 4/9)
         (12, 60, 4/3)
     """
-    if len(args) == 1:
+    listed = len(args) == 1
+    if listed:
         args = tuple(args[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
+    nf = _nf_gcd(args, listed, "lcm")
+    if nf is not None:
+        return nf
     if any(isinstance(a, _Fraction) for a in args):
         r = QQ(args[0])
         for a in args[1:]:
             r = QQ(r).lcm(a)
         return r
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.lcm(a)
+        return k
     return _math.lcm(*args)
 
 
@@ -3585,6 +3683,8 @@ def xgcd(a, b=None):
             g, u, w = xgcd(g, x)
             cs = [c * u for c in cs] + [w]
         return tuple([g] + cs)
+    if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
+        return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
@@ -4318,6 +4418,8 @@ def binomial(n, k):
     from _sage_ff import IntegerMod, FiniteFieldElement
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
@@ -4725,6 +4827,8 @@ def factorial(n):
         (2432902008176640000, 9900)
     """
     from _sage_expr import Expression, gamma
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
     if isinstance(n, Expression):
         try:
             value = n.pyobject()
@@ -5649,22 +5753,34 @@ def _side_by_side(v):
         return None
     reprs = [repr(x) for x in v]
     if not any("\n" in r for r in reprs):
+        if type(v) is list and sum(map(len, reprs)) + 2 * len(v) > 79:
+            return "[%s]" % ",\n ".join(reprs)
         return None
     blocks = [r.split("\n") for r in reprs]
-    h = max(len(b) for b in blocks)
-    widths = [max(len(l) for l in b) for b in blocks]
+    # Sage wraps a row of matrices before it exceeds 70 columns
+    # (including two columns between adjacent items).
+    widths = [max(map(len, b)) for b in blocks]
     rows = []
-    for i in range(h):
-        line = ""
-        for k, b in enumerate(blocks):
-            off = h - len(b)
-            line += (b[i - off] if i >= off else "").ljust(widths[k])
-            if k < len(blocks) - 1:
-                line += ", " if i == h - 1 else "  "
-        rows.append(line)
-    width = max(len(r) for r in rows)
+    start = 0
+    while start < len(blocks):
+        end, width = start, 0
+        while end < len(blocks) and (end == start or width + widths[end] <= 70):
+            width += widths[end] + 2
+            end += 1
+        h = max(len(b) for b in blocks[start:end])
+        for i in range(h):
+            parts = []
+            for k in range(start, end):
+                b = blocks[k]
+                off = h - len(b)
+                parts.append((b[i - off] if i >= off else "").ljust(widths[k]))
+            rows.append((", " if i == h - 1 else "  ").join(parts))
+        if end < len(blocks):
+            rows[-1] += ","
+            rows.append("")
+        start = end
     o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-    return o + "\n" + "\n".join(r.ljust(width) for r in rows) + "\n" + c
+    return o + "\n" + "\n".join(rows) + "\n" + c
 
 
 def _sorted_dict_repr(d, seen=()):

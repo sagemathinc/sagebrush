@@ -6,6 +6,7 @@ import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
+import { codecOf } from "./unicodecs";
 import { badArgument, strArg } from "./argconv";
 import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
@@ -745,7 +746,19 @@ newBuiltinModule("sys", (m) => {
   fn(m, "getrecursionlimit", () => limit);
   fn(m, "setrecursionlimit", (n: any) => ((limit = Number(n)), null));
   fn(m, "exit", (code: any = undefined) => {
-    throw markRaised(code === undefined ? T.SystemExit() : T.SystemExit(code));
+    // (as CPython's PyErr_SetObject(SystemExit, code), by code's own type and not a __class__ it claims: a SystemExit
+    // instance, or a subclass's, is raised as it is; None is no argument; a tuple, or a tuple subclass's instance, is
+    // itself the exception's args; anything else, another exception too, is its one argument. Raised as `raise`
+    // raises: its context the exception being handled, its traceback from here)
+    const mro = code === undefined || code === null ? [] : typeOf(code).$mro;
+    if (mro.includes(T.SystemExit)) throw raiseExc(code);
+    const e = code === undefined || code === null || mro.includes(T.tuple) ? T.SystemExit() : T.SystemExit(code);
+    if (mro.includes(T.tuple)) {
+      // (set, not spread into a call: a long tuple is past the JavaScript engine's argument limit)
+      e.args = code;
+      e.code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
+    }
+    throw raiseExc(e);
   });
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);
@@ -2080,6 +2093,13 @@ newBuiltinModule("_not_yet", (m) => {
     }
     return null;
   }, "install");
+});
+
+// The runtime's Unicode codecs as lib/_codecs.py needs them: the canonical name an encoding names (the codec
+// str.encode and bytes.decode use), a LookupError for an unknown one, as CPython's codec lookup.
+newBuiltinModule("_unicodecs", (m) => {
+  // (what: the function whose argument it is, for the TypeError on a non-str encoding)
+  m.codec_name = builtin((encoding: any, what: any = "lookup") => codecOf(encoding, String(what)).name, "codec_name");
 });
 
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's

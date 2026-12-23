@@ -54,6 +54,11 @@
   "owner": "engine arith (modular composition)",
   "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
  },
+ "engine/arith/src/nmod_poly.rs :: resultant_half_gcd :: let euclid = resultant_cutoff(a.clone(), b.clone(), &md, usize::MAX); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Force Euclidean division at every degree for comparison with half-gcd."
+ },
  "engine/arith/src/nmod_poly.rs :: work_bounds_refuse_instead_of_panicking :: assert_eq!(divrem_work(usize::MAX, 1), None); #0": {
   "class": "none",
   "owner": "exact linear algebra (engine/arith)",
