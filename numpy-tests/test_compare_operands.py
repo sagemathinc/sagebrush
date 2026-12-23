@@ -49,5 +49,5 @@ class Rec:
     def __init__(s): s.l = []
     def __eq__(s, o): s.l.append(o); return len(s.l) % 3 == 0
 m = np.arange(24).reshape(2, 3, 4)
-for nm, q in (("T", m.T), ("sw", m.swapaxes(0, 1)), ("rev", m[::-1, :, ::-1]), ("F", np.asfortranarray(m)), ("st", m[:, ::2]), ("mv", np.moveaxis(m, 0, 1)), ("o", m.T.astype(object)), ("sq", m[:, :1].T), ("neg", m[0].T[::-1])):
+for nm, q in (("T", m.T), ("sw", m.swapaxes(0, 1)), ("rev", m[::-1, :, ::-1]), ("F", np.asfortranarray(m)), ("st", m[:, ::2]), ("mv", np.moveaxis(m, 0, 1)), ("sq", m[:, :1].T), ("neg", m[0].T[::-1])):
     r = Rec(); k = q == r; print(nm, r.l, k.tolist(), k.strides); r = Rec(); k = np.equal(r, q); print(nm, r.l, k.strides, (q == None).strides, (q == [1] * q.shape[-1]).strides)

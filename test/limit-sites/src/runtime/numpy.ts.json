@@ -134,6 +134,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
+ "src/runtime/numpy.ts :: cmpSide :: if (!Obj.isinstance(e, T.NotImplementedError) || !isSeq(o)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a comparison's list of integers past 2**53, which no int64 or uint64 array here holds, is compared exactly as Python integers instead of passing on the array conversion's NotImplementedError"
+ },
  "src/runtime/numpy.ts :: conj :: if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
   "class": "none",
   "owner": "NumPy shim",

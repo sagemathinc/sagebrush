@@ -9021,12 +9021,12 @@ const objOperandK = (v: any): ObjArray => {
   C.forEach((ax, j) => (inv[ax] = j));
   return v instanceof StrArray ? toObj(v) : objView(transpose(NO(r), inv));
 };
-// (in the order NumPy's iterator visits them, the operands' memory order, its result laid out so; where: a bool
+// (in the order NumPy's iterator visits them, the operands' memory order (order: found already), its result laid out so; where: a bool
 // array, whose False elements are never compared)
-function objCompare(op: string, a: ObjArray, o: any, flip = false, where: NDArray | null = null): NDArray {
+function objCompare(op: string, a: ObjArray, o: any, flip = false, where: NDArray | null = null, order?: number[] | null): NDArray {
   const b = objOperandK(o);
   const wide = broadcastShapes(a.shape, b.shape), shape = where === null ? wide : broadcastShapes(wide, where.shape);
-  const perm = ufuncPerm([NO(a), NO(b)], ufuncOrder), C = perm !== null && perm.length === shape.length ? perm.slice().reverse() : null;
+  const perm = order !== undefined ? order : ufuncPerm([NO(a), NO(b)], ufuncOrder), C = perm !== null && perm.length === shape.length ? perm.slice().reverse() : null;
   const out = C === null ? empty(shape, D.bool) : emptyInOrder(shape, D.bool, perm!), od = out.data, ad = a.data, bd = b.data, py = OBJ_CMP[op];
   const at = (v: number[]): number[] => (C === null ? v : C.map((i) => v[i]));
   let sel: Uint8Array | null = null;
@@ -9040,8 +9040,8 @@ function objCompare(op: string, a: ObjArray, o: any, flip = false, where: NDArra
   return out;
 }
 // (a 0-d result is NumPy's scalar, np.True_ or np.False_)
-const objCompareOut = (op: string, a: ObjArray, o: any, flip = false, where: NDArray | null = null): any => {
-  const r = objCompare(op, a, o, flip, where);
+const objCompareOut = (op: string, a: ObjArray, o: any, flip = false, where: NDArray | null = null, order?: number[] | null): any => {
+  const r = objCompare(op, a, o, flip, where, order);
   return r.ndim === 0 ? pyScalarOf(D.bool, r.data, 0) : r;
 };
 
@@ -9653,7 +9653,8 @@ newBuiltinModule("_numpy", (m) => {
   const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null): any => {
     const X = cmpSide(x), Y = cmpSide(y);
     const special = (s: CmpSide) => s.v instanceof StrArray || s.bytes === true;
-    const objs = () => objCompareOut(op, objOperandK(X.v), Y.v, false, where);
+    const arrays = (): any[] => [X.v, Y.v].filter((v) => v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray);
+    const objs = () => objCompareOut(op, objOperandK(X.v), Y.v, false, where, ufuncPerm(arrays(), ufuncOrder));
     if ([X, Y].some((s) => s.v instanceof ObjArray && !s.bytes && !s.wide)) return objs();
     if (X.v instanceof StrArray && Y.v instanceof StrArray) return strCompareOut(op, X.v, Y.v, ufunc);
     if (special(X) || special(Y)) {
@@ -9663,7 +9664,7 @@ newBuiltinModule("_numpy", (m) => {
         const cls = (s: CmpSide) => (s.bytes ? "<class 'numpy.dtypes.BytesDType'>" : F.str(Obj.callObj(numpyGet("_dtype_class"), [Obj.getattr(Obj.callObj(numpyGet("asarray"), [typeof s.v === "bigint" || s.wide ? 0 : s.v]), "dtype")])));
         raise(numpyGet("_UFuncTypeError"), `ufunc '${op}' did not contain a loop with signature matching types (${cls(X)}, ${cls(Y)}) -> None`);
       }
-      const arrs: any[] = [X.v, Y.v].filter((v) => v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray);
+      const arrs = arrays();
       const shape = broadcastShapes(arrs[0]?.shape ?? [], arrs[1]?.shape ?? []), perm = ufuncPerm(arrs, ufuncOrder);
       const out = perm === null ? empty(shape, D.bool) : emptyInOrder(shape, D.bool, perm);
       if (op === "not_equal") out.data.fill(1);
