@@ -8,6 +8,7 @@ import { toIpynb } from "../notebook/ipynb.js";
 import { ENTRY_WRITES, finishCocalcEntry, sharedStorage } from "./entry-boot.js";
 import { memoryKv } from "./entry-writes.js";
 import { fakeSession } from "./fake-session.js";
+import { outsideChange } from "./input-journal.js";
 import { CocalcProjectStore } from "./store.js";
 
 const path = "lab.ipynb", start = 1700000000000;
@@ -30,7 +31,7 @@ function storage() {
   const map = new Map();
   return sharedStorage({ localStorage: { getItem: (k) => map.get(k), setItem: (k, v) => map.set(k, v) } });
 }
-async function setup({ writes = true, write = true, refused = false, shared = storage(), initial = file("ab", "cd"), lapse = false } = {}) {
+async function setup({ writes = true, write = true, refused = false, shared = storage(), initial = file("ab", "cd"), lapse = false, ready = null, log = null } = {}) {
   const fake = fakeSession({ write, files: { [path]: refused ? "invalid" : initial } });
   const page = target(), doc = target(), root = target(), jobs = new Map();
   root.ownerDocument = doc;
@@ -55,7 +56,7 @@ async function setup({ writes = true, write = true, refused = false, shared = st
   const { store, bar, failed } = await finishCocalcEntry({ ready: Promise.resolve({ files: fake.files, session }), shared }, {
     doc, root: doc.createElement(), writes, kv: memoryKv(),
     createStore: (opts) => new CocalcProjectStore({ ...opts, env }),
-    async open(s) { await s.load(); if (lapse) fake.lapse(); s.attachHistory(Promise.resolve(history), root); },
+    async open(s) { await s.load(); if (lapse) fake.lapse(); s.attachHistory(ready ? ready.then(() => history) : Promise.resolve(history), root); },
   });
   assert.ifError(failed);
   const ta = field("c0");
@@ -65,7 +66,7 @@ async function setup({ writes = true, write = true, refused = false, shared = st
   const sealed = () => segments().flatMap((b) => JSON.parse(gunzipSync(b)).envs);
   const patches = () => history.patches();
   return { store, page, doc, root, ta, edit, history, patches, advance, sealed, segments, fake,
-    bar, input: store.recorder?.input, events: () => patches().flatMap((e) => e.meta.rec.ev),
+    bar, input: store.inputJournal, events: () => patches().flatMap((e) => e.meta.rec.ev),
     text: () => bar.el.children[0].textContent, tick(ms) { now += ms; } };
 }
 let checks = 0;
@@ -338,5 +339,329 @@ await row("notice exact, once per project origin, including storage and TimeTrav
   assert.equal(t.text().split(full).length, 2);
   assert.ok(!(await setup({ shared })).text().includes(notice));
   assert.ok((await setup()).text().includes(full));
+});
+const outside = (cells, chars) => [0, "outside", cells, chars, "outside Sagebrush (author unknown)"];
+const outsides = (t) => { t.store.inputJournal.flush(); return t.events().filter(([, type]) => type === "outside").map((e) => [0, ...e.slice(1)]); };
+for (const first of ["poll", "save"]) await row(`#16221 an outside edit under an unsaved one is recorded once, found first by the ${first}`, async () => {
+  const t = await setup();
+  t.store.markEdited();
+  t.fake.touch(path, file("aXb", "cd"));
+  const save = () => t.store.save({ mode: "python", cells: [{ id: "c0", code: "ab" }, { id: "c1", code: "cdef" }] });
+  if (first === "poll") await t.store.check();
+  const saved = save(); await t.advance(5000); await saved;
+  await t.store.check();
+  assert.equal(t.store.state, "diskChanged");
+  assert.equal(t.store.reload().cells[0].code, "aXb");
+  await t.store.check(); await t.store.recorder.seal();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("this tab's own saves and an overwrite are no outside edits", async () => {
+  const t = await setup(), cells = (b) => ({ mode: "python", cells: [{ id: "c0", code: "ab" }, { id: "c1", code: b }] });
+  const save = async (b) => { t.store.markEdited(); const p = t.store.save(cells(b)); await t.advance(5000); return p; };
+  await save("cdef"); await t.store.check();
+  t.store.markTyping(true);
+  t.fake.touch(path, file("aXb", "cdef")); await t.store.check();
+  const over = t.store.overwrite(cells("mine")); await t.advance(5000); await over;
+  t.store.markTyping(false);
+  await save("mine too"); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+// (this tab's writes, `n` characters added to the first cell, over a project whose replies are held, or lost)
+const LONG = "z".repeat(500);
+const lossy = async () => {
+  const t = await setup(), files = t.fake.files, real = files.writeIfUnchanged;
+  t.reply = null; // null: at once; "lost": landed, then OFFLINE; a function: landed, its answer when that promise resolves
+  files.writeIfUnchanged = async (p, ...rest) => {
+    const r = await real.call(files, p, ...rest);
+    if (p !== path) return r;
+    if (t.reply === "lost") { t.reply = null; throw Object.assign(new Error("offline"), { code: "OFFLINE" }); }
+    if (t.reply) await t.reply;
+    return r;
+  };
+  t.save = (code) => { t.store.markEdited(); const p = t.store.save({ mode: "python", cells: [{ id: "c0", code }, { id: "c1", code: "cd" }] }); p.catch(() => {}); return p; };
+  t.disk = () => new TextDecoder().decode(t.fake.disk.get(path).bytes);
+  t.landed = () => { const text = t.disk(); assert.ok(text.includes(LONG)); return text; };
+  return t;
+};
+const soon = () => new Promise((r) => setTimeout(r, 5));
+await row("an outside edit over this tab's write whose reply was lost doesn't count what was typed here", async () => {
+  const t = await lossy();
+  t.reply = "lost"; t.save("ab" + LONG); await soon();
+  t.fake.touch(path, t.landed().replace('"cd"', '"cXd"'));
+  await t.advance(20000); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("an outside edit read before this tab's write is answered is recorded once", async () => {
+  const t = await lossy();
+  let answer; t.reply = new Promise((r) => { answer = r; });
+  t.save("ab" + LONG); await soon();
+  t.fake.touch(path, t.landed().replace('"cd"', '"cXd"'));
+  await t.store.check();
+  answer(); await soon();
+  await t.advance(5000); await t.store.check();
+  t.store.reload(); t.fake.touch(path, t.disk()); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("this tab's lost write, found again, then touched, is no outside edit", async () => {
+  const t = await lossy();
+  t.reply = "lost"; t.save("ab" + LONG); await soon();
+  const landed = t.landed();
+  // (write access goes and comes back: the waiting save is refused, the newer edit is the one sent, and it fails)
+  t.store.session.caps = { ...t.store.session.caps, write: false }; t.store.pump();
+  t.save("ab" + LONG + "y");
+  t.store.session.caps = { ...t.store.session.caps, write: true };
+  t.fake.fail("DISK_FULL", { times: 1, verbs: ["writeIfUnchanged"] });
+  t.store.pump(true); await soon(); await t.advance(1500); await soon();
+  assert.equal(t.store.diskText, landed);
+  t.fake.touch(path, landed); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), []);
+});
+await row("an outside edit found while nothing can be written is recorded once it can", async () => {
+  const t = await setup(), caps = t.fake.session.caps;
+  t.store.session.caps = { ...caps, write: false };
+  t.fake.touch(path, file("aXb", "cd")); await t.store.check();
+  t.store.session.caps = { ...caps, write: true };
+  await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+for (const how of ["missing", "unreadable"]) await row(`#16222 an outside edit is recorded once when the file comes back from being ${how}`, async () => {
+  const t = await setup();
+  if (how === "missing") t.fake.disk.delete(path); else t.fake.touch(path, file("aXb", "cd").slice(0, 60));
+  await t.store.check(); await t.store.check();
+  t.fake.touch(path, file("aXb", "cd"));
+  await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("#16222 a file gone and back as it was is no edit", async () => {
+  const t = await setup();
+  t.fake.disk.delete(path); await t.store.check();
+  t.fake.touch(path, file("ab", "cd")); await t.store.check();
+  assert.deepEqual(outsides(t), []);
+});
+await row("#16223 a seal for size takes the pending input", async () => {
+  const t = await setup(), noise = Buffer.from(crypto.getRandomValues(new Uint8Array(50000))).toString("base64") + Buffer.from(crypto.getRandomValues(new Uint8Array(50000))).toString("base64");
+  t.edit("insertFromPaste", noise);
+  const doc = (code) => ({ mode: "python", cells: [{ id: "c0", code }] });
+  t.history.record(doc(noise), doc("ab"));
+  await t.advance(0); await t.store.recorder.queue.done;
+  const input = t.sealed().filter((e) => e.meta?.input);
+  assert.deepEqual(input.map((e) => e.meta.rec.ev), [[[0, "insertFromPaste", "c0", noise.length]]]);
+  await t.advance(2000);
+  assert.equal(t.patches().filter((e) => e.meta?.input).length, 1);
+});
+await row("#16224 #14045 a Markdown block split or joined, and a cell pasted", async () => {
+  const t = await setup(), key = (key) => ({ key, isTrusted: true });
+  t.input.blockKey(key("Enter"), "c0", "abcXY", "abcXY\n\n");
+  t.input.blockKey(key("Backspace"), "c0", "abcXY\n\n", "abcXY");
+  t.input.blockKey(key("Delete"), "c0", "a\n\nb", "ab");
+  t.input.blockKey(key("Enter"), "c0", "- a\n- ", "- a\n");
+  t.input.blockKey(key("Backspace"), "c0", "same", "same");
+  t.input.pasteCell(key("v"), "c1", "abcXY");
+  t.input.pasteCell(key("v"), "c1", "");
+  t.input.flush();
+  assert.deepEqual(t.events(), [[0, "insertParagraph", "c0", 2], [0, "deleteContentBackward", "c0", 2], [0, "deleteContentForward", "c0", 2],
+    [0, "deleteContentBackward", "c0", 2], [0, "insertFromPaste", "c1", 5]]);
+});
+await row("#16227 input while the history opens is kept, and the notice comes before any write", async () => {
+  let open;
+  const t = await setup({ ready: new Promise((r) => { open = r; }) });
+  assert.equal(t.store.recorder, null);
+  assert.ok(t.text().includes(notice));
+  t.edit(); await t.advance(2000); t.edit("insertText", "ab");
+  t.input.agent("test", "c1", "a bc d", "e bc f");
+  t.fake.touch(path, file("aXb", "cd")); await t.store.check();
+  assert.deepEqual(t.patches(), []);
+  open(); await new Promise((r) => setTimeout(r));
+  t.edit("insertText", "abc");
+  await t.store.recorder.seal();
+  assert.deepEqual(t.sealed().flatMap((e) => e.meta.rec.ev), [[0, "insertText", "c0", 1], [0, "insertText", "c0", 2], [0, "agent:test", "c1", 2], outside(1, 1), [0, "insertText", "c0", 3]]);
+  assert.ok(!JSON.stringify(t.sealed()).includes("bc"));
+  assert.deepEqual(t.sealed().map((e) => e.meta.rec.t0), [start, start + 2000]);
+});
+await row("#16227 a history that can't open records nothing, and its notice is shown again at the next open", async () => {
+  const shared = storage();
+  const failing = Promise.reject(new Error("no storage"));
+  failing.catch(() => {});
+  for (const ready of [failing, new Promise(() => {})]) {
+    const t = await setup({ shared, ready });
+    await new Promise((r) => setTimeout(r));
+    t.store.detachHistory();
+    assert.equal(t.root.listeners.get("input")?.size ?? 0, 0);
+    assert.ok(!t.text().includes(notice));
+    t.edit(); await t.advance(2000);
+    assert.deepEqual(t.patches(), []);
+    t.store.attachHistory(Promise.resolve(t.history), t.root);
+    assert.ok(t.text().includes(notice));
+    t.store.detachHistory();
+  }
+  assert.ok((await setup({ shared })).text().includes(notice));
+  assert.ok(!(await setup({ shared })).text().includes(notice));
+});
+await row("#16228 #14046 cells matched without ids; moved cells", async () => {
+  const raw = (...cells) => JSON.stringify({ cells: cells.map(([source, id, cell_type = "code"]) => ({ cell_type, source, ...(id ? { id } : {}) })) });
+  const cases = [
+    [raw(["x=1"]), raw(["x=1", "a"]), null], // (ids given)
+    [raw(["x=1"], ["y"], ["x=1"]), raw(["x=1", "a"], ["y", "b"], ["x=1", "c"]), null],
+    [raw(["x=1", "a"]), raw(["x=1", "b"]), null], // (new ids)
+    [raw(["x=1"], ["y"]), raw(["x=1", "a"], ["y!", "b"]), [1, 1]], // (ids given, one cell edited)
+    [raw(["x=1"], ["y"]), raw(["new"], ["x=1"], ["y"]), [1, 3]],
+    [raw(["x", "a"], ["y", "b"]), raw(["y", "b"], ["x", "a"]), [1, 0]], // (moved)
+    [raw(["1", "a"], ["2", "b"], ["3", "c"], ["4", "d"]), raw(["4", "d"], ["1", "a"], ["2", "b"], ["3", "c"]), [1, 0]],
+    [raw(["1", "a"], ["2", "b"], ["3", "c"], ["4", "d"]), raw(["4", "d"], ["3", "c"], ["2", "b"], ["1", "a"]), [3, 0]],
+    [raw(["1", "a"], ["2", "b"], ["3", "c"]), raw(["1", "a"], ["3", "c"]), [1, 1]], // (deleted: nothing moved)
+    [raw(["1", "a"], ["2", "b"]), raw(["2!!", "b"], ["1", "a"]), [1, 2]], // (one cell, moved and edited)
+    [raw(["1", "a"]), raw(["1", "a", "markdown"]), [1, 0]],
+    [raw(["1", "a"], ["2", "a"]), raw(["1", "a"], ["2", "a"]), null], // (an id twice)
+    [raw(["1", "a"], ["2", "b"]), raw(["2", "b"], ["1!!", "a"]), [1, 2]], // (the same the other way: one cell)
+    [raw(["x"], ["y"]), raw(["y"], ["y"]), [1, 1]], // (one cell edited to another's text: nothing moved)
+    [raw(["x"], ["y"], ["x"], ["z"]), raw(["y"], ["x"], ["z"], ["x"]), [1, 0]], // (moved, among others with its text)
+    [raw(["x"], ["y"], ["x"], ["z"]), raw(["y", "a"], ["x", "b"], ["z", "c"], ["x", "d"]), [1, 0]],
+    [raw(["x"], ["y"], ["z"]), raw(["z"], ["y"], ["x!"]), [2, 1]],
+    [raw(["d"], ["a long cell"]), raw(["a long cell!"]), [2, 2]], // (without ids: one deleted, the other edited)
+    [raw(["intro"], ["a long cell"]), raw(["new"], ["intro"], ["a long cell!"]), [2, 4]],
+  ];
+  for (const [from, to, want] of cases) {
+    const t = await setup();
+    for (const h of [t.history, null]) assert.deepEqual(outsideChange([from], to, h)?.map((x) => typeof x === "number" ? x : x.count(t.history)) ?? null, want, from + " -> " + to);
+    const change = outsideChange([from], to);
+    if (change) assert.equal(t.input.outside(change), true);
+    t.input.flush();
+    assert.deepEqual(t.events(), want ? [outside(...want)] : [], from + " -> " + to);
+  }
+  assert.equal(outsideChange([raw(["x"])], "{"), undefined);
+  const many = Array.from({ length: 4000 }, (_, i) => ["c" + i % 7]), t0 = performance.now();
+  assert.ok(outsideChange([raw(...many)], raw(...many.slice(2000), ["new"], ...many.slice(0, 2000)), (await setup()).history)[0] < 4000);
+  assert.ok(performance.now() - t0 < 5000);
+});
+await row("an outside edit under a save that was refused counts from the file, not from that save", async () => {
+  const t = await setup(), files = t.fake.files, real = files.writeIfUnchanged;
+  let answer; const hold = new Promise((r) => { answer = r; });
+  files.writeIfUnchanged = async (p, ...rest) => { if (p === path) await hold; return real.call(files, p, ...rest); };
+  t.store.markEdited();
+  t.fake.touch(path, file("abcd", "cd"));
+  t.store.save({ mode: "python", cells: [{ id: "c0", code: "abc" }, { id: "c1", code: "cd" }] }).catch(() => {});
+  await soon(); await t.store.check();
+  assert.deepEqual(outsides(t), []); // (not before the reply says what it was made over)
+  answer(); await soon(); await t.advance(5000); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 2)]);
+});
+await row("the same text typed here and by someone else first: theirs is recorded", async () => {
+  const t = await setup();
+  t.store.markEdited();
+  t.fake.touch(path, file("abc", "cd") + "\n");
+  t.store.save({ mode: "python", cells: [{ id: "c0", code: "abc" }, { id: "c1", code: "cd" }] }).catch(() => {});
+  await soon(); await t.advance(5000); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("an outside edit at both ends of what a lost write added: only it is counted", async () => {
+  const t = await lossy();
+  t.reply = "lost"; t.save("a" + LONG + "b"); await soon();
+  t.fake.touch(path, t.landed().replace("a" + LONG + "b", "A" + LONG + "B"));
+  await t.advance(20000); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 2)]);
+});
+for (const code of ["RATE_LIMITED", "PROJECT_MOVING", "DISK_FULL", "BAD_PATH"]) await row("a save answered with " + code + " never landed", async () => {
+  const t = await setup();
+  t.fake.fail(code, { times: 1, verbs: ["writeIfUnchanged"] });
+  t.store.markEdited(); t.store.save({ mode: "python", cells: [{ id: "c0", code: "abc" }, { id: "c1", code: "cd" }] }).catch(() => {}); await soon();
+  t.fake.touch(path, file("abcd", "cd")); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 2)]);
+});
+await row("a lost save that lands late, under a retry that is refused, is still this tab's", async () => {
+  const t = await setup(), files = t.fake.files, real = files.writeIfUnchanged;
+  let late = null, n = 0;
+  files.writeIfUnchanged = async (p, ...rest) => {
+    if (p !== path) return real.call(files, p, ...rest);
+    if (!n++) { late = () => real.call(files, p, ...rest); throw Object.assign(new Error("offline"), { code: "OFFLINE" }); }
+    if (n === 2) { await late(); t.fake.touch(path, new TextDecoder().decode(t.fake.disk.get(path).bytes).replace('"cd"', '"cXd"')); }
+    return real.call(files, p, ...rest);
+  };
+  t.store.markEdited(); t.store.save({ mode: "python", cells: [{ id: "c0", code: "ab" + LONG }, { id: "c1", code: "cd" }] }).catch(() => {});
+  await soon(); await t.advance(3000); await soon(); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+for (const how of ["lands", "lands, its reply lost"]) await row("a save that " + how + " after the notebook was closed and opened again is this tab's", async () => {
+  const t = await setup(), files = t.fake.files, real = files.writeIfUnchanged;
+  let go; const hold = new Promise((r) => { go = r; });
+  files.writeIfUnchanged = async (p, ...rest) => {
+    if (p !== path) return real.call(files, p, ...rest);
+    files.writeIfUnchanged = real; await hold;
+    const r = await real.call(files, p, ...rest);
+    if (how !== "lands") throw Object.assign(new Error("offline"), { code: "OFFLINE" });
+    return r;
+  };
+  t.store.markEdited(); t.store.save({ mode: "python", cells: [{ id: "c0", code: "ab" + LONG }, { id: "c1", code: "cd" }] }).catch(() => {}); await soon();
+  t.store.detachHistory(); await t.store.load(); t.store.attachHistory(Promise.resolve(t.history), t.root); await soon(); await t.store.check();
+  go(); await soon(); await t.advance(20000); await soon(); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), []);
+  t.fake.touch(path, new TextDecoder().decode(t.fake.disk.get(path).bytes).replace('"cd"', '"cXd"')); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("an outside edit seen while a save is out, then the notebook closed: recorded", async () => {
+  const t = await lossy();
+  let answer; t.reply = new Promise((r) => { answer = r; });
+  t.save("ab" + LONG); await soon();
+  t.fake.touch(path, t.landed().replace('"cd"', '"cXd"')); await t.store.check();
+  t.store.detachHistory(); answer(); await soon();
+  assert.deepEqual(t.events().map((e) => [0, ...e.slice(1)]), [outside(1, 1)]);
+});
+await row("a notebook that isn't there when it is opened has no recorder, and nothing says it has", async () => {
+  const t = await setup();
+  t.store.detachHistory(); t.fake.disk.delete(path);
+  await t.store.load(); t.store.attachHistory(Promise.resolve(t.history), t.root); await soon();
+  assert.equal(t.store.recorder, null);
+  assert.ok(!t.text().includes("hidden folder"));
+});
+await row("a file deleted while the history opens, then back with an outside edit: all is recorded", async () => {
+  let open;
+  const t = await setup({ ready: new Promise((r) => { open = r; }) });
+  t.edit(); t.fake.disk.delete(path); await t.store.check();
+  open(); await new Promise((r) => setTimeout(r));
+  t.fake.touch(path, file("aXb", "cd")); await t.store.check(); await t.store.check();
+  t.edit("insertText", "ab"); t.store.inputJournal.flush();
+  assert.deepEqual(t.events().map((e) => [0, ...e.slice(1)]), [[0, "insertText", "c0", 1], outside(1, 1), [0, "insertText", "c0", 2]]);
+});
+await row("a version of the file this app can't open is no edit", async () => {
+  const t = await setup(), was = t.fake.disk.get(path).bytes;
+  t.fake.touch(path, file("ef", "gh").replace(/"nbformat": *4/, '"nbformat": 5')); await t.store.check();
+  assert.ok(new TextDecoder().decode(t.fake.disk.get(path).bytes).includes('"nbformat": 5'));
+  t.fake.touch(path, new TextDecoder().decode(was)); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), []);
+});
+await row("what changed while the notebook was closed isn't recorded; what changes after is", async () => {
+  const t = await setup();
+  t.store.markEdited();
+  t.fake.touch(path, file("aXb", "cd")); await t.store.check();
+  t.store.inputJournal.flush();
+  for (const between of [file("aXXXb", "cd"), null]) {
+    t.store.detachHistory();
+    if (between) t.fake.touch(path, between);
+    t.store.attachHistory(Promise.resolve(t.history), t.root); await t.store.load(); await new Promise((r) => setTimeout(r));
+    await t.store.check(); await t.store.check();
+  }
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+  t.fake.touch(path, file("aXXXbYZ", "cd")); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1), outside(1, 2)]);
+});
+await row("changes found one by one while nothing can be written are recorded one by one", async () => {
+  const t = await setup(), caps = t.fake.session.caps;
+  t.store.session.caps = { ...caps, write: false };
+  t.fake.touch(path, file("aXb", "cd")); await t.store.check();
+  t.fake.touch(path, file("ab", "cd")); await t.store.check();
+  t.store.session.caps = { ...caps, write: true };
+  await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1), outside(1, 1)]);
+});
+await row("#16223 a text too big for one history file takes the pending input too", async () => {
+  const t = await setup(), big = "z".repeat(16 << 20);
+  t.edit("insertFromPaste", big);
+  const doc = (...codes) => ({ mode: "python", cells: codes.map((code, i) => ({ id: "c" + i, code })) });
+  t.history.record(doc(big, ""), doc("ab", "cd"));
+  t.edit("insertFromPaste", big);
+  t.history.record(doc(big, big), doc(big, ""));
+  await t.advance(0); await t.store.recorder.queue.done;
+  const kept = [...t.fake.disk].filter(([p]) => /\/(seg|open)-[^/]*\.gz$/.test(p)).flatMap(([, f]) => JSON.parse(gunzipSync(f.bytes)).envs).filter((e) => e.meta?.input).flatMap((e) => e.meta.rec.ev);
+  assert.equal(t.store.recorder.input.rec, null);
+  assert.deepEqual(kept, [[0, "insertFromPaste", "c0", big.length], [0, "insertFromPaste", "c0", big.length]]);
 });
 console.log(checks + " rows passed");

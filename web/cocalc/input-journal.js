@@ -1,15 +1,107 @@
 // One batch per open, writable project notebook. Only counts, ids and event
 // kinds cross the editor boundary. In particular, never queue an InputEvent.
-import { joinText, withCellIds } from "../notebook/nbformat.js";
+import { joinText } from "../notebook/nbformat.js";
 import { parseExact } from "../../src/exact-json.ts";
 import { leadingLines } from "../../src/leading-lines.ts";
 
-// Compare disk with disk. Older notebooks can lack ids. Give those cells
-// stable positional ids for this comparison only, as the workspace does.
+// A notebook file's cells as the comparison of two disk versions needs them. `id`: the file's own, null for a cell
+// without one (older notebooks) or repeating another's.
 function sources(text) {
-  const doc = parseExact(text);
+  const doc = parseExact(text), seen = new Set();
   const cells = doc.cells ?? doc.worksheets.flatMap((w) => w.cells ?? []);
-  return withCellIds("", cells).map((c) => ({ id: c.id, type: c.cell_type, code: String(joinText(c.source ?? c.input)) }));
+  return cells.map((c) => {
+    const id = typeof c.id === "string" && !seen.has(c.id) ? c.id : null;
+    seen.add(id);
+    return { id, type: c.cell_type, code: String(joinText(c.source ?? c.input)) };
+  });
+}
+
+// Which old cell each new one is: by its id; then a cell with the same type and text (ids given to cells that had none, or
+// new ones, change no source: #16228), in the order they stand in as far as they can be, else wherever it is; then, where
+// one of the two has no id, the next one left.
+// -> for each new cell, the old one's index, or -1
+function pairCells(old, current) {
+  const from = current.map(() => -1), ids = new Map(), left = new Set(old.keys());
+  const take = (i, j) => { from[i] = j; left.delete(j); };
+  for (const [j, c] of old.entries()) if (c.id !== null) ids.set(c.id, j);
+  for (const [i, c] of current.entries()) if (c.id !== null && ids.has(c.id)) take(i, ids.get(c.id));
+  const key = (c) => JSON.stringify([c.type, c.code]), was = [...left], now = [...from.keys()].filter((i) => from[i] < 0);
+  for (const [i, j] of inOrder(now.map((i) => key(current[i])), was.map((j) => key(old[j])))) take(now[i], was[j]);
+  const same = new Map();
+  for (const j of left) { const k = key(old[j]); if (!same.has(k)) same.set(k, []); same.get(k).push(j); }
+  for (const list of same.values()) list.reverse();
+  for (const [i, c] of current.entries()) {
+    const j = from[i] < 0 ? same.get(key(c))?.pop() : undefined;
+    if (j !== undefined) take(i, j);
+  }
+  const rest = [...left], open = [...from.keys()].filter((i) => from[i] < 0);
+  for (const [i, j] of nearest(open.map((i) => current[i]), rest.map((j) => old[j]))) take(open[i], rest[j]);
+  return from;
+}
+
+// Pairs [i, j] of the cells `now` and `was` left over, in one order in both and one of each pair without an id: those with
+// the least text changed in all (an edited cell beside a new one isn't taken for the new one); with many, the next ones.
+function nearest(now, was) {
+  const n = now.length, m = was.length, pairs = [], can = (i, j) => now[i].id === null || was[j].id === null;
+  const size = (l) => l.reduce((s, c) => s + c.code.length, 0);
+  if (n * m > 2500 || n * size(was) + m * size(now) > 5e7) {
+    for (let i = 0, j = 0; i < n && j < m; i++) if (can(i, j)) pairs.push([i, j++]);
+    return pairs;
+  }
+  // (cost[i][j]: of what comes after; a cell counts as one character, so of two equal ways the one with fewer cells)
+  const alone = (c) => c.code.length + 1, cost = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0)), both = cost.map((l) => [...l]);
+  for (let i = n; i >= 0; i--) for (let j = m; j >= 0; j--) {
+    if (i === n && j === m) continue;
+    both[i][j] = i < n && j < m && can(i, j) ? between(now[i].code, was[j].code) + 1 + cost[i + 1][j + 1] : Infinity;
+    cost[i][j] = Math.min(both[i][j], i < n ? alone(now[i]) + cost[i + 1][j] : Infinity, j < m ? alone(was[j]) + cost[i][j + 1] : Infinity);
+  }
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (cost[i][j] === both[i][j]) pairs.push([i++, j++]);
+    else if (cost[i][j] === alone(now[i]) + cost[i + 1][j]) i++; else j++;
+  }
+  return pairs;
+}
+// (the length left of the longer text once what both begin and end with is taken off)
+function between(a, b) {
+  const n = Math.min(a.length, b.length);
+  let i = 0, j = 0;
+  while (i < n && a[i] === b[i]) i++;
+  while (j < n - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j;
+}
+
+// The most pairs [i, j] of equal texts a[i], b[j] in one order in both: what both begin and end with, then a longest common
+// subsequence of the middle (left out when that would take more than a few million steps).
+function inOrder(a, b) {
+  const pairs = [];
+  let s = 0, x = a.length, y = b.length;
+  while (s < x && s < y && a[s] === b[s]) pairs.push([s, s++]);
+  while (x > s && y > s && a[x - 1] === b[y - 1]) pairs.push([--x, --y]);
+  const n = x - s, m = y - s, w = m + 1;
+  if (!n || !m || n * m > 4e6) return pairs;
+  const most = new Uint16Array((n + 1) * w);
+  for (let i = n; i--;) for (let j = m; j--;) most[i * w + j] = a[s + i] === b[s + j] ? most[(i + 1) * w + j + 1] + 1 : Math.max(most[(i + 1) * w + j], most[i * w + j + 1]);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (a[s + i] === b[s + j]) pairs.push([s + i++, s + j++]);
+    else if (most[(i + 1) * w + j] >= most[i * w + j + 1]) i++; else j++;
+  }
+  return pairs;
+}
+
+// The cells moved, of those `kept` says are otherwise as they were (an edited cell is a changed one anyway, wherever it
+// is): the fewest whose move gives the new order, those outside a longest increasing run of the old places.
+function movedCells(from, kept) {
+  const ends = [], before = new Map();
+  for (const [i, j] of from.entries()) {
+    if (j < 0 || !kept(i, j)) continue;
+    let a = 0, b = ends.length;
+    while (a < b) { const m = (a + b) >> 1; if (from[ends[m]] < j) a = m + 1; else b = m; }
+    before.set(i, a ? ends[a - 1] : -1);
+    ends[a] = i;
+  }
+  const moved = new Set(before.keys());
+  for (let i = ends.at(-1) ?? -1; i >= 0; i = before.get(i)) moved.delete(i);
+  return moved;
 }
 
 const WINDOW_MS = 2000, MAX_BYTES = 64000;
@@ -63,6 +155,70 @@ export function errorLines(el, { mode = null, source = "", typed = source } = {}
   return found.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
 }
 
+// How `old` cells became the `current` ones: `cells` changed, the texts of those edited (`pairs`), and `chars`, those of the
+// cells added or deleted.
+function compare(old, current) {
+  const from = pairCells(old, current), kept = new Set(from), pairs = [];
+  const asWas = (i, j) => old[j].code === current[i].code && old[j].type === current[i].type;
+  const changed = movedCells(from, asWas);
+  let chars = 0;
+  for (const [i, c] of current.entries()) {
+    const j = from[i];
+    if (j >= 0 && asWas(i, j)) continue;
+    changed.add(i);
+    if (j >= 0) pairs.push([old[j].code, c.code]); else chars += c.code.length;
+  }
+  let cells = changed.size;
+  for (const [j, c] of old.entries()) if (!kept.has(j)) { cells++; chars += c.code.length; }
+  return { cells, pairs, chars };
+}
+
+// How many characters differ, in all, between the texts of each pair, and `plus`: counted by the history
+// (web/notebook/history.js changedChars, whose libraries load with it), so while it still opens the texts are held here,
+// in memory only, and a batch is written with the number alone.
+class Later {
+  constructor(pairs, plus) { this.pairs = pairs; this.plus = plus; }
+  count(h) { return this.pairs.reduce((n, [from, to]) => n + h.changedChars(from, to), this.plus); }
+  toJSON() { return Number.MAX_SAFE_INTEGER; } // (its place in a batch's size, never its text's)
+}
+
+/** What changed in a notebook file, now `next`, outside this tab, from one of `versions`: a text it is known to have had, and
+ *  maybe a write of this tab's that may have landed since: from the one it differs least from, so no more is put down to
+ *  someone else than was surely theirs. One event's fields, if any cell's text or type changed, or cells came, went or
+ *  moved (a moved cell is a changed one with no characters: #14046); null if none did; undefined if `next` isn't a notebook.
+ *  (`h`: the history, which counts; without it yet, the count is made when the batch is written) */
+export function outsideChange(versions, next, h) {
+  let current;
+  try { current = sources(next); } catch { return undefined; }
+  const ways = [];
+  for (const text of versions) try { ways.push(compare(sources(text), current)); } catch {}
+  if (!ways.length || ways.some((d) => !d.cells)) return null;
+  let best = null;
+  // (a cell edited the same whichever version it was is counted once: that is the slow part)
+  const counts = new Map(), count = (h, [a, b]) => {
+    if (!counts.has(b)) counts.set(b, new Map());
+    const m = counts.get(b);
+    if (!m.has(a)) m.set(a, h.changedChars(a, b));
+    return m.get(a);
+  };
+  const pick = (h) => best ??= ways.map((d) => [d.cells, d.pairs.reduce((n, p) => n + count(h, p), d.chars)]).reduce((x, y) => y[1] < x[1] || (y[1] === x[1] && y[0] < x[0]) ? y : x);
+  if (h) return pick(h);
+  return [0, 1].map((k) => { const l = new Later([], 0); l.count = (h) => pick(h)[k]; return l; });
+}
+
+/** One batch as a journal record: PatchHistory elides unchanged documents, so just one record advances, and the data is
+ *  in the patch's meta only, never in versioned cells. */
+export function writeInput(h, rec) {
+  const doc = h.committed();
+  if (!doc) return;
+  for (const e of rec.ev) for (const [i, x] of e.entries()) if (x instanceof Later) e[i] = x.count(h);
+  const key = { type: "input", id: "latest" };
+  const n = (doc.getOne(key)?.n ?? 0) + 1;
+  h.journal([{ ...key, n }], { input: true, rec });
+}
+
+/** `recorder`: the notebook's HistoryRecorder, or, while its history is still opening, what stands in for it: {env, now(),
+ *  writable(), waiting}, the batches kept in `waiting` until there is a history to put them in (#16227). */
 export class InputJournal {
   constructor(recorder, root) {
     this.recorder = recorder;
@@ -71,8 +227,9 @@ export class InputJournal {
     this.listen(root);
   }
 
+  // (whether it was recorded)
   add(event, type, ...fields) {
-    if (this.closed || !this.recorder.writable()) return;
+    if (this.closed || !this.recorder.writable()) return false;
     const now = Math.trunc(this.recorder.now());
     // Timers may have been throttled. A later event can't stretch this batch.
     if (this.rec && now - this.rec.t0 >= WINDOW_MS) this.flush();
@@ -89,7 +246,7 @@ export class InputJournal {
       size = this.base + String(count).length;
     } else size = bytes(entry) + 1;
     // 64 bytes cover the wrapper including t0 and the largest possible count.
-    if (size + 64 > MAX_BYTES) return;
+    if (size + 64 > MAX_BYTES) return false;
     if (this.rec && this.size + size > MAX_BYTES) this.flush();
     if (!this.rec) {
       entry[0] = 0;
@@ -101,6 +258,12 @@ export class InputJournal {
     this.last = now;
     if (event?.isTrusted === false) this.rec.untrusted++;
     this.rec.ev.push(entry);
+    return true;
+  }
+
+  changed(pairs, plus = 0) {
+    const n = new Later(pairs, plus), h = this.recorder.history;
+    return h ? n.count(h) : n;
   }
 
   flush() {
@@ -108,13 +271,8 @@ export class InputJournal {
     this.env.clearTimeout(this.timer);
     const rec = this.rec;
     this.rec = null;
-    // PatchHistory elides unchanged documents. Advance just one journal
-    // record, keeping the data in meta only, never in versioned cells.
-    const h = this.recorder.history, doc = h.committed();
-    if (!doc) return;
-    const key = { type: "input", id: "latest" };
-    const n = (doc.getOne(key)?.n ?? 0) + 1;
-    h.journal([{ ...key, n }], { input: true, rec });
+    if (this.recorder.history) writeInput(this.recorder.history, rec);
+    else this.recorder.waiting.push(rec);
   }
 
   close() {
@@ -191,8 +349,18 @@ export class InputJournal {
   agent(name, id, from, to) {
     // (counted as the editor holds the text: its line endings normalized to \n, as a paste's are)
     const lf = (s) => String(s).replace(/\r\n?/g, "\n");
-    this.add(null, "agent:" + name, id, this.recorder.history.changedChars(lf(from), lf(to)));
+    this.add(null, "agent:" + name, id, this.changed([[lf(from), lf(to)]]));
   }
+
+  // (the block editor's own keys, which change the text with no input event: a block split, joined or unmarked, #16224)
+  blockKey(e, id, from, to) {
+    if (from === to) return;
+    const type = to.length < from.length ? (e.key === "Delete" ? "deleteContentForward" : "deleteContentBackward") : "insertParagraph";
+    this.add(e, type, id, this.changed([[from, to]]));
+  }
+
+  // (a copied or cut cell pasted as a cell: its text, as pasted text is counted, #14045)
+  pasteCell(e, id, text) { if (text) this.add(e, "insertFromPaste", id, text.length); }
 
   // (`sent`: the run as it was sent, {mode, source}: its language says which runtime's error shapes its output can
   //  hold, whatever the page shows by the time it ends)
@@ -206,22 +374,6 @@ export class InputJournal {
     this.add(null, "run", cell.id, [...lines]);
   }
 
-  outside(previous, next) {
-    let old, current;
-    try {
-      old = new Map(sources(previous).map((c) => [c.id, c]));
-      current = sources(next);
-    } catch { return; } // A disk version unreadable as a notebook.
-
-    let cells = 0, chars = 0;
-    for (const c of current) {
-      const was = old.get(c.id);
-      old.delete(c.id);
-      if (was && was.code === c.code && was.type === c.type) continue;
-      cells++;
-      chars += was ? this.recorder.history.changedChars(was.code, c.code) : c.code.length;
-    }
-    for (const c of old.values()) { cells++; chars += c.code.length; }
-    if (cells) this.add(null, "outside", cells, chars, "outside Sagebrush (author unknown)");
-  }
+  /** An outside change (outsideChange). -> whether it was recorded */
+  outside(change) { return this.add(null, "outside", ...change, "outside Sagebrush (author unknown)"); }
 }
