@@ -540,7 +540,7 @@ class MPolynomialRing_(_ParentMethods):
             sage: GF(7)['x,y'].characteristic()
             7
         """
-        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else self._base.characteristic()
+        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else getattr(self._base, "characteristic", _sa().ZZ)()  # (SR has none here: 0)
 
     def is_field(self, proof=True):
         """False, unless there are no variables (then the ring is its base).
@@ -1410,8 +1410,9 @@ def _eval_python(R, s):
 def _of_expression(R, e):
     """The symbolic expression e in the ring R: its numbers in the base ring (0.1 is 1/10 in QQ, I an element of
     QQbar), and its sums, products and powers there; x == 1 is x - 1, as Sage reads it."""
-    if R._base is _sa().SR and e.is_relational():
-        return _eval_python(R, repr(e))  # (a truth value, as Sage)
+    if R._base is _sa().SR:
+        # (a number of the base ring, whatever its variables are called; an equation that is false is 0, as in Sage)
+        return MPolynomial(R, {(0,) * R._n: e} if bool(e) else {})
     if e._s[:1] == "R":
         if e._op()[0] != "rel:Eq":
             raise ValueError("%s is not a polynomial" % e)
