@@ -204,7 +204,8 @@ def model_frame(sess, call, args):
             rn = RVector(rows.type, [x for x, kp in zip(rows.data, keep) if kp])
         else:
             cols = values
-            rn = rows
+            # (never automatic ones: data.frame(m, w = c(a = 1, b = 2, c = 3)) keeps m's 1 2 3, R 4.5.3)
+            rn = RVector(rows.type, rows.data)
         tattrs = dict(t.attrs)
         tattrs["predvars"] = t.attrs["variables"]
         tattrs["dataClasses"] = RVector("character", [_data_class(v) for v in values],
