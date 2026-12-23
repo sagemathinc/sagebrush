@@ -71,3 +71,10 @@ for s in (2**64, (0, 2**64), (2**64, 0), (1, 10**400), -2**63 - 1, (2**63, 2**64
         for a in (3, [1.5, 2, 3]): t(f"choice huge size {str(s)[:30]} {kw}", lambda r: r.choice(a, s, **kw))
     if s != 2**63 and s != (0, 2**63):  # (NumPy has other words for these two without replacement)
         t(f"choice huge size {str(s)[:30]} nr", lambda r: r.choice(3, s, False))
+
+# hypergeometric over small, middling and large populations, and the draw after it
+for i, n in enumerate([(9 * 10**8, 10**6, 10**5), (10**6, 9 * 10**8, 10**5), (5 * 10**8, 4 * 10**8, 10**7), (60, 70, 30),
+                       (126, 127, 126), (300, 20, 200), (10**6, 10**6, 10**6), (999999999, 999999999, 10**9)]):
+    g = np.random.default_rng(i)
+    r = g.hypergeometric(*n, 5000)
+    print("hypergeometric", n, int(r.sum()), r[:5].tolist(), g.random())
