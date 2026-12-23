@@ -10,3 +10,11 @@ ValueError
 [(0, 0, None)]
 NotImplementedError
 NotImplementedError
+[(None, 0, 5), (2, None, 5)]
+3
+[2, 1, 0]
+[2, 1, 0]
+[2, 1, 0]
+ValueError
+True
+NotImplementedError

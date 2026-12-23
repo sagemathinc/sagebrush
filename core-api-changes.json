@@ -445,6 +445,13 @@
    "upstream": "SciPy 1.18.1",
    "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
    "pr": 22474
+  },
+  {
+   "name": "sage_all.Graph.minimum_outdegree_orientation",
+   "old": "(self, use_edge_labels=, solver=, verbose=, **kwds=)",
+   "new": "(self, by_weight=, weight_function=, check_weight=, solver=, verbose=, use_edge_labels=, **kwds=)",
+   "reason": "Sage 10.10's order of arguments, probed: minimum_outdegree_orientation(True, lambda e: 1) takes the function as the weight function, which was silently read as the solver. use_edge_labels stays as a keyword.",
+   "pr": 22914
   }
  ]
 }

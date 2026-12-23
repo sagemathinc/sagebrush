@@ -66,10 +66,11 @@ def _guess(G, data):
     raise ValueError(_NOT_A_GRAPH)
 
 
-def fill(G, data, format, loops, multiedges, weighted):
+def fill(G, data, format, loops, multiedges, weighted, no_empty=None):
     """Put data's vertices and edges into the empty graph G; loops,
     multiedges and weighted are the constructor's arguments, None where the
-    input decides."""
+    input decides; no_empty: a label {} in a dict_of_dicts is None."""
+    guessed = format is None
     if format is not None and format not in FORMATS:
         raise ValueError("Unknown input format %r" % (format,))
     if format is None:
@@ -86,15 +87,15 @@ def fill(G, data, format, loops, multiedges, weighted):
         admit(data)
         G.add_vertices(range(data))
     elif format in ("dict_of_lists", "dict_of_dicts"):
-        _dictionary(G, data, format, loops, multiedges)
+        _dictionary(G, data, format, loops, multiedges, guessed, no_empty)
     elif format == "list_of_edges":
         for e in data:
-            G.add_edge(*_edge(e))
+            G._add(*_edge(e))
     elif format == "vertices_and_edges":
         vertices, edges = data
         G.add_vertices(vertices)
         for e in edges:
-            G.add_edge(*_edge(e))
+            G._add(*_edge(e))
     elif format == "rule":
         _rule(G, data, loops)
     elif format == "incidence_matrix":
@@ -112,7 +113,7 @@ def _edge(e):
     return _edge_spec(e, False)
 
 
-def _dictionary(G, data, format, loops, multiedges):
+def _dictionary(G, data, format, loops, multiedges, guessed, no_empty):
     values = list(data.values())
     dicts = [isinstance(nb, dict) for nb in values]
     if format == "dict_of_dicts" and not all(dicts):
@@ -120,27 +121,35 @@ def _dictionary(G, data, format, loops, multiedges):
     if format == "dict_of_dicts":
         # (labels that are all lists give parallel edges, one for each label)
         lists = multiedges is None and values and any(values) and all(isinstance(l, list) for nb in values for l in nb.values())
-        G.add_vertices(data)
+        _ends_first(G, data)
+        seen = set()
         for v, nb in data.items():
             for w, l in nb.items():
                 if v == w and not _loop_ok(G, loops):
                     raise ValueError("the graph was built with loops=False but input M has a loop at %s" % (v,))
                 if lists:
+                    # (an undirected edge given from both ends: the first list counts, an empty one too)
+                    if not G._directed and (w, v) in seen:
+                        continue
+                    seen.add((v, w))
                     if not l:
-                        G.add_vertex(w)
                         continue
                     if len(l) > 1:
                         raise _parallel(v, w)
                     l = l[0]
-                G.add_edge(v, w, l)
+                if no_empty and isinstance(l, dict) and not l:
+                    l = None
+                G._add(v, w, l)
+        G._multi = bool(lists) and any(G._adj.values())
         return
     # (a dictionary of neighbours, some of them perhaps with labels, which are
-    # not read, as Sage's; but labels in the first ones are, so a mixture is refused there)
-    if format == "dict_of_lists" and dicts and dicts[0] and values[0]:
+    # not read, as Sage's; but labels in the first ones are, so a mixture is refused there,
+    # unless the format is given)
+    if guessed and dicts and dicts[0] and values[0]:
         raise ValueError("input dict must be a consistent format")
     if not all(isinstance(nb, (list, dict, tuple, set, frozenset, range)) for nb in values):
         raise ValueError(_NOT_A_GRAPH)
-    G.add_vertices(data)
+    _ends_first(G, data)
     for v, nb in data.items():
         seen = set()
         for w in nb:
@@ -151,7 +160,13 @@ def _dictionary(G, data, format, loops, multiedges):
                     raise _parallel(v, w)
                 raise ValueError("non-multigraph got several edges (%s, %s)" % (v, w))
             seen.add(w)
-            G.add_edge(v, w)
+            G._add(v, w, None)
+
+
+def _ends_first(G, data):
+    """Add the dictionary's vertices and then their neighbours, before any
+    edge: a None among them is a new vertex."""
+    G.add_vertices(dict.fromkeys([*data, *(w for nb in data.values() for w in nb)]))
 
 
 def _loop_ok(G, loops):
@@ -240,9 +255,18 @@ def _seidel(G, M):
                 G.add_edge(i, j)
 
 
+def _negative(a):
+    try:
+        return bool(a < 0)
+    except TypeError:
+        return False  # (an entry of a ring with no order)
+
+
 def _incidence(G, M, loops, multiedges):
     n = M.nrows()
     edges = []
+    # (one negative entry, and every column is of an oriented edge)
+    oriented = not G._directed and any(_negative(M[i, k]) for i in range(n) for k in range(M.ncols()))
     for k in range(M.ncols()):
         at = [i for i in range(n) if M[i, k]]
         got = [M[i, k] for i in at]
@@ -255,14 +279,14 @@ def _incidence(G, M, loops, multiedges):
                 raise ValueError("each column represents an edge: -1 goes to 1")
             edges.append((at[0], at[1]) if got[0] == -1 else (at[1], at[0]))
             continue
+        if len(at) == 1 and oriented:
+            raise ValueError("column %s of the (oriented) incidence matrix contains only one nonzero value" % k)
         if len(at) == 1:
             if got != [2]:
                 raise ValueError("each column of a non-oriented incidence matrix must sum to 2, but column %s does not" % k)
             edges.append((at[0], at[0]))
-        elif len(at) == 2 and (got == [1, 1] or sorted(got) == [-1, 1]):
+        elif len(at) == 2 and (sorted(got) == [-1, 1] if oriented else got == [1, 1]):
             edges.append((at[0], at[1]))
-        elif len(at) == 2 and got[0] > 0 and got[1] > 0:
-            raise ValueError("each column of a non-oriented incidence matrix must sum to 2, but column %s does not" % k)
         else:
             raise ValueError("there must be one or two nonzero entries per column in an incidence matrix, got entries %s in column %s" % (got, k))
     G.add_vertices(range(n))
@@ -356,6 +380,9 @@ def _string(G, s, format, loops, multiedges):
 
 # ---------------------------------------------------------------- weights
 
+_START = object()  # the predecessor of a search's first vertex (None may be a vertex)
+
+
 class _BadWeight:
     """The error of an edge whose weight can't be used, raised when it is."""
 
@@ -388,25 +415,53 @@ def _weight(e, weight_function):
     return w
 
 
+_UNUSABLE = (ValueError, TypeError, LookupError, ArithmeticError, AttributeError)
+
+
+def _checked(e, weight_function):
+    """e's weight, an error of any kind a ValueError that names e."""
+    try:
+        w = _weight(e, weight_function)
+    except _UNUSABLE as error:
+        raise ValueError("the weight function cannot find the weight of %r" % (e,)) from error
+    if isinstance(w, _BadWeight):
+        raise w.error
+    return w
+
+
 def weights(G, weight_function=None, check_weight=True):
     """{u: {v: weight}}, the out-neighbours of every vertex: the labels, or
-    weight_function's values. With check_weight an unusable weight anywhere
-    is an error, else only one that a search meets."""
+    weight_function's values, one for an undirected edge. With check_weight an
+    unusable weight anywhere is an error, else only one that a search meets."""
     adj = {v: {} for v in G._adj}
     for e in G.edges(sort=False):
-        w = _weight(e, weight_function)
-        if check_weight and isinstance(w, _BadWeight):
-            raise w.error
+        w = _checked(e, weight_function) if check_weight else _weight(e, weight_function)
         adj[e[0]][e[1]] = w
         if not G._directed:
             adj[e[1]][e[0]] = w
     return adj
 
 
-def dijkstra(G, u, adj):
+class _Along:
+    """weights()'s value with each weight found when a search meets its edge,
+    weight_function called with (u, v, label) for a step from u to v."""
+
+    def __init__(self, G, weight_function):
+        self.G, self.f, self.known = G, weight_function, {}
+
+    def __len__(self):
+        return len(self.G._adj)
+
+    def __getitem__(self, u):
+        if u not in self.known:
+            self.known[u] = {v: _weight((u, v, l), self.f) for v, l in self.G._adj[u].items()}
+        return self.known[u]
+
+
+def dijkstra(u, adj):
     """(distance, predecessor) from u, exact in the weights' own ring."""
     import heapq
-    dist, prev, done = {u: 0}, {u: None}, set()
+    dist, prev, done = {u: 0}, {u: _START}, set()
     heap, k = [(0, 0, u)], 0
     while heap:
         d, _, x = heapq.heappop(heap)
@@ -426,10 +481,10 @@ def dijkstra(G, u, adj):
     return dist, prev
 
 
-def bellman_ford(G, u, adj):
+def bellman_ford(u, adj):
     """(distance, predecessor) from u, negative weights allowed; a negative
     cycle that u reaches is an error, since then there is no shortest path."""
-    dist, prev, rounds, active = {u: 0}, {u: None}, 0, [u]
+    dist, prev, rounds, active = {u: 0}, {u: _START}, 0, [u]
     while active:
         if rounds >= len(adj):
             # (a path of least weight has fewer edges than there are vertices)
@@ -451,7 +506,7 @@ def bellman_ford(G, u, adj):
 def bfs(G, u, cutoff=None):
     """(distance, predecessor) from u, every edge of length 1."""
     from _sage_graph import _sorted
-    dist, prev, frontier, d = {u: 0}, {u: None}, [u], 0
+    dist, prev, frontier, d = {u: 0}, {u: _START}, [u], 0
     while frontier and (cutoff is None or d < cutoff):
         d += 1
         found = []
@@ -465,22 +520,32 @@ def bfs(G, u, cutoff=None):
 
 
 _UNWEIGHTED = ("BFS", "BFS_Bid")
-_DIJKSTRA = ("Dijkstra", "Dijkstra_Bid", "Dijkstra_Boost", "Dijkstra_NetworkX", "Dijkstra_Bid_NetworkX")
-_BELLMAN_FORD = ("Bellman-Ford_Boost", "Bellman-Ford")
+_NEGATIVE = "Bellman-Ford_Boost"
+_ONE = _UNWEIGHTED + ("Dijkstra_Bid", "Dijkstra_NetworkX", "Dijkstra_Bid_NetworkX", _NEGATIVE)
+_EVERY = ("BFS", "Dijkstra_Boost", "Dijkstra_NetworkX", _NEGATIVE)
 
 
-def search(G, u, by_weight=False, algorithm=None, weight_function=None, check_weight=True, cutoff=None):
+def search(G, u, by_weight=False, algorithm=None, weight_function=None, check_weight=True, cutoff=None, every=False):
     """(distance, predecessor) from u by the algorithm named, as Sage names
-    them (the ones of a name agree on the distances)."""
-    if algorithm is not None and algorithm not in _UNWEIGHTED + _DIJKSTRA + _BELLMAN_FORD:
+    them (the ones of a name agree on the distances): for one path, or every
+    one (shortest_paths), whose algorithms, weights and default differ."""
+    if algorithm is not None and algorithm not in (_EVERY if every else _ONE):
         raise ValueError("unknown algorithm %r" % (algorithm,))
     by_weight = by_weight or weight_function is not None
     if by_weight and algorithm in _UNWEIGHTED:
         raise ValueError("the %r algorithm does not work on weighted graphs" % algorithm)
     if not by_weight:
-        return bfs(G, u, cutoff)
-    adj = weights(G, weight_function, check_weight)
-    return (bellman_ford if algorithm in _BELLMAN_FORD else dijkstra)(G, u, adj)
+        return bfs(G, u, cutoff if algorithm in (None, "BFS") else None)
+    if every:
+        adj = weights(G, weight_function, check_weight)
+        if algorithm is None and any(not isinstance(w, _BadWeight) and w < 0 for nb in adj.values() for w in nb.values()):
+            algorithm = _NEGATIVE
+    else:
+        if check_weight:
+            for e in G.edges(sort=False):
+                _checked(e, weight_function)
+        adj = _Along(G, weight_function)
+    return (bellman_ford if algorithm == _NEGATIVE else dijkstra)(u, adj)
 
 
 def path_to(prev, v):
@@ -488,7 +553,7 @@ def path_to(prev, v):
     if v not in prev:
         return []
     path = [v]
-    while prev[path[-1]] is not None:
+    while prev[path[-1]] is not _START:
         path.append(prev[path[-1]])
     path.reverse()
     return path
