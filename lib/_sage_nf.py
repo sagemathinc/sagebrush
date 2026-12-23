@@ -17,15 +17,34 @@ _QUADRATIC_SHORTCUT_DISCRIMINANT = 1000
 _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
+from _sage_poly import FactorizationOrder
 import functools as _ft
 from _erh import unproven as _unproven
 import sys as _sys
+
+
+def _is_quotient_element(x):
+    """Whether x is an element of a quotient ring R/(f) or of a relative extension."""
+    m = _sys.modules.get("_sage_frac")
+    return m is not None and isinstance(x, m.QuotientElement)
 
 
 def _is_nf_polynomial(x):
     """Whether x is a polynomial over a number field (_sage_nfpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_nfpoly")
     return m is not None and isinstance(x, m.Polynomial_nf)
+
+
+def _is_expression(x):
+    """Whether x is an element of the symbolic ring (_sage_expr, loaded on demand)."""
+    m = _sys.modules.get("_sage_expr")
+    return m is not None and isinstance(x, m.Expression)
+
+
+def _is_mpolynomial(x):
+    """Whether x is a polynomial in several variables or a quotient of two (_sage_mpoly, loaded on demand)."""
+    m = _sys.modules.get("_sage_mpoly")
+    return m is not None and isinstance(x, (m.MPolynomial, m.MFraction))
 
 
 def _sa():
@@ -178,7 +197,7 @@ def _generator_name(names):
     return _sa()._poly_var_name(names)
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, number_field_member as _number_field_member, _ALGEBRAIC, _is_a, _layer, _rational  # Sage's generic parent methods (defaults)
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
@@ -238,6 +257,10 @@ class NumberField_absolute(_ParentMethods):
             u^2 + (2*a)*u*v + 2*v^2
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def gen(self, i=0):
@@ -319,11 +342,32 @@ class NumberField_absolute(_ParentMethods):
                 # coercions between unrelated fields stay refused)
                 if all(c == 0 for c in x._c[1:]):
                     return self(x._c[0])
+                y = _more()._embedded_convert(x, self)
+                if y is not None:
+                    return y
                 if _cyclo_maps(self, x._K):
                     # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage)
                     raise ValueError("Element %s has no image in the codomain" % (x,))
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
+        S = getattr(x, "_S", None)
+        if S is not None and hasattr(x, "lift"):
+            from _sage_frac import QuotientElement, _same_number_field
+            if isinstance(x, QuotientElement):
+                p = x.lift()
+                if S.base_ring() is self:
+                    # (a relative extension's element converts when it is rational, as Sage)
+                    if p.degree() > 0 or any(p[0].list()[1:]):
+                        raise ValueError("cannot convert %s to %s (regardless of embeddings)" % (x, self))
+                    return self(p[0])
+                if _same_number_field(S, self):
+                    return self(p.list())
+                raise TypeError("unable to convert %s to %s" % (x, self))
+        kind, v = _layer(x)
+        if kind == "constant" and not _is_nf_polynomial(x) and type(x).__name__ not in ("Polynomial", "Series"):
+            return self(v)  # (a constant of a ring of polynomials or fractions; Sage refuses a series)
+        if _is_a(x, _ALGEBRAIC) or _is_expression(x):
+            return self._from_algebraic(x)
         if isinstance(x, (list, tuple)):
             c = self._from_user([_real_to_q(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
@@ -340,13 +384,97 @@ class NumberField_absolute(_ParentMethods):
             c = x[0]
             # (from another field, through QQ: Sage's message names the rational)
             return c if c._K is self else self(c._rational_())
-        if _is_expression(x) and _nf_embedded(self):
-            y = _more()._from_expression(x, self)
-            if y is not None:
-                return y
-        elif _is_expression(x):
-            x = _sa().QQ(x)  # (a rational constant, N(SR(3)), as Sage)
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
+
+    def _gen_value(self):
+        """The generator as a complex number, by the field's embedding."""
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None:
+            import cmath
+            return cmath.exp(2j * cmath.pi / int(n))
+        v = str(self._emb).replace("?", "").replace("*I", "j").replace(" ", "")
+        return complex("1j" if v == "I" else "-1j" if v == "-I" else v)
+
+    def _from_algebraic(self, x):
+        """The element equal to x, a number of AA, QQbar or the symbolic ring:
+        a rational one, or, when the field has an embedding, an algebraic one
+        that it gives.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(5); K((1 + sqrt(5))/2), K(-AA(20).sqrt()), K(SR(1/2))
+            (1/2*a + 1/2, -2*a, 1/2)
+            sage: C.<z> = CyclotomicField(5); C(QQbar.zeta(5)^2 - 3), QuadraticField(-1, 'i')(I)
+            (z^2 - 3, i)
+            sage: NumberField(QQ['x']('x^2 - 5'), 'b')(sqrt(5))
+            Traceback (most recent call last):
+            ...
+            ValueError: need a real or complex embedding to convert a non rational element of a different ring into a number field
+            sage: K(sqrt(2))
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert sqrt(2) to Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
+        """
+        q = _rational(x)
+        if q is not None:
+            return self(q)
+        if _is_expression(x) and x._names():
+            raise TypeError("unable to convert %s to %r" % (x, self))
+        no = TypeError("unable to convert %s to %r" % (x, self))
+        embedded = _nf_embedded(self)
+        if embedded and self._n == 2 and _is_expression(x):
+            y = _more()._from_expression(x, self)
+            if y is None:
+                raise no
+            return y
+        try:
+            v = _sa().QQbar(x)
+        except (TypeError, ValueError):
+            raise no from None
+        f = v.minpoly()
+        if self._n % f.degree():
+            raise no
+        roots = self[str(f.variable_name())](f.list()).roots(multiplicities=False)
+        if not roots:
+            raise no
+        if not embedded:
+            raise ValueError("need a real or complex embedding to convert a non rational element of a different ring into a number field")
+        coordinates = [self._to_user(r._c) for r in roots]
+        size = max(_F(c).numerator.bit_length() + _F(c).denominator.bit_length() for cs in coordinates for c in cs)
+        prec = 64 + 2 * size
+        while prec <= 1 << 20:
+            # (each root of f in the field, by the embedding, against x: those within the error of both values)
+            C = _sa().ComplexField(prec)
+            g, z = self._gen_value_mp(C), C(v)
+            near = []
+            for r, cs in zip(roots, coordinates):
+                w, bound = C(0), abs(z) + 1
+                for c in reversed(cs):
+                    w, bound = w * g + C(c), bound * (abs(g) + 1) + abs(C(c))
+                if abs(w - z) <= bound * _sa().RealField(prec)(2) ** (16 - prec):
+                    near.append(r)
+            if not near:
+                raise no
+            if len(near) == 1:
+                return near[0]
+            prec *= 2
+        raise NotImplementedError("the conjugates of %s are too close to tell apart in sagebrush" % (x,))
+
+    def _gen_value_mp(self, C):
+        """The generator in C, a ComplexField(p), by the field's embedding:
+        the root of its polynomial nearest to _gen_value()."""
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None:
+            R = _sa().RealField(C.precision())
+            return C(0, 2 * R.pi() / int(n)).exp()
+        z, f = C(self._gen_value()), [C(c) for c in self._uf]
+        bits = 40
+        while bits < 4 * C.precision():
+            u, d = C(0), C(0)
+            for c in reversed(f):
+                u, d = u * z + c, d * z + u
+            z, bits = z - u / d, 2 * bits
+        return z
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
@@ -426,15 +554,23 @@ class NumberField_absolute(_ParentMethods):
         # same object (_unique) and their elements, ideals and coercions agree
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
-        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
+        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._var == self._var and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
-        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
+        return hash((self._uf, self._var, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
-        return isinstance(x, NumberFieldElement) and (x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None)
+        if _is_quotient_element(x):
+            # (QQ[X]/(f)'s element when this is the same field; a relative extension's rational one)
+            try:
+                return bool(self(x) == x)
+            except (TypeError, ValueError):
+                return False
+        if isinstance(x, NumberFieldElement) and x._K is not self and _cyclo_order(self) and _cyclo_order(x._K):
+            return _more()._cyclo_convert(x, self) is not None
+        return _number_field_member(self, x)
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -1288,11 +1424,6 @@ def _is_rational_polynomial(f):
     return isinstance(f, Polynomial)
 
 
-def _is_expression(x):
-    m = _sys.modules.get("_sage_expr")
-    return m is not None and isinstance(x, m.Expression)
-
-
 def _is_algebraic(x):
     m = _sys.modules.get("_sage_qqbar")
     return m is not None and isinstance(x, m.AlgebraicNumber)
@@ -1506,9 +1637,19 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # (the array answers for each of its values)
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
-        rel = _sys.modules.get("_sage_nf_relative")
-        if rel is not None and isinstance(other, rel.QuotientElement) and isinstance(other.parent(), rel.NumberField_relative):
-            return NotImplemented  # compare in the extension
+        if _is_quotient_element(other):
+            return NotImplemented  # compare in the extension, or in the quotient ring
+        if _is_nf_polynomial(other):
+            return NotImplemented  # (the polynomial compares, in its ring: a == K['y'](a) as K['y'](a) == a)
+        if _is_mpolynomial(other):
+            # (a constant polynomial, or a quotient that is one, is its constant)
+            if hasattr(other, "numerator") and hasattr(other, "_den"):
+                if not other._den.is_one():
+                    return NotImplemented
+                other = other._num
+            if not other.is_constant():
+                return False
+            other = other.constant_coefficient()
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
@@ -1520,11 +1661,13 @@ class NumberFieldElement(_RationalValue):
             m, n = _cyclo_order(self._K), _cyclo_order(other._K)
             if m is not None and n is not None:
                 return self._c == other._c if m == n else _more()._cyclo_lowest(m, self._c) == _more()._cyclo_lowest(n, other._c)
-            # in different fields only rational numbers compare, as the
-            # rationals they are (K(1) == 1 == L(1); hashes agree)
-            if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
-                return self._c[0] == other._c[0]
-            return False
+            # in different fields rational numbers compare, as the
+            # rationals they are (K(1) == 1 == L(1); hashes agree), and so
+            # do the values of embedded fields when one contains the other
+            if all(c == 0 for c in self._c[1:]) or all(c == 0 for c in other._c[1:]):
+                return not any(self._c[1:]) and not any(other._c[1:]) and self._c[0] == other._c[0]
+            y = _more()._embedded_convert(other, self._K)
+            return y is not None and y._c == self._c
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
@@ -1563,8 +1706,11 @@ class NumberFieldElement(_RationalValue):
         if type(self._K) is NumberField_absolute and _is_rational_polynomial(other):
             # (K(f) is f at the generator, but arithmetic with f is in K[x]: x + a was 2*a)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
-        if _is_expression(other) or _nf_embedded(self._K) and _is_algebraic(other):
+        if _is_expression(other) or _is_algebraic(other):
             # (the two meet in SR, AA or QQbar, or nowhere)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if _is_quotient_element(other):
+            # (K(w) converts, but arithmetic is the quotient's or the extension's)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
@@ -1877,6 +2023,47 @@ class Order:
             gens = _ring_generators(K, K.integral_basis())
         return "%s generated by %s in %r" % (name, repr(gens[0]) if len(gens) == 1 else "[%s]" % ", ".join(repr(x) for x in gens), K)
 
+    def __contains__(self, x):
+        """Whether x is an algebraic integer of the field.
+
+        EXAMPLES::
+
+            sage: K.<s> = QuadraticField(5); O = K.ring_of_integers()
+            sage: s in O, (1 + s)/2 in O, s/2 in O, 3 in O, 1/2 in O
+            (True, True, False, True, False)
+        """
+        if type(x) is int:
+            return True
+        if x not in self._K:
+            return False
+        try:
+            return self._K(x).is_integral()
+        except NotImplementedError:
+            return x.is_integer()  # (a decimal number whose two readings differ, neither an integer)
+
+    def __call__(self, x):
+        """x as an element of the order; TypeError when it is none.
+
+        EXAMPLES::
+
+            sage: K.<s> = QuadraticField(5); O = K.ring_of_integers(); O(2), O((1 + s)/2)
+            (2, 1/2*s + 1/2)
+            sage: O(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: Not an element of the order.
+        """
+        if isinstance(x, (list, tuple)):
+            # (coordinates on the Z-basis, as Sage)
+            B, ZZ = self.basis(), _sa().ZZ
+            if len(x) > len(B):
+                raise TypeError("%d coordinates for an order of rank %d" % (len(x), len(B)))
+            return sum((ZZ(c) * b for c, b in zip(x, B)), self._K(0))
+        y = self._K(x)
+        if not y.is_integral():
+            raise TypeError("Not an element of the order.")
+        return y
+
     def basis(self):
         """A Z-basis.
 
@@ -2179,7 +2366,7 @@ class PrimeIdeal:
         return IdealFactorization([(self, _exact_int(e, "an exponent"))])
 
 
-class IdealFactorization(list):
+class IdealFactorization(FactorizationOrder, list):
     """A factorization of an ideal into prime ideals.
 
     EXAMPLES::
@@ -2191,6 +2378,31 @@ class IdealFactorization(list):
         3
     """
     _latex_container = True  # (latex() writes it as a list, as before; not yet as Sage writes it)
+
+    def _order_ideals(self, other):
+        """-1, 0 or 1: by the least positive integer in the ideal, then by the
+        norm (Sage compares the ideals' matrices)."""
+        if self and other and self[0][0]._K != other[0][0]._K:
+            raise TypeError("unsupported operand parent(s): ideals of two number fields")
+        if list(self) == list(other):
+            return 0
+        if any(e < 0 for F in (self, other) for _, e in F):
+            raise NotImplementedError("the order of fractional ideals that are not integral is not available in sagebrush yet")
+
+        def key(F):
+            least, norm = {}, 1
+            for P, e in F:
+                least[P._p] = max(least.get(P._p, 0), -(-e // P._e))
+                norm *= P.norm() ** e
+            m = 1
+            for p, e in least.items():
+                m *= p ** e
+            return m, norm
+        a, b = key(self), key(other)
+        if a == b:
+            raise NotImplementedError("the order of two ideals of the same norm and the same least integer is not available in sagebrush yet")
+        return 1 if a > b else -1
+
     def __repr__(self):
         if not self:
             return "1"
@@ -2411,7 +2623,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old
@@ -2419,8 +2631,10 @@ def _unique(K):
     return K
 
 
-def QuadraticField(D, name="a", names=None, **kwds):
-    """K.<a> = QuadraticField(D): Q(sqrt(D)), printed with Sage's embedding.
+def QuadraticField(D, name="a", names=None, embedding=True, **kwds):
+    """K.<a> = QuadraticField(D): Q(sqrt(D)), printed with Sage's embedding:
+    a is the root nearest to embedding, by default the positive one (or the
+    one above the real axis), and None is no embedding.
 
     EXAMPLES::
 
@@ -2430,6 +2644,8 @@ def QuadraticField(D, name="a", names=None, **kwds):
         (-5, 2)
         sage: QuadraticField(-1, 'b')
         Number Field in b with defining polynomial x^2 + 1 with b = 1*I
+        sage: QuadraticField(5, embedding=-2.2), QuadraticField(5, embedding=None)
+        (Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?, Number Field in a with defining polynomial x^2 - 5)
         sage: QuadraticField(5/2)  # sagebrush only (Sage: Q(sqrt(5/2)))
         Traceback (most recent call last):
         ...
@@ -2449,6 +2665,12 @@ def QuadraticField(D, name="a", names=None, **kwds):
     r = math.isqrt(abs(D))
     root = str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))
     emb = root if D > 0 else root + "*I"
+    if embedding is None:
+        emb = None
+    elif embedding is not True:
+        z = complex(embedding)
+        if (z.real if D > 0 else z.imag) < 0:
+            emb = "-" + emb
     return _unique(NumberField_absolute([-D, 0, 1], str(name), emb))
 
 

@@ -44,6 +44,8 @@ EXAMPLES::
 """
 
 import operator as _op
+from fractions import Fraction as _Fraction
+from sys import modules as _modules
 from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
@@ -187,6 +189,158 @@ def parent_of(x):
         except TypeError:
             pass
     return T
+
+
+_POLYNOMIALS = (("_sage_poly", "Polynomial"), ("_sage_ff", "Polynomial_ff"), ("_sage_nfpoly", "Polynomial_nf"),
+                ("_sage_rpoly", "PolynomialInexact"), ("_sage_mpoly", "MPolynomial"), ("_sage_tower", "_TowerPolynomial"))
+_TOWER = (("_sage_tower", "_TowerPolynomial"),)
+_FRACTIONS = (("_sage_frac", "FractionFieldElement"), ("_sage_mpoly", "MFraction"))
+_SERIES = (("_sage_series", "Series"),)
+_SEVERAL = (("_sage_mpoly", "MPolynomial"), ("_sage_mpoly", "MFraction"))
+_NUMBER_FIELD = (("_sage_nf", "NumberFieldElement"),)
+_ALGEBRAIC = (("_sage_qqbar", "AlgebraicNumber"),)
+_INTERVAL = (("_sage_real", "RealIntervalElement"),)
+_BIG_FLOAT = (("_sage_real", "RealNumberMP"),)
+_POLYNOMIALS_SERIES = _POLYNOMIALS + _SERIES
+
+_KINDS = {}  # (a type, id of one of the tuples above): whether it is one of the classes
+
+
+def _is_a(x, classes):
+    """Whether x is of one of the classes (module, name; one of the tuples
+    above), a module not yet imported having no elements."""
+    T = type(x)
+    r = _KINDS.get((T, id(classes)))
+    if r is None:
+        # (a type of a module that isn't imported yet has no elements, so the answer for a type is final)
+        r = _KINDS[T, id(classes)] = any(
+            c is not None and issubclass(T, c) for c in (getattr(_modules.get(mod), name, None) for mod, name in classes))
+    return r
+
+
+def _series_value(x):
+    """x, or the constant that a series over other rings is, exactly."""
+    while _is_a(x, _SERIES) and x._prec is None and (not x._c or x._v == 0 and len(x._c) == 1):
+        x = x._c[0] if x._c else x._R._base(0)
+    return x
+
+
+def _characteristic(x):
+    """The characteristic of x's parent, 0 when it has none."""
+    return _ring_characteristic(parent_of(x))
+
+
+def _ring_characteristic(R):
+    try:
+        if not hasattr(R, "characteristic") and hasattr(R, "ring"):
+            R = R.ring()  # (a field of fractions)
+        return int(getattr(R, "characteristic", int)())
+    except (TypeError, NotImplementedError):
+        return 0
+
+
+def _is_real(x):
+    """Whether x is a real number of a limited precision (a float, an element
+    of RR, RDF or RealField(p); not an interval)."""
+    return isinstance(x, float) or _is_a(x, _BIG_FLOAT)
+
+
+def _finite(x):
+    return bool(x - x == 0)
+
+
+def _rational(x):
+    """x as an element of QQ when x is a rational number of a number field,
+    of AA or QQbar, or of the symbolic ring, else None."""
+    if _is_a(x, _NUMBER_FIELD) or _is_a(x, _ALGEBRAIC) or getattr(parent_of(x), "_symbolic_ring", False):
+        try:
+            return _parent_QQ()(x._rational_())
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            pass
+    return None
+
+
+def _layer(x):
+    """(kind, constant): what x is among the elements of rings over another
+    ring: "constant" with its value there, "other" for a polynomial, a
+    fraction or a series that is not constant, and None for a number."""
+    if type(x) is int:
+        return None, None
+    if _is_a(x, _POLYNOMIALS):
+        return ("constant", x.constant_coefficient()) if x.degree() <= 0 else ("other", None)
+    if _is_a(x, _FRACTIONS):
+        n, d = x.numerator(), x.denominator()
+        if n.degree() > 0 or d.degree() > 0:
+            return "other", None
+        n, d = n.constant_coefficient(), d.constant_coefficient()
+        if d == 1:
+            return "constant", n
+        return "constant", (_parent_QQ()(n) / d if isinstance(n, int) else n / d)
+    if _is_a(x, _SERIES):
+        if x._prec is None and (not x._c or x._v == 0 and len(x._c) == 1):
+            return "constant", x._c[0] if x._c else x._R._base(0)
+        return "other", None
+    return None, None
+
+
+def _has_embedding(K):
+    """Whether the number field K has an embedding in the complex numbers."""
+    return getattr(K, "_emb", None) is not None or getattr(K, "_cyclotomic_order", None) is not None
+
+
+def _embedded(x, real):
+    """Whether x, an element of a number field, has a value in the real
+    (real=True) or the complex numbers: its field has an embedding, and x is
+    rational or the embedding is a real one for the real numbers."""
+    K = x.parent()
+    if not _has_embedding(K):
+        return False
+    return not real or _rational(x) is not None or getattr(K, "_cyclotomic_order", None) is None and "I" not in str(K._emb)
+
+
+def _parent_QQ():
+    return _modules["_sage_poly"].QQ
+
+
+def _rules():
+    """lib/_sage_member.py, the rules of `x in R`, loaded at the first one
+    that needs them."""
+    global _member_rules
+    if _member_rules is None:
+        import _sage_member
+        _member_rules = _sage_member
+    return _member_rules
+
+
+_member_rules = None
+
+
+def member(R, x):
+    return _rules().member(R, x)
+
+
+def number_field_member(K, x):
+    return _rules().number_field_member(K, x)
+
+
+def value_member(R, x):
+    return _rules().value_member(R, x)
+
+
+def polynomial_member(R, x, B=None):
+    return _rules().polynomial_member(R, x, B)
+
+
+def fraction_member(F, x):
+    return _rules().fraction_member(F, x)
+
+
+def series_member(R, x):
+    return _rules().series_member(R, x)
+
+
+def matrix_member(M, x):
+    return _rules().matrix_member(M, x)
 
 
 class SetPythonType:

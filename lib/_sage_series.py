@@ -186,7 +186,7 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
     return _RINGS[key]
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, series_member as _series_member  # Sage's generic parent methods (defaults)
 class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
@@ -487,11 +487,7 @@ class SeriesRing_(_ParentMethods):
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _series_member(self, x)
 
 
 def _coerces_into(x, B):

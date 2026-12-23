@@ -376,6 +376,67 @@ unchanged answers without a certificate.
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
 
+## The parent of an empty sum
+
+`parent(sum([]))` is `Integer Ring` in Sagebrush and `<class 'int'>` in Sage 10.10. Python's `sum` starts at its own
+`0`. In Sage that is a Python `int`, a type apart from `Integer`. Sagebrush has one type for both, and its integers are
+the elements of ZZ. The value is 0 in both, and it behaves as Sage's: `sum([]) == 0`, `sum([]) in ZZ`,
+and `sum([])/2` is the rational number 0.
+
+Pinned by `test/sage-deviations.test.ts`.
+
+## Membership in a ring depends on the value alone
+
+In Sage 10.10 `x in R` converts `x` and compares, so the answer can depend on how a number was written, and the
+conversion's own error can come through. Sagebrush answers by the value.
+
+With `K = QuadraticField(5, 'a')` and `t, u = var('t,u')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `1.23456789 in QQ`, `1.23456789 in K` | False, False | True, True |
+| `(1.23456789 + 0) in QQ` | True | True |
+| `I*I in K['x']` | False | True |
+| `SR(-1) in K['x']` | True | True |
+| `u in K['t']` | NotImplementedError | False |
+
+- A decimal literal and the same real number computed are equal, and both are a rational number at their precision.
+- `I*I` is $-1$, and `K['x']` has $-1$.
+- `u` is not a polynomial in `t`. `K['t'](u)` is an error in both, a TypeError in Sagebrush as it is for `QQ['t'](u)`.
+
+## Equal terms of a polynomial over an inexact field are added
+
+A dictionary for `RR['x,y']` can name one monomial twice, `(1,)` and `(1, 0)`. Sage 10.10 keeps the two terms apart:
+it evaluates the polynomial to the sum, but its zero test and its equality see two terms. Sagebrush adds them.
+
+With `P = RR['x,y']` and `x = P.gen(0)`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `P({(1, 0): 1, (1,): -1}).is_zero()` | False | True |
+| `P({(1,): 1, (1, 0): 2}) == 3*x` | False | True |
+| `P({(1,): 1, (1, 0): 2})(1, 1)` | 3.00000000000000 | 3.00000000000000 |
+
+$x - x$ is $0$ and $x + 2x$ is $3x$, and the values of both polynomials say so in Sage too.
+
+Ruling for both sections: the standing rule of December 2026 that Sagebrush gives the provably right answer where
+Sage's is wrong or weaker. Pinned by `test/sage-deviations.test.ts`.
+
+`sage-tests/test_ring_membership_grid.sage` asks for 391 elements and 50 rings, 19,550 pairs. 19,146 of them are
+recorded from Sage and are the same here. The others are listed in the file, and are of three kinds:
+
+- **Sagebrush has the element and Sage doesn't** (249 pairs). Most are constants of a series ring or a fraction field in
+  a ring that has the same constant: `QQ[['x']](1) in ZZ[['x']]`, `SR(1) in LaurentSeriesRing(QQ, 'x')`,
+  `QQ['x,y'].fraction_field().gen(0) in QQ['x']`. The decimal literal is of this kind too.
+- **Sage has the element and Sagebrush doesn't** (83 pairs). These are gaps: residues in rings of characteristic 0
+  (`GF(5)['x'].fraction_field()(1) in ZZ['x']`), the zeros of complex numbers and series in a space of matrices, and
+  `RIF(1) in QQ['x,y']`.
+- **Sage raises an error** (72 pairs).
+
+Polynomial rings over polynomial rings, over their fields of fractions and over SR follow the same rule:
+`QQ['s'].gen() in ZZ['s']['t']` is True, as `QQ['s'].gen() in ZZ['s']` is, where Sage says False. The answers that both
+give are recorded in `sage-tests/test_tower_membership_and_factorizations.sage`.
+
 ## Trigonometric identities Sage does not prove
 
 `is_zero()` and `bool(f == g)` are `True` when the difference is proved to be identically zero or `simplify_full()`
@@ -429,6 +490,75 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Negative powers modulo a polynomial over AA, QQbar and relative number fields
+
+`pow(f, -n, m)` is the inverse of $f^n$ modulo $m$. Over AA, QQbar and a
+relative number field, Sage 10.10 ignores the modulus when the exponent is negative and gives the fraction $1/f^n$. Sagebrush gives the inverse, and a ZeroDivisionError where $f$
+and $m$ have a common factor, since then no inverse exists.
+
+| Input, with `t = AA['t'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `pow(t, -1, t^2 + 1)` | `1/t` | `-t` |
+| `pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` |
+| `pow(t, -1, t)` | `1/t` | ZeroDivisionError |
+| `pow(t - 1, -1, t^2 - 1)` | `1/(t - 1)` | ZeroDivisionError |
+| `pow(t, -1, AA['t'](1))` | `1/t` | `0` |
+
+The proof is a multiplication: $t \cdot (-t) = 1 - (t^2 + 1)$, so $-t$ is the inverse of $t$ modulo $t^2 + 1$. Modulo a
+nonzero constant every polynomial is 0, and $0 \cdot 0 = 0 = 1$ there, so the inverse is 0. A
+zero base raises ZeroDivisionError in both, whatever the modulus. Pinned by
+`test/sage-deviations.test.ts`.
+
+## Equality of algebraic and inexact numbers
+
+Over AA and QQbar, a constant polynomial equals an element of RR, RDF, CC, CDF, `RealField(p)` or
+`ComplexField(p)` when the two are the same number: the inexact one stands for its exact binary value.
+Sage 10.10 does this for most numbers (`AA['t'](1/3) == RR(1/3)` is False in both), but it rounds some algebraic
+numbers first, and then calls unequal numbers equal.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `AA['t'](2^21 + 1) == RealField(20)(2^21 + 1)` | True | False |
+| `AA['t'](1/2^1100) == RDF(1/2^1100)` | True | False |
+| `AA['t'](10^400) == RDF(10^400)` | True | False |
+
+The right-hand sides are $2^{21}$, $0$ and infinity. The first number has 22 significant bits and `RealField(20)`
+keeps 20 of them, and $2^{-1100} \ne 0$. Pinned by `test/sage-deviations.test.ts`, and the cases where both agree by
+`sage-tests/test_algebraic_conversions.sage`.
+
+## Named constants read from strings
+
+`SR('golden_ratio')` and `SR('log2')` are constants, as in Sage, and Sagebrush writes them by their exact values.
+It refuses the constants that it can't compute yet, where it used to make a free variable of the name.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `SR('golden_ratio')` | `golden_ratio` | `1/2*sqrt(5) + 1/2` |
+| `SR('log2')` | `log2` | `log(2)` |
+| `SR('catalan')`, and `khinchin`, `glaisher`, `twinprime`, `mertens` | the constant | NotImplementedError |
+
+The values are equal: the golden ratio is $(1 + \sqrt5)/2$. The numbers and equalities are pinned by
+`sage-tests/test_algebraic_conversions.sage`, and the texts by
+`test/sage-deviations.test.ts`. A name the user declared, as `var('catalan')`, stays that variable.
+
+## Integers from exact constants
+
+`Integer(x)` and `ZZ(x)` of a symbolic constant give an integer only when the constant is proved equal to it, and a
+TypeError otherwise, never a truncation. Sagebrush also proves equalities that Sage 10.10 refuses to look for, and it
+takes a number of another Python library (`decimal.Decimal`, `fractions.Fraction`, `mpmath.mpf`, `sympy.Integer`)
+when it equals an integer.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Integer((sqrt(2) + 1)^2 - 2*sqrt(2))` | TypeError | `3` |
+| `Integer(log(12)/log(2) - log(3)/log(2))` | TypeError | `2` |
+| `Integer(Decimal('2'))` | TypeError | `2` |
+| `Integer(Decimal('2.5'))`, `Integer(pi)` | TypeError | TypeError |
+
+The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. An irrational constant is compared with an integer up to 16384 bits; a
+larger one is a TypeError unless it simplifies to an integer. Pinned by
+`test/sage-deviations.test.ts`, and the TypeErrors by `sage-tests/test_algebraic_conversions.sage`.
 
 ## Roots that Sage rounds below its own precision
 

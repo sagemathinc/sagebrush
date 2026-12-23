@@ -686,7 +686,7 @@ class _TowerPolynomial:
         return roots if multiplicities else [x for x, e in roots]
 
 
-class _Factorization(list):
+class _Factorization(_poly.FactorizationOrder, list):
     def __init__(self, items, unit):
         super().__init__(items)
         self._unit = unit

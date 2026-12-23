@@ -96,11 +96,11 @@ def _round_q(n, d, prec, rnd="RNDN", shift=0):
         # below the exponent range: decided on the exact value (the rounded
         # one has lost its sticky bit: an exact u/2 (1 + 2^-100) rounds to
         # the smallest number u, not to 0)
-        return _underflow(neg, a, d, shift, rnd)
+        return _underflow(neg, a, d, shift, rnd, prec)
     return (-q if neg else q), e + shift
 
 
-def _underflow(neg, a, d, shift, rnd):
+def _underflow(neg, a, d, shift, rnd, prec):
     """The rounding of the nonzero (-1)^neg a/d 2^shift, whose rounding with
     an unbounded exponent falls below 2^(EMIN - 1) (MPFR's documented
     rule): 0 or the smallest number u = 2^(EMIN - 1), by the rounding mode;
@@ -111,7 +111,8 @@ def _underflow(neg, a, d, shift, rnd):
     else:
         up = rnd == "RNDA" or (rnd == "RNDU" and not neg) or (rnd == "RNDD" and neg)
     if up:
-        return (-1 if neg else 1), _EMIN - 1
+        # (u with a mantissa of prec bits, as every other number's: #15563)
+        return (-1 if neg else 1) << (prec - 1), _EMIN - prec
     # (a zero keeps the sign: RealNumberMP reads -0 from this exponent)
     return 0, (_NEGZ_E if neg else 0)
 
@@ -124,7 +125,7 @@ def _round_int(m, e, prec, rnd="RNDN"):
     if b <= prec:
         s = prec - b
         if e - s + prec < _EMIN:
-            return _underflow(m < 0, abs(m), 1, e, rnd)
+            return _underflow(m < 0, abs(m), 1, e, rnd, prec)
         return m << s, e - s
     return _round_q(m, 1, prec, rnd, e)
 
@@ -176,7 +177,7 @@ def _range(R, m, e):
     else:
         up = rnd == "RNDA" or (rnd == "RNDU" and not neg) or (rnd == "RNDD" and neg)
     if up:
-        return (-1 if neg else 1), _EMIN - 1, None
+        return (-1 if neg else 1) << (p - 1), _EMIN - p, None
     return 0, 0, None
 
 
@@ -1199,7 +1200,8 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+import _parents
+from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
@@ -1226,6 +1228,10 @@ class RealField_(_ParentMethods):
             Univariate Polynomial Ring in t over Real Field with 100 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec, rnd="RNDN"):
@@ -1413,11 +1419,7 @@ class RealField_(_ParentMethods):
         return _to_real(self, x, base)
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _value_member(self, x)
 
     def random_element(self, min=-1, max=1):
         """A random number in [min, max].
@@ -1775,11 +1777,12 @@ class RealNumberMP:
 
         EXAMPLES::
 
-            sage: RealField(20)(1/3).exact_rational()
-            699051/2097152
+            sage: RealField(20)(1/3).exact_rational(), RealField(20)(3).exact_rational().parent()
+            (699051/2097152, Rational Field)
         """
-        from _sage_poly import _norm
-        return _norm(self._q())
+        if self._special:
+            raise ValueError("unable to convert %s to a rational number" % ("NaN" if self._special == "nan" else self))
+        return _sa().QQ(self._q())
 
     def simplest_rational(self):
         """Return the rational rounding to this value with the smallest
@@ -4404,8 +4407,14 @@ def _complex_contains(field, x):
     # Neither makes these elements of a complex field.
     if isinstance(x, (str, bytes, RealIntervalElement)):
         return False
-    if hasattr(x, "constant_coefficient") and hasattr(x, "is_constant"):
-        return x.is_constant() and _complex_contains(field, x.constant_coefficient())
+    if _is_a(x, _parents._SERIES):
+        c = _series_value(x)
+        return c is not x and not _is_a(c, _parents._SERIES) and not _parents._characteristic(x) and c in _parents._ZZ[0]
+    kind, c = _layer(x)
+    if kind is not None:
+        return kind == "constant" and not _parents._characteristic(x) and _complex_contains(field, c)
+    if _is_a(x, _NUMBER_FIELD):
+        return _embedded(x, False)
     if isinstance(x, (RealNumberMP, ComplexNumberMP, float, complex)):
         return True
     try:
@@ -4443,6 +4452,10 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __init__(self, prec):
@@ -5062,6 +5075,12 @@ class ComplexNumberMP:
                 return equal
             if o.variables():
                 return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
+        m = _sys.modules.get("_sage_ff")
+        if m is not None and m.is_generic_polynomial(o):
+            return NotImplemented  # (a polynomial over AA or QQbar compares its constant)
+        m = _sys.modules.get("_sage_qqbar")
+        if m is not None and isinstance(o, m.AlgebraicNumber):
+            return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5992,6 +6011,19 @@ class RealIntervalField_:
 
     def __repr__(self):
         return "Real Interval Field with %d bits of precision" % self._prec
+
+    def __contains__(self, x):
+        if _is_real(x) or hasattr(x, "degree") and _is_real(_layer(x)[1]):
+            return False  # (a number of a limited precision has no canonical interval)
+        x = _series_value(x)
+        q = _rational(x)
+        if q is not None and not isinstance(x, _F):
+            # (a rational number of AA, SR or an embedded number field: by its value)
+            return x in _sa().SR and _member(self, q)
+        try:
+            return _member(self, x)
+        except NotImplementedError:
+            return False  # (a symbolic value with no enclosure: I, x)
 
     def is_field(self, proof=True):
         """True.
