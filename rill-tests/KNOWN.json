@@ -625,11 +625,6 @@
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
    "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
   },
-  "rill-tests/print/test_5.R#coefmat-dig-tst-22-5": {
-   "class": "not-implemented",
-   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
-   "sha256": "8c790f91fa40069a5c884add08f492b021b1c4357fcd7a2a12f8b88a0e2812e7"
-  },
   "rill-tests/print/test_5.R#coefmat-out-dec": {
    "class": "not-implemented",
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
