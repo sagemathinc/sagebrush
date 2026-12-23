@@ -241,6 +241,19 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(eq(ended(bg).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended itemize under a \\begingroup: said", bg);
   const sp = said("\\begin{itemize}\\item a\\end{itemize }");
   check(eq(ended(sp).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{itemize }"]), "names compared as written, spaces kept", sp);
+  // (a table's cell is a group of its own over the environment's: the \end is compared with the environment, by the name as
+  //  written; so is one after a formula left open, a brace too many, or an environment whose end code closes the table)
+  for (const [what, body, want] of [
+    ["a table ended by another name", "\\begin{tabular}{l}a & b\\\\ c\n\\end{tabluar}", ["\\begin{tabular} on line 3 ended by \\end{tabluar}"]],
+    ["a table ended with a space in the name, its cell with an \\aftergroup", "\\begin{tabular}{l}\\aftergroup\\relax a\n\\end{tabular }", ["\\begin{tabular} on line 3 ended by \\end{tabular }"]],
+    ["the same, matched", "\\begin{tabular}{l}\\aftergroup\\relax a\n\\end{tabular}", []],
+    ["a table never ended", "\\begin{tabular}{l}a", ["\\begin{tabular} on line 3 ended by \\end{document}"]],
+    ["a matched table with rows and a formula", "\\begin{tabular}{ll}$x$ & \\bfseries b\\\\ {c} & d\\end{tabular}", []],
+    ["a table in a user's environment", "\\newenvironment{t}{\\begin{tabular}{l}}{\\end{tabular}}\\begin{t}a\\\\b\\end{t}\\begin{itemize}\\item c\\end{itemize}", []],
+    ["a brace too many, then a match", "\\begin{itemize}\\item a}\\end{itemize}", []],
+    ["a brace too many, then a mismatch", "\\begin{itemize}\\item a}\\end{enumerate}", ["\\begin{itemize} on line 3 ended by \\end{enumerate}"]],
+    ["\\left without \\right in an alignment", "\\begin{align*}\\left(x &= y\\end{align*}\\begin{itemize}\\item a\\end{itemize}", []],
+  ]) { const got = ended(said(body)).map((p) => p[2].split(":")[0]); check(eq(got, want), what, got); }
   // (an edit above the \begin: the line said moves with it, the reused events' marker too)
   {
     const body = "\\section{One}\nabc\n\\section{Two}\n\\begin{itemize}\n\\item B\n\\end{itemise}";
