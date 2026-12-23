@@ -116,8 +116,14 @@ def drawn(name, m, box=(.4, .1, .1, .8), **kw):
             runs.append([c, 0])
         runs[-1][1] += 1
     p = cb.ax.get_position()
-    # (the runs of one color up the middle of the bar, longer than ten pixels)
-    print(name, cb.extend, [round(float(v), 3) for v in (p.y0, p.y1)], [[c, n] for c, n in runs if n > 10], [round(float(v), 4) for v in cb.get_ticks()],
+    # (the runs of one color up the middle of the bar, longer than ten pixels; two of one color a single one)
+    long = []
+    for c, n in runs:
+        if n > 10 and long and long[-1][0] == c:
+            long[-1][1] += n
+        elif n > 10:
+            long.append([c, n])
+    print(name, cb.extend, [round(float(v), 3) for v in (p.y0, p.y1)], long, [round(float(v), 4) for v in cb.get_ticks()],
           cb.ax.get_yscale())
     plt.close("all")
 def bn(b=(0, 1, 10), n=256, cmap=None, **kw):
@@ -150,3 +156,41 @@ t = cax.transData
 print([[round(float(v), 3) for v in t.transform((.5, y))] for y in (0, .5, 1, 5, 10, 11)], np.round(t.inverted().transform([(260, 40), (250, 200), (260, 360)]), 4).tolist())
 f, ax = plt.subplots(); cb = f.colorbar(ax.imshow([[0, 50]], norm=BoundaryNorm(np.arange(25), 256)))
 print("minor", list(map(float, cb.ax.get_yticks())), list(map(float, cb.ax.get_yticks(minor=True))), cb.spacing, cb.ticklocation)
+# contours on a log scale, values= under a norm without limits or a BoundaryNorm, one value under boundaries=
+from matplotlib.colors import LogNorm
+def limits(name, make, **kw):
+    # (the bar drawn, and its norm's limits after)
+    made = []
+    def m():
+        made.append(make()); return made[0]
+    drawn(name, m, **kw)
+    print("  limits", [round(float(v), 4) for v in made[0].get_clim()])
+rgb3 = ListedColormap(["red", "lime", "blue"]).with_extremes(under="yellow", over="magenta")
+logs = lambda L, **k: lambda: plt.figure().add_subplot().contourf([[1, 10], [20, 700]], levels=L, norm=LogNorm(), extend="both", **k)
+drawn("log contours, ends", logs([1, 10, 100, 1000]), extendfrac="auto")
+drawn("log contours, uneven ends", logs([1, 10, 1000]), extendfrac="auto")
+drawn("log contours, proportional ends", logs([1, 10, 1000]), extendfrac="auto", spacing="proportional")
+unscaled = lambda **k: lambda: ScalarMappable(cmap=rgb3, **k)
+limits("values", unscaled(), values=[10, 20, 30])
+limits("values, uneven", unscaled(), values=[10, 20, 40])
+limits("values, ends", unscaled(), values=[10, 20, 30, 40, 50], extend="both", extendfrac="auto")
+limits("values, uneven ends", unscaled(), values=[10, 20, 30, 60, 100], extend="both", extendfrac="auto", ticks=[20, 40])
+limits("values and boundaries", unscaled(), values=[10, 20, 30], boundaries=[5, 15, 25, 35])
+limits("values and boundaries, ends", unscaled(), values=[0, 10, 20, 30, 40], boundaries=[-5, 5, 15, 25, 35, 45], extend="both")
+limits("values and boundaries, upper end", unscaled(), values=[10, 20, 30, 40], boundaries=[5, 15, 25, 35, 45], extend="max")
+limits("values, one limit", unscaled(norm=Normalize(vmin=0)), values=[10, 20, 30])
+limits("values, limits", unscaled(norm=Normalize(0, 30)), values=[10, 20, 30])
+limits("values, log ends", unscaled(norm=LogNorm(1, 1e4)), values=[1, 10, 100, 1000, 10000], extend="both", extendfrac="auto")
+four2 = ListedColormap(["red", "lime", "blue", "black"])
+steps = lambda **k: lambda: ScalarMappable(norm=BoundaryNorm([0, 2, 4, 8, 12], 4), cmap=four2)
+limits("steps, values", steps(), values=[1, 3, 5, 11])
+limits("steps, values, proportional", steps(), values=[1, 3, 5, 11], spacing="proportional")
+limits("steps, values, ends", steps(), values=[1, 3, 5, 11], extend="both", extendfrac="auto")
+dots = lambda c, **k: lambda: plt.figure().add_subplot().scatter([0, 1], [0, 1], c=c, cmap=rgb3, **k)
+limits("one value", dots([5, 5]), boundaries=[0, 4, 6, 10])
+limits("one value, 0", dots([0, 0]), boundaries=[-1, -.05, .05, 1])
+limits("two values", dots([2, 8]), boundaries=[0, 4, 6, 10])
+limits("one value, image", lambda: plt.figure().add_subplot().imshow([[5, 5]], cmap=rgb3), boundaries=[0, 4, 6, 10])
+limits("one value, values", dots([5, 5]), boundaries=[0, 4, 6, 10], values=[4, 5, 6])
+limits("limits turned round", unscaled(norm=Normalize(6, 5)), boundaries=[0, 5.2, 5.8, 10])
+limits("boundaries, no values", unscaled(), boundaries=[0, .3, .6, 1])
