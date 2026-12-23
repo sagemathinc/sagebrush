@@ -182,6 +182,11 @@ try {
   await until("!!document.querySelector('#nb .cell') && document.querySelector('#mine').textContent === 'Open my copy'", 30000);
   ok(/This is your copy/.test(await line()), "the next visit: \"Open my copy\", and the page shows the copy");
   ok((await pressMine()) === ref, "\"Open my copy\" opens that same copy");
+  // (edited there first, so its record carries the notebook page's autosave: the copy made again below is made from it)
+  await until("document.querySelector('#status')?.textContent.startsWith('ready') && !!document.querySelector('.cell textarea')", 90000);
+  await ev(`(() => { const ta = document.querySelector('.cell textarea'); ta.value = "print('chapter two, mine')"; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await until(`(${mine("/Book/ch2.ipynb")}).then((r) => r.cells.some((c) => /mine/.test(c)))`, 30000);
+  ok(true, "(the copy is edited in the notebook page, and saved)");
   ok((await ev(mine("/Book/ch2 (2).ipynb"))) === null, "…and no second copy was made");
 
   // (the copy deleted while the page shows it: the button makes it again, a new one, and opens that)
