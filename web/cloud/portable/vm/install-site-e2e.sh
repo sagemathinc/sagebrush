@@ -161,13 +161,23 @@ run --download "$NEW" --agent-host "$W/h" && hosted && run --download "$NEW" && 
 # removing the site, by RUNBOOK.md's own commands: the K-th block of code under the heading that starts with H
 block() { awk -v h="$1" -v k="$2" '/^```/ { if (inb) { inb = 0; if (c == k) exit } else if (on) { inb = 1; c++ }; next } inb { if (c == k) print; next } /^##+ / { on = index($0, h) == 1 }' "$BOOK"; }
 BOOK=$(realpath "$(dirname "$0")/../RUNBOOK.md"); sites() { [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ]; }
-gone() { [ ! -e $UNIT ] && [ ! -e $S ] && ! compgen -G '/etc/caddy/sagebrush.*' > /dev/null && ! sudo grep -q sagebrush /etc/caddy/Caddyfile && ! curl -sk -o /dev/null --max-time 5 http://127.0.0.1:8787/ && ! answers sage.test / 200 && sites; }
-sudo mv /etc/caddy/Caddyfile /etc/caddy/Caddyfile.e2e; sudo ln -s Caddyfile.e2e /etc/caddy/Caddyfile; B=$(sudo sha256sum $D/config.json)
-block "### The program" 1 > "$W/remove"; [ -s "$W/remove" ] && bash -e "$W/remove" > "$W/out" 2>&1 && gone && [ -L /etc/caddy/Caddyfile ] && [ "$B" = "$(sudo sha256sum $D/config.json)" ]; ok $? "the program removed: the site is off, the data and Caddy's other site stay, a Caddyfile that's a link still one"
+gone() { [ ! -e $UNIT ] && [ ! -e $S ] && ! compgen -G '/etc/caddy/sagebrush.*' > /dev/null && ! sudo grep -q sagebrush /etc/caddy/Caddyfile && ! curl -sk -o /dev/null --max-time 5 http://127.0.0.1:8787/ && routes && sites; }
+# (what Caddy serves now, not what its files say: neither name)
+routes() { curl -sf http://127.0.0.1:2019/config/ > "$W/active" && [ -s "$W/active" ] && ! grep -qE 'sage\.test|files\.test' "$W/active"; }
+# (an account besides the admin's, and the backup key: still there when the site is back)
+admin() { sudo -u sagebrush $S/current/bin/sagebrush-server admin --data $D "$@"; }
+kept() { sudo sha256sum $D/config.json $D.backup-key && admin list | grep -oE '[a-z]+@example\.org' | sort; }
+sudo mv /etc/caddy/Caddyfile /etc/caddy/Caddyfile.e2e; sudo ln -s Caddyfile.e2e /etc/caddy/Caddyfile
+admin create member@example.org > /dev/null; kept > "$W/kept"
+[ "$(grep -c @example.org "$W/kept")" = 2 ] && [ "$(grep -c site "$W/kept")" = 2 ] && ! routes; ok $? "before it is removed: two accounts, the backup key, and Caddy serves its names"
+block "### The program" 1 > "$W/remove"; [ -s "$W/remove" ] && bash -e "$W/remove" > "$W/out" 2>&1 && gone && [ -L /etc/caddy/Caddyfile ] && [ "$(head -2 "$W/kept")" = "$(sudo sha256sum $D/config.json $D.backup-key)" ]; ok $? "the program removed: the site is off, the data and Caddy's other site stay, a Caddyfile that's a link still one"
 sudo mv -T /etc/caddy/Caddyfile.e2e /etc/caddy/Caddyfile
 ! run --download "$NEW" && grep -q "section 15" "$W/out" && [ ! -e $S ]; ok $? "…the script alone: refused, says where the way back is"
 block "## 2. Unpack" 1 | sed "s/sagebrush-server-nN-linux-x64/$(name "$NEW")/g" > "$W/unpack"; block "## 5. Run it as a service" 1 | sudo tee $UNIT > /dev/null; block "## 5. Run it as a service" 2 | sed 's/ status / --no-pager status /' > "$W/start"
-(cd "$(dirname "$NEW")" && bash -e "$W/unpack" && bash -e "$W/start") > "$W/out" 2>&1 && run --download "$NEW" --local-ca && answers sage.test / 200 && [ "$B" = "$(sudo sha256sum $D/config.json)" ]; ok $? "…sections 2 and 5, then the script: the site is back, with its data"
+(cd "$(dirname "$NEW")" && bash -e "$W/unpack" && bash -e "$W/start") > "$W/out" 2>&1 && run --download "$NEW" --local-ca && answers sage.test / 200 && kept | cmp -s - "$W/kept"; ok $? "…sections 2 and 5, then the script: the site is back, with its accounts and its backup key"
 block "### The program" 1 | bash -e > "$W/out" 2>&1; block "### The data" 1 > "$W/data"; [ -s "$W/data" ] && bash -e "$W/data" > "$W/out" 2>&1 && gone && untouched; ok $? "the program and the data removed: nothing of it is left"
 run --download "$NEW" "${A[@]}" --local-ca && grep -qi "one-time password" "$W/out" && answers sage.test / 200 && sites; ok $? "…and a new site installs on the same machine"
+# (the only site of this Caddy, nothing else in its Caddyfile, whose blocks were written by hand and taken out first)
+: | sudo tee /etc/caddy/Caddyfile > /dev/null
+bash -e "$W/remove" > "$W/out" 2>&1 && routes && sudo -u caddy caddy adapt --config /etc/caddy/Caddyfile > /dev/null 2>&1 && [ ! -e $S ]; ok $? "the only site of this Caddy removed: Caddy serves nothing of it, and accepts its Caddyfile"
 echo "install-site-e2e: $((n-bad)) of $n passed"; [ "$bad" = 0 ]
