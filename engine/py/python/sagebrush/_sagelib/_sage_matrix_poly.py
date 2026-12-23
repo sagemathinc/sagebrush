@@ -342,6 +342,23 @@ def _values(P, xs, args):
     return _sa().vector(B, [_value(x, args) for x in xs])
 
 
+def _called(v, args, kw):
+    """The vector v of polynomials at args, a dict {variable: value} or
+    names; a name that isn't a variable changes nothing."""
+    P = v._ring
+    if args and isinstance(args[0], dict):
+        args, kw = (), dict({str(k): c for k, c in args[0].items()}, **kw)
+    if not kw:
+        return _values(P, list(v), args) if args else v
+    names = [str(g) for g in _ffmat()._numerators(P).gens()]
+    given = [n for n in names if n in kw]
+    if args or not given:
+        return _values(P, list(v), args) if args else Vector(list(v))
+    if len(names) == 1:
+        return _values(P, list(v), (kw[names[0]],))
+    return _sa().vector([x(**{n: kw[n] for n in given}) for x in v])
+
+
 def _at(x, B, a):
     """The polynomial x in one variable, or a fraction of them, at a with
     its coefficients taken into B first, by Horner's rule."""

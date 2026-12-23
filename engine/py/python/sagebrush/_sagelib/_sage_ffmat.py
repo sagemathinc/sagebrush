@@ -950,6 +950,12 @@ def _poly_ring(R):
                 ("_sage_rpoly", "PolynomialRingInexact")))
 
 
+def _numerators(R):
+    """The ring of the numerators of a field of fractions of polynomials; any
+    other ring as it is."""
+    return R if type(R).__name__ != "_FractionField" else R.ring() if hasattr(R, "ring") else R._R
+
+
 def _poly_meet(R, S):
     """The polynomial ring (or fraction field) where R and S, one of them
     such a ring, meet: over the ring where their coefficients meet, in the
@@ -963,10 +969,22 @@ def _poly_meet(R, S):
     if _sa().QQ in (R, S) and any(isinstance(X, _FractionField) and _is_ff(X.ring().base_ring()) for X in (R, S)):
         # (a field of characteristic p reads the rationals without p in the denominator, as Sage; polynomials over GF(p) don't)
         return R if S is _sa().QQ else S
-    rings = [X.ring() if isinstance(X, _FractionField) else X for X in (R, S)]
+    rings = [_numerators(X) for X in (R, S)]
     names = {X.variable_name() for X in rings if _poly_ring(X)}
     if len(names) > 1:
         return None
+    several = [X for X in rings if type(X).__name__ == "MPolynomialRing_"]
+    if several and names <= set(map(str, several[0].gens())):
+        # (QQ['x'] lies in QQ['x, y'])
+        N, U = several[0], next(X for X in rings if X is not several[0])
+        base = _meet_ring(N.base_ring(), U.base_ring())
+        if base is None:
+            return None
+        P = N if base == N.base_ring() else N.change_ring(base)
+        if U not in (R, S) and N in (R, S) and U.variable_name() != str(N.gens()[-1]):
+            # (Sage: QQ(x)[y] for fractions in x beside QQ['x, y'])
+            raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
+        return P.fraction_field() if U not in (R, S) or N not in (R, S) else P
     bases = [X.base_ring() if _poly_ring(X) else X for X in rings]
     if any(_tower(B) for B in bases):
         raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
@@ -1382,7 +1400,7 @@ def _degrees_differ(R, S, x, y):
     """Whether two entries of the vectors or matrices x and y, over R and S,
     have different degrees as polynomials: they are then unequal over every
     ring where R and S meet, also one that isn't available."""
-    deg = lambda e: e.degree() if type(e).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact") else 0
+    deg = lambda e: e.degree() if type(e).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact", "MPolynomial") else 0
     return "_FractionField" not in (type(R).__name__, type(S).__name__) and any(max(deg(u), 0) != max(deg(v), 0) for u, v in zip(x, y))
 
 
@@ -1406,7 +1424,7 @@ def _compare_over(R, S):
     try:
         return _meet_ring(R, S), False
     except NotImplementedError:
-        A, B = (X.ring() if type(X).__name__ == "_FractionField" else X for X in (R, S))
+        A, B = _numerators(R), _numerators(S)
         if A is R and B is S:
             raise
         return _meet_ring(A, B), True

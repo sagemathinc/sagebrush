@@ -53,3 +53,16 @@ for n, f in [("change_ring QQ[x]", lambda: X.change_ring(QQ['x'])), ("change_rin
 print(vector([w, 1]) == vector(RR, [1, 1]), vector([1/x, 1]) == vector(RDF, [1, 1]), vector([x/x, 1/x - 1/x + 1]) == vector(RDF, [1, 1]), matrix([[z - z + 1]]) == matrix([[x - x + 1]]), matrix([[z]]) == matrix([[x]]), matrix([[x - x + 1]]) == matrix([[t - t + 1]]), matrix([[z - z + 1]]) == matrix(QQ, [[1]]))
 for P in [RR['r'], K['w'], QQ['x']]:
     print(P.zero(), P.one(), P.zero().parent() is P, P.one() == 1)
+# QQ['x'] beside QQ['x, y']: the ring in one variable lies in the other
+U = {"x/ZZ": polygen(ZZ, 'x'), "x": x, "x/K": polygen(K, 'x'), "x/7": polygen(GF(7), 'x'), "1/x": 1/x}
+M = {"X": QQ['x, y'].gen(0), "X/K": K['x, y'].gen(0), "X3": QQ['x, y, z'].gen(0), "X/7": GF(7)['x, y'].gen(0), "Xlast": QQ['y, x'].gen(1), "1/X": 1/QQ['x, y'].gen(0)}
+for i, j in [("x/ZZ", "X"), ("x", "X"), ("x", "X/K"), ("x/K", "X3"), ("x/7", "X/7"), ("1/x", "Xlast"), ("x", "1/X"), ("1/x", "1/X")]:
+    p, q = U[i], M[j]; n = i + ", " + j + " "
+    print(n + "==", vector([p, 1]) == vector([q, 1]), vector([q, 1]) == vector([p, 1]), matrix([[p, 1], [0, p]]) == matrix([[q, 1], [0, q]]), matrix([[p, 0], [0, p]]) == q, vector([p, 1]) == vector([q, q]))
+    for o, f in [("v + v", lambda: vector([p, 1]) + vector([q, 1])), ("v*v", lambda: vector([p, 1])*vector([q, 1])), ("[p, q]", lambda: vector([p, q])), ("m*m", lambda: matrix([[p, 1], [0, p]])*matrix([[q, 1], [0, q]])), ("m*v", lambda: matrix([[p, 1], [0, p]])*vector([q, 1])), ("cross", lambda: vector([p, 1, 0]).cross_product(vector([q, 2, 1]))), ("solve", lambda: matrix([[p, 1], [0, 1]]).solve_right(vector([q, 1]))), ("stack", lambda: matrix([[p, 1]]).stack(matrix([[q, 2]])))]:
+        show(n + o, f)
+# values by name, and a copy that is one
+for n, f in [("x = 2", lambda: vector([x, 1])(x=2)), ("1/x, x = 2", lambda: vector([1/x])(x=2)), ("w = 1/2", lambda: vector([w, s])(w=1/2)), ("x = 0.5", lambda: vector([x, 1])(x=0.5)), ("w = 0.5", lambda: vector([w, s])(w=0.5)), ("x = x^2", lambda: vector([x, 1])(x=x^2)), ("y = 2", lambda: vector([x, 1])(y=2)), ("X = 2", lambda: vector([M["X"], 1])(x=2))]:
+    show(n, f)
+for f in [lambda A: A.change_ring(QQ['x']), lambda A: A.change_ring(K['x']), lambda A: copy(A), lambda A: A.subs(y=1), lambda A: 1*A, lambda A: A + 0]:
+    A = matrix([[x, 1], [0, x]]); B = f(A); B[0, 0] = 0; print(A[0, 0], B[0, 0])

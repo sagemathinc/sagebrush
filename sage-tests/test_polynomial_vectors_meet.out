@@ -227,3 +227,89 @@ False False True False False False False
 0 1.00000000000000 True True
 0 1 True True
 0 1 True True
+x/ZZ, X == True True True True False
+x/ZZ, X v + v [2*x, 2] | x, y over Rational Field | same
+x/ZZ, X v*v x^2 + 1 | x, y over Rational Field
+x/ZZ, X [p, q] [x, x] | x, y over Rational Field | same
+x/ZZ, X m*m [x^2, 2*x, 0, x^2] | x, y over Rational Field | same
+x/ZZ, X m*v [x^2 + 1, x] | x, y over Rational Field | same
+x/ZZ, X cross [1, -x, x] | x, y over Rational Field | same
+x/ZZ, X solve [(x - 1)/x, 1] | Frac x, y over Rational Field | same
+x/ZZ, X stack [x, 1, x, 2] | x, y over Rational Field | same
+x, X == True True True True False
+x, X v + v [2*x, 2] | x, y over Rational Field | same
+x, X v*v x^2 + 1 | x, y over Rational Field
+x, X [p, q] [x, x] | x, y over Rational Field | same
+x, X m*m [x^2, 2*x, 0, x^2] | x, y over Rational Field | same
+x, X m*v [x^2 + 1, x] | x, y over Rational Field | same
+x, X cross [1, -x, x] | x, y over Rational Field | same
+x, X solve [(x - 1)/x, 1] | Frac x, y over Rational Field | same
+x, X stack [x, 1, x, 2] | x, y over Rational Field | same
+x, X/K == True True True True False
+x, X/K v + v [2*x, 2] | x, y over Number Field in s | same
+x, X/K v*v x^2 + 1 | x, y over Number Field in s
+x, X/K [p, q] [x, x] | x, y over Number Field in s | same
+x, X/K m*m [x^2, 2*x, 0, x^2] | x, y over Number Field in s | same
+x, X/K m*v [x^2 + 1, x] | x, y over Number Field in s | same
+x, X/K cross [1, -x, x] | x, y over Number Field in s | same
+x, X/K solve [(x - 1)/x, 1] | Frac x, y over Number Field in s | same
+x, X/K stack [x, 1, x, 2] | x, y over Number Field in s | same
+x/K, X3 == True True True True False
+x/K, X3 v + v [2*x, 2] | x, y, z over Number Field in s | same
+x/K, X3 v*v x^2 + 1 | x, y, z over Number Field in s
+x/K, X3 [p, q] [x, x] | x, y, z over Number Field in s | same
+x/K, X3 m*m [x^2, 2*x, 0, x^2] | x, y, z over Number Field in s | same
+x/K, X3 m*v [x^2 + 1, x] | x, y, z over Number Field in s | same
+x/K, X3 cross [1, -x, x] | x, y, z over Number Field in s | same
+x/K, X3 solve [(x - 1)/x, 1] | Frac x, y, z over Number Field in s | same
+x/K, X3 stack [x, 1, x, 2] | x, y, z over Number Field in s | same
+x/7, X/7 == True True True True False
+x/7, X/7 v + v [2*x, 2] | x, y over Finite Field of size 7 | same
+x/7, X/7 v*v x^2 + 1 | x, y over Finite Field of size 7
+x/7, X/7 [p, q] [x, x] | x, y over Finite Field of size 7 | same
+x/7, X/7 m*m [x^2, 2*x, 0, x^2] | x, y over Finite Field of size 7 | same
+x/7, X/7 m*v [x^2 + 1, x] | x, y over Finite Field of size 7 | same
+x/7, X/7 cross [1, -x, x] | x, y over Finite Field of size 7 | same
+x/7, X/7 solve [(x - 1)/x, 1] | Frac x, y over Finite Field of size 7 | same
+x/7, X/7 stack [x, 1, x, 2] | x, y over Finite Field of size 7 | same
+1/x, Xlast == False False False False False
+1/x, Xlast v + v [(x^2 + 1)/x, 2] | Frac y, x over Rational Field | same
+1/x, Xlast v*v 2 | Frac y, x over Rational Field
+1/x, Xlast [p, q] [1/x, x] | Frac y, x over Rational Field | same
+1/x, Xlast m*m [1, (x^2 + 1)/x, 0, 1] | Frac y, x over Rational Field | same
+1/x, Xlast m*v [2, 1/x] | Frac y, x over Rational Field | same
+1/x, Xlast cross [1, (-1)/x, (-x^2 + 2)/x] | Frac y, x over Rational Field | same
+1/x, Xlast solve [x^2 - x, 1] | Frac y, x over Rational Field | same
+1/x, Xlast stack [1/x, 1, x, 2] | Frac y, x over Rational Field | same
+x, 1/X == False False False False False
+x, 1/X v + v [(x^2 + 1)/x, 2] | Frac x, y over Rational Field | same
+x, 1/X v*v 2 | Frac x, y over Rational Field
+x, 1/X [p, q] [x, 1/x] | Frac x, y over Rational Field | same
+x, 1/X m*m [1, (x^2 + 1)/x, 0, 1] | Frac x, y over Rational Field | same
+x, 1/X m*v [2, x] | Frac x, y over Rational Field | same
+x, 1/X cross [1, -x, (2*x^2 - 1)/x] | Frac x, y over Rational Field | same
+x, 1/X solve [(-x + 1)/x^2, 1] | Frac x, y over Rational Field | same
+x, 1/X stack [x, 1, 1/x, 2] | Frac x, y over Rational Field | same
+1/x, 1/X == True True True True False
+1/x, 1/X v + v [2/x, 2] | Frac x, y over Rational Field | same
+1/x, 1/X v*v (x^2 + 1)/x^2 | Frac x, y over Rational Field
+1/x, 1/X [p, q] [1/x, 1/x] | Frac x, y over Rational Field | same
+1/x, 1/X m*m [1/x^2, 2/x, 0, 1/x^2] | Frac x, y over Rational Field | same
+1/x, 1/X m*v [(x^2 + 1)/x^2, 1/x] | Frac x, y over Rational Field | same
+1/x, 1/X cross [1, (-1)/x, 1/x] | Frac x, y over Rational Field | same
+1/x, 1/X solve [-x + 1, 1] | Frac x, y over Rational Field | same
+1/x, 1/X stack [1/x, 1, 1/x, 2] | Frac x, y over Rational Field | same
+x = 2 [2, 1] | Rational Field | same
+1/x, x = 2 [1/2] | Rational Field | same
+w = 1/2 [1/2, s] | Number Field in s | same
+x = 0.5 [0.500000000000000, 1.00000000000000] | Real Field with 53 bits of precision | same
+w = 0.5 [0.500000000000000, 1.41421356237309] | Real Field with 53 bits of precision | same
+x = x^2 [x^2, 1] | x over Rational Field | same
+y = 2 [x, 1] | x over Rational Field | same
+X = 2 [2, 1] | x, y over Rational Field | same
+x 0
+x 0
+x 0
+x 0
+x 0
+x 0

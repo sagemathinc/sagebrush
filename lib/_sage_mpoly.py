@@ -4803,6 +4803,9 @@ class _FractionField:
                 return num
             # (a fraction of a smaller ring, as of ZZ[x, y] in the fractions of QQ[x, y])
             num, den = num._num, num._den
+        elif den is None and type(num).__name__ == "FractionFieldElement":
+            # (1/x of QQ['x'] in the fractions of QQ['x, y'])
+            num, den = num._num, num._den
         elif isinstance(num, _F) and den is None and R._base is _sa().ZZ:
             # (1/2 lies in the fractions of ZZ[x, y])
             num, den = num.numerator, num.denominator

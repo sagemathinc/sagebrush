@@ -409,6 +409,11 @@
   "owner": "Sage kernel",
   "reason": "A polynomial ring that has no fraction field here, whatever the size."
  },
+ "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #2": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "fractions in one variable beside polynomials in several: the ring Sage uses there (polynomials over the fractions) is not available; not a cap"
+ },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
   "owner": "python"

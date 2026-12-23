@@ -659,8 +659,8 @@ class Vector(list):
             (10, 25, 125/4)
         """
         from _sage_expr import _expr
-        if self._ring is not None and not kw and args and not isinstance(args[0], dict) and any(type(x).__name__ in _POLYNOMIALS for x in self):
-            return _mp()._values(self._ring, list(self), args)
+        if self._ring is not None and (args or kw) and _polynomials_ring(self) is not None:
+            return _mp()._called(self, args, kw)
         if args and not kw and len(args) == 1 and isinstance(args[0], dict):
             kw = {str(k): v for k, v in args[0].items()}
             args = ()
@@ -2251,7 +2251,7 @@ class Matrix:
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
         if _ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField"):
-            return _in_ring(R, self)
+            return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
         return Matrix(R, self._rows, self._nc)
 
     # ---- arithmetic
