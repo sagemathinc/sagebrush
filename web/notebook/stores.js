@@ -520,6 +520,8 @@ function getChannel() {
 
 const retiredConnections = new WeakSet();
 export class IdbStore {
+  /** A save that lands is told to every store of the notebook (subscribe), this page's too, and checked by revision. */
+  get appliesSaves() { return true; }
   /** @param db an IndexedDB database from openDb(); @param id the notebook's id; @param initial its document if it is new;
    * `opts.journal`: the journal's store (web/notebook/journal.js), whose every save carries the journal's {j, hash}
    * and is written only in the phase "journal" (plan-sync-slice2-client r4 §1a, r9 §3.1a's T2) */

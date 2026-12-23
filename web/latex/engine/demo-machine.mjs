@@ -143,6 +143,17 @@ const INPUT_NEST = 16;
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
+// (one group alone: its inside; a token list's parts between its commas, not those inside a group)
+const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
+const commaParts = (l) => {
+  const items = [[]]; let d = 0;
+  for (const t of l) {
+    if (isB(t)) d++; else if (isE(t)) d--;
+    if (d === 0 && t === mkChar(CAT.OTHER, 44)) items.push([]); else items[items.length - 1].push(t);
+  }
+  return items;
+};
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
@@ -293,11 +304,33 @@ export class Machine extends CoreMachine {
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
+  // (a conditional in the document's body on a name the preview gives no meaning to (\ifdefined\item, \ifx\pdfoutput
+  //  \undefined): LaTeX may take the other branch. Inside it, no \end is compared; at its \fi, if the branch taken left
+  //  the environments open other than it found them, or the branch skipped has \begin's and \end's that don't pair, no
+  //  \end is compared from there on. One that leaves them as they were (\ifdefined\showsolutions Answer.\fi, or a whole
+  //  environment in a branch) changes nothing after it (#19368's review). unsureAt: the depth of the outermost such
+  //  conditional while it is open; unsureEnv, the environments open at its start; unsureSkip, the skipped \begin's less
+  //  \end's)
+  envDepth() { let n = 0; for (const g of this.groups) if (g.kind === "env") n++; return n; }
+  condUnsure() { if (this.inBody && this.unsureAt === undefined) { this.unsureAt = this.conds.length; this.unsureEnv = this.envDepth(); this.unsureSkip = 0; } }
+  condPopped() {
+    if (this.unsureAt === undefined || this.conds.length > this.unsureAt) return;
+    if (this.envDepth() !== this.unsureEnv || this.unsureSkip !== 0) this.envUnsure();
+    this.unsureAt = undefined;
+  }
+  inUnsure() { return this.unsureAt !== undefined && this.conds.length > this.unsureAt; }
+  envUnsure() { if (!this.getS("sb:envoff")) this.setS("sb:envoff", 1, true); }
+  skipSaw(t) { if (this.inUnsure()) { const n = this.intern.name(t); if (n === "begin") this.unsureSkip++; else if (n === "end") this.unsureSkip--; } }
+  // (an environment's group closed by a brace, or a brace group by an \end: the preview's groups no longer follow
+  //  LaTeX's (a verbatim argument it reads as code, \jverb{\begin{frame}}; beamer's \only<1>{\begin{x}}), so from here
+  //  on an \end is not compared with the open environment (#19368): kept in the state, so a checkpoint carries it)
   // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
   //  before it, marked for the renderer, null being LaTeX's own)
   endGroup(kind) {
     const before = FORMAT_LIST.map((n) => this.getS("m:" + n));
     if (kind === "brace") this.mark({ k: "c" });
+    const g = this.groups[this.groups.length - 1];
+    if (g && g.kind !== kind && (kind === "env" || g.kind === "env") && !this.getS("sb:envoff")) this.setS("sb:envoff", 1, true);
     super.endGroup(kind);
     // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
     //  \renewcommand undone, a \global\let kept) the renderer's format follows)
@@ -320,7 +353,7 @@ export class Machine extends CoreMachine {
   //  unless a line at or after it is marked, so the highest line marked is that of the highest offset counted. Not the
   //  outer reader's place: after the main file read itself, that is behind lines already marked (the correctness review POS-A4-1))
   restore(ck, files, delta = 0) {
-    super.restore(ck, files, delta); this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
+    super.restore(ck, files, delta); this.unsureAt = undefined; this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
     this.akH = this.srcSeen.get(this.mainPath); this.rt = 0; this.dd = 0;
     const seen = this.srcSeen.get(this.mainPath), text = files.get(this.mainPath);
     this.posFrontier = seen === undefined || typeof text !== "string" ? -1 : seen <= 0 ? 0 : text.lastIndexOf("\n", seen - 1) + 1;
@@ -391,6 +424,30 @@ export class Machine extends CoreMachine {
     }
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
+  }
+  // (a token list expanded, as \edef does)
+  expanded(l) { if (!l.some(isCs)) return l; this.pushList([mkChar(CAT.BGROUP, 123)].concat(l, [mkChar(CAT.EGROUP, 125)])); return this.readGroupExpanded(); }
+  // (an option list's options, each its tokens, as LaTeX reads them: the spaces typed between dropped, a group after one,
+  //  or alone between two, without its braces; only then macros expanded, so a space from a macro stays. In an optional
+  //  argument that is one group, the group's inside)
+  optList(l, bracket = false) {
+    if (!l) return [];
+    const out = [], todo = [...(bracket ? strip(l) : l)].reverse();
+    this.charge(todo.length);
+    let part = [], sp = false;
+    const flush = () => { for (const x of strip(part)) out.push(x); part = []; };
+    while (todo.length) {
+      const t = todo.pop();
+      if (t === SPACE_TOK) { flush(); sp = true; continue; }
+      if (!isB(t)) part.push(t);
+      else {
+        const g = [t]; for (let d = 1; d && todo.length;) { const x = todo.pop(); g.push(x); if (isB(x)) d++; else if (isE(x)) d--; }
+        if (sp) { this.charge(g.length); for (let k = g.length - 2; k > 0; k--) todo.push(g[k]); } else for (const x of g) part.push(x);
+      }
+      sp = false;
+    }
+    flush();
+    return commaParts(this.expanded(out)).filter((o) => o.length);
   }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
@@ -475,10 +532,11 @@ export class Machine extends CoreMachine {
     const put = (o) => (isCodeEnv(env) ? this.item(o, ap) : this.mark(o));
     if (!f || f.kind !== "file") { this.d("E-VERBATIM-IN-ARG"); put({ k: "verbenv", env, text: "", inarg: true }); return; }
     const esc = env.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp("\\\\end\\s*\\{" + esc + "\\}", "g");
     const restStart = f.line === null ? f.pos : f.lineStart + f.li;   // absolute offset of the rest of the current line
-    re.lastIndex = restStart;
-    const m = re.exec(f.text);
+    // (LaTeX ends it only at "\end{env}" exactly: "\end {verbatim}" inside is text (#19368's review); the spaced form
+    //  only when no exact one follows)
+    let m = null;
+    for (const re of [new RegExp("\\\\end\\{" + esc + "\\}", "g"), new RegExp("\\\\end\\s*\\{" + esc + "\\}", "g")]) { re.lastIndex = restStart; m = re.exec(f.text); if (m) break; }
     let text;
     let unterminated = false, truncated = false;
     if (!m) { this.d("E-UNTERMINATED-VERBATIM"); text = f.text.slice(restStart); f.pos = f.text.length; f.line = null; unterminated = true; }
@@ -570,7 +628,8 @@ export class Machine extends CoreMachine {
     const isVerb = (env) => VERBATIM.has(env);
     // \begin / \end: the core's behaviour, plus markers (the name is read here, then pushed back for the core)
     P.prim("begin", function (t) {
-      const ap = this.placeOf(), env = this.readArgString();
+      // (the name as written, spaces kept: LaTeX's \@currenvir, which an \end is compared with)
+      const ap = this.placeOf(), raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
       // verbatim: exactly the core's branch (its reader must be the file on top of the stack, not a pushed list)
       if (isVerb(env) && !(MAGMA_ENVS.has(env) && this.getS("m:" + env) !== undefined)) { this.charge(env.length); this.skipVerbatim(env, ap); return; }
       if (env === "document") {
@@ -582,6 +641,14 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (its name as written, and where it began, for an \end that doesn't match it: the main file's line, read now, as a
+      //  marker in the events, so a run that reuses them moves it with the text, as the "pos" markers (pipeline.mjs); in
+      //  an \input file, none)
+      if (env !== "document") {
+        let f; for (let i = this.stack.length - 1; i >= 0 && !f; i--) if (this.stack[i].kind === "file") f = this.stack[i];
+        const g = this.groups[this.groups.length - 1];
+        if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
+      }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -599,9 +666,19 @@ export class Machine extends CoreMachine {
       this.defineMacro("sb@bdhook", meaning("macro", { pre: [], delims: [], body: old.concat(a), long: true, prot: false }), true);
     });
     P.prim("end", function (t) {
-      const env = this.readArgString();
+      const raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
+      // (an \end that isn't the open environment's, or \end{document} with one still open: LaTeX stops with
+      //  "\begin{itemize} on input line 3 ended by \end{itemise}", so check says it (#19368). Only an environment's own
+      //  group on top is compared, as LaTeX compares \@currenvir, by the names as written; a user environment's \end runs
+      //  its end code first, so that one is not compared here. At \end{document}, each environment still open, under any
+      //  \begingroup or brace group)
+      const open = (g) => g?.kind === "env" && g.env !== "document";
+      const say = (g, end) => this.mark({ k: "err", code: "envend", name: g.raw ?? g.env, text: end, ...(g.bm ? { bm: g.bm } : {}) });
+      if (this.getS("sb:envoff") || this.inUnsure()) { /* (the groups no longer LaTeX's, or a branch LaTeX may not take: nothing compared) */ }
+      else if (env === "document") { for (let i = this.groups.length - 1; i >= 0 && this.groups[i].env !== "document"; i--) if (open(this.groups[i])) say(this.groups[i], "document"); }
+      else if (this.getS("m:end" + env) === undefined) { const g = this.groups[this.groups.length - 1]; if (open(g) && (g.raw ?? g.env) !== raw) say(g, raw); }
       this.pushArg(env);
       coreEnd.call(this, t);
     });
@@ -632,7 +709,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
       //  [authoryear], and it doesn't load natbib at all with [nonatbib])
@@ -745,7 +822,7 @@ export class Machine extends CoreMachine {
       //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
       const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
       if (!reads.length) for (const st of steps) this.ownPkg(st);
-      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64), opts: this.optList(opt, true) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
@@ -762,20 +839,61 @@ export class Machine extends CoreMachine {
     P.prim("@setfontsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
     P.prim("@setsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
     P.prim("usepackage", usePkg(coreUse));
-    // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
-    //  each takes its arguments and does nothing)
-    const star = (m) => { const t = m.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42) && t !== null) m.back(t); };
+    // (a package file's own declarations, read in the document's own packages above: each takes its arguments; its
+    //  options, below)
     P.prim("ProvidesPackage", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("ProvidesFile", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
-    P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
-    P.prim("ExecuteOptions", function () { this.readArgRaw(); });
-    P.prim("PassOptionsToPackage", function () {
-      const opt = this.toks2str(this.readArgRaw()), names = this.readArgString().split(",").map((n) => n.trim());
-      // (lazy renderers can decline unsupported settings from the commands actually expanded, including inputs)
-      this.mark({ k: "pkgopt", names, opt });
+    // (its options, as pdflatex runs them: \ProcessOptions, those declared, in that order, that its \usepackage gives it,
+    //  or a \PassOptionsToPackage, or the class was given; then \DeclareOption*'s code for each other one of its own.
+    //  Starred: the class's it declares, then its own but those, each as it comes. One at a time, so an option's code can
+    //  declare another; a declared one's code is gone once it has run, \DeclareOption*'s stays)
+    const frame = (m) => { const fr = m.pkgFrames?.at(-1), st = fr?.steps[0]; if (st) { st.decl ??= new Map(); st.names ??= []; st.opts = fr.opts; } return st; };
+    const opts = (m, k) => m.getS("opt:" + k)?.data ?? [];
+    const setCur = (m, l) => m.defineMacro("CurrentOption", meaning("macro", { pre: [], delims: [], body: l, long: false, prot: false }), false);
+    // (it: gives {o, code} at each turn; \CurrentOption is o while its code runs, and after them all what it was before)
+    const runOpts = (m, it, end) => { (m.optRuns ??= []).push({ it, end, was: end ? [] : m.mean(m.csTok("CurrentOption"))?.body ?? [] }); m.pushList([m.csTok("sb@nextopt")]); };
+    P.prim("sb@nextopt", function () {
+      const run = this.optRuns?.at(-1); if (!run) return;
+      const { value: x, done } = run.it.next();
+      if (done) { this.optRuns.pop(); setCur(this, run.was); run.end?.(); return; }
+      this.charge(x.o.length + 1); setCur(this, x.o); this.pushList(x.code.concat([this.csTok("sb@nextopt")]));
     });
-    P.prim("ProcessOptions", function () { star(this); });
+    P.A = P.A.set("m:CurrentOption", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }));
+    P.prim("DeclareOption", function () {
+      const t = this.skipSpacesRaw(), any = t === mkChar(CAT.OTHER, 42); if (!any && t !== null) this.back(t);
+      const o = any ? null : this.expanded(this.readArgRaw()), code = this.readArgRaw(), fr = frame(this);
+      if (any) { if (fr) fr.other = code; } else if (fr) { const k = this.toks2str(o); fr.names.push(k); fr.decl.set(k, { o, code }); }
+    });
+    P.prim("ExecuteOptions", function () {
+      const l = this.optList(this.readArgRaw()), fr = frame(this), m = this;
+      if (fr) runOpts(this, (function* () { for (const x of l) { const o = strip(x), d = fr.decl.get(m.toks2str(o)); if (d?.code) yield { o, code: d.code }; } })());
+    });
+    P.prim("PassOptionsToPackage", function () {
+      const l = this.optList(this.readArgRaw()), to = this.toks2str(this.expanded(this.readArgRaw())), k = "pkg:" + to, was = opts(this, k);
+      // (lazy renderers can decline unsupported settings from the commands actually expanded, including inputs)
+      this.mark({ k: "pkgopt", names: to.split(",").map((n) => n.trim()), opt: l.map((o) => this.toks2str(o)).join(",") });
+      this.charge(was.length + 1); this.setS("opt:" + k, meaning("data", { data: was.concat(l) }), true);
+    });
+    P.prim("PassOptionsToClass", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("OptionNotUsed", function () {});
+    P.prim("ProcessOptions", function () {
+      const t = this.skipSpacesRaw(), given = t === mkChar(CAT.OTHER, 42); if (!given && t !== null) this.back(t);
+      const fr = frame(this), m = this; if (!fr) return;
+      const keyed = (l) => l.map((x) => { const o = strip(x), k = m.toks2str(o); return { o, k, raw: o === x ? k : null }; }), cls = keyed(opts(this, "cls")), own = keyed(opts(this, "pkg:" + fr.name).concat(fr.opts));
+      const names = [...fr.names]; this.charge(cls.length + own.length + names.length);
+      // (one's code run, then gone, a new one it gave itself too: a later option can declare it again)
+      const once = function* (k, o) { const d = fr.decl.get(k); if (d?.code) { yield { o: o ?? d.o, code: d.code }; fr.decl.get(k).code = []; } };
+      runOpts(this, (function* () {
+        if (given) for (const x of cls) yield* once(x.k, x.o);
+        else {
+          const asked = new Set([...cls, ...own].map((x) => x.raw));   // (one in braces, {a}, isn't seen here but below, as in LaTeX)
+          for (const k of names) if (asked.has(k)) yield* once(k);
+        }
+        // (one an earlier \ProcessOptions was through with: an unknown one, starred only)
+        for (const x of own) { const d = fr.decl.get(x.k), code = d ? d.code ?? (given && fr.other) : fr.other; if (code) yield { o: x.o, code }; }
+      })(), () => { for (const d of fr.decl.values()) d.code = null; });
+    });
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {
@@ -982,9 +1100,6 @@ export class Machine extends CoreMachine {
     // costs its size once
     P.prim("@for", function () {
       const cs = this.nextRaw(); if (cs === null || !isCs(cs)) return;
-      const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
-      // (one group alone: its inside)
-      const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
       let l = [];
       for (let t = this.nextRaw(), d = 0; ; t = this.nextRaw()) {
         if (t === null) throw new BoundError("E-RUNAWAY-DEF");
@@ -995,20 +1110,18 @@ export class Machine extends CoreMachine {
       const body = this.readArgRaw();
       if (l[0] === mkChar(CAT.OTHER, 58) && l[1] === mkChar(CAT.OTHER, 61)) l = l.slice(2);
       l = strip(l);
-      if (l.length && isCs(l[0])) {
+      // (a macro with an optional argument expands once to its look for a [, one item with what follows it: that is a copy
+      //  of the macro here, as LaTeX's \\lst is, so that the loop's variable or its body can define \lst again)
+      const m0 = l.length && isCs(l[0]) ? this.mean(l[0]) : null;
+      if (m0?.type === "lmacro" && m0.dflt) { const nm = "\\" + this.intern.name(l[0]); this.setS("m:" + nm, m0, false); l = [this.csTok(nm)].concat(l.slice(1)); }
+      else if (m0) {
         const end = this.csTok("sb@forend");
         this.pushList(l.concat([end])); this.nextXOnce();
         l = [];
         for (let t = this.nextRaw(); t !== end; t = this.nextRaw()) { if (t === null) throw new BoundError("E-RUNAWAY-DEF"); l.push(t); this.charge(1); }
       }
       if (!l.length) return;
-      const items = [[]];
-      for (let k = 0, d = 0; k < l.length; k++) {
-        const t = l[k];
-        if (isB(t)) d++; else if (isE(t)) d--;
-        if (d === 0 && t === mkChar(CAT.OTHER, 44)) { items.push([]); continue; }
-        items[items.length - 1].push(t);
-      }
+      const items = commaParts(l);
       const n = this.getS("sb:forn") ?? 0; this.setS("sb:forn", n + 1, true);
       const bodyCs = this.csTok("sb@for@" + n);
       this.defineMacro("sb@for@" + n, meaning("macro", { pre: [], delims: [], body, long: true, prot: false }), false);
@@ -1063,9 +1176,14 @@ export class Machine extends CoreMachine {
     }
     // inline verbatim: the text is kept
     for (const nm of ["verb", "lstinline", "Verb"]) P.prim(nm, function () {
-      const f = this.stack[this.stack.length - 1];
+      // (from the file under any spent token list: \newcommand{\code}{\verb} then \code|x|, as LaTeX reads it; one still
+      //  being read is an argument's, where \verb can't be)
+      let k = this.stack.length - 1; while (k > 0 && this.stack[k].kind !== "file" && this.stack[k].i >= this.stack[k].toks.length) k--;
+      const f = this.stack[k];
       if (!f || f.kind !== "file" || f.line === null) { this.d("E-VERB-IN-ARG"); return; }
       const L = f.line; let star = false;
+      // (\verb |x|: the spaces after the control word are skipped, TeX's state S, so | is the delimiter)
+      if (f.st === 2) while (L[f.li] === " " || L[f.li] === "\t") f.li++;
       if (L[f.li] === "*") { f.li++; star = true; }
       if (nm !== "verb" && L[f.li] === "[") { const e = L.indexOf("]", f.li); f.li = e < 0 ? L.length : e + 1; }
       const d = L[f.li]; const close = d === "{" ? "}" : d;
