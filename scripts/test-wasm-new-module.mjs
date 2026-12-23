@@ -445,7 +445,7 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
 
   // the site ships it, by name, beside the bundle that loads it
   const build = readFileSync(join(root, "web", "build.ts"), "utf8");
-  ok(/copyFileSync\(join\(here, "\.\.", "wasm", "sagebrush-cloud-core\.wasm"\), join\(here, "dist", "sagebrush-cloud-core\.wasm"\)\)/.test(build), "web/build.ts copies the pinned module into the site");
+  ok(/copyFileSync\(join\(here, "\.\.", "wasm", "sagebrush-cloud-core\.wasm"\), join\((?:here, "dist"|DIST), "sagebrush-cloud-core\.wasm"\)\)/.test(build), "web/build.ts copies the pinned module into the site");
   ok(/const SITE_FILES = \[[^\]]*"sagebrush-cloud-core\.wasm"/.test(build), "...and lists it in SITE_FILES (the site's Worker serves only those)");
 } finally {
   rmSync(dir, { recursive: true, force: true });
