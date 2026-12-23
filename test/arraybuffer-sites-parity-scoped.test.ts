@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // The census parity, scoped to a pull request's changed files (coordinator's ruling, Dec 18 2026): the
@@ -20,7 +20,10 @@ const FROM = process.env.SAGEBRUSH_PARITY_FILES_FROM;
 
 // The check's own budget: past it every tsc run is killed (its whole process group) and the test fails at once,
 // never leaving a compiler running for node --test to wait on (#18188's shard waited 36 minutes after a timeout).
-const BUDGET_MS = 180_000;
+// 360 s, not 180: with src/emit.ts and src/frontend.ts both changed it takes 104 to 136 s alone on a machine, and it
+// ran past 180 s twice in CI, where three more of the shard's test files run beside it on 4 CPUs. Both files stay
+// checked; #21608 is to make the walk cheaper.
+const BUDGET_MS = 360_000;
 
 test("the scoped parity check: tsc 7 agrees with every kind in the changed census files, and their reviewed entries are exact", { timeout: BUDGET_MS + 30_000, skip: FROM === undefined ? "SAGEBRUSH_PARITY_FILES_FROM is unset (CI's pull-request tier sets it)" : false }, async (t) => {
   t.after(() => P.stopParity());
@@ -84,8 +87,36 @@ test("withBudget: a run past the budget fails and calls onTimeout, its synchrono
   assert.equal(stopped, 2);
 });
 
+// Polled, up to 10 s (a fixed wait failed on a busy machine: master, Dec 22 2026)
+async function within10s<T>(f: () => T | null | false): Promise<T | null> {
+  for (const end = Date.now() + 10_000; ; await new Promise((r) => setTimeout(r, 25))) {
+    const v = f();
+    if (v || Date.now() > end) return v || null;
+  }
+}
+// The pid a stand-in's shell wrote: the file exists, empty, before the number is in it (and 0 would be this process's group)
+async function writtenPid(file: string): Promise<number> {
+  const pid = await within10s(() => existsSync(file) && Number(/^(\d+)\n$/.exec(readFileSync(file, "utf8"))?.[1]));
+  assert.ok(pid, `a pid in ${file}`);
+  return pid;
+}
+// Whether a process is gone: a killed one that nobody has reaped yet (a zombie) still answers signal 0, but is dead
+function gone(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return true;
+  }
+  if (!existsSync("/proc/self/stat")) return false;
+  try {
+    return /^[ZX]/.test(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)!);
+  } catch {
+    return true;
+  }
+}
+
 test("stopParity kills a running tsc's whole process group (a shell script's grandchild too), and the run ends", async () => {
-  const { mkdtempSync, writeFileSync, chmodSync, rmSync, existsSync } = await import("node:fs");
+  const { mkdtempSync, writeFileSync, chmodSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const dir = mkdtempSync(join(tmpdir(), "parity-stop-"));
   try {
@@ -96,21 +127,19 @@ test("stopParity kills a running tsc's whole process group (a shell script's gra
     chmodSync(bin, 0o755);
     const t0 = Date.now();
     const run = P.runTscAsync(bin, dir).then(() => null, (e: Error) => e);
-    for (let i = 0; i < 100 && !existsSync(join(dir, "child.pid")); i++) await new Promise((r) => setTimeout(r, 50));
-    const child = Number(readFileSync(join(dir, "child.pid"), "utf8"));
+    const child = await writtenPid(join(dir, "child.pid"));
     P.stopParity();
     const r = await run;
     assert.ok(Date.now() - t0 < 10_000, "the run ended soon after stopParity");
     assert.ok(r instanceof Error, "a killed run is an error, never a pass");
-    await new Promise((res) => setTimeout(res, 100));
-    assert.throws(() => process.kill(child, 0), "the script's own child (the compiler's stand-in) is gone too");
+    assert.ok(await within10s(() => gone(child)), "the script's own child (the compiler's stand-in) is gone too");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("a runner killed from outside (SIGKILL to its process group) takes its tsc runs with it: they are not detached (Codex on #21638)", async () => {
-  const { mkdtempSync, writeFileSync, chmodSync, rmSync, existsSync } = await import("node:fs");
+  const { mkdtempSync, writeFileSync, chmodSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { spawn } = await import("node:child_process");
   const dir = mkdtempSync(join(tmpdir(), "parity-runner-"));
@@ -121,11 +150,9 @@ test("a runner killed from outside (SIGKILL to its process group) takes its tsc 
     const script = join(ROOT, "scripts/arraybuffer-sites-parity.mjs");
     // (a runner in its own group, as node --test's child is in CI's shell)
     const runner = spawn(process.execPath, ["-e", `import(${JSON.stringify(script)}).then((P) => P.runTscAsync(${JSON.stringify(bin)}, ${JSON.stringify(dir)}))`], { detached: true, stdio: "ignore" });
-    for (let i = 0; i < 200 && !existsSync(join(dir, "child.pid")); i++) await new Promise((r) => setTimeout(r, 50));
-    const child = Number(readFileSync(join(dir, "child.pid"), "utf8"));
+    const child = await writtenPid(join(dir, "child.pid"));
     process.kill(-(runner.pid as number), "SIGKILL");
-    await new Promise((r) => setTimeout(r, 300));
-    assert.throws(() => process.kill(child, 0), "the compiler's stand-in died with its runner");
+    assert.ok(await within10s(() => gone(child)), "the compiler's stand-in died with its runner");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

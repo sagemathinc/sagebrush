@@ -152,10 +152,10 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
   return text;
 }
 
-export function writeHeaders(shellHashes: string[] = builtShellHashes()) {
+export function writeHeaders(shellHashes: string[] = builtShellHashes(), dirs?: string[]) {
   if (!shellHashes.length || shellHashes.some((h) => !/^'sha256-[A-Za-z0-9+/]{43}='$/.test(h))) throw new Error(`csp: not the output shell's script hash: ${shellHashes.join(" ")}`);
-  // (web/site's only when it is here: web/site-dir.mts)
-  for (const dir of [...(hasSite ? [join(siteDir, "public")] : []), join(here, "dist")]) if (existsSync(dir)) writeFileSync(join(dir, "_headers"), headersFor(dir, shellHashes));
+  // (web/site's only when it is here: web/site-dir.mts; or the dirs web/build.ts gives, its out dir's)
+  for (const dir of dirs ?? [...(hasSite ? [join(siteDir, "public")] : []), join(here, "dist")]) if (existsSync(dir)) writeFileSync(join(dir, "_headers"), headersFor(dir, shellHashes));
 }
 
 if (import.meta.main) writeHeaders();
