@@ -206,6 +206,8 @@ class GenericGraph:
     _directed = False
     # the vertices' _Order, once it is needed
     _places = None
+    # and the room that _Order starts with: a copy has it for just its own vertices
+    _room = 10
 
     def __init__(self, data=None, pos=None, loops=None, format=None, weighted=None, data_structure="sparse",
                  vertex_labels=True, name=None, multiedges=None, convert_empty_dict_labels_to_None=None,
@@ -362,7 +364,7 @@ class GenericGraph:
         if self._directed == data._directed and (self._multiedges or not data._has_parallel_edges()):
             self._adj, self._in = _copied(data._adj, data._in, data._directed)
             order, places = data._layout()
-            room = max(10, len(order))
+            self._room = room = max(10, len(order))
             if places is not None or order and order[-1] >= room:
                 # (the vertices are added as the graph lists them, with room for all)
                 self._adj, self._in = ({v: rows[v] for v in order} for rows in (self._adj, self._in))
@@ -371,12 +373,16 @@ class GenericGraph:
                 for v in self._adj:
                     self._adj[v].pop(v, None)
         else:
-            order = data._vertex_order()
+            order, given = data._vertex_order(), data
+            between = self._directed != data._directed and (self._multiedges or not data._immutable)
             if self._directed != data._directed:
                 # (Sage has a digraph in between, but not for a simple immutable one)
-                if self._multiedges or not data._immutable:
+                if between:
                     order = _Order(order).vertices()
-                self._places = _Order(order, max(10, len(order)))
+            self._places = _Order(order, max(10, len(order)))
+            if between and self._multiedges and data._directed:
+                # (whose opposite arcs are one bundle there already)
+                given, data, between = data, data.to_undirected(immutable=False), False
             self._from_vertices = True
             self.add_vertices(order)
             orient_both = self._directed and not data._directed
@@ -389,11 +395,12 @@ class GenericGraph:
                 reverse = orient_both and (u != v or data._multiedges)
                 if multiedges is False and u == v and reverse:
                     raise ValueError("no multiple edges but input digraph has multiple edges")
+                labels = _label_order(_label_order(labels) if between else labels)
                 for label in labels:
                     self._add_edge(u, v, label)
-                    if reverse:
-                        self._add_edge(v, u, label)
-            self._from_vertices = False
+                for label in labels if reverse else ():
+                    self._add_edge(v, u, label)
+            self._from_vertices, data = False, given
         if name is None:
             self._name = data._name
         if data._pos is not None:
@@ -1035,7 +1042,7 @@ class GenericGraph:
         """(the vertices in the order the graph lists them, {vertex: its
         place}, or None if the vertices are places themselves): _Order."""
         if self._places is None:
-            room = 10
+            room = self._room
             for i, v in enumerate(self._adj):
                 if i >= room:
                     room *= 2
@@ -1049,7 +1056,7 @@ class GenericGraph:
     def _ordered(self):
         """The _Order, with the vertices added since it was last used."""
         if self._places is None:
-            self._places = _Order()
+            self._places = _Order(room=self._room)
         if len(self._places.place) < len(self._adj):
             for v in self._adj:
                 self._places.add(v)
@@ -1703,6 +1710,8 @@ class GenericGraph:
         GenericGraph.__init__(H, self, weighted=weighted, immutable=frozen, hash_labels=hash_labels)
         if frozen and self._immutable and weighted is None and hash_labels is None:
             H._freeze(self._vertex_order(), sort=False)
+            # (Sage's is the graph itself: its parallel edges are not turned round)
+            H._adj, H._in = _copied(H._adj, H._in, H._directed) if self._multiedges else (H._adj, H._in)
         return H
 
     def __copy__(self):
@@ -1955,19 +1964,25 @@ class GenericGraph:
             return perm if return_map else None
         if self._immutable if immutable is None else immutable:
             H._places = None  # (stored anew)
+            if H._multiedges:
+                H._adj, H._in = _copied(H._adj, H._in, H._directed)
             H._freeze(H._vertex_order())
         return (H, perm) if return_map else H
 
 
 def _copied(adj, inn, directed):
     """Copies of a graph's two dictionaries of rows, with label lists of their
-    own (one for each edge, shared by its two rows as in the graph)."""
+    own (one for each edge, shared by its two rows as in the graph). Parallel
+    edges are added in the order the graph lists them, which turns it round."""
+    def own(labels):
+        return list(labels) if len(labels) == 1 else _label_order(labels)
+
     if directed:
-        out = {v: {w: list(labels) for w, labels in row.items()} for v, row in adj.items()}
+        out = {v: {w: own(labels) for w, labels in row.items()} for v, row in adj.items()}
         return out, {v: {u: out[u][v] for u in row} for v, row in inn.items()}
     out = {}
     for v, row in adj.items():
-        out[v] = {w: out[w][v] if w in out else list(labels) for w, labels in row.items()}
+        out[v] = {w: out[w][v] if w in out else own(labels) for w, labels in row.items()}
     return out, {v: {} for v in adj}
 
 
@@ -2240,8 +2255,9 @@ class Graph(GenericGraph):
                     hash_labels=self._hash_labels)
         D._from_vertices = True
         D.add_vertices(self._vertex_order())
-        D.add_edges(arc for u, v, labels in self._edge_buckets() for label in labels
-                    for arc in (((u, v, label), (v, u, label)) if u != v or self._multiedges else ((u, v, label),)))
+        # (a loop's labels all once, and then again)
+        D.add_edges((x, y, label) for u, v, labels in self._edge_buckets()
+                    for x, y in (((u, v), (v, u)) if u != v or self._multiedges else ((u, v),)) for label in _label_order(labels))
         D._from_vertices = False
         if frozen:
             D._freeze((D if D._multiedges else self)._vertex_order(), sort=False)
@@ -2333,7 +2349,7 @@ class DiGraph(GenericGraph):
                   hash_labels=self._hash_labels)
         G._from_vertices = True
         G.add_vertices(self._vertex_order())
-        G.add_edges((u, v, label) for u, v, labels in self._edge_buckets(by_tail=not self._multiedges) for label in labels)
+        G.add_edges((u, v, label) for u, v, labels in self._edge_buckets(by_tail=True) for label in _label_order(labels))
         G._from_vertices = False
         if frozen:
             G._freeze((G if G._multiedges else self)._vertex_order(), sort=False)
@@ -2355,7 +2371,7 @@ class DiGraph(GenericGraph):
         # (as Sage: the vertices of an immutable digraph in the order of a mutable copy)
         D._from_vertices = True
         D.add_vertices((self.copy(immutable=False) if self._immutable else self)._vertex_order())
-        D.add_edges((v, u, label) for u, v, labels in self._edge_buckets() for label in labels)
+        D.add_edges((v, u, label) for u, v, labels in self._edge_buckets() for label in _label_order(labels))
         D._from_vertices = False
         if self._immutable if immutable is None else immutable:
             D._freeze(D._vertex_order())
