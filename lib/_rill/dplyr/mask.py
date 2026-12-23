@@ -3,7 +3,7 @@ variables, enclosed by the caller's environment, as with() does (withdata.py's s
 .data$x and .data[["x"]] name a column even where a variable of the same name exists; in .data[[i]], i is evaluated
 in the caller's environment, never the mask's, when the argument is taken (as rlang injects it, so an error there
 is the caller's and messages show the name), and must give one column's name.  A column .data lacks is an error
-when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun whose $ and [[ methods
+when (and only if) that lookup runs: .data is a list of class rill_data_pronoun whose $ and [[ methods
 (pronoun_get, in dplyr's METHODS) look the name up.
 
 An argument is code and the place where it was written, which decides what its names mean (quosure()):
@@ -76,7 +76,7 @@ def _pronoun_index(e):
     return i
 
 
-PRONOUN_CLASS = "rlang_data_pronoun"
+PRONOUN_CLASS = "rill_data_pronoun"
 ENV_CLASS = "rill_env_pronoun"
 
 
@@ -477,7 +477,7 @@ class _NoColumn(RError):
 
 
 def pronoun_get(sess, call, args):
-    """`$.rlang_data_pronoun` and `[[.rlang_data_pronoun`: the column named, or rlang's error naming the lookup."""
+    """`$.rill_data_pronoun` and `[[.rill_data_pronoun`: the column named, or rlang's error naming the lookup."""
     pron = args[0][1]
     if call.fn.name == "$":
         key = call.args[1][1]
@@ -513,16 +513,17 @@ def env_get(sess, call, args):
 
 
 def check_env(e, any_use=False):
-    """Refuse .env in e other than as .env$x or .env[["x"]], which Rill has no environment for (any_use: these too)."""
+    """Refuse a pronoun in e other than as .data$x or .data[["x"]], and so .env: Rill's .data is a list of a class of its
+    own, and it has no value for .env (any_use: refuse these uses of .env too)."""
     if isinstance(e, Quosure):
         check_env(e.expr, any_use)
     elif isinstance(e, Sym):
-        if e.name == ".env":
-            raise NotSupported("the .env pronoun used like this")
+        if e.name in (".data", ".env"):
+            raise NotSupported("the %s pronoun used like this" % e.name)
     elif isinstance(e, Lang):
         args = [a for _, a in e.args]
-        if not any_use and isinstance(e.fn, Sym) and e.fn.name in ("$", "[[") and len(args) == 2 and \
-                isinstance(args[0], Sym) and args[0].name == ".env":
+        if isinstance(e.fn, Sym) and e.fn.name in ("$", "[[") and len(args) == 2 and isinstance(args[0], Sym) and \
+                args[0].name in ((".data",) if any_use else (".data", ".env")):
             args = args[1:]
         for a in (e.fn, *args):
             check_env(a, any_use)

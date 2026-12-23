@@ -491,7 +491,8 @@ def _var_args(args, fn):
 
 
 def var(sess, call, args):
-    na_rm = _var_args(args, "var")
+    # (with use, na.rm is never read)
+    na_rm = _arg(args, "use") is MISSING and _var_args(args, "var")
     y, use = _arg(args, "y", NULL), _arg(args, "use")
     use = _use(use, call) if use is not MISSING else "na.or.complete" if na_rm else "everything"
     if y is not NULL:

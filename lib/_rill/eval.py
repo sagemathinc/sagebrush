@@ -65,8 +65,10 @@ FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "o
               "unlink": ("x", "recursive"), "textConnection": ("object", "open"),
               "scan": ("na.strings", "n", "file", "text", "fileEncoding", "what", "nmax", "sep", "skip", "nlines", "quiet",
                        "encoding")}
-# (functions of which every argument given is evaluated, in one order however the call is written, R 4.5.3; None for
-# `...`: rill-tests/apply/test_10.R order-*)
+# (functions that evaluate their arguments in one order however the call is written, R 4.5.3; None for `...`:
+# rill-tests/apply/test_10.R order-*.  Measured for a plain vector x (numbers; strings for the text functions and
+# as.Date(); a number for diag(); a matrix for sweep(), aperm() and scale(); data frames for merge()), where all of these
+# are read.  For another x R may leave some unread that Rill evaluates: mean() of a factor reads x alone)
 ARG_ORDER = {"append": ("x", "after", "values"), "sweep": ("FUN", "x", "MARGIN", "check.margin", "STATS"),
              "aperm": ("a", "perm"), "scale": ("x", "center", "scale"), "rep_len": ("x", "length.out"),
              "diff": ("x", "lag", "differences"), "tabulate": ("bin", "nbins"), "substr": ("x", "start", "stop"),
@@ -76,8 +78,8 @@ ARG_ORDER = {"append": ("x", "after", "values"), "sweep": ("FUN", "x", "MARGIN",
              "diag": ("x", "nrow", "ncol"), "factor": ("x", "ordered", "levels", "exclude", "labels"),
              "quantile": ("x", "type", "na.rm", "probs", "names"), "paste": (None, "sep", "collapse"),
              "cut": ("x", "breaks", "labels", "right", "include.lowest", "ordered_result"),
-             "merge": ("x", "y", "by", "all", "sort"), "as.Date": ("x", "format"), "var": ("na.rm", "x", "y"), "dnorm": ("x", "mean", "sd", "log"),
-             "pbinom": ("q", "size", "prob", "lower.tail")}
+             "merge": ("x", "y", "by", "all", "sort"), "as.Date": ("x", "format"), "var": ("na.rm", "x", "y"),
+             "dnorm": ("x", "mean", "sd", "log"), "pbinom": ("q", "size", "prob", "lower.tail")}
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -2392,6 +2394,10 @@ def _argument_order(name, sig, plan, count):
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
         if name in ARG_ORDER and count > 1:
             fs = ARG_ORDER[name]
+            if name == "var" and "use" in plan:
+                # (use is read first then, and na.rm never: var(1:3, na.rm = stop("a"), use = "everything") is 1)
+                fs = ("use", "x", "y")
+                order = [j for j in order if plan[j] != "na.rm"]
             order.sort(key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs))
             for formal in sig.required:
                 if formal not in plan and formal in fs:

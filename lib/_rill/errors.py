@@ -20,15 +20,19 @@ def _later(name, sess=None):
     if name in NAMES:
         return " (R has it: not implemented in Sagebrush yet)"
     p = package_with(name, sess) if sess is not None else None
-    return " (%s has it: not implemented in Sagebrush yet)" % p if p else ""
+    if not p:
+        return ""
+    from .dplyr.exports import LATER
+    return " (%s has it: %s in Sagebrush yet)" % (p, "not implemented" if name in LATER.get(p, ()) else
+                                                  "not outside a selection")
 
 
 def package_with(name, sess):
     """The attached package that exports name where Rill lacks it; None without one."""
     if any(p in ("dplyr", "tidyr", "tibble") for p in sess.attached if isinstance(p, str)):
-        from .dplyr.exports import LATER
+        from .dplyr.exports import HELPERS, LATER
         for p in sess.attached:
-            if isinstance(p, str) and name in LATER.get(p, ()):
+            if isinstance(p, str) and (name in LATER.get(p, ()) or name in HELPERS and p in ("dplyr", "tidyr")):
                 return p
     return None
 

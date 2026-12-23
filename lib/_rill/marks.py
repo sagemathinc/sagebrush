@@ -22,7 +22,7 @@ INTERNAL_CLASSES = frozenset((
     "Date", "POSIXct", "POSIXlt", "POSIXt", "data.frame", "exclude", "omit", "fail", "factor", "ordered", "formula",
     "terms", "lm", "glm", "summary.lm", "summaryDefault", "table", "AsIs", "difftime", "htest", "integer",
     "numeric", "double", "character", "logical", "complex", "list", "function", "matrix", "array", "NULL",
-    "environment", "call", "name", "raw", "simple.list", "tbl_df", "tbl", "grouped_df", "rlang_data_pronoun",
+    "environment", "call", "name", "raw", "simple.list", "tbl_df", "tbl", "grouped_df", "rill_data_pronoun",
     "ts", "mts", "dist", "hclust", "density", "ecdf", "stepfun", "anova", "aov", "nls", "qr", "by",
     "packageVersion", "numeric_version", "Rcpp", "S4", "expression", "dataframe", "listof", "warning", "error",
     "condition", "simpleError", "simpleWarning", "simpleCondition", "simpleMessage", "message", "try-error",

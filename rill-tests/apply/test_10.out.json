@@ -59,6 +59,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "x ordered levels exclude labels x breaks labels right lowest ordered x y by all sort x format \n"
+  },
+  {
+   "id": "order-unique",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x i x i f x l d \n"
+  },
+  {
+   "id": "order-var-use",
+   "status": 0,
+   "stderr": "",
+   "stdout": "use x y [1] 1\n[1] 1\n[1] 2\nu \nn \n"
   }
  ],
  "file": "rill-tests/apply/test_10.R",

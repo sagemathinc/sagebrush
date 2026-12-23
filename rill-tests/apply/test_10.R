@@ -55,3 +55,16 @@ x <- cut(ordered_result = N("ordered", TRUE), include.lowest = N("lowest", TRUE)
 x <- merge(sort = N("sort", TRUE), all = N("all", TRUE), by = N("by", "a"), y = N("y", data.frame(a = 1)), x = N("x", data.frame(a = 1)))
 x <- as.Date(format = N("format", "%Y-%m-%d"), x = N("x", "2020-01-02"))
 cat("\n")
+#-- order-unique
+N <- function(n, v) { cat(n, ""); v }
+x <- unique(incomparables = N("i", FALSE), x = N("x", 1:2))
+x <- duplicated(fromLast = N("f", TRUE), incomparables = N("i", FALSE), x = N("x", 1:2))
+x <- diff(differences = N("d", 2), lag = N("l", 1), x = N("x", 1:4))
+cat("\n")
+#-- order-var-use
+N <- function(n, v) { cat(n, ""); v }
+var(y = N("y", 1:3), na.rm = N("na.rm", FALSE), x = N("x", 1:3), use = N("use", "everything"))
+var(1:3, na.rm = stop("a"), use = "everything")
+var(c(1, NA, 3), na.rm = stop("a"), use = "complete.obs")
+tryCatch(var(stop("x"), use = stop("u")), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(var(stop("x"), na.rm = stop("n")), error = function(e) cat(conditionMessage(e), "\n"))

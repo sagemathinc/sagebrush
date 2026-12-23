@@ -444,8 +444,8 @@ METHODS = {
     "[.tbl_df": index_tbl_df,
     "head.tbl_df": head_tbl_df,
     "tail.tbl_df": tail_tbl_df,
-    "$.rlang_data_pronoun": pronoun_get,
-    "[[.rlang_data_pronoun": pronoun_get,
+    "$.rill_data_pronoun": pronoun_get,
+    "[[.rill_data_pronoun": pronoun_get,
     "$.rill_env_pronoun": env_get,
     "[[.rill_env_pronoun": env_get,
 }
