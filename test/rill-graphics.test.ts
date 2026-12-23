@@ -254,6 +254,33 @@ print(json.dumps([[i[1] for i in at if i[0] == "rect"], segs(at)[:5], poly(one),
   ]);
 });
 
+test("R graphics: legend()'s boxes, lines and symbols are drawn at R's places and sizes", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def keys(args):
+    figures('par(mar = c(0, 0, 0, 0)); plot(1:10, type = "n"); legend("topleft", %s)' % args)
+    page = pages[-1]
+    x0, x1, y0, y1 = page.usr
+    points = lambda x, y: [round((x - x0) / (x1 - x0) * 504, 2), round((y - y0) / (y1 - y0) * 504, 2)]
+    return [[c for q in (zip(i[1][0][::2], i[1][0][1::2]) if i[0] == "rect" else i[1]) for c in points(*q[:2])]
+            for i in page.items if i[0] in ("rect", "xy", "text")]
+print(json.dumps([keys(a) for a in ('c("a", "b"), fill = 2:3', '"a", lty = 1, pch = 0, seg.len = 4',
+                                    '"a", lty = 1, pch = 0, seg.len = 4, merge = FALSE')]
+                 + [(figures('plot(table(c(1, 2, 2)))'), [i[4] for i in pages[-1].items if i[0] == "segments"])[1]]))
+`);
+  // (in points, from the coordinates in R 4.5.3's pdf(compress = FALSE), text by its left edge and middle: a character
+  // is 10.8 wide and 14.4 high; the box of a fill 8.64 by 7.2; a merged line starts 0.7 characters further left, its
+  // symbol in the middle, else at its right end)
+  assert.deepEqual(got, [
+    [[0, 460.8, 42.31, 504], [10.8, 486, 19.44, 493.2], [30.24, 489.6], [10.8, 471.6, 19.44, 478.8], [30.24, 475.2]],
+    [[0, 475.2, 69.31, 504], [3.24, 489.6, 46.44, 489.6], [24.84, 489.6], [57.24, 489.6]],
+    [[0, 475.2, 76.87, 504], [10.8, 489.6, 54, 489.6], [54, 489.6], [64.8, 489.6]],
+    [2],  // (plot(table()) draws its spikes 1.50 wide, where a line of width 1 is 0.75)
+  ]);
+});
+
 test("R graphics: empty groups, a lone box, borders, symbol outlines and legend keys are drawn as R draws them", () => {
   const got = run(SHOW + `
 svg = lambda src: figures(src)[-1][0]
