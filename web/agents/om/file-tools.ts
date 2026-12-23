@@ -38,7 +38,9 @@ import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
+import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
+import { parseNotebook } from "../../../src/exact-json.ts";
 import { FALLBACK_BASE, modeOf } from "../../notebook/nbformat.js";
 import { hasRawAttachments } from "../../workspace/notebook-form";
 
@@ -118,6 +120,12 @@ const asUtf8 = (u: Uint8Array) => new TextDecoder("utf-8", { ignoreBOM: true }).
 export function isText(u: Uint8Array): boolean {
   if (u.subarray(0, 8192).includes(0)) return false;
   try { new TextDecoder("utf-8", { fatal: true }).decode(u); return true; } catch { return false; }
+}
+/** An image this page can draw: by its first bytes, then (in a browser) by drawing it: a cut-off one can't be. */
+async function isPicture(u: Uint8Array): Promise<boolean> {
+  const type = imageType(u);
+  if (!type || typeof createImageBitmap !== "function") return !!type;
+  return createImageBitmap(new Blob([u as BlobPart], { type: type.mime })).then((b) => { b.close(); return true; }, () => false);
 }
 const isNotebook = (p: string) => /\.ipynb$/i.test(p);
 const nameOf = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
@@ -204,7 +212,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   const ipynbOf = (r: Resolved, bytes: Uint8Array): string => {
     const t = asUtf8(bytes);
     let j: any;
-    try { j = JSON.parse(t); } catch { throw new EditError(`${r.shown} isn't a notebook it can read (its JSON doesn't parse)`); }
+    // (JSON.parse first: this browser's document has its numbers' notes in it (src/exact-json.ts), which parseNotebook, for
+    //  an .ipynb, takes out; that one is for a file with NaN)
+    try { try { j = JSON.parse(t); } catch { j = parseNotebook(t); } } catch { throw new EditError(`${r.shown} isn't a notebook it can read (its JSON doesn't parse)`); }
     const cells = Array.isArray(j?.cells) ? j.cells : null;
     if (!cells) throw new EditError(`${r.shown} isn't a notebook it can read (no cells)`);
     const ipynb = j.nbformat !== undefined || cells.some((c: any) => c && typeof c === "object" && "cell_type" in c);
@@ -364,6 +374,13 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       const e = r.path === "/" || r.path === "~" ? { kind: "folder" } : await r.loc.list(parent).then((es) => es.find((x) => x.path === r.path), () => undefined);
       if (e?.kind === "folder") throw new EditError(`${r.shown} is a folder: list it with ls, and open a file in it`);
       if (!d.open) return `${r.shown} can't be shown in this page.`;
+      // (shown is what the page can show: text, a notebook, a board, an image; anything else is said, never claimed)
+      // (this browser's notebooks and boards open in their own views; elsewhere they're shown as the text they are)
+      if (r.loc.kind !== "browser" || !(isNotebook(r.path) || /\.board\.json$/i.test(r.path))) {
+        if (e && "size" in e && e.size > PAGE_READ_MAX) return `${r.shown} is there, but it's too large for this page to show: the person can download it from Files.`;
+        const { bytes } = await r.loc.read(r.path);
+        if (IMAGE_NAME.test(r.path) ? !(await isPicture(bytes)) : !isText(bytes)) return `${r.shown} is there, but this page can't show a file of its kind: the person can download it from Files.`;
+      }
       if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was shown.`);
       d.open(r.loc, { path: r.path, kind: "file", size: 0, mtime_ms: 0, version: v.version }, r.shown);
       return `Shown beside the chat: ${r.shown}.`;
@@ -373,7 +390,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (!isNotebook(r.path)) throw new EditError(`${r.shown} isn't a notebook (.ipynb)`);
       const now = await current(r);
       if (!now) throw new EditError(`${r.shown} isn't there`);
-      const nb = JSON.parse(ipynbOf(r, now.bytes)), cells: any[] = nb.cells ?? [], mode: string = modeOf(nb.metadata);
+      const nb = parseNotebook(ipynbOf(r, now.bytes)), cells: any[] = nb.cells ?? [], mode: string = modeOf(nb.metadata);
       const md = cells.map((c, index) => ({ index, c })).filter((x) => x.c?.cell_type === "markdown").map((x) => ({ index: x.index, code: Array.isArray(x.c.source) ? x.c.source.join("") : String(x.c.source ?? "") }));
       const k = md.length ? ((await d.katex?.().catch(() => null)) ?? null) : null;
       const { lines: mdLines, bad } = markdownLines(md, k);

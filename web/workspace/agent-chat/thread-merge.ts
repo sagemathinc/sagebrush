@@ -122,8 +122,8 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
 const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent", "reader"]);
 // (an open model's working folder (web/agents/om/folder.ts): its name, the clear it was named at, the folders before it
-//  and the files of theirs opened again say one thing together, so they come from one copy; the files opened again in
-//  the other copy since the same clear are put with them (backOf))
+//  and the files of theirs opened again say one thing together, so they come from one copy; the folders the other copy
+//  named are put with the ones before it, and the files opened again there since the same clear (backOf))
 const FOLDER = ["omFolder", "omFolderAt", "omOld", "omBack"];
 
 /** The copy whose working folder a merged chat has: the only one that changed it since the base; of two that did, the one
@@ -171,6 +171,10 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   out.entries = entries;
   const folder = folderSide(M, T, B, out.entries as Entry[]);
   for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
+  // (every folder either copy has named, but the one it has now: each is one the agent isn't told of after a clear)
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []), named = (v: unknown) => (typeof v === "string" ? [v] : []);
+  const old = [...new Set([...strs(T.omOld), ...strs(M.omOld), ...named(T.omFolder), ...named(M.omFolder)])].filter((x) => x !== out.omFolder);
+  if (old.length) out.omOld = old;
   const back = backOf(M.omBack, T.omBack, cleared?.id ?? "");
   if (back) out.omBack = back;
   out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id);

@@ -44,6 +44,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/files/place.ts` | the files: read, write (atomic, etag-guarded), list and pages in the tree's order, move, copy, the Trash, search; the host's folder refused by real path |
 | `src/files/noreplace.ts` | a rename that never replaces anything, in one step where the system has it (Linux `renameat2`, macOS `renameatx_np`, through Bun's FFI) |
 | `src/files/watch.ts` | folder watches: one OS watch a folder, capped per connection and per host, ended with the connection |
+| `src/files/agent-path.ts` | a path as an agent writes it, for the tools that keep one |
 | `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
 | `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
@@ -78,7 +79,9 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/agents/codex.ts` | Codex: `app-server`, the conversation's thread, steering, rate limits |
 | `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
 | `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
-| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/chats/questions.ts` | the agents' open questions to the person ([docs/tools.md](docs/tools.md)) |
+| `src/system-text.ts` | what every agent on the host is told as it starts |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
 | `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |
 | `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |

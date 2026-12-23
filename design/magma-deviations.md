@@ -1,6 +1,6 @@
 # Magma mode: known deviations from Magma
 
-Magma mode follows Magma 2.18-5 as a black box, including behaviour that is odd but consistent. This list records the places where Sagebrush deliberately does not follow Magma, because Magma's answer there is inconsistent with itself, and Sagebrush refuses in words instead. Each entry has its evidence (Magma 2.18-5 runs), the review that decided it, and a backlog issue in case we ever decide to emulate Magma. It also records known gaps that a review decided to keep for now.
+Magma mode follows Magma 2.18-5 as a black box, including behaviour that is odd but consistent. This list records the places where Sagebrush deliberately does not follow Magma, because Magma's answer there is inconsistent with itself, and Sagebrush refuses in words, or gives the consistent answer, instead. Each entry has its evidence (Magma 2.18-5 runs), the review that decided it, and a backlog issue in case we ever decide to emulate Magma. It also records known gaps that a review decided to keep for now.
 
 ## Valuation of an integer and a rational polynomial together
 
@@ -40,3 +40,17 @@ A function's own local variable holding the structure (Magma's `Q.1` above) is n
 The proper fix is a function-depth counter emitted by the translator, so the printer knows the scope in every context. The function's own variables could then name the structure.
 
 Decided in review (Dec 1 2026): the frame walk stays as a documented best effort, with a test that pins the clean fallback; tracked in the backlog.
+
+## Equality of multisets whose integers coincide modulo p
+
+With `J := Matrix(GF(3), [[1]])`, `{* J, J *} eq {* 1, 4 *}` is `true`. Magma 2.18-5's answer depends on the order of the operands:
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `{* 1, 4 *} eq {* J, J *}` | `true` | `true` |
+| `{* J, J *} eq {* 1, 4 *}` | `false` | `true` |
+| `{* 4, 7 *} eq {* J, J *}` | `true` | `true` |
+| `{* J, J *} eq {* 4, 7 *}` | `false` | `true` |
+| `{* J, J *} eq {* 4, 4 *}` | `true` | `true` |
+
+Equality is symmetric. In the common universe, the matrices over `GF(3)`, both 1 and 4 are `J`, so both multisets hold `J` twice, and `true` is the answer in either order. Sets and indexed sets follow Magma, which compares the lengths first: `{J} eq {1, 4}` is `false` in both orders.

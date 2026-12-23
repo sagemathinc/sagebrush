@@ -219,6 +219,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     return m ? m[1] : null;
   };
   const unesc = (s) => s?.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  // (a turn ended in error with no turn_error before it; one that went well, or was stopped, says nothing of the kind)
+  const ended = (outcome) => { const th = newThread("e", "E"); apply(th, { seq: 1, turn_id: "e1", type: "turn_started" }, 1000); apply(th, { seq: 2, turn_id: "e1", type: "turn_finished", outcome }, 1000); return turnNode(th, th.entries.find((e) => e.kind === "turn"), hooks).innerHTML; };
+  check(/<div class="turn-error">This turn ended with an error\. The agent didn't say why\.<\/div>/.test(ended("error")) && !/turn-error/.test(ended("completed") + ended("interrupted")), "a turn ended in error without a reason says so, and only that one", ended("error"));
   const expired = unesc(drawn("claude_login_expired", RAW));
   check(expired === EXPIRED && !/setup-token|CLAUDE_CODE_OAUTH_TOKEN|Failed to authenticate/.test(expired), "SI-1: claude_login_expired is drawn in the page's words alone, even with Claude Code's own text beside it", expired);
   const notIn = unesc(drawn("claude_not_signed_in", "Not logged in · Please run /login"));
@@ -273,7 +276,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     return 2 * 0 + (n - L[0][0]) + (m - L[0][0]);
   };
   let seed = 7;
-  const rnd = (k) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % k);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (k) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % k; };
   let same = 0, shortest = 0, N = 400;
   for (let c = 0; c < N; c++) {
     const mk = () => Array.from({ length: rnd(9) }, () => "abcd"[rnd(4)]).join("\n");

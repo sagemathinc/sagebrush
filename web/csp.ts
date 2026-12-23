@@ -100,7 +100,7 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
     if (gallery.length && g.patterns[0].localeCompare(gallery[0][0]) > 0) rules.push(...gallery.splice(0));
     const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*" || g.patterns[0] === "/fallback/*";
     const hashes = [...new Set([...g.hashes, ...(runner ? [] : shellHashes)])].sort();
-    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => agentsPagePolicy(h) : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
+    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? agentsPagePolicy : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
   }
   rules.push(...gallery);
   // every page: exactly one policy, allowing each of its scripts

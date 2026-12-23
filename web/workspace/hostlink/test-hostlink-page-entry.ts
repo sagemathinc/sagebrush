@@ -10,7 +10,7 @@ import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { FORGET_MARK, forgetHosts, linkEpoch } from "./sign-out";
+import { askOwner, FORGET_MARK, forgetHosts, linkEpoch } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -39,6 +39,14 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   plant: (r: HostRecord) => keepHost(r),
   epoch: () => linkEpoch(),
   forget: () => forgetHosts(),
+  /** somebody signed in, the key's deletion unanswered: how that ended, whose hosts these are, and how many */
+  async seen(id: string) {
+    const real = indexedDB.deleteDatabase; indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
+    try { return [await askOwner(async () => ({ state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
+  },
+  /** hold the device key's database open here (another tab's use of it), and let it go */
+  hold: () => new Promise((r) => { const o = indexedDB.open(DB); o.onsuccess = () => { (window as any).heldDb = o.result; r(true); }; }),
+  release: () => ((window as any).heldDb.close(), true),
   resetKey: () => resetDeviceKey(),
   async open(r?: HostRecord) {
     const o = await openHost(r ?? hostRecords()[0], { relays: [] });

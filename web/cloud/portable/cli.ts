@@ -1,8 +1,10 @@
 // sagebrush-server: a self-hosted site's one command.
 //   sagebrush-server init --data DIR --admin-email EMAIL [--auth builtin|workos] [--public-url URL] [--listen HOST:PORT]
-//                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR] [--relay]
+//                         [--files-url URL] [--listen-files HOST:PORT] [--trusted-proxy ADDR] [--relay] [--signup]
 //   sagebrush-server relay --data DIR on [--accounts EMAIL,EMAIL]|off     the site's own relay for people's hosts (off unless
 //                         init had --relay): on from the server's next start; off at once, ending what is open
+//   sagebrush-server signup --data DIR on|off       whether people can make their own accounts (built-in sign-in; off
+//                                                  unless init had --signup); from the server's next start
 //   sagebrush-server serve --data DIR [--share DIR] [--previous DIR]
 //   sagebrush-server check --data DIR [--share DIR]
 //   sagebrush-server --version
@@ -34,7 +36,8 @@ import { runCommand, type ControlRequest } from "./auth/control.ts";
 import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
-import { DiskGate, freshSite, integrityCheck, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
+import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
+import { DiskGate, freshSite, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -55,6 +58,9 @@ export interface SiteConfig {
   /** the site's own relay for people's hosts (web/cloud/hostrelay), and who may use it: every account ("*"), or these
    * emails.  Absent: off.  `sagebrush-server relay on|off` changes it. */
   relay?: { accounts: "*" | string[] };
+  /** sign-up (built-in sign-in only): whoever can reach the site can make a user account.  Absent or false: only an
+   * admin makes them.  `sagebrush-server signup on|off` changes it, from the server's next start. */
+  signup?: boolean;
   /** every account's limits unless the admin sets its own (JSON as core's DEFAULT_LIMITS); 5 GiB by default */
   default_limits: { storage_bytes: number; max_file_bytes: number };
   /**
@@ -63,6 +69,8 @@ export interface SiteConfig {
    */
   files_url?: string;
   listen_files?: string;
+  /** how many files one address may be sent at once (files-listener.ts: 100 unless set here) */
+  downloads_per_address?: number;
   /** the UTC hour the daily jobs run at or after (default 9) */
   daily_hour_utc?: number;
   /** the backup key's public half (age1…: backups are encrypted to it) and its MAC key (base64url, 32 bytes: a
@@ -183,7 +191,8 @@ export function sampleRecord<R>(probe: () => "free" | "held" | "absent", read: (
   }
 }
 
-/** config.json, written whole: a 0600 temp file, fsynced, renamed, the directory fsynced */
+/** config.json, written whole: a 0600 temp file, fsynced, renamed, the directory fsynced.  Its writer holds init's lock
+ * from before it read the config it changes, so that no other command's change is lost. */
 function writeConfig(dir: string, c: SiteConfig) {
   const p = paths(dir);
   const tmp = p.config + ".tmp";
@@ -236,11 +245,13 @@ async function openDb(dir: string): Promise<Database> {
 const keyNote = (file: string) => `\nBackup key: ${file}. It decrypts this site's backups: keep a copy somewhere other than this machine and the backup bucket.`;
 
 async function init(argv: string[]) {
+  // (before anything is written: the directory, the lock, the backup key)
+  if (argv.includes("--signup") && arg(argv, "auth") === "workos") die("--signup is for the built-in sign-in (with WorkOS, accounts are made there)");
   const dir = dataDir(arg(argv, "data"));
   const email = canonEmail(arg(argv, "admin-email") ?? "");
   if (!email) die("--admin-email must be an email address this site accepts (plain ASCII)");
   const lockDb = takeLock(paths(dir).initLock);
-  if (!lockDb) die("another init is running for this directory");
+  if (!lockDb) die("another init, or a command that changes or backs up the config, is running for this directory");
   // (an existing config is kept: a crash after it was written resumes here with the same secrets; it is checked like a
   // new one before the admin is made)
   let c: SiteConfig;
@@ -258,6 +269,7 @@ async function init(argv: string[]) {
     if (proxy !== null && !isIP(proxy)) die("--trusted-proxy is one IP address (the reverse proxy's, as this server sees it)");
     c = {
       ...(argv.includes("--relay") ? { relay: { accounts: "*" as const } } : {}),
+      ...(argv.includes("--signup") ? { signup: true } : {}),
       v: 1, auth, public_url: arg(argv, "public-url") ?? "http://site.localhost:8787", listen, trusted_proxy: proxy,
       files_url: arg(argv, "files-url") ?? "http://files.localhost:8788", listen_files: arg(argv, "listen-files") ?? "127.0.0.1:8788",
       session_key: randomBytes(32).toString("base64url"), control_secret: randomBytes(32).toString("base64url"), url_key: randomBytes(32).toString("base64url"),
@@ -357,6 +369,8 @@ async function serve(argv: string[]) {
   const bad = originProblems(c);
   const relayBad = relayProblem(c.relay);
   if (relayBad) bad.push(relayBad);
+  const downloadsBad = downloadsProblem(c.downloads_per_address);
+  if (downloadsBad) bad.push(downloadsBad);
   if (bad.length) die(bad.join("; "));
   const share = shareDir(argv);
   const lockDb = takeLock(p.serverLock);
@@ -365,13 +379,21 @@ async function serve(argv: string[]) {
   // is a killed server's (SIGKILL, docker rm -f, a crash, a power cut) and is removed; anything else there is refused)
   const left = (() => { try { return lstatSync(p.control); } catch { return null; } })();
   if (left && !left.isSocket()) die(`${p.control} is in the way: it isn't a socket (remove it)`);
-  if (left) unlinkSync(p.control);
-  // (before any database is opened: a write whose outcome on disk is unknown is decided by a reboot and a check)
-  const rec = recovery(p.state, [p.data, p.state], [p.bucket], () => integrityChild(dir));
+  if (left) {
+    try {
+      unlinkSync(p.control);
+    } catch (e) {
+      die(`${p.control}, left by a server that was killed, can't be removed: ${(e as Error).message}`);
+    }
+  }
+  // (before any database is opened: a write whose outcome on disk is unknown is decided by comparing the disk with the
+  // cache, or by a reboot, and then a check.  This process holds the server lock: no other server is writing)
+  const rec = recovery(p.state, [p.data, p.state], [p.bucket], () => integrityChild(dir), (armed) => compareChild(dir, armed));
   if (!rec.ok) die(rec.message);
   if (rec.note) console.log(`Disk state: ${rec.note}.`);
   const g = new DiskGate(p.state);
   setGate(g);
+  keepStopped(g);
   // (a start that fails for any reason but the disk's leaves nothing undecided: every database is closed, the record
   // "clean", so the next start needs no reboot)
   const fail = (why: string): never => {
@@ -420,8 +442,8 @@ async function serve(argv: string[]) {
     const assets = new PortableAssets(join(share, "site"), JSON.parse(readFileSync(join(share, "site-manifest.json"), "utf8")));
     const s = await startSyncServer({
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
-      auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin } : undefined,
-      site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), dailyHourUtc: c.daily_hour_utc ?? 9 },
+      auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
+      site: { origin: pub.origin, filesOrigin: new URL(c.files_url!).origin, assets, engines, filesHostname: fhost, filesPort: Number(fportS), downloadsPerAddress: c.downloads_per_address, dailyHourUtc: c.daily_hour_utc ?? 9 },
       vars: { SESSION_KEY: c.session_key, DEFAULT_LIMITS: JSON.stringify(c.default_limits), SYNC_PLAN: JSON.stringify({ ...c.default_limits, sync: { enabled: true, version_bytes: 10 * 2 ** 20, read_bytes_per_day: 10 * GB } }), SYNC_ADMIT: "all", SYNC_URL_KEY: c.url_key, AUTH_PROVIDER: "local" },
       trustedProxy: c.trusted_proxy ?? undefined,
       relay: c.relay,
@@ -458,12 +480,13 @@ function installed(): { assets?: { n: number; cloud: string; core: string; engin
   }
 }
 
-/** The backup's locks: the server stopped (its lock free) and no init running; held until the process ends */
+/** The backup's locks: the server stopped (its lock free) and nothing changing the config (init's lock); held until the
+ * process ends */
 function coldLocks(dir: string): Database[] {
   const server = takeLock(paths(dir).serverLock);
   if (!server) die("the server is running for this directory: stop it first (a backup is a cold copy)");
   const initL = takeLock(paths(dir).initLock);
-  if (!initL) die("an init is running for this directory");
+  if (!initL) die("an init, or another command that changes or backs up the config, is running for this directory");
   return [server!, initL!];
 }
 
@@ -512,35 +535,65 @@ async function restore(argv: string[]) {
   try {
     const store = openStore(from!, { endpoint: arg(argv, "s3-endpoint"), loopbackDrill: argv.includes("--loopback-drill") });
     await selfTest();
-    const key = await readKey(keyAt!);
+    const key = await readKey(keyAt!).catch((e) => {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === "EACCES" || code === "EPERM") die(`the key at ${keyAt} can't be read by this user (${code}): pass it on standard input instead, with --key -`);
+      throw e;
+    });
     const known = new Set<string>();
     for (const l of ["share", "selfhost", "site"] as const) for (const m of await migrationsOf(l)) known.add(`${l}/${m.name}`);
     const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: known });
     console.log(`${r.record.drill ? "DRILL backup: " : ""}Restored ${r.record.id} (made ${r.record.created}) into ${resolve(into!)}: ${r.files} files.\nEvery session and pending sign-in was ended (${r.sessionsEnded}), every account's generation advanced, and the site's session, control and file-link signing keys replaced: everyone, ${r.accounts} account(s), signs in again, and signed file links from before no longer work.\nStart it with: sagebrush-server serve --data ${resolve(into!)}`);
   } catch (e) {
-    if (e instanceof BackupError || (e as Error).name === "S3Error" || (e as NodeJS.ErrnoException).code === "ENOENT") die((e as Error).message);
+    if (e instanceof BackupError || (e as Error).name === "S3Error" || ["ENOENT", "EACCES", "EPERM"].includes((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
     throw e;
   }
 }
 
-/** serve's check after a reboot, in a process of its own: every database's integrity_check and the bucket's files */
+/**
+ * serve's check before a site whose last server was killed is served again, in a process of its own: every database's
+ * integrity_check and the bucket's files; with --compare AT,UPTIME, the files compared with the disk instead (disk-compare.ts).
+ * Progress goes to stderr, the answer to stdout's last line.
+ */
 async function integrity(argv: string[]) {
   const raw = arg(argv, "data");
   if (!raw) die("--data DIR is required");
   const p = paths(resolve(raw!));
-  const problems = integrityCheck([p.data, p.state], [p.bucket]);
+  const say = (line: string) => console.error(line);
+  const at = arg(argv, "compare");
+  if (at !== undefined) {
+    const [when, up] = at.split(",");
+    const r = compareWithDisk(filesToCompare([p.data, p.state], [p.bucket], compareSince({ at: when, up: up ? Number(up) : undefined })), say);
+    console.log(JSON.stringify(r));
+    process.exit(0);
+  }
+  const problems = integrityCheck([p.data, p.state], [p.bucket], say);
   console.log(JSON.stringify({ problems }));
   process.exit(problems.length ? 1 : 0);
 }
 
-/** The integrity check as a child process (this same binary, or this script from source) */
-function integrityChild(dir: string): string[] {
+/** `integrity` as a child process (this same binary, or this script from source), its progress in this one's stderr */
+function integrityRun(dir: string, more: string[] = []) {
   const self = import.meta.path.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, import.meta.path];
-  const r = spawnSync(self[0], [...self.slice(1), "integrity", "--data", dir], { encoding: "utf8", env: process.env });
+  return spawnSync(self[0], [...self.slice(1), "integrity", "--data", dir, ...more], { encoding: "utf8", env: process.env, stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 << 20 });
+}
+
+function compareChild(dir: string, armed: Armed): Compared {
+  console.log("This site's server was killed while it was writing.  Comparing its files with the disk, then checking every database; a large site takes minutes.");
+  const r = integrityRun(dir, ["--compare", `${armed.at},${armed.up ?? ""}`]);
+  try {
+    const c = JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "") as Compared;
+    if (r.status === 0 && Array.isArray(c.lost) && (c.cannot === null || typeof c.cannot === "string")) return c;
+  } catch {}
+  return { lost: [], cannot: `the comparison itself failed (${r.signal ?? `exit ${r.status}`})`, files: 0, bytes: 0 };
+}
+
+function integrityChild(dir: string): string[] {
+  const r = integrityRun(dir);
   try {
     return (JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "") as { problems: string[] }).problems;
   } catch {
-    return [`the check itself failed (exit ${r.status}): ${(r.stderr || r.stdout).trim().slice(0, 500)}`];
+    return [`the check itself failed (${r.signal ?? `exit ${r.status}`}): ${(r.stdout ?? "").trim().slice(0, 500)}`];
   }
 }
 
@@ -553,8 +606,8 @@ async function backupKey(argv: string[]) {
   const file = resolve(out!);
   if (file === dir || file.startsWith(dir + "/")) die("the backup key goes outside the data directory");
   if (existsSync(file)) die(`${file} exists: choose a new file (a key file is never replaced)`);
-  const c = readConfig(dir);
   const locks = coldLocks(dir);
+  const c = readConfig(dir);
   const k = await newKey();
   writeKeyFile(file, k);
   writeConfig(dir, { ...c, backup_recipient: k.recipient, backup_mac_key: macKeyText(k.mac) });
@@ -563,7 +616,8 @@ async function backupKey(argv: string[]) {
 }
 
 /**
- * Read-only: one line per finding, exit 1 if any fails.  The directory's and config's permissions, the two origins
+ * Changes nothing (it writes and removes a small file in each data directory, to see whether the disk can be compared):
+ * one line per finding, exit 1 if any fails.  The directory's and config's permissions, the two origins
  * (hostnames differ, HTTPS beyond loopback), the trusted proxy, the migrations recorded, drift (an active account core
  * has disabled), the installed files against the release's MANIFEST.json, and the daily jobs' last attempt and success.
  */
@@ -579,7 +633,7 @@ async function check(argv: string[]) {
   const markers = restoreMarkers(dir);
   say(markers.length === 0, markers.length ? unfinishedMessage(dir) : "no unfinished restore");
   // ("armed" is a running server's normal state; stopped, the record must say "clean".  Otherwise no database is opened
-  // below: what reached the disk is unknown until a reboot and serve's check)
+  // below: what reached the disk is unknown until serve has compared and checked it, or a reboot)
   let diskGood = false;
   {
     // (the record and whether a server runs, taken together: sampleRecord, the lock never held across the read)
@@ -593,7 +647,16 @@ async function check(argv: string[]) {
     const { rec, running } = sampleRecord(probe, () => readRecord(paths(dir).state), (r) => r?.state !== "clean");
     const good = rec?.state === "clean" || (running && rec?.state === "armed");
     diskGood = good;
-    say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve checks every database after a reboot: RUNBOOK.md, "After a disk error")`);
+    say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve compares and checks everything when it starts, or says why it can't: RUNBOOK.md, "After a disk error")`);
+    // (whether a kill while writing needs a reboot here: the small file serve would write first, in the same folders)
+    const p = paths(dir);
+    if (good) {
+      const bad = tryRoots([p.data, p.state, p.bucket], {}, undefined, true);
+      // (an error of the disk's own isn't a note: serve would record it, and stop)
+      if (bad && "lost" in bad) say(false, `the disk: ${bad.lost}: fix it, then reboot (RUNBOOK.md, "After a disk error")`);
+      else if (bad?.disk) say(false, `the disk takes no writes: ${bad.cannot} (RUNBOOK.md, "After a disk error")`);
+      else console.log(bad === null ? "note this disk can be compared: a server killed while writing starts again by itself" : `note this disk can't be compared (${bad.cannot}): a server killed while writing starts again only after a reboot`);
+    }
   }
   const st = existsSync(dir) ? lstatSync(dir) : null;
   say(!!st && st.isDirectory() && !st.isSymbolicLink() && (st.mode & 0o077) === 0 && (typeof process.getuid !== "function" || st.uid === process.getuid()), `the data directory ${dir}: ours, a real directory, 0700`);
@@ -610,6 +673,8 @@ async function check(argv: string[]) {
   }
   say(c.trusted_proxy == null || isIP(c.trusted_proxy) !== 0, `the trusted proxy: ${c.trusted_proxy ?? "none (the socket's peer)"}`);
   const relayBad = relayProblem(c.relay);
+  const downloadsBad = downloadsProblem(c.downloads_per_address);
+  if (downloadsBad) say(false, downloadsBad);
   if (relayBad) say(false, relayBad);
   else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
@@ -687,6 +752,18 @@ export function relayProblem(r: unknown): string | null {
   const no = a.find((e) => typeof e !== "string" || canonEmail(e) !== e);
   return no === undefined ? null : `config.json: relay.accounts: ${JSON.stringify(no)} isn't an email address as this site writes it (lower case): ${fix}`;
 }
+/** What's wrong with the config's downloads_per_address, or null */
+export function downloadsProblem(n: unknown): string | null {
+  return n === undefined || (Number.isSafeInteger(n) && (n as number) > 0) ? null : "config.json: downloads_per_address is a whole number from 1 up (or leave it out: 100)";
+}
+/** init's lock, for a command that reads the config, changes it and writes it back: taken before the read, so two of them
+ * never undo each other.  (The server may be running.) */
+function configLock(dir: string): Database {
+  const lockDb = takeLock(paths(dir).initLock);
+  if (!lockDb) die("an init, a backup or another command that changes the config is running for this directory: nothing was changed, try again when it's done");
+  return lockDb!;
+}
+
 const relayFor = (r: NonNullable<SiteConfig["relay"]>) => (r.accounts === "*" ? "every account" : r.accounts.join(", "));
 
 /** The site's own relay on or off, in the config.  On: a running server reads it at its next start.  Off: a running server
@@ -706,9 +783,11 @@ async function relay(argv: string[]) {
   if (words.length !== 1 || (want !== "on" && want !== "off")) die(`${words.length > 1 ? `${words.slice(1).join(" ")}: not understood. ` : ""}${usage}`);
   if (want === "off" && "accounts" in opt) die(`--accounts goes with on. ${usage}`);
   const dir = dataDir(opt.data);
+  const lockDb = configLock(dir);
   const { relay: _, ...c } = readConfig(dir);
   if (want === "off") {
     writeConfig(dir, c);
+    lockDb.close();
     const free = takeLock(paths(dir).serverLock);
     free?.close();
     if (!free) {
@@ -725,7 +804,21 @@ async function relay(argv: string[]) {
     if (!accounts.length) die("--accounts EMAIL,EMAIL");
   }
   writeConfig(dir, { ...c, relay: { accounts } });
+  lockDb.close();
   console.log(`The relay is on, for ${relayFor({ accounts })}, at ${c.public_url.replace(/^http/, "ws")}/relay, when the server next starts.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts EMAIL,EMAIL names who may use it." : ""}`);
+}
+
+/** Sign-up on or off, in the config; a running server reads it at its next start */
+async function signup(argv: string[]) {
+  const dir = dataDir(arg(argv, "data"));
+  const want = argv.find((a, i) => (a === "on" || a === "off") && argv[i - 1] !== "--data");
+  if (!want) die("signup --data DIR on|off");
+  const lockDb = configLock(dir);
+  const c = readConfig(dir);
+  if (c.auth !== "builtin") die("sign-up is for the built-in sign-in: this site's accounts are made in WorkOS");
+  writeConfig(dir, { ...c, signup: want === "on" });
+  lockDb.close();
+  console.log(`Sign-up is ${want}${want === "on" ? `: whoever can reach ${c.public_url} can make an account there, with any address they type (nothing is mailed to check it)` : ": only an admin makes accounts"}. It takes effect when the server next starts.`);
 }
 
 /** The command line: init, serve, admin, check, --version (the compiled binary's entry calls this too) */
@@ -735,8 +828,8 @@ export async function main(argv: string[]) {
     version();
     process.exit(0);
   }
-  const run = { init, serve, admin, relay, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
-  if (!run) die("usage: sagebrush-server init|serve|admin|relay|check|backup|restore|backup-key ... | --version");
+  const run = { init, serve, admin, relay, signup, check, backup, restore, "backup-key": backupKey, integrity }[cmd as string] ?? null;
+  if (!run) die("usage: sagebrush-server init|serve|admin|relay|signup|check|backup|restore|backup-key ... | --version");
   await run!(rest);
 }
 

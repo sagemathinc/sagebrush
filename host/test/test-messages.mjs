@@ -544,6 +544,8 @@ try {
     const qa = (await cl.call("memory.write", { kind: "fact", description: "Only for the crew group", scope: "group:crew" })).result.note.id;
     ok(!(await H2.tools.call(r, "memory_read", { id: qa })).isError, "a conversation tagged crew reads a group:crew note (memory scopes follow its tags)");
     ok(/isn't in group lab/.test((await H2.tools.call(w, "memory_write", { kind: "handoff", to: "recipient-one", scope: "group:lab", description: "lab-only handoff" })).text), "a handoff in a group its recipient isn't in: refused, saying why");
+    const pw = await H2.tools.call(w, "memory_write", { kind: "handoff", to: "recipient-one", description: "A private one", private: true });
+    ok(/It's private: an agent on an open model isn't given it/.test(pw.text) && !/open model/.test(hw.text), "a private handoff: its writer is told who won't get it", pw);
   } finally { H2.stop(); }
 }
 

@@ -64,6 +64,25 @@ export function insertAccount(db: Database, a: { email: string; role: Role; acto
 }
 
 /**
+ * A user account its own person makes (sign-up): their name, their password's verifier, nothing to change, and signed in,
+ * all in one transaction.  Always role 'user'.  "exists" if the email has an account in any state (invited and disabled
+ * ones too): nothing about that account changes.
+ */
+export function signUp(db: Database, a: { email: string; name: string | null; v: Verifier }): { token: string; expires: number } | "exists" {
+  let out: { token: string; expires: number } | "exists" = "exists";
+  db.transaction(() => {
+    if (db.query("SELECT 1 FROM selfhost_accounts WHERE email_canon = ?").get(a.email)) return;
+    const id = insertAccount(db, { email: a.email, role: "user", actor: "signup", v: a.v, action: "signup" });
+    db.query("UPDATE selfhost_accounts SET must_change = 0, otp_expires = NULL WHERE account_id = ?").run(id);
+    db.query("UPDATE accounts SET name = ? WHERE account_id = ?").run(a.name, id);
+    const s = insertSession(db, id);
+    if (!s) throw new Error("a new account with no room for a session");
+    out = s;
+  })();
+  return out;
+}
+
+/**
  * The first admin, once: inserts selfhost_meta's 'bootstrapped' row (its primary key makes one winner) and the admin in
  * one transaction.  False if the site was already bootstrapped.
  */

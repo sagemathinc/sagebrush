@@ -1073,14 +1073,15 @@ def _selector_matches(trace, selector):
         selector = dict(type=selector)
     if isinstance(selector, (dict, _Trace)):
         keys = list(selector) if isinstance(selector, dict) else \
-            [k for k in _TREE if selector[k] not in (None, {})]
+            [k for k in _TREE if not (selector[k] is None or _vals_equal(selector[k], {}))]
         for k in keys:
             if k not in trace:
                 return False
             mine, theirs = trace[k], selector[k]
             mine = mine.to_plotly_json() if isinstance(mine, _Props) else mine
             theirs = theirs.to_plotly_json() if isinstance(theirs, _Props) else theirs
-            if mine != theirs:
+            # (None against an array: unequal, never an elementwise comparison)
+            if (mine is None) != (theirs is None) or mine != theirs:
                 return False
         return True
     if callable(selector):

@@ -135,7 +135,7 @@ ok(out.includes("[1, 2]"), "offline, a library module imported online (its chunk
 out = await runCode("import _matlab_sparse");
 // (the server is down but the browser isn't told it is offline: the error says the fetch failed, not "offline", plan-b8-offline
 // §10; the offline wording, with navigator.onLine false, is web/test-offline.mjs's)
-ok(/Could not fetch the Python library's matlab modules/.test(out) && !/offline/.test(out), "offline (the server down), a module of a part never fetched is an error saying so: " + JSON.stringify(out.slice(0, 300)));
+ok(/Could not fetch the Python library's matlab-sparse modules/.test(out) && !/offline/.test(out), "offline (the server down), a module of a part never fetched is an error saying so: " + JSON.stringify(out.slice(0, 300)));
 ok(await ev(`fetch("docs-index-python.json").then((r) => r.ok, () => false)`), "offline, the documentation index used online is served");
 ok(await ev(`fetch("docs-index-magma.json").then(() => "served", () => "refused")`) === "refused", "offline, a documentation index never used is not there (a fetch error, as for any file offline)");
 // offline, a rewritten worker is not served (it would run without the server to correct it)

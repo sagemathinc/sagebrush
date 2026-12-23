@@ -232,6 +232,9 @@ export function switchTo(dir: string, v: string): { from: string | null; to: str
   const L = layout(dir);
   if (!existsSync(exeOf(dir, v)) || !statSync(exeOf(dir, v)).isFile()) throw new Error(`there's no version ${v} in ${L.versions}`);
   mkdirSync(L.bin, { recursive: true, mode: 0o700 });
+  // (never another host's links: own.ts folderProblem has the words for an install)
+  const real = realpathSync(L.bin);
+  if (real !== join(realpathSync(dir), "bin")) throw new Error(`${L.bin} leads to ${real}, not a folder of its own: left as it is`);
   for (const l of [L.current, L.previous]) if (linkVersion(l) === null && (isLink(l) || existsSync(l))) throw new Error(`${l} isn't a link sagebrush-host made: left as it is (move it away first)`);
   const from = linkVersion(L.current);
   if (from && from !== v) relink(`../versions/${from}/${EXE}`, L.previous);

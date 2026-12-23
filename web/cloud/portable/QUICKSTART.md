@@ -62,7 +62,30 @@ these two lines in `/etc/hosts` first (edit it with `sudo`):
 ```
 
 To add people, open <http://site.localhost:8787/site-admin/accounts>. Each new account gets a one-time password,
-shown to you once. Nobody can sign up on their own.
+shown to you once.
+
+## Let people sign up
+
+**This needs an image newer than `n368`.** Releases up to `n368` don't have the `signup` command, and that includes
+`n34`, the one this page uses. To check an image, run this with its tag: the usage line it prints lists `signup` if the
+image has it.
+
+```sh
+docker run --rm sagemathinc/sagebrush-cloud:latest help
+```
+
+To move your site to a newer image, see "Upgrading" below.
+
+By default nobody can sign up on their own. To let them, turn sign-up on and restart:
+
+```sh
+docker exec sagebrush /opt/sagebrush/current/bin/sagebrush-server signup --data /var/lib/sagebrush/site on
+docker restart sagebrush
+```
+
+The sign-in page then has a "Create an account" button. Whoever can reach the site can make a user account, never an admin's.
+Sagebrush sends no mail, so it doesn't check that an address belongs to the person who typed it: turn this on only
+where everyone who can reach the site is welcome. `signup ... off` turns it off again; the accounts made stay.
 
 ## Your own email, or other ports
 
@@ -154,10 +177,10 @@ Images that include the server's disk-state record add one more rule. **n34 does
 doesn't apply. To check an image, run `docker exec sagebrush ls /var/lib/sagebrush/site/state/disk-state.json`: the file
 is there only on images that have the record.
 
-On those images, a server killed outright while its disk-state record is armed won't start again until the machine
-restarts: what reached the disk can't be known before then. The record is armed during a database transaction, and until
-roughly 2 seconds of database inactivity after any statement (reads too) or bucket write. That covers `docker rm -f`,
-`docker kill`, running out of memory, and a crash.
+On those images, a server killed outright (`docker rm -f`, `docker kill`, running out of memory, a crash) checks its data
+when it next starts, and then serves. It first compares its files with the disk itself. Older images, and data on a file
+system where that can't be done, need the machine restarted instead, if the record was armed: during a database
+transaction, and until roughly 2 seconds after any statement (reads too) or bucket write. The server says so in its log.
 - **Docker Desktop:** restarting Docker Desktop counts as a restart.
 - **Linux:** the host has to reboot.
 

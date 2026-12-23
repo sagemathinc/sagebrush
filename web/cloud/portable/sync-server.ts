@@ -23,6 +23,7 @@ import { cookiesOf, handleAuth, type AuthDeps } from "./auth/http";
 import { reconcile, resumeAll, type Revoke } from "./auth/machine";
 import { liveSession, SESSION, sessionEnd, sha256Hex } from "./auth/store";
 import { DiskGate, gate, setGate, type GateTestHooks } from "./disk-gate";
+import { listenFiles } from "./files-listener";
 
 export interface SyncServerOptions {
   dataDir: string;
@@ -56,7 +57,7 @@ export interface SyncServerOptions {
    * AUTH_PROVIDER "local", and DEV's sign-in can't be on.  `origin`: the site's public origin (every change must come
    * from it).  Unset: no built-in sign-in (the tests' and the bench's /auth/dev).
    */
-  auth?: { mode: "builtin"; origin: string };
+  auth?: { mode: "builtin"; origin: string; signup?: boolean };
   /**
    * The whole site, as sagebrush.space serves it (a self-hosted site, design selfhost-package-design.md): its public
    * origin, its static assets (assets.ts) answered first as Cloudflare's asset worker does, then the site Worker's own
@@ -71,6 +72,8 @@ export interface SyncServerOptions {
     engines: PortableR2Bucket;
     filesHostname?: string;
     filesPort?: number;
+    /** answers the files listener may have under way for one address (files-listener.ts); its own number otherwise */
+    downloadsPerAddress?: number;
     /** the UTC hour the daily jobs run at or after (daily.ts); default 9; 24 or more: never (tests) */
     dailyHourUtc?: number;
     /** tests only: each request as the files Worker receives it */
@@ -280,11 +283,13 @@ export async function startSyncServer(opts: SyncServerOptions) {
     const headers = new Headers(req.headers);
     headers.set("cf-connecting-ip", ip);
     for (const h of strip) headers.delete(h);
-    const body = req.method === "GET" || req.method === "HEAD" ? null : req.body;
+    // (an empty body is a stream too, as on Workers: Bun gives none, and an empty file's upload was refused for it)
+    const body = req.method === "GET" || req.method === "HEAD" ? null : req.body ?? (headers.get("content-length") === "0" ? new ReadableStream({ start: (c) => c.close() }) : null);
     return new Request(origin + u.pathname + u.search, { method: req.method, headers, body, redirect: "manual", duplex: "half" } as RequestInit);
   };
   const authDeps: AuthDeps | null = opts.auth ? {
     db: d1.db, revoke, origin: opts.auth.origin, addr: (req) => req.headers.get("cf-connecting-ip") ?? "unknown",
+    signup: opts.auth.signup === true,
     next: async (req) => (await coreRoutes(req)) ?? new Response("not found", { status: 404 }),
   } : null;
   const clientIp = (req: Request, peer: string) => {
@@ -372,25 +377,24 @@ export async function startSyncServer(opts: SyncServerOptions) {
   });
   // (the files origin: user content, on a hostname of its own; the files Worker needs no credential, so the site's cookies
   // and any Authorization never reach it, whatever a proxy or a browser sends)
-  const filesServer = opts.site && filesFetch ? Bun.serve({
-    hostname: opts.site.filesHostname ?? "127.0.0.1",
-    port: opts.site.filesPort ?? 0,
-    async fetch(req, srv) {
-      const site = opts.site!;
+  const filesServer = opts.site && filesFetch ? await listenFiles(opts.site.filesHostname ?? "127.0.0.1", opts.site.filesPort ?? 0, async (req, peer) => {
+    const site = opts.site!;
+    if (gate()?.poisoned) return stopped();
+    site.onFilesArrival?.(req);
+    if (misdirected(req, site.filesOrigin)) return new Response("misdirected request", { status: 421 });
+    try {
+      const r = rebase(req, site.filesOrigin, clientIp(req, peer), ["cookie", "authorization"]);
+      site.onFilesRequest?.(r);
+      return await filesFetch!(r);
+    } catch (e) {
       if (gate()?.poisoned) return stopped();
-      site.onFilesArrival?.(req);
-      if (misdirected(req, site.filesOrigin)) return new Response("misdirected request", { status: 421 });
-      const peer = srv.requestIP(req)?.address ?? "unknown";
-      try {
-        const r = rebase(req, site.filesOrigin, clientIp(req, peer), ["cookie", "authorization"]);
-        site.onFilesRequest?.(r);
-        return await filesFetch!(r);
-      } catch (e) {
-        if (gate()?.poisoned) return stopped();
-        if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) return new Response("try again later", { status: 503, headers: { "retry-after": "5" } });
-        throw e;
-      }
-    },
+      if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) return new Response("try again later", { status: 503, headers: { "retry-after": "5" } });
+      throw e;
+    }
+  }, clientIp, {
+    perAddress: opts.site.downloadsPerAddress,
+    // (as sync's own answers there: the workspace reads the 503 and when to ask again, and keeps its link)
+    refusal: { "access-control-allow-origin": opts.site.origin, vary: "origin", "access-control-expose-headers": "retry-after", "cross-origin-resource-policy": "cross-origin", "cache-control": "no-store" },
   }) : null;
   runtime.start();
   // (the site's daily jobs, under their durable claim: daily.ts)

@@ -57,7 +57,7 @@ other things in it. Installs on the same folder at the same time run one after t
 | `--port N` | the loopback port (default: one the host picks at its first start) |
 | `--work W` | the folder the agents work in (default: your home folder) |
 | `--name-host N` | the host's name, as the page shows it (default: the computer's) |
-| `--dir D`, `--name N` | the host's own folder (new, empty, or a host's already), and its service's name (for a second host on one computer) |
+| `--dir D`, `--name N` | the host's own folder (new, empty, or a host's already; its `bin`, `versions` and `state` can't be links to other folders), and its service's name (for a second host on one computer) |
 
 For a self-hosted site give both `--site` and `--origin`, each with the site's address:
 `--site https://sage.example.edu --origin https://sage.example.edu`. With `--site` alone, `install` warns that its page would

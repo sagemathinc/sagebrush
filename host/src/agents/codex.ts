@@ -11,7 +11,7 @@ import { spawn, type Subprocess } from "bun";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
-import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { toolOutcome, toolWords } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
@@ -36,6 +36,8 @@ type Proc = {
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
+  /** its thread replaced one that was lost: the next turn's message is made again for it */
+  anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
    *  read once its thread is known, then emptied */
   lives: (() => boolean)[];
@@ -75,6 +77,8 @@ export type CodexOptions = {
   kept?: (chat: string) => { file: string; rel: string } | null;
   onRollout?: (chat: string, file: string, rel: string) => void;
   onRateLimit?: (account: string, info: unknown) => void;
+  /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
+  onCompact?: (chat: string) => void;
   /** the conversation's chosen model and thinking level (turn/start's model and effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
 };
@@ -199,6 +203,8 @@ export class CodexDriver {
       // (a passing failure (a busy database, a stopped process) keeps the conversation's thread: the turn fails and says
       //  why, and the next one tries again; only a thread Codex no longer has is replaced)
       if (r?.error && !NO_THREAD_RE.test(String(r.error.message ?? ""))) throw new Error(`Couldn't resume the conversation's Codex thread: ${String(r.error.message ?? "error")}`);
+      // (a new thread for a conversation that had one: what its agent was told before is gone)
+      if (r?.error) { me.anew = true; try { this.o.onCompact?.(chat); } catch {} }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
       const thread = r.result?.thread?.id;
@@ -228,8 +234,9 @@ export class CodexDriver {
   }
 
   /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
-   *  same conversation waits for it to end. */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }): Turn {
+   *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
+   *  nothing of what the conversation was given before). */
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string): Turn {
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
@@ -241,8 +248,10 @@ export class CodexDriver {
     let hold: Promise<unknown> | null = null;
     let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, ended: { status: string; err?: string; limit?: boolean } | null = null;
     // (steers Codex refused, by the order they were sent, run next as one message)
-    const followUps: { n: number; text: string }[] = [];
-    let steerN = 0, sawFull = false;
+    const followUps: { n: number; text: string; read?: () => void }[] = [];
+    // (a steer Codex took goes in with its next request: after a tool it ran, or as the person's message in its items)
+    const reads = steerReads();
+    let steerN = 0, sawFull = false, asked = "", prompted = false;
     const used = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
     let usedAny = false;
 
@@ -302,6 +311,7 @@ export class CodexDriver {
         end("error", words);
       }
     };
+    const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
     const hooks: Hooks = {
       end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
       onNote(m) {
@@ -317,9 +327,22 @@ export class CodexDriver {
         if (!codexTurn) { early.push(m); return; }
         if (pr.turnId && pr.turnId !== codexTurn) return;
         const it = pr.item;
+        // (a call the model makes is an answer to a request, also when it says nothing with it)
+        if (m.method === "item/started" && it && TOOLISH.has(it.type)) reads.work();
         if (m.method === "item/started" && it && TOOLISH.has(it.type) && it.type !== "webSearch") toolStarted(it.id, label(it), what(it));
         else if (m.method === "item/completed" && it) {
+          if (it.type === "agentMessage" || it.type === "reasoning") { reads.request(); reads.work(); }
+          // (not a web search: that runs within one answer of the model's)
+          else if (it.type === "userMessage") {
+            // (what the person sent, as it goes into the conversation: the turn's own first, then each steer)
+            const said = textOf(it.content);
+            if (!prompted && said === asked) prompted = true;
+            else if (!said) { reads.step(); reads.request(); }
+            else if (!reads.took(said)) reads.step();
+          }
+          else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (it.type !== "webSearch") reads.step(); }
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);
+          else if (it.type === "contextCompaction") compacted();
           else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) emit({ type: "thinking_delta", text: r }); }
           else if (TOOLISH.has(it.type)) {
             toolStarted(it.id, label(it), what(it));
@@ -343,14 +366,15 @@ export class CodexDriver {
       if (st.ended || !ended || steering > 0) return;
       if (ended.status === "completed" && followUps.length) {
         ended = null;
-        const next = followUps.splice(0).sort((a, b) => a.n - b.n).map((f) => f.text).join("\n\n");
-        void start(next);
+        const next = followUps.splice(0).sort((a, b) => a.n - b.n);
+        for (const f of next) reads.add(f.read, undefined, true);
+        void start(next.map((f) => f.text).join("\n\n")).then(() => reads.step());
         return;
       }
       finish(ended.status, ended.err, ended.limit || st.limited);
     };
     const start = async (t: string) => {
-      codexTurn = null; early = [];
+      codexTurn = null; early = []; asked = t; prompted = false;
       const o = this.o.opts?.(chat) ?? {};
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
@@ -376,7 +400,10 @@ export class CodexDriver {
         }
         mine = me;
         me.turn = hooks;
-        await start(prompt);
+        // (its thread was lost: the message again, with what the new one hasn't been told)
+        const lost = me.anew;
+        me.anew = false;
+        await start(lost && anew ? anew() : prompt);
       } catch (e: any) { end(this.stopped ? "interrupted" : "error", `Couldn't start Codex: ${e?.message ?? e}`); }
     };
     this.last.set(chat, slot);
@@ -405,11 +432,11 @@ export class CodexDriver {
         end("interrupted");
       },
       canSteer: () => canSteer(),
-      steer(t: string) {
+      steer(t: string, read?: () => void) {
         if (!mine || !canSteer()) return false;
         const n = ++steerN;
         steering++;
-        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push({ n, text: t }); settle(); });
+        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push({ n, text: t, read }); else reads.add(read, t); settle(); });
         return true;
       },
       done,

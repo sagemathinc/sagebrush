@@ -50,7 +50,7 @@ export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     (e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
-    (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
+    (e.mode === "note" ? `<div class="tag">${e.unsent ? `Not sent: the page was closed or loaded again before its turn.${e.boxed ? " Its words were put back in the box." : ""}` : "Note: not sent to the agent"}</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
   return div;
 }
@@ -106,6 +106,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     }
   }
   if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
+  // (an agent may end a turn in error and say no more: never drawn as one that went well)
+  else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
   const status =
     turn.outcome === "interrupted"
       ? `<div class="status">Interrupted</div>`

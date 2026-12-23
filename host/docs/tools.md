@@ -41,7 +41,12 @@ Neither puts the token on a command line. See [agents.md](agents.md), "What othe
 
 | tool | what |
 |---|---|
-| `ask_person {question}` | Asks the person something and never waits. The question goes in the conversation as a `chat.ask` event, and the conversation is marked `asking` (in `chat.list`) until the person's next message. The mark holds in memory at once; if the meta can't be written then, it's written with the next one, and an answer still runs (once). The agent is told to finish its turn. |
+| `ask_person {questions}` | Asks the person one to three questions (each with an optional title and suggested answers) and never waits: the agent is told to go on with what doesn't depend on them. Each question goes in the conversation as a `chat.ask` event with an id (`q1`, …). It stays open until its answer is taken, the person dismisses it, or the agent takes it back; no other message closes it. At most 10 open from one turn and 25 in a conversation. |
+| `withdraw_question {id}` | Takes back a question that no longer needs an answer. |
+
+What's open is worked out from the log (`src/chats/questions.ts`), so nothing else has to be kept in step with it. `chat.list` gives each conversation's open questions in short, `chat.questions` whole. `chat.answer` sends the person's answer as a message that quotes the question: into the running turn if it takes one, else like any message. If that message is dropped, or its turn ends before the agent did anything with it, the question is open again. `chat.dismiss` closes one without an answer and starts no turn: the agent hears it with the next message it gets.
+
+A tool that keeps a path (a file watch, a note's `file-exists` check) takes the same address as the file tools (`src/files/agent-path.ts`).
 
 ## Tests
 
@@ -50,5 +55,7 @@ Neither puts the token on a command line. See [agents.md](agents.md), "What othe
 - the MCP server over stdio;
 - `ask_person` end to end, starting the server exactly as Claude Code would from the config its driver wrote;
 - Codex's argv carrying no token.
+
+`test/test-questions.mjs` covers the questions, and `test/test-agent-path.mjs` the paths and what an agent is told as it starts (`src/system-text.ts`).
 
 `test/test-host.mjs` covers the assembled host (`src/main.ts`) and the subscription choice.

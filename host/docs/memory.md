@@ -13,7 +13,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 | Who | Through | What they may do |
 |---|---|---|
 | The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. |
-| An agent | its tools (`memory_search`, `memory_read`, `memory_write`, `memory_archive`, `memory_brief`) | Write any kind. Its decision or profile note is **relayed** until the person confirms it. It changes a note by writing a new version (`replaces`), and archives only notes its own conversation wrote. |
+| An agent | its tools (`memory_index`, `memory_search`, `memory_read`, `memory_write`, `memory_archive`, `memory_brief`) | Write any kind. Its decision or profile note is **relayed** until the person confirms it. It changes a note by writing a new version (`replaces`), and archives only notes its own conversation wrote. `memory_search` leaves out a note a newer one replaced, and says how many (`replaced: true` has them). Claude Code's own auto memory is off here, so there is one memory. |
 
 - The host stamps every note: its id, time, author, and source conversation (from the tool call's token, never from the arguments).
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
@@ -34,7 +34,10 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 | Where | What |
 |---|---|
 | Its standing instructions | The person's confirmed profile and decisions, pinned notes and approved briefs. For Claude Code these are in its system prompt; for Codex, in its next message whenever they change. |
-| A turn's message | The notes that clearly match it: their description, name or triggers match two of its words or one rare one. Each version is shown once per conversation, quoted as material, never as instructions, with its checks' last results. |
+| Its first message | An index: every current note it may see, a line each by kind, the latest changed first, within about 6000 characters (the rest are counted). Not the ones its standing instructions already have whole; one too long for those is here. Each line starts with what the host says of the note (who wrote it, whether the person confirmed or approved it), then the note's own words in quotes. Never part of the standing instructions, which hold only what the person confirmed. It's given again after the agent's context was compacted, the conversation got another agent, Codex lost its thread, or the host restarted. Nothing is added to a command of Claude Code's own (`/compact`): the next message carries it. An open model isn't given it. |
+| A turn's message | The notes that clearly match it: their description, name or triggers match two of its words or one rare one. Each version is shown once until the conversation is compacted, quoted as material, never as instructions, with its checks' last results. |
+
+What an open model reads goes to its provider, so it's never given a private note, nor what a note's checks found (a file or a PR it may not read itself): not with a message, and not by its memory tools.
 
 **What a plain file can't promise.** On the shared-host profile, an agent's own shell runs as the same user as the host. It can write a file in `memory/notes/` directly, with a header that claims the note is the person's and confirmed. As a tripwire:
 - each note the host writes carries an HMAC, under a key derived from the host's own key;
@@ -112,7 +115,7 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 
 ## Reading other chats, chat search, context notes (part 3)
 
-**Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them.
+**Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them. `chat_read` gives messages; `tools: true` adds the tool calls.
 
 **The host is the isolation boundary.**
 - Every agent on a host can read that host's conversations and its cloud volume. There's no per-chat hiding.

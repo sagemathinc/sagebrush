@@ -21,7 +21,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, SOURCE_RULES, pinsDoc, sourceRulesOf, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, SOURCE_RULES, pinsDoc, sourcePathspecs, sourceRulesOf, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
@@ -772,7 +772,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (cmd === "--from-committed" || cmd === "--from-local") {
       const read = cmd === "--from-local" ? (n) => readFileSync(modulePath(n)) : (n) => execFileSync("git", ["-C", ROOT, "show", `HEAD:wasm/${n}`], { maxBuffer: 1 << 27 });
       // (HEAD's source only when the build can be its: no uncommitted change to the source paths)
-      const dirty = execFileSync("git", ["-C", ROOT, "status", "--porcelain", "--", ...SOURCE_PATHS], { encoding: "utf8" }).trim();
+      const dirty = execFileSync("git", ["-C", ROOT, "status", "--porcelain", "--", ...sourcePathspecs()], { encoding: "utf8" }).trim();
       if (dirty) console.error("the source has uncommitted changes: pins.json is written without a source (pending)");
       writeFileSync(pinsPath(), formatPins(pinsFrom(read), dirty ? null : sourceOf()));
       console.log(readFileSync(pinsPath(), "utf8").trimEnd());
