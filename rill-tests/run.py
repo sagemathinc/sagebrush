@@ -207,7 +207,7 @@ WARNING_HEADER = re.compile(r"In " + CALL + r" :(?: |\n  )")
 # (options(warn = 1), or warning(immediate. = TRUE); one without a call is "Warning: <message>")
 WARNING_NOW = re.compile(r"(?m)^Warning in " + CALL + r" :(?: |\n  )")
 # (the same two for the last check, foreign_warnings: wherever they stand)
-WARNING_ANYWHERE = re.compile(r"\bWarning in " + CALL + r" :(?: |\n  )")
+WARNING_ANYWHERE = re.compile(r"Warning in " + CALL + r" :(?: |\n  )")
 WARNING_LINE = re.compile(r"(?m)^(?: *\d+: )?In " + CALL + r" :(?: |\n  )")
 # (rlang's error header, the lines of its message, and its backtrace, which lists calls inside packages)
 BACKTRACE = re.compile(r"(?m)^(Error(?: in [^\n]*)?:\n(?:(?!Error\b|Backtrace:$)[^\n]*\n)+?)Backtrace:\n(?: [^\n]*\n)*")
@@ -215,7 +215,7 @@ REPORT_END = re.compile(r"(?m)^(?:Error\b|In addition: |Warning message|Executio
 CONDITION = re.compile(r"<simple\w+ in (.*?): ")
 CALL_START = re.compile(r"(?<![\w.`$@])(?:`[^`\n]+`|[^\W\d][\w.]*|\.[A-Za-z][\w.]*)\(")
 TOKEN = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
-                   r"""|`[^`]+`|%[^%\s]*%|(?P<number>(?:0[xX][\da-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[Li]?)"""
+                   r"""|`[^`]+`|%[^%\s]*%|(?P<number>(?:0[xX][\da-fA-F]+(?:\.[\da-fA-F]*)?(?:[pP][+-]?\d+)?|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[Li]?)"""
                    r"""|[^\W\d][\w.]*|\.[\w.]*|<<-|<-|->>|->|\|\||&&|[<>=!]=|:=|\|>|\\(?=\()|\n|\S""")
 # (what a value is written with: do.call()'s arguments and those of a group's method stand in a header as values)
 VALUE_WORDS = {"c", "list", "NULL", "TRUE", "FALSE", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "NaN", "Inf",
@@ -224,7 +224,8 @@ ASSIGNMENTS = {"<-", "<<-", "=", "->", "->>"}
 # (calls that a case's printed output may hold without the program's writing them, each read and judged: print()'s and
 # str()'s notation, an lm summary's Pr(>|t|), the note at max.print; and calls that R's own messages name)
 NOTATION = ("attr", "Pr", "getOption", "factor", "num", "chr", "cplx", "int", "logi")
-MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)", "is.atomic(x)", "as.environment(NULL)")
+MESSAGE_CALLS = ("is.numeric(x)", "is.numeric(m)", "is.logical(x)", "length(n)", "length(m)", "is.atomic(x)", "is.list(x)", "is.list(val)",
+                 "as.environment(NULL)")
 VECTORS = ("raw", "logical", "integer", "numeric", "character", "complex", "c")
 HELP_PAGE = re.compile(r"(?m)^(\S+) +package:([\w.]+) +R Documentation$|^(?:Help files|Vignettes|Demos) with [^\u2018\u2019]{1,200}\u2018([^\u2018\u2019]*)\u2019")
 # (demo(echo = FALSE) and example(echo = FALSE) print nothing of their own)
@@ -232,6 +233,18 @@ HELP_CALLS = ("?", "help", "help.search", "example", "demo")
 LOOPS = ("for", "if", "while", "repeat")
 OPERATORS = {"+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!"}
 CLOSING = {")": "(", "]": "["}
+
+
+def _text(literal):
+    """The text of a string literal, its escapes read as R reads them (?Quotes)."""
+    def char(m):
+        digits = m.group(1) or m.group(2) or m.group(3) or m.group(4) or m.group(5)
+        if digits or m.group(6):
+            n = int(digits, 16) if digits else int(m.group(6), 8)
+            return chr(n) if n < 0x110000 else m.group(0)
+        return {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v"}.get(m.group(7), m.group(7))
+    return re.sub(r"\\(?:u\{([\da-fA-F]{1,4})\}|u([\da-fA-F]{1,4})|U\{([\da-fA-F]{1,8})\}|U([\da-fA-F]{1,8})|x([\da-fA-F]{1,2})"
+                  r"|([0-7]{1,3})|(.))", char, literal[1:-1], flags=re.S)
 
 
 def _tokens(text):
@@ -244,10 +257,10 @@ def _tokens(text):
         if m.group("number"):
             digits, unit = t.rstrip("Li"), "i" if t[-1] == "i" else ""
             # (to the 15 digits a header shows)
-            t = "%.15g%s" % (float(int(digits, 16)) if digits[:2] in ("0x", "0X") else float(digits), unit)
+            v = float.fromhex(digits) if digits[:2] in ("0x", "0X") else float(digits)
+            t = ("Inf" if v == float("inf") else "%.15g" % v) + unit
         elif len(t) > 1 and t[0] in "'\"":
-            t = re.sub(r"\\u\{?([\da-fA-F]{1,4})\}?", lambda e: chr(int(e.group(1), 16)), t[1:-1])
-            t = '"' + re.sub(r"\\(.)", r"\1", t, flags=re.S)
+            t = '"' + _text(t)
         elif t[0] == "`" and len(t) > 1:
             t = t[1:-1]
             called.add(len(out))
@@ -273,8 +286,7 @@ def _tokens(text):
 
 def _strings(code):
     """The program's strings, as it prints them."""
-    marks = {"n": "\n", "t": "\t"}
-    return [re.sub(r"\\(.)", lambda e: marks.get(e.group(1), e.group(1)), m.group(0)[1:-1], flags=re.S)
+    return [_text(m.group(0))
             for m in TOKEN.finditer(_code_of(code)) if len(m.group(0)) > 1 and m.group(0)[0] in "'\""]
 
 
@@ -363,8 +375,8 @@ def _targets(mine):
 
 
 def own_call(code, call, header=True):
-    """Whether a header's call (header false: one in printed output) is the program's own: written in it, token for token, or made by R's documented rules from
-    a call in it.  Those are: a method R chose, with the arguments as written or as values (print.foo(x),
+    """Whether a header's call (header false: one in printed output) is the program's own: written in it, token for
+    token, or made by R's documented rules from a call in it.  Those are: a method R chose, with the arguments as written or as values (print.foo(x),
     Summary.Date(c(1, 2), na.rm = FALSE)); do.call()'s call of a named function with values; `f<-`(`*tmp*`, ...) and
     `*tmp*`[[i]] for an assignment to f(x) or x[[i]] (R Language Definition 3.4.4); FUN(X[[i]], ...) (?lapply); and
     rlang's `verb()`.  Any other call is a line of one of R's functions."""
@@ -407,9 +419,11 @@ def own_call(code, call, header=True):
         return any(_within(name, t) for t in _targets(mine)) and _own_arguments(theirs[3:], mine, False)
     group = f.split(".")[0] in ("Math", "Summary") or f.startswith("Ops.") and any(t in OPERATORS for t in mine)
     method = f in words or f == "NA" and "NA_character_" in words or group or any(f.startswith(w + ".") for w in words)
-    if header and _within([f, "("], mine) and not group and "do.call" not in words:
+    dispatched = any(f.startswith(w + ".") and _within([w, "("], mine) for w in words)
+    if header and _within([f, "("], mine) and not (group or dispatched or "do.call" in mine or _within(["|>", f, "("], mine)):
         # (a function the program calls, with other arguments than it writes: a call that a function of R's makes, as
-        # transform() calls data.frame())
+        # transform() calls data.frame().  Not so where R writes the call from the program's: a method it chose, a
+        # call do.call() makes, one that a pipe gives its first argument)
         return False
     return method and _own_arguments(theirs[2:], mine, method)
 
@@ -582,11 +596,12 @@ def _notation(code, call):
 def foreign_warnings(code, text):
     """The headers of text's warnings that name a call that isn't the program's.  It looks at the text as it is to be
     recorded and doesn't rely on how plain_headers() took it apart: each header of a report, numbered or not, and each
-    immediate one, also after an unfinished line."""
-    found = [m for m in WARNING_ANYWHERE.finditer(text)]
-    for m in WARNING_REPORT.finditer(text):
-        end = REPORT_END.search(text, m.end())
-        found += WARNING_LINE.finditer(text, m.end(), end.start() if end else len(text))
+    immediate one, also after an unfinished line or word.  Where a report ends isn't asked, as a message may have a
+    line that looks like its end: every header after the first report's start counts."""
+    found = list(WARNING_ANYWHERE.finditer(text))
+    report = WARNING_REPORT.search(text)
+    if report:
+        found += WARNING_LINE.finditer(text, report.end())
     return [m for m in found if not _own_header(code, m)]
 
 
@@ -594,14 +609,14 @@ def shows_r_source(code, stdout, stderr=""):
     """Whether a recorded case still may show source of one of R's own functions: a printed function's marks, a header or
     a printed condition with a call that isn't the program's, or such a call anywhere in its printed output."""
     both = stdout + "\n" + stderr
-    if re.search(r"\bconditionCall\(|(?<!names\()\bwarnings\(", code) and not all(
+    if re.search(r"\bconditionCall\(|\blast\.warning\b|(?<!names\()\bwarnings\(", code) and not all(
             own_call(code, x) for x in stdout.split("\n") if not re.match(r"\s*$|NULL$|\[\[|\$|Warning message", x)):
         # (a warning's or an error's call as a value, which prints as any expression)
         return True
     return any(m in both and m not in code for m in PRINTED) or \
         any(not own_call(code, c) for c in CONDITION.findall(both)) or \
         any(not _own_header(code, m) for h in (ERROR_HEADER, WARNING_NOW) for m in h.finditer(both)) or \
-        re.search(r"(?m)^Backtrace:$", stderr) is not None and not any(re.search(r"(?m)^Backtrace:$", x) for x in _strings(code)) or \
+        re.search(r"(?m)^Backtrace:$", both) is not None and not any(re.search(r"(?m)^Backtrace:$", x) for x in _strings(code)) or \
         _writes_header(code, "Backtrace") and BACKTRACE.search(stderr) is not None or \
         bool(foreign_warnings(code, stdout) or foreign_warnings(code, stderr)) or \
         any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(stdout))
