@@ -629,6 +629,147 @@ async function generation() {
   await stop(c);
 }
 
+async function aheadOfServer() {
+  // (the server went back to older data: its log ends before what this device has read.  Never "synced" again here: also
+  // once that log is longer, when it has given the same seqs to other ops)
+  await account();
+  const w = await fresh();
+  const c0 = viewClient(w);
+  await w.mkdir("/a1");
+  check(await until(async () => (await settled(w, c0)) && c0.debug().cursor > 0), "ahead: synced, the log read " + J(c0.debug().cursor));
+  const read = c0.debug().cursor;
+  await stop(c0);
+  // (as far as the device has read: nothing wrong)
+  const c1 = viewClient(w);
+  check(await until(() => c1.status.state === "synced"), "ahead: the log's end where this device is: synced");
+  await stop(c1);
+  // (a welcome on its way while another tab takes over and reads further: the place stored since then isn't compared.  The
+  // case's own hold: the place raised in the database once the hello is out)
+  const c2 = viewClient(w), welcome = c2.welcome.bind(c2);
+  let raised = 0;
+  c2.welcome = async (conn, m) => {
+    await rawPut(w.ws, "meta", (raised = m.index_head + 1), `sync:${nsOf(c2)}:cursor`);
+    await welcome(conn, m);
+    await rawPut(w.ws, "meta", read, `sync:${nsOf(c2)}:cursor`);
+  };
+  check(await until(() => c2.status.state === "synced") && raised === read + 1 && c2.debug().halted === undefined, "ahead: a place another tab stored after the hello: not stopped: " + J([raised, c2.status]));
+  check((await metaGet(w.ws, `sync:${nsOf(c2)}:ahead`)) === undefined, "ahead: …and nothing kept");
+  await stop(c2);
+  await w.mkdir("/a2");
+  await ctl("log", { reset: true });
+  await ctl("set", { set: { rewriteWelcome: { index_head: read - 1 } } });
+  const ns = nsOf(c2), older = (st) => st.state === "paused" && /older data/.test(st.reason ?? "");
+  const keep = W.CLIENT.aheadMs;
+  W.CLIENT.aheadMs = 100;
+  try {
+    // (then with a longer log again; then read-only, whose own words never hide these)
+    for (const at of ["", "a longer log again", "read-only"]) {
+      if (at) await ctl("set", { set: { rewriteWelcome: at === "read-only" ? { state: "readonly", index_head: read - 1 } : null } });
+      if (at === "read-only") await rawPut(w.ws, "meta", undefined, `sync:${ns}:ahead`);
+      await ctl("log", { reset: true });
+      const states = new Set(), c = viewClient(w);
+      c.onStatus((st) => states.add(st.state));
+      // (what comes while the stop is being recorded: a change here, a refresh, a notice, the sender's turn)
+      const put = c.metaPut.bind(c);
+      let held = 0;
+      c.metaPut = async (k, v) => {
+        if (k.endsWith(":ahead")) {
+          held++;
+          await w.mkdir("/during" + at.length);
+          c.refresh("duringstop01");
+          c.kick();
+          await ctl("notice", { head: read + 5 });
+          await sleep(150);
+        }
+        return put(k, v);
+      };
+      check(await until(() => c.debug().halted === "ahead" && older(c.status)), "ahead: stopped" + (at && ", " + at) + ": " + J(c.status));
+      check(held === (at === "a longer log again" ? 0 : 1), "ahead: …kept once: " + held);
+      await w.mkdir("/after" + at.length);
+      c.refresh("whilestop001");
+      // (the account's state asked again, several times)
+      await sleep(500);
+      const l = await ctl("log");
+      check(older(c.status) && !states.has("synced") && !!(await w.stat("/a2")), "ahead: …said, never synced, its change still here: " + J([c.status, [...states]]));
+      check(l.sent.every((m) => m.t === "hello") && l.sent.length === held && !c.conn, "ahead: …nothing sent and nothing read: " + J(l.sent.map((m) => m.t)));
+      check((await metaGet(w.ws, `sync:${ns}:rebuild`)) === undefined, "ahead: …and no rebuild asked for");
+      await stop(c);
+    }
+    // (deleted and turned on again: a new generation, which starts anew by itself)
+    await ctl("set", { set: { rewriteWelcome: null } });
+    const c = viewClient(w);
+    check(await until(() => older(c.status)), "ahead: stopped before the synced data is deleted");
+    check((await post("/api/sync/v1/delete", { confirm: "delete", generation: Number(ns.split(":")[1]) })).status === 202 && (await post("/api/sync/v1/enable", {})).ok, "(ahead: deleted, and sync on again)");
+    check(await until(async () => nsOf(c) !== ns && (await settled(w, c)) && (await serverOps(w)).mine.some((o) => o.path === "/a2"), 20_000), "ahead: a new generation: synced again, its change sent: " + J(c.status));
+    await stop(c);
+  } finally {
+    W.CLIENT.aheadMs = keep;
+    await ctl("set", { set: { rewriteWelcome: null } });
+  }
+}
+
+async function aheadRebuild() {
+  // (a rebuild interrupted after it read the log further than this device's own place: that counts too)
+  await account();
+  const w = await fresh();
+  const c0 = viewClient(w);
+  await w.mkdir("/r1");
+  await w.mkdir("/r2");
+  check(await until(async () => (await settled(w, c0)) && c0.debug().cursor > 1), "ahead, rebuild: synced");
+  const ns = nsOf(c0);
+  await stop(c0);
+  const f = await w.create("/gone.txt", { content: "bytes gone" });
+  await rawTx(w.ws, ["fileBytes"], (tx) => { tx.objectStore("fileBytes").delete(f.fid); });
+  const c1 = viewClient(w);
+  let at = 0;
+  const before = W.REBUILD.before;
+  W.REBUILD.before = async (phase) => { if (phase === "capture" && !at++) void c1.stop(); };
+  try {
+    check(await until(() => at > 0 && c1.status.state === "off"), "ahead, rebuild: interrupted once it had read the log");
+    await c1.run;
+  } finally {
+    W.REBUILD.before = before;
+  }
+  const passed = await metaGet(w.ws, `sync:${ns}:pass:cursor`);
+  check(passed > 1 && (await metaGet(w.ws, `sync:${ns}:pass`))?.phase === "capture", "ahead, rebuild: its place kept: " + passed);
+  // (this device's own place behind it, as when the last changes came while the rebuild ran)
+  await rawPut(w.ws, "meta", passed - 1, `sync:${ns}:cursor`);
+  await ctl("set", { set: { rewriteWelcome: { index_head: passed - 1 } } });
+  await ctl("log", { reset: true });
+  const c2 = viewClient(w);
+  try {
+    check(await until(() => c2.debug().halted === "ahead" && c2.status.state === "paused"), "ahead, rebuild: stopped: " + J(c2.status));
+    await sleep(100);
+    const l = await ctl("log");
+    check(l.sent.map((m) => m.t).join() === "hello" && !l.rebuilt.length, "ahead, rebuild: …not finished, not announced: " + J(l.sent.map((m) => m.t)));
+  } finally {
+    await stop(c2);
+    await ctl("set", { set: { rewriteWelcome: null } });
+  }
+}
+
+async function aheadDownload() {
+  // (a download waiting for its time when the server went back: never asked for)
+  const { a, b, ca, cb } = await twoDevices();
+  await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/blob/", status: 429, body: { error: "rate", retry_after: 1_500 }, times: 1 }] } });
+  await a.create("/q.bin", { content: bytes(1000, 1) });
+  check(await until(() => settled(a, ca)), "ahead, download: up");
+  await seen(b, cb, "/q.bin");
+  const ns = nsOf(cb);
+  check(await until(async () => (await metaGet(b.ws, `sync:${ns}:fetchPause`))?.until > 0), "ahead, download: waiting");
+  // (its own row confirmed, so its place is past it; the socket closed, and the server behind at the next welcome)
+  check(await until(() => settled(b, cb)), "ahead, download: read");
+  await ctl("set", { set: { rewriteWelcome: { index_head: cb.debug().cursor - 1 } } });
+  const urls = cb.stats.urls;
+  cb.conn.end("closed");
+  check(await until(() => cb.debug().halted === "ahead"), "ahead, download: stopped: " + J(cb.status));
+  await sleep(2_000);
+  check(cb.stats.urls === urls && (await b.stat("/q.bin")).remote && !cb.wakes.size, "ahead, download: …not asked for: " + J([urls, cb.stats.urls, cb.wakes.size]));
+  await stop(ca);
+  await stop(cb);
+  await ctl("set", { set: { rewriteWelcome: null } });
+}
+
 async function diverged() {
   await account();
   const w = await fresh();
@@ -1684,6 +1825,126 @@ async function downloadChecks() {
     check((await b.stat("/big.bin")).fetchFailed?.final === true && (await b.stat("/big.bin")).fetchFailed.why === "too large to sync", "download checks: …said on its entry (final): " + J((await b.stat("/big.bin")).fetchFailed));
     check(cb.stats.urls === urls, "download checks: …with no URL asked for");
   } finally {
+    await stop(ca);
+    await stop(cb);
+  }
+}
+
+async function downloadRestart() {
+  // (#22869: a start of the queue asked for while it runs isn't lost: a reconnect while a download is held, whose run
+  // then ends with its connection)
+  const { a, b, ca, cb } = await twoDevices();
+  try {
+    await ctl("set", { set: { holdGet: true } });
+    await a.create("/k.bin", { content: bytes(2000, 1) });
+    check(await until(() => settled(a, ca)), "download restart: up");
+    await seen(b, cb, "/k.bin");
+    check(await until(async () => (await ctl("log")).http.filter((h) => h.files).length >= 1), "download restart: a GET held");
+    const was = cb.stats.connects;
+    await ctl("closeAll");
+    check(await until(() => cb.stats.connects > was && cb.status.state === "synced", 20_000), "download restart: reconnected: " + J(cb.status));
+    await sleep(300);
+    await ctl("set", { set: { holdGet: false } });
+    await ctl("release");
+    check(await until(async () => !(await b.stat("/k.bin")).remote, 15_000), "download restart: the file still comes down, with nothing else to start the queue: " + J(await b.stat("/k.bin")));
+  } finally {
+    await ctl("set", { set: { holdGet: false } });
+    await ctl("release");
+    await stop(ca);
+    await stop(cb);
+  }
+}
+
+/** B with its downloads in the test's hand: each request for a file waits in `asked` until `go(i, answer)`: a Response,
+ * or none for the server's own. */
+async function heldDownloads(clock) {
+  const asked = [], most = { n: 0 };
+  let open = 0;
+  const fetchB = async (url, init) => {
+    if (!String(url).includes("/api/sync/v1/blob/")) return fetch(url, init);
+    most.n = Math.max(most.n, ++open);
+    try {
+      const r = await new Promise((ok) => asked.push({ sha: String(url).split("/").at(-1), go: ok }));
+      return r ?? (await fetch(url, init));
+    } finally { open--; }
+  };
+  const t = await twoDevices({ clock, fetch: fetchB });
+  /** /<name>1.bin … /<name>n.bin made on A and listed on B, then asked for in one run of B's queue. */
+  const oneRun = async (name, n) => {
+    t.cb.fetching = true;
+    for (let i = 1; i <= n; i++) await t.a.create(`/${name}${i}.bin`, { content: bytes(1000, i) });
+    const up = await until(() => settled(t.a, t.ca));
+    await seen(t.b, t.cb, `/${name}${n}.bin`);
+    t.cb.fetching = t.cb.fetchAgain = false;
+    t.cb.fetchKick(t.cb.conn);
+    return up && (await until(() => asked.length === n));
+  };
+  return { ...t, asked, most, oneRun, go: (i, r) => asked[i].go(r) };
+}
+const refused = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+async function downloadWaitKept() {
+  // (#22869, L3: two downloads at once, one refused with a wait: the other's success, and a start of the queue asked for
+  // meanwhile, leave the wait as it is; at its end the file comes down with nothing else to start the queue.  The same
+  // for the read budget's pause)
+  for (const [status, body, wake] of [[503, { error: "busy", retry_after: 10_000 }, "fetch"], [429, { error: "rate", retry_after: 10_000 }, "fetchPause"]]) for (const again of [true, false]) {
+    const what = `download wait (${status}${again ? ", another page meanwhile" : ""})`;
+    const clock = fakeClock();
+    const { b, ca, cb, asked, oneRun, go } = await heldDownloads(clock), n = 2;
+    try {
+      check(await oneRun("w", 2), `${what}: two asked for at once`);
+      if (again) cb.fetchKick(cb.conn);
+      go(0, refused(status, body));
+      check(await until(() => cb.wakes.has(wake)), `${what}: the wait set`);
+      go(1);
+      check(await until(() => !cb.fetching && cb.stats.installed >= 1), `${what}: the other came down`);
+      await sleep(100);
+      check(asked.length === n && cb.wakes.has(wake), `${what}: not asked again early, and the wait stands: ` + J([asked.length, n, [...cb.wakes.keys()]]));
+      await clock.advance(9_000);
+      await sleep(50);
+      check(asked.length === n, `${what}: nothing asked before its end`);
+      await clock.advance(1_001);
+      check(await until(() => asked.length > n), `${what}: asked again at its end`);
+      check(await until(async () => { for (let i = n; i < asked.length; i++) go(i); return !(await b.stat("/w1.bin")).remote && !(await b.stat("/w2.bin")).remote; }), `${what}: both are here`);
+    } finally {
+      for (const x of asked) x.go();
+      await stop(ca);
+      await stop(cb);
+    }
+  }
+}
+
+async function downloadStoreFails() {
+  // (#22869, L2: four downloads at once, a fifth file listed meanwhile, one's storing fails: the queue doesn't start over
+  // beside the three still open; the failed one is tried again under the timer)
+  const clock = fakeClock();
+  const { a, b, ca, cb, asked, most, oneRun, go } = await heldDownloads(clock);
+  try {
+    check(await oneRun("f", 4), "download store: four asked for at once");
+    await a.create("/f5.bin", { content: bytes(1000, 5) });
+    await until(() => settled(a, ca));
+    await seen(b, cb, "/f5.bin");
+    const own = IDBDatabase.prototype.transaction;
+    let failed = 0;
+    b.ws.transaction = function (stores, ...more) {
+      const tx = own.call(this, stores, ...more);
+      if (!failed && more[0] === "readwrite" && [].concat(stores).includes("fileBytes")) { failed++; tx.abort(); }
+      return tx;
+    };
+    go(0);
+    check(await until(() => failed === 1 && cb.stats.fetchFailed === 1), "download store: one couldn't be stored: " + J([failed, cb.stats.fetchFailed]));
+    await sleep(200);
+    check(asked.length === 4 && most.n === 4, "download store: no second run beside the three open: " + J([asked.length, most.n]));
+    for (let i = 1; i < 4; i++) go(i);
+    check(await until(() => !cb.fetching), "download store: the run ended with its lanes");
+    await armed(cb, "fetch");
+    await clock.advance(2_000);
+    const all = async () => { for (const x of asked.slice(4)) x.go(); for (let i = 1; i <= 5; i++) if ((await b.stat(`/f${i}.bin`)).remote) return false; return true; };
+    check(await until(all), "download store: all five are here after the wait");
+    check(most.n <= 4 && asked.length === 6, "download store: four at once at most, each asked for once but the failed one: " + J([most.n, asked.length]));
+  } finally {
+    delete b.ws.transaction;
+    for (const x of asked) x.go();
     await stop(ca);
     await stop(cb);
   }
@@ -6265,7 +6526,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 
