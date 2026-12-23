@@ -1020,7 +1020,13 @@ def _matrix(sess, call, x, use, method, cor):
     if not missing:
         return column_matrix(sess, call, x, cor)
     if use != "everything":
-        raise NotSupported("cor() and cov() of a matrix with NA or NaN")
+        # (casewise deletion, R's help page of cor, Details: the matrix of the rows without a missing value, of which
+        # there is at least one; stats/test_22.R)
+        with mem.reserve(nr, "integer", (nr * nc, x.type)):
+            rows = [i for i in range(nr) if not _row_missing(x, i)]
+            kept = RVector(x.type, [x.data[i + j * nr] for j in range(nc) for i in rows],
+                           {**x.attrs, "dim": RVector("integer", [len(rows), nc])})
+            return column_matrix(sess, call, kept, cor)
     # (the columns without a missing value as if they were alone; NA for each pair with another one, but a column's
     # correlation with itself is 1 when there are two rows)
     good = [j for j in range(nc) if not any(_missing(x.data[k]) for k in range(j * nr, (j + 1) * nr))]

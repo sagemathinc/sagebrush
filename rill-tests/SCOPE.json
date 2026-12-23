@@ -153,6 +153,7 @@
   "rill-tests/stats/test_6.R",
   "rill-tests/stats/test_13.R",
   "rill-tests/stats/test_21.R",
+  "rill-tests/stats/test_22.R",
   "rill-tests/str/test_1.R",
   "rill-tests/str/test_10.R",
   "rill-tests/str/test_11.R",

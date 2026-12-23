@@ -1369,8 +1369,8 @@ print(json.dumps(out))
 // data frames and matrices: refused in words, never another answer than R 4.5.3's
 test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
   for (const [src, what] of [
-    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3), use = 'na.or.complete')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
-    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3), use = 'pairwise')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
+    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs', method = 'kendall')", "cor\\(\\) and cov\\(\\) of a matrix with method = \"kendall\""],
     ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
     ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
     ["var(matrix(1:6, 3), 1:3)", "var\\(\\) of a matrix and another value"],
@@ -7387,9 +7387,9 @@ print(json.dumps(r))
   assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), { "sample.int(100000, 0)": [0, true], "sample.int(100000, 1)": [1, true] });
 });
 
-// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
-// compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
-// with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
+// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, never R's "supply both"
+// error, which is a vector's alone (stats/test_3). With use = "complete.obs" the rows without a missing value count
+// (stats/test_22), after R's errors for missing observations.
 test("cor() and cov() of a data frame alone are its matrix's, a vector alone R's error, and missing observations R's errors", () => {
   const got = py(`
 import json
@@ -7401,7 +7401,7 @@ out = []
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
             "cor(data.frame(x = numeric(0), y = character(0)))",
-            # (R's errors for missing observations come first and stay catchable; some complete rows are used)
+            # (R's errors for missing observations come first and stay catchable)
             "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
             "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
     try:
@@ -7414,7 +7414,7 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
 print(json.dumps(out))
 `);
   assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
 });
 
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
