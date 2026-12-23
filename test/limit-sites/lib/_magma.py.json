@@ -998,15 +998,5 @@
    }
   },
   "owner": "Magma compatibility/runtime memory"
- },
- "lib/_magma.py :: MMap._seq_image :: if (s.size() if isinstance(s, MRange) else len(s)) > _COLLECT_MAX: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "Magma compatibility",
-  "reason": "A map over a sequence or range: the collection bound, before the images are made"
  }
 }
