@@ -534,7 +534,9 @@ def _times2(M, k):
 def _in_range(A, ax, only_extreme):
     """(A over 2^k, k), k for each vector along ax bringing its largest finite magnitude near 1; with only_extreme, k is
     0 where the squares of the values are safe anyway"""
-    M = np.maximum(np.abs(A.real), np.abs(A.imag)) if A.dtype.kind == "c" else np.abs(A)
+    M = np.abs(A.real)
+    if A.dtype.kind == "c":
+        M = np.where(np.abs(A.imag) > M, np.abs(A.imag), M)
     big = np.max(np.where(M < _math.inf, M, 0.0), axis=ax, keepdims=True)
     k = np.array([_math.frexp(x)[1] for x in big.reshape(-1).tolist()], dtype=np.int64).reshape(big.shape)
     if only_extreme:
@@ -596,8 +598,9 @@ def _weighted_spread(A, U, ax, want):
 
         def between(m, B):
             # (rounded, still between the least and greatest value: equal values don't vary)
-            return np.minimum(np.maximum(m, np.min(np.where(W > 0, B, _math.inf), axis=ax, keepdims=True)),
-                              np.max(np.where(W > 0, B, -_math.inf), axis=ax, keepdims=True))
+            lo = np.min(np.where(W > 0, B, _math.inf), axis=ax, keepdims=True)
+            hi = np.max(np.where(W > 0, B, -_math.inf), axis=ax, keepdims=True)
+            return np.where(m < lo, lo, np.where(m > hi, hi, m))
         if m.dtype.kind == "c":
             m = np.array(m)
             m.real, m.imag = between(m.real, B.real), between(m.imag, B.imag)
@@ -691,15 +694,15 @@ def _mean_std(v):
 
 def _limits(v, method, factor, pct):
     """(lower, upper, center) of one vector v without NaN; again from smaller values when a difference overflowed"""
-    r = _limits_of(v, method, factor, pct)
+    r = _bounds_of(v, method, factor, pct)
     if v.size and not all(t is None or _math.isfinite(t) for t in r) and np.all(np.isfinite(v)):
-        r = _limits_of(_times2(v, -40), method, factor, pct)
+        r = _bounds_of(_times2(v, -40), method, factor, pct)
         with np.errstate(over="ignore"):
             r = [None if t is None else float(_times2(t, 40)) for t in r]
     return r
 
 
-def _limits_of(v, method, factor, pct):
+def _bounds_of(v, method, factor, pct):
     from _matlab_data import _quantiles
     if method in ("median", "movmedian"):
         c = _median_col(v)
