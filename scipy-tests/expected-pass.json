@@ -3,6 +3,7 @@
   "test_interpolate.py",
   "test_ivp.py",
   "test_ivp_implicit.py",
+  "test_ivp_live.py",
   "test_ndimage.py",
   "test_ndimage_examples.py",
   "test_ndimage_guide.py",

@@ -63,28 +63,6 @@
   },
   {
     "suite": "web",
-    "name": "web/cloud/share/test-share-dialog.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49075691154
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/site/src/test-active.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47071485899,
-      46500665116,
-      46671805693
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/history/test-history-d11.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -179,18 +157,6 @@
   },
   {
     "suite": "web",
-    "name": "web/share/test-share-talk-publish.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48923271475,
-      47391822239,
-      47302317490
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/space/test-ground.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -207,16 +173,6 @@
     "expires": "2026-12-28",
     "evidence": [
       47903442487
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/sync/test-agent.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47993275884
     ]
   },
   {
