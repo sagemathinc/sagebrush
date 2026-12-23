@@ -546,6 +546,9 @@ def _plot_formula(sess, call, args):
                 x, y = (RVector(v.type, [v.data[i] for i in rows]) for v in (x, y))
             alone = predictor.name == lhs.name
             # (y ~ y is one variable: drawn against its index, R 4.5.3)
+            if alone:
+                sess.warn("the formula '%s ~ %s' is treated as '%s ~ 1'" % ((fmt.deparse(lhs),) * 3),
+                          _method_call("plot.formula", call))
             labels = [("xlab", x, fmt.deparse(rhs)), ("ylab", y, lhs.name)]
             for axis, v, name in labels[1:] if alone else labels:
                 if _arg(dots, axis) is MISSING:
