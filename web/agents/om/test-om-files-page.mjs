@@ -3,8 +3,11 @@
 // a stand-in for OpenRouter on this computer that calls the tools: a read by address (its row in the turn, the file's
 // text back to the model); an edit with a stale revision refused, the file unchanged; a notebook written as Markdown
 // (made the notebook's JSON in this browser) and checked; a file attached through the composer's + saved under its own
-// name in the chat's folder, its address in the draft; a file the agent opens shown beside the chat. The classic UI
-// offers no file to an open model (it has none).
+// name in the chat's folder, its address in the draft; a file the agent opens shown beside the chat. N2: the message
+// ends with a note of the files open beside the chat; notebook_check runs the code cells (this browser's Python); a
+// "draw a spiral" turn runs real Python (numpy, matplotlib) in the chat's working folder, browser:/Agents/<chat>/, the
+// picture it saved kept there (a PNG), its row "Ran Python" with its code. The classic UI offers no file to an open
+// model (it has none).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-files-page.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -28,6 +31,7 @@ const ok = (id, cond, msg, detail) => {
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
 const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\nx = 1\n```\n";
+const SPIRAL = 'import numpy as np\nimport matplotlib.pyplot as plt\nt = np.linspace(0, 6 * np.pi, 300)\nplt.plot(t * np.cos(t), t * np.sin(t))\nplt.axis("equal")\nplt.savefig("spiral.png")\nprint("points", len(t))';
 const SCRIPTS = {
   READIT: [{ read: { path: "browser:/notes.md" } }],
   EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
@@ -40,7 +44,11 @@ const SCRIPTS = {
   READNB: [{ read: { path: "@UPLOADNB@" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
+  SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
+  KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
+  NBFAIL: [{ write: { path: "browser:/bad.ipynb", content: "```{code-cell} python\n1/0\n```\n" } }, { notebook_check: { path: "browser:/bad.ipynb" } }],
 };
+const asked = [];
 const results = [];
 const chunk = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
 let upload = "", uploadNb = "";
@@ -60,13 +68,16 @@ const stub = createServer((req, res) => {
     const tools = msgs.slice(lastUser + 1).filter((m) => m.role === "tool");
     for (const t of tools.slice(-1)) results.push(typeof t.content === "string" ? t.content : (t.content ?? []).map((c) => c.text ?? "").join(""));
     const key = Object.keys(SCRIPTS).find((k) => userText.includes(k));
+    if (!tools.length) asked.push({ text: userText, system: String(msgs.find((m) => m.role === "system")?.content ?? "") });
+    // (@FOLDER@: the chat's working folder, as the identity line names it)
+    const folder = /Your working folder is (browser:\/Agents\/[^\n]*?\/):/.exec(asked.at(-1)?.system ?? "")?.[1] ?? "";
     const script = key ? SCRIPTS[key] : [];
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (tools.length < script.length) {
       const [name, args] = Object.entries(script[tools.length])[0];
       // (@REV@: the revision the last tool's answer gave, as a model reads it back)
       const rev = /revision (sha256:[0-9a-f]+)/.exec(results.at(-1) ?? "")?.[1] ?? "";
-      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb).replace("@REV@", rev));
+      const a = JSON.parse(JSON.stringify(args).replace("@UPLOAD@", upload).replace("@UPLOADNB@", uploadNb).replace("@REV@", rev).replace("@FOLDER@", folder));
       res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `call${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(a) } }] }));
       res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
     } else {
@@ -109,7 +120,8 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   const open = async (query, setup = "") => {
-    const url = `${origin}/agents/?speed=20${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     if (setup !== null) await ev(`(() => { localStorage.clear(); ${setup} })()`);
@@ -118,16 +130,22 @@ try {
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
     await sleep(500);
   };
-  const say = async (text, wait) => {
-    if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
-      const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-    }
+  /** A real click (trusted) at an element's middle. */
+  const click = async (sel) => {
+    const [x, y] = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  /** The composer's field, focused. */
+  const field = async () => {
+    if (!(await ev(`!!document.querySelector('#editor textarea')`))) await click("#editor .mb-block");
     await until(`!!document.querySelector('#editor textarea')`);
     await ev(`document.querySelector('#editor textarea').focus()`);
+  };
+  const say = async (text, wait, ms = 30000) => {
+    await field();
     await send("Input.insertText", { text });
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
-    if (wait) await until(wait, 30000);
+    if (wait) await until(wait, ms);
     await sleep(500);
   };
   const logText = () => ev(`document.getElementById('log').innerText`);
@@ -141,12 +159,15 @@ try {
   // (a file in this browser to work on, made through the location, as the person's Files section would)
   await ev(`${REG}.create('/notes.md', new TextEncoder().encode('alpha\\nbeta\\n')).then(() => true)`);
   // (the chat's model: chosen from the header's popover)
-  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
-  await until(`!!document.querySelector('.om-dlg .om-item')`);
-  await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
-  await until(`!document.querySelector('.om-dlg .om-use').disabled`);
-  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
-  await until(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`);
+  const useModel = async () => {
+    await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item')`);
+    await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
+    await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+    await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+    await until(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`);
+  };
+  await useModel();
 
   // ---- a read by address: its row in the turn; the file's text and revision back to the model
   await say("please READIT", `/done READIT after 1 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
@@ -158,12 +179,14 @@ try {
   ok("F-edit-refused", /changed since you read it/.test(results.at(-1) ?? "") && (await fileText("/notes.md")) === "alpha\nbeta\n", "an edit on a revision that isn't the file's: refused, nothing written", { r: results.at(-1), now: await fileText("/notes.md") });
 
   // ---- a notebook written as Markdown, made the notebook's JSON in this browser, then checked
-  await say("a NOTEBOOK please", `/done NOTEBOOK after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await say("a NOTEBOOK please", `/done NOTEBOOK after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
   const nb = await fileText("/spiral.ipynb");
   // (this browser keeps a notebook as the page's own document: cells of { type, code })
   let cells = null; try { cells = JSON.parse(nb).cells; } catch {}
   ok("F-nb-json", Array.isArray(cells) && cells.length === 2 && cells[0].type === "markdown" && /\$r = \\theta\$/.test(cells[0].code) && !cells[1].type && cells[1].code === "x = 1", "a notebook written as Markdown is a notebook document in this browser (as the notebook page keeps one)", nb?.slice(0, 300));
-  ok("F-nb-check", /2 cells \(1 Markdown, 1 code/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells", results.at(-1));
+  ok("F-nb-check", /2 cells \(1 Markdown, 1 code; code cells run on a copy: none failed\)/.test(results.at(-1) ?? "") && /no problems found/.test(results.at(-1) ?? ""), "notebook_check reports its cells, its code run on a copy in this browser's Python", results.at(-1));
+  await say("an NBFAIL please", `/done NBFAIL after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
+  ok("F-nb-check-fail", /code cells run on a copy: 1 failed/.test(results.at(-1) ?? "") && /code cell 1: ZeroDivisionError/.test(results.at(-1) ?? ""), "a notebook whose code fails: notebook_check says which cell, and its error", results.at(-1));
 
   // ---- S6: the agent edits the notebook: its TimeTravel keeps the state before (x = 1) and the result (x = 2), each
   // attributed to the chat's model, in this browser, for the person (here signed out: "you")
@@ -192,6 +215,17 @@ try {
   // ---- open: shown beside the chat
   await say("OPENIT", `/done OPENIT/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("F-open", await ev(`[...document.querySelectorAll('#artifacts *')].some((e) => /notes\\.md/.test(e.textContent ?? ''))`), "a file the agent opens is shown beside the chat");
+  ok("F-note-none", /\n\n\[Sagebrush: no file open beside this chat\.\]$/.test(asked.find((x) => /READIT/.test(x.text))?.text ?? ""), "the message ends with the context note: no file open yet", asked.find((x) => /READIT/.test(x.text))?.text);
+  // (the next message: notes.md is open beside the chat, and shown)
+  await say("SPIRAL time", `/done SPIRAL after 2 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`, 180000);
+  const spiralAsk = asked.find((x) => /SPIRAL/.test(x.text))?.text ?? "";
+  ok("F-note-open", /\[Sagebrush: what the person is looking at[\s\S]*- shown \(you're looking at this\): browser:\/notes\.md \(Markdown\)\]$/.test(spiralAsk), "…then the file open beside the chat, shown, by its address", spiralAsk.slice(-300));
+  const py = results.at(-2) ?? "", folder = /\[saved: (browser:\/Agents\/[^\]]+)\/spiral\.png\]/.exec(py)?.[1] ?? "";
+  const png = folder ? await ev(`${REG}.read(${JSON.stringify(folder.slice("browser:".length) + "/spiral.png")}).then((r) => [...r.bytes.slice(0, 8)], () => null)`) : null;
+  ok("F-spiral", /points 300/.test(py) && /^browser:\/Agents\/[^/]+$/.test(folder) && JSON.stringify(png) === JSON.stringify([137, 80, 78, 71, 13, 10, 26, 10]), "draw a spiral: real Python (numpy, matplotlib) in the chat's working folder, the PNG it saved kept there", { py, folder, png });
+  ok("F-spiral-read", /a binary file/.test(results.at(-1) ?? ""), "…and the file tools see it there", results.at(-1));
+  const pyRow = await ev(`(() => { const rows = [...document.querySelectorAll('#log .turn')].at(-1).innerText; return rows; })()`);
+  ok("F-spiral-row", /Ran Python/.test(pyRow) && /import numpy|t = np\.linspace/.test(pyRow), "its row: Ran Python, with the code", pyRow.slice(0, 400));
   const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
 
   // ---- this browser's notebook, opened by the agent: the notebook itself, never its document's JSON (#21554 r1-26)
@@ -201,6 +235,12 @@ try {
     const t = await tabs(), body = await ev(`document.getElementById('artifacts').innerText`);
     ok("F-open-nb", t.includes("/spiral.ipynb") && !t.some((x) => x.startsWith("loc:")  && /spiral/.test(x)) && !/"cells"|"type":/.test(body), "a notebook the agent opens is shown as a notebook (the Files section's way), not as its JSON", { t, body: body.slice(0, 300) });
   }
+
+  // ---- a file whose tab the person closed isn't open beside the chat any more: the note leaves it out
+  await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /notes\\.md$/.test(b.dataset.close)).click(), true)`);
+  await until(`![...document.querySelectorAll('#artifacts [data-tab]')].some((b) => /notes\\.md$/.test(b.dataset.tab))`);
+  await say("again READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
+  ok("F-note-closed", /again READIT\n\n\[Sagebrush: [\s\S]*- shown [^\n]*: browser:\/spiral\.ipynb \(notebook\)\]$/.test(asked.at(-1)?.text ?? "") && !/notes\.md/.test(asked.at(-1)?.text ?? ""), "a file whose tab was closed: not in the note", asked.at(-1)?.text);
 
   // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
   await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);
@@ -276,6 +316,45 @@ try {
   await until(`!!document.querySelector('dialog.om-set-dlg .om-write-hosts')`);
   ok("F-write-hosts-kept", (await ev(`document.querySelector('dialog.om-set-dlg .om-write-hosts').checked`)) === true, "…turned on, it's kept for this chat's model");
   await ev(`(document.querySelector('dialog.om-set-dlg').close(), true)`);
+
+  // ---- a chat named by a note, its first turn failed before it had a working folder (no key), its context cleared, then
+  //      Retry: nothing was sent since the clear, and the folder the model is told of isn't named by the note
+  await open("&ui=next", null);
+  await ev(`(document.getElementById('new').click(), true)`);
+  await until(`!document.querySelector('#log .turn, #log .user')`);
+  await useModel();
+  await field();
+  await send("Input.insertText", { text: "Garden party draft" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
+  await until(`/Garden party draft/.test(document.getElementById('log').innerText)`);
+  const KEYS = "sb-open-model-keys-v1", keys = await ev(`localStorage.getItem('${KEYS}')`);
+  await ev(`(localStorage.removeItem('${KEYS}'), true)`);
+  await say("List four colors", `!!document.querySelector('#log .turn button.retry')`);
+  await ev(`(localStorage.setItem('${KEYS}', ${JSON.stringify(keys)}), true)`);
+  await say("/clear", `!!document.querySelector('.cl-dlg .cl-clear-go')`);
+  await click(".cl-dlg .cl-clear-go");
+  await until(`/Context cleared/.test(document.getElementById('log').innerText)`);
+  const before = asked.length;
+  await click("#log .turn button.retry");
+  await until(`/done chat after 0 tool calls/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const retried = asked.slice(before), told = /Your working folder is [^\n]*?\/:/.exec(retried[0]?.system ?? "")?.[0] ?? "";
+  ok("F-retry-note", retried.length === 1 && /List four colors/.test(retried[0].text) && /^Your working folder is browser:\/Agents\/chat [\w-]+\/:$/.test(told) && !/Garden/.test(JSON.stringify(retried)), "Retry after Clear context: the message again, the folder with a neutral name, nothing of the note", { told, text: retried[0]?.text });
+
+  // ---- Clear context with a file of the working folder open: the line says where it stays, the next request has nothing
+  //      of it (its folder's name, its tab), and the file is there; its tab clicked, the model is told of it
+  await say("KEEPIT", `/done KEEPIT after 2/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const oldDir = /browser:(\/Agents\/[^\n]*?)\/:/.exec(asked.at(-1).system)[1];
+  await say("/clear", `!!document.querySelector('.cl-dlg .cl-clear-go')`);
+  await click(".cl-dlg .cl-clear-go");
+  await until(`/its files stay in/.test(document.getElementById('log').innerText)`);
+  const said = await ev(`[...document.querySelectorAll('#log .marker')].at(-1).innerText`), keptTab = (await tabs()).find((x) => /kept\.txt$/.test(x));
+  const n0 = asked.length;
+  await say("Start over", `/done chat/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
+  const after = asked.slice(n0);
+  ok("F-clear-folder", said.includes(`its files stay in My files ▸ ${oldDir.slice(1).replace("/", " ▸ ")}`) && !!keptTab && after.length === 1 && !JSON.stringify(after).includes(oldDir) && !/kept\.txt/.test(JSON.stringify(after)) && /browser:\/Agents\/Start over /.test(after[0].system) && (await fileText(`${oldDir}/kept.txt`)) === "kept\n", "Clear context: a new working folder, the old one's file left where the line says, its open tab not said", { said, keptTab, after });
+  await click(`[data-tab=${JSON.stringify(keptTab ?? "")}]`);
+  await say("Look at it", `/Look at it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("F-clear-reopened", new RegExp(`shown [^\\n]*: browser:${oldDir.replace(/[.()]/g, "\\$&")}/kept\\.txt`).test(asked.at(-1).text), "…its tab clicked since: said, by its address", asked.at(-1).text);
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

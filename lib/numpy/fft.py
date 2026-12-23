@@ -253,7 +253,7 @@ def _snan_read(s, N, real, inverse):
     return _snan(s[..., :k].real) or (kk > 1 and _snan(s[..., 1:kk].imag))
 
 
-def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None, src=None):
+def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None, src=None, scale=None):
     a = _asarray(a)
     # (src: the input before hfft's conjugate, whose bits tell a signaling NaN)
     src = a if src is None else src
@@ -298,7 +298,9 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     else:
         real_type = _F64
     unit = (norm == "forward") if inverse else (norm is None or norm == "backward")
-    single = not unit and adt == (_F32 if real and not inverse else _C64)
+    # scipy.fft passes the scale for the entire transform on one axis, and
+    # uses the single-precision kernel even when that scale is unity.
+    single = (not unit or scale is not None) and adt == (_F32 if real and not inverse else _C64)
     if real and inverse:
         loop = _F32 if single else _F64
         dtype = real_type
@@ -309,7 +311,7 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     cast = adt in (_F32, _C64) and not single
     snan_cast = False
     round_real = real_type.type if real_type != _F64 else float
-    s = float(_scale(norm, n, inverse, round_real))
+    s = float(_scale(norm, n, inverse, round_real) if scale is None else round_real(scale))
     # (the ufunc's checks, in NumPy's order: out writeable, the input's type, then the result's cast to out)
     if out is not None:
         _np._out_writeable(out)

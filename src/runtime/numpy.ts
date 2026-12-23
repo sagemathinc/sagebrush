@@ -28,6 +28,7 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
+import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
 
@@ -3640,8 +3641,8 @@ function complexAxes(shape: number[], strides: number[][], order?: string) {
   return axes.reverse();
 }
 
-// Write a new complex result in iterator order. Permute the loop metadata,
-// so the kernel can keep writing consecutive pairs without a second buffer.
+// Write a new result in iterator order. Permute the loop metadata,
+// so the kernel can keep writing consecutive elements without a second buffer.
 function complexLayout(out: NDArray, strides: number[][], call: ComplexLoop) {
   const shape = out.shape;
   if (out.ndim < 2 || !out.size || call.target) return [shape, ...strides];
@@ -4613,7 +4614,11 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       if (!wide || (allSafe(res) && allSafe(a) && allSafe(b))) return res;
     } else if (shape.length >= 1 && n > 0) {
       const res = out ?? empty(shape, rt);
-      stridedKernel(kop)(a.data, a.offset, bstrides(a, shape), b.data, b.offset, bstrides(b, shape), res.data, shape);
+      // Keep float32's iterator layout: reducing a transposed result along
+      // its slow axis sums in a different order from a contiguous row.
+      const sa = bstrides(a, shape), sb = bstrides(b, shape);
+      const [dims, left, right] = rt === D.float32 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
+      stridedKernel(kop)(a.data, a.offset, left, b.data, b.offset, right, res.data, dims);
       if (!wide || (allSafe(res) && allSafe(a) && allSafe(b))) return res;
     }
   }
@@ -11104,6 +11109,11 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
+  // (a string or object array has no raw bytes in this layout: refused, never read item by item)
+  O.ndarrayBytes.of = (x, simple) => {
+    if (x instanceof NDArray) return simple && !cContig(x) ? null : m._tobytes(x).a;
+    return x instanceof StrArray || x instanceof ObjArray ? null : undefined;
+  };
   fn("astype", (a: any, dtype: any, order: any = "K") => dtypeScope(() => {
     if (a instanceof ObjArray) return objAstype(a, dtype);
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
@@ -11835,6 +11845,15 @@ newBuiltinModule("_numpy", (m) => {
   fn("register_float64_fast", (cls: any, t: any, f: any) => {
     O.registerFloat64Fast(cls, t, f);
     return null;
+  });
+  fn("_zeta_array", (x: NDArray, q: NDArray | null) => {
+    // ravel() supplies dense columns, already rounded to the loop dtype.
+    for (const a of q === null ? [x] : [x, q]) {
+      if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset < 0 || a.offset + a.size > a.data.length ||
+          (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) return null;
+    }
+    const out = empty(x.shape, x.dt);
+    return zetaArray(x.data, q === null ? null : q.data, out.data, x.offset, q === null ? 0 : q.offset) ? out : null;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);
