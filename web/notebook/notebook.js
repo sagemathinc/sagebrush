@@ -3998,7 +3998,7 @@ export function createNotebook(root, opts = {}) {
     const out = {};
     for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
       const b = base?.[k], m = mine[k], t = theirs[k];
-      const v = same(m, b) || same(m, t) || /^share_/.test(k) ? t : isObject(m ?? {}) && isObject(t) ? mergeMeta(isObject(b) ? b : {}, m ?? {}, t) : m;
+      const v = same(m, b) || same(m, t) || /^share_/.test(k) ? t : isObject(m ?? {}) && isObject(t ?? {}) ? mergeMeta(isObject(b) ? b : {}, m ?? {}, t ?? {}) : m;
       if (v !== undefined) out[k] = v;
     }
     return Object.keys(out).length ? out : undefined;
@@ -4031,8 +4031,11 @@ export function createNotebook(root, opts = {}) {
     // title, setting, language, move or paste if that field is unchanged from the merge base.
     // An unversioned update can explicitly request the old order or settings.
     const prior = base && (rev !== undefined || fromConflict) ? shown.synced : null;
-    // (a field the incoming document doesn't have at all: this side's, as ever)
-    const theirs = { ...meta, ...rest }, merged = prior ? mergeMeta(prior.meta, meta, theirs) ?? {} : theirs;
+    // (a field the incoming document doesn't have at all: this side's, as ever; but no metadata there is none left, as
+    // after its last part, the Figures choice, was taken back: a change like any other. Of a document with no revision
+    // to merge from, or a revert, only the Figures choice goes)
+    const both = { ...meta, ...rest }, theirs = "metadata" in rest ? both : prior ? { ...both, metadata: undefined } : withFigures(both, undefined);
+    const merged = prior ? mergeMeta(prior.meta, meta, theirs) ?? {} : theirs;
     // (to save: what differs from the incoming document, a field missing there if it was changed here since the base)
     if (prior && Object.keys({ ...theirs, ...merged }).some((k) => !same(merged[k], rest[k]) && (k in rest || !same(merged[k], prior.meta?.[k])))) dirty = true;
     meta = merged;
@@ -4216,7 +4219,7 @@ export function createNotebook(root, opts = {}) {
     const mine = new Map(now.cells.map((c) => [c.id, c])), its = new Map(wrote.cells.map((c) => [c.id, c.code]));
     const typedOver = (c) => its.has(c.id) && mine.has(c.id) && its.get(c.id) !== (c.code ?? "") && mine.get(c.id).code !== its.get(c.id);
     const back = { cells: was.cells.map((c) => (typedOver(c) ? mine.get(c.id) : c)) };
-    for (const k of Object.keys({ ...was, ...wrote })) if (k !== "cells" && JSON.stringify(now[k]) === JSON.stringify(wrote[k])) back[k] = was[k];
+    for (const k of Object.keys({ ...was, ...wrote })) if (k !== "cells") back[k] = JSON.stringify(now[k]) === JSON.stringify(wrote[k]) ? was[k] : now[k];
     shown.synced = syncedOf(rev, wrote);
     applyRemote({ ...back, rev }, true, true);
     shown.synced = synced; // (what the store has didn't change)

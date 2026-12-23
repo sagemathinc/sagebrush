@@ -29,6 +29,7 @@
 //     shown after, is saved through it;
 //  6. a notebook opened while the switch holds the notebook is read-only, its title, language and settings too, until the
 //     switch lets go.
+// And 7, with both: the Figures choice taken back in another tab is taken back here, and an edit doesn't bring it back.
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/page/test-open-typing.mjs
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
@@ -243,6 +244,40 @@ try {
         const on2 = (await type(" + 44")) && (await has(() => stored(d), "x = 0 + 43 + 44"));
         say(took && stuck && back && on2 && (await settled()) && (await count()) === files, `the same, ${same ? "the same notebook opened again" : "and the way back failing too"}: "Try again" shows what was typed, and typing on keeps it all there`, { took, stuck, back, on2, shown: await shown(), stored: await stored(d), files: [files, await count()] });
         say(held === 0, "…and while it isn't open, its writer lock is free", held);
+      }
+      {
+        // 7. the Figures choice taken back elsewhere, which leaves that document no metadata: taken back here too; kept
+        // if it was changed here since; and what else the metadata has is merged by itself
+        const d = await create();
+        await open(d);
+        const merged = (mine, base, theirs, keep = true) => ev(`(() => { const nb = ${NB}, doc = nb.snapshot(), rev = 1e6 * ++window.__revs, at = (metadata, rev) => { const { metadata: _m, ...rest } = doc; return { ...rest, ...(metadata ? { metadata } : {}), rev }; };
+          nb.applyRemote(at(${J(base)}, rev), false); nb.applyRemote(at(${J(base)}, rev + 1)); nb.setMeta({ metadata: ${J(mine)} }); nb.applyRemote(at(${J(theirs)}, rev + 2), ${keep}); return JSON.stringify(nb.snapshot().metadata ?? null); })()`);
+        await ev("window.__revs = 1");
+        const png = { sagebrush: { figures: "png" } }, svg = { sagebrush: { figures: "svg" } }, more = { sagebrush: { figures: "png", x: 1 }, k: 1 };
+        const got = [await merged(png, png, null), await merged(svg, png, null), await merged(more, png, null), await merged(png, png, svg), await merged(svg, null, null), await merged(png, png, null, false)];
+        say(J(got) === J(["null", J(svg), J({ sagebrush: { x: 1 }, k: 1 }), J(svg), J(svg), "null"]), "Figures taken back elsewhere, the last of the metadata: taken back here, unless chosen here since; a revert takes it back", got);
+        await ev(`${NB}.saved().then(() => 1, () => 0)`);
+      }
+      if (!on) {
+        // …in a second tab with the same notebook, and the first one's next edit doesn't bring it back
+        const d = await create(), meta = () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").get(${J(d)}); g.onsuccess = () => { r.result.close(); ok(JSON.stringify(g.result?.metadata ?? null)); }; }; })`);
+        await open(d);
+        await ev(`${NB}.setFigures("png"), ${NB}.flush(), 1`);
+        const set = await has(meta, "png");
+        const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(base)}`, { method: "PUT" })).json(), other = new WebSocket(tab.webSocketDebuggerUrl);
+        await new Promise((r) => (other.onopen = r));
+        let k = 0;
+        const there = (expression) => new Promise((r) => { const id = ++k, f = (e) => { const m = JSON.parse(e.data); if (m.id === id) { other.removeEventListener("message", f); r(m.result?.result?.value); } }; other.addEventListener("message", f); other.send(J({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
+        for (let i = 0; i < 300 && !(await there(`!!(${S}?.workspace && ${NB}?.store)`)); i++) await sleep(100);
+        const theirs = await there(`${S}.open(${J(d)}).then(() => ${NB}.figures())`);
+        await there(`${NB}.setFigures("auto"), ${NB}.flush(), ${NB}.saved().then(() => 1)`);
+        const gone = await has(meta, "null");
+        await sleep(300);
+        const here = await ev(`${NB}.figures()`), took = (await type(" + 7")) && (await has(() => stored(d), "x = 0 + 7"));
+        await ev(`${NB}.saved().then(() => 1, () => 0)`);
+        say(set && theirs === "png" && gone && here === "auto" && took && (await meta()) === "null", "Figures set to PNG, and back to Auto in another tab: Auto here too, and after the next edit", { set, theirs, gone, here, took, meta: await meta() });
+        await fetch(`http://127.0.0.1:${port}/json/close/${tab.id}`);
+        other.close();
       }
       if (!on) {
         const d = await create(), e = await create();
