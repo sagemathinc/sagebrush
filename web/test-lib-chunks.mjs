@@ -149,7 +149,8 @@ ok(fb.manifest.chunks["mod-sage-ffmat-bin"]?.src && !fb.manifest.chunks["mod-sag
 // start fetches a Rill group; and the offline inventory's Rill item owns every rill-* group)
 const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage_shared.py": "", "_rill/__init__.py": "", "_rill/eval.py": "",
   "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/verbs.py": "", "_rill/tibble.py": "",
-  "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/gl.py": "", "_rill/vecops.py": "" }, {
+  "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/gl.py": "", "_rill/vecops.py": "",
+  "_rill/rare.py": "", "_rill/seqs.py": "" }, {
   py: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py") }),
   sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_shared": mod("_sage_shared.py") }),
   rill: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py"), "py|_sage_shared": mod("_sage_shared.py"), "py|_rill": mod("_rill/__init__.py"), "py|_rill.eval": mod("_rill/eval.py") }),
@@ -162,11 +163,12 @@ ok(fr["_rill/dplyr/verbs.py"] === "rill-dplyr" && fr["_rill/tibble.py"] === "ril
 ok(fr["_rill/data/mtcars.py"] === "rill-data", "_rill/data/**: rill-data");
 ok(fr["_rill/graphics.py"] === "rill-graphics", "_rill/graphics.py: rill-graphics");
 ok(fr["_rill/vecops.py"] === "rill-vectors" && fr["_rill/gl.py"] === "rill-vectors", "_rill/vecops.py and _rill/gl.py: rill-vectors");
+ok(fr["_rill/seqs.py"] === "rill-seqs" && fr["_rill/rare.py"] === "rill-seqs", "_rill/seqs.py and _rill/rare.py: rill-seqs");
 ok(["_rill/stats/lm.py", "_rill/base/strings.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");
 ok(!Object.values(fr).includes("mod-rill"), "no file is mod-rill");
 ok(JSON.stringify(rl.manifest.modes.rill) === JSON.stringify(["core", "sage", "rill"]), "Rill's start fetches its start group and the groups it shares, in START_ORDER: " + JSON.stringify(rl.manifest.modes.rill));
 ok(Object.entries(rl.manifest.modes).every(([m, gs]) => m === "rill" || !gs.some((g) => g.startsWith("rill"))), "no other mode's start includes a Rill group: " + JSON.stringify(rl.manifest.modes));
-ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-ggplot2", "rill-dplyr", "rill-data", "rill-graphics", "rill-vectors"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
+ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-ggplot2", "rill-dplyr", "rill-data", "rill-graphics", "rill-vectors", "rill-seqs"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
 // (a group no start fetches, compiled ahead from a recording of its first use: only its own modules, in no mode's start)
 const lib2 = { "core.py": "", "_rill/__init__.py": "", "_rill/vecops.py": "V = 1\n", "_rill/lm.py": "L = 1\n" };
 const starts2 = { py: rec({ "py|core": mod("core.py") }), rill: rec({ "py|core": mod("core.py"), "py|_rill": mod("_rill/__init__.py") }) };
@@ -178,7 +180,7 @@ ok(!Object.values(lt.manifest.modes).some((g) => g.includes("rill-vectors")) && 
 const refused = (later) => { try { libChunks(lib2, starts2, "b", undefined, later); return ""; } catch (e) { return e.message; } };
 ok(/has no module/.test(refused({ "rill-vectors": rec({}) })) && /in a mode's start/.test(refused({ rill: vec })) && /not this build's/.test(refused({ "rill-vectors": { ...vec, build: "c" } })), "…and one of another build, of no module or of a start's group is refused");
 const { itemOfGroup } = await import("./offline-inventory.mts");
-ok(["rill", "rill-more", "rill-ggplot2", "rill-dplyr", "rill-data", "rill-graphics", "rill-vectors"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
+ok(["rill", "rill-more", "rill-ggplot2", "rill-dplyr", "rill-data", "rill-graphics", "rill-vectors", "rill-seqs"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
 // (Sprig's routing, design/sprig-mvp.md §6.1 and §6.4: Sprig's start is checked last, so a file another start uses
 // (Rill's included) stays in theirs; the start's own files are sprig; _sprig/plot.py is sprig-plot and any other
 // _sprig/** file sprig-more, never mod-sprig; no other mode's start fetches a Sprig group; and the offline inventory's

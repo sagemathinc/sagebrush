@@ -61,6 +61,9 @@ def match(call, sig, name, multiline=False):
     if isinstance(sig, Primitive):
         return _match_primitive(call, sig, name)
     formals = sig.formals
+    if formals and formals[0] == DOTS and all(an is None for an, _ in call.args):
+        # (nothing named, and `...` first: all of it is `...`)
+        return [None] * len(call.args)
     dots_at = formals.index(DOTS) if DOTS in formals else len(formals)
     actuals = call.args
     plan = [None] * len(actuals)
