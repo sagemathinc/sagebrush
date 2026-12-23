@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import EMPTY_DOT, PLAIN, TEXT_ORDER, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, plain_call, settled
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, has_class, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -1399,6 +1399,15 @@ def outer(sess, call, args):
             raise NotSupported("outer() of this kind of value")
         if v is not NULL and dims(v) is not None:
             raise NotSupported("outer() of matrices (an array result)")
+    if any(v is not NULL and has_class(v, "table") for v in (x, y)):
+        # (a table of one factor is its counts under its names, the result's dimnames named as the table's are:
+        # rill-tests/table/test_5.R tab5-outer)
+        from .tables import outer_operands
+        (x, y), titles = outer_operands((x, y))
+        out = outer(sess, call, [("X", x), ("Y", y)] + [a for a in args if a[0] not in ("X", "Y")])
+        if titles is not None and out.attrs and "dimnames" in out.attrs:
+            out.attrs["dimnames"].attrs = {"names": titles}
+        return out
     xs = RVector("logical", []) if x is NULL else x
     ys = RVector("logical", []) if y is NULL else y
     nx, ny = len(xs.data), len(ys.data)
@@ -1937,6 +1946,11 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
+def has_control(s):
+    """Whether s has a control character: R writes one in a title of dimnames as it is (a line break breaks it)."""
+    return any(c < " " or "\x7f" <= c <= "\x9f" for c in s)
+
+
 def print_matrix(x, write, opts, quote=True, right=False, limit=None):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
     names (left-justified) or [i,] (right-justified); columns wrapped to opts.width.  Strings and the names above
@@ -1965,10 +1979,10 @@ def print_matrix(x, write, opts, quote=True, right=False, limit=None):
     if titles is not None:
         if nc == 0:
             raise NotSupported("printing a matrix of no columns with named dimnames")
-        # (R prints the titles as they are, unescaped, and pads them by their bytes: printable ASCII prints the
-        # same either way; a control or non-ASCII character in a title is refused rather than laid out differently)
-        if any(not all(" " <= ch <= "~" for ch in t_) for t_ in titles):
-            raise NotSupported("printing named dimnames whose names have control or non-ASCII characters")
+        # (R prints the titles as they are, unescaped, and pads the rows' by its bytes: rill-tests/table/test_5.R
+        # tab5-titles-unicode; one with a line break or another control character is refused)
+        if any(has_control(t_) for t_ in titles):
+            raise NotSupported("printing named dimnames whose names have control characters")
         # (the label column is as wide as the rows' title escaped, though the title prints raw: "r\\s" takes 4)
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
     # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
@@ -2021,7 +2035,7 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
         lw = rw
         rw = max(titles[2] if len(titles) > 2 else fmt.width(titles[0]), lw + 2)
         rlab = [fmt._pad(s, rw, False) for s in rlab]
-        corner = titles[0] + " " * max(0, rw - len(titles[0]))
+        corner = titles[0] + " " * max(0, rw - len(titles[0].encode()))
     widths = [max([fmt.width(heads[j]), empty] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
     if nc == 0:
         write(" " * rw + "\n")
