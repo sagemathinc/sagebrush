@@ -196,7 +196,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   const pr = (files, env = {}) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge", ...env });
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
   // (records: source scans only, the generated records gate; every pull request has it, Dec 1 2026)
-  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate"];
+  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals"];
   // (each sample's affected jobs, pinned on their own (#5730): the light set below is derived from the run without light,
   // so a job a pull request never runs at all, light or not, would otherwise pass unnoticed)
   const AFFECTED = ["examples", "examples-census", "web-browser", "engine-cpython"];
@@ -278,7 +278,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     // (beyond it, only the affected examples, web-browser, web-runner, web-export, web-lookalike and engine-cpython jobs
     // light keeps since batch merging, the ones the change selects without light)
     const kept = (j) => ["examples", "examples-census", "web-browser", "web-runner", "web-export", "web-lookalike", "engine-cpython"].includes(j) && runSet(off, PR).has(j);
-    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
+    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-totals", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
     n += 4;
   }
   // (and a change outside them doesn't: the light set as before)
@@ -352,7 +352,7 @@ n += 3;
     const calls = join(dir, "calls"), summary = join(dir, "summary");
     writeFileSync(calls, ""); writeFileSync(summary, "");
     const r = spawnSync("bash", ["-e", "-c", step.run], { encoding: "utf8", env: { PATH: `${stub}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: summary, NODE_CALLS: calls,
-      CHANGES: "success", CHECKS: "skipped", BASE: "skipped", SIZE_GATE_NODE: "false", SIZE_GATE_WEB: "false", SIZE_INPUTS: "false", TRACK_PULL: "false", ...env } });
+      CHANGES: "success", TOTALS: "skipped", BASE: "skipped", SIZE_GATE_NODE: "false", SIZE_GATE_WEB: "false", SIZE_INPUTS: "false", TRACK_PULL: "false", ...env } });
     return { status: r.status, calls: readFileSync(calls, "utf8"), summary: readFileSync(summary, "utf8") };
   };
   const tested = gate({ QUEUE_TESTED: "true", NODE_EXIT: "1" });
@@ -366,7 +366,7 @@ n += 3;
   }
   // (changes didn't succeed: never excused, whatever queue_tested says)
   assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "failure" }).status, 1);
-  assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "skipped", CHECKS: "success", BASE: "failure" }).status, 1);
+  assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "skipped", TOTALS: "success", BASE: "failure" }).status, 1);
   n += 9;
 }
 rmSync(dir, { recursive: true, force: true });
