@@ -287,6 +287,16 @@ test("Run stale and a current manual cell replaced by an unmarked one: a stale c
   const ran2 = (await up.r.run([...up.r.stale], { stale: true })).ran;
   for (const id of ["c1", "c3"]) assert.ok(ran2.includes(id) || up.r.stale.has(id), id + ": " + ran2.join());
   if (ran2.includes("c3")) assert.ok(ran2.includes("c0") && ran2.includes("c1"), ran2.join());
+  // its old code changed a list in place, its new code doesn't: the list is made again, or shown stale with its readers
+  const old = notebook(["v = []", "v.append(2); w = 1", "k = 1", "print(v, k, w)", "u = v"], [1]);
+  old.r.budget = Infinity;
+  await old.r.run(["c0", "c1", "c2", "c3", "c4"]);
+  old.r.budget = 0;
+  await old.r.run(["c2"]);
+  old.set(1, "w = 5", false);
+  const ran3 = (await old.r.run([...old.r.stale], { stale: true })).ran;
+  for (const id of ["c0", "c1", "c3", "c4"]) assert.ok(ran3.includes(id) || old.r.stale.has(id), id + ": " + ran3.join());
+  if (ran3.includes("c3")) assert.ok(ran3.indexOf("c0") >= 0 && ran3.indexOf("c0") < ran3.indexOf("c3"), ran3.join());
 });
 
 test("a manual cell replaced by an unmarked one runs first for a cell asked for that needs it, whatever way", async () => {

@@ -1266,6 +1266,12 @@ export class Reactive {
     };
     families([...roots].flatMap((id) => [...(this.registered.get(id)?.analysis?.mutations ?? [])]), roots);
     families(oldMutations, roots.size ? roots : auto);
+    // (Run stale: an object still changed in place by code now replaced or gone isn't current, nor what was computed with it)
+    if (refresh) {
+      const undone = new Set<string>();
+      families(oldMutations, undone);
+      for (const id of this.graph.closure(undone)) if (!errors.has(id) && !this.stale.has(id)) this.markStale(id, "ancestor");
+    }
     for (const id of [...auto]) if (roots.has(id)) auto.delete(id);
 
     // what runs: the roots and their stale ancestors; then, automatically,
