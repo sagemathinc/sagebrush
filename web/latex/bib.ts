@@ -7,16 +7,28 @@
 
 import { PLAIN_MACROS, nameParts, plainBbl, titleCase } from "./bib-plain";
 type Entry = import("./bib-plain").Entry;
-/** `preamble`: every @preamble's text, joined as BibTeX joins them. */
-export type Bib = { entries: Map<string, Entry>; strings: Map<string, string>; preamble: string };
+/** `preamble`: each @preamble's text. */
+export type Bib = { entries: Map<string, Entry>; strings: Map<string, string>; preamble: string[] };
 
 /** A macro name as BibTeX compares it: only A-Z folded, so "CAFÉ" and "cafÉ" are one macro and "café" another. */
 const macroName = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
-export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS), preamble: "" });
+export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS), preamble: [] });
 
-/** Whether TeX reads `s`'s groups as closed: a @preamble with one left open would take the list after it. */
-const closed = (s: string) => { let d = 0; for (const m of s.matchAll(/\\[^]|[{}]/g)) if (m[0] === "{") d++; else if (m[0] === "}" && --d < 0) return false; return d === 0; };
+/** `s` as BibTeX writes it to the .bbl: over 79 characters, broken at the last space up to the 80th (or the first after
+ * it), the next line begun with two spaces. A "%" in it is a comment to that line's end only. */
+function bblLines(s: string): string {
+  const out: string[] = []; let at = 0, pad = "";
+  while (s.length - at + pad.length > 79) {
+    let p = s.lastIndexOf(" ", at + 79 - pad.length); if (p - at + pad.length < 3) p = s.indexOf(" ", at + 80 - pad.length);
+    if (p < 0) break;
+    out.push(pad + s.slice(at, p)); at = p + 1; pad = "  ";
+  }
+  return [...out, pad + s.slice(at)].map((l) => l.replace(/ +$/, "")).join("\n");
+}
+/** Whether TeX reads the groups in these lines as closed (a comment's braces are none): a @preamble with one left open
+ * would take the list after it. */
+const closed = (s: string) => { let d = 0; for (const m of s.matchAll(/\\[^]|%.*|[{}]/g)) if (m[0] === "{") d++; else if (m[0] === "}" && --d < 0) return false; return d === 0; };
 
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
  * order; an entry whose key is already there is left out, as BibTeX keeps the first). Text outside an entry is a
@@ -33,27 +45,28 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
   // (as BibTeX: an "@" inside braces is text; only a group that never closes ends at the next line starting an entry)
   // (each "{"'s "}" found once for the whole text, so many unclosed groups cost one pass, not one each)
   let match: Int32Array | null = null;
-  const balanced = (at: number) => {
+  const pairs = () => {
     if (!match) { match = new Int32Array(n).fill(-1); const st: number[] = []; for (let j = 0; j < n; j++) { if (text[j] === "{") st.push(j); else if (text[j] === "}" && st.length) match[st.pop()!] = j; } }
-    if (match[at] >= 0) return match[at];
+    return match;
+  };
+  const balanced = (at: number) => {
+    const e = pairs()[at];
+    if (e >= 0) return e;
     const re = /\n[ \t]*@[A-Za-z]/g; re.lastIndex = at; const m = re.exec(text);
     return m ? m.index : n;
   };
-  // (the index of the quote closing the one at `at`. A line starting an entry inside it is text where the quote after it
-  //  ends a value (a comma, a "#" or the entry's end follows, and no "name =" comes before it); otherwise the value was
-  //  never closed, and ends at that line. The quote is looked for in the next 10,000 characters, a million in all the
-  //  file, so many unclosed ones stay cheap)
-  let spare = 1e6;
+  // (the index of the quote closing the one at `at`, outside the groups in it. Past a "}" outside them, where BibTeX ends the
+  //  entry, or a line starting an entry, only a quote a value's end follows; without one, the value ends at that "}" or line:
+  //  BibTeX would lose the entries an unclosed one runs into)
   const quoted = (at: number) => {
-    let d = 0, entry = -1;
+    let stop = -1;
     for (let j = at + 1; j < n; j++) {
       const c = text[j];
-      if (c === "{") d++; else if (c === "}") d--;
-      else if (c === '"' && d <= 0) return entry < 0 || (/^\s*(?:[,#})]|$)/.test(text.slice(j + 1, j + 200)) && !/[A-Za-z]\s*=\s*$/.test(text.slice(Math.max(0, j - 40), j))) ? j : entry;
-      else if (entry < 0 && c === "\n" && nextEntry(j)) entry = j;
-      if (entry >= 0 && (j > entry + 10000 || --spare < 0)) return entry;
+      if (c === "{") j = Math.max(j, pairs()[j]);
+      else if (c === '"') return stop < 0 || /^\s*(?:[,#})]|$)/.test(text.slice(j + 1, j + 200)) ? j : stop;
+      else if (c === "}" || c === "\n" && nextEntry(j)) { if (stop < 0) stop = j; else if (c === "}" || text[stop] === "}") return stop; }
     }
-    return entry < 0 ? n : entry;
+    return stop < 0 ? n : stop;
   };
   // (where an unclosed value broke its command off: the line end before the next entry; -1 for none)
   let cut = -1;
@@ -65,7 +78,8 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       const c = text[i];
       if (c === "{") { const e = balanced(i); if (text[e] !== "}") cut = e; out += text.slice(i + 1, e); i = e + 1; }
       else if (c === '"') {
-        const e = quoted(i); if (text[e] !== '"') cut = e; out += text.slice(i + 1, e); i = e + 1;
+        const e = quoted(i); out += text.slice(i + 1, e); i = e;
+        if (text[e] === '"') i++; else cut = e;
       }
       else if (c !== undefined && /[0-9]/.test(c)) { const re = /[0-9]+/y; re.lastIndex = i; out += re.exec(text)![0]; i = re.lastIndex; }
       else { const id = ident(); if (id === null) break; const lid = macroName(id); out += lid === self ? "" : bib.strings.get(lid) ?? ""; }
@@ -100,7 +114,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     if (open !== "{" && open !== "(") continue;
     const close = open === "{" ? "}" : ")";
     i++;
-    if (type === "preamble") { const v = value(); if (closed(v)) bib.preamble += v; ws(); if (text[i] === close) i++; continue; }
+    if (type === "preamble") { bib.preamble.push(value()); ws(); if (text[i] === close) i++; continue; }
     if (type === "string") {
       ws(); const name = ident(); ws();
       if (!name || text[i] !== "=") continue;
@@ -110,13 +124,12 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       continue;
     }
     ws();
-    // (as BibTeX: a key goes to a comma, white space or a "}"; a parenthesis in it is the key's, but for the one that ends
-    //  "@misc(k)". One with a "{" is an entry whose key was left out, "@misc{author={A}": its \bibitem would take the
-    //  list's other entries with it, so it ends before the "{")
-    const kre = /[^,\s}]+/y; kre.lastIndex = i;
+    // (as BibTeX: a key goes to a comma, white space or a "}"; a parenthesis in it is the key's, but for the one too many
+    //  that ends "@misc(k)". One with a "{" is an entry whose key was left out, "@misc{author={A}": its \bibitem would take
+    //  the list's other entries with it, so it ends before the "{")
+    const kre = /[^, \t\r\n{}]+/y; kre.lastIndex = i;
     let key = kre.exec(text)?.[0] ?? "";
-    if (key.includes("{")) key = key.slice(0, key.indexOf("{"));
-    else if (open === "(" && key.endsWith(")") && !/^\s*,/.test(text.slice(i + key.length, i + key.length + 200))) key = key.slice(0, -1);
+    if (open === "(" && key.endsWith(")") && key.split(")").length > key.split("(").length) { const c = /\s*,/y; c.lastIndex = i + key.length; if (!c.test(text)) key = key.slice(0, -1); }
     if (!key) continue;
     i += key.length;
     const fields = new Map<string, string>();
@@ -193,8 +206,10 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
   const parents = [...refs].filter(([, ref]) => ref.count >= 2);
   parents.sort(([, a], [, b]) => a.firstChild - b.firstChild);
   for (const [p] of parents) entries.push(bib.entries.get(p)!);
-  // (the @preambles' text comes first, as BibTeX writes it: often a \newcommand the entries use)
-  return (bib.preamble && bib.preamble + "\n") + plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key);
+  // (the @preambles' text comes first, as BibTeX writes it: often a \newcommand the entries use. If a group in it is left
+  //  open, those whose own groups are closed, or none)
+  const pre = [bib.preamble, bib.preamble.filter((p) => closed(bblLines(p)))].map((ps) => bblLines(ps.join(""))).find(closed);
+  return (pre ? pre + "\n" : "") + plainBbl(entries, bib.entries, (lk) => asCited.get(lk) ?? bib.entries.get(lk)!.key);
 }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by

@@ -2040,6 +2040,38 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["quoted-line-starting-at-to-the-end", '@misc{y,title="Contact\n@example"}\n@misc{x,title="X"}\n', list(1, "\\bibitem{y} Contact @example. \\bibitem{x} X.")],
       ["preambles", '@preamble{"\\newcommand{\\noop}[1]{}" # " and more"}\n@string{s="Str"}\n@PREAMBLE(s # "tail")\n@misc{k2,title="\\noop{z}Y"}\n@preamble{"late"}\n', "\\newcommand{\\noop}[1]{} and moreStrtaillate " + list(1, "\\bibitem{k2} \\noop{z}y.")],
     ]) { const got = all(bib); check("bib-" + name, got === want, got); }
+    // (the lines too, as BibTeX's .bbl has them: over 79 characters, broken at a space, so a "%" in a @preamble ends with its
+    //  line. A quoted value's line may end in "x=", be of any length, and an unclosed one ends at the "}" of its entry)
+    const raw = (t) => B.bibToBbl([t], { all: true, keys: [], allAt: 0 }), good = "\\begin{thebibliography}{1}\n\n\\bibitem{g}\nGood.\n\n\\end{thebibliography}\n", x55 = "x".repeat(55);
+    for (const [name, bib, want] of [
+      ["preamble-wrapped", '@preamble{"\\newcommand{\\xyz}{%' + x55 + ' Hello}"}\n@misc{g,title="Good"}\n', "\\newcommand{\\xyz}{%" + x55 + "\n  Hello}\n" + good],
+      ["preamble-of-79-characters", '@preamble{"' + "ab ".repeat(26) + 'c"}\n@misc{g,title="Good"}\n', "ab ".repeat(26) + "c\n" + good],
+      ["preamble-of-80-characters", '@preamble{"' + "ab ".repeat(26) + 'cd"}\n@misc{g,title="Good"}\n', "ab ".repeat(25) + "ab\n  cd\n" + good],
+      ["key-with-one-parenthesis-far-from-its-comma", '@misc(p)' + " ".repeat(300) + ',title="Paren")\n', "\\begin{thebibliography}{1}\n\n\\bibitem{p)}\nParen.\n\n\\end{thebibliography}\n"],
+      ["quoted-line-ending-in-equals", '@misc{a,title="Contact\n@example x=",note="Keep"}\n', "\\begin{thebibliography}{1}\n\n\\bibitem{a}\nContact @example x=.\n\\newblock Keep.\n\n\\end{thebibliography}\n"],
+      ["key-ends-in-a-parenthesis", '@misc(p(2) )\n', "\\begin{thebibliography}{1}\n\n\\bibitem{p(2)}\n\n\n\\end{thebibliography}\n"],
+      ["key-far-from-its-comma", '@misc(p(2)' + " ".repeat(300) + ',title="Paren")\n', "\\begin{thebibliography}{1}\n\n\\bibitem{p(2)}\nParen.\n\n\\end{thebibliography}\n"],
+      ["key-with-a-no-break-space", '@misc{foo\u00a0bar,title="X"}\n', "\\begin{thebibliography}{1}\n\n\\bibitem{foo\u00a0bar}\nX.\n\n\\end{thebibliography}\n"],
+    ]) { const got = raw(bib); check("bib-" + name, got === want, got); }
+    const fields = (t, k) => Object.fromEntries(B.parseBib(t).entries.get(k)?.fields ?? []);
+    const long = "x ".repeat(5100), lf = fields('@misc{a,note="See\n@example ' + long + 'end",title="Title"}\n', "a");
+    check("bib-quoted-line-long", lf.title === "Title" && lf.note === "See @example " + long + "end", [lf.title, lf.note?.length]);
+    const ub = '@misc{a,title="Open}\n@misc{b,title=jan # ", 2025"}\n';
+    check("bib-unclosed-quote-ends-at-its-brace", fields(ub, "a").title === "Open" && fields(ub, "b").title === "January, 2025", [fields(ub, "a"), fields(ub, "b")]);
+    // (a "}" too many takes neither the entries after it nor, unlike BibTeX, the fields after its value)
+    const ks = (t) => [...B.parseBib(t).entries.keys()].join(), eb = fields('@misc{a,title="A {B}} C",author={X Y},year=1999}\n@misc{d,title={Dee}}\n', "a");
+    check("bib-unclosed-quote-then-a-brace", ks('@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}\n@misc{c,title={Cee}}\n}\n@misc{d,title={Dee}}\n') === "a,b,c,d" && ks('@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}}\n@misc{d,title={Dee}}\n') === "a,b,d", ks('@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}}\n@misc{d,title={Dee}}\n'));
+    const sg = ['@misc{a,title="Un}\n@misc(d,title="# Dee")\n', '@misc{a,title="A {B",year=1999}\n@misc{b,title={Bee}}}\n@misc(d,title="# Dee")\n'].map(ks);
+    check("bib-unclosed-quote-then-a-sign-in-parentheses", sg.join(" ") === "a,d a,b,d", sg);
+    check("bib-quoted-with-a-brace-too-many", eb.title === "A {B}} C" && eb.author === "X Y" && eb.year === "1999", eb);
+    // (of the @preambles, only one whose group stays open is left out: here a comment has the "}", on a line of its own or not)
+    check("bib-preamble-open-by-a-comment", raw('@preamble{"\\newcommand{\\xyz}{%\nHello}"}\n@misc{g,title="Good"}\n') === good && raw('@preamble{"\\def\\a{A}"}\n@preamble{"\\newcommand{\\xyz}{%\nHello}"}\n@misc{g,title="Good"}\n') === "\\def\\a{A}\n" + good, raw('@preamble{"\\def\\a{A}"}\n@preamble{"\\newcommand{\\xyz}{%\nHello}"}\n@misc{g,title="Good"}\n'));
+    { const got = raw('@preamble{"\\newcommand{\\xyz}{%' + x55 + ' Hello}"}\n@preamble{"\\newcommand{\\abc}{%\nHello}"}\n@misc{g,title="Good"}\n'); check("bib-preamble-wrapped-kept", got === "\\newcommand{\\xyz}{%" + x55 + "\n  Hello}\n" + good, got); }
+    // (and those which only together close a group are kept, as TeX reads them)
+    { const got = raw('@preamble{"\\def\\a{{\\}}"}\n@preamble{"\\{}"}\n@misc{g,title="Good"}\n'); check("bib-preambles-close-together", got === "\\def\\a{{\\}}\\{}\n" + good, got); }
+    // (a file of values never closed: each looked through once, not to the file's end each time)
+    const t1 = performance.now(); for (const u of ['@misc{k,title="Un\n', '@misc(k,title="\n@x {"} ', '@misc{k,title="\n@x {', '@misc(k,title="a\n@x b "c ', '@preamble{"{%\n"}\n', "@a{"]) raw(u.repeat(40000));
+    check("bib-unclosed-values-quick", performance.now() - t1 < 4000, Math.round(performance.now() - t1));
     // (never closed, the entries after it still read, unlike BibTeX, which stops there; many of them in a moment)
     const un = B.parseBib('@misc{k1,title="Unclosed\n@misc{k2,title="Y"}\n@misc{k3,title="W"}\n@misc{k4,title="Open\n@misc(k5,title="V")\n'), t0 = performance.now(), many = B.parseBib('@misc{k,title="{Unclosed\n'.repeat(100000) + '@misc{z,title="Z"}\n@misc{end,title={E}}\n');
     check("bib-quoted-never-closed", [...un.entries.keys()].join() === "k1,k2,k3,k4,k5" && un.entries.get("k5").fields.get("title") === "V" && un.entries.get("k1").fields.get("title") === "Unclosed" && un.entries.get("k2").fields.get("title") === "Y" && many.entries.has("end") && performance.now() - t0 < 2000, [[...un.entries.keys()], Math.round(performance.now() - t0)]);
