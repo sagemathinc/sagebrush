@@ -2662,7 +2662,7 @@ def _typename(args):
         return args, "double"
     cls = _m._text(args[-1])
     if cls not in ("double", "single", "logical"):
-        raise _err("A sparse matrix's class must be 'double', 'single' or 'logical', not '%s'." % cls)
+        raise _err('sparse: the data type must be "double", "single" or "logical".')
     return args[:-1], cls
 
 
