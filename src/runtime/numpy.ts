@@ -10981,9 +10981,11 @@ newBuiltinModule("_numpy", (m) => {
     const f = name === "hyp1f1" ? hyp1f1 : hyperu;
     for (let i = 0; i < a.size; ++i) {
       // One element takes from under a microsecond to some 45 milliseconds.
-      if (confluent.slow || (i & 1023) === 1023) {
+      // Fifty thousand steps take a few.
+      if (confluent.slow || confluent.steps > 50000 || (i & 1023) === 1023) {
         O.pollInterrupt();
         confluent.slow = false;
+        confluent.steps = 0;
       }
       const av = a.data[a.offset + i], bv = b.data[b.offset + i], xv = x.data[x.offset + i];
       const y = f(av, bv, xv);

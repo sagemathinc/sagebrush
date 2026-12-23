@@ -17,9 +17,10 @@ const EPS = 2 ** -53, EPS2 = 2 ** -100;
 const GOAL = 1e-13, ACCEPT = 2e-11;
 
 // Second results of a route: its relative error and a binary exponent to
-// apply to its value. SLOW is set when an element took a slow route, so
-// that the array loop can look for an interrupt.
-export const status = { slow: false };
+// apply to its value. SLOW is set when an element took a slow route and STEPS
+// counts the steps of all loops that can be long, so that the array loop can
+// look for an interrupt.
+export const status = { slow: false, steps: 0 };
 const out = { err: 0, e: 0 };
 function result(v: number, err: number, e = 0): number {
   out.err = err >= 0 ? err : Infinity; // (NaN fails too)
@@ -230,6 +231,7 @@ function series(a: number, low: number, b: number, x: number): number {
   let s = 1, t = 1, mass = 0, err = 0, e = 0, late = false;
   const z = abs(x);
   for (let j = 0; j < 20000; ++j) {
+    if ((j & 1023) === 1023) status.steps += 1024;
     const u = a + j, w = b + j, n = j + 1;
     if (u === 0 && low === 0) { t = 0; break; }
     t *= ((u + low) * x) / (w * n);
@@ -261,6 +263,7 @@ function seriesTwo(a: number, low: number, b: number, shift: number, x: number, 
   if (z < 1e-120 || abs(b) < 1e-120 || (a && abs(a) < 1e-120)) return false;
   const xc = 134217729 * x, xh = xc - (xc - x), xd = x - xh;
   for (let j = 0; ; ++j) {
+    if ((j & 255) === 255) status.steps += 1024; // (a step here takes four times as long)
     const n = j + 1;
     let u = a + j;
     if (u === 0 && low === 0) break;
@@ -363,6 +366,7 @@ function descend(a: number, low: number, b: number, x: number, n: number): numbe
   const seed = max(EPS, pair.err / top);
   let yy = seed * seed, yd = 0, dd = yy;
   const a2 = a * a, twice = 2 * a;
+  status.steps += n;
   for (let j = n - 1; j >= 0; --j) {
     const g = 1 / (b + j), h = x * g, q = d * g, p = a * y, r = p + low * y + d;
     const v = y + q, w = r * h;
@@ -388,6 +392,7 @@ const sigma = { v: 0, e: 0 };
 function descendTwo(a: number, low: number, b: number, x: number, n: number): number {
   const top = max(abs(pair.y), abs(pair.d)), s = 2 ** -floor(Math.log2(top));
   let y = pair.y * s, yl = pair.yl * s, d = pair.d * s, dl = pair.dl * s, e = 0;
+  status.steps += 4 * n;
   for (let j = n - 1; j >= 0; --j) {
     const w = b + j, wl = tail(b, j, w);
     let q = d / w, p = q * w;
@@ -416,6 +421,7 @@ function descendTwo(a: number, low: number, b: number, x: number, n: number): nu
 /** M(-n, b, x), b > 0: the Laguerre recurrence, carrying differences. */
 function laguerre(n: number, b: number, x: number): number {
   let q = 1, d = 0, e = 0, qq = 0, qd = 0, dd = 0;
+  status.steps += n;
   for (let j = 0; j < n; ++j) {
     const g = 1 / (b + j), u = j * d, v = x * q, h = (u - v) * g, w = q + h;
     const eh = EPS * ((abs(u) + abs(v)) * g + 3 * abs(h)), ew = EPS * abs(w);
@@ -683,7 +689,7 @@ function integral(A: number, Al: number, C: number, Cl: number, x: number, both 
         if (j > 20000) { ok = false; break; }
         const u = side * h * j;
         if (j & 7) { em += (1 + em) * em1; ex *= ex1; }
-        else if (j) { em = expm1(u); ex = u < -.5 ? exp(u) : 1 + em; }
+        else if (j) { status.steps += 32; em = expm1(u); ex = u < -.5 ? exp(u) : 1 + em; }
         const z = z0 * ex, t = rho * ex, sign = j & 1 ? -1 : 1;
         if (side < 0 && z + (1 + abs(C)) * t < .001) {
           // The rest of the left side: expand exp(-z) (1+t)^C at zero and
@@ -744,6 +750,7 @@ function integral(A: number, Al: number, C: number, Cl: number, x: number, both 
  * steps up in b. q = p - b + 1 at the final b, b = [bh, bl] its value. */
 function recur(p: Two, q: Two, bh: number, bl: number, x: number, n: number, s: number): number {
   // Bring the pair near one before squaring anything.
+  status.steps += n + s;
   let e = round(Math.log2(abs(state.t) + abs(state.o)));
   let t = scaleB(state.t, -e), o = scaleB(state.o, -e);
   let tt = (state.err * t) ** 2 + (EPS * t) ** 2, ot = 0, oo = (state.errO * o) ** 2 + (EPS * o) ** 2;
@@ -788,6 +795,7 @@ function recur(p: Two, q: Two, bh: number, bl: number, x: number, n: number, s: 
  * the propagation of its rounding errors. */
 function recurTwo(q: Two, x: number, n: number): number {
   let t: Two = [1, 0], o: Two = [0, 0], e = 0;
+  status.steps += 8 * n;
   for (let i = n - 1; i >= 0; --i) {
     const g = add2(mul2([x, 0], t), o);
     t = add2(mul2(add2(add2(two(q[0], i), [q[1], 0]), [x, 0]), t), o);
@@ -905,8 +913,18 @@ export function hyperu(a: number, b: number, x: number): number {
       if (out.err <= GOAL) return scaleB(v, out.e);
     }
   }
+  if (a < 0 && a > -TINY) return tinyA(a, b, x);
   const v = tricomi(a, b, x);
   return scaleB(v, out.e);
+}
+
+/** U(a, b, x) for a tiny a < 0, where a product with a would be subnormal.
+ * U - 1 is linear in a there, up to a factor 1 + O(a log) from 1/Gamma(a)
+ * and the powers: take it from 2^200 a. */
+const TINY = 2 ** -960;
+function tinyA(a: number, b: number, x: number): number {
+  const v = tricomi(a * 2 ** 200, b, x), err = out.err, w = scaleB(v, out.e - 200), u = 1 + w;
+  return err * abs(w) <= ACCEPT * abs(u) ? u : NaN; // (NaN too for a NaN)
 }
 
 /** The limit x -> 0+: (-1)^n (b)_n for a = -n, Gamma(1-b)/Gamma(a-b+1)
@@ -917,7 +935,14 @@ function atZero(a: number, b: number): number {
   const c0 = r + rl, cl = tail(r, rl, c0);
   if (!cl && pole(c0) && b < 1) return 0;
   begin(1, 0, EPS);
-  if (b < 1) {
+  const z = b < 1 ? d[0] : b;
+  if (z > 1e15 && a * a < 1e-8 * z) {
+    // The gammas' logarithms would cancel. DLMF 5.11.13 with two terms; the
+    // next is below (a^2/z)^2.
+    if (b >= 1 && a % 2) product.m = -1;
+    product.m *= 1 - (b < 1 ? a * (a - 1) / 2 + a * d[1] : -a * (a + 1) / 2) / z;
+    powerFactor(z, -a, 0);
+  } else if (b < 1) {
     gammaFactor(d[0], d[1], 1);
     gammaFactor(c0, cl, -1);
   } else {
@@ -927,7 +952,7 @@ function atZero(a: number, b: number): number {
     gammaFactor(b, 0, -1);
   }
   const v = take();
-  return scaleB(v, out.e);
+  return out.err <= ACCEPT ? scaleB(v, out.e) : NaN;
 }
 
 /** Limits as one argument goes to infinity; NaN without one, or for two. */

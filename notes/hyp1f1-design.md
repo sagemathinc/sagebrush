@@ -76,12 +76,21 @@ c = a-b+1. Kummer's reflection x^(1-b) U(c, 2-b, x) exchanges a and c.
 6. DLMF 13.2.42 in adaptive precision. An integer b is replaced by
    b +- 2^-h, h >= 80. The two values must agree and their mean is used.
 
+For a subnormal or nearly subnormal a < 0, U - 1 is taken from 2^200 a and
+scaled back: it is linear in a there, and the first step of the recurrence
+would multiply by a and lose its digits.
+
+At x = 0 with a large b the quotient of two gammas is (1-b)^-a or
+(-1)^n b^n with one correction (DLMF 5.11.13). The logarithms of the gammas
+would cancel. An estimate that is too large refuses the element here too.
+
 ## Work
 
 One element of adaptive precision may cost 150000 units, a unit being one
 term at 64 bits, about 0.1 microseconds. The recurrences for U may take
 300000 steps. The slowest elements seen take about 45 ms. The array loop polls for
-an interrupt after every slow element and every 1024 others.
+an interrupt after every slow element, after 50000 steps of the long loops,
+which the long routes count, and every 1024 elements.
 
 ## Conventions
 

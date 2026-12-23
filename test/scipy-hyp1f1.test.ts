@@ -61,6 +61,72 @@ def attempt(which, a, b, x, n):
   }
 });
 
+// Hard elements that no slow route flags: an interrupt must be seen between
+// them. Cheap elements in the same call give the polls that are not the loop's.
+test("an array of long series or recurrences can be interrupted", async () => {
+  const ops = require("../src/runtime/ops"), saved = ops.pollInterrupt;
+  const { requestCtrlC, takeCtrlC } = require("../src/runtime/interrupt");
+  const call = await session(`
+import numpy as np
+from scipy.special import hyp1f1, hyperu
+def attempt(which, a, b, x, n):
+    try:
+        (hyp1f1 if which else hyperu)(np.full(n, a), np.full(n, b), np.full(n, x))
+    except KeyboardInterrupt:
+        return "interrupted"
+    return "ok"
+`);
+  let count = 0, stop = Infinity;
+  ops.pollInterrupt = () => {
+    if (++count === stop) requestCtrlC();
+    return saved();
+  };
+  const polls = (...args: number[]) => { count = 0; return [call("attempt", ...args), count]; };
+  try {
+    for (const [which, a, b, x] of [[1, 117.05718084705734, 6905.152436300493, -301424.8382771317], [1, 57629.17236437109, -72716.6068841228, 84023.66610843962],
+      [0, -12218, 1.0750371932041982, 8.40176845832565]]) {
+      const n = 60, [, base] = polls(which, 1.5, 2.5, 2, n) as [string, number];
+      status.steps = 0;
+      const [done, all] = polls(which, a, b, x, n) as [string, number];
+      assert.equal(done, "ok");
+      assert.ok(all - base >= n / 3, `${[a, b, x]}: ${all - base} polls in ${n} elements`);
+      stop = base + 5;
+      const [end, seen] = polls(which, a, b, x, n) as [string, number];
+      stop = Infinity;
+      takeCtrlC();
+      assert.equal(end, "interrupted", String([a, b, x]));
+      assert.ok(seen < all, String([a, b, x]));
+    }
+  } finally {
+    ops.pollInterrupt = saved;
+    takeCtrlC();
+  }
+});
+
+// Values from mpmath: exact products or gammas at 900 digits.
+test("hyperu at zero with a large b", () => {
+  for (const [a, b, r] of [
+    [-1, 1e22, -1e22], [-1, 1e30, -1e30], [-3, 1e100, -1e300], [-2, -1e25, 1e50], [-20, 1e15, 1.00000000000019e300],
+    [.5, -1e30, 1e-15], [-.5, -1e40, 1e20], [3, -6.681873004423212e21, 3.352010330783332379e-66],
+    [-7.5, -5.22233189574728e32, 2.4209371712012775245e245], [-14, 8447041181200915, 9.415959038820138004e222],
+    [12.25, -1.5e15, 1.2384602633207130937e-186], [-9000, 3e10, Infinity], [2500.5, -3e15, 0], [-1, 1e300, -1e300], [2, -1e300, 0],
+  ]) close(U(a, b, 0), r, 2e-14, [a, b]);
+  // Neither the leading term nor the logarithms decide these.
+  for (const [a, b] of [[1.5768853658104372e26, -1.1943161274097093e60], [-9.389005103207144e29, -2.3542990601511135e64]]) assert.ok(Number.isNaN(U(a, b, 0)), String([a, b]));
+});
+
+// Values from mpmath at 2400 digits.
+test("hyperu with a subnormal negative a", () => {
+  for (const [a, b, x, r] of [
+    [-1.04e-322, 6, 7.924333143503526e-66, -79688.585363631166038], [-1.033e-321, 76, 5.201608112710199e-5, -6.6555214370565355616e107],
+    [-1.31003e-318, 5, 1.9772784000782744e-80, -50.423444535798165631], [-4.9367306e-317, 48, 3.1997314324405513e-6, .50605937748464648772],
+    [-1.75003496696e-313, 5, 3.4779553863168636e-82, -71763225361705.38815], [-2.1e-322, 258.0516068742685, 1.8300869225145804, -5.1773919978015214097e118],
+    [-5e-324, 33, 9.987940683428963e-34, -Infinity], [-5e-324, 3, 1e-170, -49406564584124655.063], [-5e-324, 3.5, 2, 1], [-1e-290, 3, 1e-146, -99.000000000000001703],
+  ]) close(U(a, b, x), r, 2e-13, [a, b, x]);
+  // The doubles next to a zero: 1 cancels, and the digits left do not suffice.
+  for (const [a, b, x] of [[-3e-310, 3, 1.7320508075688744e-155], [-7e-320, 6, 2.786511818344368e-64]]) assert.ok(Number.isNaN(U(a, b, x)), String([a, b, x]));
+});
+
 test("Kummer transformations, contiguous relations and Wronskian", () => {
   for (const a of [-2.25, -.5, .75, 2.25]) for (const b of [.75, 2, 3.5]) for (const x of [.03125, 1.25, 8]) {
     const m = M(a, b, x), u = U(a, b, x);
