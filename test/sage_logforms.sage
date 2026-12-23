@@ -82,6 +82,12 @@ def equal_keys(a, b):
     assert keys(a, b) == (True, True, 1, 1), (a, b)
     assert keys(b, a) == (True, True, 1, 1), (b, a)
 
+def own_keys(a, b):
+    # Equal, but with a hash each, as 1/2, 0.5 and AA(1/2) have in Sage.
+    for x, y in [(a, b), (b, a)]:
+        assert bool(x == y) and not bool(x != y) and hash(x) != hash(y), (x, y)
+        assert len({x, y}) == 2 and {x:1}.get(y) is None, (x, y)
+
 def triple(a, b, c):
     for x, y, z in permutations((a, b, c)):
         assert bool(x == y) and not bool(x != y) and hash(x) == hash(y), (x, y)
@@ -92,7 +98,7 @@ def triple(a, b, c):
 v = log(27)/log(3)
 
 # Sage 10.10 compares all 196 ordered pairs equal. AA and QQbar have
-# different hashes there, but here equal keys must always give a hit.
+# hashes of their own there and here, so they are other keys of a dict.
 three = [u, v, 3, 3.0, float(3), RR(3), RDF(3), RealField(100)(3),
          CC(3), CDF(3), complex(3), ComplexField(100)(3), QQbar(3), AA(3)]
 matches = {}
@@ -103,18 +109,19 @@ for i, a in enumerate(three):
         # against CC and Python complex. Neither involves a logarithm.
         assert same or sorted((i, j)) in ([7, 8], [7, 10]), (i, j)
         assert bool(a != b) != same, (i, j)
-        assert not same or hash(a) == hash(b), (i, j)
-        hit = 1 if same else None
+        own = (i >= 12) != (j >= 12)
+        assert not same or (hash(a) == hash(b)) != own, (i, j)
+        hit = 1 if same and not own else None
         assert {a:1}.get(b) == hit and {b:1}.get(a) == hit, (i, j)
-        assert len({a, b}) == (1 if same else 2), (i, j)
-        matches[i, j] = same
+        assert len({a, b}) == (1 if hit else 2), (i, j)
+        matches[i, j] = bool(hit)
 
 # Every insertion order of every triple. The first key stays in the
 # dictionary after an equal key overwrites its value.
 for i, j, k in permutations(range(len(three)), int(3)):
     a, b, c = three[i], three[j], three[k]
     ab, ac, bc = matches[i, j], matches[i, k], matches[j, k]
-    assert len({a, b, c}) == (1 if ab and ac else 2), (i, j, k)
+    assert len({a, b, c}) == (1 if ab and ac else 2 if ab or ac or bc else 3), (i, j, k)
     if ab:
         expected = 2 if ac else None
     else:
@@ -122,13 +129,15 @@ for i, j, k in permutations(range(len(three)), int(3)):
     assert {a:1, b:2}.get(c) == expected, (i, j, k)
 
 # For all fourteen keys, only the first representative and the first
-# key unequal to it can survive. Check every such prefix and verify
-# that every possible next insertion leaves the size unchanged.
+# key unequal to it can survive, but for a third with a hash of its own.
+# Check every such prefix and every possible next insertion.
 for i, a in enumerate(three):
-    seconds = [b for j, b in enumerate(three) if not matches[i, j]]
-    for prefix in ([(a, b) for b in seconds] or [(a,)]):
-        for c in three:
-            assert len(set(prefix + (c,))) == len(prefix), (prefix, c)
+    seconds = [j for j in range(len(three)) if not matches[i, j]]
+    for prefix in ([(i, j) for j in seconds] or [(i,)]):
+        for k in range(len(three)):
+            new = not any(matches[j, k] for j in prefix)
+            assert not new or 7 in prefix or i >= 12 or k >= 12 or k == 7, (prefix, k)
+            assert len({three[j] for j in prefix + (k,)}) == len(prefix) + int(new), (prefix, k)
 
 for t in [u, v]:
     assert not bool(t == RIF(3)) and not bool(RIF(3) == t)
@@ -145,11 +154,10 @@ for t in [near, F(3, 2^-1100), F(3, 2^-5000)]:
     assert bool(u != t) and bool(t != u)
     assert {u:1}.get(t) is None and {t:1}.get(u) is None
 assert forms._complex_value(F(3 + 2^-100, 2^-1100)) == QQbar(3 + 2^-100 + I/2^1100)
-# Even beyond the usual rational conversion range, these collide here
-# and compare unequal in both orders, as in Sage 10.10.
+# Even beyond the usual rational conversion range, these compare
+# unequal in both orders, as in Sage 10.10.
 for power in [1220000, -1220000]:
     t = F(3)*F(2)^power
-    assert hash(u) == hash(t)
     assert not bool(u == t) and not bool(t == u)
 # Sage 10.10 rounds the symbolic operand and compares equal despite
 # different hashes. Keep the exact key contract for the rounded third.
@@ -177,7 +185,7 @@ for field in [complex, CC, CDF]:
     collision = field(-1000000, 1)
     assert hash(u) == hash(collision) and not bool(u == collision) and not bool(collision == u)
     equal_keys(log(-1)/(I*pi), field(1))
-    equal_keys(log(2)/log(4), field(0.5))
+    own_keys(log(2)/log(4), field(0.5))
     assert not bool(log(2)/log(8) == field(float(1/3)))
     # Sage 10.10 compares these equal. The nonreal QQbar certificate
     # hashes by minimal polynomial, so it cannot share the complex key.
@@ -194,11 +202,13 @@ for a, b in [(QQbar(3*I), CDF(0, 3)), (QQbar(1/3), CDF(float(1/3)))]:
 for field in [complex, CC]:
     assert not bool(QQbar(1/3) == field(float(1/3)))
     assert not bool(QQbar(3*I) == field(0, 3)) and not bool(field(0, 3) == QQbar(3*I))
-for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
+for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3))]:
     triple(u, v, t)
+for t in [AA(3), QQbar(3)]:
+    own_keys(u, t)
 for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:
     assert not bool(u == t) and not bool(t == u)
-equal_keys(log(2)/log(4), float(0.5))
+own_keys(log(2)/log(4), float(0.5))
 # A rounded third differs from the exact ratio, even though Sage 10.10
 # compares them equal at the precision of the real operand.
 assert not bool(log(2)/log(8) == float(1/3))
@@ -211,7 +221,7 @@ for z in [log(6)-log(2)-log(3), log(3+2*sqrt(2))-2*log(1+sqrt(2)),
     triple(3*log(5)+z, log(5)*u, log(5)*v)
 equal_keys(log(6), log(2)+log(3))
 equal_keys(exp(log(6)-log(2)-log(3)), 1)
-equal_keys(log(2)/log(4), Fraction(int(1), int(2)))
+own_keys(log(2)/log(4), Fraction(int(1), int(2)))
 equal_keys(log(6)/log(36), 1/2)
 equal_keys(log(sqrt(2))/log(2), 1/2)
 equal_keys(exp(log(6)-log(2)-log(3)+1), e)

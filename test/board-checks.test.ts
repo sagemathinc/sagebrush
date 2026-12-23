@@ -171,6 +171,22 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True True False False False False False",
     "True False False False",
     "False False False True True False False False",
+    // (equal numbers of different types are one item, though their hashes differ)
+    "[True, True, True, True, True, True, True, True, True, True, True, True]",
+    "True True True False it is missing $2$; $5$ is not in it $0.500000000000000$ appears 2 times, not 1",
+    "[True, True, True, True, True, True, True, True, True, True, True]",
+    "[False, False, False, False, False, False, False]",
+    "[True, True, True, True, True, False, False]",
+    "True True",
+    // (what only rounds to the expected value isn't in its set; a text is no number; polynomials over two rings)
+    "[False, False, False, False, False, False, False, False, False]",
+    "[False, False, False, False, False, False, False, False, False]",
+    "True False True True False True False True",
+    // (fractions, symbolic polynomials, complex numbers and scalar matrices against what they equal, and against others)
+    "[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]",
+    "[False, False, False, False, False, False, False, False, False, False, False, False, False, False]",
+    "True False True True",
+    "False False",
   ]);
 });
 
