@@ -835,12 +835,12 @@ class NumberFieldIdeal:
         """
         if len(self._gens) == 1 and not isinstance(self, PrimeIdeal):
             return True
-        if self._K.degree() == 2 and self._K.discriminant() < 0:
-            # Exact, by the reduced form: no class group needed.
-            from _sage_nf_classgroup import _imaginary_key
-            return _imaginary_key(self)[0] == 1
         if self._K.class_number(proof=proof, unconditional=unconditional) == 1:
             return True
+        if self._K.degree() == 2 and self._K.discriminant() < 0:
+            # Exact, by the reduced form: no relations needed.
+            from _sage_nf_classgroup import _imaginary_key
+            return _imaginary_key(self)[0] == 1
         C = self._K.class_group(proof=proof, unconditional=unconditional)
         if C._by_relations():
             try:
