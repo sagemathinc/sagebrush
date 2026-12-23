@@ -6182,6 +6182,35 @@ class QuotientRing_:
             return False
         return True
 
+    def _by_name(self, f):
+        """The polynomial f, over a ring that maps to this quotient's, as an element to compare:
+        its variables are the quotient's by name and in order, and others may follow the last one.
+        A TypeError where Sage has no common ring (other names, QQ['x, z'] beside x, y): then
+        they are unequal, never matched by position."""
+        from _sage_series import _names
+        R, V = self._R, _names(f.parent())
+        at = {n: i for i, n in enumerate(R._names)}
+        order = [at[n] for n in V if n in at]
+        k = len(order)
+        if not k or any(n not in at for n in V[:k]) or order != sorted(order) or k < len(V) and order[-1] != R._n - 1:
+            raise TypeError("no common parent")
+        if not isinstance(f, MPolynomial):
+            return self(f)
+        parts = {}
+        for e, c in f.dict().items():
+            t = [0] * R._n
+            for i, a in zip(order, e):
+                t[i] = int(a)
+            parts.setdefault(tuple(e[k:]), {})[tuple(t)] = R._dom._conv(c)
+        own = self.zero()
+        for e, d in parts.items():
+            a = self(MPolynomial(R, {t: c for t, c in d.items() if c}))
+            if not any(e):
+                own = a
+            elif a._f._d:
+                raise TypeError("a term in another variable")
+        return own
+
     def _over(self, k):
         """The quotient by the same generators over the base ring k (this one, when k is its base)."""
         if k is self._R._base:
@@ -6329,9 +6358,13 @@ class QuotientRingElement:
                 if not any(R[-i:] == V[:i] for i in range(1, len(R) + 1)):
                     raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, Q, S))
                 raise NotImplementedError("polynomials over a quotient ring are not available in sagebrush yet")
+            if C is not None and poly:
+                at = [Q._R._names.index(n) for n in _names(S) if n in Q._R._names]
+                if at != sorted(at):
+                    C = None  # (QQ['y, x'] over a larger field: no common ring in Sage)
             if C is not None:
                 Q = Q._over(C)
-                return Q, Q(self._f), Q(o)
+                return Q, Q(self._f), Q._by_name(o) if op == "==" and poly else Q(o)
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, Q, S))
 
     def __add__(self, o):

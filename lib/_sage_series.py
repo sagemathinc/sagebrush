@@ -2388,8 +2388,9 @@ class Series:
     def _as_series(self, o):
         """o itself, or for a polynomial in several variables, one of them self's: QQ[[x]] and
         QQ['x, y'] meet in QQ[[x]][y], where o equals self when it has no other variable
-        and its polynomial in x does.  A TypeError when it cannot equal self (a Laurent
-        series has no common parent with it)."""
+        and its polynomial in x does.  A TypeError when it cannot equal self: a Laurent
+        series has no common parent with it, nor has a power series in y with QQ['x, y'], whose
+        first variable is another."""
         if isinstance(o, (int, _F, Series)) or not hasattr(o, "parent"):
             return o
         P = o.parent()
@@ -2398,17 +2399,19 @@ class Series:
         if _kind(self._R._base) == "poly" and set(_names(self._R._base)) & set(_names(P)):
             return o
         T = None if self._R._laurent or _kind(P.base_ring()) is None else _common_base(self._R._base, P.base_ring())
-        if T is None:
+        if T is None or _names(P)[0] != self._R._name:
             _refuse("==", self._R, P)
-        i, cs = _names(P).index(self._R._name), {}
+        cs = {}
         for e, c in o.dict().items():
             c = _embedded(c, T)
             if _is_zero(c):
                 continue
-            e = tuple(e)
-            if any(k for j, k in enumerate(e) if j != i):
+            if any(tuple(e)[1:]):
                 raise TypeError("a term in another variable")
-            cs[int(e[i])] = c
+            cs[int(e[0])] = c
+        if cs and not self._c:
+            # (O(x^2) is the zero polynomial over QQ[[x]], and x^2 is not)
+            raise TypeError("zero and a nonzero polynomial")
         return PowerSeriesRing(T, self._R._name, self._R._dp)(cs)
 
     def __ne__(self, o):

@@ -1,0 +1,212 @@
+# series and polynomials in several variables: both orders, and !=
+Rational Field x Rational Field x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field x Rational Field y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Rational Field y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Rational Field u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Rational Field x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field x Integer Ring x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field x Integer Ring y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Integer Ring y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Integer Ring u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Integer Ring x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field x Finite Field of size 7 x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Finite Field of size 7 y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Finite Field of size 7 y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Finite Field of size 7 u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Finite Field of size 7 x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field y Rational Field x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Rational Field y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field y Rational Field y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field y Rational Field u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Rational Field x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Integer Ring x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Integer Ring y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field y Integer Ring y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field y Integer Ring u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Integer Ring x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Finite Field of size 7 x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Finite Field of size 7 y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Finite Field of size 7 y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Finite Field of size 7 u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Finite Field of size 7 x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Rational Field y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Rational Field y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Rational Field x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring x Rational Field y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Rational Field y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Rational Field u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Rational Field x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring x Integer Ring x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring x Integer Ring y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Integer Ring y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Integer Ring u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Integer Ring x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring x Finite Field of size 7 x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring x Finite Field of size 7 y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Finite Field of size 7 y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Finite Field of size 7 u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Finite Field of size 7 x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Rational Field x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Rational Field y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Rational Field y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Rational Field u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Rational Field x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Integer Ring x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Integer Ring y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Integer Ring y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Integer Ring u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Integer Ring x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Finite Field of size 7 x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Finite Field of size 7 y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Finite Field of size 7 y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Finite Field of size 7 u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Finite Field of size 7 x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Integer Ring y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Integer Ring y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Rational Field x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Rational Field y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Rational Field y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Rational Field u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Rational Field x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Integer Ring x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 x Integer Ring y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Integer Ring y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Integer Ring u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Integer Ring x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 x Finite Field of size 7 x,y ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 x Finite Field of size 7 y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Finite Field of size 7 y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Finite Field of size 7 u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Finite Field of size 7 x,y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 x Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Rational Field x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Rational Field y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Rational Field y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Rational Field u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Rational Field x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Integer Ring x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Integer Ring y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 y Integer Ring y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 y Integer Ring u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Integer Ring x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Finite Field of size 7 x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Finite Field of size 7 y,x ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 y Finite Field of size 7 y,z ['110', '001', '001', '110', '110', '110', '110', '001', '001']
+Finite Field of size 7 y Finite Field of size 7 u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Finite Field of size 7 x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+Finite Field of size 7 y Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z ['001', '001', '001', '001', '001', '001', '001', '001', '001']
+# quotients and polynomials: names equal, partly equal, different, over the same and a larger field
+Rational Field x,y [[3, 0], [0, 3]] True True [True, True] True
+Rational Field y,x [[0, 3], [3, 0]] True True [True, True] False
+Rational Field y,z [[0, 0], [3, 0]] True True [True, False] False
+Rational Field x,z [[0, 0], [0, 0]] False False [False, False] False
+Rational Field z,x [[0, 0], [0, 0]] False False [False, False] False
+Rational Field u,v [[0, 0], [0, 0]] False False [False, False] False
+Rational Field x,y,z [[3, 0, 0], [0, 3, 0]] True True [True, True, False] True
+Rational Field x [[3], [0]] True True [True] True
+Rational Field y [[0], [3]] True True [True] False
+Rational Field u [[0], [0]] False False [False] False
+Rational Field xbar,ybar [[0, 0], [0, 0]] False False [False, False] False
+Integer Ring x,y [[3, 0], [0, 3]] True True [True, True] True
+Integer Ring y,x [[0, 3], [3, 0]] True True [True, True] False
+Integer Ring y,z [[0, 0], [3, 0]] True True [True, False] False
+Integer Ring x,z [[0, 0], [0, 0]] False False [False, False] False
+Integer Ring z,x [[0, 0], [0, 0]] False False [False, False] False
+Integer Ring u,v [[0, 0], [0, 0]] False False [False, False] False
+Integer Ring x,y,z [[3, 0, 0], [0, 3, 0]] True True [True, True, False] True
+Integer Ring x [[3], [0]] True True [True] True
+Integer Ring y [[0], [3]] True True [True] False
+Integer Ring u [[0], [0]] False False [False] False
+Integer Ring xbar,ybar [[0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y [[3, 0], [0, 3]] True True [True, True] True
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x [[0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z [[0, 0], [3, 0]] True True [True, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,z [[0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? z,x [[0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v [[0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z [[3, 0, 0], [0, 3, 0]] True True [True, True, False] True
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x [[3], [0]] True True [True] True
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y [[0], [3]] True True [True] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u [[0], [0]] False False [False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? xbar,ybar [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 5 x,y [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 5 y,x [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 5 y,z [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 5 x,z [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 5 z,x [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 5 u,v [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 5 x,y,z [[0, 0, 0], [0, 0, 0]] False False [False, False, False] False
+Finite Field of size 5 x [[0], [0]] False False [False] False
+Finite Field of size 5 y [[0], [0]] False False [False] False
+Finite Field of size 5 u [[0], [0]] False False [False] False
+Finite Field of size 5 xbar,ybar [[0, 0], [0, 0]] False False [False, False] False
+Rational Field x,y,z [[3, 0, 0], [0, 3, 0], [0, 0, 3]] True True [True, True, True] True
+Rational Field z,y,x [[0, 0, 3], [0, 3, 0], [3, 0, 0]] True True [True, True, True] False
+Rational Field x,z [[3, 0], [0, 0], [0, 3]] True True [True, True] True
+Rational Field y,z [[0, 0], [3, 0], [0, 3]] True True [True, True] False
+Rational Field z,y [[0, 0], [0, 3], [3, 0]] True True [True, True] False
+Rational Field z,w [[0, 0], [0, 0], [3, 0]] True True [True, False] False
+Rational Field x,z,w [[3, 0, 0], [0, 0, 0], [0, 3, 0]] True True [True, True, False] True
+Rational Field y,w [[0, 0], [0, 0], [0, 0]] False False [False, False] False
+Rational Field w,z [[0, 0], [0, 0], [0, 0]] False False [False, False] False
+Rational Field x,y,z,w [[3, 0, 0, 0], [0, 3, 0, 0], [0, 0, 3, 0]] True True [True, True, True, False] True
+Rational Field w,x,y,z [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] False False [False, False, False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z [[3, 0, 0], [0, 3, 0], [0, 0, 3]] True True [True, True, True] True
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? z,y,x [[0, 0, 0], [0, 0, 0], [0, 0, 0]] False False [False, False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,z [[3, 0], [0, 0], [0, 3]] True True [True, True] True
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,z [[0, 0], [3, 0], [0, 3]] True True [True, True] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? z,y [[0, 0], [0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? z,w [[0, 0], [0, 0], [3, 0]] True True [True, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,z,w [[3, 0, 0], [0, 0, 0], [0, 3, 0]] True True [True, True, False] True
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,w [[0, 0], [0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? w,z [[0, 0], [0, 0], [0, 0]] False False [False, False] False
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y,z,w [[3, 0, 0, 0], [0, 3, 0, 0], [0, 0, 3, 0]] True True [True, True, True, False] True
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? w,x,y,z [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] False False [False, False, False, False] False
+Finite Field of size 2 x,y [[3, 0], [0, 3]] True True [True, True] True
+Finite Field of size 2 y,x [[0, 3], [3, 0]] True True [True, True] False
+Finite Field of size 2 y,z [[0, 0], [3, 0]] True True [True, False] False
+Finite Field of size 2 x,z [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 2 u,v [[0, 0], [0, 0]] False False [False, False] False
+Finite Field of size 2 y [[0], [3]] True True [True] False
+Finite Field in c of size 2^2 x,y [[3, 0], [0, 3]] True True [True, True] True
+Finite Field in c of size 2^2 y,x [[0, 0], [0, 0]] False False [False, False] False
+Finite Field in c of size 2^2 y,z [[0, 0], [3, 0]] True True [True, False] False
+Finite Field in c of size 2^2 x,z [[0, 0], [0, 0]] False False [False, False] False
+Finite Field in c of size 2^2 u,v [[0, 0], [0, 0]] False False [False, False] False
+Finite Field in c of size 2^2 y [[0], [3]] True True [True] False
+# sums: the same names over the same and a larger field, or no common ring
+Rational Field x,y ['2*xbar', '2*xbar', 'ybar^2', 'ybar^2', 'xbar - ybar']
+Rational Field y,x ['xbar + ybar', 'xbar + ybar', 'xbar*ybar', 'xbar*ybar', '0']
+Rational Field x,z ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Rational Field u,v ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,y ['2*xbar', '2*xbar', 'ybar^2', 'ybar^2', 'xbar - ybar']
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? y,x ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? x,z ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? u,v ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+# equal elements of the quotient hash alike
+True 1 True
+(False, True) False False False
