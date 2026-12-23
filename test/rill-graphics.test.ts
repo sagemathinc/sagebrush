@@ -610,3 +610,55 @@ print(json.dumps([limits, even, exact]))
   assert.deepEqual(got[1], [26, 26, 26]);
   assert.deepEqual(got[2], Array(4).fill([5, 5]));
 });
+
+test("R graphics: symbols and text shrink with par(mfrow), par(mfcol) and layout() as R's do, mtext() doesn't", () => {
+  const got = run(SHOW + `
+import re
+def sizes(before):
+    svg = figures(before + """; plot(c(1, 2, 3), c(1, 2, 3), main = "MAIN", xlab = "XLAB", ylab = "YLAB", sub = "SUB")
+points(2, 1.5, cex = 2); matpoints(2, 1.2, pch = "Q"); text(2, 2.5, "TEXT"); text(1.5, 2.5, "BIG", cex = 2); mtext("MTEXT")
+axis(4, at = 2, labels = "AXIS"); legend("topleft", "KEY", pch = 1); title(main = "OWN", cex.main = 2)""")[-1][0]
+    size = {w: float(s) for s, w in re.findall(r'<text [^>]*font-size="([0-9.]+)"[^>]*>([^<]*)<', svg)}
+    return [sorted(set(float(r) for r in re.findall(r'<circle [^>]*r="([0-9.]+)"', svg))),
+            [size.get(w) for w in ("XLAB", "YLAB", "SUB", "Q", "TEXT", "AXIS", "KEY", "BIG", "MTEXT", "MAIN", "OWN")]
+            + [float(s) for s in re.findall(r'<g font-size="([0-9.]+)"><text [^>]*>1.0<', svg)]]
+print(json.dumps([sizes(s) for s in ("1", "par(mfrow = c(1, 2))", "par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))",
+    "par(mfcol = c(2, 2), mar = c(4, 4, 2, 1))", "layout(matrix(1:4, 2))", "par(mfrow = c(3, 3), mar = c(4, 4, 2, 1))", "par(mfcol = c(3, 1))")]))
+`);
+  // (R 4.5.3's pdf(): radii 2.70, 2.24 and 1.78, twice that at cex = 2; text of 12, 10 and 8 points, whole points
+  // there; mtext() 12 in each)
+  const factors = [1, 1, 0.83, 0.83, 0.83, 0.66, 0.66], radius: Record<string, number> = { 1: 2.7, 0.83: 2.24, 0.66: 1.78 };
+  factors.forEach((f, k) => {
+    const [radii, text] = got[k];
+    assert.equal(radii.length, 2, `${k}: ${radii}`);
+    [radius[f], 2 * radius[f]].forEach((r, i) => assert.ok(Math.abs(radii[i] - r) <= 0.011, `${k}: ${radii}`));
+    const want = [...Array(7).fill(12 * f), 24 * f, 12, 14 * f, 24 * f, 10.5 * f];
+    want.forEach((w, i) => assert.ok(Math.abs(text[i] - w) < 0.011, `${k}: ${text} for ${want}`));
+  });
+});
+
+test("R graphics: an arrow shorter than 1/1000 inch keeps its shaft and has no head, whatever the layout and the margins", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics as g
+pages, new_page = [], g._new_page
+g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+seen, warn = [], s.warn
+s.warn = lambda m, *a: seen.append(m)
+def drawn(before, dx, dy, code=2):
+    plot = before + '; plot(1:2, type = "n"); par(usr = c(0, 1, 0, 1)); '
+    figures("graphics.off()"); figures(plot)
+    w, h = pages[-1].pin
+    seen.clear()
+    svg = figures(plot + 'arrows(0.3, 0.3, %r, %r, code = %d, col = "red", lwd = 2)' % (0.3 + dx / w, 0.3 + dy / h, code))[-1][0]
+    paths = re.findall(r'<path d="([^"]*)" stroke="#FF0000" stroke-width="2" stroke-linecap="round"', svg)
+    # (the strokes: a shaft, and two for a head)
+    return [sum(d.count("M") for d in paths), len(seen)]
+R = ("1", "par(mfrow = c(2, 2))", "par(mfrow = c(3, 3), mar = c(4, 4, 2, 1))", "par(mar = c(12, 12, 4, 4))")
+print(json.dumps([[[drawn(b, *d) for d in ((n, 0), (0, n))] for n in (0.000999, 0.001001)] for b in R]
+                 + [[drawn("1", n, 0, code) for code in (0, 1, 2, 3)] for n in (0, 1e-9, 0.0005)]))
+`);
+  // (strokes and warnings, as in R 4.5.3's pdf())
+  for (const k of [0, 1, 2, 3]) assert.deepEqual(got[k], [[[1, 1], [1, 1]], [[3, 0], [3, 0]]], `region ${k}`);
+  for (const k of [4, 5, 6]) assert.deepEqual(got[k], [[1, 0], [1, 1], [1, 1], [1, 1]], `length ${k}`);
+});

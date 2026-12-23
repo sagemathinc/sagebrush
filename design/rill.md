@@ -640,6 +640,8 @@ In the `merge()` row, R's order of rows with the same key is not documented; Ril
 
 **Segments of type "b".** A segment stops half a character's height short of both points, and one shorter than two such gaps is left out, as in R. Where two points are exactly two gaps apart, R's rounding decides: of the 26 equal distances in `plot(seq(0, 80, by = 3), rep(1, 27), type = "b", xlim = c(0, 80))` it draws 13, and 16 with all the numbers ten times larger. Rill draws every one, as a dot. After `par(mfrow =)` or `par(mar =)`, `lines()` and `points()` still draw in the current plot's own region, with its own gap, until the next plot starts; R moves to the new region at once.
 
+**Sizes in a layout.** Symbols and text shrink with `par(mfrow =)`, `par(mfcol =)` and `layout()` as `?par` says, to 0.83 or 0.66 of their size, and `mtext()` doesn't (`?mtext`). R's `pdf()` rounds text to whole points (10 and 8 for 12); Rill draws 9.96 and 7.92 pixels. The numbers on a plot's own axes are 10.5 pixels at full size where R has 12, and its title 14 where R has 14.4 (written as 14): the renderer's sizes, the same in every mode.
+
 **Drawn positions.** `qqplot()` reads the longer sample on the straight line between two neighbours at an exact fraction of the way, and `par()`'s margins convert between lines and inches as lines times line height over units per inch. Returned positions can differ from R's in the last digits.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
