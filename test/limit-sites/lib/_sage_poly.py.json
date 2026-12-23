@@ -135,6 +135,10 @@
   "owner": "univariate polynomials/runtime memory",
   "reason": "docstring text of the dense coefficient bound; refuses nothing"
  },
+ "lib/_sage_poly.py :: _call_inner :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_poly.py :: _degree_index :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
   "class": "none",
   "owner": "Sage polynomials"
