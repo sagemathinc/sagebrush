@@ -734,7 +734,7 @@ class MPolynomialRing_(_ParentMethods):
         if not _symbolic(x) or self._base is _sa().SR:
             return True
         if "Interval" in type(self._base).__name__ or "Ball" in type(self._base).__name__:
-            return not x.is_relational() and all(p._lo == p._hi for c in v.coefficients() for p in (c.real(), c.imag()))
+            return not x.is_relational() and all(p._lo == p._hi for c in v.coefficients() for p in ((c,) if hasattr(c, "_lo") else (c.real(), c.imag())))
         return not x.is_relational() and (not v or not getattr(self._base, "characteristic", int)())
 
     def __getitem__(self, names):
