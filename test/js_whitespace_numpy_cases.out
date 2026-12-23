@@ -458,3 +458,51 @@ encoding cp1252 path b'1\xe92\n' [1.0, 2.0]
 encoding cp1252 rb b'1\xe92\n' [1.0, 2.0]
 encoding cp1252 BytesIO b'1\xe92\n' [1.0, 2.0]
 encoding cp1252 list b'1\xe92\n' [1.0, 2.0]
+encoding utf-16 b'1 2\n3 4\n' False UnicodeDecodeError
+encoding utf-16 b'1 2\n3 4\n' True UnicodeDecodeError
+encoding utf-16 b'\xff\xfe1\x00 \x002\x00' False [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16 b'\xff\xfe1\x00 \x002\x00' True [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16 b'1\x00 \x002\x00\n\x00' False UnicodeDecodeError
+encoding utf-16 b'1\x00 \x002\x00\n\x00' True UnicodeDecodeError
+encoding utf-16 b'\xfe\xff\x001\x00 \x002' False [1.0, 2.0]
+encoding utf-16 b'\xfe\xff\x001\x00 \x002' True [1.0, 2.0]
+encoding utf-16 b'\xff\xfe\x00\x001\x00\x00\x00' False ValueError
+encoding utf-16 b'\xff\xfe\x00\x001\x00\x00\x00' True ValueError
+encoding utf-16 b'' False []
+encoding utf-16 b'' True []
+encoding UTF_16 b'1 2\n3 4\n' False UnicodeDecodeError
+encoding UTF_16 b'1 2\n3 4\n' True UnicodeDecodeError
+encoding UTF_16 b'\xff\xfe1\x00 \x002\x00' False [[1.0, 2.0], [3.0, 4.0]]
+encoding UTF_16 b'\xff\xfe1\x00 \x002\x00' True [[1.0, 2.0], [3.0, 4.0]]
+encoding UTF_16 b'1\x00 \x002\x00\n\x00' False UnicodeDecodeError
+encoding UTF_16 b'1\x00 \x002\x00\n\x00' True UnicodeDecodeError
+encoding UTF_16 b'\xfe\xff\x001\x00 \x002' False [1.0, 2.0]
+encoding UTF_16 b'\xfe\xff\x001\x00 \x002' True [1.0, 2.0]
+encoding UTF_16 b'\xff\xfe\x00\x001\x00\x00\x00' False ValueError
+encoding UTF_16 b'\xff\xfe\x00\x001\x00\x00\x00' True ValueError
+encoding UTF_16 b'' False []
+encoding UTF_16 b'' True []
+encoding utf-16-le b'1 2\n3 4\n' False nan
+encoding utf-16-le b'1 2\n3 4\n' True nan
+encoding utf-16-le b'\xff\xfe1\x00 \x002\x00' False [[nan, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'\xff\xfe1\x00 \x002\x00' True [[nan, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'1\x00 \x002\x00\n\x00' False [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'1\x00 \x002\x00\n\x00' True [[1.0, 2.0], [3.0, 4.0]]
+encoding utf-16-le b'\xfe\xff\x001\x00 \x002' False [nan, nan]
+encoding utf-16-le b'\xfe\xff\x001\x00 \x002' True [nan, nan]
+encoding utf-16-le b'\xff\xfe\x00\x001\x00\x00\x00' False ValueError
+encoding utf-16-le b'\xff\xfe\x00\x001\x00\x00\x00' True ValueError
+encoding utf-16-le b'' False []
+encoding utf-16-le b'' True []
+encoding utf-32 b'1 2\n3 4\n' False UnicodeDecodeError
+encoding utf-32 b'1 2\n3 4\n' True UnicodeDecodeError
+encoding utf-32 b'\xff\xfe1\x00 \x002\x00' False UnicodeDecodeError
+encoding utf-32 b'\xff\xfe1\x00 \x002\x00' True UnicodeDecodeError
+encoding utf-32 b'1\x00 \x002\x00\n\x00' False UnicodeDecodeError
+encoding utf-32 b'1\x00 \x002\x00\n\x00' True UnicodeDecodeError
+encoding utf-32 b'\xfe\xff\x001\x00 \x002' False UnicodeDecodeError
+encoding utf-32 b'\xfe\xff\x001\x00 \x002' True UnicodeDecodeError
+encoding utf-32 b'\xff\xfe\x00\x001\x00\x00\x00' False [1.0, 2.0]
+encoding utf-32 b'\xff\xfe\x00\x001\x00\x00\x00' True [1.0, 2.0]
+encoding utf-32 b'' False []
+encoding utf-32 b'' True []

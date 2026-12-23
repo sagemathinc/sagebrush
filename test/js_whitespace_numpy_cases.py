@@ -182,3 +182,17 @@ for enc in [None, "bytes", "utf-8", "latin1", "utf-8-sig", "cp1252"]:
             except Exception as e:
                 r = type(e).__name__
             print("encoding", enc, name, data, r)
+
+# a file read as utf-16 begins with its mark
+for enc in ["utf-16", "UTF_16", "utf-16-le", "utf-32"]:
+    for data in [b"1 2\n3 4\n", "1 2\n3 4\n".encode("utf-16"), "1 2\n3 4\n".encode("utf-16-le"), "\ufeff1 2\n".encode("utf-16-be"), "1 2\n".encode("utf-32"), b""]:
+        with open(path, "wb") as f:
+            f.write(data)
+        with gzip.open(path + ".gz", "wb") as f:
+            f.write(data)
+        for p in [path, path + ".gz"]:
+            try:
+                r = np.genfromtxt(p, encoding=enc).tolist()
+            except Exception as e:
+                r = type(e).__name__
+            print("encoding", enc, data[:8], p[-3:] == ".gz", r)

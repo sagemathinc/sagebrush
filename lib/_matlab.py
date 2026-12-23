@@ -11057,11 +11057,11 @@ def _regexp(nargout, s, pat, opts, flags):
                 if fields > _CS_MAX:
                     raise _err("regexp 'names' would build %d fields (%d matches, %d names), beyond Sagebrush's limit of %d." % (fields, len(ms), len(names), _CS_MAX))
                 def value(m, nm):
-                    for g in cands.get(nm, ()):
-                        v = m.group(g)
-                        if v is not None:
-                            return v
-                    return ""
+                    vs = [v for v in [m.group(g) for g in cands.get(nm, ())] if v is not None]
+                    if len(vs) > 1:
+                        # (the page has a name repeated in different alternatives only)
+                        raise _err("regexp: the token name '%s' is used by more than one token of the same match, which is not supported in Sagebrush." % nm)
+                    return vs[0] if vs else ""
                 items = [{k: Char(value(m, k)) for k in names} for m in (ms[:1] if once else ms)]
                 out.append(_struct1(items[0]) if once or len(items) == 1 else Struct(items, (1, len(items)), names))
             elif not ms:

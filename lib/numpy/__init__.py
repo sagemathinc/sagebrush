@@ -9439,9 +9439,20 @@ def _read_text(fname, encoding=None):
                 break  # trailing zero padding, which gzip allows
             out, pos = zlib._gzip_member(data, pos)
             parts.append(out)
-        return b"".join(parts).decode(encoding or "utf-8")
+        data = b"".join(parts)
+        _utf16_mark(data[:2], encoding)
+        return data.decode(encoding or "utf-8")
+    if encoding is not None:
+        with open(fname, "rb") as f:
+            _utf16_mark(f.read(2), encoding)
     with open(fname, encoding=encoding) as f:
         return f.read()
+
+
+def _utf16_mark(b, encoding):
+    # (a file read as utf-16 begins with its byte order mark, as CPython's StreamReader and TextIOWrapper have it)
+    if encoding is not None and encoding.lower().replace("_", "-") in ("utf-16", "utf16") and len(b) == 2 and b not in (b"\xff\xfe", b"\xfe\xff"):
+        raise UnicodeDecodeError("utf-16", b, 0, 2, "Stream does not start with BOM")
 
 
 def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", footer="", comments="# ", encoding=None):
