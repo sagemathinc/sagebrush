@@ -15,7 +15,7 @@ export interface Reading {
   colons?: boolean;
 }
 
-const TAB = 9, NL = 10, SPACE = 32, BANG = 33, DOLLAR = 36, OPEN = 40, CLOSE = 41, STAR = 42, PLUS = 43, DASH = 45, DOT = 46, SLASH = 47, COLON = 58, LT = 60, GT = 62;
+const TAB = 9, NL = 10, SPACE = 32, BANG = 33, HASH = 35, DOLLAR = 36, OPEN = 40, CLOSE = 41, STAR = 42, PLUS = 43, DASH = 45, DOT = 46, SLASH = 47, COLON = 58, LT = 60, GT = 62;
 const LEFT = 91, BACKSLASH = 92, RIGHT = 93, TICK = 96, BRACE = 123, UNBRACE = 125, TILDE = 126;
 const digit = (c: number) => c >= 48 && c <= 57;
 const space = (c: number) => c === SPACE || c === TAB || c === NL;
@@ -35,8 +35,8 @@ class List {
 }
 
 // what stands at a place. (An unescaped "$" each, PAIR if it and the next are a "$$", counted from their run's start.
-// The brackets are those after two backslashes, and SINGLE more those after one)
-const EDGE = 0, SINGLE_DOLLAR = 1, PAIR = 2, ESCAPED_PAIR = 3, PAREN = 4, BRACKET = 5, SINGLE = 2, UNPAREN = 8, UNBRACKET = 9, TICKS = 12, MARKUP = 13;
+// The brackets are those after two backslashes, and SINGLE more those after one. LINE: a line that starts another block, which no code span crosses)
+const EDGE = 0, SINGLE_DOLLAR = 1, PAIR = 2, ESCAPED_PAIR = 3, PAREN = 4, BRACKET = 5, SINGLE = 2, UNPAREN = 8, UNBRACKET = 9, TICKS = 12, MARKUP = 13, LINE = 14;
 
 /** The equations of `s`, in order. The rule is JupyterLab's (4.6.7, by what it shows):
  * - What starts first is read first: an equation, or a code span, a tag, a link's address, a URL.
@@ -54,10 +54,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
   const lineEnd = (p: number) => { const e = s.indexOf("\n", p); return e < 0 ? n : e; };
 
   // ---- the first pass: lines, then what is on each
-  let fence = 0, fenceLength = 0, fenceQuotes = 0;
-  // (a fence indented as code may be, or not: one in a list. Taken for one only if it's closed; the last looked for, by
-  //  its character)
-  const closing = new Map<number, number>();
+  let fence = 0, fenceLength = 0, fenceQuotes = 0, quotesBefore = 0;
   for (let start = 0; start < n;) {
     const end = lineEnd(start);
     let i = start, quotes = 0, indent = 0, wide = false;
@@ -96,15 +93,13 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
       if (run >= 3 && c === TICK) { info = s.indexOf("`", j + run); if (info > end) info = -1; }
       if (run >= 3 && info < 0) {
         let closed = true;
-        if (wide) {
-          const mark = c === TICK ? "```" : "~~~";
-          let at = closing.get(c) ?? -1;
-          if (at < end && at !== n) { at = s.indexOf(mark, end); closing.set(c, at < 0 ? (at = n) : at); }
-          closed = at < n;
-        }
+        // (indented as code may be, or not: one in a list. Taken for one only if a closing is ahead)
+        if (wide) closed = s.indexOf(c === TICK ? "```" : "~~~", end) >= 0;
         if (closed) { fence = c; fenceLength = run; fenceQuotes = quotes; note(EDGE, start); start = end + 1; continue; }
       }
     }
+    if (j > i || code(i) === HASH || quotes !== quotesBefore) note(LINE, start);
+    quotesBefore = quotes;
     if (o.colons && code(i) === COLON && code(i + 1) === COLON && code(i + 2) === COLON) note(EDGE, start);
     if (quotes) { quoteAt.push(start); quoteEnd.push(end); quoteDepth.push(quotes); }
     for (; i < end; i++) {
@@ -160,6 +155,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
   for (let i = m - 1; i >= 0; i--) {
     const k = kind.get(i), p = place.get(i);
     if (k === EDGE) { for (const l of ahead.values()) l.n = 0; ticks.clear(); continue; }
+    if (k === LINE) { ticks.clear(); continue; }
     if (k === TICKS) {
       const x = extra.get(i), whole = x < 0 ? -x : x, opens = x < 0 ? -x - 1 : x;
       if (opens) match[i] = ticks.get(opens) ?? -1;
@@ -176,7 +172,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
 
   // ---- the third: what starts first is read first
   const found: Equation[] = [];
-  let at = 0, q = 0, escaped = 0, dollars = 0, comment = -1, lineEnds = -1;
+  let at = 0, q = 0, escaped = 0, dollars = 0, comment = -1;
   const quotesAt = (p: number) => { while (q < quoteAt.n && quoteEnd.get(q) < p) q++; return q < quoteAt.n && quoteAt.get(q) <= p ? quoteDepth.get(q) : 0; };
   const take = (p: number, from: number, to: number, end: number, display: boolean) => { found.push({ at: p, from, to, end, display, quotes: quotesAt(p) }); at = end; };
   for (let i = 0; i < m; i++) {
@@ -199,7 +195,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
     } else if (k === SINGLE_DOLLAR || k === PAIR) {
       // (not one right before a code span on its line: the span is read)
       const two = i + 1 < m && place.get(i + 1) === p + 1 && (kind.get(i + 1) === PAIR || kind.get(i + 1) === SINGLE_DOLLAR), after = i + (two ? 2 : 1);
-      if (after < m && kind.get(after) === TICKS && place.get(after) === p + (two ? 2 : 1) && match[after] >= 0 && place.get(match[after]) < endOfLine(p)) { at = place.get(after); continue; }
+      if (after < m && kind.get(after) === TICKS && place.get(after) === p + (two ? 2 : 1) && match[after] >= 0) { at = place.get(after); continue; }
       if (two) {
         const from = p + 2, j = pair[i];
         // ("$$$$", also where the run of dollars starts with the end of another: "$a$$$$$")
@@ -226,7 +222,6 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
   }
   return found;
 
-  function endOfLine(p: number) { if (lineEnds < p) lineEnds = lineEnd(p); return lineEnds; }
   function urlEnd(p: number) { let e = p; while (e < n && !space(s.charCodeAt(e)) && s.charCodeAt(e) !== LT) e++; return e; }
   /** The end of a link's address after the "](" at `p`, or `p`: in <...>, or up to its ")" with a few levels of parentheses in it. */
   function addressEnd(p: number) {
