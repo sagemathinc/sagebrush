@@ -342,3 +342,22 @@ for l in ([0.1, 2.0], [1, 2], [1.5, 2], [1e39], [3.4028235e38], [3.4028235677973
             warnings.simplefilter("ignore")
             shown(lambda: np.array(l, dtype=d))
             shown(lambda: np.asarray(l, d))
+
+
+class Two:
+    def __index__(self):
+        return 2
+
+
+class Order(str):
+    pass
+
+
+for nd in (0, 1, 2, 4, 64, 65, -1, -70, 2.0, 2.5, True, None, "2", Two(), 2**31, -2**31 - 1, 2**70, np.int64(3), np.float64(2)):
+    for x in ([1, 2, 3], base[:6].reshape(2, 3).T, base[::5], 5):
+        shown(lambda: np.array(x, ndmin=nd).shape)
+        shown(lambda: np.array(x, ndmin=nd).strides)
+for o in ("C", "F", "A", "K", "c", "f", b"F", Order("F"), Order("x"), "", "CF", None, 1, ["F"], np.str_("F")):
+    for x in ([[1, 2], [3, 4]], base[:6].reshape(2, 3), base[:6].reshape(2, 3).T, base[:6].reshape(2, 3)[:, ::2]):
+        shown(lambda: np.array(x, order=o))
+        shown(lambda: np.array(x, order=o, ndmin=3).strides)

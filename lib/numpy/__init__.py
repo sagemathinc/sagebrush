@@ -1166,6 +1166,7 @@ def _array_order(order, default="K"):
 
 
 _ORDER_K, _UNSAFE = "K", "unsafe"
+_ORDERS = frozenset("CFAK")
 
 
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
@@ -1176,7 +1177,9 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
         t = type(dtype)
         d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
         dtype = d if d is not None else _array_dtype(dtype)
-    return _np.array(object, dtype, copy, ndmin, order if order is _ORDER_K else _array_order(order))
+    if order is not _ORDER_K and not (type(order) is str and order in _ORDERS):
+        order = _array_order(order)
+    return _np.array(object, dtype, copy, ndmin, order)
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
