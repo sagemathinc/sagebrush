@@ -187,6 +187,12 @@ w.interact(lambda x, y: seen29.append((x, y)), x=d29, y=e29); i29 = d29._views[-
 page.move(i29, "x", 1); R["dependent_dropdown"] = [seen29[-1], e29.index, page.vals[i29]["y"], page.specs[i29]["y"]["options"]]
 c31 = w.Combobox(options=["red"], ensure_option=True); a31 = show(c31); c31.options = ["blue"]
 R["combobox_options"] = [list(c31.options), page.specs[a31]["_w0"].get("options")]
+R["combobox_late"] = []
+for show31 in (show, lambda x: (w.interact(lambda v: None, v=x), x._views[-1][0])[1]):
+    for ensure31 in (True, False):
+        b31 = w.Combobox(value="NY", options=["NY", "SF"], ensure_option=ensure31); j31 = show31(b31); n31 = list(page.specs[j31])[0]
+        b31.options = ["Paris", "Lyon"]; b31.value = "Paris"; page.move(j31, n31, "SF")
+        got31 = [b31.value, page.vals[j31][n31]]; page.move(j31, n31, "Lyon"); R["combobox_late"].append(got31 + [b31.value])
 ch32 = {"Jan": 1, "Feb": 2, "Mar": 3}; x32 = w.SelectMultiple(options=ch32, value=(2, 3)); ev32 = []
 x32.observe(lambda c: ev32.append(c["name"]), names="value"); ch32["Apr"] = 4; x32.options = ch32
 R["dict_updated"] = [x32.value, ev32]
@@ -400,6 +406,7 @@ check(J(r.range_default) === J([[[0, 0], [], []], [[0, 0], ["a", "a"], ["a", "a"
   "a range's default index propagates only when explicitly given to the constructor, unchanged on replacing options", r.range_default);
 check(r.oracle[0] === 834 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
 check(J(r.dependent_dropdown) === J([["b", "e"], 0, 0, ["e", "f"]]), "a dependent dropdown with interact (an observer replacing the other's options): the function gets the new first option, and the page shows it (ipywidgets 8.1.8)", r.dependent_dropdown);
+check(J(r.combobox_late) === J([["Paris", "Paris", "Lyon"], ["SF", "SF", "Lyon"], ["Paris", "Paris", "Lyon"], ["SF", "SF", "Lyon"]]), "a Combobox with ensure_option: text chosen from options since replaced isn't taken, and the page shows its value again; without it, any text is", r.combobox_late);
 check(J(r.combobox_options) === J([["blue"], ["blue"]]), "a Combobox's options set from Python are its suggestions and its ensure_option list on the page", r.combobox_options);
 check(J(r.dict_updated) === J([[2, 3], []]), "the same dict, updated and given again as options, is no change: the selection kept, no observer called (ipywidgets 8.1.8)", r.dict_updated);
 check(J(r.dependent_first) === J(["b", "e"]), "a dependent dropdown given to interact before the one that changes it still gets its new value", r.dependent_first);

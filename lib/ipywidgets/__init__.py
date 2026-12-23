@@ -1408,6 +1408,12 @@ class Combobox(Text):
         return {"placeholder": str(self.placeholder or ""), "options": [str(o) for o in self.options],
                 "ensure": bool(self.ensure_option)}
 
+    def _page_set(self, v):
+        # (checked again here: the options may have been replaced since the page checked; not taken, and the caller
+        # draws the control again as it is)
+        if not self.ensure_option or v == self._page_get() or v in [str(o) for o in self.options]:
+            super()._page_set(v)
+
 
 class ColorPicker(_Widget):
     def __init__(self, value="#1f77b4", description="", **kw):
