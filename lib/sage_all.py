@@ -3611,14 +3611,15 @@ def lcm(*args):
     """
     if len(args) == 1:
         args = tuple(args[0])
-    if any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
+    ints = all(isinstance(a, int) for a in args)
+    if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
         return _inexact_fold(args, _lcm_inexact)
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
-    if any(_ff_element(a) for a in args):
+    if not ints and any(_ff_element(a) for a in args):
         K = parent(sum(args))
         return K(0 if any(K(a) == 0 for a in args) else 1)
     if any(isinstance(a, _Fraction) for a in args):
