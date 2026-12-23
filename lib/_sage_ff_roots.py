@@ -619,7 +619,7 @@ def _composite_poly_roots(f, R):
         period *= power
     return [_elt(R, r) for r in out]
 
-class _FFFactorization(list):
+class _FFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a finite field: (factor,
     exponent) pairs and a unit, printed as Sage prints it."""
 
