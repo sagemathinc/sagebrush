@@ -39,7 +39,7 @@ export function typeset(el: Element) {
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string): string {
-  return markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+  return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 
 export function renderAll() {

@@ -800,7 +800,7 @@ function ghReadme(gh: GhView, text: string, files: File[], fileUrl: (f: File) =>
     const f = relative(url) ? byPath.get(resolve(url)) : undefined;
     return f ? `![${alt}](${fileUrl(f)}${title ?? ""})` : m;
   });
-  box.innerHTML = renderMarkdown(md, { remote: "click", pixels: new PixelBudget() });
+  box.innerHTML = renderMarkdown(md, { texParens: true, remote: "click", pixels: new PixelBudget() });
   box.addEventListener("click", loadRemotePicture);
   for (const a of box.querySelectorAll("a[href]")) {
     const href = a.getAttribute("href");

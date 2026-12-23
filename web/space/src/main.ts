@@ -1331,7 +1331,7 @@ function showOverlay(nd) {
   else if (noRoomWhy(nd)) body += `<div class="hint noroom">${esc(noRoomWhy(nd))}</div>`;
   else if (nd.kind === "import" && space.tree) body += `<div class="hint noroom">It isn't in the repository (the standard library, or a package from elsewhere).</div>`;
   // (what it is for, before what it says)
-  if (nd.summary) body += `<div class="summary md">${markdown(String(nd.summary), { remote: false })}</div>`;
+  if (nd.summary) body += `<div class="summary md">${markdown(String(nd.summary), { texParens: true, remote: false })}</div>`;
   // (the code the drawer shows: drawn into its <code> as text, by the one highlighter, once the drawer is built)
   let codeShown: string | null = null;
   if (nd.kind === "dir") body += `<div class="label">Inside</div><pre class="code">${esc(nd.text ?? "")}</pre>`;
@@ -1345,7 +1345,7 @@ function showOverlay(nd) {
     body += `<div class="meta">${esc([nd.lang, space.room?.path].filter(Boolean).join(" · "))}</div>` +
       `<pre class="code"><code></code></pre>` +
       `<div class="label">Output, as the notebook last showed it</div><div class="output">${outputHtml(nd)}</div>`;
-  } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { remote: false })}</div>`;
+  } else if (nd.kind === "note") body += `<div class="md">${markdown(String(nd.text ?? ""), { texParens: true, remote: false })}</div>`;
   else if (runnable(nd)) {
     const isMath = nd.kind === "math", mode = language(nd);
     body += `<div class="runbar"><select class="mode" title="The language">${(isMath ? ["sage", "python"] : RUNS).map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
@@ -1441,7 +1441,7 @@ function narration(stop) {
   const last = stop.i + 1 === stop.n, seconds = Math.floor(tour.ms / 1000);
   const summary = last ? `<strong class="finish">You explored ${esc(space.title ?? stop.title)}</strong>` +
     `Quest complete · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} elapsed` : "";
-  return `<div class="tourcard" role="status">${meter(true)}${summary}<div class="md">${markdown(String(stop.text), { remote: false })}</div>` +
+  return `<div class="tourcard" role="status">${meter(true)}${summary}<div class="md">${markdown(String(stop.text), { texParens: true, remote: false })}</div>` +
     `<div class="tourbar"><button data-tour="${last ? "replay" : "seek"}" class="next">${last ? "↻ Replay" : "Find next ◆"}</button>` +
     `<button data-tour="-1"${stop.i === 0 ? " disabled" : ""}>◀︎ Back</button>` +
     `<button data-tour="1" title="Skip ahead (N)">${last ? "Finish" : "Next ▶︎"}</button><button data-tour="end">End tour</button></div></div>`;
@@ -2861,7 +2861,7 @@ function renderChat() {
   part("chatstate").textContent = chat.status;
   chatInput.disabled = chat.state === "offline";
   const log = part("chatlog");
-  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { remote: false, html: false }))).join("");
+  log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === "you", markdown(m.text, { texParens: true, remote: false, html: false }))).join("");
   typeset(log);
   log.scrollTop = log.scrollHeight;
   part("chatchips").replaceChildren(...chat.suggestions.slice(0, 3).map((s) => {

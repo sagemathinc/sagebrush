@@ -94,7 +94,7 @@ function texFileMenu(ws: Workspace, menu: HTMLElement, o: { print(): void; close
 const MATH = "/sagebrush-math.js";
 let mathModule: Promise<{ typeset(el: Element): void }> | null = null;
 const commentMarkdown = (box: HTMLElement, text: string) => {
-  box.innerHTML = markdown(text, { remote: "click" });
+  box.innerHTML = markdown(text, { texParens: true, remote: "click" });
   box.addEventListener("click", loadRemotePicture, true);
   if (box.querySelector(".math")) (mathModule ??= import(MATH)).then((m) => m.typeset(box)).catch(() => {});
 };

@@ -55,10 +55,10 @@ const encodeRuns = (s: string) => s.replace(/[^\x21-\x7e]+/g, (r) => encodeURICo
  * ASCII percent-encoded), and what was checked is exactly what is returned, printable ASCII only, so the browser has
  * nothing left to drop or read differently. A percent-encoding is never decoded: it can't form a scheme or a host.
  * - With a scheme: http, https and mailto only.
- * - Else a fragment, or a path in this site. Not one starting with two slashes, in either direction (`//`, `/\`, `\/`,
- *   `\\`: the browser reads a backslash as a slash, so each names another host), nor with one backslash. A backslash
- *   further on is `%5C`, a character of the name, as Jupyter writes it. Not one with a colon in its first part, which
- *   could be taken for a scheme. */
+ * - Else a fragment, or a path in this site. A backslash in the path is written as the slash the browser reads it as
+ *   (not one in a query or a fragment). Not one starting with two slashes, in either direction (`//`, `/\`, `\/`, `\\`:
+ *   each names another host), nor with one backslash, nor one with a colon in its first part, which could be taken for a
+ *   scheme. */
 export function safeLink(href: string): string | null {
   let from = 0, to = href.length;
   while (from < to && href.charCodeAt(from) <= 0x20) from++;
@@ -67,9 +67,16 @@ export function safeLink(href: string): string | null {
   const scheme = /^(?:https?|mailto):/i.exec(h);
   if (scheme) return /^[\w.~%-]*:/.test(h.slice(scheme[0].length)) ? null : h;
   if (h.startsWith("#")) return h;
-  const path = /^[^?#]*/.exec(h)![0];
-  if (!path || /^(?:\\|\/[/\\])/.test(path) || /^[^/]*:/.test(path)) return null;
-  return path.replace(/\\/g, "%5C") + h.slice(path.length);
+  const path = /^[^?#]*/.exec(h)![0], slashed = path.replace(/\\/g, "/");
+  if (!path || path[0] === "\\" || slashed.startsWith("//") || /^[^/]*:/.test(slashed)) return null;
+  return slashed + h.slice(path.length);
+}
+/** A Markdown link's address (its character references read), as safeLink has it: but the spaces at the ends of a relative
+ * one (`[x](< a b >)`) are its name's, `%20`, where a browser would drop an attribute's. */
+export function markdownLink(href: string): string | null {
+  const h = safeLink(href);
+  if (/^[\0- ]*(?:https?|mailto):/i.test(href) || (h === null && /[^ ]/.test(href))) return h;
+  return safeLink(href.replace(/^ +| +$/g, (r) => "%20".repeat(r.length)));
 }
 
 export function safeStyle(css: string): string {

@@ -1,29 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Lexer, Marked } from "marked";
 import { decodeHTMLAttribute } from "entities/decode";
-import { mathExtension, render } from "../web/markdown";
-import { MathScan, type Source } from "../web/markdown-scan";
+import { parseFragment } from "parse5";
+import { render } from "../web/markdown";
+import { equations, masked, type Equation, type Reading, type Source } from "../web/markdown-scan";
 import { decodePath, readmePath } from "../web/share-client/readme-path";
 import { ghPath } from "../web/gh/source";
 
-// web/markdown-scan.ts: the equations of a Markdown text, as JupyterLab 4.6.7 reads them, found in work linear in the
-// text whatever is repeated in it. The work is counted, not timed: every character read of the text (one at a time, by
-// indexOf, by slice, or all of it by a regular expression, which must make a string of it) and every access to a table.
+// web/markdown-scan.ts: the equations of a Markdown text, as JupyterLab 4.6.7 takes them out of it before it reads the
+// Markdown, found in work linear in the text whatever is repeated in it. The work is counted, not timed: every character
+// read of the text (one at a time, by indexOf, by slice) and every access to a table.
 
-const ops = { n: 0, max: () => Infinity };
+const ops = { n: 0, max: Infinity };
 // (too much is stopped at once: the test ends, whatever a scan would do)
 class TooMuch extends Error {}
-const tick = (n: number) => { ops.n += n; if (ops.n > ops.max()) throw new TooMuch(`${ops.n} operations`); };
+const tick = (n: number) => { ops.n += n; if (ops.n > ops.max) throw new TooMuch(`${ops.n} operations`); };
 class Counted {
   constructor(private readonly s: string) {}
   get length() { return this.s.length; }
   charCodeAt(i: number) { tick(1); return this.s.charCodeAt(i); }
   indexOf(q: string, from = 0) { const at = this.s.indexOf(q, from); tick((at < 0 ? this.s.length : at) - from + q.length); return at; }
   slice(a?: number, b?: number) { const r = this.s.slice(a, b); tick(r.length); return r; }
-  toString() { tick(this.s.length); return this.s; }
 }
-const LIMIT = 250;
 const counted = (s: string) => new Counted(s) as unknown as Source;
 /** The entries of every table made since it was set to 0. */
 let entries = 0;
@@ -45,163 +43,205 @@ const random = (seed: number) => (n: number) => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) % n;
 };
-/** `src` rendered with the equations' extensions counted: the work, and the text Marked itself read (each text its lexer
- * takes, a quote's or a link's inside it again). */
-function work(src: string): { ops: number; read: number } {
-  const ext = mathExtension(counted), md = new Marked(), proto = Lexer.prototype as any, was = [proto.blockTokens, proto.inlineTokens];
-  for (const e of ext.extensions as any[]) for (const k of ["start", "tokenizer"]) { const f = e[k]; e[k] = function (s: string) { return f.call(this, new Counted(s)); }; }
-  md.use(ext as any);
-  let read = 0;
-  ["blockTokens", "inlineTokens"].forEach((k, i) => { proto[k] = function (s: string, ...rest: unknown[]) { read += s.length; return was[i].call(this, s, ...rest); }; });
-  ops.n = 0;
-  ops.max = () => LIMIT * read;
-  // (quotes or lists nested too deep for Marked's own recursion: what was done until then counts the same; render()
-  //  bounds them)
-  try { withTables(() => md.parse(src)); } catch (e) { if (!(e instanceof RangeError || e instanceof TooMuch)) throw e; } finally { ops.max = () => Infinity; [proto.blockTokens, proto.inlineTokens] = was; }
-  return { ops: ops.n, read };
-}
 const repeat = (unit: string, n: number) => unit.repeat(Math.ceil(n / unit.length));
-
-const UNITS = ["$", "$$", "\\[", "\\]", "\\(", "\\)", "\\$", "\\\\", "\\[\\\\] ", "\\[\\\\]", "\\[a\\\\]\n", "\\(\\\\) ", "\\[ ", "\\( ", "$ ", "$$ ", "$$ a ", "$$a$$ b\n", "$$a$$\n", "$$a\\$$ ", "$$a\\$$ b\n", "\\[a\\] b\n", "\\[ a\n", "$$ a\n",
-  "$$ a\n\n", "\\[ a\n\n", "a\n\n", "a\n# h\n", "*a* ", "`a` ", "$a$ ", "$a$1", "$a ", "$\\$", "$$   ", "\n   $$", "> $$ ", "\\[\\] ", "$$$$ ", "a\n$$ b "];
-test("equations in Markdown: work linear in the text, for every delimiter alone, escaped, unclosed and balanced", () => {
-  for (const u of UNITS) {
-    const n = 10000, w = work(repeat(u, n));
-    assert.ok(w.ops <= LIMIT * w.read, `${JSON.stringify(u)} to ${n} characters: ${w.ops} operations for ${w.read} characters read`);
-  }
-  // (nested: n openings, then n closings)
-  for (const [a, b] of [["\\[", "\\]"], ["\\(", "\\)"], ["$$ ", " $$"], ["\\[\\(", "\\)\\]"]]) {
-    const w = work(a.repeat(2000) + b.repeat(2000));
-    assert.ok(w.ops <= LIMIT * w.read, `${a} nested in ${a}: ${w.ops} for ${w.read}`);
+/** The operations of a scan of `s`, and the table entries it makes. */
+function work(s: string, max: number, o?: Reading): { ops: number; entries: number } {
+  ops.n = entries = 0;
+  ops.max = max;
+  try { withTables(() => equations(counted(s), o)); } catch (e) { if (!(e instanceof TooMuch)) throw e; } finally { ops.max = Infinity; }
+  return { ops: ops.n, entries };
+}
+const B = "\\";
+const UNITS = ["$", "$$", "\\[", "\\]", "\\(", "\\)", "\\\\[", "\\\\]", "\\\\(", "\\\\)", "\\$", "\\\\", "\\", "\\\\[\\\\\\] ", "\\\\[a\\\\]\n", "\\\\[ ", "\\\\( ", "$ ", "$$ ", "$$ a ", "$$a$$ b\n", "$$a$$\n", "$$a\\$$ ", "$$a\\$$ b\n",
+  "\\\\[ a\n", "$$ a\n", "$$ a\n\n", "$$\n\n", "$$\na\n\nb\n$$\n", "\\\\[ a\n\n", "a\n\n", "`a` ", "$a$ ", "$a$1", "$a ", "$\\$", "\n   $$", "> $$ ", "> $$\n", "$$$$ ", "$${ ", "${", "$}", "{$", "$$ {{ $$ } ", "{", "}", "\\{$",
+  "`", "`$", "`` ` ", "```\n", "```\n\n", "    ```\n", "- ```\n", "    ```\n    ~~~\n", "> ```\n", "~~~\n$$\n", "<", "<a", "<a b='", "<a b=\"$", "<a b=c", "<a $", "<!--", "<!-- $", "](", "](a", "](a $", "](<", "](<a", "](((", "](()", "http://", "http://$", "a://b ", "- ", "- - ", "1. ", ":::\n", "\\\\\\"];
+test("equations in Markdown: work and tables linear in the text, for every delimiter alone, escaped, unclosed and balanced", () => {
+  const n = 20_000;
+  const texts = UNITS.map((u) => [u, repeat(u, n)]);
+  // (nested: openings, then as many closings)
+  for (const [a, b] of [["\\\\[", "\\\\]"], ["\\\\(", "\\\\)"], ["$$ ", " $$"], ["$${", "}$$"], ["{$", "$}"], ["\\\\[\\\\(", "\\\\)\\\\]"], ["${", "$"], ["$${", "$$"], ["`$", "$"]]) texts.push([a + " ... " + b, a.repeat(3000) + b.repeat(3000)]);
+  // (runs of backticks, each of another length)
+  texts.push(["` `` ```", Array.from({ length: 200 }, (_, i) => "`".repeat(i + 1)).join(" ")]);
+  for (const [name, s] of texts) for (const o of [{}, { texParens: true, colons: true }]) {
+    const w = work(s, 100 * s.length, o);
+    assert.ok(w.ops <= 100 * s.length, `${JSON.stringify(name)}: ${w.ops} operations for ${s.length} characters`);
+    assert.ok(w.entries <= 40 * s.length + 1000, `${JSON.stringify(name)}: ${w.entries} table entries for ${s.length} characters`);
   }
 });
 test("equations in Markdown: work linear in the text, for generated units repeated", () => {
-  const atoms = ["$", "\\[", "\\]", "\\(", "\\)", "\\", "a", " ", "\n", "\n\n", "1", "{", "> ", "*", "- "];
+  const atoms = ["$", "$$", "\\\\[", "\\\\]", "\\\\(", "\\\\)", "\\", "a", " ", "\n", "\n\n", "1", "{", "}", "> ", "`", "```", "<a", "](", "://", "\"", "- "];
   const units = atoms.flatMap((a) => atoms.map((b) => a + b));
   const rnd = random(9161);
-  for (let i = 0; i < 120; i++) units.push(Array.from({ length: 3 + rnd(3) }, () => atoms[rnd(atoms.length)]).join(""));
+  for (let i = 0; i < 1000; i++) units.push(Array.from({ length: 3 + rnd(4) }, () => atoms[rnd(atoms.length)]).join(""));
   for (const u of units) {
-    const w = work(repeat(u, 1500));
-    assert.ok(w.ops <= LIMIT * w.read, `${JSON.stringify(u)}: ${w.ops} operations for ${w.read} characters read`);
+    const s = repeat(u, 1500), w = work(s, 100 * s.length);
+    assert.ok(w.ops <= 100 * s.length, `${JSON.stringify(u)}: ${w.ops} operations for ${s.length} characters`);
   }
 });
-test("equations in Markdown: a scan of a million characters reads each a few times, wherever and however often it's asked", () => {
-  for (const u of UNITS) {
-    const s = repeat(u, 1_000_000), n = s.length;
-    ops.n = 0;
-    ops.max = () => 40 * n;
-    try {
-      const scan = new MathScan(counted(s));
-      for (let i = 0; i < n; i++) { scan.display(i); scan.inline(i); scan.nextOpening(i); if (i === 0 || s[i - 1] === "\n") scan.block(i); scan.nextBlock(i); }
-    } catch (e) { if (!(e instanceof TooMuch)) throw e; } finally { ops.max = () => Infinity; }
-    assert.ok(ops.n <= 40 * n, `${JSON.stringify(u)}: ${ops.n} reads for ${n} characters`);
-  }
+test("equations in Markdown: the tables hold the delimiters, not the text, which is read once however deep its quotes", () => {
+  const prose = "word ".repeat(20_000);
+  assert.ok(work(prose + "$x$ " + prose, Infinity).entries < 1000);
+  // (a text of a megabyte in 100 quotes: one scan, of the whole of it, and nothing kept at each level)
+  const deep = Array.from({ length: 100 }, (_, i) => `${"> ".repeat(i + 1)}a\n${">".repeat(i + 1)}\n`).join("") + "> ".repeat(100) + "$x$ " + prose;
+  assert.ok(work(deep, Infinity).entries < 5000);
+  entries = 0;
+  assert.deepEqual(texOf(withTables(() => render(deep))), ["x"]);
+  assert.ok(entries < 5000, String(entries));
 });
 
-/** The answers of a scan, each by a plain search from its place. */
-function plain(s: string) {
-  const n = s.length, free = (i: number) => { let k = i; while (k > 0 && s[k - 1] === "\\") k--; return (i - k) % 2 === 0; };
-  const first = (p: number, is: (i: number) => boolean) => { for (let i = p; i < n; i++) if (is(i)) return i; return n; };
-  const over = (p: number) => /^[ \t]*(?:\n|$)/.test(s.slice(p)), blank = (p: number) => first(p, (i) => s[i] === "\n" && over(i + 1));
-  const closed = (p: number, by: string) => { const at = first(p, (i) => s.startsWith(by, i)); return at < blank(p) && at < n ? { from: p, to: free(at) ? at : at - 1, end: at + 2 } : null; };
-  const display = (p: number) => {
-    if (s.startsWith("\\[", p)) return closed(p + 2, "\\]");
-    if (!s.startsWith("$$", p)) return null;
-    const from = p + 2, close = first(from, (i) => s.startsWith("$$", i) && free(i)), loose = first(from, (i) => s.startsWith("\\$$", i) && free(i));
-    if (loose < blank(from) && close >= blank(from)) return { from, to: loose, end: loose + 3 };
-    return close < n ? { from, to: close, end: close + 2 } : null;
+/** The equations of `s` by the rule as it is said, each closing looked for from its opening. (No code, tags or addresses.) */
+function plain(s: string, o: Reading): Equation[] {
+  const n = s.length, out: Equation[] = [];
+  const escaped = (i: number) => { let k = i; while (k > 0 && s[k - 1] === B) k--; return (i - k) % 2 === 1; };
+  const blankAt = (p: number) => { const m = /\n[ \t]*(?:\n|$)/.exec(s.slice(p)); return m ? p + m.index : n; };
+  // (a "$$" is counted from the start of its run of dollars)
+  const pairAt = (i: number) => { if (s[i] !== "$" || s[i + 1] !== "$" || escaped(i)) return false; let k = i; while (k > 0 && s[k - 1] === "$" && !escaped(k - 1)) k--; return (i - k) % 2 === 0; };
+  const closing = (p: number, is: (i: number) => boolean) => {
+    const end = blankAt(p);
+    for (let i = p, open = 0; i < end; i++) {
+      if (open <= 0 && is(i)) return i;
+      if ((s[i] === "{" || s[i] === "}") && !escaped(i)) open += s[i] === "{" ? 1 : -1;
+    }
+    return -1;
   };
-  const block = (p: number) => {
-    const m = display(p + /^ {0,3}/.exec(s.slice(p))![0].length);
-    return m && over(m.end) ? { ...m, end: Math.min(first(m.end, (i) => s[i] === "\n") + 1, n) } : null;
-  };
-  const inline = (p: number) => {
-    if (s.startsWith("\\(", p)) return closed(p + 2, "\\)");
-    const to = first(p + 1, (i) => s[i] === "\n" || (s[i] === "$" && free(i)));
-    return s[p] === "$" && s[to] === "$" && to > p + 1 && !/\s/.test(s[p + 1] + s[to - 1]) && !/\d/.test(s[to + 1] ?? "") ? { from: p + 1, to, end: to + 1 } : null;
-  };
-  const or = (i: number) => (i < n ? i : -1);
-  const nextOpening = (p: number) => or(first(p, (i) => free(i) && (s[i] === "$" || /^\\[([]/.test(s.slice(i, i + 2)))));
-  const nextBlock = (p: number) => { const at = first(p + 1, (i) => s[i - 1] === "\n" && !!block(i)); return at <= blank(p) ? or(at) : -1; };
-  return { display, inline, block, nextOpening, nextBlock };
+  const line = (a: number, b: number) => /(?:^|\n)[ \t]*$/.test(s.slice(0, a)) && /^[ \t]*(?:\n|$)/.test(s.slice(b));
+  for (let p = 0; p < n;) {
+    const add = (from: number, to: number, end: number, display: boolean) => { out.push({ at: p, from, to, end, display, quotes: 0 }); p = end; };
+    if (s[p] === "$" && !escaped(p)) {
+      if (s[p + 1] !== "$") {
+        const j = closing(p + 1, (i) => s[i] === "$" && !escaped(i));
+        if (j > 0 && !/\s/.test(s[p + 1] + s[j - 1]) && !/\d/.test(s[j + 1] ?? "")) add(p + 1, j, j + 1, false); else p++;
+        continue;
+      }
+      let j = s.startsWith("$$$$", p) ? p + 2 : closing(p + 2, pairAt), more = 2;
+      if (j < 0) { for (let i = p + 2; i < blankAt(p + 2) && j < 0; i++) if (s[i] === B && !escaped(i) && s.startsWith("$$", i + 1)) j = i; more = 3; }
+      if (j < 0) { for (j = p + 2; j < n && !pairAt(j); j++); if (j >= n || !line(p, j + 2)) j = -1; more = 2; }
+      if (j < 0) p += 2; else add(p + 2, j, j + more, true);
+      continue;
+    }
+    if (s[p] === B) {
+      const run = /^\\+/.exec(s.slice(p))![0].length, c = s[p + run], single = run % 2 === 1 && !!o.texParens;
+      if ((c === "(" || c === "[") && (run === 2 || single)) {
+        const open = p + run + 1, by = c === "(" ? ")" : "]";
+        // (the last of the backslashes before the closing are its own)
+        const j = closing(open, (i) => s[i] === by && /\\+$/.test(s.slice(open, i)) && (single || s.slice(open, i).endsWith("\\\\")));
+        if (j > 0) {
+          const slashes = /\\+$/.exec(s.slice(open, j))![0].length, to = j - (single && slashes % 2 === 1 ? 1 : 2);
+          if (!(single && j - 1 === open)) { p = open - (single ? 2 : 3); add(open, to, j + 1, c === "["); continue; }
+        }
+      }
+      p += run;
+      continue;
+    }
+    p++;
+  }
+  return out;
 }
-test("equations in Markdown: a scan answers as a plain search from each place does, in whatever order it's asked", () => {
-  const atoms = ["$", "$$", "\\", "\\[", "\\]", "\\(", "\\)", "\\\\", "\\$", "\n", "\n\n", " ", "\t", "   $$", "a", "1", "\r\n"];
+test("equations in Markdown: the scan finds what the rule says, looked for from each opening", () => {
+  const atoms = ["$", "$", "$$", "$$", "\\", "\\\\[", "\\\\]", "\\\\(", "\\\\)", "\\[", "\\]", "\\(", "\\)", "\\\\", "\\$", "\n", "\n\n", " ", "\t", "a", "1", "{", "}", "\\{"];
   const rnd = random(1);
   const texts = new Set<string>();
-  for (let k = 0; k < 6000; k++) {
-    const s = Array.from({ length: rnd(16) }, () => atoms[rnd(atoms.length)]).join(""), scan = new MathScan(s) as any, by = plain(s) as any;
+  let some = 0;
+  for (let k = 0; k < 40_000; k++) {
+    const s = Array.from({ length: 1 + rnd(16) }, () => atoms[rnd(atoms.length)]).join(""), o = { texParens: k % 2 === 1 };
     texts.add(s);
-    const places = Array.from({ length: s.length + 1 }, (_, i) => i);
-    if (k % 2) places.reverse();
-    for (const p of places) for (const ask of ["display", "inline", "block", "nextOpening", "nextBlock"]) assert.deepEqual(scan[ask](p), by[ask](p), `${ask} at ${p} of ${JSON.stringify(s)}`);
+    const want = plain(s, o);
+    some += want.length;
+    assert.deepEqual(equations(s, o), want, JSON.stringify([s, o]));
   }
-  assert.ok(texts.size > 5000, `${texts.size} different texts`);
+  assert.ok(texts.size > 30_000 && some > 10_000, `${texts.size} different texts, ${some} equations`);
 });
-
-test("equations in Markdown: quotes in quotes are scanned where an equation can start, not at each level", () => {
-  const ext = mathExtension((s) => { scanned.push(s.length); return s; }), scanned: number[] = [], md = new Marked();
-  md.use(ext as any);
-  for (const deep of ["> ".repeat(300) + "x $a$", "> - ".repeat(150) + "$$a$$"]) {
-    scanned.length = 0;
-    assert.deepEqual(texOf(md.parse(deep) as string), ["a"]);
-    assert.ok(scanned.length <= 6, `${scanned.length} texts read for one equation`);
+test("equations in Markdown: taken out of a text and put back, the text is as it was, whatever characters it has", () => {
+  const atoms = ["$", "$$", "\\\\(", "\\\\)", "a", " ", "\n", "é", "😀", "\ue000", "\ue084", "\uf8ff", "\u00a6", "<", "&", "`", "\0"];
+  const rnd = random(3);
+  for (let k = 0; k < 5000; k++) {
+    const s = Array.from({ length: 1 + rnd(14) }, () => atoms[rnd(atoms.length)]).join(""), m = masked(s, {});
+    if (m) assert.equal(m.written(m.text), s, JSON.stringify(s));
   }
-  // (none in the text: Marked's lexer as it is, so lists nest as deep as they did)
-  const proto = Lexer.prototype as any, was = proto.blockTokens, own: boolean[] = [];
-  proto.blockTokens = function (...a: unknown[]) { own.push(Object.hasOwn(this, "blockTokens")); return was.apply(this, a); };
-  try {
-    render("- a\n\n  1 + 1");
-    assert.ok(own.length >= 2 && !own.includes(true));
-    render("- a\n\n  $1$");
-    assert.ok(own.includes(true));
-  } finally { proto.blockTokens = was; }
-});
-
-/** `deep` quotes or lists, each with a short paragraph of its own, then `inside` in the innermost. */
-const nested = (kind: string, deep: number, inside: string) => {
-  let s = "";
-  for (let i = 1; i <= deep; i++) {
-    const quoted = kind === "quote" ? i : kind === "both" ? i >> 1 : 0, pad = "> ".repeat(quoted), indent = "  ".repeat(i - quoted);
-    s += kind === "quote" ? `${pad}a\n${pad.trimEnd()}\n` : kind === "list" ? `${indent.slice(2)}- a\n` : "> - ".repeat(i) + "a\n" + "> - ".repeat(i - 1) + ">\n";
-  }
-  return s + (kind === "quote" ? "> ".repeat(deep) : kind === "list" ? "\n" + "  ".repeat(deep) : "> - ".repeat(deep)) + inside + "\n";
-};
-test("equations in Markdown: the tables of a text nested in quotes and lists hold its delimiters, not each level's text", () => {
-  // (each level's text is read again, and its scan kept until the levels in it are read: with tables as long as the text,
-  //  a megabyte 100 quotes deep took 4 GB. Every table made is counted, whether it's still held or not)
-  for (const kind of ["quote", "list", "both"]) for (const deep of [20, 50]) {
-    const src = nested(kind, deep, "$x$ " + "word ".repeat(8000));
-    entries = 0;
-    const html = withTables(() => new Marked().use(mathExtension() as any).parse(src) as string);
-    assert.deepEqual(texOf(html), ["x"], kind);
-    assert.ok(entries <= src.length, `${kind}, ${deep} deep: ${entries} table entries for ${src.length} characters`);
-  }
+  // (every private-use character in the text: no equations rather than one read for another)
+  assert.equal(masked(Array.from({ length: 6400 }, (_, i) => String.fromCharCode(0xe000 + i)).join("") + "$x$", {}), null);
 });
 
 const texOf = (h: string) => [...h.matchAll(/data-tex="([^"]*)"/g)].map((m) => decodeHTMLAttribute(m[1]));
-test("markdown: \\[...\\] and \\(...\\) end at their first closing, in their own paragraph", () => {
-  for (const [src, tex, text] of [
-    ["\\[x \\\\]\n\nImportant text\n\n\\[b\\]", ["x", "b"], /<p>Important text<\/p>/],
-    ["\\[x \\\\]", ["x"], null], ["\\(x \\\\) \\(y\\)", ["x", "y"], null], ["\\[x \\\\] \\[y\\]", ["x", "y"], null],
-    ["\\[a \\\\[2pt] b\\]", ["a \\\\[2pt] b"], null], ["\\[a \\\\ b\\]", ["a \\\\ b"], null],
-    ["\\[a\n\nImportant text\n\nb\\]", [], /<p>Important text<\/p>/],
-    // (an empty one is one, and doesn't take the next)
-    ["\\[\\] \\[y\\]", ["", "y"], null], ["\\(\\) \\(y\\)", ["", "y"], null], ["\\[\\]", [""], null],
-  ] as [string, string[], RegExp | null][]) {
-    const h = render(src);
-    assert.deepEqual(texOf(h), tex, src);
-    if (text) assert.match(h, text, src);
-  }
+/** What a page shows: its text, each equation as D(...) or I(...), each link as [text](address), spaces as one. */
+const shown = (h: string) => {
+  let s = "";
+  const walk = (n: any) => {
+    const at = (k: string) => n.attrs?.find((a: any) => a.name === k)?.value;
+    if (n.nodeName === "#text") s += n.value;
+    else if (at("data-tex") !== undefined) s += `${/display/.test(at("class")) ? "D" : "I"}(${at("data-tex")})`;
+    else { const a = n.tagName === "a"; if (a) s += "["; (n.childNodes ?? []).forEach(walk); if (a) s += `](${at("href")})`; }
+  };
+  walk(parseFragment(h));
+  return s.replace(/\s+/g, " ").trim();
+};
+test("markdown: an equation is read before the Markdown around it and in it, as JupyterLab does", () => {
+  for (const [src, want] of [
+    // (its closing is no opening)
+    ["A $$x\n$$\nthen\n$$\ny\n$$", "A D(x) then D(y)"], ["$$x\n$$ b $$y$$", "D(x) b D(y)"],
+    // (what would be a list, a heading, a quote, a rule, a table, a tag, emphasis or a link)
+    ["A $$x\n- 1$$", "A D(x - 1)"], ["A $$\nx\n+ y\n$$", "A D(x + y)"], ["A $x\n+ y$ b", "A I(x + y) b"], ["A \\\\(x\n- y\\\\) b", "A I(x - y) b"], ["$$x\n1. y\n# z\n> w\n***\n---\n===\nv$$", "D(x 1. y # z > w *** --- === v)"],
+    ["$$x\n|a|b|\n|-|-|\n$$", "D(x |a|b| |-|-|)"], ["$$a<b>c$$ $_a_$ $*x$ b*", "D(a<b>c) I(_a_) I(*x) b*"], ["| a |\n|---|\n| $|x|$ |", "a I(|x|)"], ["- $$a\n- 1$$\n- b", "D(a - 1) b"], ["$a [b](c)$", "I(a [b](c))"],
+    // (inside braces a delimiter closes nothing)
+    ["$$a \\text{if $$b$$ c}$$ d", "D(a \\text{if $$b$$ c}) d"], ["$\\text{a $n$ b}$ c", "I(\\text{a $n$ b}) c"], ["$$a\\{$$ b", "D(a\\{) b"], ["$$a}$$ b", "D(a}) b"], ["$$a{$$ b", "$$a{$$ b"],
+    // (code first is code; an equation first holds a backtick)
+    ["`$a` b$", "$a b$"], ["$$ `$$` b", "D(`)` b"], ["$`a$ b`", "$a$ b"], ["`a $$x$$ b", "`a D(x) b"], ["```\n$$a\n```\nb$$", "$$a b$$"], ["$$a\n```\nb$$\n```\nc", "$$a b$$ c"], ["> ```\n> $$a$$\n> ```\n\n$b$", "$$a$$ I(b)"], ["- ```\n  $a$\n  ```\n- $b$", "$a$ I(b)"], ["    $$a\n    b$$", "$$a b$$"],
+    ["<code>$x$</code> $y$", "$x$ I(y)"], ["``` `$a``$", "``` `$a``$"],
+    // (an address is one)
+    ["[x](a$b) and [y](c$d)", "[x](a$b) and [y](c$d)"], ["[$x$](u$) c$", "[I(x)](u$) c$"], ["http://a.b/$x$ $y$", "[http://a.b/$x$](http://a.b/$x$) I(y)"], ["<b title=\"$\">a</b> $x$", "a I(x)"],
+    // (the marks of a quote around an equation aren't in it)
+    ["> $$\n> a\n> $$\n> b", "D(a) b"], ["> > $$a\n> > - 1$$", "D(a - 1)"],
+    // (alone on its lines, a blank line may be in it)
+    ["$$\na\n\nb\n$$\nthen\n$$\nc\n$$", "D(a b) then D(c)"], ["- $$\n  a\n\n  b\n  $$\n- c", "D(a b) c"], ["5 $$\n\na\n$$", "5 $$ a $$"], ["$$ a\n\nthen $$x$$", "$$ a then D(x)"], ["\\\\[a\n\nb\\\\]", "\\[a b\\]"],
+    ["$5 and $6, or $x$1, $ a $", "$5 and $6, or $x$1, $ a $"], ["$$x$$$$y$$ $a$$b$", "D(x)D(y) I(a)I(b)"], ["$$$$$$", "D()$$"], ["$a$$$$$ $b$$$c$$", "I(a)D() I(b)D(c)"], ["$$a$", "$$a$"],
+    ["$x$\r\n$$y\r\n+ 1$$", "I(x) D(y + 1)"], ["\\\\$x$ \\$x$", "\\I(x) $x$"],
+  ]) assert.equal(shown(render(src)), want, src);
+});
+test("markdown: in a notebook, two backslashes make math of a bracket and one makes it a bracket", () => {
+  for (const [src, want] of [
+    ["Call f\\(\\).", "Call f()."], ["Use \\[\\] for a list.", "Use [] for a list."], ["\\[a\\] \\[b\\] \\(c\\)", "[a] [b] (c)"],
+    ["\\\\[x\\\\] \\\\[y\\\\]", "D(x) D(y)"], ["a \\\\(x\\\\) b \\\\(\\\\) c", "a I(x) b I() c"], ["\\\\[a \\\\\\\\[2pt] b\\\\]", "D(a \\\\\\\\[2pt] b)"], ["\\\\(x", "\\(x"], ["\\\\\\(x\\\\\\)", "\\(x\\)"], ["\\\\\\\\[a\\\\]", "\\\\[a\\]"],
+  ]) assert.equal(shown(render(src)), want, src);
+});
+test("markdown: texParens (a chat's text, a board's): one backslash makes math of a bracket too, but not an empty one", () => {
+  const chat = (s: string) => shown(render(s, { texParens: true }));
+  for (const [src, want] of [
+    ["So \\(x^2\\) and\n\n\\[\nx\n- 1\n\\]\n\nthen", "So I(x^2) and D(x - 1) then"], ["\\[x\\] \\[y\\]", "D(x) D(y)"], ["\\\\(x\\\\)", "I(x)"], ["$a$ $$b$$", "I(a) D(b)"],
+    ["Call f\\(\\) with \\[\\], or \\(y\\)", "Call f() with [], or I(y)"],
+    ["\\[a \\\\[2pt] b\\]", "D(a \\\\[2pt] b)"], ["\\[a \\\\ b\\]", "D(a \\\\ b)"],
+    // (the first closing closes, also right after a row break, in its own paragraph)
+    ["\\[x \\\\]\n\nImportant text\n\n\\[b\\]", "D(x) Important text D(b)"], ["\\(x \\\\) \\(y\\)", "I(x) I(y)"], ["\\[a\n\nImportant text\n\nb\\]", "[a Important text b]"],
+  ]) assert.equal(chat(src), want, src);
 });
 test("markdown: a line of an equation and text stays in its paragraph; one with an equation alone is a block", () => {
   assert.match(render("a\n$$x$$ b\n$$y$$ c\nd"), /^<p>a\n<span[^>]*data-tex="x"[^>]*>.*<\/span> b\n<span[^>]*data-tex="y"[^>]*>.*<\/span> c\nd<\/p>\n$/);
   assert.match(render("a\n$$x$$  \nd"), /^<p>a<\/p>\n<div class="math display" data-tex="x">.*<\/div>\n<p>d<\/p>\n$/);
+  assert.match(render("- $$x$$\n- b"), /^<ul>\n<li><div class="math display" data-tex="x">\$\$x\$\$<\/div>\n<\/li>\n<li>b<\/li>\n<\/ul>\n$/);
+  // (inside emphasis it stays in the line: no element is cut in two)
+  assert.match(render("*a\n$$x$$\nb*"), /^<p><em>a\n<span class="math display" data-tex="x">.*<\/span>\nb<\/em><\/p>\n$/);
   // (one in a later paragraph changes nothing before it)
   const before = "\\a|a|\n|-|\na|a|\n|-|\n\n";
-  assert.equal(render(before + "\\[y\\]"), render(before) + render("\\[y\\]"));
-  // (in a quote, a list and a link's text, each read apart)
-  assert.deepEqual(texOf(render("> $$x$$ $$y$$\n> - \\[z\\]\n\n*[$a$](b) \\(c\\)* $d$")), ["x", "y", "z", "a", "c", "d"]);
+  assert.equal(render(before + "$$y$$"), render(before) + render("$$y$$"));
+  // (in a quote, a list and a link's text)
+  assert.deepEqual(texOf(render("> $$x$$ $$y$$\n> - \\\\[z\\\\]\n\n*[$a$](b) \\\\(c\\\\)* $d$")), ["x", "y", "z", "a", "c", "d"]);
+});
+test("markdown: an equation is put back before an address, an attribute or HTML is checked, never after", () => {
+  const all = [
+    "[x](java$script:alert(1)$)", "[x]($javascript:alert(1)$)", "[x](<$ $javascript:alert(1)>)", "[x][r]\n\n[r]: $javascript:alert(1)$", "$a [x](javascript:$b$alert(1))",
+    "<a href=\"$javascript:alert(1)$\">x</a>", "$\"><a href=\"javascript:alert(1)$\">x</a>", "<img src=\"$x$\" onerror=\"$y$\" alt='$\"$'>", "![$\"><script>alert(1)</script>$](https://x.example/$\"$)",
+    "[x](a \"$\"><script>$\")", "$<script>alert(1)</script>$", "$$\n<img src=x onerror=alert(1)>\n$$", "`$<script>$`", "```$\"><b>$\n$<i>$\n```", "&#xe080;$x$ <b title=\"&#xe080;&#xa6;&#xe06a;\">y</b>", "<b title='>$\"<i>$'>x</b>",
+  ];
+  for (const src of all) for (const texParens of [false, true]) {
+    const walk = (n: any) => {
+      assert.ok(!["script", "i"].includes(n.tagName), `${src}: <${n.tagName}>`);
+      for (const a of n.attrs ?? []) {
+        assert.ok(!/^on/.test(a.name), `${src}: ${a.name}`);
+        if (a.name === "href" || a.name === "src") assert.doesNotMatch(a.value, /^\s*javascript:|[\ue000-\uf8ff]/, src);
+      }
+      (n.childNodes ?? []).forEach(walk);
+    };
+    walk(parseFragment(render(src, { texParens })));
+  }
 });
 
 test("a README's relative link: the percent-encodings read, a lone % kept", () => {
@@ -214,5 +254,8 @@ test("a README's relative link: the percent-encodings read, a lone % kept", () =
   // (from the Markdown to the page's address: the name encoded once)
   const link = (md: string) => { const href = decodeHTMLAttribute(/href="([^"]*)"/.exec(render(md))![1]); return ghPath({ owner: "o", repo: "r", ref: "main", kind: "blob", path: readmePath("", href) }); };
   assert.match(link("[x](<notes 100%.ipynb>)"), /\/notes%20100%25\.ipynb$/);
+  // (spaces at the ends of the name are its own; a backslash is the slash a browser reads it as)
+  assert.match(link("[x](< a b >)"), /\/%20a%20b%20$/);
+  assert.match(link("[x](docs/a&#92;b.md)"), /\/docs\/a\/b\.md$/);
   assert.match(link("[x](données/100%.ipynb)"), /\/donn%C3%A9es\/100%25\.ipynb$/);
 });

@@ -19,7 +19,7 @@ import { PixelBudget, dataUrl, imageSize, pictureKey } from "./image-size";
 import { filePathOf, isFileEntry } from "./workspace/image-store";
 import type { Shown } from "./workspace/image-urls";
 import { esc, TAGS, GLOBAL, VOID, DROP, VALUE, decodeEntities, safeLink, attributeValue, INTEGER_ATTRS, TAG, ATTR } from "./safe-markup";
-export { decodeEntities, safeLink } from "./safe-markup";
+export { decodeEntities, markdownLink, safeLink } from "./safe-markup";
 
 
 

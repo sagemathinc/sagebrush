@@ -416,7 +416,7 @@ export function editSpace(root: HTMLElement, view) {
       draft.append(ta);
       const paint = () => {
         const md = preview.querySelector(".md")!;
-        md.innerHTML = markdown(ta.value, { remote: false });
+        md.innerHTML = markdown(ta.value, { texParens: true, remote: false });
         view.typeset(md);
       };
       ta.oninput = paint;

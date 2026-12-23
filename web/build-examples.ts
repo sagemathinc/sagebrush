@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mathExtensions, tex } from "./markdown-math";
-import { safeHtml, safeLink } from "./safe-html";
+import { markdownLink, safeHtml } from "./safe-html";
 import { boardFromText } from "./board/mermaid";
 import { boardSvg } from "./board/svg";
 import { formatError, pageCount } from "./board/doc";
@@ -61,7 +61,7 @@ md.use({
     link({ href, title, tokens }: Tokens.Link) {
       const inner = this.parser.parseInline(tokens);
       // (its character references read once, as the browser reads an attribute, then checked: web/markdown.ts)
-      const h = safeLink(decodeHTMLAttribute(href));
+      const h = markdownLink(decodeHTMLAttribute(href));
       return h === null ? inner : `<a href="${esc(h)}"${title ? ` title="${esc(title)}"` : ""} rel="nofollow noopener">${inner}</a>`;
     },
     // (a picture in a cell's Markdown is a fetch from wherever it names: its alt text instead)
