@@ -4,6 +4,8 @@ text ['bold', 'bold', 600, 'bold']
 suptitles [(12.0, 'normal'), (20.0, 'bold'), (10.0, 'bold'), (10.0, 'normal'), (20.0, 'bold'), (8.33, 'normal')]
 detached ('stale', 'new')
 table [10.0, 9.0]
+fitted [3.0, 6.0, 9.0, 13.0, 7.5, 2.0, 6.0, 8.0, 11.0, 6.5, 5.0, 10.0, 10.0, 18.0, 7.5, 6.0, 10.0, 10.0, 18.0, 7.5, 3.0, 6.0, 10.0, 14.0, 7.5, 4.0, 8.0, 10.0, 17.0, 7.5, 3.0, 7.0, 10.0, 15.0, 7.5]
+room [(0.073003, 0.46713), (0.350347, 0.08044), (0.073003, 0.441667), (0.33125, 0.08044)]
 axes.titleweight ValueError weight=1001 is invalid
 axes.labelweight ValueError weight=1001 is invalid
 font.weight ValueError weight=1001 is invalid
@@ -16,6 +18,7 @@ title fontdict both TypeError Got both 'weight' and 'fontweight', which are alia
 title fontdict bad ValueError weight='bad' is invalid
 title bad first ValueError weight='bad' is invalid
 legend empty ValueError weight='bad' is invalid
+xticks labels alone TypeError xticks
 ticks bad ValueError weight='bad' is invalid
 ticks both accepted
 ticklabels bad ValueError weight=1001 is invalid
