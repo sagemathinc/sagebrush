@@ -24,6 +24,7 @@ is negative (_element_key).
 from fractions import Fraction as _F
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
+from _parents import FactorizationOrder as _FactorizationOrder
 
 
 def _inexact_polynomial(x):
@@ -700,6 +701,10 @@ class Polynomial_nf:
         if mod is not None:
             mod = self._coerce_strict(mod, "pow")
             b = b % mod
+        elif e > 1 and len(self._c) > 1:
+            from _sage_poly import _admit_terms
+            d = (len(self._c) - 1) * e
+            _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
         while e:
             if e & 1:
                 r = r * b
@@ -1278,7 +1283,7 @@ def _cmp_factor(s, t, cmp):
     return 0
 
 
-class NFFactorization(list):
+class NFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a number field: (factor,
     exponent) pairs and a unit, printed as Sage prints it.
 

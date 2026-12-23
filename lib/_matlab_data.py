@@ -703,7 +703,7 @@ def rmmissing_(nargout, A, *args):
 
 
 _FILL_METHODS = ("constant", "previous", "next", "nearest", "linear", "spline", "pchip", "makima", "mean", "median",
-                 "mode",                 "movmean", "movmedian")
+                 "mode", "movmean", "movmedian")
 
 
 def _part(v, k):
@@ -961,7 +961,12 @@ def _quantiles(S, p):
     t = n * p + 0.5  # (the 1-based position)
     lo = np.clip(np.floor(t).astype(np.int64), 1, n - 1)
     f = np.clip(t - lo, 0.0, 1.0)
-    return S[lo - 1] + f * (S[lo] - S[lo - 1])
+    a, b = S[lo - 1], S[lo]
+    with np.errstate(over="ignore", invalid="ignore"):
+        r = np.minimum(a + f * (b - a), b)
+        r = np.where(np.isfinite(r), r, (1 - f) * a + f * b)
+    # (at a value, that value: the largest is the last quantile, unrounded)
+    return np.where((f == 0) | (a == b), a, np.where(f == 1, b, r))
 
 
 def _quantile_impl(x, p, rest, scale, fname):
