@@ -817,7 +817,7 @@ def _loose(M):
 def _loose_meet(A, B):
     """SR, standing for the ring where the matrices A and B meet, one of them
     _loose; TypeError where an entry of that one and the other's ring don't
-    add, NotImplementedError where its entries would have to be rounded."""
+    add, a refusal where its entries would have to be rounded."""
     L, M = (A, B) if _loose(A) else (B, A)
     S = M.base_ring()
     if getattr(M, "_is_ffmatrix", False):
