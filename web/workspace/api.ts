@@ -42,6 +42,7 @@ import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, unde
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
+import type { NoRooms } from "./sync-fetch";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
@@ -1451,7 +1452,7 @@ export class Workspace {
       }
       return opts.recursive ? ev.subtree(f) : ev.list(f);
     });
-    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH)));
+    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH))).map((e) => this.withNote(e));
     if (!admit) return shown;
     const folders = new Map(shown.filter((e) => e.kind === "folder").map((e) => [e.path, e]));
     return shown.filter((e) => {
@@ -1526,7 +1527,16 @@ export class Workspace {
   async stat(p: string, opts: Admitted = {}): Promise<Entry | undefined> {
     const q = path(p), admit = admitOf(opts.admit);
     this.open();
-    return inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    const e = await inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    return e && this.withNote(e);
+  }
+  /** (#23025) The files whose download waits for room in this browser (sync-fetch.ts): kept here, so for as long as the
+   * page is open, whatever becomes of the connection. */
+  readonly noRooms: NoRooms = new Map();
+  /** `e` with the note that it waits for room, also where there was none even to write that note on it. */
+  private withNote(e: Entry): Entry {
+    const x = e.fetch && e.fid ? this.noRooms.get(e.fid) : undefined;
+    return x?.note && x.sha256 === e.fetch && x.rev === (e.rev ?? 0) && !(e.fetchFailed && e.fetchFailed.at >= x.note.at) ? { ...e, fetchFailed: x.note } : e;
   }
 
   /** An entry and its contents: a notebook's document, a board's document,

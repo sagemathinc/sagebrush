@@ -2551,7 +2551,7 @@ async function noRoomOnce(how) {
     await until(() => settled(b, cb));
     const theirs = (await b.stat("/del.txt")).sha256;
     let gets = 0;
-    const opts = { fetch: async (url, init) => (String(url).endsWith(theirs) && gets++, String(url).endsWith(bad) ? new Response("{}", { status: 404, headers: { "content-type": "application/json" } }) : fetch(url, init)) };
+    const opts = { fetch: blobFetch((x) => (x === theirs && gets++, x === bad ? refused(404, {}) : undefined)) };
     full = true;
     ca = viewClient(a, opts);
     check(await until(async () => (await a.stat("/Trash/del.txt")).fetchFailed?.room?.n >= 1, 15_000), `no room for both, ${how}: the row says it waits for room: ` + J(await a.stat("/Trash/del.txt")));
@@ -2579,6 +2579,141 @@ async function noRoomOnce(how) {
     W.CLIENT.roomMs = roomMs;
     await stop(ca);
     await stop(cb);
+  }
+}
+/** A client's fetch that says which blob each request is for (its SHA-256) to `asked`, which may answer it itself: by the
+ * site's address, or by the signed one it led to, kept by the client for the next time (the Workers server's doesn't name
+ * the blob, and both servers' have a query). */
+function blobFetch(asked) {
+  const signed = new Map();
+  return async (url, init) => {
+    const at = new URL(String(url), location.href).pathname, sha = signed.get(at) ?? at.split("/").at(-1), own = asked(sha);
+    if (own) return own;
+    const res = await fetch(url, init);
+    if (res.redirected) signed.set(new URL(res.url).pathname, sha);
+    return res;
+  };
+}
+/** B has "old" as /f.txt and A's "new" listed, with no room in B's browser for both: it waits.  `full`: what can't be
+ * stored on B ("versions", or "notes" too, so not even why it waits); `gets`: downloads of "new"; `answers`: what a
+ * blob's requests are answered instead, by its SHA-256. */
+async function waitingForRoom(roomMs, full = "versions") {
+  const t = { full: null, gets: 0, answers: new Map() }, ms = W.CLIENT.roomMs, put = IDBObjectStore.prototype.put;
+  let sha;
+  Object.assign(t, await twoDevices({ fetch: blobFetch((x) => {
+    if (x === sha) t.gets++;
+    return t.answers.get(x)?.();
+  }) }));
+  const { a, b, ca, cb } = t;
+  W.CLIENT.roomMs = roomMs;
+  IDBObjectStore.prototype.put = function (...x) {
+    if (t.full && this.transaction.db === b.ws && (this.name === "versionBytes" || (t.full === "notes" && this.name === "entries" && x[0].fetchFailed))) throw new DOMException("the quota (a test's)", "QuotaExceededError");
+    return put.apply(this, x);
+  };
+  t.end = async () => {
+    IDBObjectStore.prototype.put = put;
+    W.CLIENT.roomMs = ms;
+    await stop(ca);
+    await stop(cb);
+  };
+  try {
+    await a.create("/f.txt", { content: "old" });
+    await until(() => settled(a, ca));
+    await seen(b, cb, "/f.txt");
+    await until(async () => (await contentOf(b, "/f.txt")) === "old");
+    t.fid = (await b.stat("/f.txt")).fid;
+    t.full = full;
+    sha = (await a.write("/f.txt", "new")).entry.sha256;
+    t.bytes = async () => { const x = await new Promise((ok, no) => { const r = b.ws.transaction("fileBytes").objectStore("fileBytes").get(t.fid); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); return x && new TextDecoder().decode(x); };
+    t.kept = async () => { const out = []; for (const v of await b.history("/f.txt")) out.push(new TextDecoder().decode(await b.versionById("/f.txt", v.id))); return out; };
+    t.arrived = async () => (await contentOf(b, "/f.txt")) === "new" && !(await b.stat("/f.txt")).fetchFailed;
+    await until(() => settled(a, ca));
+    await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq });
+    check((await until(() => cb.stats.noRoom > 0 && !cb.fetching)) && t.gets === 1 && (await t.bytes()) === "old", `waiting for room (${full}): downloaded once, what B has stays: ` + J([cb.stats.noRoom, t.gets, await t.bytes()]));
+    return t;
+  } catch (e) {
+    await t.end();
+    throw e;
+  }
+}
+async function noRoomSleeps() {
+  // (#23025: the time a file waits for room until is past, and nothing can be asked for: the file deleted for good on the
+  // other device, or the downloads' own wait or pause still on.  The queue sleeps until something can be, never runs over
+  // and over; a file deleted leaves nothing of it here)
+  for (const how of ["deleted", "busy", "rate"]) {
+    const t = await waitingForRoom(300), { a, b, ca, cb } = t, what = `no room, ${how}`;
+    try {
+      if (how === "deleted") {
+        await a.remove("/f.txt");
+        await a.emptyTrash();
+        await until(() => settled(a, ca));
+        await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq });
+        check(await until(async () => (await b.list("/", { recursive: true })).length === 0 && !(await b.stat("/Trash/f.txt"))), `${what}: gone on B`);
+        check((await t.bytes()) === undefined, `${what}: …its bytes too: ` + J(await t.bytes()));
+      } else {
+        const x = await a.create("/x.txt", { content: "x" });
+        t.answers.set(x.sha256, () => refused(how === "rate" ? 429 : 503, { error: how, retry_after: 5000 }));
+        await until(() => settled(a, ca));
+        await seen(b, cb, "/x.txt");
+        check(await until(() => cb.wakes.has(how === "rate" ? "fetchPause" : "fetch")), `${what}: the downloads wait`);
+      }
+      // (past the time it waited for room until; then the runs over a second)
+      await sleep(700);
+      const own = cb.fetchQueue;
+      let runs = 0;
+      cb.fetchQueue = function (...x) { runs++; return own.apply(this, x); };
+      await sleep(1000);
+      check(runs <= 10, `${what}: the queue sleeps: ${runs} runs in a second`);
+      if (how === "deleted") check(await until(() => !cb.wakes.has("fetchRoom")), `${what}: nothing left waiting: ` + J([...cb.wakes.keys()]));
+      else {
+        t.answers.clear();
+        t.full = null;
+        check(await until(async () => (await t.arrived()) && (await contentOf(b, "/x.txt")) === "x", 40_000), `${what}: both come by themselves once they can: ` + J([await b.stat("/f.txt"), await b.stat("/x.txt")]));
+      }
+    } finally { await t.end(); }
+  }
+}
+async function noRoomForNote() {
+  // (#23025: so full that not even why it waits can be written on the file's row: said all the same, and "Resume", on the
+  // same connection or the next, looks for room before anything is downloaded again)
+  const t = await waitingForRoom(60_000, "notes"), { b, cb } = t;
+  const said = async () => [await b.stat("/f.txt"), (await b.list("/")).find((e) => e.path === "/f.txt")].every((e) => /^not synced: no room/.test(W.fileRowMeta(e, { notebook: new Set(), board: new Set() })));
+  try {
+    const raw = await new Promise((ok) => { b.ws.transaction("entries").objectStore("entries").get("/f.txt").onsuccess = (e) => ok(e.target.result); });
+    check(raw.remote && !raw.fetchFailed && (await said()), "no room for the note: the row says it waits, with nothing written: " + J([raw, await b.stat("/f.txt")]));
+    for (const at of ["resumed", "resumed on another connection"]) {
+      if (at !== "resumed") {
+        const was = cb.conn;
+        await ctl("closeAll");
+        check(await until(() => cb.conn && cb.conn !== was && cb.conn.welcomed, 20_000), `no room for the note, ${at}: connected again`);
+      }
+      const n = cb.stats.noRoom;
+      await cb.resume();
+      check((await until(() => cb.stats.noRoom > n && !cb.fetching)) && t.gets === 1 && (await t.bytes()) === "old" && (await said()), `no room for the note, ${at}: nothing downloaded, and the row still says it: ` + J([t.gets, await t.bytes(), await b.stat("/f.txt")]));
+    }
+    t.full = null;
+    await cb.resume();
+    check((await until(t.arrived)) && t.gets === 2 && J((await t.kept()).filter((x) => x === "old")) === J(["old"]), "no room for the note: once there is room it comes, what B had in its history: " + J([t.gets, await t.kept()]));
+  } finally { await t.end(); }
+}
+async function noRoomReserves() {
+  // (L2: before a file that waited for room is asked for again, what this device has of it is read and hashed: only in the
+  // download's reservation)
+  const t = await waitingForRoom(60_000), { cb } = t;
+  let release;
+  try {
+    release = await W.reserve(W.RESERVE_BYTES);
+    t.full = null;
+    await cb.resume();
+    check(await until(() => W.reserved().waiting > 0), "no room, all memory reserved: the download waits for its share");
+    await sleep(200);
+    check((await t.kept()).length === 0 && t.gets === 1, "no room, all memory reserved: …nothing read or kept before it has it: " + J([await t.kept(), t.gets]));
+    release();
+    check((await until(t.arrived)) && (await t.kept()).includes("old"), "no room, all memory reserved: then it comes, what B had in its history: " + J(await t.kept()));
+    check(await until(() => W.reserved().held === 0), "no room, all memory reserved: every reservation released");
+  } finally {
+    release?.();
+    await t.end();
   }
 }
 /** Every file of `w`, Trash's too, by path: its text. */
@@ -7369,7 +7504,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, noRoomForBoth, readoptedFolder, readoptedWhose, readoptedModel, firstTrashFolder, firstTrashPlaces, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, noRoomForBoth, noRoomSleeps, noRoomForNote, noRoomReserves, readoptedFolder, readoptedWhose, readoptedModel, firstTrashFolder, firstTrashPlaces, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 

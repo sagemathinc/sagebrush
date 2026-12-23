@@ -14,8 +14,9 @@ import { noteToken, chainOf, historyActive, indexGeneration, HIST_STORES } from 
 /** A queue item: what to fetch, for which revision; a signed URL once asked for, kept with its expiry, so a retry or a
  * reload never asks again while it is valid (L1). */
 export type FetchItem = { fid: string; sha256: string; size: number; rev: number; url?: string; exp?: number; /** (#23025) it has waited for room, so often */ room?: number };
-/** (#23025) The files whose download waits for room here, by `fid`: for which bytes, and when each is asked for next. */
-export type NoRooms = Map<string, { sha256: string; rev: number; n: number; next: number }>;
+/** (#23025) The files whose download waits for room here, by `fid`: for which bytes, when each is asked for next, and the
+ * note on its row (the entry may have none: the browser may be too full to write it). */
+export type NoRooms = Map<string, { sha256: string; rev: number; n: number; next: number; note?: Entry["fetchFailed"] }>;
 /** A file that can never be fetched here (too large, D9): set apart, listed, never retried. */
 export const finalKey = (ns: string, fid: string) => `sync:${ns}:fetchFinal:${fid}`;
 /** The queue's durable pause (L1: the daily read budget spent): `{until}`. */
@@ -49,6 +50,8 @@ export async function queued(w: Workspace, ns: string, n: number, waits: NoRooms
         if (u && u.sha256 === it.sha256 && u.rev === it.rev) Object.assign(it, { url: u.url, exp: u.exp });
         out.push(it);
       }
+      // (every queued file seen: one that waits and isn't among them is gone, or no longer to be fetched)
+      if (ents.length < most && out.length < n) for (const fid of waits.keys()) if (!seen.has(fid)) waits.delete(fid);
       // (all of them wait: the next ones)
       if (out.length || ents.length < most) return out;
     }
@@ -110,9 +113,9 @@ async function withRoom<T>(w: Workspace, stores: string[], put: (tx: IDBTransact
     throw e;
   }
 }
-/** Before `it`, which waited for room, is asked for again: this device's bytes of it kept as a version now, and room for
- * the others as the browser counts it, so nothing is downloaded while there is still none (NoRoom).  The install finds the
- * version kept. */
+/** Before `it`, which waited for room, is asked for again, in its reservation (L2): this device's bytes of it kept as a
+ * version now, and room for the others as the browser counts it, so nothing is downloaded while there is still none
+ * (NoRoom).  The install finds the version kept. */
 export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
   await w.locked(async () => {
     const was = await w.replacedVersion(it.fid);

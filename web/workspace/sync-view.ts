@@ -571,7 +571,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       st.delete(cur.path);
       if (cur.kind === "file" && cur.fid) {
         meta.put(1, GONE + cur.fid);
-        if (cur.migrated && !cur.remote) {
+        // (another device's version listed, its bytes not down yet: this device's own may still be here (#23025))
+        if (cur.migrated) {
           const pin = lease ? await pinOfCurrent(tx, cur.fid, cur.sha256) : undefined;
           if (!pin || !(await charge(tx, pin, { orphan: true }, c.cap))) tx.objectStore("fileBytes").delete(cur.fid);
         }
