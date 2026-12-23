@@ -5,6 +5,7 @@
 #   SB_PUBLIC_URL   the site's URL, as the browser opens it (default http://site.localhost:8787)
 #   SB_FILES_URL    the files origin's URL (default http://files.localhost:8788)
 #   SB_RELAY=1      the site's own relay for people's hosts is on, for every account (default: off)
+#   SB_SIGNUP=1     people can make their own accounts (default: only an admin makes them)
 # These are read only by the first start, which writes them into the site's config.json.  The first admin's one-time
 # password goes to /var/lib/sagebrush/first-admin.txt (0600), never to the container's log.
 set -eu
@@ -21,9 +22,11 @@ if [ ! -e "$D/site/config.json" ]; then
   umask 077
   SB_RELAY_FLAG=
   [ "${SB_RELAY:-}" != 1 ] || SB_RELAY_FLAG=--relay
+  SB_SIGNUP_FLAG=
+  [ "${SB_SIGNUP:-}" != 1 ] || SB_SIGNUP_FLAG=--signup
   if ! "$BIN" init --data "$D/site" --admin-email "${SB_ADMIN_EMAIL:-admin@example.com}" \
       --public-url "${SB_PUBLIC_URL:-http://site.localhost:8787}" --files-url "${SB_FILES_URL:-http://files.localhost:8788}" \
-      $SB_RELAY_FLAG --listen 0.0.0.0:8787 --listen-files 0.0.0.0:8788 > "$D/first-admin.txt" 2>&1; then
+      $SB_RELAY_FLAG $SB_SIGNUP_FLAG --listen 0.0.0.0:8787 --listen-files 0.0.0.0:8788 > "$D/first-admin.txt" 2>&1; then
     grep -v -i 'one-time password' "$D/first-admin.txt" >&2 || true
     rm -f "$D/first-admin.txt"
     exit 1

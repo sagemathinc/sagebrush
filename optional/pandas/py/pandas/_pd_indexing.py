@@ -177,9 +177,11 @@ def iloc_set_positions(key, n, axis=0):
 
 
 def _label_list(index, labels):
-    from ._pd_index import DatetimeIndex
+    from ._pd_index import DatetimeIndex, bools_apart
     out = []
     missing = []
+    if bools_apart(index, labels) or bools_apart(index, [v for v in labels if not isinstance(v, (bool, np.bool_))]):
+        raise KeyError("%r not in index" % (labels,))
     # (a DatetimeIndex converts a list of labels as pandas 3.1 does: all strings, or all times and dates, else
     # each label as it is)
     hits = index._pd_indexer(labels) if isinstance(index, DatetimeIndex) else None
@@ -260,11 +262,26 @@ def label_slice_positions(index, key):
     return list(range(start, max(start, stop)))
 
 
-def loc_positions(index, key):
-    """Positions for .loc[key] on an axis with this index."""
+def label_position(index, key):
+    """The positions of one label, a DatetimeIndex's by the time itself."""
+    from ._pd_index import DatetimeIndex
+    return index._pd_positions(key) if isinstance(index, DatetimeIndex) else index._pd_scalar_positions(key)
+
+
+def refuse_bool_setter(index, key):
+    # (a bool or object index may hold it, or a 1 equal to it)
+    if isinstance(key, bool) and (index.dtype not in ("bool", "object") or key not in index):
+        raise KeyError("cannot use a single bool to index into setitem")
+
+
+def loc_positions(index, key, loc=False):
+    """Positions for .loc[key] on an axis with this index; loc: for .loc
+    itself, which takes no bool for a label but a bool index's."""
     Index, Series = _ns()
     refuse_categorical_key(key)
     if isinstance(key, slice):
+        if isinstance(key.start, bool) or isinstance(key.stop, bool):
+            raise TypeError("%s: boolean values can not be used in a slice" % (key,))
         return label_slice_positions(index, key), False
     if is_bool_key(key):
         return mask_positions(key, len(index), index, what="loc"), False
@@ -274,8 +291,9 @@ def loc_positions(index, key):
     if isinstance(key, tuple):
         raise NotImplementedError("pandas: a tuple label is not in Sagebrush's pandas 0.x subset")
     # (one label alone, as pandas' get_loc: a DatetimeIndex reads a None or NaN as NaT here only)
-    from ._pd_index import DatetimeIndex
-    p = index._pd_scalar_positions(key) if isinstance(index, DatetimeIndex) else index._pd_positions(key)
+    if loc and isinstance(key, bool) and index.dtype != "bool":
+        raise KeyError("%s: boolean label can not be used without a boolean index" % key)
+    p = index._pd_scalar_positions(key)
     if isinstance(p, list):
         return p, False
     return [p], True
