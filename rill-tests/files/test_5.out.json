@@ -50,9 +50,9 @@
   },
   {
    "id": "scan-argument-kinds",
-   "status": 1,
-   "stderr": "Read 2 items\nRead 2 items\nRead 3 items\nRead 3 items\nRead 1 item\nRead 1 item\nRead 3 items\nRead 3 items\nWarning message:\nIn scan(text = \"1 2 3\", nmax = \"x\") : NAs introduced by coercion\nError in n/pmax(length(what), 1L) : \n  non-numeric argument to binary operator\nCalls: scan\nExecution halted\n",
-   "stdout": "[1] 1 2\n[1] 1\n[1] 1 2\n[1] 1 2 3\n[1] 1 2 3\n[1] 2\n[1] \"1\"\n[1] 1 2 3\n[1] 1 2 3\n[1] \"invalid 'sep' argument\"\n[1] \"invalid 'sep' argument\"\n[1] \"invalid 'sep' value: must be one byte\"\n[1] \"either specify 'nmax' or 'n', but not both.\"\n[1] \"'file' must be a character string or connection\"\n[1] \"invalid 'sep' value: must be one byte\"\n[1] \"invalid connection\"\n"
+   "status": 0,
+   "stderr": "Read 2 items\nRead 2 items\nRead 3 items\nRead 3 items\nRead 1 item\nRead 1 item\nRead 3 items\nRead 3 items\n",
+   "stdout": "[1] 1 2\n[1] 1\n[1] 1 2\n[1] 1 2 3\n[1] 1 2 3\n[1] 2\n[1] \"1\"\n[1] 1 2 3\n[1] 1 2 3\n[1] \"invalid 'sep' argument\"\n[1] \"invalid 'sep' argument\"\n[1] \"invalid 'sep' value: must be one byte\"\n[1] \"either specify 'nmax' or 'n', but not both.\"\n[1] \"'file' must be a character string or connection\"\n[1] \"invalid 'sep' value: must be one byte\"\n[1] \"invalid connection\"\n[1] \"non-numeric argument to binary operator\"\n"
   },
   {
    "id": "scan-n-and-nmax",

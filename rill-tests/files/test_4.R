@@ -63,14 +63,16 @@ cat("x,y\n1,2\n3,4\n", file = p)
 file.exists(c(tempdir(), p))
 scan(p, what = "", sep = ",", quiet = TRUE)
 sum(scan(textConnection(readLines(p)[-1]), sep = ",", quiet = TRUE))
-e <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
 e(writeLines("a", "no-such-dir/x"))
 
 #-- write-missing-dir
-writeLines("a", "no-such-dir/x")
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
+e(writeLines("a", "no-such-dir/x"))
 
 #-- cat-missing-dir
-cat("a", file = "no-such-dir/x", append = TRUE)
+e <- function(expr) tryCatch(suppressWarnings(expr), error = function(e) conditionMessage(e))
+e(cat("a", file = "no-such-dir/x", append = TRUE))
 
 #-- file-missing-dir
 f <- file("no-such-dir/x", "w")

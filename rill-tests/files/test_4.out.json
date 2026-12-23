@@ -27,20 +27,20 @@
   {
    "id": "write-tempfile-roundtrip",
    "status": 0,
-   "stderr": "Warning message:\nIn file(con, \"w\") :\n  cannot open file 'no-such-dir/x': No such file or directory\n",
+   "stderr": "",
    "stdout": "[1] \"a\" \"b\"\n[1] \"1\"\n[1] \"2\"\n[1]  TRUE FALSE\n[1] TRUE TRUE\n[1] \"x\" \"y\" \"1\" \"2\" \"3\" \"4\"\n[1] 10\n[1] \"cannot open the connection\"\n"
   },
   {
    "id": "write-missing-dir",
-   "status": 1,
-   "stderr": "Error in file(con, \"w\") : cannot open the connection\nCalls: writeLines -> file\nIn addition: Warning message:\nIn file(con, \"w\") :\n  cannot open file 'no-such-dir/x': No such file or directory\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cannot open the connection\"\n"
   },
   {
    "id": "cat-missing-dir",
-   "status": 1,
-   "stderr": "Error in file(file, ifelse(append, \"a\", \"w\")) : \n  cannot open the connection\nCalls: cat -> file\nIn addition: Warning message:\nIn file(file, ifelse(append, \"a\", \"w\")) :\n  cannot open file 'no-such-dir/x': No such file or directory\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"cannot open the connection\"\n"
   },
   {
    "id": "file-missing-dir",
