@@ -323,6 +323,8 @@
   "rill-tests/df/test_88.R",
   "rill-tests/files/test_4.R",
   "rill-tests/files/test_5.R",
+  "rill-tests/files/test_6.R",
+  "rill-tests/files/test_7.R",
   "rill-tests/sets/test_1.R",
   "rill-tests/noquote/test_1.R",
   "rill-tests/sets/test_2.R",
