@@ -10,6 +10,8 @@ Each case prints "ok CASE ..." lines and raises on a failure.
                65537, 2^31 - 1, 2^62 - 57-ish 63-bit}, square, non-square,
                thin, entries p - 1; zero dimensions stay on the loop
     gf2        packed products, Sage 10.10 results, parents and errors
+    bits       packed GF(2) results, mutation, copying and immutable hashes
+    freivalds  32 binary projections of a dense 1024 x 1024 product
     threshold  r k c = _MUL_BIN_MIN - 1 keeps the loop, _MUL_BIN_MIN takes
                the route, at thin and square shapes
     frame      binary at the frame cap (the frame cap hook); one byte past
@@ -197,6 +199,153 @@ def case_gf2():
         assert str(e) == ("unsupported operand parent(s) for *: 'Full MatrixSpace of 8 by 9 dense matrices over Finite Field of size 2'"
                           " and 'Full MatrixSpace of 8 by 7 dense matrices over Finite Field of size 2'")
     ok("60 products against the loop, Sage 10.10 values, parents, shapes, error and admission")
+
+
+def case_bits():
+    import copy
+    F = GF(2)
+    # Sage 10.10: width 65 crosses the first word boundary.
+    A = matrix(F, 4, 65, [int((i * i + 3 * i + 5) % 17 < 8) for i in range(260)])
+    B = matrix(F, 65, 5, [int((i * i + 5 * i + 7) % 23 < 11) for i in range(325)])
+    C = A * B
+    # A warm product sends exactly two packed operands, even after
+    # individual entries have been read. Older engines use the word op.
+    assert C[-1, -1] == C[2, 3] == 1
+    probe = [b"SBW1" + (12).to_bytes(4, "little") + b"gf2_mat_pack" + (1).to_bytes(4, "little"),
+             FB._mat_head(1, 1), bytes(8)]
+    if EN.call_bin(probe)[0][:6] == b"SBW1ok":
+        assert isinstance(C._w, FM._BitRows) and C._rows_ is None
+        real = EN.call_bin
+        seen = []
+
+        def observe(req):
+            seen.append((req[0][8:19], sum(map(len, req))))
+            return real(req)
+
+        try:
+            EN.call_bin = observe
+            assert A * B == C
+            assert seen == [(b"gf2_mat_mul", 103 + 8 * (4 * 2 + 65))]
+        finally:
+            EN.call_bin = real
+    assert C == A * B and C + C == 0
+    assert "".join(map(str, C.list())) == "10011101110111000111"
+    assert "".join(map(str, C.transpose().list())) == "11000010011111111101"
+    D = B.transpose()
+    checksum = lambda X: sum((i + 1) * int(x) for i, x in enumerate((X * D).list()))
+    C = A * B
+    assert checksum(C) == 24638
+    C[0, 0] += 1
+    assert checksum(C) == 24545
+    C.swap_rows(1, 2)
+    assert checksum(C) == 23830
+    C.set_immutable()
+    try:
+        C[0, 0] = 0
+        raise AssertionError("immutable assignment succeeded")
+    except ValueError as e:
+        assert str(e) == "matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M)."
+
+    g = _random.Random(5213)
+    shapes = [(0, 7, 5), (5, 0, 3), (1, 1, 0), (1, 65, 7), (65, 1, 64),
+              (7, 64, 1), (4, 63, 65), (5, 67, 129), (11, 8, 64)]
+    shapes.extend((g.randrange(1, 9), g.randrange(1, 81), g.randrange(1, 90)) for _ in range(8))
+    for r, k, c in shapes:
+        a = [g.randrange(2) for _ in range(r * k)]
+        b = [g.randrange(2) for _ in range(k * c)]
+        A, B = matrix(F, r, k, a), matrix(F, k, c, b)
+        X = A * B
+        Y = loop(lambda: matrix(F, r, k, a) * matrix(F, k, c, b))
+        assert X.dimensions() == Y.dimensions()
+        if r and c:
+            for i, j in [(0, 0), (-1, -1), (r // 2, c // 2)]:
+                assert X[i, j] == Y[i, j]
+            assert X == A * B
+            assert X.rank() == Y.rank() and X.echelon_form() == Y.echelon_form()
+            Z = copy.copy(X)
+            Z[-1, -1] += 1
+            assert Z != X and X == Y
+            X = A * B
+            X[0, 0] += 1
+            Y[0, 0] += 1
+            assert X * B.transpose() == loop(lambda: Y * B.transpose())
+        assert X == Y and X.transpose() == Y.transpose()
+        assert X + (A * B) == Y + loop(lambda: A * B)
+        X, Y = A * B, loop(lambda: A * B)
+        X.set_immutable()
+        Y.set_immutable()
+        assert hash(X) == hash(Y)
+    # A product started by an entry's own conversion, while the assignment
+    # already holds the row, must not leave old entries cached.
+    class Entries(list):
+        def __getitem__(self, i):
+            M * one
+            return list.__getitem__(self, i)
+
+    class Entry:
+        def __int__(self):
+            M * one
+            return 1
+        __index__ = __int__
+
+    one = matrix(F, 16, 16, [int(i % 17 == 0) for i in range(256)])
+    for key, value in [(0, Entries([1] * 16)), ((slice(0, 1), slice(None)), [Entries([1] * 16)]),
+                       ((slice(0, 1), slice(None)), [[Entry()] * 16])]:
+        for warm in (False, True):
+            M = matrix(F, 16, 16, [0] * 256)
+            if warm:
+                M = M * one
+                M * one
+            M[key] = value
+            assert [int(x) for x in M[0]] == [1] * 16
+            assert (M * one).list() == M.list() and M * one == M
+    # Rows taken before a product and written after it.
+    M = matrix(F, 16, 16, [0] * 256)
+    for rows in (M._rows, M.__getstate__()[1]["_rows_"]):
+        assert M * one == M
+        rows[0][0] += 1
+        assert (M * one).list() == M.list()
+    # Rows of elements keep no padding, across reply pieces too.
+    for r, c in [(3, 1), (3, 8), (3, 33), (3, 64), (3, 65), (8193, 9), (2, 600000)]:
+        want = [(i * i + 3 * i) % 7 < 3 for i in range(r * c)]
+        X = matrix(F, r, r, [int(i % (r + 1) == 0) for i in range(r * r)]) if r < 9 else None
+        Y = matrix(F, r, c, [int(x) for x in want])
+        P = X * Y if X is not None else Y * matrix(F, c, c, [int(i % (c + 1) == 0) for i in range(c * c)])
+        assert [len(row) for row in P._rows] == [c] * r
+        assert [bool(x) for x in P.list()] == want
+
+    ok("Sage 10.10, mutations, equality, copy, transpose, echelon and hash")
+
+
+def case_freivalds():
+    # Project onto 32 independent random binary columns in one pass.
+    # The checker uses only ordinary entries, XOR and the original inputs.
+    from operator import xor
+    g = _random.Random(1721)
+    n = 1024
+
+    def factor():
+        entries = [g.getrandbits(1) for _ in range(n * n)]
+        return matrix(GF(2), n, n, entries), entries
+
+    def project(entries, v):
+        out = []
+        for i in range(0, n * n, n):
+            x = 0
+            for j, bit in enumerate(entries[i:i + n]):
+                if bit:
+                    x = xor(x, v[j])
+            out.append(x)
+        return out
+
+    A, a = factor()
+    B, b = factor()
+    C = A * B
+    assert C[0, 0] == (A * B)[0, 0]
+    assert C._rows_ is None
+    v = [g.getrandbits(32) for _ in range(n)]
+    assert project(C.list(), v) == project(a, project(b, v))
+    ok("Freivalds 1024, 32 columns")
 
 
 def case_threshold():
@@ -652,6 +801,8 @@ def case_oracle():
 {
     "correct": case_correct,
     "gf2": case_gf2,
+    "bits": case_bits,
+    "freivalds": case_freivalds,
     "threshold": case_threshold,
     "frame": case_frame,
     "preflight": case_preflight,

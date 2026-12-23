@@ -58,7 +58,7 @@ function binaryProduct(): boolean {
 }
 
 for (const [c, full] of [
-  ["lazy", false], ["correct", false], ["gf2", false], ["threshold", false], ["frame", false], ["preflight", false],
+  ["lazy", false], ["correct", false], ["gf2", false], ["bits", false], ["freivalds", true], ["threshold", false], ["frame", false], ["preflight", false],
   ["outcomes", false], ["fields", false], ["oracle", false], ["mem", true],
   ["wide", false], ["wideroute", false], ["widecheck", false], ["widemem", true],
 ] as const) {
