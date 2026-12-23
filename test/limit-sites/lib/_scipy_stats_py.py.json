@@ -1,4 +1,9 @@
 {
+ "lib/_scipy_stats_py.py ::  :: @_functools.lru_cache(maxsize=256, typed=True) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The size of a cache of Lanczos sums refuses nothing."
+ },
  "lib/_scipy_stats_py.py ::  :: DescribeResult = _namedtuple(\"DescribeResult\", [\"nobs\", \"minmax\", \"mean\", \"variance\", \"skewness\", \"kurtosis\"]) #0": {
   "class": "none",
   "owner": "python",
@@ -14,25 +19,30 @@
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
  },
- "lib/_scipy_stats_py.py :: _describe_masked :: for out in (mins, maxs, means, vars_, sks, kus): #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
- },
- "lib/_scipy_stats_py.py :: _describe_masked :: maxs.append(float(np.max(r))) #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
- },
- "lib/_scipy_stats_py.py :: _describe_masked :: nobs, mins, maxs, means, vars_, sks, kus = [], [], [], [], [], [], [] #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
- },
- "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape, dtype), _out(maxs, shape, dtype)), #0": {
+ "lib/_scipy_stats_py.py :: _big_extrema :: except NotImplementedError: # (Sagebrush's integer arrays don't hold them) #0": {
   "class": "none",
   "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "reason": "turns NumPy's refusal of integers beyond 2**53 into describe's named one; not a cap"
+ },
+ "lib/_scipy_stats_py.py :: _big_extrema :: raise NotImplementedError(\"scipy.stats.describe: extrema do not fit exact integer array storage\") from None #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an unsupported combination or value (Sagebrush's integer arrays, scipy.stats.mstats' masked complex arithmetic): raised by name, not a cap"
+ },
+ "lib/_scipy_stats_py.py :: _big_extrema :: return tuple(np.array([f(row) for row in rows], dtype=t).reshape(shape) for f in (min, max)) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text (max as a statistic) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _describe_masked :: maxs = np.where(mask, nan, np.max(np.where(invalid, -np.inf, arr), axis=-1))[()] #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The extrema, with an infinity as the reduction identity of an omitted value, refuse nothing."
+ },
+ "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n[()], (mins, maxs), mean[()], var[()], sk[()], ku[()]) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The extrema, with an infinity as the reduction identity of an omitted value, refuse nothing."
  },
  "lib/_scipy_stats_py.py :: _hg_pdf :: if (P > 1 and _DBL_MAX / P < chain[-1]) or (P < 1 and _DBL_MIN / P > chain[-1]): #0": {
   "class": "none",
@@ -122,12 +132,12 @@
  "lib/_scipy_stats_py.py :: describe :: \"\"\"(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's: the smallest and largest #0": {
   "class": "none",
   "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "reason": "matched text (max as a statistic, docstrings) that refuses nothing"
  },
  "lib/_scipy_stats_py.py :: describe :: raise NotImplementedError(\"scipy.stats.describe: nan_policy='omit' for complex samples with NaNs is not supported in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "python",
-  "reason": "an unsupported combination (scipy.stats.mstats' masked complex arithmetic), not a cap"
+  "reason": "an unsupported combination or value (Sagebrush's integer arrays, scipy.stats.mstats' masked complex arithmetic): raised by name, not a cap"
  },
  "lib/_scipy_stats_py.py :: fisher_exact :: if np.abs(pexact - pmode) / np.maximum(pexact, pmode) <= epsilon: #0": {
   "class": "none",

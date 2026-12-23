@@ -299,7 +299,7 @@
     "differs": [
       "With nan_policy='omit' and NaNs, samples are computed in float64 (a float32 sample's results are float64).",
       "With nan_policy='omit', a complex sample with NaNs is refused.",
-      "Along an axis, samples of integers beyond 2**53 are refused; a flat sample of them gives exact extrema.",
+      "Integers beyond 2**53 give exact extrema; along an axis, extrema that Sagebrush's integer arrays can't hold are refused.",
       "axis is an int or None: a tuple is refused.",
       "With nan_policy='omit' and NaNs, what SciPy masks (an empty slice, a variance with count <= ddof) is NaN.",
       "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
