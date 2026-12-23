@@ -292,8 +292,12 @@ try {
       "(bases/ records bound to their host) a token with no host can't write a new bases/ record: refused, nothing stored or recorded", { status: anon.status, lk });
   }
 
+  // (a day's usage record is read by its date, in UTC: with less than a minute of the day left, the next one is waited for)
+  const wholeDay = async () => { const left = 86_400_000 - Date.now() % 86_400_000; if (left < 60_000) await new Promise((r) => setTimeout(r, left + 100)); };
+
   // ---------- usage: kept by the ledger, copied out by it ----------
   {
+    await wholeDay();
     const v = await volume(), rw = await mint(v, "rw"), day = new Date().toISOString().slice(0, 10);
     await admin("/v1/budget", { volume: v.volume, b: 100_000 });
     const st = await Promise.all(Array.from({ length: 32 }, (_, i) => s3(v, rw, "PUT", `repo/data/uu/${i}`, { body: "u".repeat(100), headers: { "if-none-match": "*" } })));
@@ -323,6 +327,7 @@ try {
 
   // ---------- the alarm settles on its own (a test-only grace of 1.5 s) ----------
   {
+    await wholeDay();
     await mf.dispose();
     await start({ LEDGER_TEST_GRACE_MS: "1500" });
     // (with the test-only grace set, the Worker itself refuses to serve; the ledger objects are reached directly)
