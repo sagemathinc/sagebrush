@@ -5,8 +5,8 @@ importing Magma's elliptic curve support need not load these algorithms.
 """
 
 from _sage_modular import (
-    _Fr, _FormBasis, _cusp_hecke, _divisors, _eis_components, _eis_pairs,
-    _eis_rows, _gcd, _mf_engine_dims, _part_dim, _phi, _prec_arg, _qbasis, _qfrac,
+    _Fr, _FormBasis, _cusp_hecke, _dims, _divisors, _eis_components, _eis_pairs,
+    _eis_rows, _gcd, _part_dim, _phi, _prec_arg, _qbasis, _qfrac,
     _rref_exact, _solve_rows, _sturm_bound, _subs_qd, _unit_gens,
     EtaGroup, EtaProduct, ModularFormElement, Newform,
 )
@@ -21,7 +21,7 @@ def _p_new_levels(N, k, p):
     those with M | N/p.  So the p-new complement comes from the M that
     contain the entire p-part of N."""
     levels = [M for M in _divisors(N) if _gcd(N // M, p) == 1]
-    return [(M, d) for M in levels for d in [_mf_engine_dims(M, k)["new"]] if d]
+    return [(M, d) for M in levels for d in [_dims(M, k)["new"]] if d]
 
 
 def _p_new_dimension(N, k, p):
@@ -320,7 +320,10 @@ def _form_indices(X, *, newform=False):
     for i, n in enumerate(it):
         if i >= count:
             ms._reserve(ch, 1, 1)
-        n = int(n) if newform else int(ZZ(n))
+        # (ZZ(None) is 0 and ZZ('2') is 2. Sage takes '2' for a newform only)
+        if n is None or (not newform and isinstance(n, str)):
+            raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
+        n = int(ZZ(n))
         if newform and n <= 0:
             raise IndexError("n must be a positive integer")
         indices.append(n)

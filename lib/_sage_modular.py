@@ -2455,11 +2455,12 @@ class ModularFormElement:
         if isinstance(n, slice):
             from _sage_modforms import _form_slice
             return _form_slice(self, n)
-        return self.coefficient(n)
+        return self.coefficients([n])[0]
 
     def coefficient(self, n):
         """The coefficient of q^n, including the constant term."""
-        return self.coefficients([n])[0]
+        from sage_all import ZZ
+        return self.coefficients([ZZ(n)])[0]
 
     def coefficients(self, X):
         """The coefficients a_1, ..., a_X (X an integer), or a_n for n in X (a list).
@@ -6139,6 +6140,8 @@ class Newform:
         if isinstance(n, slice):
             from _sage_modforms import _form_slice
             return _form_slice(self, n)
+        if n is None or isinstance(n, str):  # (ZZ(None) is 0 and ZZ('2') is 2)
+            raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
         n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
         if n <= 0:
             _prec_arg(n + 1)
