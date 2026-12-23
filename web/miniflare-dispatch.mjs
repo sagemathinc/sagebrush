@@ -21,21 +21,28 @@
 //
 // And no folder is left behind.  Miniflare#dispose() starts deleting its folder, <tmp>/miniflare-<32 hex>, without
 // waiting for it, and takes back its own hook for the process's end; the tests here then call process.exit(), which cuts
-// the deletion off, so a passing run left up to 320 MB in /tmp.  Loading this module notes each such folder as its
-// deletion starts, and finishes the deletion when the process ends.
+// the deletion off, so a passing run left up to 320 MB in /tmp.  Loading this module notes each such folder while its
+// deletion runs (a recursive one only, by its absolute path), and finishes one that is still running when the process
+// ends.  A deletion that is over, done or refused, is not repeated: what is at that path then is not this module's.
 
 import fs from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 
-const leaving = new Set();
+const leaving = new Map(); // (each folder's absolute path, to how many of its deletions are running)
 const rm = fs.promises.rm;
-fs.promises.rm = function (path, ...rest) {
-  if (typeof path === "string" && /^miniflare-[0-9a-f]{32}$/.test(basename(path)) && dirname(path) === tmpdir()) leaving.add(path);
-  return rm.call(this, path, ...rest);
+fs.promises.rm = function (path, options, ...rest) {
+  const running = rm.call(this, path, options, ...rest);
+  if (typeof path !== "string" || options?.recursive !== true || !/^miniflare-[0-9a-f]{32}$/.test(basename(path))) return running;
+  const dir = resolve(path);
+  if (dirname(dir) !== resolve(tmpdir())) return running;
+  leaving.set(dir, (leaving.get(dir) ?? 0) + 1);
+  const over = () => (leaving.get(dir) > 1 ? leaving.set(dir, leaving.get(dir) - 1) : leaving.delete(dir));
+  running.then(over, over);
+  return running;
 };
 process.on("exit", () => {
-  for (const path of leaving) {
+  for (const path of leaving.keys()) {
     try {
       fs.rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch (e) {

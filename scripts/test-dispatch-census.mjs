@@ -67,27 +67,48 @@ ok(found.length === 0, `dispatchFetch is named only in ${HELPER} (${tracked.leng
 ok(/\.dispatchFetch\(/.test(texts.get(HELPER) ?? ""), `${HELPER} itself calls dispatchFetch`);
 
 // ---- the folder a Miniflare leaves: its deletion, started but not waited for (as dispose() does), is finished when the
-// process ends, by process.exit() at once; no other folder is touched
+// process ends, by process.exit() at once; nothing else is deleted
 {
-  const tmp = mkdtempSync(join(tmpdir(), "sb-dispatch-"));
-  try {
-    const mine = join(tmp, "miniflare-" + "a".repeat(32)), others = ["miniflare-" + "b".repeat(32), "miniflare-notes", "else"].map((d) => join(tmp, d));
-    for (const d of [mine, ...others]) {
-      mkdirSync(join(d, "r2", "blobs"), { recursive: true });
-      for (let i = 0; i < 300; i++) writeFileSync(join(d, "r2", "blobs", String(i)), "x");
+  const NAME32 = "miniflare-" + "a".repeat(32);
+  const fill = (d) => {
+    mkdirSync(join(d, "r2", "blobs"), { recursive: true });
+    for (let i = 0; i < 300; i++) writeFileSync(join(d, "r2", "blobs", String(i)), "x");
+  };
+  /** `body`, run in a folder of its own with TMPDIR `at` there and `dir`, a Miniflare's folder in it, filled; then what
+   * is left of each of `paths`: its files. (`remove(options)` deletes `dir` as Miniflare does, through fs.promises.) */
+  const after = (at, body, paths) => {
+    const cwd = mkdtempSync(join(tmpdir(), "sb-dispatch-"));
+    try {
+      for (const d of [NAME32, "miniflare-" + "b".repeat(32), "miniflare-notes", "else"]) fill(join(cwd, "tmp", d));
+      mkdirSync(join(cwd, "other"));
+      const run = `process.env.TMPDIR = ${JSON.stringify(at(cwd))};
+        await import(${JSON.stringify(new URL("../" + HELPER, import.meta.url).href)});
+        const require = (await import("node:module")).createRequire(import.meta.url), fs = require("fs"), path = require("path");
+        const dir = path.join(require("os").tmpdir(), "${NAME32}");
+        const remove = (options = { recursive: true, force: true }) => fs.promises.rm(dir, options);
+        const mark = (d) => (fs.mkdirSync(path.join(d, "r2", "blobs"), { recursive: true }), fs.writeFileSync(path.join(d, "r2", "blobs", "marker"), "x"));
+        ${body}`;
+      const r = spawnSync(process.execPath, ["--input-type=module", "-e", run], { encoding: "utf8", cwd });
+      const files = (d) => (existsSync(join(cwd, d)) ? readdirSync(join(cwd, d, "r2", "blobs")).length : 0);
+      return { status: r.status, stderr: r.stderr, left: paths.map(files).join() };
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
     }
-    const run = `process.env.TMPDIR = ${JSON.stringify(tmp)};
-      await import(${JSON.stringify(new URL("../" + HELPER, import.meta.url).href)});
-      const fs = (await import("node:module")).createRequire(import.meta.url)("fs");
-      void fs.promises.rm(${JSON.stringify(mine)}, { recursive: true, force: true }).catch(() => {});
-      process.exit(3);`;
-    const r = spawnSync(process.execPath, ["--input-type=module", "-e", run], { encoding: "utf8" });
-    ok(r.status === 3, "a process that deletes its Miniflare folder ends with its own exit code: " + r.status + " " + r.stderr);
-    ok(!existsSync(mine), "...and the folder is gone, though the process ended at once");
-    ok(others.every((d) => readdirSync(join(d, "r2", "blobs")).length === 300), "...and no other folder is touched");
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
+  };
+  const MINE = "tmp/" + NAME32, NOW = "void remove().catch(() => {}); process.exit(3);";
+  const said = (r) => ` (exit ${r.status}, left ${r.left}) ${r.stderr}`;
+  for (const [what, at] of [["absolute", (d) => join(d, "tmp")], ["relative", () => "tmp"], ["relative, from ./", () => "./tmp"], ["with a . inside", (d) => d + "/./tmp"], ["ending in /", (d) => d + "/tmp/"]]) {
+    const r = after(at, NOW, [MINE, "tmp/miniflare-" + "b".repeat(32), "tmp/miniflare-notes", "tmp/else"]);
+    ok(r.status === 3 && r.left === "0,300,300,300", `TMPDIR ${what}: a Miniflare's folder is gone though the process ended at once with its own exit code, and no other folder is touched` + said(r));
   }
+  let r = after((d) => join(d, "tmp"), `const e = await remove({}).then(() => null, (e) => e); process.exit(e?.code === "ERR_FS_EISDIR" ? 7 : 1);`, [MINE]);
+  ok(r.status === 7 && r.left === "300", "a deletion that isn't recursive is refused, and not made at the end either" + said(r));
+  r = after((d) => join(d, "tmp"), "void remove({}).catch(() => {}); process.exit(3);", [MINE]);
+  ok(r.status === 3 && r.left === "300", "...nor when the process ends before the refusal" + said(r));
+  r = after((d) => join(d, "tmp"), "await remove(); mark(dir); process.exit(0);", [MINE]);
+  ok(r.status === 0 && r.left === "1", "a folder made anew after its deletion stays" + said(r));
+  r = after(() => "tmp", `void remove().catch(() => {}); process.chdir("other"); mark(dir); process.exit(0);`, [MINE, "other/" + MINE]);
+  ok(r.status === 0 && r.left === "0,1", "after a change of the working directory, the folder whose deletion ran is finished, not the one of the same relative name" + said(r));
 }
 
 // ---- dispatch() on a fake Miniflare (`m.dispatchFetch` answering what it is given)
