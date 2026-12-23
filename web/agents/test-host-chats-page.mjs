@@ -137,6 +137,51 @@ try {
   H = startHost({ ...hostOpts, port });
   await type(P, "after restart");
   ok(await seen(P, `/stub reply to: after restart/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-state").textContent === ""`, 15_000), "S-1: after the host restarts, Send connects again and the reply comes");
+
+  // ---- the host forgotten, then signed out, in another tab, with the window open here: it goes, with the words not sent,
+  //      and nothing of it asks the host anything again, its Send pressed as it went included
+  const Q = await B.tab(), id = H.transport.keys.id;
+  await Q.send("Page.navigate", { url: site + "/" });
+  await Q.until(`window.ready === true`, 10_000);
+  await P.send("Page.bringToFront"); // (a tab behind another draws nothing)
+  const left = `document.querySelectorAll("dialog.sb-hostchats, dialog.sb-hostart").length === 0 && !/after restart|not sent yet/.test(document.body.textContent) && ![...document.querySelectorAll("textarea")].some((x) => /not sent yet/.test(x.value))`;
+  /** the window open on a chat, with words not sent and a document over it; its form kept, to press Send in later */
+  const setUp = async () => {
+    await P.ev(`(() => { if (!window.dials) { const W = window.WebSocket; window.dials = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); window.dials++; } }; } return true; })()`);
+    await P.ev(`(t.open(${JSON.stringify(id)}), true)`);
+    if (!(await seen(P, `document.querySelectorAll(".hc-item").length === 2 && document.querySelector(".hc-state").textContent === ""`))) throw new Error("the window didn't open: " + await P.ev(`document.querySelector("dialog.sb-hostchats")?.innerText.slice(0, 600) ?? "none: " + document.body.innerText.slice(0, 300)`));
+    await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+    await P.until(`!!document.querySelector(".hc-log .artifact-card")`, 10_000);
+    await click(P, ".hc-log .artifact-card");
+    await P.until(`!!document.querySelector("dialog.sb-hostart[open]")`, 5000);
+    await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "not sent yet"; f.dispatchEvent(new Event("input")); window.form = document.querySelector(".hc-compose"); window.fresh = document.querySelector(".hc-create"); return true; })()`);
+  };
+  const press = async () => {
+    const at = await P.ev(`window.dials`);
+    await P.ev(`(window.form.dispatchEvent(new Event("submit", { cancelable: true })), window.fresh.click(), true)`);
+    await new Promise((r) => setTimeout(r, 1500));
+    return { dialed: (await P.ev(`window.dials`)) - at, dbs: await P.ev(`indexedDB.databases().then((l) => l.map((d) => d.name))`) };
+  };
+  const said = () => H.chats.list().flatMap((c) => H.chats.get(c.id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "not sent yet").length, chats0 = H.chats.list().length;
+  await click(P, ".hc-close");
+  await setUp();
+  await Q.ev(`(t.forgetOne(${JSON.stringify(id)}), true)`);
+  ok(await seen(P, left, 5000), "F-1: the host forgotten in another tab: its window here goes, with the chat, its document and the words not sent", await P.ev(`document.body.innerText.slice(0, 300)`));
+  const f = await press();
+  ok(f.dialed === 0 && said() === 0 && H.chats.list().length === chats0, "F-2: …and Send or New chat pressed as it goes asks the host nothing", { ...f, said: said() });
+  // (paired again: its chats here are new ones, the words of before not among them)
+  const again = await P.ev(`t.pair(${JSON.stringify(pairingUrl(site, H.transport.pairing().query))})`);
+  ok(again?.id === id, "(paired again)", again);
+  await P.ev(`(t.open(${JSON.stringify(id)}), true)`);
+  await P.until(`document.querySelectorAll(".hc-item").length === 2`, 10_000);
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
+  ok(await seen(P, `/after restart/.test(document.querySelector(".hc-log").textContent)`, 10_000) && await P.ev(`document.querySelector(".hc-text").value === ""`), "F-3: paired again, its window works, without the words of before");
+  await click(P, ".hc-close");
+  await setUp();
+  await Q.ev(`t.signOut().then(() => true)`);
+  ok(await seen(P, left, 5000), "X-1: signed out in another tab: the window here goes, with the chat, its document and the words not sent", await P.ev(`document.body.innerText.slice(0, 300)`));
+  const x = await press();
+  ok(x.dialed === 0 && said() === 0 && H.chats.list().length === chats0 && !x.dbs.includes("sagebrush-host-device-v1"), "X-2: …and Send or New chat pressed as it goes opens no connection and makes no new key", { ...x, said: said() });
 } finally {
   await B.close();
   H.stop();

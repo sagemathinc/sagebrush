@@ -206,6 +206,25 @@ try {
   ok("HC-own-relay", before === 0 && dials.some((u) => u.startsWith(`${own}/v1/connect?host=${ID}`)), "a host by the site's own relay: dialed there once the site says it serves it, not before", { before, dials });
   await send("Fetch.disable"); await send("Network.disable");
 
+  // ---- a host whose agents work outside the folder it shares: a file they write there is never this browser's own file of
+  //      that name; what came with it is shown, or where it is
+  const away = mkdtempSync(join(tmpdir(), "sb-agents-hcaway-"));
+  const H2 = startHost({ ...hostOpts, dir: join(home, ".second-host"), name: "far box", work: away, port: 0 });
+  try {
+    await ev(`(async () => { localStorage.removeItem("sb-hosts-v1"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-host-device-v1"); q.onsuccess = q.onerror = q.onblocked = r; }); return true; })()`);
+    await go(`${origin}/agents/?speed=20&ui=next#${H2.transport.pairing().query}`);
+    await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+    await click("dialog[open] .sb-yes");
+    await until(`!!document.querySelector("#threads .thost .conn.on") && /on far box/.test(${who})`, 15000);
+    const shown = `(document.querySelector("#artifacts")?.innerText ?? "")`;
+    for (const [name, want, what] of [["note.txt", /written by the stub: note\.txt/, "a text file: what its host sent of it"], ["book.ipynb", /on far box, outside the files it shares/, "a notebook: where it is"]]) {
+      await say(`tool ${name}`);
+      await until(`[...document.querySelectorAll("#log .artifact-card")].some((c) => c.innerText.includes(${JSON.stringify(name)}))`, 15000);
+      await ev(`([...document.querySelectorAll("#log .artifact-card")].findLast((c) => c.innerText.includes(${JSON.stringify(name)})).click(), true)`);
+      ok(`HC-outside-${name.split(".")[1]}`, await seen(`${want}.test(${shown})`, 5000) && !(await ev(`!!document.querySelector("#artifacts .file-path")`)), `a file outside the host's shared folder: never opened as this browser's own, ${what}`, await ev(shown));
+    }
+  } finally { H2.stop(); rmSync(away, { recursive: true, force: true }); }
+
   // ---- a sign-out in another tab: the hosts' section, their chats shown, and this browser's copies of them go
   await ev(`(async () => { localStorage.removeItem("sb-hosts-v1"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-host-device-v1"); q.onsuccess = q.onerror = q.onblocked = r; }); return true; })()`);
   await go(`${origin}/agents/?speed=20&ui=next#${H.transport.pairing().query}`);
@@ -217,8 +236,12 @@ try {
   const copies = `(async () => { const names = (await indexedDB.databases()).map((d) => d.name); if (!names.includes("sagebrush-host-chats-v1")) return 0; const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").count(); q.onsuccess = () => r(q.result); }); db.close(); return n; })()`;
   await (async () => { for (let i = 0; i < 50 && !(await ev(copies)); i++) await sleep(100); })();
   const had = await ev(copies);
+  // (the host's page open over it: it names the host)
+  await ev(`(document.querySelector("#threads .thost .thost-name").click(), true)`);
+  ok("HC-page-open", await seen(`!!document.querySelector("dialog.host-page-dlg[open]")`, 3000), "(the host's page, opened)", await ev(`document.querySelector("#threads .thost")?.outerHTML.slice(0, 400)`));
   await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`);
   ok("HC-signed-out", had > 0 && await seen(`!document.querySelector("#threads .thost") && !/private words/.test(${log}) && !/private words/.test(${side})`, 5000), "a sign-out in another tab: the host's section and its chat shown here go", { had, log: await ev(log), side: await ev(side) });
+  ok("HC-page-gone", await seen(`!document.querySelector("dialog.host-page-dlg")`, 2000), "…and the host's page, open then");
   await sleep(1500);
   ok("HC-copies-gone", (await ev(copies)) === 0 && (await ev(`localStorage.getItem("sb-host-chat-lists-v1") ?? "{}"`)) === "{}", "…and so do this browser's copies of its chats", { n: await ev(copies), lists: await ev(`localStorage.getItem("sb-host-chat-lists-v1")`) });
   ok("HC-errors-end", exceptions.length === 0, "no page exceptions to the end", exceptions.slice(0, 3));

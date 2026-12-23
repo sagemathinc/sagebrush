@@ -150,6 +150,9 @@ try {
   await slow(4000);
   await say("sent as the page goes");
   await sleep(200);
+  // (this browser signed out and paired anew since, and this tab hasn't heard: what it had on its way isn't kept)
+  const anew = await ev(`(() => { const k = "sb-hosts-v1", was = localStorage.getItem(k); localStorage.setItem(k, JSON.stringify(JSON.parse(was).map((h) => ({ ...h, paired: h.paired + 1 })))); localStorage.removeItem("sb-host-sent-v1"); dispatchEvent(new PageTransitionEvent("pagehide")); const v = localStorage.getItem("sb-host-sent-v1"); localStorage.setItem(k, was); return v ?? ""; })()`);
+  ok("HT-left-anew", !/sent as the page goes/.test(anew), "the page left after this browser was paired anew: a message on its way before isn't kept", anew);
   await go(`${origin}/agents/?speed=20&chat=${A}`);
   ok("HT-left", await seen(`/sent as the page goes/.test(${inBox}) || /sent as the page goes/.test(${log})`, 8000) && (said(A).includes("sent as the page goes") || /sent as the page goes/.test(await ev(inBox))), "the page left while a message is on its way: in the chat, or in its box", { box: await ev(inBox), said: said(A) });
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);

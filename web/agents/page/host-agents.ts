@@ -197,7 +197,12 @@ function drawn(l: Live, id: string) {
   // (its path is in the folder the agents work in, which the host names; one outside the host's files is shown as the
   //  event gave it)
   const place = `machine:${l.record.id}`, work = l.chats.work;
-  if (typeof work === "string") for (const a of t.artifacts) if (a.path && a.id.startsWith("host:") && !a.location) { a.location = place; a.path = `${work.replace(/\/+$/, "")}/${a.path.replace(/^\/+/, "")}`; a.body = ""; }
+  for (const a of t.artifacts) if (a.path && !a.location && work !== undefined) {
+    if (typeof work === "string" && a.id.startsWith("host:")) { a.location = place; a.path = `${work.replace(/\/+$/, "")}/${a.path.replace(/^\/+/, "")}`; a.body = ""; continue; }
+    // (never by its path: that would be this browser's own file of that name)
+    if (!a.body) { a.kind = "markdown"; a.body = `This file is on ${l.record.name}, outside the files it shares with this browser. Ask the agent there for a copy in its home folder to open it here.`; }
+    delete a.path;
+  }
   const had = arts.get(id), turn = runningTurn(t);
   arts.set(id, new Set(t.artifacts.map((a) => a.id)));
   if (had && turn && id === state.current && !fileMode) { const a = t.artifacts.findLast((x) => !had.has(x.id) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
@@ -349,9 +354,12 @@ type Sent = { host: string; chat: string; id: string; text: string; at: number; 
 function keepSent() {
   // (signed out, or every host forgotten, in another tab: nothing of them is written again)
   if (!hostRecords().length) { try { localStorage.removeItem(HOST_SENT); } catch {} return; }
-  const mine: Sent[] = [], at = Date.now();
-  for (const x of [...held].sort((a, b) => a.at - b.at)) back(x.id, x.text, x.at);
+  const mine: Sent[] = [], at = Date.now(), now = new Map(hostRecords().map((r) => [r.id, r.paired]));
+  // (nor of one host gone, or paired anew since: this tab may not have heard of a sign-out yet)
+  const still = (l: Live | undefined) => !!l && now.get(l.record.id) === l.record.paired;
+  for (const x of [...held].sort((a, b) => a.at - b.at)) if (still(hostOf(nowId(x.id)) ?? live.get(drafts.get(x.id)?.host ?? ""))) back(x.id, x.text, x.at);
   for (const [host, l] of live) {
+    if (!still(l)) continue;
     for (const x of held) { const chat = nowId(x.id); if (!drafts.has(chat) && hostOf(chat) === l) mine.push({ host, chat, id: x.mid, text: x.text, at }); }
     for (const x of l.chats.unansweredAll()) mine.push({ host, chat: x.conversation, id: x.id, text: x.text, at });
   }
@@ -702,7 +710,7 @@ if (typeof window !== "undefined" && uiNext()) {
     sync();
     settle(false);
     // (words shown a moment before, as the records went: not left on the screen either)
-    document.querySelector("dialog.host-gone-dlg")?.remove();
+    for (const d of document.querySelectorAll("dialog.host-gone-dlg, dialog.host-page-dlg, dialog.host-chat-dlg, .tmenu")) d.remove();
   });
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); });
   // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)

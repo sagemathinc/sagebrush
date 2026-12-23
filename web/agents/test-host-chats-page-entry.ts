@@ -2,7 +2,8 @@
 // the test calls (pair from a link's fragment, open a host's chats).
 import { openHostsDialog } from "./page/hosts";
 import { openHostChats } from "./page/host-chats";
-import { pairFromLink } from "../workspace/hostlink/hosts";
+import { forgetHostRecord, pairFromLink } from "../workspace/hostlink/hosts";
+import { forgetHosts } from "../workspace/hostlink/sign-out";
 import { readPairing } from "../workspace/hostlink/pair-url";
 
 (window as any).t = {
@@ -14,6 +15,8 @@ import { readPairing } from "../workspace/hostlink/pair-url";
   },
   open: (id: string) => openHostChats(id),
   hosts: () => openHostsDialog(),
+  forgetOne: (id: string) => forgetHostRecord(id),
+  signOut: () => forgetHosts(),
 };
 localStorage.setItem("sb-hosts-preview", "1");
 (window as any).ready = true;

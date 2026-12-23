@@ -2,7 +2,8 @@
 // files, host-files.ts): opened when first needed, opened again by whatever needs it next after it drops. Each user of
 // it is told the host's notifications and when the connection opens or closes; `gen` counts the openings, so a user
 // that missed one (it was opened by another) knows to catch up.
-import { openHost, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_CHANGED, hostRecords, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { hostLinkAuth, relaysFor } from "./hosts";
@@ -76,6 +77,15 @@ export function dropLink(id: string) {
   each(L.state);
   L.notify.clear(); L.state.clear(); L.tried.clear();
   try { c?.close(1000, "forgotten"); } catch {}
+}
+
+// (a host whose record is gone, forgotten or signed out, here or in another tab, in either UI: its link goes with it, so
+//  nothing left on the page dials it again)
+if (typeof window !== "undefined") {
+  const gone = () => { const now = new Set(hostRecords().map((r) => r.id)); for (const id of [...links.keys()]) if (!now.has(id)) dropLink(id); };
+  window.addEventListener(HOSTS_CHANGED, gone);
+  window.addEventListener(HOSTS_FORGOTTEN, gone);
+  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) gone(); });
 }
 
 /** The link as a Files location needs it (host-location.ts). */

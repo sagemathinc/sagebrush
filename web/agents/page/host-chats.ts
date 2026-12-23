@@ -7,6 +7,7 @@
 // a host's row there, as a window of its own. Folding the host's chats into the page's chat list is a later step.
 import { AGENT_NAMES, HostChats, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import type { HostClient } from "../../workspace/hostlink/host-client";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
 import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
@@ -21,6 +22,24 @@ type Live = { record: HostRecord; link: HostLink; readonly client: HostClient | 
 const live = new Map<string, Live>();
 /** the person's unsent text per conversation (host id, conversation id), kept while the page is open */
 const drafts = new Map<string, string>();
+
+/** the windows shown now, and the ones opened from them, each with its host */
+const windows = new Map<HTMLDialogElement, HostRecord>();
+function windowOf(d: HTMLDialogElement, host: HostRecord) {
+  windows.set(d, host);
+  d.addEventListener("close", () => { windows.delete(d); d.remove(); });
+}
+/** A host forgotten (`id`; none: every one, a sign-out), here or in another tab: its chats, the words not sent and its
+ *  windows go from the page at once (taken out here, not left to the close event: a tab in the background gets that only
+ *  once it's looked at). */
+function forgotten(id?: string) {
+  for (const h of [...live.keys()]) if (id === undefined || h === id) live.delete(h);
+  for (const k of [...drafts.keys()]) if (id === undefined || k.startsWith(`${id}:`)) drafts.delete(k);
+  let shown = "";
+  for (const [d, h] of [...windows]) if (id === undefined || h.id === id) { shown = h.name; windows.delete(d); d.close(); d.remove(); }
+  if (shown) toast(id === undefined ? "Sign out was chosen in this browser, so its hosts' chats were closed." : `${shown} was forgotten in this browser, so its chats were closed.`, 5000);
+}
+if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => forgotten());
 
 /** After the link (re)opened: the list, each open conversation's events since, and the host's model choices. */
 function catchUp(L: Live, link: HostLink): Promise<void> {
@@ -49,7 +68,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
     L.chats = new HostChats(proxy, { list: () => L.redraw(), change: () => L.redraw() });
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
-    link.state.add(() => { L.redraw(); void catchUp(L, link); });
+    link.state.add(() => { if (link.dropped) { forgotten(record.id); return; } L.redraw(); void catchUp(L, link); });
     live.set(record.id, L);
     l = L;
   }
@@ -85,13 +104,18 @@ export async function openHostChats(id: string) {
   const state = q<HTMLElement>(".hc-state"), list = q<HTMLElement>(".hc-list"), head = q<HTMLElement>(".hc-head"), log = q<HTMLElement>(".hc-log");
   const ask = q<HTMLElement>(".hc-ask"), text = q<HTMLTextAreaElement>(".hc-text"), steer = q<HTMLInputElement>(".hc-steer");
   let shown: string | null = null, l: Live | null = null, closed = false;
+  windowOf(d, record);
+  // (its host forgotten since, or signed out: nothing more is asked of it from here, not even by what was under way)
+  const link = linkOf(record), at = linkEpoch(), gone = () => link.dropped || linkEpoch() !== at;
   /** the person's model and thinking choices per conversation, until the host's list says the same */
   const pending = new Map<string, { model?: string; effort?: string }>();
   let queued = false;
   const redraw = () => { if (closed || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
   /** The host's connection, opened again if it dropped: false (and said) when it can't be. */
   const ensure = async (): Promise<boolean> => {
+    if (gone()) return false;
     l = await connect(record!, redraw);
+    if (gone()) return false;
     if (!l.client) { toast(`Can't reach ${record!.name}: ${l.down}`, 4000); draw(); return false; }
     return true;
   };
@@ -191,13 +215,13 @@ export async function openHostChats(id: string) {
       : `<pre class="hc-code">${a.body.length <= 65536 ? colorBlock(a.body, a.lang ?? "") ?? esc(a.body) : esc(a.body)}</pre>`;
     v.innerHTML = `<div class="hc-top"><h3>${esc(a.title)}</h3>${a.path ? `<span class="muted small">${esc(a.path)}</span>` : ""}<button type="button" class="hc-close ghost" aria-label="Close">✕</button></div>${body}`;
     (v.querySelector(".hc-close") as HTMLButtonElement).onclick = () => v.close();
-    v.addEventListener("close", () => v.remove());
+    windowOf(v, record!);
     document.body.append(v);
     v.showModal();
   }
 
   q<HTMLButtonElement>(".hc-close").onclick = () => d.close();
-  d.addEventListener("close", () => { closed = true; d.remove(); });
+  d.addEventListener("close", () => { closed = true; });
   q<HTMLButtonElement>(".hc-create").onclick = async () => {
     if (!(await ensure())) return;
     const r = await l!.chats.create(q<HTMLSelectElement>(".hc-agent").value as AgentKind);
@@ -222,6 +246,7 @@ export async function openHostChats(id: string) {
   d.showModal();
   state.textContent = "Connecting…";
   l = await connect(record, redraw);
+  if (gone()) return;
   if (!l.client) state.textContent = `Not connected: ${l.down}`;
   draw();
 }
