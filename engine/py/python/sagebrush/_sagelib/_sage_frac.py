@@ -244,6 +244,11 @@ def _pair(a, b, op, reverse=False):
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
             return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
+    if isinstance(a, FractionFieldElement) and (
+            op == "/" and not reverse and type(b).__name__ in ("Polynomial", "Polynomial_ff") and not b.parent().is_integral_domain()
+            or type(b).__name__ == "Series"  # (its own operators decide)
+            or type(b).__name__ == "PolynomialInexact" and b.parent().variable_name() != a._num.parent().variable_name()):
+        return a, None
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
         raise TypeError("self must be an integral domain")
     if _tower(a) or _tower(b):

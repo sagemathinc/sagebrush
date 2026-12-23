@@ -157,6 +157,9 @@ function cellSources(c: LiveCell, outputs: boolean): Source[] {
     const src = c.hl?.textContent?.startsWith(c.ta.value) ? c.hl : document.createTextNode(c.ta.value);
     out.push({ kind: "text", cls: "gs-code", lines: splitLines(src).slice(0, n) });
   }
+  // (an error the page found without running the cell: said over its output, as on the page)
+  const said = outputs && c.el.querySelector(".problem > div:not(.fixes)");
+  if (said) out.push({ kind: "text", cls: "gs-txt", lines: splitLines(said) });
   if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) {
     if (k.classList.contains("stdin") || k.classList.contains("fixes")) continue;
     if (k.tagName === "PRE") out.push({ kind: "text", cls: "gs-txt", lines: splitLines(k) });

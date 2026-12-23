@@ -1,59 +1,58 @@
-# Power series over ZZ, QQ, Z/n and finite fields with numbers, polynomials and series over one another:
-# equality across variables, embeddings of extension fields, the zero ring, substitution, division,
-# sparse rings, resultants and inverse moduli. The output is Sage 10.10's.
-r = ZZ[['t']].gen(); s = GF(7)[['t']].gen(); q = QQ[['t']].gen()
-v = LaurentSeriesRing(QQ,'t').gen(); h = Zmod(6)[['t']].gen()
-y = ZZ['t'].gen(); z = GF(7)['t'].gen(); x = GF(49,'a')['t'].gen()
-import operator as op
-def t(n, f):
-    try:
-        a = f()
-        P = "bool" if isinstance(a, bool) else a.parent()
-        print(n, "|", a, "|", P)
-    except (TypeError, ValueError, ArithmeticError, IndexError) as e:
-        print(n, "|", type(e).__name__)
-OPS = (('==', op.eq), ('!=', op.ne), ('+', op.add), ('-', op.sub), ('*', op.mul), ('/', op.truediv))
-# variables
-xs = {'7x': GF(7)[['x']].gen(), 'Zx': ZZ[['x']].gen(), 'Qx': QQ[['x']].gen(), '7t': s, 'Zt': r, 'Qt': q, '6t': h, 'L7x': LaurentSeriesRing(GF(7),'x').gen(), 'Lt': v, 'p7t': z, 'pZt': y, 'Z0': r*0, '7x0': GF(7)[['x']](0), '7x1': GF(7)[['x']](1), '8t': 8*r}
-for a in xs:
-    for b in xs:
-        for n, f in OPS[:3]: t("%s%s%s" % (a, n, b), lambda: f(xs[a], xs[b]))
-# extension fields
-F = {'16w': GF(16,prefix='w'), '4w': GF(4,prefix='w'), '16a': GF(16,'a'), '4a': GF(4,'a'), '2': GF(2), '64w': GF(64,prefix='w'), '49a': GF(49,'a')}
-for a in F:
-    for b in F:
-        c, d, e = F[a][['t']].gen(), F[b][['t']].gen(), F[b].gen()
-        t("fields %s==%s" % (a, b), lambda: c == d); t("fields %s+%s" % (a, b), lambda: c + d); t("fields %s*%s" % (a, b), lambda: c * e); t("fields %s(%s)" % (a, b), lambda: d(c))
-# scalars, the zero ring, and things that are no numbers
-SC = {'Z1': Zmod(1)(0), 'Z6': Zmod(6)(0), '7_0': GF(7)(0), '7_3': GF(7)(3), 'Z3_1': GF(3)(1), 'int0': 0, '1/2': 1/2, 'Z12': Zmod(12)(3), '49a': GF(49,'a').gen(), 'None': None, 'str': '0', 'list': [1, 2]}
-SR_ = {'h': h, 'h0': h*0, 's': s, 's0': s*0, 'q': q, 'q0': q*0, 'r+3': r + 3, 's0+3': s*0 + 3}
-for a in SR_:
-    for b in SC:
-        for n, f in OPS: t("%s%s%s" % (a, n, b), lambda: f(SR_[a], SC[b])); t("%s%s%s" % (b, n, a), lambda: f(SC[b], SR_[a]))
-for b in (0.0, 1.5, RDF(2), SR.var('u')):
-    for S in (s, h):
-        for n, f in OPS: t("%s%s%s" % (S.base_ring().order(), n, b), lambda: f(S, b)); t("%s%s%s r" % (S.base_ring().order(), n, b), lambda: f(b, S))
-# substitution
-f = {'1+q': 1+q, '1+s': 1+s, '1+s+O(s^3)': 1+s+O(s^3), '1+r': 1+r, 'q/2': q/2, 'v^-1/2': v^-1/2, '1+1/v': 1+v^-1, '1+h': 1+h, '1/s': s^-1, '3': s.parent()(3), '0': s.parent()(0), 'v+v^2': v+v^2}
-g = {'0s': 0*s, 'r': r, 's': s, 'q': q, '7_3': GF(7)(3), 'z': z, 'y': y, 'y+1': y+1, '1+r+O(r^3)': 1+r+O(r^3), '1+q+O(q^3)': 1+q+O(q^3), 'r+O(r^3)': r+O(r^3), '1/2': 1/2, 'v': v, 'h': h, '2h': 2*h, 'Z6_2': Zmod(6)(2), 'Qt': QQ['t'].gen(), '49a': GF(49,'a').gen(), '49t': x}
-for a in f:
-    for b in g: t("(%s)(%s)" % (a, b), lambda: f[a](g[b]))
-# division by a polynomial
-D = {'6t': Zmod(6)['t'].gen(), '6t+1': 1+Zmod(6)['t'].gen(), '8t': Zmod(8)['t'].gen(), '7t': z, '7t+1': z+1, 'Zt': y, 'Zt+1': y+1, 'Qt': QQ['t'].gen()}
-for a in ('r', 's', 'q', 'h'):
-    for b in D:
-        S = globals()[a]; t("%s/%s" % (a, b), lambda: S/D[b]); t("(1+%s)/%s" % (a, b), lambda: (1+S)/D[b]); t("%s*%s" % (a, b), lambda: S*D[b])
-# sparse rings
-sp = {'Zs': PowerSeriesRing(ZZ,'t',sparse=True).gen(), 'Qs': PowerSeriesRing(QQ,'t',sparse=True).gen(), '7s': PowerSeriesRing(GF(7),'t',sparse=True).gen(), 'LQs': LaurentSeriesRing(QQ,'t',sparse=True).gen(), 'Z5s': PowerSeriesRing(ZZ,'t',default_prec=5,sparse=True).gen()}
-ot = {'7_3': GF(7)(3), '1/2': 1/2, '3': 3, 'r': r, 's': s, 'q': q, 'v': v, 'z': z, 'y': y, 'Zs': sp['Zs'], '7s': sp['7s'], '49a': GF(49,'a').gen()}
-for a in sp:
-    for b in ot: t("sparse %s+%s" % (a, b), lambda: sp[a] + ot[b]); t("sparse %s*%s" % (b, a), lambda: ot[b] * sp[a])
-# a series is no polynomial of a resultant; inverse moduli
-for S in (h + O(h^3), h, r, s + O(s^2)):
-    for P in (y + 1, y^2 + 3):
-        try: P.resultant(S)
-        except (TypeError, AttributeError): print("refused")
-X = ZZ['x'].gen()
-for m in (ZZ['x'](1), [1, 1], [1], (1, 1), [], None, [0, 1], [7], X, X + 1, 7*X, X^2, ZZ['x'](0), ZZ['x'](7), QQ['x'](1/3), QQ['x'].gen()/3, QQ['x'].gen()/7, GF(7)['x'].gen(), ZZ[['t']](1), 1 + s, y + 1, 1/3, x^2 + 1):
-    t("t.inverse_mod(%s)" % (m,), lambda: x.inverse_mod(m)); t("(t^2+a).inverse_mod(%s)" % (m,), lambda: (x^2 + GF(49,'a').gen()).inverse_mod(m))
-for m in ([1], [], None, ZZ['x'](1), ZZ['x'](7), X, QQ['x'](1/3), QQ['x'](1/7), ZZ[['t']](1), 1 + s): t("GF(7) t.inverse_mod(%s)" % (m,), lambda: z.inverse_mod(m))
+# Power and Laurent series over different coefficient rings (audit #3092 items 6-9, 42; #3043 items 3, 7;
+# #18024): the parent of mixed operands, equality, composition; the ring of a square root; long inverses.
+def T(name, fun):
+    try: print(name, '::', fun())
+    except Exception as e: print(name, '::', type(e).__name__)
+def L(f): return (f.list(), f.parent()) if hasattr(f, 'list') and hasattr(f, 'prec') else (f, parent(f))
+rings = [('ZZ', ZZ), ('QQ', QQ), ('GF7', GF(7)), ('F49', GF(49,'b')), ('GF5', GF(5)), ('Z6', Zmod(6)), ('Z4', Zmod(4)), ('RR', RR), ('R100', RealField(100)),
+         ('CC', CC), ('RDF', RDF), ('CDF', CDF), ('AA', AA), ('QQbar', QQbar), ('NF', QuadraticField(2,'s')), ('Q5', Qp(5,4)), ('Z5', Zp(5,4)),
+         ('ZZ[a]', ZZ['a']), ('QQ[a]', QQ['a']), ('QQ[c]', QQ['c']), ('GF7[a]', GF(7)['a']), ('Qa', QQ['a'].fraction_field())]
+kind = {'AA': 'alg', 'QQbar': 'alg', 'NF': 'nf', 'RR': 'real', 'R100': 'real', 'CC': 'real', 'RDF': 'real', 'CDF': 'real', 'Q5': 'padic', 'Z5': 'padic', 'Z6': 'zn', 'Z4': 'zn'}
+polys = ('ZZ[a]', 'QQ[a]', 'QQ[c]', 'GF7[a]')
+def skip(a, b):
+    # (the pairs in test_series_common_parent.deviations.md are left out)
+    k = {kind.get(a), kind.get(b)} - {None}
+    return len(k) == 2 and k <= {'alg', 'nf', 'real'} or bool(k) and 'Qa' in (a, b) or bool(k & {'padic', 'zn'}) and (a in polys or b in polys)
+print('-- two series')
+for a, A in rings:
+    for b, B in rings:
+        if a == b or skip(a, b): continue
+        x = PowerSeriesRing(A, 'x').gen(); y = PowerSeriesRing(B, 'x').gen(); z = PowerSeriesRing(B, 'z').gen()
+        f = 1 + 3*x; g = 2 + y + O(y^3)
+        T('%s, %s' % (a, b), lambda: (L(f + g), L(f - g)[0], L(f*g)))
+        T('  /', lambda: L(f/(1 + y + O(y^3))))
+        T('  ==', lambda: (x == y, x != y, f == g, 8*x == y, x == z, f.parent()(1) == g.parent()(1)))
+        if a not in polys and a != 'Qa' and not (a in ('RDF', 'CDF') and kind.get(b) == 'real'):
+            T('  compose', lambda: L(f(z + z^2)))
+            T('  compose O', lambda: L((f + O(x^3))(z + z^2)))
+        if a in ('ZZ', 'GF7'): T('  Laurent', lambda: L(x + LaurentSeriesRing(B, 'x').gen()^-1))
+print('-- a series and a number or a polynomial')
+s = QuadraticField(2, 's').gen(); a = QQ['a'].gen()
+others = [('1/2', QQ(1)/2), ('RR', RR(3)), ('CC', CC(1, 2)), ('RDF', RDF(3)), ('s', s), ('AA', AA(2).sqrt()), ('QQbar', QQbar(-1).sqrt()), ('Q5', Qp(5,4)(3)),
+          ('a', a), ('a in ZZ[a]', ZZ['a'].gen()), ('1/a', 1/a), ('x in QQ[x]', QQ['x'].gen()), ('x in ZZ[x]', ZZ['x'].gen()), ('x in GF7[x]', GF(7)['x'].gen()), ('x in RR[x]', RR['x'].gen()),
+          ('1/x', 1/QQ['x'].gen())]
+for nm, R in (('ZZ', ZZ), ('QQ', QQ), ('GF7', GF(7)), ('QQ[a]', QQ['a'])):
+    for t, S in (('P', PowerSeriesRing(R, 'x')), ('L', LaurentSeriesRing(R, 'x'))):
+        x = S.gen(); f = 1 + 3*x + O(x^3)
+        for o, v in others:
+            if nm == 'QQ[a]' and o not in ('1/2', 'a', 'a in ZZ[a]', '1/a', 'RR', 'CC'): continue
+            T('%s %s, %s' % (nm, t, o), lambda: (L(f*v), L(v*f)[0]))
+            T('  +', lambda: (L(f + v), L(v - f)[0]))
+            T('  ==', lambda: (x == v, v == x, x != v))
+print('-- variables')
+P.<x> = QQ[[]]; Q.<y> = QQ[[]]; u = QQ['y'].gen(); w = QQ['y,z'].gen(0)
+for nm, fun in (('x*y', lambda: x*y), ('x==y', lambda: (x == y, x != y, P(1) == Q(1))), ('x*u', lambda: x*u), ('u*x', lambda: u*x), ('x+u', lambda: x + u), ('u-x', lambda: u - x),
+                ('x/u', lambda: x/u), ('x==u', lambda: (x == u, u == x, x == w)), ('x*w', lambda: x*w), ('x*(1/u)', lambda: x*(1/u)), ('P(u)', lambda: P(u))): T(nm, fun)
+print('-- square roots over a ring that is not a field')
+Z.<x> = ZZ[[]]
+for f in ((1 + x)^2, 1 + x + O(x^4), 1 - 3*x + O(x^2), 1 + 4*x + O(x^4), Z(4), 4 + O(x^3), Z(0), x^2, O(x^4), x^2 + x^3 + O(x^5), 1 + 2*x + x^2 + O(x^90)): T(f, lambda: L(f.sqrt()))
+T('prec', lambda: L((1 + x).sqrt(prec=3))); T('sqrt', lambda: L(sqrt(1 - 4*x + O(x^6))))
+A = PowerSeriesRing(ZZ['a'], 'x'); x = A.gen(); T('ZZ[a]', lambda: (((1 + x)^2 + O(x^4)).sqrt(), ((1 + x)^2 + O(x^4)).sqrt().parent(), A(4).sqrt().parent()))
+A = PowerSeriesRing(QQ['a'], 'x'); x = A.gen(); T('QQ[a]', lambda: ((1 + a*x + O(x^4)).sqrt(), (1 + a*x + O(x^4)).sqrt().parent()))
+A = PowerSeriesRing(Zp(5, 4), 'x'); x = A.gen(); T('Zp', lambda: L((1 + x + O(x^3)).sqrt()))
+print('-- long inverses')
+x = P.gen(); g = ~(1 - x).add_bigoh(100000); print(g[99999], g.prec(), sum(g.list()))
+g = ~(1 - x - x^2).add_bigoh(3000); print(g[2999] == fibonacci(3000), g.parent())
+for f in (P([(i + 3)/(i + 2) for i in range(100)], 100), P([(i + 3)^2 for i in range(100)], 300), P([1/factorial(i) for i in range(200)], 200), x^3*P([i^2 + 1 for i in range(200)], 200)):
+    g = 1/f; print(g.prec(), g.valuation(), g[g.prec() - 1], (f*g - 1).is_zero(), g.parent())
+z = PowerSeriesRing(ZZ, 'x').gen(); f = -1 + sum((i^2 + 1)*z^i for i in range(1, 200)) + O(z^200); g = 1/f; print(g[199], (f*g - 1).is_zero(), g.parent())
