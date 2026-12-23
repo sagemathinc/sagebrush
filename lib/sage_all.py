@@ -3977,6 +3977,9 @@ def power_mod(a, k, m):
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
     """
+    a, m = _nf_rational(a), _nf_rational(m)
+    if getattr(a, "_is_nf_element", False):
+        raise TypeError("no powers modulo %s in %r" % (m, a.parent()))
     return pow(a, _nf_rational(k), m)
 
 

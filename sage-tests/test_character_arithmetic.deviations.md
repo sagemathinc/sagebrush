@@ -5,8 +5,8 @@ Every line of test_character_arithmetic.out is Sage 10.10's output. The inputs b
 Ours is a value where Sage raises:
 
 - `kronecker_character(10^20 + 39)(5)`. Sage: OverflowError. Ours: 1. Proof: 10^20 + 39 is a prime p = 4 mod 5, so (5/p) = (p/5) = 1 by reciprocity.
-- `3^c(1)`, `3^c(2)`, `power_mod(c(2), 3, 5)`. Sage: NotImplementedError twice, TypeError. Ours: 3, 1/3, -1. Proof: c(1) = 1 and c(2) = -1.
-- `c(2).numerator()`, `c(2).digits()`, `c(2).valuation(2)`. Sage: AttributeError twice, TypeError. Ours: those of the integer -1.
+- `3^c(1)`, `3^c(2)`, `power_mod(c(2), 3, 5)`. Sage: NotImplementedError twice, TypeError. Ours: 3, 1/3, 4. Proof: c(1) = 1, c(2) = -1 and (-1)^3 = 4 mod 5.
+- `c(2).digits()`, `c(2).valuation(2)`. Sage: AttributeError, TypeError. Ours: those of the integer -1.
 - `(x^2 + 1)//a` for x in QQ[]. Sage: TypeError, though it computes a//x and x % a. Ours: 1/2*a*x^2 + 1/2*a, the quotient over Q(a).
 
 Ours is a different value:

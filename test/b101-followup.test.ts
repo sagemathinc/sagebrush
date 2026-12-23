@@ -150,8 +150,8 @@ print(chi(2).parent(), numpy.array(chi.values()), numpy.array(chi.values()).sum(
 t = time.time()
 print(kronecker_character(10^20 + 39)(5), DirichletGroup(100003).gen()^50001 == kronecker_character(-100003), time.time() - t < 60)
 print(vector([chi(2), 1]).norm(1), vector(chi.values()).norm(), 3^chi(2), sorted([3, chi(2)]), hash(DirichletGroup(5).gen()) == hash(DirichletGroup(5, CyclotomicField(8)).gen()))
-print(type(DirichletGroup).__name__ != '', 'Fraction' in globals())
-`, "Cyclotomic Field of order 2 and degree 1 [ 0  1 -1] 0 -1\n1 True True\n2 sqrt(2) 1/3 [-1, 3] True\nTrue False"],
+print(power_mod(chi(2), 3, 5), pow(3, chi(1), 5), 'Fraction' in globals())
+`, "Cyclotomic Field of order 2 and degree 1 [ 0  1 -1] 0 -1\n1 True True\n2 sqrt(2) 1/3 [-1, 3] True\n4 3 False"],
   // (Sage 10.10's entries and rings)
   ["number field elements times matrices and vectors", `
 a = QuadraticField(2, 'a').gen(); y = var('y'); c = DirichletGroup(3).gen()(2)
