@@ -960,8 +960,10 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if isinstance(copy, str):
+        raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
     if not copy:
-        return _np.asarray(a, dtype, copy, order)
+        return _np.asarray(a, dtype, None if copy is None else False, order)
     if isinstance(a, ndarray) and a.ndim > 1:
         o = "K" if order is None else _array_order(order)
         # A chooses a contiguous layout for a plain copy. A cast keeps
