@@ -132,6 +132,27 @@ original double evaluation. The same rule applies to zeta, Ei, Lambert W,
 complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
 exercise the original symbolic calls.
 
+## `solver='GLPK'` never overspends a budget
+
+GLPK accepts an integer variable that is within `10^-5` of an integer in its relaxation, and doesn't check the
+constraints again after rounding.  So its answer can break a constraint, and which one it breaks depends on the path
+of its simplex method.  Sagebrush accepts a rounded solution only if every constraint holds up to the roundoff of
+floats, and otherwise searches on, so the value is the true optimum.
+
+| Input (binary `x`, `y`; maximize `3*x + y`) | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `20.0001*x + 15*y <= 35` | `4.0`, spending 35.0001 | `3.0`, spending 20.0001 |
+| `1000.005*x + 500*y <= 1000` | `3.0`, spending 1000.005 | `1.0`, spending 500 |
+| `0.01000009*x + 0.005*y <= 0.01` | `3.0`, spending 0.01000009 | `1.0`, spending 0.005 |
+| `1000.01*x + 750*y <= 1000`, with `p.set_max(y, 0)` | `3.0`, spending 1000.01 | `0.0`, spending 0 |
+| `x + z <= 1 - 1/10^5` with a real `z >= 0`; maximize `x` | `1.0` | `0.0` |
+
+The first row's budget has four possible selections, which cost 0, 15, 20.0001 and 35.0001, so 3 is the best within 35.
+The other rows are checked in the same way.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/sage-deviations.test.ts`.
+
 ## Symbolic equalities of logarithms
 
 Sagebrush proves zero for constant linear forms in principal logarithms
