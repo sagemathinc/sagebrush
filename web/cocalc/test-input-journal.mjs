@@ -379,30 +379,40 @@ const lossy = async () => {
   };
   t.save = (code) => { t.store.markEdited(); const p = t.store.save({ mode: "python", cells: [{ id: "c0", code }, { id: "c1", code: "cd" }] }); p.catch(() => {}); return p; };
   t.disk = () => new TextDecoder().decode(t.fake.disk.get(path).bytes);
+  t.landed = () => { const text = t.disk(); assert.ok(text.includes(LONG)); return text; };
   return t;
 };
+const soon = () => new Promise((r) => setTimeout(r, 5));
 await row("an outside edit over this tab's write whose reply was lost doesn't count what was typed here", async () => {
   const t = await lossy();
-  t.reply = "lost"; t.save("ab" + LONG); await t.advance(500);
-  t.fake.touch(path, t.disk().replace("cd", "cXd"));
+  t.reply = "lost"; t.save("ab" + LONG); await soon();
+  t.fake.touch(path, t.landed().replace('"cd"', '"cXd"'));
   await t.advance(20000); await t.store.check();
   assert.deepEqual(outsides(t), [outside(1, 1)]);
 });
 await row("an outside edit read before this tab's write is answered is recorded once", async () => {
   const t = await lossy();
   let answer; t.reply = new Promise((r) => { answer = r; });
-  t.save("ab" + LONG); await t.advance(500); await new Promise((r) => setTimeout(r, 5));
-  t.fake.touch(path, t.disk().replace("cd", "cXd"));
+  t.save("ab" + LONG); await soon();
+  t.fake.touch(path, t.landed().replace('"cd"', '"cXd"'));
   await t.store.check();
-  answer(); await new Promise((r) => setTimeout(r, 5));
+  answer(); await soon();
   await t.advance(5000); await t.store.check();
   t.store.reload(); t.fake.touch(path, t.disk()); await t.store.check(); await t.store.check();
   assert.deepEqual(outsides(t), [outside(1, 1)]);
 });
 await row("this tab's lost write, found again, then touched, is no outside edit", async () => {
   const t = await lossy();
-  t.reply = "lost"; t.save("ab" + LONG); await t.advance(20000);
-  t.fake.touch(path, t.disk()); await t.store.check(); await t.store.check();
+  t.reply = "lost"; t.save("ab" + LONG); await soon();
+  const landed = t.landed();
+  // (write access goes and comes back: the waiting save is refused, the newer edit is the one sent, and it fails)
+  t.store.session.caps = { ...t.store.session.caps, write: false }; t.store.pump();
+  t.save("ab" + LONG + "y");
+  t.store.session.caps = { ...t.store.session.caps, write: true };
+  t.fake.fail("DISK_FULL", { times: 1, verbs: ["writeIfUnchanged"] });
+  t.store.pump(true); await soon(); await t.advance(1500); await soon();
+  assert.equal(t.store.diskText, landed);
+  t.fake.touch(path, landed); await t.store.check(); await t.store.check();
   assert.deepEqual(outsides(t), []);
 });
 await row("an outside edit found while nothing can be written is recorded once it can", async () => {
