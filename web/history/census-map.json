@@ -388,6 +388,14 @@
   "workspace/sync-client.ts|1|if (found.length) await inTx(this.w.ws, META, \"readwrite\", async (tx) => { for (const [sha, at] of found) tx.objectStore(META).put(at, addrKey(c.ns, sha)); });": {
    "class": "NOT-SOURCE",
    "why": "meta only (the sealed files' address map)"
+  },
+  "workspace/hostlink/device-key.ts|1|const s = db.transaction(STORE, \"readwrite\").objectStore(STORE);": {
+   "class": "NOT-SOURCE",
+   "why": "this browser's pairing key for its hosts, kept in a database of its own (one record): no source store"
+  },
+  "workspace/hostlink/device-key.ts|1|try { await req(db.transaction(STORE, \"readwrite\").objectStore(STORE).delete(ID)); } finally { db.close(); }": {
+   "class": "NOT-SOURCE",
+   "why": "the pairing key's one record removed from that database: no source store"
   }
  }
 }
