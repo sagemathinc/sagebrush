@@ -292,3 +292,11 @@ for f in (lambda: SR(2.5)/AA(0), lambda: SR(RDF(0.1))/(s - s), lambda: SR(0.0)/Q
     check(f)
 check(lambda: (SR(0.0) - AA(0), AA(0) - SR(0.0), SR(0.0) - AA(2), sin(SR(0.0) + AA(2)), parent(SR(0.0) - QQbar(I)), SR(0.0) - s))
 check(lambda: (RDF(AA(10^400)), SR(RDF(2.5))*AA(10^400), SR(RDF(2.5)) - AA(10^400), SR(RDF(2.5))*AA(10^300)))
+
+# An algebraic number without an exact expression here, beside sqrt(2): an algebraic number, too
+c, z = AA(2)^(1/3), matrix(QQ, 3, [0,0,2,1,0,0,0,1,0]).eigenvalues()[0]
+check(lambda: (sqrt(2) + c, c + sqrt(2), sqrt(2) - c, c - sqrt(2), sqrt(2)*c, c*sqrt(2), sqrt(2)/c, c/sqrt(2)))
+check(lambda: (sqrt(3)*z, z*sqrt(3), (1 + sqrt(2))*c, c - sqrt(2)*I, 2^(1/3)/c == 1, sqrt(3)*QQbar(c), parent(sqrt(2) + c)))
+check(lambda: (sqrt(3)*vector(AA, [c, 1]), vector(AA, [c, 1])*sqrt(3), sqrt(3)*matrix(AA, 1, [c]), matrix(AA, 1, [c])/sqrt(3)))
+for f in (lambda: c + pi, lambda: x*c, lambda: c - 1.5*sqrt(2), lambda: (sqrt(2) - sqrt(2))/c, lambda: c/(sqrt(2)*sqrt(2) - 2)):
+    check(f)
