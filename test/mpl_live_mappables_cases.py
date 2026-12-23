@@ -8,6 +8,7 @@ import matplotlib
 matplotlib.use("agg")
 import matplotlib.pyplot as plt
 from matplotlib.cm import ScalarMappable
+from matplotlib.collections import LineCollection
 from matplotlib.colors import BoundaryNorm, ListedColormap, LogNorm, Normalize, TwoSlopeNorm
 
 try:
@@ -560,3 +561,28 @@ def image_made_with_reversed_limits():
         print(e)
     im.set_clim(0, 5)
     print(pixels(im))
+
+
+@case
+def line_collection_colorbars():
+    # (a LineCollection has no norm in Sagebrush: it keeps its limits, and those of every colorbar of it, itself)
+    segments = [[(0, 0), (1, 1)], [(0, 1), (1, 0)], [(0, .5), (1, .5)]]
+    for values in ([1., 2., 5.], [3., 3., 3.], [0., 0., 0.]):
+        for o in ("vertical", "horizontal"):
+            plt.close("all")
+            fig, ax = plt.subplots()
+            lc = ax.add_collection(LineCollection(segments, array=np.array(values)))
+            cb = fig.colorbar(lc, ax=ax, orientation=o)
+            view = cb.ax.get_ylim if o == "vertical" else cb.ax.get_xlim
+            show = lambda: [round(float(v), 6) for v in (*lc.get_clim(), *view(), cb.vmin, cb.vmax)]
+            print(values, o, show())
+            lc.set_clim(0, 10)
+            print(show())
+            lc.set_clim(4, 4)
+            print(show())
+            lc.autoscale()
+            fig.canvas.draw()
+            print(show(), lc.get_colors().round(6).tolist())
+            second = fig.colorbar(lc, ax=ax)
+            lc.set_clim(-1, 1)
+            print(show(), [round(float(v), 6) for v in second.ax.get_ylim()])
