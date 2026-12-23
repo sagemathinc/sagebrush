@@ -986,6 +986,8 @@ class Regex:
     def pieces(self, s):
         """strsplit()'s pieces of s, as (start, end): each search is of the rest of the text, as a text of its own."""
         at, n = 0, len(s)
+        # (asked once: Sagebrush's own Python reads the whole string for isascii(), each time)
+        refused = self.wide and s.isascii()
         while at < n:
             if self.fresh and at:
                 m, base = self.first.search(s[at:]), at
@@ -996,7 +998,7 @@ class Regex:
                 return
             b, e = base + m.start(), base + m.end()
             if e == at:
-                if self.wide and s.isascii():
+                if refused:
                     # (R 4.5.3: strsplit(c("\u00e9", "ab"), "^")[[2]] is "" "", not "a" "b")
                     raise NotSupported("strsplit() at an empty match, where some of the text isn't ASCII")
                 yield at, at + 1  # (an empty match here cuts one character)

@@ -650,9 +650,10 @@ def _all_matches(rx, x, perl, ascii_only):
         total = most = 0
         for s in x:
             k = 0
+            refused = perl and s is not None and not s.isascii()
             for b, e, _ in () if s is None else rx.all(s):
                 k += 1
-                if b == e and perl and not s.isascii():
+                if refused and b == e:
                     raise NotSupported("gregexpr(perl = TRUE) at an empty match in text that isn't ASCII")
             total += max(1, k)
             most = max(most, k)
