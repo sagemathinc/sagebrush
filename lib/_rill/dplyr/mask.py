@@ -73,6 +73,7 @@ class Forwarded(_Promise):
 
 # (the calls a selection is made of)
 _SELECTION_CALLS = ("-", "!", ":", "c", "&", "|", "(")
+_SELECTION_HELPERS = ("starts_with", "ends_with", "contains", "matches", "everything", "last_col", "all_of", "any_of")
 # (the verbs' own options: evaluated as a function's arguments are, once, never among the data's columns)
 _COUNTING = ("sort", "name", "wt", ".drop")
 OPTIONS = {"count": _COUNTING, "tally": _COUNTING, "group_by": (".add", ".drop"), "summarise": (".groups", ".by"),
@@ -134,7 +135,10 @@ def _names_only(e, names):
     if isinstance(e, Sym):
         return e.name in names
     if isinstance(e, Lang):
-        return isinstance(e.fn, Sym) and e.fn.name in _SELECTION_CALLS and all(_names_only(a, names) for _, a in e.args)
+        # (a helper's own arguments are values, not columns: constants only)
+        names = names if not isinstance(e.fn, Sym) or e.fn.name not in _SELECTION_HELPERS else ()
+        return isinstance(e.fn, Sym) and (e.fn.name in _SELECTION_CALLS or e.fn.name in _SELECTION_HELPERS) and all(
+            _names_only(a, names) for _, a in e.args)
     return isinstance(e, RVector)
 
 

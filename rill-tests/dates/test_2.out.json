@@ -35,6 +35,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0\n[1] -1\nlogical(0)\n[1] FALSE\n[1] 1\n[1] TRUE\n[1] 1\n[1]  1 NA\n"
+  },
+  {
+   "id": "seq-date-by-length-before-class",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(\"2020-01-01\"), by = as.Date(c(1, 2)), length.out = 3) : \n  'by' must be of length 1\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-date-by-date-mode",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(\"2020-01-01\"), by = as.Date(1), length.out = 3) : \n  invalid mode for 'by'\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-date-by-factor-length",
+   "status": 1,
+   "stderr": "Error in seq.Date(as.Date(\"2020-01-01\"), by = factor(c(1, 2)), length.out = 3) : \n  'by' must be of length 1\nCalls: seq -> seq.Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-by-date-never-used",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 0\ninteger(0)\ninteger(0)\ninteger(0)\n"
+  },
+  {
+   "id": "seq-by-date-bad-length",
+   "status": 1,
+   "stderr": "Error in seq.default(1, by = as.Date(1), length.out = -1) : \n  'length.out' must be a non-negative number\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-by-date-too-many",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 2, by = as.Date(1), length.out = 2) : \n  too many arguments\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/dates/test_2.R",

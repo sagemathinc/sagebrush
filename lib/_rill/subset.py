@@ -73,11 +73,14 @@ def _match(rest, formals):
             raise NotSupported("subset() with two partial names for one argument")
         partial[hits[0]] = e
     got.update(partial)
+    # (a named empty argument leaves its formal open to position, as args.match has it)
+    empty = {f for f, e in got.items() if e is MISSING}
     for e in unnamed:
-        free = [f for f in formals if f not in got]
+        free = [f for f in formals if f not in got or f in empty]
         if not free:
             raise NotSupported("subset() with further arguments")
         got[free[0]] = e
+        empty.discard(free[0])
     return {f: e for f, e in got.items() if e is not MISSING}
 
 

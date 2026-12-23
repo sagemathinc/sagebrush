@@ -217,7 +217,7 @@ ASSIGNMENTS = {"<-", "<<-", "=", "->", "->>"}
 # (calls that a case's printed output may hold without the program's writing them, each read and judged: print()'s and
 # str()'s notation, an lm summary's Pr(>|t|), the note at max.print; and calls that R's own messages name)
 NOTATION = ("attr", "Pr", "getOption", "factor", "num", "chr", "cplx", "int", "logi")
-MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)")
+MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)", "is.atomic(x)", "as.environment(NULL)")
 VECTORS = ("raw", "logical", "integer", "numeric", "character", "complex", "c")
 LOOPS = ("for", "if", "while", "repeat")
 OPERATORS = {"+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!"}

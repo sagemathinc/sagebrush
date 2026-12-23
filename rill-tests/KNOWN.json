@@ -760,16 +760,6 @@
    "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
    "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
   },
-  "rill-tests/str/test_1.R#str-10": {
-   "class": "not-implemented",
-   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
-   "sha256": "4dc6a8baffc4fce2eb7218109b5dc8ff1c83e6f535082591848c682145a96701"
-  },
-  "rill-tests/str/test_1.R#str-9": {
-   "class": "not-implemented",
-   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
-   "sha256": "33f8ecf75c06d455302ed8a03936d52cf46b95ee8349dee605278c3e4e3e5353"
-  },
   "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
@@ -1054,11 +1044,6 @@
    "class": "not-implemented",
    "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
    "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
-  },
-  "rill-tests/dplyr/test_6.R#dots-refused-selection": {
-   "class": "not-implemented",
-   "reason": "a selection helper forwarded through a caller's `...`: only column names are taken from there yet; refused (phase D's tidyselect)",
-   "sha256": "1935aed3388eb694d6df16dd5ce381e004c884a24e20ce481afbf633a22f3c8b"
   },
   "rill-tests/apply/test_2.R#with-callback-of-the-callers-name": {
    "class": "not-implemented",
