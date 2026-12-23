@@ -740,7 +740,7 @@ class MPolynomialRing_(_ParentMethods):
             Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
         """
         if not self.is_integral_domain():
-            raise TypeError("self must be an integral domain.")
+            raise TypeError("self must be an integral domain")
         return _FractionField(self)
 
     # ---- conversion
@@ -1676,7 +1676,9 @@ class MPolynomial:
             # (no symbolic expression in characteristic p, as Sage)
             return None
         if isinstance(o, _F):
-            if o.denominator != 1 and _ring_kind(R._base) in ("ZZ", "mod", "ff"):
+            # (QQ(2) too: x + QQ(2) is in QQ[x, y] for x in ZZ[x, y], and a
+            # TypeError for x in GF(7)[x, y])
+            if _ring_kind(R._base) in ("ZZ", "mod", "ff"):
                 return None
         elif not isinstance(o, int) and not hasattr(o, "_op"):
             # (a symbolic expression is read by its variables' names)
@@ -1716,6 +1718,28 @@ class MPolynomial:
             return S(self), _constant(S, o) if scalar else S(o)
         except (TypeError, ValueError, AttributeError, NotImplementedError):
             return None
+
+    def _over_finite(self, o):
+        """(self, o) over GF(q), for self over QQ and a divisor o in
+        GF(q)[x], or a fraction of its elements, x the first variable of
+        self's ring; None otherwise.  Sage divides them (and only divides:
+        x + o and x*o are TypeErrors) though QQ does not coerce into GF(q);
+        1/7 has no image in GF(7): ZeroDivisionError."""
+        R = self._ring
+        if R._base is not _sa().QQ or type(o).__name__ not in ("Polynomial_ff", "FractionFieldElement"):
+            return None
+        P = o.parent()
+        K = P.base_ring()
+        if _kind(K) not in ("mod", "ff") or not K.is_field() or str(P.gen()) != R._names[0]:
+            return None
+        S = R.change_ring(K)
+        try:
+            num = S(self)
+        except (ValueError, ZeroDivisionError):
+            raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % int(K.characteristic())) from None
+        if type(o).__name__ == "FractionFieldElement":
+            return num * S(o.denominator()), S(o.numerator())
+        return num, S(o)
 
     def _pair(self, o):
         """self and o in their common ring; TypeError when there is none."""
@@ -1871,6 +1895,8 @@ class MPolynomial:
         o2 = self._coerce(o)
         if o2 is None:
             p = self._over_larger(o)
+            if p is None:
+                p = self._over_finite(o)
             return p[0] / p[1] if p is not None else NotImplemented
         if not o2._d:
             raise ZeroDivisionError("rational division by zero")
@@ -1887,14 +1913,33 @@ class MPolynomial:
         ic = dom._inv(c)
         return self._new({e: dom._mul(v, ic) for e, v in self._d.items()})
 
+    def _reflected(self, o):
+        """(o, self) in their common ring for o op self, or None (o was
+        converted into self's ring: 0.5/u was 0 over GF(7))."""
+        g = self._coerce(o)
+        if g is not None:
+            return g, self
+        p = self._over_larger(o)
+        return None if p is None else (p[1], p[0])
+
     def __rtruediv__(self, o):
-        if not self._d:
-            raise ZeroDivisionError()
-        if self.is_constant():
-            # (a constant's inverse stays a polynomial, over QQ for ZZ)
-            f, g = self._pair(o)
-            return g / f
-        return self._ring.fraction_field()(self._ring(o), self)
+        p = self._reflected(o)
+        return NotImplemented if p is None else p[0] / p[1]
+
+    def __rfloordiv__(self, o):
+        p = self._reflected(o)
+        return NotImplemented if p is None else p[0] // p[1]
+
+    def __rmod__(self, o):
+        # (Sage's rationals and residues have a % of their own, which takes no
+        # polynomial: a TypeError; over an inexact field the remainder by a
+        # constant would be a rounding error, 1.5 % 5.0 = -2.2e-16)
+        if isinstance(o, _F) or type(o).__name__.startswith("IntegerMod"):
+            return NotImplemented
+        p = self._reflected(o)
+        if p is None or _ring_kind(p[1]._ring._base) in ("real", "complex"):
+            return NotImplemented
+        return p[0] % p[1]
 
     def __floordiv__(self, o):
         return self.quo_rem(o)[0]
@@ -1921,10 +1966,10 @@ class MPolynomial:
         """
         f, g = self._pair(g)
         R = f._ring
-        if not R.is_integral_domain() and not g.is_monomial():
-            raise NotImplementedError("Division of multivariate polynomials over non fields by non-monomials not implemented.")
         if not g._d:
             raise ZeroDivisionError()
+        if not R.is_integral_domain() and not g.is_monomial():
+            raise NotImplementedError("Division of multivariate polynomials over non fields by non-monomials not implemented.")
         if R._base is _sa().ZZ:
             q = _quotient_zz(f, g)
         elif R._dom.generic and not R._dom._ext() and not _is_number_field(R._base):
@@ -2010,7 +2055,9 @@ class MPolynomial:
             if a != b:
                 if dom.generic:
                     # (as polynomials in the generator: by degree, then from
-                    # the leading coefficient down)
+                    # the leading coefficient down, a total order.  Sage
+                    # stops at equal leading coefficients, where both f < g
+                    # and g < f are True: (c + 1)*x < c*x and c*x < (c + 1)*x)
                     a, b = [(max(i for i, v in enumerate(c._c) if v), [_F(v) for v in reversed(c._c)]) for c in (a, b)]
                 return 1 if a > b else -1
         return 0
@@ -2213,7 +2260,8 @@ class MPolynomial:
     # ---- gcd and factoring
     def gcd(self, other):
         """The greatest common divisor (over QQ integral and primitive, with
-        a positive leading coefficient; monic over other fields).
+        a positive leading coefficient; over a number field primitive, with
+        one coefficient a positive integer; monic over other fields).
 
         EXAMPLES::
 
@@ -2224,6 +2272,8 @@ class MPolynomial:
             x^2 + x*y
             sage: ((2*x - 3)*x).gcd((3 - 2*x)*y), R(0).gcd(-2*x)
             (2*x - 3, -2*x)
+            sage: S.<u,v> = QuadraticField(2, 'd')[]; f = 2*u + 3*v; f.gcd(f*u), f.lcm(f)
+            (2*u + 3*v, 2*u + 3*v)
         """
         f, g = self._pair(other)
         if not f._d or not g._d:
@@ -2927,6 +2977,8 @@ def _exponent(R, n):
         return int(n), 1
     if not isinstance(n, (_F, float, str, type(None))):
         # (what counts as an integer: x^GF(5)(2), x^QQbar(2), x^R(2))
+        if isinstance(n, MFraction) and n._den == 1:
+            n = n._num
         if isinstance(n, MPolynomial) and n.is_constant():
             n = n._ring._dom._out(n.constant_coefficient())
         if _ring_kind(_sa().parent(n)) == "complex":
@@ -2965,8 +3017,12 @@ def _nth_root(f, n):
         layers = list(f.squarefree_decomposition())
     if any(m % n for _, m in layers):
         raise ValueError("not a %d%s power" % (n, sfx))
-    c = f._d[e]
+    c, c0 = f._d[e], f._d[e]
     c = c if c == dom.one else _scalar_root(R, c, n)
+    if _ring_kind(R._base) in ("real", "complex") and _mul_power(R._base(c), n) != c0:
+        # (2*x^2 over RR: the square of 1.4142135623731*x is another
+        # polynomial)
+        raise ValueError("not a %d%s power" % (n, sfx))
     # Up to a scalar over the fraction field first (over ZZ the scaled
     # product is integral by Gauss's lemma).
     S = R.change_ring(_sa().QQ) if R._base is _sa().ZZ else R
@@ -2981,6 +3037,8 @@ def _scalar_root(R, c, n):
     """An n-th root of the raw coefficient c, by the base ring's own choice."""
     K = R._base
     c = K(R._dom._out(c))
+    if _ring_kind(K) in ("real", "complex"):
+        return _inexact_root(K, c, n)
     if not _is_number_field(K):
         return c.nth_root(n)
     from _sage_poly import PolynomialRing
@@ -2989,6 +3047,43 @@ def _scalar_root(R, c, n):
     if not roots:
         raise ValueError("%s not a %d-th root in %s" % (c, n, K))
     return roots[0]
+
+
+def _mul_power(c, n):
+    """c^n by multiplications, as a polynomial's (CDF's own power goes through
+    logarithms: 1.4142135623730951^2 was 2.0; RR's rounds once)."""
+    r = None
+    while n:
+        if n & 1:
+            r = c if r is None else r * c
+        n >>= 1
+        if n:
+            c = c * c
+    return r
+
+
+def _inexact_root(K, c, n):
+    """The n-th root of c in RR, RDF, CC or CDF (rounded): the real one over
+    the reals, the principal one over the complex numbers."""
+    sa = _sa()
+    from _sage_rpoly import _info
+    cplx, prec = _info(K)[1:]
+    F = sa.RealField(int(prec) + 64)
+    if not cplx:
+        # (a real field's own nth_root rounds once; an RDF element has none)
+        return c.nth_root(n) if hasattr(c, "nth_root") else K(sa.RealField(53)(c).nth_root(n))
+    a, b = F(c.real()), F(c.imag())
+    r = (a * a + b * b).sqrt().nth_root(n)
+    if b:
+        t = 2 * (b / ((a * a + b * b).sqrt() + a)).arctan()
+    else:
+        # (the argument of -1 - 0.0*I is -pi)
+        t = F(0) if a > 0 else -F.pi() if math.copysign(1.0, float(c.imag())) < 0 else F.pi()
+    t = t / n
+    x, y = r * t.cos(), r * t.sin()
+    # (cos(pi/2) is zero, not 1e-36)
+    tiny = r * F(2) ** (-int(prec) - 32)
+    return K(F(0) if abs(x) < tiny else x, F(0) if abs(y) < tiny else y)
 
 
 def _generic_layers(f):
@@ -3689,9 +3784,58 @@ def _gcd_kronecker(f, g):
 
 def _gcd_shown(f, g):
     """The gcd in the normal form results have: over QQ integral and
-    primitive with a positive leading coefficient, else as _gcd's."""
+    primitive with a positive leading coefficient, over a number field
+    _primitive_nf's, else as _gcd's."""
     h = _gcd(f, g)
+    if _is_number_field(f._ring._base):
+        return _primitive_nf(h, f, g)
     return _primitive_int(h) if f._ring._base is _sa().QQ else h
+
+
+def _primitive_nf(h, f, g):
+    """h = gcd(f, g) over a number field as Sage scales it: the coordinates
+    of its coefficients in the powers of the generator are integers without a
+    common factor, and one coefficient is a positive integer, that of the
+    lexicographically largest monomial for the variables in the order of
+    their degrees in f and g (the larger of the two; the least first, of
+    equal ones the last variable first).  (Fitted on Sage 10.10: 718 of 720
+    random pairs in 2, 3 and 4 variables over 3 fields; the other two differ
+    by the sign.)"""
+    n = h._ring._n
+    order = sorted(range(n), key=lambda i: (max(_deg(f, i), _deg(g, i)), -i))
+    c = h._d[max(h._d, key=lambda e: tuple(e[i] for i in order))]
+    d = {e: v / c for e, v in h._d.items()}
+    den = 1
+    for v in d.values():
+        for q in v._c:
+            den = math.lcm(den, _F(q).denominator)
+    num = 0
+    for v in d.values():
+        for q in v._c:
+            num = math.gcd(num, int(_F(q) * den))
+    s = _sa().QQ(_F(den, num))
+    # (when the coefficients of f have, as polynomials in the generator a, the
+    # gcd a^i, and those of g a^j, the lesser power stays: gcd(d*u + d*v,
+    # d*u + d*v) = d*u + d*v; but gcd(d*u, d*u) = u, for a monomial f or g,
+    # and gcd(d*u, d*v) = 1)
+    if len(f._d) > 1 and len(g._d) > 1 and any(map(any, d)):
+        k = min(_generator_power(f), _generator_power(g))
+        if k:
+            s = h._ring._base.gen() ** k * s
+    return MPolynomial(h._ring, {e: v * s for e, v in d.items()})
+
+
+def _generator_power(f):
+    """k when the gcd of f's coefficients, as polynomials in the generator of
+    the number field, is its k-th power; 0 otherwise."""
+    from _sage_poly import PolynomialRing
+    P = PolynomialRing(_sa().QQ, "t", _internal=True)
+    c = P(0)
+    for v in f._d.values():
+        c = c.gcd(P(list(v._c)))
+        if c.degree() == 0:
+            return 0
+    return 0 if any(list(c)[:-1]) else int(c.degree())
 
 
 def _int_content(f):
@@ -4047,6 +4191,12 @@ class MPolyFactorization(list):
             sage: R.<x,y> = QQ[]; (2*x*y - 2*x).factor().value()
             2*x*y - 2*x
         """
+        if list.__len__(self) and all(isinstance(f, int) for f, _ in self):
+            # (a constant's: a number)
+            v = _F(self._unit)
+            for f, e in self:
+                v *= _F(f) ** e
+            return self._ring._dom._out(v)
         v = self._ring(self._unit)
         p = self._ring._dom.p
         for f, e in self:
@@ -4067,12 +4217,13 @@ class MPolyFactorization(list):
         if u != 1 or not list.__len__(self):
             # (beside polynomials the unit prints as a constant of the ring,
             # -1 for 2 in GF(9); beside numbers, or alone, bare)
-            parts.append("(%r)" % (self._ring(u),) if any(not f.is_constant() for f, _ in self) else repr(u))
+            parts.append("(%r)" % (self._ring(u),) if any(not isinstance(f, int) and not f.is_constant() for f, _ in self) else repr(u))
         alone = len(parts) == 0 and list.__len__(self) == 1 and self[0][1] == 1
         for f, e in self:
             s = repr(f)
             # (an integer prime prints bare: 2 * x^2 over ZZ)
-            if not alone and (len(f._d) > 1 or (f._d and not f.is_constant() and next(iter(f._d.values())) != f._ring._dom.one)):
+            if not alone and not isinstance(f, int) and (
+                    len(f._d) > 1 or (f._d and not f.is_constant() and next(iter(f._d.values())) != f._ring._dom.one)):
                 s = "(" + s + ")"
             parts.append(s + ("^%d" % e if e != 1 else ""))
         return " * ".join(parts)
@@ -4110,19 +4261,16 @@ def _factor(f):
         k = min(e[vs[0]] for e in f._d)
         out = [(x, k)] if k else []
         g = f.univariate_polynomial().shift(-k)
-        if g.degree() > 0:
-            if g.degree() == 1:
-                roots = [(-g[0] / g[1], 1)]
-            else:
-                roots = [(r, int(e)) for r, e in g.roots()]
-            if sum(e for _, e in roots) == g.degree() and (len(roots) == 1 or all(e == 1 for _, e in roots)):
-                roots.sort(key=lambda t: (complex(-t[0]).real, complex(-t[0]).imag))
-                out += [(x - r, e) for r, e in roots]
-            elif g.degree() == 2 and not roots:
-                h = f._new({e: c / lc for e, c in f._d.items()})
-                out.append((h if not k else _exact_div(h, x ** k), 1))
-            else:
+        if g.degree() == 1:
+            out.append((x + g[0] / g[1], 1))
+        elif g.degree() > 1 and _ring_kind(R._base) == "real":
+            out += _factor_real(f._new({e[:vs[0]] + (e[vs[0]] - k,) + e[vs[0] + 1:]: c for e, c in f._d.items()}), vs[0])
+        elif g.degree() > 1:
+            roots = [(r, int(e)) for r, e in g.roots()]
+            if sum(e for _, e in roots) != g.degree():
                 raise NotImplementedError("the factorization of %s over %r is not available in sagebrush yet" % (f, R._base))
+            out += [(x - r, e) for r, e in roots]
+        out.sort(key=_inexact_factor_key)
         return MPolyFactorization(out, lc, R)
     if _is_number_field(R._base):
         return _factor_nf(f)
@@ -4132,8 +4280,8 @@ def _factor(f):
     if S is R and f.is_constant():
         # (a rational constant factors in QQ, as Sage's)
         F = f._scalar(f._leading()[1]).factor()
-        # (a sign: F.unit is an int here)
-        return MPolyFactorization([(R(q), int(k)) for q, k in F], sa.Integer(int(F.unit)), R)
+        # (a sign: F.unit is an int here; the primes are integers)
+        return MPolyFactorization([(sa.Integer(int(q)), int(k)) for q, k in F], sa.Integer(int(F.unit)), R)
     g = MPolynomial(S, f._d)
     # integral primitive part
     den = 1
@@ -4192,9 +4340,79 @@ def _factor(f):
         u = int(unit)
         if abs(u) > 1:
             # (beside prime numbers: in the order of the polynomials)
-            out = sorted([(R(p), int(k)) for p, k in sa.factor(abs(u))] + out, key=lambda t: t[0])
+            out = sorted([(sa.Integer(int(p)), int(k)) for p, k in sa.factor(abs(u))] + out, key=lambda t: R(t[0]))
         return MPolyFactorization(out, sa.Integer(1 if u > 0 else -1), R)
     return MPolyFactorization(out, dom._out(unit), R)
+
+
+def _inexact_factor_key(t):
+    """The order of the factors (g, e) over an inexact field: by degree,
+    then exponent, x itself first, then by the coefficients."""
+    g, e = t
+    c = [complex(v) for m, v in g._terms()[1:]]
+    low = [m for m in g._d if not any(m)]
+    return (g.degree(), e, bool(low), len(g._d) == 3 and c[0].real or 0.0, c[-1].real if low else 0.0, c[-1].imag if low else 0.0)
+
+
+def _resolved_roots(g, prec):
+    """The roots of the irreducible integer polynomial g (its coefficients,
+    degree at least 2) as pairs of rational numbers (x, y), each coordinate
+    zero exactly or within 2^-(prec + 10) of itself."""
+    from _sage_qqbar import _separated_roots, _meets
+    d = int(prec * 0.302) + 20
+    even = not any(g[1::2])
+    while d <= 6000:
+        rs, d = _separated_roots(g, d)
+        out = []
+        for z in rs:
+            x, y, r = z
+            r = _F(r) * 2 ** (prec + 10)
+            if abs(x) <= r:
+                # (-conjugate(z) is a root when g(-t) = g(t); it is z if its
+                # disk meets no other one: x = 0.  Otherwise x is not 0)
+                if not even or sum(_meets((-x, y, z[2]), t) for t in rs) != 1:
+                    break
+                x = _F(0)
+            if y and abs(y) <= r:
+                break
+            out.append((x, y))
+        else:
+            return out
+        d *= 2
+    raise ArithmeticError("could not compute the roots")
+
+
+def _factor_real(f, i):
+    """The monic linear and quadratic factors of f, over RR or RDF, in its
+    one variable x_i.  The coefficients are rational numbers, so f is
+    factored over QQ, which gives the multiplicities, and each factor's roots
+    are algebraic numbers: only the results are rounded."""
+    R = f._ring
+    K = R._base
+    sa = _sa()
+    from _sage_poly import PolynomialRing
+    from _sage_rpoly import _info
+    cs = [sa.QQ(0)] * (_deg(f, i) + 1)
+    for e, c in f._d.items():
+        try:
+            cs[e[i]] = sa.QQ(c.exact_rational() if hasattr(c, "exact_rational") else _F(float(c)))
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("cannot factor a polynomial with the coefficient %s" % c) from None
+    prec = int(_info(K)[2])
+    out = []
+    for h, m in PolynomialRing(sa.QQ, "t", _internal=True)(cs).factor():
+        if h.degree() == 1:
+            out.append((1, int(m), (K(h[0] / h[1]),)))
+            continue
+        hs = [_F(c) for c in h.list()]
+        den = math.lcm(*(c.denominator for c in hs))
+        for x, y in _resolved_roots([int(c * den) for c in hs], prec):
+            if not y:
+                out.append((1, int(m), (K(sa.QQ(-x)),)))
+            elif y > 0:
+                out.append((2, int(m), (K(sa.QQ(-2 * x)), K(sa.QQ(x * x + y * y)))))
+    gen = lambda k: (0,) * i + (k,) + (0,) * (R._n - i - 1)
+    return [(MPolynomial(R, dict([(gen(d), R._dom.one)] + [(gen(d - 1 - j), c) for j, c in enumerate(cs)])), m) for d, m, cs in out]
 
 
 def _factor_nf(f):
@@ -4700,19 +4918,15 @@ class _FractionField:
 
 
 def _quotient(a, b):
-    """a / b for numbers (exactly) or polynomials."""
-    if isinstance(a, (MPolynomial, MFraction)) or isinstance(b, (MPolynomial, MFraction)):
-        if isinstance(b, MPolynomial) and b.is_constant() and isinstance(a, MPolynomial):
-            return a / b.constant_coefficient()
-        if not isinstance(a, (MPolynomial, MFraction)):
-            return b._ring(a) / b if isinstance(b, MPolynomial) else b._coerce(a) / b
-        return a / b
-    try:
-        q = _F(a) / _F(b)
-    except (TypeError, ValueError):
+    """a / b for the values of a numerator and a denominator: exact for
+    integers and rationals, else by the two values' own division (1/2 at
+    RR(2) is in RR)."""
+    if isinstance(b, MPolynomial) and b.is_constant() and isinstance(a, MPolynomial):
+        return a / b.constant_coefficient()
+    if not (isinstance(a, (int, _F)) and isinstance(b, (int, _F))):
         return a / b
     from _sage_poly import _norm
-    return _norm(q)
+    return _norm(_F(a) / _F(b))
 
 
 class MFraction:

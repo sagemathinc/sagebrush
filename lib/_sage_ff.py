@@ -3541,15 +3541,13 @@ def _ff_work(what, x):
 
 
 def _ff_nth_root(x, k, all):
-    """x.nth_root(k) of a finite field element, as Sage's where its answer
-    is determined: the one root when there is exactly one (x = 0, or
-    gcd(k, q - 1) = 1), ValueError "no nth root" (all=True: []) when there
-    is none; k < 0 as the root of 1/x (of 0: none), k = 0 Sage's
-    ValueError.  When there
-    are several, Sage's choice (and all=True's order) follows no rule found
-    (black-box: GF(13)(4).nth_root(2) is 2 but GF(13)(3).nth_root(2) is 9),
-    so that is refused, as are exponents of more than 1024 bits (Sage takes
-    them)."""
+    """x.nth_root(k) of a finite field element, as Sage's: the root when
+    there is exactly one (x = 0, or gcd(k, q - 1) = 1), else Sage's choice
+    among them (_ff_one_root); ValueError "no nth root" (all=True: [])
+    when there is none; k < 0 as the root of 1/x (of 0: none), k = 0
+    Sage's ValueError.  all=True's order for several roots follows no rule
+    found, so that is refused, as are exponents of more than 1024 bits (Sage
+    takes them)."""
     S = _ffsub()
     k = int(k)
     if k == 0:
@@ -3564,14 +3562,48 @@ def _ff_nth_root(x, k, all):
     st, r = S.root(x, abs(k), [S.WORK],
                    lambda: NotImplementedError("nth_root of an exponent of more than %d bits is not supported yet" % S.ROOT_BITS),
                    _ff_work("nth_root", x), invert=k < 0)
-    k = abs(k)
     if st == "unique":
         return [r] if all else r
     if st == "none":
         if all:
             return []
         raise ValueError("no nth root")
-    raise NotImplementedError("nth_root of degree %d of an element with several such roots in this finite field is not supported yet" % k)
+    if all:
+        raise NotImplementedError("all the nth roots of degree %d of an element of this finite field are not available in sagebrush yet" % abs(k))
+    return _ff_one_root(1 / x if k < 0 else x, abs(k))
+
+
+def _ff_one_root(x, k):
+    """The k-th root of x != 0 that Sage gives when there are g = gcd(k,
+    q - 1) > 1 of them.  Of 1 it is w^((q - 1)/g), w the field's
+    multiplicative generator.  Otherwise x^u, with u k = g modulo q - 1,
+    takes one root for each prime r of g, the smallest first (A. M. Johnston,
+    "A generalized qth root algorithm", SODA 1999): for q - 1 = r^v h, r not
+    dividing h, and the least u > 0 with 1 + u h divisible by r, the root is
+    y^((1 + u h)/r) w^(-h u t/r), where t is the logarithm of y^h to the base
+    w^h, 0 <= t < r^v (_dlog).  (Checked with Sage 10.10 on every element of the
+    fields of order at most 125, for k <= 36.)"""
+    K = x.parent()
+    q = int(K.order())
+    g = _m.gcd(k, q - 1)
+    w = K.multiplicative_generator()
+    one = K.one()
+    if x == one:
+        return w ** ((q - 1) // g)
+    m = (q - 1) // g
+    y = x ** (pow(k // g, -1, m) if m > 1 else 1)
+    for r, e in _sa().factor(g):
+        r = int(r)
+        h, v = q - 1, 0
+        while h % r == 0:
+            h //= r
+            v += 1
+        u = -pow(h, -1, r) % r
+        for _ in range(int(e)):
+            a = y ** h
+            t = 0 if a == one else _dlog(a, w ** h, None, r ** v, lambda s, z: s * z, one)
+            y = y ** ((1 + u * h) // r) * w ** (-h * u * (t // r) % (q - 1))
+    return y
 
 
 def _ff_extension(self, modulus, name=None, names=None, **kwds):
@@ -5823,10 +5855,9 @@ class Polynomial_ff:
         return min(fs, key=lambda g: g.degree())
 
     def nth_root(self, n):
-        """The n-th root, when self is an n-th power and the root is unique
-        (n prime to q - 1: no n-th roots of unity but 1). Where several roots
-        exist, Sage's choice comes from its element nth_root, which is not
-        modelled: NotImplementedError.
+        """The n-th root, when self is an n-th power.  Where several roots
+        exist, the one whose term of least degree has the coefficient 1 if
+        self's has, else the field's nth_root of self's (as Sage's).
 
         EXAMPLES::
 
@@ -5838,10 +5869,8 @@ class Polynomial_ff:
             Traceback (most recent call last):
             ...
             ValueError: not a 2nd power
-            sage: U.<u> = GF(3)[]; ((u + 1)^2).nth_root(2)  # sagebrush only (Sage: u + 1)
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: nth_root of degree 2 of a polynomial over a field with several such roots is not supported yet
+            sage: U.<u> = GF(3)[]; ((u + 1)^2).nth_root(2), (4*(x + 1)^2).nth_root(2)
+            (u + 1, 2*x + 2)
         """
         self._need_field("nth_root")
         n = int(n)
@@ -5863,11 +5892,12 @@ class Polynomial_ff:
         u = F.unit()
         if any(e % n for _, e in F) or (g != 1 and u ** ((q - 1) // g) != 1):
             raise ValueError("not a %s power" % _ordinal(n))
+        r = self._ring(u.nth_root(n) if g == 1 else 1)
+        for h, e in F:
+            r = r * h ** (e // n)
         if g != 1:
-            raise NotImplementedError("nth_root of degree %d of a polynomial over a field with several such roots is not supported yet" % n)
-        r = self._ring(u.nth_root(n))
-        for g, e in F:
-            r = r * g ** (e // n)
+            # (the root's term of least degree has the degree v/n)
+            r = r * ((c0 if c0 == 1 else c0.nth_root(n)) / r._c[v // n])
         return r
 
     def is_primitive(self):

@@ -118,21 +118,6 @@
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
- "lib/_sage_ff.py :: Polynomial_ff.nth_root :: NotImplementedError: nth_root of degree 2 of a polynomial over a field with several such roots is not supported yet #0": {
-  "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
- },
- "lib/_sage_ff.py :: Polynomial_ff.nth_root :: modelled: NotImplementedError. #0": {
-  "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
- },
- "lib/_sage_ff.py :: Polynomial_ff.nth_root :: raise NotImplementedError(\"nth_root of degree %d of a polynomial over a field with several such roots is not supported yet\" % n) #0": {
-  "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
- },
  "lib/_sage_ff.py :: Polynomial_ff.resultant :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -205,6 +190,11 @@
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _ff_nth_root :: raise NotImplementedError(\"all the nth roots of degree %d of an element of this finite field are not available in sagebrush yet\" % abs(k)) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "domain refusal: nth_root(all=True) of a finite field element with several roots (the order of Sage's list is not modelled; the single root is given); not a size or work limit"
  },
  "lib/_sage_ff.py :: _ff_over :: NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet #0": {
   "class": "none",

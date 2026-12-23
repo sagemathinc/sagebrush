@@ -24,7 +24,7 @@ x^2*y^2 + 2*x*y + 1 | s - 2*t | u + v
 4*y/(-2*x) y^2/x^2 x/y
 ZeroDivisionError: 
 ZeroDivisionError: fraction field element division by zero
-TypeError: self must be an integral domain.
+TypeError: self must be an integral domain
 TypeError: y is neither an integer nor a rational
 # division
 x^2*y + z by x*y + 1 => x | -x + z | x | -x + z | True
@@ -179,8 +179,9 @@ TypeError
 # comparison
 True True True True False True True True [-x, 1, z, y, x, x*y]
 x z [x, 2*x, 3*x, 3*x + 1]
-False True [v, u, -u, 2*v]
-False False True False True False [-m, n, (c^2)*n, m, 2*m, c*m]
+False True True False True False True False True False True
+False False True False True False
+[False, False, False, False, False, True, True, True, False, False, False, True, True, True, True, True, False, True, False, True]
 # coefficients
 2/15 10*x*y - 12*z + 90 15 2/3 Rational Field Multivariate Polynomial Ring in x, y, z over Integer Ring
 6 -4/5 [2/3, -4/5, 6] 2 1
@@ -871,3 +872,208 @@ TypeError
 (x + 1.00000000000000)/y == (x + 1)/y => True
 (x + 1.00000000000000)/y r== (x + 1)/y => True
 (x + 1.00000000000000)/y - (x + 1)/y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+# fractions at fractions
+y/x
+y/x
+x
+y/x
+(x*y + y)/x
+(y^2 + 1)/(-y^2 + 1)
+5
+t/s
+v/u
+1/x
+(y^3 + 1)/y^2
+0.666666666666667
+Real Field with 53 bits of precision
+ZeroDivisionError
+1
+# real and complex factorization
+(p - 1.00000000000000) * (p + 1.00000000000000) * (p^2 + 1.00000000000000) | 1.00000000000000 True
+(p - 1.00000000000000) * (p + 1.00000000000000)^2 | 1.00000000000000 True
+p^2 + 1.00000000000000 | 1.00000000000000 True
+(p - 1.00000000000000) * (p^2 + p + 1.00000000000000) | 1.00000000000000 True
+(p - 3.00000000000000) * (p^2 + 1.00000000000000)^2 | 1.00000000000000 True
+p^2 * (p^2 + 1.00000000000000) | 1.00000000000000 True
+(3.00000000000000) * (p - 1.00000000000000) * (p + 1.00000000000000) * (p^2 + 1.00000000000000) | 3.00000000000000 True
+(p - 1.00000000000000) * (p + 1.00000000000000) * (p^2 - p + 1.00000000000000) * (p^2 + p + 1.00000000000000) | 1.00000000000000 True
+(q - 1.00000000000000) * (q + 1.00000000000000) * (q^2 + 1.00000000000000) | 1.00000000000000 True
+(p - 1.00000000000000)^2 * (p + 1.00000000000000)^3 | 1.00000000000000 True
+(p^2 - 1.41421356237310*p + 1.00000000000000) * (p^2 + 1.41421356237310*p + 1.00000000000000) | 1.00000000000000 True
+(p - 1.25992104989487) * (p^2 + 1.25992104989487*p + 1.58740105196820) | 1.00000000000000 True
+True
+True
+True
+True
+(p + 1.00000000000000) * (p - 1.00000000000000)^2 | (p - 1.00000000000000*I) * (p + 1.00000000000000*I)
+# division by zero with zero divisors
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+NotImplementedError
+a*b
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+# fractional powers over finite fields
+2*u
+2*u + 2
+ValueError
+-u
+-u + 2*v
+ValueError
+2*u
+3*u + v + 1
+2*u
+2
+ValueError
+z*g + h
+g + (z + 1)*h
+c*k + l
+u
+[[12, 9, 2, 3, 6, 5], [8, 3, 9], [3*w + 1, 3, 4*w + 3, 4, 2*w + 4, 2, w + 2, 2*w + 1], [w^2 + w + 1, w^2 + w, w^3], [2*w, w^2, 2*w + 1, w^2 + 2*w, w^2 + 2*w + 1, w^2 + w + 1, 2*w^2 + w + 1, 2*w^2 + 2, 2*w + 2, w^2 + w, 2*w^2 + 2*w + 1, w^2 + 2, 2], [26, 2, 4, 8, 16]]
+6 2 2 3
+e + 1 | 2*x + 2
+# comparison over extension fields
+True True
+True False False True False True True False False True True
+True False True False True False True
+# roots over inexact fields
+ValueError
+2.00000000000000*p
+p
+2.00000000000000*p
+4.00000000000000*p
+ValueError
+ValueError
+2.00000000000000
+TypeError
+TypeError
+ValueError
+2.00000000000000*p
+p
+2.00000000000000*p
+4.00000000000000*p
+ValueError
+ValueError
+2.00000000000000
+TypeError
+TypeError
+ValueError
+2.0*p
+p
+2.0*p
+4.0*p
+ValueError
+ValueError
+2.0
+TypeError
+TypeError
+ValueError
+2.0*p
+p
+2.0*p
+4.0*p
+ValueError
+ValueError
+2.0
+TypeError
+TypeError
+ValueError
+2.0000000000000000000000000000*p
+p
+2.0000000000000000000000000000*p
+4.0000000000000000000000000000*p
+ValueError
+ValueError
+2.0000000000000000000000000000
+TypeError
+TypeError
+# gcd and lcm over number fields
+2*m + 3*n | 2*m + 3*n | 2*m + 3*n | 2*m + 3*n | 2*m^2 + 3*m*n | 8*m*n | m | d*m
+d*m + n | d*m^2 + m*n + d*m + n | (-d)*m + 2*n | (-1/2*d)*m^2 + d*n^2 | 1 | 2*m
+d*m + d*n | d*m + d*n | m + n | m + n | d*m + d*n | m | d*m + d*n
+2*x + 3*y | u - 2*v | (c + 1)*k
+# rational scalars
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+u + 2
+-3*u
+TypeError
+TypeError
+2/u
+TypeError
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Integer Ring
+1/2*s
+Fraction Field of Multivariate Polynomial Ring in s, t over Integer Ring
+1/2*s
+0
+Multivariate Polynomial Ring in m, n over Number Field in d with defining polynomial x^2 - 2 with d = 1.414213562373095?
+# a number divided by a polynomial
+TypeError
+TypeError
+1/2/s
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+1/2/x
+d/m
+d/x
+Fraction Field of Multivariate Polynomial Ring in s, t over Number Field in d with defining polynomial x^2 - 2 with d = 1.414213562373095?
+3/s
+TypeError
+TypeError
+3/u
+TypeError
+1.00000000000000/x
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+1
+1/4
+Multivariate Polynomial Ring in s, t over Rational Field
+TypeError
+ZeroDivisionError
+0
+0
+1
+0
+0
+3
+1
+d
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+# division by a polynomial in one variable over a finite field
+1/(x + 1)
+ZeroDivisionError
+0
+TypeError
+TypeError
+x^2
+TypeError
+TypeError
+TypeError
+x - 1
+# constant factors
+Integer Ring | True | 2 * 3 * 5^-1 | Integer Ring | Integer Ring
+Integer Ring | Integer Ring | Multivariate Polynomial Ring in s, t over Integer Ring | True
+-1 * 2^2 * 3 | -1 * 2 * 3 | 2 * 3 * s | (6) * x | -1 | Integer Ring | 3
+[(2, 2), (3, 1)] | [(2, 1), (3, 1), (s, 2)] | 2^{2} \cdot 3 | 2 \cdot 3 \cdot s | True
+x^2 | x

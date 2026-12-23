@@ -95,10 +95,11 @@ print((x/y)*QQ["y,z"].gen(0)/2, s/t == QQ["t,s"].gen(1)/QQ["t,s"].gen(0))
 print("# comparison")
 print(x > y, y > z, x^2 > x*y, -x < y, x < 0, x - 1 < x, x + y > x, R(2) < R(3), sorted([z, x, y, x*y, R(1), -x]))
 print(max(x, y, z), min(x, y, z), sorted([2*x, x, 3*x + 1, 3*x]))
-print(u < v, 3*u < 4*u, sorted([6*u, u, v, 2*v]))
+print(u < v, v < u, 3*u < 4*u, 4*u < 3*u, u < 6*u, 6*u < u, v < 2*v, 2*v < v, 6*u < v, v < 6*u, 2*v < u)
 N.<m,n> = NumberField(polygen(QQ)^3 - 2, "c")[]
 c = N.base_ring().gen()
-print(c*m < m, c*m < -c*m, 3*m < c*m, (1 - c)*m < -2*m, m < m - c, m < m - 1, sorted([c*m, n, m, -m, c^2*n, 2*m]))
+print(c*m < m, c*m < -c*m, 3*m < c*m, (1 - c)*m < -2*m, m < m - c, m < m - 1)
+print([a < b for a in (c*m, n, m, -m, c^2*n) for b in (n, m, c^2*n, 2*m)])
 
 print("# coefficients")
 f = 2/3*x*y - 4/5*z + 6
@@ -242,3 +243,101 @@ for f in F:
                 print(f, n, c, "=>", r.parent() if n in "*-" and "Real" in str(r.parent()) else r)
             except TypeError:
                 print(f, n, c, "=> TypeError")
+
+print("# fractions at fractions")
+R.<x,y> = QQ[]
+S.<s,t> = ZZ[]
+U.<u,v> = GF(7)[]
+X = QQ["x"].gen()
+for f in [lambda: (1/x).subs(x=x/y), lambda: (1/x)(x/y, 1), lambda: (1/x)(1/x, 1/y), lambda: (1/x).subs(x=x/y, y=2),
+          lambda: ((x + 1)/y).subs(y=x/y), lambda: ((x + y)/(x - y)).subs(x=1/y), lambda: ((x + y)/(x - y))(1/2, 1/3),
+          lambda: (1/s).subs(s=s/t), lambda: (1/u).subs(u=u/v), lambda: x(1/x, 1/y), lambda: (x^2 + y).subs(x=1/y),
+          lambda: (1/x)(1.5, 2), lambda: ((1/x)(RR(2), 1)).parent(), lambda: (1/x).subs(x=0), lambda: ((x + 1)/y)(X, X + 1)]:
+    refused(f)
+
+print("# real and complex factorization")
+P.<p,q> = RR[]
+for f in [1.0*p^4 - 1, (1.0*p + 1)^2*(p - 1), p^2 + 1, p^3 - 1, (p^2 + 1)^2*(p - 3), p^2*(p^2 + 1), 3*p^4 - 3, p^6 - 1, q^4 - 1,
+          (p - 1)^2*(p + 1)^3, p^4 + 1, p^3 - 2]:
+    F = f.factor()
+    print(F, "|", F.unit(), sum(k*g.degree() for g, k in F) == f.degree())
+for f in [1.0*p^4 - 1, (1.0*p + 1)^2*(p - 1), (p - 1)^2*(p + 1)^3, 3*p^4 - 3]:
+    print(f.factor().value() == f)
+C.<p,q> = CC[]
+print(((p - 1)^2*(p + 1)).factor(), "|", (p^2 + 1).factor())
+
+print("# division by zero with zero divisors")
+Z.<a,b> = Zmod(6)[]
+for f in [lambda: a.quo_rem(Z(0)), lambda: a//Z(0), lambda: a%Z(0), lambda: a//0, lambda: Z(0)//Z(0), lambda: a//(a + b), lambda: (a^2*b)//a,
+          lambda: x//R(0), lambda: s%S(0), lambda: u.quo_rem(U(0))]:
+    refused(f)
+
+print("# fractional powers over finite fields")
+G.<g,h> = GF(4, "z")[]
+z = G.base_ring().gen()
+W.<k,l> = GF(9, "c")[]
+c = W.base_ring().gen()
+for f in [lambda: (4*u^2)^(1/2), lambda: ((2*u + 2)^2)^(1/2), lambda: (3*u^2)^(1/2), lambda: (6*u^3)^(1/3), lambda: ((3*u + v)^3)^(1/3),
+          lambda: (2*u^2 + u)^(1/2), lambda: (4*u^2).nth_root(2), lambda: ((3*u + v + 1)^3).nth_root(3), lambda: (2*u^7).nth_root(7),
+          lambda: U(4)^(1/2), lambda: U(3).nth_root(2), lambda: ((z*g + h)^2)^(1/2), lambda: ((z*g + h)^3).nth_root(3),
+          lambda: ((c*k + l)^2).nth_root(2), lambda: (u^14)^(1/14)]:
+    refused(f)
+print([[a.nth_root(k) for a in GF(q, "w") if a and a^((q - 1)/gcd(k, q - 1)) == 1] for q, k in ((13, 2), (13, 4), (25, 3), (16, 5), (27, 2), (31, 6))])
+print(GF(13)(4).nth_root(-2), GF(7)(1).nth_root(3), GF(10^9 + 7)(4).nth_root(2), GF(2^61 - 1)(27).nth_root(3))
+E.<e> = GF(3)[]
+print(((e + 1)^2).nth_root(2), "|", (4*(polygen(GF(101)) + 1)^2).nth_root(2))
+
+print("# comparison over extension fields")
+M.<m,n> = QuadraticField(2, "d")[]
+d = M.base_ring().gen()
+# (either order holds; Sage has both, see the deviations file)
+print((c + 1)*k < c*k or c*k < (c + 1)*k, (d + 1)*m < d*m or d*m < (d + 1)*m)
+print(k < c*k, c*k < k, k < l, l < k, 2*k < k, k < 2*k, W(1) < W(c), W(c) < W(1), W(2) < W(1), c*k > W(0), k <= c*k)
+print(m < d*m, d*m < m, 2*m < d*m, 3*m < 2*m, -d*m < d*m, M(d) < M(1), M(1/2) < M(d))
+
+print("# roots over inexact fields")
+for B in (RR, CC, RDF, CDF, RealField(100)):
+    P.<p,q> = B[]
+    for f in [lambda: (2*p^2).nth_root(2), lambda: (4*p^2).nth_root(2), lambda: (p^2).nth_root(2), lambda: (8*p^3).nth_root(3),
+              lambda: (16*p^2).nth_root(2), lambda: (2*p^2 + p).nth_root(2), lambda: (p^3).nth_root(2), lambda: P(4).nth_root(2),
+              lambda: (4*p^2)^(1/2), lambda: (2*p^2)^(1/2)]:
+        refused(f)
+
+print("# gcd and lcm over number fields")
+f = 2*m + 3*n
+print(f.gcd(f), "|", f.lcm(f), "|", f.gcd(2*f), "|", (f*m).gcd(f*n), "|", f.lcm(m), "|", (2*m).lcm(4*m*n), "|", (d*m).gcd(d*m), "|", (d*m).lcm(m))
+f = d*m + n
+print(f.gcd(f*(m + 1)), "|", f.lcm(f*(m + 1)), "|", (m^2 - 2*n^2).gcd(m - d*n), "|", (m^2 - 2*n^2).lcm(m - d*n), "|", M(2).gcd(M(4)), "|", M(2).lcm(m))
+f = d*m + d*n
+print(f.gcd(f), "|", f.lcm(f), "|", f.gcd(m + n), "|", ((1 + d)*f).gcd(f), "|", (f/3).gcd(6*f*m), "|", (2*m/3).gcd(4*m), "|", f.gcd(M(0)))
+print((2*x + 3*y).lcm(2*x + 3*y), "|", (2*u + 3*v).gcd(2*u + 3*v), "|", (c*k).lcm(c*k))
+
+print("# rational scalars")
+for f in [lambda: u + QQ(2), lambda: QQ(2) + u, lambda: u - QQ(2), lambda: QQ(2)*u, lambda: u/QQ(2), lambda: QQ(2)/u, lambda: u//QQ(2),
+          lambda: u + 2, lambda: u/2, lambda: a + QQ(1), lambda: a/QQ(1), lambda: (1/u)*QQ(2), lambda: k*QQ(2),
+          lambda: (s*QQ(2)).parent(), lambda: (QQ(2) + s).parent(), lambda: (s - QQ(2)).parent(), lambda: (s*QQ(0)).parent(),
+          lambda: (s*2).parent(), lambda: s/QQ(2), lambda: ((1/s)*QQ(2)).parent(), lambda: s//QQ(2), lambda: QQ(2)//s,
+          lambda: (m*QQ(2)).parent()]:
+    refused(f)
+
+print("# a number divided by a polynomial")
+for f in [lambda: 0.5/u, lambda: (1/2)/u, lambda: (1/2)/s, lambda: ((1/2)/s).parent(), lambda: (0.5/x).parent(), lambda: (1/2)/x,
+          lambda: d/m, lambda: d/x, lambda: (d/s).parent(), lambda: GF(7)(3)/s, lambda: GF(7)(3)/x, lambda: GF(5)(3)/u, lambda: GF(7)(3)/u,
+          lambda: RDF(1)/u, lambda: CC(1)/x, lambda: QQbar(2)/u, lambda: float(0.5)/u, lambda: "3"/x, lambda: None/x, lambda: QQ(0)/u,
+          lambda: (1/2)/a, lambda: 2/R(2), lambda: QQ(1/2)/S(2), lambda: (1/S(2)).parent(), lambda: 0.5/U(2), lambda: 1/U(0),
+          lambda: (1/2)//s, lambda: 2//u, lambda: 3//S(2), lambda: d//m, lambda: RDF(2)//s, lambda: 3 % x, lambda: 3 % S(2),
+          lambda: d % m, lambda: QQ(2) % x, lambda: (1/2) % s, lambda: GF(7)(3) % u, lambda: 1.5 % x, lambda: RDF(2) % s]:
+    refused(f)
+
+print("# division by a polynomial in one variable over a finite field")
+A = GF(7)["x"].gen()
+for f in [lambda: (7*x + 1)/(A + 1), lambda: (x/7)/(A + 1), lambda: (7*x + 7)/(A + 1), lambda: (7*x + 1)*(A + 1), lambda: (7*x + 1) + (A + 1),
+          lambda: x/(1/A), lambda: (7*x + 1)/GF(7)["w"].gen(), lambda: s/(A + 1), lambda: s/(X + 1), lambda: (x^2 - 1)/(X + 1)]:
+    refused(f)
+
+print("# constant factors")
+print(R(6).factor()[0][0].parent(), "|", R(2).factor()[0][0].is_prime(), "|", R(6/5).factor(), "|", R(6/5).factor()[0][0].parent(), "|", R(12).factor().value().parent())
+print(S(6).factor()[0][0].parent(), "|", (2*s).factor()[0][0].parent(), "|", (6*s).factor()[2][0].parent(), "|", (6*s*t).factor().value() == 6*s*t)
+print(R(-12).factor(), "|", S(-6).factor(), "|", (6*s).factor(), "|", (6*x).factor(), "|", R(-1).factor(), "|", R(12).factor().unit().parent(), "|", U(3).factor())
+print(list(R(-12).factor()), "|", list((6*s^2).factor()), "|", latex(R(12).factor()), "|", latex((6*s).factor()), "|", is_prime(R(2).factor()[0][0]))
+print((x^2)^(x/x), "|", x^(x/x))
