@@ -100,7 +100,7 @@ try {
   await ev(`(() => { globalThis.__sbTexSaveWrite = async () => { throw new Error("the test's failed write"); }; const t = document.querySelector(".tex-src"); t.value = t.value.replace("Hello", "Hello, unsaved"); t.dispatchEvent(new Event("input")); return true; })()`);
   await ev(`(document.querySelector('.tex-filemenu [data-item="share"]').click(), true)`);
   await until("document.querySelector('#sbfolderdlg')?.open", 20000);
-  await until("!/^Checking|^Listing/.test(document.querySelector('#sbfolderdlg [role=status]').textContent)", 20000);
+  await until("!/^(Checking|Listing|Finding)/.test(document.querySelector('#sbfolderdlg [role=status]').textContent)", 20000);
   const sf = await ev("({ status: document.querySelector('#sbfolderdlg [role=status]').textContent, rows: document.querySelectorAll('#sbfolderdlg .row').length })");
   ok(sf.status === "Couldn't save the document, so nothing was shared. Try again in a moment." && sf.rows === 0, "an edit the editor can't save: Share… stops at the save, board's line, nothing listed (" + J(sf) + ")");
   await ev("(delete globalThis.__sbTexSaveWrite, document.querySelector('#sbfolderdlg').close(), true)");

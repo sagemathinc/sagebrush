@@ -2,16 +2,19 @@
 import copy
 import math
 import pickle
+from decimal import Decimal
 from fractions import Fraction
 
 import mpmath
 import numpy as np
-from sympy import Float, Integer, Matrix, N, Rational, diff, expand, pi, sqrt
+from sympy import Float, Integer, Matrix, N, Rational, Symbol, diff, expand, pi, sqrt, symbols
 from sympy.abc import X, Y, Z
 
 n, inf = float("nan"), float("inf")
 v = X.subs(X, n)
 a = (X**0.5).subs(X, n)
+t, u = symbols("t u", positive=True)
+T = Symbol("t")
 CASES = """
 v
 a
@@ -75,6 +78,11 @@ v%2
 divmod(v,2)
 divmod(2,v)
 pow(v,2,5)
+pow(v,3,0.0)
+pow(v,0,5)
+pow(v,Fraction(0),5)
+pow(v,mpmath.mpf(0),5)
+pow(v,True,5)
 pow(Integer(2),v,5)
 pow(Integer(2),3,v)
 math.floor(v)
@@ -284,6 +292,93 @@ sorted([v,1])
 {v:1}[Float("nan")]
 n**Float(0.0)
 n**Float(0)
+sqrt(v)
+sqrt(n)
+sqrt(X+t).subs(t,v)
+t**v
+v**t
+(t**2).subs(t,v)
+(t**3).subs(t**2,v)
+(t**3).subs(T,v)
+(T**3).subs(t,v)
+(X+t).subs({t:v,X:2})
+(t+1).subs({t:2,T:v})
+(T+1).subs({t:v,T:3})
+(X/pi).subs(pi**2,v)
+sqrt(v.subs(v,t)**2)
+sqrt(v.subs(v,X)**2)
+sqrt(t.subs(v,5)**2)
+sqrt((X+t).subs(X,0.0)**2)
+((t*Y)**X).subs(X,0.0)
+((t*Y)**X+t).subs(X,0.0)
+((t*Y)**X*sqrt(t)).subs(X,0.0)
+(sqrt(t)+(X*Y)**u).subs(u,0.0)
+(X*Y).subs([(X,inf),(Y,0)])
+(X*Y).subs([(Y,0),(X,inf)])
+(X*Y).subs({X:inf,Y:0})
+(X*Y+1).subs([(X,inf),(Y,0.0)])
+(X*Y**2).subs([(X,-inf),(Y,0)])
+(inf*X*Y).subs(X*Y,0)
+(X*Y+Z).subs([(X,inf),(Z,2)])
+(X*sqrt(Y)).subs([(X,inf),(Y,0)])
+(X*Y).subs([(X,inf),(Y,2)])
+(X+Y).subs([(X,inf),(Y,0)])
+(inf*X).subs(X,0)
+(inf*X+Y).subs(Y,0)
+(inf*X+X).subs(X,0)
+(X*(Y-1)**0.5).subs([(Y,0),(X,0)])
+(inf*X).is_positive
+v.is_positive
+v.is_real
+(2*X**0.0).subs(X,n)==2
+(X**0.0).subs(X,n)
+(X**0.0*Y).subs(X,v)
+(X**0.0+Y).subs(X,v)
+(X**0.0+X).subs(X,v)
+(X**0.0).subs(X,Y*Z)
+(X**0.0).subs(X,Y**2)
+(X**0.0).subs(X,Y+1)
+((X*Y)**(Z-1)).subs(Z,1.0)
+((X*Y)**(Z-1)).subs(Z,2.0)
+(X*Y)**np.array(0.0)
+(X*Y)**np.float64(0)
+(X*Y)**np.array(0)
+X**np.array(0.0)
+mpmath.mpf(1)*v
+mpmath.mpf(1)+v
+mpmath.nan==v
+v.subs({v:1,1:2})
+v.subs({1:2,v:1})
+v.subs({v:1,X:2})
+v.subs([(v,1),(1,2)])
+(X+1).subs({v:1,1:2})
+(X+1).subs({v:1,X:2,Y:3})
+(X+1).subs({v:1})
+v**Decimal(0)
+v**Fraction(0)
+v**np.int64(0)
+v**np.array(0)
+v**np.array(0.0)
+v**Float(0)
+v**0
+Integer(1)**np.array(n)
+Float(1)**np.array(n)
+Integer(2)**np.array(n)
+Integer(1)*np.array(n)
+Integer(0)*np.array(n)
+Float(1)+np.array(n)
+Rational(1,2)*np.array(n)
+X*np.array(n)
+pi**np.array(n)
+(X*Y).subs({X:0,Y:np.array(n)})
+(X*Y).subs({X:0,Y:np.float64(n)})
+(X*Y).subs({X:np.array(2),Y:3})
+(X*Y).subs({X:np.array(inf),Y:0})
+(X*Y).subs([(X,0),(Y,np.array(n))])
+2*X**0.0
+X**0.0*Y
+X**0.0+Y
+X**0.0*X
 """
 for s in CASES.strip().split("\n"):
     try:

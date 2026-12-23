@@ -65,3 +65,12 @@ for c in ("f'{pi:.120f}'", "f'{pi:.400f}'", "format(10**20*pi, '.100f')", "forma
     show(lambda: str(eval(c)))
 for v in (sqrt(2)/2**1000, -sqrt(2)/2**1000, sqrt(2)/10**30, -sqrt(2)/10**30):
     print(int(v), round(v), f"{v:.2f}".replace("-", ""), f"{v:.31f}")
+# (a constant from a replaced positive symbol, compared and rounded as any other)
+t = symbols("t", positive=True)
+for c in ("sqrt(t).subs(t, 2) < 2", "float(sqrt(t).subs(t, 2))", "int(sqrt(t).subs(t, 10))", "(t*pi).subs(t, 2) > 6",
+          "abs(sqrt(t).subs(t, 3) - 2)", "f'{(t*pi).subs(t, 2):.4f}'", "round(sqrt(t).subs(t, 200), 2)", "abs(sqrt(t))",
+          "sqrt(t**2*pi**2).subs(t, 3) > 9", "(x/pi).subs(pi**2, 4)", "abs(-2*t)", "abs(1/t - 0*t)", "abs(-3*sqrt(t))", "pow(sqrt(t).subs(t, 2), 2, 3)"):
+    show(lambda: str(eval(c)))
+for c in ("pi > True", "sqrt(2) < False", "True < pi", "R(1, 2) >= True", "math.trunc(pi)/2", "math.trunc(R(7, 2))/2",
+          "math.floor(R(7, 2))/2", "math.ceil(R(7, 3))/2", "f'{pi + 0.1:.3f}'", "f'{pi*2.0:.14f}'"):
+    show(lambda: str(eval(c)))

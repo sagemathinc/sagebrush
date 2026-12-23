@@ -21,6 +21,11 @@ const catOf = (t) => t >>> 21;
 const codeOf = (t) => t & 0x1fffff;
 const isCs = (t) => t < 0;
 const SPACE_TOK = mkChar(CAT.SPACE, 32);
+const XSPACE_CHARS = new Set([..."',./?;:!~-)"].map((c) => c.codePointAt(0)));
+const XSPACE_CS = new Set(["\u0001~", " ", "/", "footnote", "footnotemark", "space", "bgroup", "egroup", "@sptoken", "@xobeysp"]);
+const XSPACE_VERB = new Set(["verb", "lstinline", "Verb"]);
+const SECT_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 };
+const INT_PAR_DEFAULT = { endlinechar: 13, escapechar: 92, newlinechar: -1, spacefactor: 1000 };
 
 export class Intern {
   constructor() { this.names = []; this.ids = new Map(); this.bytes = 0; }
@@ -72,9 +77,11 @@ function meaning(type, extra) { const m = Object.assign({ type }, extra); m.vh =
 function computeVh(m) {
   switch (m.type) {
     case "macro": { let h = tokHash(m.pre, 0x1b873593); h = Math.imul(h ^ delimsHash(m.delims), 0xcc9e2d51) >>> 0; h = tokHash(m.body, h); return (h ^ (m.long ? 0x1000 : 0) ^ (m.prot ? 0x2000 : 0)) >>> 0; }
-    case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0)) >>> 0; }
+    case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0) ^ (m.robust ? 0x4000 : 0)) >>> 0; }
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
     case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
+    // (the kernel's number mark is how it's shown, not its meaning: \ifx\foo\@m is true for \mathchardef\foo=1000)
+    case "mathchardef": return strHash(m.type + ":" + m.n);
     case "prim": case "xprim": return strHash(m.type + ":" + m.name);
     case "ext": return Math.imul(m.tok ^ 0x2545f491, 2654435761) >>> 0;
     case "data": return strHash(m.type + ":" + JSON.stringify(m.data, (k, v) => (typeof v === "number" && v < 0 && CUR_INTERN ? "\\" + CUR_INTERN.name(v) : v)));
@@ -484,10 +491,13 @@ export class Machine {
     if (isCs(t)) {
       const m = this.mean(t);
       if (m && m.type === "count") return sign * this.regGet(m.n);
-      if (m && m.type === "chardef") return sign * m.n;
+      if (m && (m.type === "chardef" || m.type === "mathchardef")) return sign * m.n;
       if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); return sign * this.regGet(n); }
       if (m && m.type === "prim" && m.name === "catcode") { const n = this.scanInt(); return sign * this.cat(n); }
-      if (m && m.type === "prim" && (m.name === "endlinechar" || m.name === "escapechar" || m.name === "newlinechar")) return sign * this.intPar(m.name, m.name === "endlinechar" ? 13 : m.name === "escapechar" ? 92 : -1);
+      if (m && m.type === "prim" && (m.name === "endlinechar" || m.name === "escapechar" || m.name === "newlinechar")) return sign * this.intPar(m.name, INT_PAR_DEFAULT[m.name]);
+      // (\spacefactor read: TeX sets it after every character, which the preview doesn't follow, so a read (\ifnum
+      //  \spacefactor>\@m, \number\spacefactor) is said where it is, never a silently chosen branch)
+      if (m && m.type === "prim" && m.name === "spacefactor") { this.emit(t); return sign * INT_PAR_DEFAULT.spacefactor; }
       this.d("E-MISSING-NUMBER"); this.back(t); return 0;
     }
     const c = codeOf(t);
@@ -636,6 +646,9 @@ export class Machine {
       case "char": this.step(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
+      // (the kernel's numbers (\@m, 1000), a \mathchardef each: used as numbers by LaTeX, nothing in text. A document's own
+      //  \mathchardef is a math symbol: it goes on to the renderer, said as before, never silently gone)
+      case "mathchardef": if (m.num) return; this.emit(t); this.tokensSinceCkpt++; return;
       case "ext": this.emit(m.tok); this.tokensSinceCkpt++; return;
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
@@ -742,17 +755,22 @@ export class Machine {
     P.xprim("string", function () { const t = this.nextRaw(); if (t === null) return; const s = isCs(t) ? (this.intern.name(t).startsWith("\u0001") ? this.intern.name(t).slice(1) : "\\" + this.intern.name(t)) : String.fromCodePoint(codeOf(t)); this.pushList(this.str2toks(s)); });
     P.xprim("number", function () { this.pushList(this.str2toks(String(this.scanInt()))); });
     P.xprim("romannumeral", function () { const n = this.scanInt(); this.pushList(this.str2toks(roman(n))); });
-    P.xprim("the", function () {
+    P.xprim("the", function (tt) {
       const t = this.nextX(); if (t === null) return;
       const m = isCs(t) ? this.mean(t) : undefined;
       let toks;
+      // (what \the can't give right here is left as it was, and so said, with the token after it, which is never read as
+      //  an assignment from the text after it: a dimen, \spacefactor, a counter the renderer numbers itself)
+      const leave = () => this.pushList([tt, t], "back", { noexpand: true });
+      // (by register, so an alias (\let\mypage\c@page) and \count0, LaTeX's page register, are caught too)
+      if (m && m.type === "count" && this.rendererReg?.(m.n)) { leave(); return; }
       if (m && m.type === "count") toks = this.str2toks(String(this.regGet(m.n)));
-      else if (m && m.type === "chardef") toks = this.str2toks(String(m.n));
+      else if (m && (m.type === "chardef" || m.type === "mathchardef")) toks = this.str2toks(String(m.n));
       else if (m && m.type === "toksdef") toks = (this.getS("t:" + m.n) || { data: [] }).data;
-      else if (m && m.type === "prim" && m.name === "count") toks = this.str2toks(String(this.regGet(this.scanInt())));
+      else if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); if (this.rendererReg?.(n) || n === 0) { this.pushList(this.str2toks(String(n)), "back", { noexpand: true }); leave(); return; } toks = this.str2toks(String(this.regGet(n))); }
       else if (m && m.type === "prim" && m.name === "catcode") toks = this.str2toks(String(this.cat(this.scanInt())));
       else if (m && m.type === "prim" && m.name === "toks") toks = (this.getS("t:" + this.scanInt()) || { data: [] }).data;
-      else { this.d("E-THE-UNSUPPORTED"); toks = []; }
+      else { this.d("E-THE-UNSUPPORTED"); leave(); return; }
       this.pushList(toks, "back", this.edefDepth ? { noexpand: true } : undefined);
     });
     P.xprim("detokenize", function () { const g = this.readArgRaw(); this.pushList(this.str2toks(this.toks2str(g))); });
@@ -818,6 +836,8 @@ export class Machine {
       if (b !== null) this.back(b); if (a !== null) this.back(a);
     });
     P.prim("countdef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("count", { n }), this.prefix & 1); this.finishAssignment(); });
+    // (its target after any spaces, as TeX reads it; past 32767 "Bad mathchar", and 0 instead, as TeX does)
+    P.prim("mathchardef", function () { const cs = this.skipSpacesRaw(); if (cs === null) return; this.skipEquals(); let n = this.scanInt(); if (n < 0 || n > 32767) { this.d("E-BAD-MATHCHAR"); n = 0; } this.setS("m:" + this.intern.name(cs), meaning("mathchardef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("chardef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("chardef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("toksdef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("toksdef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("count", function () { const n = this.scanInt(); this.skipEquals(); const v = this.scanInt(); this.regSet(n, v, this.prefix & 1); this.finishAssignment(); });
@@ -832,7 +852,15 @@ export class Machine {
     });
     arith("advance", (a, b) => a + b); arith("multiply", (a, b) => Math.imul(a, b)); arith("divide", (a, b, mc) => (b === 0 ? (mc.d("E-DIVIDE-BY-ZERO"), a) : Math.trunc(a / b)));
     P.prim("catcode", function () { const n = this.scanInt(); this.skipEquals(); const v = this.scanInt(); if (v < 0 || v > 15) { this.d("E-BAD-CATCODE"); return; } this.setS("cat:" + n, v, this.prefix & 1); this.finishAssignment(); });
-    for (const ip of ["endlinechar", "escapechar", "newlinechar"]) P.prim(ip, function () { this.skipEquals(); const v = this.scanInt(); this.setS("ip:" + ip, v, this.prefix & 1); this.finishAssignment(); });
+    // (\spacefactor too: the space after the next word, which the preview's spacing doesn't model; set and read, as the
+    //  bibliography styles' \spacefactor3000 and \ifnum\spacefactor>\@m do, never shown)
+    for (const ip of ["endlinechar", "escapechar", "newlinechar", "spacefactor"]) P.prim(ip, function () {
+      this.skipEquals(); const v = this.scanInt();
+      // (\spacefactor: never undone by a group's end, as TeX's; "Bad space factor" outside 1..32767, the value kept)
+      if (ip === "spacefactor") { if (v <= 0 || v > 32767) this.d("E-BAD-SPACEFACTOR"); else this.setS("ip:" + ip, v, true); }
+      else this.setS("ip:" + ip, v, this.prefix & 1);
+      this.finishAssignment();
+    });
     P.prim("begingroup", function () { this.beginGroup("semi"); });
     P.prim("endgroup", function () { this.endGroup("semi"); });
     P.prim("aftergroup", function () { const t = this.nextRaw(); const g = this.groups[this.groups.length - 1]; if (g && t !== null) g.after.push(t); });
@@ -845,9 +873,33 @@ export class Machine {
     P.prim("closeout", function () { this.scanInt(); });
     P.prim("openin", function () { this.scanInt(); this.skipEquals(); this.readFileName(); this.d("I-OPENIN-NOT-MODELLED-IN-D4"); });
     // --- native LaTeX kernel subset (D3 §2.2)
+    // xspace's \xspace: a space unless what follows is one its documentation excepts: punctuation (, . ' / ? ; : ! - ),
+    //  a brace, a space, ~, \ , \/, \footnote, \footnotemark, \space, \bgroup, \egroup), also through a \let alias or
+    //  as an active character; a macro or conditional is expanded first, as the package does. A \verb (or \lstinline)
+    //  after it is left unread, its line as it was, for its own reader. Installed as \sb@xspace; \usepackage{xspace}
+    //  makes it \xspace (demo-machine.mjs), never over a document's own
+    P.xprim("sb@xspace", function () {
+      for (let k = 0; k < 32; k++) {
+        // (the file the next token comes from, past any finished token lists (\sam's own body): its place, to put back)
+        let f = null; for (let j = this.stack.length - 1; j >= 0; j--) { const g = this.stack[j]; if (g.kind === "file") { f = g; break; } if (g.i < g.toks.length) break; }
+        const at = f ? { line: f.line, li: f.li, st: f.st, pos: f.pos } : null;
+        const t = this.nextRaw(); if (t === null) return;
+        if (!isCs(t)) { this.back(t); const c = catOf(t); if (c === CAT.SPACE || c === CAT.EGROUP || c === CAT.BGROUP || XSPACE_CHARS.has(codeOf(t))) return; this.back(SPACE_TOK); return; }
+        const nm = this.intern.name(t), m = this.mean(t);
+        if (XSPACE_VERB.has(nm) && at && this.stack[this.stack.length - 1] === f) { Object.assign(f, at); this.back(SPACE_TOK); return; }
+        if (XSPACE_CS.has(nm) || (nm.startsWith("\u0001") && XSPACE_CHARS.has(nm.codePointAt(1)))) { this.back(t); return; }
+        if (m && m.type === "char") { this.back(t); const c = catOf(m.tok); if (c === CAT.SPACE || c === CAT.EGROUP || c === CAT.BGROUP || XSPACE_CHARS.has(codeOf(m.tok))) return; this.back(SPACE_TOK); return; }
+        if (m && (m.type === "prim" || m.type === "xprim") && XSPACE_CS.has(m.name)) { this.back(t); return; }
+        // (a command with an optional argument, or a robust one: in LaTeX its first step is unexpandable (the optional
+        //  argument's test, \protect), so the package stops there and adds its space, whatever the text begins with)
+        if (m && m.type === "lmacro" && (m.dflt != null || m.robust)) { this.back(t); this.back(SPACE_TOK); return; }
+        if (m && (m.type === "macro" || m.type === "lmacro" || (m.type === "xprim" && m.name !== "sb@xspace"))) { this.back(t); this.nextXOnce(); continue; }
+        this.back(t); this.back(SPACE_TOK); return;
+      }
+    });
     P.prim("makeatletter", function () { this.setS("cat:64", CAT.LETTER, false); });
     P.prim("makeatother", function () { this.setS("cat:64", CAT.OTHER, false); });
-    const newcmd = (name, mode) => P.prim(name, function () {
+    const newcmd = (name, mode, robust = false) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const cs = this.csArg(); if (cs === null) return;
       const nOpt = this.readOptRaw(); const n = nOpt ? parseInt(this.toks2str(nOpt), 10) || 0 : 0;
@@ -860,10 +912,10 @@ export class Machine {
       if (mode === "provide" && exists) return;
       const body = raw.map((x) => x); const b2 = [];
       for (let i = 0; i < body.length; i++) { const x = body[i]; if (!isCs(x) && catOf(x) === CAT.PARAM && i + 1 < body.length) { const y = body[i + 1]; const k = isCs(y) ? 0 : codeOf(y) - 48; if (k >= 1 && k <= 9) { b2.push(mkChar(PMARK, k)); i++; continue; } if (!isCs(y) && catOf(y) === CAT.PARAM) { b2.push(x); i++; continue; } } b2.push(x); }
-      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false }), false);
+      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false, ...(robust ? { robust: true } : {}) }), false);
       this.finishAssignment();
     });
-    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew");
+    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew", true);
     const newenv = (name, mode) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const env = this.readArgString();
@@ -943,7 +995,10 @@ export class Machine {
       P.prim(nm, function (t) {
         let s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         this.readOptRaw(); const arg = this.readArgRaw();
-        if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (a heading past secnumdepth isn't numbered, and its counter isn't stepped, as LaTeX's \@sect: \the\c@section
+        //  after an unnumbered \section is still 0)
+        const lvl = SECT_LEVEL[nm], dr = this.counterReg("secnumdepth");
+        if (ctr && !star && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
         this.emit(t); this.pushList(arg);     // the title is expanded and output like body text
       });
     }
@@ -989,6 +1044,11 @@ export class Machine {
     for (const c of ["secnumdepth", "tocdepth"]) this.regSet(this.counterReg(c), 3, true);
     { const k = "cl:section"; this.setS(k, meaning("data", { data: ["subsection"] }), true); this.setS("cl:subsection", meaning("data", { data: ["subsubsection"] }), true); }
     this.setS("m:@empty", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }), true);
+    // (the kernel's \space, one space, and its numbers \@m, \@M and \@MM, as \mathchardef's; \@mmm is the bibliography styles' own)
+    this.setS("m:space", meaning("macro", { pre: [], delims: [], body: [SPACE_TOK], long: false, prot: false }), true);
+    for (const [nm, n] of [["@m", 1000], ["@M", 10000], ["@MM", 20000]]) this.setS("m:" + nm, meaning("mathchardef", { n, num: true }), true);
+    // (\the's name is a counter-class key ("the..."), read from C: there too, or getS never finds it)
+    this.C = this.C.set("m:the", this.A.get("m:the"));
     this.setS("cat:64", CAT.OTHER, true);
     this.A = this.A; // primitives installed
   }
