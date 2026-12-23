@@ -113,8 +113,8 @@ export class Editor {
   // with the end most of its lines had)
   get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v! : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
   set value(v) {
-    this.stop();
-    if (v !== this.value) this.whole("set", v);
+    if (v === this.value) this.later = null; // (nothing changes: what is being composed goes on)
+    else { this.stop(); this.whole("set", v); }
   }
   // (another text is put here while an input method is at work: what it has so far goes with the old one)
   stop() {
@@ -126,8 +126,9 @@ export class Editor {
   }
   /** All of the text another; `stay`: the caret stays about where it was, and the page isn't told. */
   whole(kind, v, stay = false) {
-    const was = this.was, T0 = this.m.T, T = this.ends(v), now = this.was, p = this.undos.at(-1), [s, x, y] = span(T0, T);
-    const at = (p) => (!stay ? T.length : p <= s ? p : p >= x ? p + y - x : y);
+    const was = this.was, T0 = this.m.T, T = this.ends(v), now = this.was, p = this.undos.at(-1), [s, x, y] = span(T0, T), { lo, hi } = this.m;
+    // (text put right before what is selected isn't selected with it)
+    const at = (p) => (!stay ? T.length : p < s || (p === s && !(s === x && p === lo && lo < hi)) ? p : p >= x ? p + y - x : y);
     if (!stay) this.spots.clear();
     this.edit(kind, (m) => { m.T = T; m.a = at(m.a); m.f = at(m.f); m.pend = m.slot = m.born = m.rule = null; }, stay);
     if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1)!.was = [was, now].map((w) => w?.T !== undefined && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
@@ -144,6 +145,8 @@ export class Editor {
   /** The whole text as it was changed elsewhere (an agent, the file on disk): one step, which can be undone here like any
    *  other. Never into an input method's work: when that is done. */
   setFromOutside(v: string) { if (this.comp) this.later = v; else if (v !== this.value) this.whole("outside", v, true); }
+  /** Draws all of it again: what `picture`, `file` or `math` give has changed (a picture's file was read). */
+  refresh() { if (!this.comp && !this.ta) { this.fresh(); this.draw(); } }
   /** The caret, for a menu of the page's own: where it is, its line's text before and after it, and its rectangle; or
    *  null (a selection, an input method at work, or the caret in code or a formula). */
   caret(): { at: number; before: string; after: string; rect: ReturnType<Editor["rect"]> } | null {
@@ -158,8 +161,7 @@ export class Editor {
     text = text.replace(/\r\n?/g, "\n");
     if (this.ta) this.rawCut(s, e, text); else this.edit("fix", (m) => { m.a = s; m.f = e; m.erase(); m.insert(text); });
   }
-  rawCut(s, e, text) { text = text.replace(/\r\n?/g, "\n"); this.rawEdit((m) => { m.T = m.T.slice(0, s) + text + m.T.slice(e); m.a = m.f = s + text.length; }, "fix"); this.ta.setSelectionRange(this.m.f, this.m.f); }
-rawEdit(op, kind = "type") { this.edit(kind, op); }
+  rawCut(s, e, text) { text = text.replace(/\r\n?/g, "\n"); this.edit("fix", (m) => { m.T = m.T.slice(0, s) + text + m.T.slice(e); m.a = m.f = s + text.length; }); this.ta.setSelectionRange(this.m.f, this.m.f); }
   /** Takes the editor off the page, with everything it listens to. */
   destroy() { this.gone.abort(); this.sized.disconnect(); this.spots.clear(); this.pasteBar(null); this.row?.remove(); this.pop?.remove(); this.pop = null; this.root.kids.forEach((k) => this.drop(k)); if (this.hl) colours({ map: [], hl: this.hl._hl }, null); this.el.remove(); }
   clear() { this.stop(); this.whole("clear", ""); }
@@ -408,13 +410,13 @@ rawEdit(op, kind = "type") { this.edit(kind, op); }
     return md;
   }
   // where a file will go: in place of what is selected, if that is still so once the file is there
-  spot() { const s = { p: this.m.lo, q: this.m.hi, T: this.m.T }; this.spots.add(s); return s; }
+  spot() { const s = { p: this.m.lo, s: this.m.lo, e: this.m.hi, T: this.m.T }; this.spots.add(s); return s; }
   // Markdown at a place marked earlier; the caret stays where it is now, or goes after it if it is still there
   putAt(spot, md) {
     if (!this.spots.has(spot)) return; // (sent, or another text by now)
-    const p = spot.p, q = spot.T === this.m.T ? spot.q : p, { a, f, lo, hi } = this.m, n = this.m.T.length, here = lo === p && hi === q;
+    const same = spot.T === this.m.T, p = same ? spot.s : spot.p, q = same ? spot.e : p, { a, f, lo, hi } = this.m, n = this.m.T.length, here = lo === p && hi === q;
     spot.T = null;
-    if (this.ta) this.rawEdit((m) => { m.T = m.T.slice(0, p) + md + m.T.slice(q); }, "file");
+    if (this.ta) this.edit("file", (m) => { m.T = m.T.slice(0, p) + md + m.T.slice(q); });
     else this.edit("file", (m) => { m.a = p; m.f = q; m.paste(md); });
     const end = q + this.m.T.length - n, to = (x) => (here ? end : x > p ? Math.max(p, x + end - q) : x);
     spot.p = end;
@@ -454,7 +456,8 @@ rawEdit(op, kind = "type") { this.edit(kind, op); }
           const s = spot.p - 1;
           if (this.gone.signal.aborted || !this.spots.delete(spot) || this.m.T.slice(s, s + md.length) !== md) return;
           const op = (m) => { m.a = s; m.f = s + md.length; m.erase(); m.pasteCode(text); };
-          if (this.ta) { this.rawEdit(op, "file"); this.ta.setSelectionRange(this.m.f, this.m.f); } else this.edit("file", op);
+          this.edit("file", op);
+          this.ta?.setSelectionRange(this.m.f, this.m.f);
         });
       };
     } else {
@@ -700,7 +703,7 @@ rawEdit(op, kind = "type") { this.edit(kind, op); }
       const late = this.later;
       this.later = null;
       // (what was composed isn't in the text yet: it goes to the caret's place; and never over a selection changed elsewhere)
-      if (late !== null) { this.m.a = this.m.f; this.setFromOutside(late); }
+      if (late !== null && late !== this.value) { this.m.a = this.m.f; this.setFromOutside(late); }
       if (e.data) this.edit("type", (m) => m.insert(e.data)); else { this.draw(); }
     });
     on("input", (e) => { if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
@@ -966,8 +969,9 @@ rawEdit(op, kind = "type") { this.edit(kind, op); }
   /* ---- the source itself ---- */
   setRaw(on) {
     if (on === !!this.ta) return;
-    this.m.slot = null; this.menu(null);
     const m = this.m, had = this.focused || document.activeElement === this.ta;
+    if (this.comp) { this.c.blur(); this.stop(); } // (what an input method has so far goes into the text first)
+    m.slot = null; this.menu(null);
     if (on) {
       const ta = (this.ta = h("textarea", "me-rawt")), hl = (this.hl = h("pre", "me-rawh")), w = (this.w = h("div", "me-raww", hl, ta));
       ta.spellcheck = false; ta.rows = 1; ta.setAttribute("aria-label", "Markdown source"); ta.placeholder = this.o.placeholder ?? "";
@@ -979,7 +983,7 @@ rawEdit(op, kind = "type") { this.edit(kind, op); }
       ta.oninput = () => {
         const v = ta.value, p = ta.selectionEnd;
         m.a = a; m.f = f;
-        this.rawEdit((m) => { m.T = v; m.a = m.f = p; });
+        this.edit("type", (m) => { m.T = v; m.a = m.f = p; });
       };
       ta.onkeydown = (e) => {
         const mod = MAC ? e.metaKey : e.ctrlKey, k = e.key.toLowerCase();
