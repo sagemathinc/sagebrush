@@ -1,16 +1,4 @@
 {
-  "PD310-take-006": {
-    "reason": "Series.take scalar-input TypeError message differs from pandas 3.1.0.",
-    "observed": {
-      "error": {
-        "class": "TypeError",
-        "message": "len() of unsized object",
-        "phase": "expression"
-      },
-      "id": "PD310-take-006",
-      "warnings": []
-    }
-  },
   "PD310-frame-001": {
     "reason": "Series/DataFrame.to_dict is explicitly outside the current optional pandas subset.",
     "observed": {
