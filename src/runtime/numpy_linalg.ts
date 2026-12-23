@@ -1270,30 +1270,14 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
 
-// The eigenvalues (ascending) and eigenvectors (columns) of the symmetric matrix A.  A matrix with rows of very
-// different sizes goes to unevenSymEig: the reduction and the QL iteration below take what is small beside the largest
-// entry so far for 0, so eigh([[1e20, 0, 0], [0, 2, 1], [0, 1, 3]]) had 2 and 3, not 1.38 and 3.62.
-const UNEVEN = 2 ** -20;
+// The eigenvalues (ascending) and eigenvectors (columns) of the symmetric matrix A.  The reduction and the QL iteration
+// (qlSymEig) take what is small beside the largest entry so far for 0, so eigh([[1e20, 0, 0], [0, 2, 1], [0, 1, 3]])
+// had 2 and 3, not 1.38 and 3.62.  So a matrix with rows of very different sizes, by UNEVEN or more, is taken apart: the
+// parts that no nonzero entry connects are solved each by itself.
+const UNEVEN = 2 ** 20;
 function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
-  const size = new Float64Array(n);
-  let least = Infinity, most = 0;
-  for (let i = 0; i < n; i++) {
-    let t = 0;
-    for (let j = 0; j < n; j++) t = Math.max(t, Math.abs(A[i * n + j])); // (NaN stays NaN)
-    size[i] = t;
-    if (t > 0) least = Math.min(least, t);
-    most = Math.max(most, t);
-  }
-  return least < UNEVEN * most && most < Infinity ? unevenSymEig(A, n, size) : evenSymEig(A, n);
-}
-
-// symEig of a matrix whose rows have the largest entries size, of very different sizes: the parts that no nonzero entry
-// connects each by itself, at its own scale.  A part of up to JACOBI_ROWS rows by Jacobi's rotations, until each entry is
-// small beside its own row's and column's diagonal ones, which keeps the digits of small eigenvalues (Demmel and
-// Veselic, SIAM J. Matrix Anal. Appl. 13, 1992); a larger one with its rows in ascending order of size, in which the QL
-// iteration comes to the small ones first.
-const JACOBI_ROWS = 100;
-function unevenSymEig(A: Float64Array, n: number, size: Float64Array): [Float64Array, Float64Array] {
+  const size = rowSizes(A, n), [least, most] = range(size);
+  if (!(most >= UNEVEN * least && most < Infinity)) return evenSymEig(A, n, most);
   const values = new Float64Array(n), rows: Float64Array[] = [];
   const met = new Uint8Array(n);
   let done = 0;
@@ -1305,19 +1289,27 @@ function unevenSymEig(A: Float64Array, n: number, size: Float64Array): [Float64A
       const row = part[q] * n;
       for (let j = 0; j < n; j++) if (!met[j] && A[row + j] !== 0) met[j] = part.push(j) && 1;
     }
-    part.sort((i, j) => size[i] - size[j] || i - j);
-    const m = part.length;
-    const jacobi = m <= JACOBI_ROWS;
-    // (the largest entry about 1; for the rotations, which square no entry, about 2^1000, so that the smallest ones
-    // don't underflow.  2^k in two factors, each in range)
-    const top = size[part[m - 1]], k = m > 1 ? Math.max(ilogb(top) - (jacobi ? 1000 : 0), -2000) : 0, k1 = k >> 1, k2 = k - k1;
-    const B = new Float64Array(m * m);
-    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) B[i * m + j] = A[part[i] * n + part[j]] * 2 ** -k1 * 2 ** -k2;
-    const [w, V] = m === 1 ? [B, Float64Array.of(1)] : jacobi ? jacobiEig(B, m) : evenSymEig(B, m);
+    const m = part.length, [low, high] = range(Float64Array.from(part, (i) => size[i])), uneven = high >= UNEVEN * low;
+    const entries = (rows: number[]) => {
+      const B = new Float64Array(m * m);
+      for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) B[i * m + j] = A[rows[i] * n + rows[j]];
+      return B;
+    };
+    let found: [Float64Array, Float64Array] | null = null;
+    if (uneven && m <= JACOBI_ROWS) {
+      part.sort((i, j) => size[i] - size[j] || i - j);
+      found = jacobiEig(entries(part), m, high);
+    }
+    if (!found) {
+      part.sort((i, j) => i - j);
+      const B = entries(part);
+      found = uneven ? qlSymEig(B, m) : evenSymEig(B, m, high);
+    }
+    const [w, V] = found;
     for (let c = 0; c < m; c++) {
       const v = new Float64Array(n);
       for (let i = 0; i < m; i++) v[part[i]] = V[i * m + c];
-      values[done++] = w[c] * 2 ** k1 * 2 ** k2;
+      values[done++] = w[c];
       rows.push(v);
     }
   }
@@ -1329,47 +1321,224 @@ function unevenSymEig(A: Float64Array, n: number, size: Float64Array): [Float64A
   return [Float64Array.from(order, (i) => values[i]), vec];
 }
 
-// Jacobi's eigenvalue iteration, by rows, on the symmetric matrix A (overwritten): the eigenvalues, in no order, and
-// the eigenvectors as columns
-function jacobiEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
-  const V = new Float64Array(n * n), w = new Float64Array(n);
+// the largest size of an entry in each row
+function rowSizes(A: Float64Array, n: number): Float64Array {
+  const size = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let t = 0;
+    for (let j = 0; j < n; j++) t = Math.max(t, Math.abs(A[i * n + j])); // (NaN stays NaN)
+    size[i] = t;
+  }
+  return size;
+}
+
+// the smallest one that isn't 0 (Infinity: none) and the largest one of size
+function range(size: Float64Array): [number, number] {
+  let least = Infinity, most = 0;
+  for (const t of size) {
+    if (t > 0) least = Math.min(least, t);
+    most = Math.max(most, t);
+  }
+  return [least, most];
+}
+
+// x 2^k, 2^k in two factors, each in range
+function timesPower2(x: Float64Array, k: number): Float64Array {
+  const a = 2 ** (k >> 1), b = 2 ** (k - (k >> 1));
+  return x.map((v) => v * a * b);
+}
+
+// qlSymEig, the largest entry, of size most, brought to about 1 where its square may be out of range
+function evenSymEig(A: Float64Array, n: number, most: number): [Float64Array, Float64Array] {
+  if (!(most > 2 ** 400 || most < 2 ** -400) || most === 0 || most === Infinity) return qlSymEig(A, n);
+  const k = ilogb(most), [w, V] = qlSymEig(timesPower2(A, -k), n);
+  return [timesPower2(w, k), V];
+}
+
+// Jacobi's eigenvalue iteration on the symmetric matrix A, its rows in ascending order of size: the eigenvalues, in no
+// order, and the eigenvectors as columns; null for one to leave to QL.  Each entry is brought below a rounding error of its own row's and column's
+// diagonal ones, not of the largest one, which keeps the digits of small eigenvalues (Demmel and Veselic, SIAM J. Matrix
+// Anal. Appl. 13, 1992).  The rows of large entries first: a rotation of two small rows before the large ones that both
+// connect to are out of the way would mix them for good.  Of JACOBI_ROWS rows at most, as each sweep takes n^3 steps.
+const JACOBI_ROWS = 200;
+function jacobiEig(A0: Float64Array, n: number, most: number): [Float64Array, Float64Array] | null {
+  // (no entry is squared.  Small matrices are scaled up, away from the subnormal numbers; large ones down only if the
+  // eigenvalues' sums overflow)
+  let k = Math.max(Math.min(ilogb(most) - 1000, 0), -2000);
+  // (a matrix that isn't positive definite, which the rotations soon show, has no such guarantee: in twice the
+  // precision if its numbers have the range, or, where that is too slow, by QL)
+  const wide = ilogb(most) - A0.reduce((e, x) => x === 0 ? e : Math.min(e, ilogb(x)), 2000) >= 1700;
+  for (;;) {
+    const A = timesPower2(A0, -k), V = new Float64Array(n * n); // (V: the eigenvectors as rows)
+    for (let i = 0; i < n; i++) V[i * n + i] = 1;
+    let left = true;
+    for (let sweep = 0; left; sweep++) {
+      if (sweep > 100) linalgError("Eigenvalues did not converge");
+      left = false;
+      for (let j = n - 1; j > 0; j--) {
+        pollInterrupt();
+        for (let i = j - 1; i >= 0; i--) {
+          const x = A[i * n + j], p = A[i * n + i], q = A[j * n + j];
+          if (Math.abs(x) <= 2 ** -53 * Math.sqrt(Math.abs(p)) * Math.sqrt(Math.abs(q))) continue;
+          left = true;
+          if (!(p > 0 && q > 0 && Math.abs(x) < Math.sqrt(p) * Math.sqrt(q))) {
+            if (n > JACOBI2_ROWS) return null;
+            if (!wide) return jacobiEig2(A0, n, most);
+          }
+          const half = q / 2 - p / 2;
+          const t = half === 0 ? 1 : (half > 0 ? x : -x) / (Math.abs(half) + hypot(half, x));
+          const c = 1 / Math.sqrt(1 + t * t), s = t * c;
+          rotate(A, i * n, j * n, n, c, s);
+          rotate(V, i * n, j * n, n, c, s);
+          for (let k = 0; k < n; k++) {
+            A[k * n + i] = A[i * n + k];
+            A[k * n + j] = A[j * n + k];
+          }
+          A[i * n + i] = p - t * x;
+          A[j * n + j] = q + t * x;
+          A[i * n + j] = A[j * n + i] = 0;
+        }
+      }
+    }
+    const w = new Float64Array(n), U = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) {
+      w[i] = A[i * n + i];
+      for (let j = 0; j < n; j++) U[j * n + i] = V[i * n + j];
+    }
+    if (k > 0 || w.every(Number.isFinite)) return [timesPower2(w, k), U];
+    k = Math.max(ilogb(most) - 1000, 1);
+  }
+}
+
+// jacobiEig in double-double arithmetic: each number the sum of two float64s, h + l, l at most a rounding error of h
+// (Dekker, Numer. Math. 18, 1971).  The functions leave their result in H and L.
+const JACOBI2_ROWS = 40;
+let H = 0, L = 0;
+function mul2(ah: number, al: number, bh: number, bl: number): void {
+  const p = ah * bh, u = 134217729 * ah, v = 134217729 * bh;
+  const a1 = u - (u - ah), a2 = ah - a1, b1 = v - (v - bh), b2 = bh - b1;
+  const e = a1 * b1 - p + a1 * b2 + a2 * b1 + a2 * b2 + (ah * bl + al * bh);
+  H = p + e;
+  L = e - (H - p);
+}
+function add2(ah: number, al: number, bh: number, bl: number): void {
+  let h = ah + bh;
+  const t = h - ah;
+  let e = ah - (h - t) + (bh - t);
+  const g = al + bl, u = g - al, f = al - (g - u) + (bl - u);
+  e += g;
+  const w = h + e;
+  e = e - (w - h) + f;
+  h = w + e;
+  L = e - (h - w);
+  H = h;
+}
+function div2(ah: number, al: number, bh: number, bl: number): void {
+  const q = ah / bh;
+  mul2(q, 0, bh, bl);
+  add2(ah, al, -H, -L);
+  const r = H / bh;
+  mul2(r, 0, bh, bl);
+  // (a - q b - r b, over b)
+  const rh = H, rl = L;
+  mul2(q, 0, bh, bl);
+  add2(ah, al, -H, -L);
+  add2(H, L, -rh, -rl);
+  const z = H / bh;
+  add2(q, 0, r, 0);
+  add2(H, L, z, 0);
+}
+function sqrt2(ah: number, al: number): void {
+  const r = Math.sqrt(ah);
+  mul2(r, 0, r, 0);
+  add2(ah, al, -H, -L);
+  add2(r, 0, H / (2 * r), 0);
+}
+
+function jacobiEig2(A0: Float64Array, n: number, most: number): [Float64Array, Float64Array] {
+  // (the largest entry about 2^850, so that no product with one near 1 overflows, nor its error underflows)
+  const k = ilogb(most) - 850;
+  const A = timesPower2(A0, -k), E = new Float64Array(n * n), V = new Float64Array(n * n);
   for (let i = 0; i < n; i++) V[i * n + i] = 1;
   let left = true;
   for (let sweep = 0; left; sweep++) {
     if (sweep > 100) linalgError("Eigenvalues did not converge");
     left = false;
-    for (let i = 0; i < n - 1; i++) {
+    for (let j = n - 1; j > 0; j--) {
       pollInterrupt();
-      for (let j = i + 1; j < n; j++) {
-        const x = A[i * n + j], p = A[i * n + i], q = A[j * n + j];
-        if (Math.abs(x) <= 2 ** -53 * Math.sqrt(Math.abs(p)) * Math.sqrt(Math.abs(q))) continue;
+      for (let i = j - 1; i >= 0; i--) {
+        const ij = i * n + j, ii = i * n + i, jj = j * n + j;
+        const x = A[ij], xl = E[ij], p = A[ii], pl = E[ii], q = A[jj], ql = E[jj];
+        if (Math.abs(x) <= 2 ** -80 * Math.sqrt(Math.abs(p)) * Math.sqrt(Math.abs(q)) || Math.abs(x) < 2 ** -1000) continue;
         left = true;
-        const half = (q - p) / 2;
-        const t = half === 0 ? 1 : (half > 0 ? x : -x) / (Math.abs(half) + hypot(half, x));
-        const c = 1 / Math.sqrt(1 + t * t), s = t * c;
-        for (let k = 0; k < n; k++) {
-          const y = A[i * n + k], z = A[j * n + k];
-          A[i * n + k] = c * y - s * z;
-          A[j * n + k] = s * y + c * z;
-          const f = V[k * n + i], g = V[k * n + j];
-          V[k * n + i] = c * f - s * g;
-          V[k * n + j] = s * f + c * g;
+        // (t, the smaller root of t^2 + 2 z t = 1, z = (q - p) / (2 x))
+        add2(q, ql, -p, -pl);
+        const d = H, dl = L;
+        let t: number, tl: number;
+        if (Math.abs(d) > 2 ** 110 * Math.abs(x)) div2(x, xl, d, dl);
+        else {
+          div2(d / 2, dl / 2, x, xl);
+          const neg = H < 0, z = neg ? -H : H, zl = neg ? -L : L;
+          mul2(z, zl, z, zl);
+          add2(H, L, 1, 0);
+          sqrt2(H, L);
+          add2(H, L, z, zl);
+          div2(neg ? -1 : 1, 0, H, L);
         }
-        for (let k = 0; k < n; k++) {
-          A[k * n + i] = A[i * n + k];
-          A[k * n + j] = A[j * n + k];
+        t = H, tl = L;
+        mul2(t, tl, t, tl);
+        add2(H, L, 1, 0);
+        sqrt2(H, L);
+        div2(1, 0, H, L);
+        const c = H, cl = L;
+        mul2(t, tl, c, cl);
+        const s = H, sl = L;
+        for (let m = 0; m < n; m++) {
+          if (m === i || m === j) continue;
+          const im = i * n + m, jm = j * n + m, y = A[im], yl = E[im], z = A[jm], zl = E[jm];
+          if (y === 0 && z === 0) continue;
+          mul2(c, cl, y, yl);
+          let h = H, l = L;
+          mul2(s, sl, z, zl);
+          add2(h, l, -H, -L);
+          A[im] = A[m * n + i] = H;
+          E[im] = E[m * n + i] = L;
+          mul2(s, sl, y, yl);
+          h = H, l = L;
+          mul2(c, cl, z, zl);
+          add2(h, l, H, L);
+          A[jm] = A[m * n + j] = H;
+          E[jm] = E[m * n + j] = L;
         }
-        A[i * n + i] = p - t * x;
-        A[j * n + j] = q + t * x;
-        A[i * n + j] = A[j * n + i] = 0;
+        rotate(V, i * n, j * n, n, c, s);
+        mul2(t, tl, x, xl);
+        const g = H, gl = L;
+        add2(p, pl, -g, -gl);
+        A[ii] = H, E[ii] = L;
+        add2(q, ql, g, gl);
+        A[jj] = H, E[jj] = L;
+        A[ij] = A[j * n + i] = E[ij] = E[j * n + i] = 0;
       }
     }
   }
-  for (let i = 0; i < n; i++) w[i] = A[i * n + i];
-  return [w, V];
+  const w = new Float64Array(n), U = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) {
+    w[i] = A[i * n + i];
+    for (let j = 0; j < n; j++) U[j * n + i] = V[i * n + j];
+  }
+  return [timesPower2(w, k), U];
 }
 
-function evenSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
+// the rows of A at o and p, n long, turned by the angle of cosine c and sine s
+function rotate(A: Float64Array, o: number, p: number, n: number, c: number, s: number): void {
+  for (let k = 0; k < n; k++) {
+    const y = A[o + k], z = A[p + k];
+    A[o + k] = c * y - s * z;
+    A[p + k] = s * y + c * z;
+  }
+}
+
+function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
   if (ws) {

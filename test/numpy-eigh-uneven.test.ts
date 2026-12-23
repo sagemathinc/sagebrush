@@ -22,6 +22,8 @@ const CASES: [string, number[][], number[]][] = [
   ["a coupling across 350 decades", [[1e200, 1], [1, 1e-150]], [1e-150, 1e200]],
   ["a coupling across 600 decades", [[5e-300, 1], [1, 1e300]], [4e-300, 1e300]],
   ["near the largest number", [[1.5e308, 1e140, 0], [1e140, 1, 1], [0, 1, 3]], [0.5857864376269049, 3.414213562373095, 1.5e308]],
+  ["indefinite, zeros on the diagonal", [[0, 1e9, 0], [1e9, 0, 1e24], [0, 1e24, 1e30]], [-9.99999999999e17, 1, 1.000000000001e30]],
+  ["subnormal beside 1e308", [[0, 1e-320, 0], [1e-320, 0, 1e-320], [0, 1e-320, 1e308]], [-1e-320, 1e-320, 1e308]],
 ];
 
 test("eigh and eigvalsh keep the small eigenvalues beside much larger rows", () => {
@@ -61,4 +63,28 @@ for n in (2, 5, 12, 40, 100):
     w2 = np.linalg.eigvalsh(a[np.ix_(p, p)])
     print(n, abs(np.log(w).sum() - logdet) < 1e-11, np.abs(w2 / w - 1).max() < 1e-12, np.abs(v.T @ v - np.eye(n)).max() < 1e-13)
 `), [2, 5, 12, 40, 100].map((n) => `${n} True True True\n`).join(""));
+});
+
+test("eigh of large uneven parts, and of rows that differ by exactly 2^20", () => {
+  // (diagonally dominant: every eigenvalue of the first is at least 1, the smallest NumPy's 1.00100691523363)
+  assert.equal(py(`
+import numpy as np
+def tri(n):
+    return 3 * np.eye(n) + np.eye(n, k=1) + np.eye(n, k=-1)
+for n in (101, 230):
+    a = tri(n)
+    a[-3, -3], a[-2, -2], a[-1, -1] = 2e17, 1e17, 1e17
+    w = np.linalg.eigvalsh(a)
+    # the small ones: those of the leading block, to about 1e-17
+    small = 3 - 2 * np.cos(np.arange(1, n - 2) * np.pi / (n - 2))
+    print(np.abs(w[:n - 3] / small - 1).max() < (1e-14 if n == 101 else 1e-12), w[n - 3:].tolist())
+    a = tri(n) * 1e-100
+    a[-1, -1] = 1e240
+    w = np.linalg.eigvalsh(a)
+    small = 3 - 2 * np.cos(np.arange(1, n) * np.pi / n)
+    print(np.abs(w[:-1] / 1e-100 / small - 1).max() < 1e-13, w[-1])
+a = np.array([[2**20, 0, 0, 0], [0, 1, .5, 0], [0, .5, 1, .5], [0, 0, .5, 1]]) * 2.**650
+print(np.abs(np.linalg.eigvalsh(a) / 2.**650 / [1 - .5**.5, 1, 1 + .5**.5, 2**20] - 1).max() < 1e-15)
+print(np.abs(np.linalg.eigvalsh(np.array([[2, 1], [1, 2]]) * 2.**-700) / 2.**-700 / [1, 3] - 1).max() < 1e-15)
+`), "True [1e+17, 1e+17, 2e+17]\nTrue 1e+240\n".repeat(2) + "True\nTrue\n");
 });
