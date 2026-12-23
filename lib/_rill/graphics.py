@@ -2585,22 +2585,6 @@ def _annotation_prims(G, item, page):
 
 
 # ------------------------------------------------------------------ hist(), barplot(), boxplot()
-#
-# What R 4.5.3 does, observed as a black box and read in ?hist, ?barplot, ?boxplot, ?boxplot.stats and ?fivenum:
-#
-# - hist(x) counts x in pretty(range(x), nclass.Sturges(x), min.n = 1)'s cells, each (a, b] and the first [a, b];
-#   its value, a list of class "histogram" (breaks, counts (integer), density, mids, xname, equidist), is
-#   invisible when it plots and visible with plot = FALSE.  A number of breaks is pretty()'s n; a vector, the
-#   breaks themselves.
-# - barplot(height) draws one bar per element (a matrix: one stacked bar per column, or with beside = TRUE one group
-#   of bars per column) and returns the bars' midpoints, invisibly: a one-column matrix for a vector, a vector for
-#   stacked bars, a matrix like height's for beside.  Bar i starts space * mean(width) after the last one ended;
-#   space is 0.2, or c(0, 1) (within a group, before it) with beside.
-# - boxplot(...) of vectors, a list, a data frame or y ~ g returns boxplot.stats()'s values for each group: stats
-#   (fivenum's Tukey hinges, the whiskers pulled in to the most extreme values within range * IQR of the hinges),
-#   n, conf (median +- 1.58 IQR / sqrt(n)), out and group (the values beyond, and their groups) and names, invisibly.
-#
-# The drawing is a plain one (bars and boxes as rectangles on a page): Rscript prints nothing for any of them.
 
 
 def _plain_numbers(v, what):
@@ -2698,9 +2682,6 @@ def _greys(n):
     lo, hi = 0.3 ** 2.2, 0.9 ** 2.2
     levels = [(lo + (hi - lo) * (i / (n - 1) if n > 1 else 0.0)) ** (1 / 2.2) for i in range(n)]
     return ["#%02x%02x%02x" % ((int(255 * v + 0.5),) * 3) for v in levels]
-
-
-# (the first line of the if R names: the rest of each statement is never shown, so a stand-in body)
 
 
 # (the arguments of hist() that Rill reads, in the order of ?hist's usage)
@@ -3290,7 +3271,6 @@ _BOX_DRAWN = ("x", "range", "outline", "names", "plot", "border", "col", "log", 
               "main", "xlab", "ylab", "xlim", "ylim", "at", "add", "notch")
 _BOX_DEFAULTS = {"varwidth": False, "ann": True, "axes": True}
 _BOX_PARS = ("main", "xlab", "ylab", "xlim", "ylim")
-# (the drawing function boxplot() calls, as R names it in its errors and warnings: the arguments ?bxp gives it)
 def _box_drawable(args, named=False):
     """Refuse what boxplot() would draw without: every option it doesn't implement, rather than a plot that
     silently ignores it (R 4.5.3: yaxs = "i" changes the limits). The arguments with pars' elements added, each
