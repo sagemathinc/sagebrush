@@ -197,6 +197,12 @@ def _pair(a, b, op, reverse=False):
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
             return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
+    if fraction and type(b).__name__ == "Expression":
+        # (over SR, by the expression's own operation; SR and characteristic p don't meet)
+        if R.characteristic():
+            from _sage_ff import _no_coercion
+            _no_coercion(op, *((b, a) if reverse else (a, b)))
+        return a, a if reverse else None
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.
@@ -440,6 +446,20 @@ class FractionFieldElement:
         except (TypeError, ValueError, ArithmeticError):
             return None
 
+    def _symbolic_(self):
+        """This fraction in SR, where it meets a symbolic expression.
+
+        EXAMPLES::
+
+            sage: y = var('y'); t = QuadraticField(5)['t'].gen(); s = t.base_ring().gen()
+            sage: y/(1 + 1/t), (1/(t - s))*y, 1/QQ['x'].gen() - y
+            (y/(1/t + 1), y/(t - sqrt(5)), -y + 1/x)
+        """
+        from _sage_expr import _expr
+        if self._num.parent().characteristic():
+            return None
+        return _expr(self._num)/_expr(self._den)
+
     def __add__(self, o):
         self, o = _pair(self, o, "+")
         if o is None:
@@ -484,7 +504,10 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
-        n = int(n)
+        k = int(n)
+        if k != n:
+            raise TypeError("the exponent of a fraction must be an integer, not %s" % (n,))
+        n = k
         if n < 0:
             return FractionFieldElement(self._den ** (-n), self._num ** (-n))
         return FractionFieldElement(self._num ** n, self._den ** n, False)
@@ -499,6 +522,8 @@ class FractionFieldElement:
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
+        if type(o).__name__ == "Expression":
+            return False if self._num.parent().characteristic() else NotImplemented
         if isinstance(o, QuotientElement):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
