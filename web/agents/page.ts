@@ -76,10 +76,13 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress } from "./page/location-file";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
+// (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
+import { composerHighlight, composerRender } from "./page/addresses";
 import { watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
@@ -116,7 +119,9 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   stop: () => interrupt(current()),
   // (the chat shown, and how many of its turns have ended: the same from a turn's sending to its end)
   turn: () => { const t = current(); return `${t.id} ${t.entries.filter((e) => e.kind === "turn" && e.outcome).length}`; },
-  render: md,
+  // (the next UI: an address in what's written is a chip, as in the chat, and marked as it's typed: page/addresses.ts)
+  render: uiNext() ? composerRender : md,
+  ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
   smartPaste: uiNext(),
@@ -165,15 +170,17 @@ const attachments = mountAttach({
   $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) ? "" : "image/*"; pick.click(); };
 }
 for (const f of hooks.composerExtras) f($(".composer"));
-// (the next UI: a copy button over code blocks; page/chat-polish.ts)
-mountChatPolish();
-// (the page's slots for an addition's controls (page/hooks.ts start): the header's, first among its actions)
+// (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
+//  leaves free (no Use your own Claude or Connect Claude there): its actions on the right, before ☰ Artifacts (n) and
+//  the chat's ✕, as the prototype has 🔍 and Turns | Chat)
 if (hooks.start.length) {
   const headerTools = Object.assign(document.createElement("span"), { className: "top-tools" });
   headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
-  $(".top .top-actions").prepend(headerTools);
+  $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
+// (the next UI: a copy button over code blocks; page/chat-polish.ts)
+mountChatPolish();
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 setDelegateTasks(delegateTasks);
@@ -244,6 +251,8 @@ $("#new").onclick = async () => {
 };
 mountSideToggle();
 if (uiNext()) mountSideAccount(mayLeaveThread);
+// (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
+if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)

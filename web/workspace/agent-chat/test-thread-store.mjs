@@ -8,7 +8,7 @@
 // view's read marks (a chat's `reader`) are merged by their own rules: none made in either tab is lost.
 //   bun web/workspace/agent-chat/test-thread-store.mjs
 const { mergeThread, mergeEntries } = await import("./thread-merge.ts");
-const { ChatStore, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
+const { ChatStore, broadcastChannel, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
 const { mergeSeq } = await import("./thread-merge.ts");
 
 const results = [];
@@ -651,6 +651,68 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   const I2 = await tab(envI);
   seen.push(texts(I.x("J") ?? { entries: [] }).join(), texts(I2.x("J") ?? { entries: [] }).join());
   check(seen.at(-1) === "first,last" && seen.at(-2) === "first,last" && seen.every((x) => x === "" || x === "first,last"), `the journal written on ${order}: \`last\` never lost, on every reopen that has the chat`, seen);
+}
+
+{
+  // A page whose chats were read early, as its HTML was parsed, and whose bundle came late: a chat another tab deleted,
+  // and one it wrote in, between the two. The early read's channel heard both, and the store goes on with it
+  const early = async (env) => {
+    const ch = env.bus.make(), bc = { postMessage: (m) => ch.post(m), onmessage: null }, heard = [];
+    ch.listen((m) => bc.onmessage?.({ data: m }));
+    bc.onmessage = (e) => heard.push(e.data);
+    const readAt = Date.now(), recs = await env.backend.all();
+    await sleep(5);
+    return { readAt, recs, channel: () => broadcastChannel("t", { channel: bc, heard }) };
+  };
+  const late = (env, e, extra = {}) => ({ ...env, session: kv(), tab: "late" + Math.random(), readAt: e.readAt, changed: () => {}, failed: () => {}, ...extra });
+  const two = async () => {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, A = await tab(env);
+    A.state.threads.push(thread("X", [user("x1", "one"), user("x2", "two")]), thread("Y", [user("y1", "hi")]));
+    await A.store.flush();
+    return { env, A };
+  };
+  {
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    A.x("Y").entries.push(user("y2", "said meanwhile"));
+    await A.store.flush();
+    const removed = [], s = ChatStore.openNow(late(env, e, { channel: e.channel(), changed: (_i, r) => removed.push(...r) }), e.recs);
+    const st = s.loaded;
+    s.attach(st);
+    await sleep(80);
+    const after = await stored(env, "X");
+    check(!st.threads.some((t) => t.id === "X") && removed.join() === "X" && after.deleted !== undefined, "chats read early, one deleted in another tab before the store began: gone here too", { ids: st.threads.map((t) => t.id), removed });
+    check(st.threads.find((t) => t.id === "Y")?.entries.map((x) => x.text).join() === "hi,said meanwhile", "…and what that tab wrote in another chat meanwhile: here", st.threads.find((t) => t.id === "Y"));
+    A.x("Y").entries.push(user("y3", "later"));
+    await A.store.flush();
+    await sleep(80);
+    check(st.threads.find((t) => t.id === "Y")?.entries.length === 3, "…and what it writes from then on");
+  }
+  {
+    // (changed here before this tab heard of the deletion: never written back)
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    await A.store.flush();
+    await sleep(5);
+    const s = ChatStore.openNow(late(env, e, { channel: null }), e.recs), st = s.loaded;
+    s.attach(st);
+    st.threads.find((t) => t.id === "X").pinned = true;
+    s.save(st);
+    await s.flush();
+    check((await stored(env, "X")).deleted !== undefined && !st.threads.some((t) => t.id === "X"), "…pinned here before it was heard: still deleted, its messages never back in the store", await stored(env, "X"));
+  }
+  {
+    // (that tab closed as its write went through: its journal says the write is done, which the early read hasn't seen)
+    const { env, A } = await two(), e = await early(env);
+    A.state.threads = A.state.threads.filter((t) => t.id !== "X");
+    A.store.save(A.state);
+    A.store.pagehide();
+    await sleep(20);
+    const journal = [...env.local.m.keys()].find((k) => k.startsWith(JOURNAL_PREFIX));
+    if (!journal) env.local.setItem(JOURNAL_PREFIX + "gone", JSON.stringify({ at: Date.now(), tab: [...env.backend.meta.map.keys()].find((k) => k.startsWith("tab:")).slice(4), seq: 1, items: [], deleted: [{ id: "X", at: Date.now() }] }));
+    const s = await ChatStore.open(late(env, e, { channel: null, initial: e.recs }));
+    check(s.loaded.threads.every((t) => t.id !== "X") && s.loaded.threads.some((t) => t.id === "Y"), "…deleted by a tab that closed at once: gone here", s.loaded.threads.map((t) => t.id));
+  }
 }
 
 {

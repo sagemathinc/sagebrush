@@ -1,0 +1,410 @@
+// ci: web-runner order=609 runner=bun
+// The Agents page's side of /linux/frame (agent-frame-host.ts): the handshake's origin checks, the port's one-key
+// messages and their rules, and the grant every guest tool call is checked against: only a granted tool, only during a
+// running turn of that chat's agent, bounded both ways; an answer only on the port its call came from; a prompt over the
+// frame's 1 MiB ended here; Stop before the frame connected takes the turn out of the queue; when the frame took a
+// prompt. With the page's own grant (page/linux-grant.ts: its run verb arguments as the executor takes them, and a run
+// verb's call ending with its turn), the Linux origin map (linux-origin.ts) and the Agents page's frame-src
+// (csp-policy.mts). A stand-in frame on real MessagePorts.
+//   bun web/workspace/test-agent-frame-host.mjs
+import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame } from "./agent-frame-host.ts";
+import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
+import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
+import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { runParams, runVerbsFor } from "./run-holder.ts";
+import { FILE_TOOLS } from "../agents/om/file-tools.ts";
+import { CLOUD_KIND } from "../cloud-volume/location.ts";
+
+let failures = 0, count = 0;
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : "")); if (!c) failures++; };
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+const LINUX = "https://linux-dev.sagebrush.space";
+
+/** A page with the frame: its window (message listeners), the frame's window (what's posted to it), and the frame's
+ *  end of the port once handed over (what the frame sees; send as the frame). */
+function setup(over = {}) {
+  const listeners = new Set();
+  const win = { addEventListener: (t, f) => listeners.add(f), removeEventListener: (t, f) => listeners.delete(f) };
+  const posted = [];
+  let framePort = null;
+  const seen = [];
+  const contentWindow = { postMessage(m, origin, transfer) { posted.push({ m, origin, n: transfer?.length ?? 0 }); if (transfer?.[0]) { framePort = transfer[0]; framePort.onmessage = (e) => seen.push(e.data); } } };
+  const frame = { contentWindow };
+  const log = { calls: [], ready: [], status: [], show: [], catalog: [], lost: 0, steerLost: [], dropped: [], refused: [] };
+  const grant = { tools: [{ name: "read", description: "a file", inputSchema: { type: "object" } }, { name: "run_file", description: "run", inputSchema: { type: "object" } }], instructions: "GRANT" };
+  let answer = async (c) => ({ content: [{ type: "text", text: `answer to ${c.name}` }] });
+  const host = hostFrame({
+    win, frame, origin: LINUX, grant: () => grant,
+    call: (c, signal) => { log.calls.push({ ...c, signal }); return answer(c, signal); },
+    ready: (v) => log.ready.push(v), status: (s) => log.status.push(s), show: (on) => log.show.push(on), catalog: (m) => log.catalog.push(m),
+    lost: () => log.lost++, steerLost: (c) => log.steerLost.push(c), dropped: (w) => log.dropped.push(w), refused: (w) => log.refused.push(w),
+    ...over,
+  });
+  const hello = (data = { hello: { v: 1 } }, origin = LINUX, source = contentWindow) => { for (const f of listeners) f({ data, origin, source }); };
+  const fromFrame = (m) => framePort.postMessage(m);
+  return { host, posted, seen, log, hello, fromFrame, grant, setAnswer: (f) => (answer = f), contentWindow, listeners, port: () => framePort };
+}
+
+// ---- the handshake: exact origin and window, one version, one key
+{
+  const t = setup();
+  t.hello({ hello: { v: 1 } }, "https://evil.example");
+  t.hello({ hello: { v: 1 } }, "https://dev.sagebrush.space");
+  t.hello({ hello: { v: 1 } }, `${LINUX}.evil.example`);
+  t.hello({ hello: { v: 1 } }, "null");
+  t.hello({ hello: { v: 1 } }, LINUX, { postMessage() {} });
+  t.hello({ hello: { v: 1 } }, LINUX, null);
+  t.hello({ hello: { v: 2 } });
+  t.hello({ hello: { v: 1, x: 1 } });
+  t.hello({ hello: { v: 1 }, connect: { v: 1 } });
+  t.hello("hello");
+  t.hello(null);
+  ok(t.posted.length === 0 && !t.host.connected(), "hello from another origin, another window (or none), another version, or with other keys: ignored, no port handed over", t.posted);
+  // (a turn asked for before the frame is connected: kept until it is)
+  const early = t.host.turn({ chat: "c1", agent: "claude", model: "claude-opus-5-6", effort: "high", prompt: "hi" }, () => {});
+  t.hello();
+  ok(t.posted.length === 1 && JSON.stringify(t.posted[0].m) === JSON.stringify({ connect: { v: FRAME_PROTOCOL } }) && t.posted[0].origin === LINUX && t.posted[0].n === 1 && t.host.connected(), "the frame's hello: connect posted to that window, its target exactly the Linux origin, with one port", t.posted);
+  await tick();
+  ok(JSON.stringify(t.seen[0]) === JSON.stringify({ grant: t.grant }) && t.seen[1]?.turn?.chat === "c1" && t.seen[1].turn.agent === "claude" && t.seen[1].turn.model === "claude-opus-5-6" && t.seen[1].turn.effort === "high", "the grant first, then what was asked before the frame connected", t.seen);
+  ok(early.steer("x") === false, "no steer before the frame says the turn takes one");
+}
+
+// ---- the port: malformed messages refused, never acted on
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  const emitted = [];
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hi" }, (d) => emitted.push(d));
+  await tick();
+  const turnId = t.seen.find((m) => m.turn)?.turn.id;
+  const before = t.seen.filter((m) => m.refused).length;
+  const bad = [
+    "x", null, [], {}, { a: 1, b: 2 }, { nope: {} },
+    { ready: { v: 2, claude: "2.1.354", codex: "0.177.4" } }, { ready: { v: 1, claude: "<b>", codex: "0.177.4" } },
+    { status: { text: "x".repeat(2001), frac: null, short: "" } }, { status: { text: "", frac: 2, short: "" } },
+    { show: { on: "yes" } },
+    { event: { turn: turnId, draft: { type: "artifact", id: "x", kind: "markdown", title: "t", body: "<script>" } } },
+    { event: { turn: turnId, draft: { type: "attention", id: "a", kind: "question", state: "open", title: "Allow?" } } },
+    { event: { turn: turnId, draft: { type: "text_delta", message: "m", revision: 1, text: "x", html: "<img onerror>" } } },
+    { event: { turn: turnId, draft: { type: "turn_finished", outcome: "won" } } },
+    { event: { turn: 999, draft: { type: "turn_started" } } },
+    { catalog: { codex: [{ slug: "$(id)", name: "x", efforts: [], isDefault: false, defaultEffort: null }] } },
+    { call: { id: 1, chat: "c1", actor: "agent:root", name: "read", args: {} } },
+    { call: { id: 1, chat: "../c1", actor: ACTOR.claude, name: "read", args: {} } },
+    { call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "Read Me", args: {} } },
+    { call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: ["browser:/x"] } },
+    { call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "x".repeat(5 << 20) } } },
+  ];
+  for (const m of bad) t.fromFrame(m);
+  await tick(20);
+  const refused = t.seen.filter((m) => m.refused).length - before;
+  ok(refused === bad.length, `${bad.length} malformed messages from the frame: each refused`, { refused, dropped: t.log.dropped });
+  ok(t.log.calls.length === 0 && emitted.length === 0 && t.log.ready.length === 0 && t.log.status.length === 0 && t.log.show.length === 0 && t.log.catalog.length === 0, "  ...and none acted on: no call, event, status, panel or catalog", { calls: t.log.calls.length, emitted });
+  ok(t.seen.every((m) => !m.result), "  ...no tool answer for a malformed call");
+}
+
+// ---- the grant: only a granted tool, only during a running turn of that chat's agent
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  const call = async (c) => { t.fromFrame({ call: c }); await tick(10); return t.seen.filter((m) => m.result).at(-1)?.result; };
+  let r = await call({ id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.id === 1 && r.isError && /only during a turn/.test(r.content[0].text) && t.log.calls.length === 0, "a granted tool with no running turn: refused, never asked of the page's tools", r);
+  const emitted = [];
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hi" }, (d) => emitted.push(d));
+  await tick();
+  const turnId = t.seen.find((m) => m.turn)?.turn.id;
+  r = await call({ id: 2, chat: "c1", actor: ACTOR.claude, name: "write", args: { path: "browser:/a", content: "x" } });
+  ok(r?.id === 2 && r.isError && /no tool write/.test(r.content[0].text) && t.log.calls.length === 0, "a tool outside the grant, during the turn: refused, never asked", r);
+  r = await call({ id: 3, chat: "c2", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && t.log.calls.length === 0, "a call for another chat (no turn running there): refused", r);
+  r = await call({ id: 4, chat: "c1", actor: ACTOR.codex, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && t.log.calls.length === 0, "a call by the other agent's actor in a Claude turn: refused", r);
+  r = await call({ id: 5, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.id === 5 && !r.isError && r.content[0].text === "answer to read" && t.log.calls.length === 1 && t.log.calls[0].chat === "c1" && t.log.calls[0].agent === "claude" && t.log.calls[0].actor === ACTOR.claude && JSON.stringify(t.log.calls[0].args) === JSON.stringify({ path: "browser:/a" }), "a granted call during the turn: asked of the page's tools with its chat, agent and actor; the answer goes back", { r, call: t.log.calls[0] });
+  // (an answer is bounded: text cut, an image only as PNG or JPEG base64, at most 8 parts)
+  t.setAnswer(async () => ({ content: [{ type: "text", text: "y".repeat((4 << 20) + 10) }, { type: "image", data: "AAAA", mimeType: "image/svg+xml" }, { type: "image", data: "not base64!", mimeType: "image/png" }, { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }, { type: "html", text: "<b>" }] }));
+  r = await call({ id: 6, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.content.length === 2 && r.content[0].text.endsWith("[cut at 4 MiB]") && r.content[0].text.length < (4 << 20) + 40 && r.content[1].type === "image" && r.content[1].mimeType === "image/png", "the page's answer bounded: text cut at 4 MiB, an SVG, a non-base64 image and an unknown part dropped", r?.content.map((c) => [c.type, c.mimeType, (c.text ?? c.data).length]));
+  t.setAnswer(async () => { throw new Error("boom"); });
+  r = await call({ id: 7, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && r.content[0].text === "boom", "a tool that throws: an error answer, never a hang");
+  // (a call still running when its turn ends: aborted, answered as such)
+  let signal = null;
+  t.setAnswer((c, s) => { signal = s; return new Promise((res) => setTimeout(() => res({ content: [{ type: "text", text: "late" }] }), 40)); });
+  t.fromFrame({ call: { id: 8, chat: "c1", actor: ACTOR.claude, name: "run_file", args: { path: "/x.py" } } });
+  await tick(5);
+  t.fromFrame({ event: { turn: turnId, draft: { type: "turn_finished", outcome: "completed" } } });
+  await tick(60);
+  r = t.seen.filter((m) => m.result).at(-1)?.result;
+  ok(signal?.aborted === true && r?.id === 8 && r.isError && /turn ended/.test(r.content[0].text), "a call running when its turn ends: its signal aborted, answered as ended", r);
+  ok(emitted.at(-1)?.type === "turn_finished" && await Promise.race([turn.done.then(() => true), tick(20).then(() => false)]), "turn_finished: the turn's done resolves");
+  r = await call({ id: 9, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && /only during a turn/.test(r.content[0].text), "after the turn: refused again");
+  t.fromFrame({ event: { turn: turnId, draft: { type: "text_delta", message: "m", revision: 1, text: "after" } } });
+  await tick();
+  ok(!emitted.some((d) => d.text === "after"), "an event for a finished turn: refused");
+}
+
+// ---- calls bound to the port the turn was sent on (SEC): a chat's turn sent on this port, and no other
+{
+  const t = setup();
+  // (a turn asked for before the frame said hello: sent on the port the hello hands over, and its calls answered there)
+  const early = t.host.turn({ chat: "c3", agent: "claude", model: "", effort: "", prompt: "hi" }, () => {});
+  t.hello();
+  await tick();
+  const call = async (c) => { t.fromFrame({ call: c }); await tick(10); return t.seen.filter((m) => m.result).at(-1)?.result; };
+  let r = await call({ id: 1, chat: "c3", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.id === 1 && !r.isError && t.log.calls.length === 1, "a turn sent on the port when it was handed over: its calls answered", r);
+  // (the frame says hello again (reloaded): a new port; the turn sent on the old one has ended, and a call naming its chat
+  //  on the new port is refused, as is one naming a chat with no turn sent on this port)
+  t.hello();
+  await tick();
+  r = await call({ id: 2, chat: "c3", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && /only during a turn/.test(r.content[0].text) && t.log.calls.length === 1, "after a new port: a call for a chat whose turn was sent on the old one, refused", r);
+  t.host.turn({ chat: "c4", agent: "claude", model: "", effort: "", prompt: "hi" }, () => {});
+  await tick();
+  r = await call({ id: 3, chat: "c5", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.isError && t.log.calls.length === 1, "a call naming a chat with no turn sent on this port: refused, never asked", r);
+  r = await call({ id: 4, chat: "c4", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } });
+  ok(r?.id === 4 && !r.isError && t.log.calls.length === 2 && t.log.calls[1].chat === "c4", "a call for the chat whose turn was sent on this port: answered", r);
+  void early;
+}
+
+// ---- a turn's events, steer and Stop
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  const emitted = [];
+  const turn = t.host.turn({ chat: "c3", agent: "codex", model: "gpt-x", effort: "bad effort", prompt: "go" }, (d) => emitted.push(d));
+  await tick();
+  const sent = t.seen.find((m) => m.turn)?.turn;
+  ok(sent?.agent === "codex" && sent.model === "gpt-x" && sent.effort === "", "the turn sent: its agent and model; a thinking level that isn't a plain word sent as none", sent);
+  const id = sent.id;
+  for (const draft of [{ type: "turn_started" }, { type: "turn_info", model: "gpt-x", effort: "high" }, { type: "thinking_delta", text: "hmm" }, { type: "message_revised", message: "m1", revision: 1 }, { type: "text_delta", message: "m1", revision: 1, text: "hello" },
+    { type: "tool_call_started", call: "t1", tool: "Read", name: "Read", summary: "browser:/a" }, { type: "tool_call_finished", call: "t1", status: "ok", summary: "browser:/a", body: "x", body_cut: false, duration_ms: 5 },
+    { type: "turn_usage", usage: { input_tokens: 1, output_tokens: 2, cache_read_tokens: 0 } }]) t.fromFrame({ event: { turn: id, draft } });
+  await tick(10);
+  ok(emitted.length === 8 && emitted[6].body_cut === undefined && emitted.every((d) => typeof d.type === "string"), "eight events of a turn reach the chat, rebuilt from their checked fields", emitted);
+  ok(turn.steer("more") === false, "before the frame says the turn takes steers: refused (queued by the session instead)");
+  t.fromFrame({ steerable: { turn: id, on: true } });
+  await tick();
+  const steered = turn.steer("more");
+  await tick();
+  ok(steered === true && JSON.stringify(t.seen.at(-1)) === JSON.stringify({ steer: { turn: id, text: "more" } }), "once steerable: the steer goes to the frame");
+  t.fromFrame({ steerLost: { turn: id } });
+  await tick();
+  ok(t.log.steerLost.at(-1) === "c3", "a steer the frame couldn't deliver: said, for its chat");
+  turn.interrupt();
+  await tick();
+  ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "Stop: interrupt sent");
+  t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome: "interrupted" } } });
+  await tick();
+  ok(emitted.at(-1)?.outcome === "interrupted" && t.host.running().length === 0, "  ...and the frame's turn_finished ends it");
+  // (one turn per chat: a second turn in a chat stops the first)
+  const e1 = [], e2 = [];
+  t.host.turn({ chat: "c4", agent: "claude", model: "", effort: "", prompt: "a" }, (d) => e1.push(d));
+  t.host.turn({ chat: "c4", agent: "claude", model: "", effort: "", prompt: "b" }, (d) => e2.push(d));
+  await tick();
+  ok(e1.at(-1)?.type === "turn_finished" && e1.at(-1).outcome === "interrupted" && JSON.stringify(t.host.running()) === JSON.stringify(["c4"]), "a second turn in the same chat: the first stopped");
+  // (the frame loaded again: its running turns end here, said)
+  t.hello();
+  await tick();
+  ok(e2.at(-2)?.type === "turn_error" && e2.at(-1)?.type === "turn_finished" && e2.at(-1).outcome === "error" && t.log.lost === 1 && t.host.running().length === 0, "a second hello (the frame reloaded): its running turns end with an error, and the page is told", e2.slice(-2));
+  ok(t.posted.length === 2 && t.posted[1].origin === LINUX && t.posted[1].n === 1, "  ...and it gets a new port, again only at the Linux origin");
+  t.host.close();
+  ok(t.listeners.size === 0, "close: the window listener removed");
+}
+
+// ---- other messages: status, panel, catalog
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  t.fromFrame({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
+  t.fromFrame({ status: { text: "Starting Linux…", frac: 0.08, short: "starting" } });
+  t.fromFrame({ show: { on: true } });
+  t.fromFrame({ catalog: { codex: [{ slug: "gpt-5.6-codex", name: "GPT-5.6 Codex", efforts: ["low", "high"], isDefault: true, defaultEffort: "high" }] } });
+  await tick();
+  ok(JSON.stringify(t.log.ready) === JSON.stringify([{ claude: "2.1.354", codex: "0.177.4" }]) && t.log.status[0]?.short === "starting" && t.log.show[0] === true && t.log.catalog[0]?.[0]?.slug === "gpt-5.6-codex", "ready (the pinned versions), status, show and Codex's catalog reach the page", t.log);
+  t.host.terminal(); t.host.clear("c9"); t.host.clear("../x");
+  await tick();
+  ok(t.seen.some((m) => m.terminal) && t.seen.some((m) => m.clear?.chat === "c9") && !t.seen.some((m) => m.clear?.chat === "../x"), ">_ and clear go to the frame (a chat id that isn't one, never)");
+}
+
+// ---- a prompt the frame would refuse (over 1 MiB, or empty): the turn ends here, said, never left running
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  for (const [what, prompt] of [["1,048,577 characters", "x".repeat((1 << 20) + 1)], ["no characters", ""]]) {
+    const emitted = [];
+    const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt }, (d) => emitted.push(d));
+    await tick();
+    const done = await Promise.race([turn.done.then(() => true), tick(20).then(() => false)]);
+    ok(done && emitted.some((d) => d.type === "turn_error") && emitted.at(-1)?.type === "turn_finished" && emitted.at(-1).outcome === "error" && !t.seen.some((m) => m.turn) && t.host.running().length === 0, `a prompt of ${what}: an error and turn_finished, done resolved, nothing sent, nothing running`, emitted);
+  }
+  const emitted = [];
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "x".repeat(1 << 20) }, (d) => emitted.push(d));
+  await tick();
+  ok(t.seen.filter((m) => m.turn).length === 1 && !emitted.some((d) => d.type === "turn_error"), "a prompt of exactly 1 MiB: sent");
+}
+
+// ---- an answer only on the port its call came from: a call from a port replaced meanwhile is never answered on the new one
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "one" }, () => {});
+  await tick();
+  const release = [];
+  t.setAnswer(() => new Promise((res) => release.push(res)));
+  t.fromFrame({ call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/a" } } });
+  await tick();
+  // (the frame reloads: a new port, its call numbers from 1 again)
+  t.hello();
+  await tick();
+  const from = t.seen.length;
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "two" }, () => {});
+  await tick();
+  t.fromFrame({ call: { id: 1, chat: "c1", actor: ACTOR.claude, name: "read", args: { path: "browser:/b" } } });
+  await tick();
+  release[0]?.({ content: [{ type: "text", text: "old answer" }] });
+  await tick();
+  release[1]?.({ content: [{ type: "text", text: "new answer" }] });
+  await tick(10);
+  const got = t.seen.slice(from).filter((m) => m.result).map((m) => m.result);
+  ok(release.length === 2 && got.length === 1 && got[0].id === 1 && !got[0].isError && got[0].content[0].text === "new answer", "the new port gets only its own call's answer (the old call's, ended with its turn, goes nowhere)", got);
+}
+
+// ---- Stop before the frame connected: the turn taken out of the queue, never sent
+{
+  const t = setup();
+  const e1 = [];
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "cancelled" }, (d) => e1.push(d));
+  turn.interrupt();
+  const ended = await Promise.race([turn.done.then(() => true), tick(30).then(() => false)]);
+  ok(ended && e1.at(-1)?.type === "turn_finished" && e1.at(-1).outcome === "interrupted" && t.host.running().length === 0, "Stop before the frame connected: interrupted at once, nothing running", e1);
+  // (a second turn in a chat whose first is still queued: the first taken out too)
+  const e2 = [];
+  t.host.turn({ chat: "c2", agent: "claude", model: "", effort: "", prompt: "replaced" }, (d) => e2.push(d));
+  t.host.turn({ chat: "c2", agent: "claude", model: "", effort: "", prompt: "kept" }, () => {});
+  t.hello();
+  await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === JSON.stringify(["grant", "turn"]) && t.seen[1].turn.prompt === "kept" && e2.at(-1)?.outcome === "interrupted", "once connected: the grant, then only the turn still wanted (no cancelled prompt, no interrupt for it)", t.seen);
+}
+
+// ---- when the frame has taken a turn's prompt (accepted): told once, never for a turn that failed before it
+{
+  const t = setup();
+  t.hello();
+  await tick();
+  let a1 = 0, a2 = 0;
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "p" }, () => {}, () => a1++);
+  await tick();
+  const id1 = t.seen.filter((m) => m.turn).at(-1).turn.id;
+  for (const draft of [{ type: "turn_started" }, { type: "turn_info", model: "claude-opus-5-6" }, { type: "thinking_delta", text: "Starting Claude Code in this tab…" }, { type: "turn_error", code: "claude", message: "Couldn't reach Claude Code" }, { type: "turn_finished", outcome: "error" }]) t.fromFrame({ event: { turn: id1, draft } });
+  await tick();
+  ok(a1 === 0, "a turn that failed while its agent started (before the prompt was taken): not accepted", a1);
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "p" }, () => {}, () => a2++);
+  await tick();
+  const id2 = t.seen.filter((m) => m.turn).at(-1).turn.id;
+  t.fromFrame({ event: { turn: id2, draft: { type: "turn_started" } } });
+  t.fromFrame({ steerable: { turn: id2, on: true } });
+  t.fromFrame({ event: { turn: id2, draft: { type: "message_revised", message: "m", revision: 1 } } });
+  t.fromFrame({ event: { turn: id2, draft: { type: "text_delta", message: "m", revision: 1, text: "hi" } } });
+  t.fromFrame({ event: { turn: id2, draft: { type: "turn_finished", outcome: "completed" } } });
+  await tick();
+  ok(a2 === 1, "a turn whose prompt the agent took (steerable, its text, completed): accepted, once", a2);
+}
+
+// ---- cleanDraft and cleanResult on their own
+{
+  const over = cleanResult({ content: [{ type: "text", text: "a".repeat((4 << 20) + 1) }] }).content[0].text;
+  ok(over.length === 4 << 20 && /\[cut at 4 MiB\]$/.test(over) && cleanResult({ content: [{ type: "text", text: "a".repeat(4 << 20) }] }).content[0].text.length === 4 << 20, "cleanResult: a text one over 4 MiB cut to exactly 4,194,304 characters, its notice included (the frame's limit); one of exactly 4 MiB whole", over.length);
+}
+ok(cleanDraft({ type: "turn_info", model: "claude-opus-5-6" })?.model === "claude-opus-5-6" && cleanDraft({ type: "turn_info", model: "a b" }) === null && cleanDraft({ type: "turn_error", code: "x y", message: "m" }) === null && cleanDraft({ type: "turn_meta", subject: "x" }) === null, "cleanDraft: plain model names only; no turn_meta from the frame");
+ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({ content: [], isError: true }).isError === true, "cleanResult: never an empty answer");
+
+// ---- the page's grant
+{
+  const g = linuxGrant();
+  const names = g.tools.map((t) => t.name);
+  ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools and the three run verbs", names);
+  ok(!names.some((n) => /^workspace_|shell|exec|term|key/.test(n)), "  ...no workspace verbs, shell, exec, terminal or keys");
+  ok(g.tools.every((t) => /^[a-z][a-z0-9_]{0,63}$/.test(t.name) && t.inputSchema.type === "object" && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && JSON.stringify(g).length < 64 << 10 && g.instructions.length <= 16384, "  ...each a plain name and a closed object schema, within the frame's bounds");
+  ok(g.instructions.includes("by address") && /run_notebook/.test(g.instructions), "  ...its instructions: the files by address, and the run verbs");
+  ok(RUN_NAMES.has("latex_build") && runArgs("latex_build", { path: "browser:/a/b.tex", pages: [1, 2] }).path === "/a/b.tex" && runArgs("run_file", { path: "//x.py" }).path === "/x.py", "run verbs: this browser's paths, browser:/ accepted");
+  for (const [name, a] of [["run_file", { path: "cloud:/My files/x.py" }], ["run_file", { path: "x.py" }], ["run_file", { path: "/x.py", timeout_s: 601 }], ["latex_build", { path: "/x.md" }], ["latex_build", { path: "/x.tex", pages: [1, 2, 3, 4, 5] }], ["run_notebook", { path: "/x.ipynb", cmd: "rm" }], ["run_file", { path: 7 }]]) {
+    let threw = false;
+    try { runArgs(name, a); } catch { threw = true; }
+    ok(threw, `run verb arguments refused: ${name} ${JSON.stringify(a).slice(0, 60)}`);
+  }
+  // (latex_build's pages as the executor takes them (run-holder.ts runParams): 1 to 4 numbers, each 1 to 10,000; the
+  //  advertised schema says the same)
+  for (const pages of [[], [10001], [0], [1, 2, 3, 4, 5], [1.5], [1], [10000], [1, 2, 3, 4]]) {
+    let mine = true;
+    try { runArgs("latex_build", { path: "/x.tex", pages }); } catch { mine = false; }
+    const theirs = runParams("workspace.latex_build", { path: "/x.tex", pages }) === null;
+    ok(mine === theirs, `latex_build pages ${JSON.stringify(pages)}: ${theirs ? "accepted" : "refused"}, as the executor does`, { mine, theirs });
+  }
+  const pagesSchema = linuxGrant().tools.find((x) => x.name === "latex_build").inputSchema.properties.pages;
+  ok(pagesSchema.minItems === 1 && pagesSchema.maxItems === 4 && pagesSchema.items.minimum === 1 && pagesSchema.items.maximum === 10000, "latex_build's advertised pages: 1 to 4 numbers, each 1 to 10,000", pagesSchema);
+}
+
+// ---- a run verb's call ends with its turn: the run's grant is in force only while the turn runs, and the run is told
+{
+  const ac = new AbortController();
+  const got = [];
+  const side = frameRunSide({ actor: ACTOR.claude, agent: "Claude in your browser", signal: ac.signal, open: () => true, context: { conversation: "c1", turnId: "T1" }, done: (v) => got.push(v) });
+  ok(side.current(side.grant) && side.live.state() === "granted" && side.live.grant() === side.grant && side.grant.run === true && JSON.stringify(side.grant.folders) === JSON.stringify(["/"]) && side.context.turnId === "T1", "a run verb's side while its turn runs: this browser's whole workspace, May run code, bound to the chat's turn");
+  // (the run verbs themselves (run-holder.ts runVerbsFor), with a run held at its first step until the test lets it go)
+  globalThis.document ??= (() => { const node = () => ({ append() {}, remove() {}, setAttribute() {} }); return { createElement: node, head: node(), body: node() }; })();
+  let release;
+  const steps = [];
+  const gate = new Promise((r) => (release = r));
+  const verbs = runVerbsFor({ host: () => ({}), load: async () => ({ run: async (_m, _p, ctx) => {
+    let ended = null;
+    const un = ctx.onChange(() => { if (!ctx.live()) ended = "revoked"; });
+    try {
+      await gate; // (its snapshot)
+      if (ended) return { ok: false, ended };
+      steps.push("listed", "start");
+      return { ok: true, ended: "done" };
+    } finally { un(); }
+  } }) });
+  const served = verbs.serve("workspace.run_file", { path: "/x.py" }, side);
+  await tick();
+  ac.abort();
+  ok(!side.current(side.grant) && side.live.state() === "closed", "the turn ended (its signal aborted): the run's grant no longer in force");
+  release();
+  await served;
+  ok(steps.length === 0 && got.length === 1 && got[0].result?.ok === false && got[0].result.ended === "revoked", "a run held at its first step when the turn ended: it stops there (never listed, never started), answered as ended", { steps, got });
+}
+
+// ---- where the frame comes from: a fixed map; the page's frame-src
+{
+  ok(JSON.stringify(LINUX_FRAME_ORIGIN) === JSON.stringify({ "https://dev.sagebrush.space": "https://linux-dev.sagebrush.space" }) && Object.values(LINUX_FRAME_ORIGIN).every((o) => LINUX_FRAME_ORIGINS.includes(o)), "the Linux origin: DEV's app frames DEV's Linux origin, which the Agents page's frame-src names; nothing else");
+  const at = (u) => { const x = new URL(u); return { origin: x.origin, hostname: x.hostname }; };
+  ok(linuxOriginFor(at("https://dev.sagebrush.space/agents/"), null) === LINUX && linuxOriginFor(at("https://dev.sagebrush.space/agents/"), "http://localhost:9") === LINUX, "DEV: its Linux origin, whatever localStorage says");
+  ok(linuxOriginFor(at("https://sagebrush.space/agents/"), "https://linux-dev.sagebrush.space") === null && linuxOriginFor(at("https://sagebrush.space/agents/"), "http://localhost:9") === null, "PROD (and any other hosted origin): none, whatever localStorage says");
+  ok(linuxOriginFor(at("http://localhost:5000/agents/"), "http://localhost:5001") === "http://localhost:5001" && linuxOriginFor(at("http://127.0.0.1:5000/agents/"), "http://127.0.0.1:5001") === "http://127.0.0.1:5001", "a loopback page: a loopback Linux origin from localStorage (a developer's server, the tests)");
+  ok([["http://localhost:5000/", "https://evil.example"], ["http://localhost:5000/", "http://localhost:5000"], ["http://localhost:5000/", "http://localhost:5001/x"], ["http://localhost:5000/", "*"], ["http://localhost:5000/", "http://evil.localhost:1"]].every(([p, s]) => linuxOriginFor(at(p), s) === null), "  ...never another site, the page's own origin, a path, a wildcard or a subdomain");
+  const p = agentsPagePolicy(["'sha256-x'"]);
+  ok(/(^|; )frame-src 'self' https:\/\/linux-dev\.sagebrush\.space(;|$)/.test(p) && p.replace(/frame-src [^;]*/, "") === machinePagePolicy(["'sha256-x'"], "'none'").replace(/frame-src [^;]*/, ""), "the Agents page's policy: frame-src 'self' and the Linux origin exactly; everything else the machine page's, framed by none", p);
+}
+
+
+// ---- what an agent in the browser may read (William, Dec 21: "My files by default")
+{
+  const all = [{ id: "browser", kind: "browser" }, { id: "machine:m1", kind: "machine" }, { id: "cloud:v1", kind: CLOUD_KIND }];
+  ok(JSON.stringify(readablePlaces(all, false).map((l) => l.id)) === JSON.stringify(["browser"]), "by default only this browser's files: not the person's computers, not Cloud");
+  ok(JSON.stringify(readablePlaces(all, true).map((l) => l.id)) === JSON.stringify(["browser", "machine:m1", "cloud:v1"]), "with the chat's switch on: every Files place");
+  ok(readablePlaces([{ id: "machine:m1", kind: "machine" }], false).length === 0, "no browser place and the switch off: nothing to read");
+}
+
+console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+process.exit(failures ? 1 : 0);
