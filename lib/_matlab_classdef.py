@@ -112,7 +112,7 @@ def load(name, path, body, function_file):
     """the class in the classdef file at path (its Python, body): defined, with the method files of its @-folder,
     and registered; its constructor, a built-in"""
     del _PENDING[:]
-    ns = {"__name__": "_matlab_class_" + name}
+    ns = {"__name__": "_matlab_class_" + name, "_mpath": path}
     exec(body, ns)
     if not _PENDING:
         raise _err("%s: the file defines no class." % name)

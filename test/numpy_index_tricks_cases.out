@@ -73,6 +73,9 @@ iterate() -> (((0, 0), np.int64(0)), [((0, 1), np.int64(90)), ((1, 0), np.int64(
 np.unravel_index([22, 41, 37], (7,6)) -> (((3,), 'int64', [3, 6, 6]), ((3,), 'int64', [4, 5, 1]))
 np.unravel_index([31, 41, 13], (7,6), order='F') -> (((3,), 'int64', [3, 6, 6]), ((3,), 'int64', [4, 5, 1]))
 np.unravel_index(1621, (6,7,8,9)) -> (np.int64(3), np.int64(1), np.int64(4), np.int64(1))
+np.unravel_index(np.array(5), (2,3), order='F') -> (np.int64(1), np.int64(2))
+np.unravel_index(np.array([5]), (2,3), order='F') -> (((1,), 'int64', [1]), ((1,), 'int64', [2]))
+np.array([5])[..., 0] -> ((), 'int64', 5)
 np.unravel_index(np.argmax(b), b.shape) -> (np.int64(1), np.int64(2))
 np.unravel_index(b[:, ::-1], (3,2), order='f') -> (((2, 3), 'int64', [[2, 1, 0], [2, 1, 0]]), ((2, 3), 'int64', [[0, 0, 0], [1, 1, 1]]))
 np.unravel_index(np.array([], dtype=int), (0,2)) -> (((0,), 'int64', []), ((0,), 'int64', []))
@@ -189,9 +192,20 @@ np.unravel_index([[]],(2,)) -> SystemError '<built-in function unravel_index> re
 np.ravel_multi_index(([[]],0),(2,3)) -> SystemError '<built-in function ravel_multi_index> returned NULL without setting an exception'
 np.zeros(range(2,4)) -> ((2, 3), 'float64', [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
 np.unravel_index(0,range(65)) -> ValueError 'maximum supported dimension for an ndarray is currently 64, found 65'
+np.empty(range(0,65*2**64,2**64)).shape -> ValueError 'maximum supported dimension for an ndarray is currently 64, found 65'
+np.empty(Dims(4)).shape -> (2, 3)
+np.unravel_index(3,Dims(4),order='F') -> (np.int64(1), np.int64(1))
+np.ravel_multi_index((1,1),Dims(4)) -> np.int64(4)
+np.empty(LateFailure(4)).shape -> (4,)
 np.ix_(memoryview(b'1234').cast('H')) -> (((2,), 'uint16', [12849, 13363]),)
 np.ix_(memoryview(b'123')[::-1])[0].strides -> (-1,)
 np.r_[0:np.complex64(2j)] -> ((0,), 'complex128', [])
 np.r_[0:1:np.array([])] -> ValueError 'The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.'
 np.c_[b.T,np.ones((3,2),order='F')].strides -> (8, 24)
 np.block([[b.T],[b.T[:,:1]]]) -> ValueError 'all the input array dimensions except for the concatenation axis must match exactly, but along dimension 1, the array at index 0 has size 2 and the array at index 1 has size 1'
+np.array(b.T, dtype=np.dtypes.Int32DType, ndmin=4).strides -> (4, 4, 4, 12)
+(b.T > np.array([0, 1]).flat).strides -> (1, 3)
+flat_overlap(True) -> (((5,), 'int64', [4, 3, 2, 1, 0]), 1, 3)
+flat_overlap(False) -> (((5,), 'int64', [4, 3, 2, 3, 4]), 0, 4)
+flat_error((0, ...)) -> ('only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices', 0)
+flat_error((None, 0)) -> ('only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices', 1)

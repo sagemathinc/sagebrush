@@ -108,7 +108,7 @@ const lazyPinned = {
   PYTHONTEX: [5120, 2304],
   RUN: [20122, 7934],
   SHARE: [4473, 2270],
-  TOOLS: [26018, 10590],
+  TOOLS: [26346, 10692],
   VIEW: [3378, 1672],
 };
 const CHUNKS = Object.keys(lazyPinned).length;
