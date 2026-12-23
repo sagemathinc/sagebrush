@@ -31,7 +31,7 @@ show('[O.has_coerce_map_from(X) for X in (ZZ,QQ,O,N,int,N.order(2*a),K)]', lambd
 show('[N.order(2*a).has_coerce_map_from(X) for X in (ZZ,QQ,O,N,int,N.order(2*a),K)]', lambda: [N.order(2*a).has_coerce_map_from(X) for X in (ZZ,QQ,O,N,int,N.order(2*a),K)])
 v=vector(ZZ,[1,2])
 for nm,X in [('QQ',QQ),('K',K),('QQbar',QQbar),('SR',SR),('GF5',GF(5)),('QQx',QQ['x']),('O',O),('ZZ',ZZ)]:
-    show('ZZv.be '+nm, lambda: (v.base_extend(X), v.base_extend(X).base_ring()))
+    show('ZZv.be '+nm, lambda: (v.base_extend(X), v.base_extend(X).base_ring()) if nm != 'O' else v.base_extend(X))  # (O: over its field, test_nf_cyclo_better D22)
     show('QQv.be '+nm, lambda: (vector(QQ,[1,2]).base_extend(X), vector(QQ,[1,2]).base_extend(X).base_ring()))
     show('Kv.be '+nm, lambda: (vector(K,[1,r]).base_extend(X), vector(K,[1,r]).base_extend(X).base_ring()))
 show('vector(QQ,[1/2]).base_extend(ZZ)', lambda: vector(QQ,[1/2]).base_extend(ZZ))

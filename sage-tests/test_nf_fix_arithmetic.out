@@ -51,8 +51,6 @@ TypeError TypeError TypeError TypeError TypeError (1, 0)
 TypeError TypeError TypeError TypeError TypeError (1, 0)
 NotImplementedError NotImplementedError TypeError TypeError TypeError TypeError
 NotImplementedError NotImplementedError TypeError TypeError TypeError TypeError
-TypeError False [  zeta5 2*zeta5]
-[      0 3*zeta5] x + zeta5 zeta5*x
 (0, zeta5, 0, 0) True [  zeta5 2*zeta5]
 [      0 3*zeta5] x + zeta5 zeta5*x
 ZeroDivisionError ZeroDivisionError

@@ -71,13 +71,17 @@ import { offerLinuxClaude } from "./page/linux";
 import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
-import { agentName, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
+import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress } from "./page/location-file";
+import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
+// (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
+import "./page/search-turns";
 import { watchSidebarPress } from "./page/sidebar";
+import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
@@ -92,7 +96,9 @@ declare const __SB_LATEX__: boolean | undefined;
 //  a tab left idle never writes its chats over another tab's newer ones)
 addEventListener("pagehide", () => {
   flushDrafts();
-  if (storeWaiting) {
+  // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it)
+  if (chatStore) chatStore.pagehide();
+  else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
     } catch {}
@@ -113,6 +119,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   render: md,
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
+  smartPaste: uiNext(),
 });
 setEditor(editor);
 setPlaceholderTo((text) => editor.setPlaceholder(text));
@@ -158,6 +165,15 @@ const attachments = mountAttach({
   $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) ? "" : "image/*"; pick.click(); };
 }
 for (const f of hooks.composerExtras) f($(".composer"));
+// (the next UI: a copy button over code blocks; page/chat-polish.ts)
+mountChatPolish();
+// (the page's slots for an addition's controls (page/hooks.ts start): the header's, first among its actions)
+if (hooks.start.length) {
+  const headerTools = Object.assign(document.createElement("span"), { className: "top-tools" });
+  headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
+  $(".top .top-actions").prepend(headerTools);
+  for (const f of hooks.start) f({ headerTools });
+}
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 setDelegateTasks(delegateTasks);
@@ -186,6 +202,8 @@ const delegateUi = mountDelegate({
   shown: (on) => {
     document.body.classList.toggle("task-shown", on);
     if (!on) renderAll();
+    // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
+    else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
@@ -201,7 +219,8 @@ const delegateUi = mountDelegate({
 setDelegateUi(delegateUi);
 // (the Files | Agents switch at the right of the chat list's header, Agents pressed: Files opens the notebook page with
 //  its files, as the file panel's switch opens this page; William, Nov 12)
-{ const sw = modeSwitch("agents"), brand = document.querySelector<HTMLElement>("nav.side .brand"); sw.style.marginLeft = "auto"; if (brand) { brand.style.whiteSpace = "nowrap"; brand.append(sw); } const f = sw.querySelector<HTMLButtonElement>('[data-mode="files"]'); if (f) f.onclick = () => void toFiles(); }
+// (the next UI: no switch; the brand is Sagebrush, Home: page/home.ts)
+if (!uiNext()) { const sw = modeSwitch("agents"), brand = document.querySelector<HTMLElement>("nav.side .brand"); sw.style.marginLeft = "auto"; if (brand) { brand.style.whiteSpace = "nowrap"; brand.append(sw); } const f = sw.querySelector<HTMLButtonElement>('[data-mode="files"]'); if (f) f.onclick = () => void toFiles(); }
 // (Files…, at the foot of the chat list; and the switch's own Files, through the same way out)
 // (the sidebar's sections: each folds to its heading, kept in this browser; the Files section mounts the workspace's
 //  file browser once the workspace is open)
@@ -225,6 +244,8 @@ $("#new").onclick = async () => {
 };
 mountSideToggle();
 if (uiNext()) mountSideAccount(mayLeaveThread);
+// (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
+mountHome();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -240,14 +261,18 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && fullscreen) {
     setFullscreen(false);
     renderArtifacts();
-  } else if (e.key === "Escape" && !e.repeat && isRunning(current()) && !editor.field) {
-    // (a press of its own: the repeats of one held down, whose first press closed something, stop nothing)
+  } else if (e.key === "Escape" && !e.repeat && isRunning(current()) && (uiNext() ? escapeStops(e) : !editor.field)) {
+    // (the next UI: only from the composer, with nothing open to close first; page/chat-polish.ts. A press of its own: the
+    //  repeats of one held down, whose first press closed something, stop nothing)
     interrupt(current());
   }
 });
 
-// (a turn that was running when the page closed can't go on: it ends interrupted)
-session.endInterrupted();
+// (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
+//  this browser is running now, which is left to it)
+{ const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+// (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
+if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the
 // workspace is open and the restore decided; only its page is read here (another page's record, left in the tab for that
 // page, A5, says nothing about this one))
@@ -334,6 +359,8 @@ answerAgentsLive(() => pairing?.state === "granted", {
   // (the Files tab's Agents section: the chat chosen there, or a new chat, opened here as that tab closes)
   openChat: (id) => {
     if (id === null) { newFromFiles(); return; }
+    // (the next UI: Home shown is left for it first)
+    if (fileMode) { void leaveFiles().then((ok) => { if (!ok) return; if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); }); return; }
     if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; setOpenArtifact(lastOpen(current())); save(); renderAll(); }
   },
 });
@@ -383,10 +410,13 @@ renderHeader();
     save();
     renderAll();
   }
-  if (q.has("new")) newFromFiles();
-  if (want !== null || q.has("new")) history.replaceState(history.state, "", location.pathname);
+  if (q.has("new")) newFromFiles(true);
+  // (the next UI: the address says the place from now on, page/home.ts)
+  if (!uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }
 setOpenArtifact(lastOpen(current()));
+// (the next UI: Home where the address opens on it, and the address following the place from here on)
+startPlace();
 mountLayout();
 renderAll();
 scrollToEnd(true);

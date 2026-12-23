@@ -16,6 +16,10 @@ With `x = polygen(QQ)`, `K.<a> = NumberField(x^2+5)`, `F` a residue field of `K`
 
 With `L.<r> = NumberField(x^3-2)` (no embedding), Sage 10.10 gives `int(1) < r` True, but `1 < r` False (an Integer 1). A field without a real embedding has no ordering compatible with its arithmetic, so neither answer has a meaning. In Sage mode a Python int and an Integer are one type, so `int(1) < r` gives Sage's answer for `1 < r`: False. Both directions are pinned with Integers (`1 < r` False, `r > 1` True), as Sage gives them. This is documented only: changing `_scalar_cmp_left` (lib/sage_all.py) to tell the two apart is not possible while they are one type.
 
+## A rational function beside a number, and the name of a cyclotomic field
+
+`((x+1)/(x-1))*a` and `a/(1/x)`, for x a variable over QQ, are computed over K: `(a*x + a)/(x - 1)` and `a*x`. Sage 10.10 raises `TypeError` for both, but gives these values when x is a variable over K. See test_nf_cyclo_better, D18. The same holds in several variables: `a*(yy/zz)`, `(yy/zz)-a`, `a/(yy/zz)` and `a/(yy/yy)`, for yy, zz of `QQ['y,z']`, are over K here and a `TypeError` in Sage. For `c` of `CyclotomicField(5,'c')` and `y` of `QQ['y,z']`, `c*y` is printed with `c`, where Sage changes to the field named `zeta5` (D20 there).
+
 ## Where these answers are pinned
 
 test_nf_edges.out holds only Sage's output, so Sagebrush's own answers are doctests, which test/doctest.test.ts runs:

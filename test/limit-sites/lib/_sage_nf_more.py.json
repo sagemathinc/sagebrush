@@ -1,0 +1,27 @@
+{
+ "lib/_sage_nf_more.py :: RationalValueMethods.conjugate :: raise NotImplementedError(\"the complex conjugate of %r in %r is not available in sagebrush yet\" % (self, K)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "the conjugate of an irrational element in a field neither quadratic nor cyclotomic; not available yet"
+ },
+ "lib/_sage_nf_more.py :: RationalValueMethods.factor :: raise NotImplementedError(\"the factorization of %r in %r is not available in sagebrush yet\" % (self, self.parent())) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "factor() of an element of a number field where a rational prime splits or ramifies, or of an irrational element; not available yet"
+ },
+ "lib/_sage_nf_more.py :: RationalValueMethods.n :: raise NotImplementedError(\"a numerical approximation of %r in %r is not available in sagebrush yet\" % (self, self.parent())) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "n() of an irrational element of a number field; not available yet"
+ },
+ "lib/_sage_nf_more.py :: _from_expression :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "an expression that is no element of the field: conversion is tried and the caller raises Sage's TypeError; refuses nothing for size"
+ },
+ "lib/_sage_nf_more.py :: _power :: raise TypeError(\"unsupported operand parent(s) for ^: '%r' and '%r'\" % (x.parent(), e.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a power of a number field element by an exponent from another parent, Sage's coercion message; refuses nothing for size"
+ }
+}

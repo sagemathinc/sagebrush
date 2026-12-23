@@ -16,7 +16,7 @@ test("Zmod, finite fields and number fields refuse an embedded number field's mi
     // (an embedded number field meets RR, RDF and CC by its embedding, as in Sage)
     "3.41421356237309",
     `NotImplementedError: arithmetic with ${RR} and Univariate Polynomial Ring in t over ${K} together is not available in sagebrush yet`,
-    "True",
+    "False",
     `NotImplementedError: arithmetic with ${K} and <class 'float'> together is not available in sagebrush yet`,
     "-1.36602540378444 + 0.366025403784439*I",
     "TypeError: sagebrush does not compute + with Ring of integers modulo 1 and a Python float",

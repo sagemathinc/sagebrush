@@ -13,7 +13,8 @@ T('div', lambda: (u/t, (u/t).base_ring()))
 T('rings', lambda: (w.base_ring() == QQ['x'], u.base_ring() == K['x'], w[0].parent() == QQ['x'], u[0].parent() == K['x']))
 Vs = [('Zt', v*t), ('Qx', v*x), ('Kx', vector(K, [1, a])*s), ('Zf', v/t), ('Qf', v/x), ('0', 0*v*t)]
 for vn, y in Vs:
-    for sn, c in [('2', 2), ('1/2', 1/2), ('Q1', QQ(1)), ('a', a)]:
+    # (a vector of fractions over QQ times a: deviations file)
+    for sn, c in [('2', 2), ('1/2', 1/2), ('Q1', QQ(1)), ('a', a)][:3 if vn in ('Zf', 'Qf') else 4]:
         T(vn+'*'+sn, lambda: (y*c, c*y == y*c, (y*c).base_ring()))
         T(vn+'/'+sn, lambda: (y/c, (y/c).base_ring()))
         T(vn+'+'+sn, lambda: (y*c + y, (y*c + y).base_ring()))

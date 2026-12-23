@@ -282,8 +282,8 @@ def _numerical_approx(self, prec, digits, algorithm):
 # field of the lcm of their orders.
 
 def _is_embedded(K):
-    from _sage_nf import _is_embedded
-    return _is_embedded(K)
+    from _sage_nf import _nf_embedded
+    return _nf_embedded(K)
 
 
 def _is_real(K):
@@ -301,15 +301,9 @@ def _generator_image(K):
 
 
 def _exact_image(x):
-    """x in QQbar, by its field's embedding; TypeError without one."""
-    import _sage_qqbar as q
-    K = x._K
-    if not any(x._c[1:]):
-        return (q.AlgebraicReal if _is_embedded(K) and _is_real(K) else q.AlgebraicNumber)(None, [_F(x._c[0])], None)
-    if not _is_embedded(K):
-        raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
-    z = q._embed_nf(K._to_user(x._c), _generator_image(K))
-    return q.AlgebraicReal(z._gen, z._c, z._civ) if _is_real(K) else z
+    """x in QQbar (in AA when its field is real), by the field's embedding; ValueError without one."""
+    import _sage_qqbar
+    return _sage_qqbar._from_nf_element(x)
 
 
 def _cyclotomic_parts(x, R):

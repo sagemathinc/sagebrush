@@ -10,3 +10,4 @@ With `x = polygen(QQ)`, `K.<a> = NumberField(x^2+5)`, `O = K.maximal_order()`, `
 | `MQ/O(a)` (`MQ` over QQ) | `RuntimeError` | `MQ` times `1/a`, over `K` | Division by a nonzero element of a field. |
 | `matrix(2,2,[a,1,2,b])` (`b` in another field) | `TypeError` | `ValueError` | Both refuse: there is no common ring. |
 | `MQ + (x+1)` and other sums with polynomials | a matrix over the polynomial ring | `TypeError` | Matrices over polynomial rings are not available yet. |
+| `z + matrix(QQ,[[1,2],[3,4]])`, `matrix(ZZ,[[1,2],[3,4]]) + z`, a 3 by 3 one `+ z`, for `z` of `CyclotomicField(5,'z')` | over `CyclotomicField(5)`, printed with `zeta5` | the same matrix, printed with `z` | The field keeps the name it was given, as in test_nf_cyclo_better, D6 and D20. |

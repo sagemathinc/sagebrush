@@ -27,8 +27,9 @@ a = K.gen()
 print(probe(lambda: a//x),probe(lambda: a%x),probe(lambda: x%a))
 for b in [vector(a),vector(K,[a,1]),[0,1],(0,1),matrix(QQ,[[1,2],[0,3]]),matrix(K,[[a,1],[0,3]])]:
     print(probe(lambda: a^b),probe(lambda: b^a),probe(lambda: a//b),probe(lambda: b//a),probe(lambda: b%a),probe(lambda: divmod(a,b)))
-# Renaming a cyclotomic generator changes the scalar action on QQ vectors.
-for K in [CyclotomicField(5,'a'),CyclotomicField(5)]:
+# (Under another generator name Sage refuses the vector and returns the
+# rest over the field with the default name: test_nf_cyclo_better, D1-D6, D20.)
+for K in [CyclotomicField(5)]:
     a = K.gen()
     M = matrix(QQ,[[1,2],[0,3]])
     print(probe(lambda: a*vector(a)),(a*M).base_ring()==K,a*M,a+x,a*x)

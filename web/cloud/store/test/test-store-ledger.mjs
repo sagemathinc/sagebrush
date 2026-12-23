@@ -47,7 +47,7 @@ async function start(extra = {}) {
       name: "store", modules: true, script, compatibilityDate: "2026-10-01",
       r2Buckets: ["BUCKET"],
       durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
-      bindings: { STORE_KEY, ADMIN_KEY: ADMIN, OPEN_CREATE: "1", QUOTA_BYTES: "1000", QUOTA_OBJECTS: "100", ...extra },
+      bindings: { STORE_KEY, ADMIN_KEY: ADMIN, OPEN_CREATE: "1", QUOTA_BYTES: "1000", QUOTA_OBJECTS: "100", BUCKET_JURISDICTIONS: { sb: "none" }, ...extra },
     }],
   }));
   B = (await mf.ready).origin;
@@ -292,6 +292,35 @@ try {
       "(bases/ records bound to their host) a token with no host can't write a new bases/ record: refused, nothing stored or recorded", { status: anon.status, lk });
   }
 
+  // ---------- usage: kept by the ledger, copied out by it ----------
+  {
+    const v = await volume(), rw = await mint(v, "rw"), day = new Date().toISOString().slice(0, 10);
+    await admin("/v1/budget", { volume: v.volume, b: 100_000 });
+    const st = await Promise.all(Array.from({ length: 32 }, (_, i) => s3(v, rw, "PUT", `repo/data/uu/${i}`, { body: "u".repeat(100), headers: { "if-none-match": "*" } })));
+    const L = await ledgerOf(v.volume), dir = `_sb/usage/sb/${v.volume}/`;
+    const early = (await (await bucket()).list({ prefix: dir })).objects.length;
+    const at = await L.alarmAt();
+    ok(st.every((r) => r.status === 200) && early === 0 && at !== null && at <= Date.now() + 60_000, "(usage) 32 uploads at once write no usage record themselves; the copy is due within a minute", { early, at });
+    await mf.dispose();
+    await start();
+    const left = await (await ledgerOf(v.volume)).copyUsage();
+    const get = async (n) => JSON.parse(await (await (await bucket()).get(dir + n + ".json")).text());
+    const t = await get("total"), d = await get(day);
+    ok(left === 0 && t.bytes === 3200 && t.objects === 32 && d.bytesAdded === 3200 && d.A === 32, "(usage) …and after a restart the copy has all of them, exactly", { left, t, d });
+
+    // a volume whose first request is a delete, of a key its ledger never knew; and a copy that fails in the object
+    const v2 = await volume(), cl = await adminMint({ volume: v2.volume, mode: "cleanup" }), dir2 = `_sb/usage/sb/${v2.volume}/`;
+    const key2 = `vols/${v2.volume}/repo/data/aa/older`;
+    await (await bucket()).put(key2, "older");
+    await (await bucket()).put(dir2 + day + ".json", "not a record");
+    const del = await s3(v2, cl, "DELETE", "repo/data/aa/older"), L2 = await ledgerOf(v2.volume);
+    const failed = await L2.copyUsage();
+    ok(del.status === 204 && !(await (await bucket()).head(key2)) && failed === 1, "(usage) a delete of an object the ledger never knew; a day whose older record can't be read isn't copied over it", { del: del.status, failed });
+    await (await bucket()).put(dir2 + day + ".json", JSON.stringify({ bytesAdded: 500, bytesRemoved: 0, A: 4, B: 3, roles: {} }));
+    const then = [await L2.copyUsage(), await L2.copyUsage()], d2 = JSON.parse(await (await (await bucket()).get(dir2 + day + ".json")).text());
+    ok(then.join() === "0,0" && d2.A === 5 && d2.B === 3 && d2.bytesAdded === 500 && d2.bytesRemoved === 0, "(usage) …and once it can, the copy has both, once", { then, d2 });
+  }
+
   // ---------- the alarm settles on its own (a test-only grace of 1.5 s) ----------
   {
     await mf.dispose();
@@ -300,7 +329,10 @@ try {
     const h = await call(B + "/v1/health");
     ok(h.status === 500, "(alarm) with LEDGER_TEST_GRACE_MS set, the Worker answers 500 to every request", h.status);
     const v = { volume: "v_alarmtest" };
+    // (its place, as the store records it when a volume is made)
+    await (await mf.getR2Bucket("BUCKET", "store")).put("_sb/places/v_alarmtest.json", JSON.stringify({ ...v, bucket: "sb", jurisdiction: "none" }));
     const L = await ledgerOf(v.volume);
+    await L.claim("none");
     const key = `vols/${v.volume}/repo/data/al/lost`;
     const res = await L.reserve({ bucket: "sb", key, bytes: 64, epoch: 0, limits: { bytes: 1000, objects: 100 } });
     ok(res.ok && (await L.alarmAt()) !== null, "(alarm) a reservation leaves the ledger's alarm set", await L.alarmAt());
@@ -311,6 +343,17 @@ try {
     ok(del && (await L.alarmAt()) !== null, "(alarm) a delete that starts leaves the alarm set", await L.alarmAt());
     await (await bucket()).delete(key);
     ok(await until(async () => { const s = await L.state(); return s.bytes === 0 && s.checking === 0; }, 15000), "(alarm) …and a delete whose answer never came is settled by it", await L.state());
+    const copied = async (name) => { const o = await (await bucket()).get(`_sb/usage/sb/${v.volume}/${name}.json`); return o ? JSON.parse(await o.text()) : null; };
+    ok(await until(async () => (await copied("total"))?.bytes === 0, 15000), "(alarm) …and the total it copies to the meta bucket follows", await copied("total"));
+    const today = await copied(new Date().toISOString().slice(0, 10));
+    ok(today?.bytesAdded === 64 && today.bytesRemoved === 64, "(alarm) …and so does the day's record", today);
+    // (writes and deletes that are answered arm it too: both jobs are done, then it stops)
+    ok(await until(async () => (await L.alarmAt()) === null, 15000), "(alarm) …and with nothing left to settle or copy, no alarm is set", await L.alarmAt());
+    const w2 = await L.reserve({ bucket: "sb", key, bytes: 7, epoch: 0, limits: { bytes: 1000, objects: 100 } });
+    await L.commit({ id: w2.id, etag: "e", size: 7 }, key);
+    ok(await until(async () => (await L.alarmAt()) === null, 15000) && (await copied("total"))?.bytes === 7, "(alarm) an answered write is copied, and the alarm stops again", [await L.alarmAt(), await copied("total")]);
+    await L.deleted(key, await L.deleting(key, 0));
+    ok(await until(async () => (await L.alarmAt()) === null, 15000) && (await copied("total"))?.bytes === 0, "(alarm) …and so is an answered delete", [await L.alarmAt(), await copied("total")]);
     await mf.dispose();
     await start();
   }
