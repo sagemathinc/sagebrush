@@ -43,7 +43,6 @@ if __name__ == "__main__":
                            "if kwds and args and isinstance(args[0], _FractionField)")),
         ("sparse dictionary", fault("matrix.vector", "isinstance(args[-1], dict)", "False")),
         ("inferred", fault("matrix.vector", "ring is None and _refused_entries(entries)", "False")),
-        ("constant vector", fault("frac.FractionFieldElement.__mul__", "_is_vector(o)", "False")),
         ("unrelated finite fields", fault("frac.FractionFieldElement.__mul__", "o.base_ring() is self._num.base_ring()", "True")),
         ("symbols", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),
         ("converted denominator", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),

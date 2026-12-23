@@ -93,7 +93,7 @@ boundary("zero vector", lambda: not V.zero_vector())
 boundary("iterator", lambda: iter(V) is not None)
 boundary("gen", lambda: V.gen(0).parent() is V)
 boundary("gens", lambda: len(V.gens()) == 2)
-boundary("basis", lambda: len(V.basis()) == 2)
+boundary("basis", lambda: [parent(b) is V for b in V.basis()] == [True, True])
 boundary("basis matrix", lambda: V.basis_matrix().base_ring() == K)
 boundary("gens dict", lambda: len(V.gens_dict()) == 2)
 boundary("echelon basis", lambda: len(V.echelonized_basis()) == 2)
@@ -342,7 +342,7 @@ for k in QQ, ZZ, c.parent(), CyclotomicField(3):
     def set(i, x, v=None):
         v = make() if v is None else v
         v[i] = x
-        return v, [e.parent() == F for e in v], v.base_ring() == F
+        return v, [parent(e) == F for e in v], v.base_ring() == F
     def used():
         v = make(); v[1] = 3
         return ~v[1], v[1]*~v[1] == 1, (v+v)[1].parent() == F, v*v, v/t
@@ -362,14 +362,18 @@ for k in QQ, ZZ:
     for name, f in (("matrix vector", lambda: M*vector(k,[1,2])), ("vector matrix", lambda: vector(k,[1,2])*M), ("matrix product", lambda: M*(t*vector(k,[1,2])))):
         v = f()
         v[1] = 3
-        print("assigned", name, v, ~v[1], v.parent() == VectorSpace(F, 2))
+        print("assigned", name, v, tried(lambda: ~v[1]), v.parent() == VectorSpace(F, 2))
 print("decimals", tried(lambda: ZZ['t'](1.5)), tried(lambda: Frac(ZZ['t'])(1.5)), ZZ['t'](2.0), Frac(QQ['t'])(1.5))
 # In place: a new vector, and the old one unchanged.
+def minus(u, w):
+    u -= w
+    return u
 for v, w in (vector([1,2]), vector([3,4])), (vector(QQ,[1,2]), vector([1/2,4])), (vector([S,2]), vector([3,4])), (vector(GF(7),[1,2]), vector(GF(7),[3,6])), (vector([3,4]), vector(c.parent(),[1,c])), (Frac(QQ['t']).gen()*vector([1,2]), vector([3,4])):
     u = v; u += w
-    x = v; x -= w
+    print("in place", u, v, tried(lambda: v - w))
+    u = tried(lambda: minus(v, w))
     y = v; y *= 2
-    print("in place", u, x, y, v)
+    print("in place difference", u, y, v)
 u = vector([1,2])
 def plus(u, w):
     u += w
