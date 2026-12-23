@@ -2337,6 +2337,7 @@ _rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("
 _rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000); k <- paste0("k", 1:20000); ab <- strrep("ab", 100000); ba <- strrep("a ", 100000); wb <- strrep("😀b", 30000); A <- paste0(strrep("a", 1000000), "z")', out.append)
 _rill._run(s, 'al <- strrep(paste0(strrep("a", 300), "b"), 20000); en <- rep("a", 30000); er <- regexpr("[a]", en); eg <- gregexpr("[a]", en); n <- "ab"; regmatches(n, regexpr("[a]", n)) <- "z"', out.append)
 _rill._run(s, 'n <- sub("a", "b", "a"); n <- strtoi("1")', out.append)
+_rill._run(s, 'strsplit(1L, "a", fixed = TRUE)', out.append)  # (an error's own modules, loaded at the first one)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
