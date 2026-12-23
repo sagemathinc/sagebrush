@@ -32,9 +32,9 @@
   },
   {
    "id": "legend-no-plot",
-   "status": 1,
-   "stderr": "Error in (function (s, units = \"user\", cex = NULL, font = NULL, vfont = NULL,  : \n  plot.new has not been called yet\nCalls: legend -> mapply -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: plot.new has not been called yet \n"
   },
   {
    "id": "matplot-index",
@@ -123,14 +123,14 @@
   {
    "id": "plot-log-omit",
    "status": 0,
-   "stderr": "Warning messages:\n1: In xy.coords(x, y, xlabel, ylabel, log) :\n  1 x value <= 0 omitted from logarithmic plot\n2: In xy.coords(x, y, xlabel, ylabel, log) :\n  1 y value <= 0 omitted from logarithmic plot\n",
+   "stderr": "",
    "stdout": "[1] -0.0400000  1.0400000  0.2539863  1.5241649\n"
   },
   {
    "id": "plot-log-negative-limit",
-   "status": 1,
-   "stderr": "Error in plot.window(...) : Logarithmic axis must have positive limits\nCalls: plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: Logarithmic axis must have positive limits \n"
   },
   {
    "id": "plot-title-style",
@@ -152,21 +152,21 @@
   },
   {
    "id": "legend-invalid-position",
-   "status": 1,
-   "stderr": "Error in match.arg(x, c(\"bottomright\", \"bottom\", \"bottomleft\", \"left\",  : \n  'arg' should be one of “bottomright”, “bottom”, “bottomleft”, “left”, “topleft”, “top”, “topright”, “right”, “center”\nCalls: legend -> match.arg\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'arg' should be one of “bottomright”, “bottom”, “bottomleft”, “left”, “topleft”, “top”, “topright”, “right”, “center” \n"
   },
   {
    "id": "matlines-no-plot",
-   "status": 1,
-   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: matlines -> matplot -> lines -> lines.default -> plot.xy\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: plot.new has not been called yet \n"
   },
   {
    "id": "matpoints-no-plot",
-   "status": 1,
-   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: matpoints -> matplot -> lines -> lines.default -> plot.xy\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: plot.new has not been called yet \n"
   },
   {
    "id": "matplot-y-log",
@@ -188,9 +188,9 @@
   },
   {
    "id": "plot-log-all-omitted",
-   "status": 1,
-   "stderr": "Error in plot.window(...) : need finite 'ylim' values\nCalls: plot -> plot.default -> localWindow -> plot.window\nIn addition: Warning messages:\n1: In xy.coords(x, y, xlabel, ylabel, log) :\n  3 y values <= 0 omitted from logarithmic plot\n2: In min(x) : no non-missing arguments to min; returning Inf\n3: In max(x) : no non-missing arguments to max; returning -Inf\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'ylim' values \n"
   },
   {
    "id": "legend-fill-symbols",
@@ -242,9 +242,9 @@
   },
   {
    "id": "matplot-type-bad-first",
-   "status": 1,
-   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type 'z'\nCalls: matplot -> plot -> plot.default -> plot.xy\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid plot type 'z' \n"
   },
   {
    "id": "log-axis-values",

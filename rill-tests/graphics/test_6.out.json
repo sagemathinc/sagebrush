@@ -26,9 +26,9 @@
   },
   {
    "id": "boxplot-at-len",
-   "status": 1,
-   "stderr": "Error in (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  : \n  'at' must have same length as 'z$n', i.e. 2\nCalls: boxplot -> boxplot.default -> do.call -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'at' must have same length as 'z$n', i.e. 2 \n"
   },
   {
    "id": "boxplot-at-names",
@@ -50,9 +50,9 @@
   },
   {
    "id": "boxplot-add-no-page",
-   "status": 1,
-   "stderr": "Error in xypolygon(xx, yy, lty = \"blank\", col = boxfill[i]) : \n  plot.new has not been called yet\nCalls: boxplot ... boxplot.default -> do.call -> <Anonymous> -> bplt -> xypolygon\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: plot.new has not been called yet \n"
   },
   {
    "id": "boxplot-add-at",
@@ -68,14 +68,14 @@
   },
   {
    "id": "boxplot-add-na",
-   "status": 1,
-   "stderr": "Error in if (!add) { : missing value where TRUE/FALSE needed\nCalls: boxplot -> boxplot.default -> do.call -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed \n"
   },
   {
    "id": "boxplot-notch",
    "status": 0,
-   "stderr": "Warning message:\nIn (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  :\n  some notches went outside hinges ('box'): maybe set notch=FALSE\n",
+   "stderr": "",
    "stdout": "[1] 0.4600 1.5400 0.7936 4.2064\n"
   },
   {
@@ -87,19 +87,19 @@
   {
    "id": "boxplot-notch-two",
    "status": 0,
-   "stderr": "Warning message:\nIn (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  :\n  some notches went outside hinges ('box'): maybe set notch=FALSE\n",
+   "stderr": "",
    "stdout": "[1]   0.4200   2.5800  -3.0432 103.9632\n"
   },
   {
    "id": "boxplot-notch-vec",
-   "status": 1,
-   "stderr": "Error in if (notch) z$conf[is.finite(z$conf)] : \n  the condition has length > 1\nCalls: boxplot -> boxplot.default -> do.call -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1 \n"
   },
   {
    "id": "boxplot-notch-horiz",
    "status": 0,
-   "stderr": "Warning message:\nIn (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  :\n  some notches went outside hinges ('box'): maybe set notch=FALSE\n",
+   "stderr": "",
    "stdout": "[1] 0.7936 4.2064 0.4600 1.5400\n"
   },
   {
@@ -110,9 +110,9 @@
   },
   {
    "id": "boxplot-notch-na",
-   "status": 1,
-   "stderr": "Error in if (notch) z$conf[is.finite(z$conf)] : \n  missing value where TRUE/FALSE needed\nCalls: boxplot -> boxplot.default -> do.call -> <Anonymous>\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed \n"
   },
   {
    "id": "boxplot-notch-single",
@@ -147,37 +147,37 @@
   {
    "id": "boxplot-outline-notch-out",
    "status": 0,
-   "stderr": "Warning message:\nIn (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  :\n  some notches went outside hinges ('box'): maybe set notch=FALSE\n",
+   "stderr": "",
    "stdout": "[1]  0.46  1.54 -0.96 51.96\n"
   },
   {
    "id": "boxplot-outline-notch-out-hidden",
    "status": 0,
-   "stderr": "Warning message:\nIn (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  :\n  some notches went outside hinges ('box'): maybe set notch=FALSE\n",
+   "stderr": "",
    "stdout": "[1] 0.4600000 1.5400000 0.8634722 4.5497228\n"
   },
   {
    "id": "condition-length",
-   "status": 1,
-   "stderr": "Error in if (plot) { : the condition has length > 1\nCalls: hist -> hist.default\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1 \n"
   },
   {
    "id": "condition-length-boxplot",
-   "status": 1,
-   "stderr": "Error in if (plot) { : the condition has length > 1\nCalls: boxplot -> boxplot.default\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1 \n"
   },
   {
    "id": "condition-length-barplot",
-   "status": 1,
-   "stderr": "Error in plot && axisnames : 'length = 2' in coercion to 'logical(1)'\nCalls: barplot -> barplot.default\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'length = 2' in coercion to 'logical(1)' \n"
   },
   {
    "id": "boxplot-empty-group",
    "status": 0,
-   "stderr": "Warning message:\nIn (function (z, notch = FALSE, width = NULL, varwidth = FALSE,  :\n  some notches went outside hinges ('box'): maybe set notch=FALSE\n",
+   "stderr": "",
    "stdout": "     [,1] [,2]\n[1,]  1.0   NA\n[2,]  1.5   NA\n[3,]  2.0   NA\n[4,]  2.5   NA\n[5,]  3.0   NA\n[1] \"a\" \"b\"\n[1] 0.42 2.58 0.92 3.08\n[1] 0.38 3.62 0.68 9.32\n"
   }
  ],

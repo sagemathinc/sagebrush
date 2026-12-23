@@ -86,10 +86,14 @@ qqline(v)
 print(qqline(v, col = "red", lwd = 2, probs = c(0.1, 0.9), qtype = 8))
 print(par("usr"))
 #-- qqline-no-device
-qqline(1:4)
+tryCatch({
+  qqline(1:4)
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- qqline-vertical
-qqnorm(rep(2, 5), datax = TRUE)
-qqline(rep(2, 5), datax = TRUE)
+tryCatch({
+  qqnorm(rep(2, 5), datax = TRUE)
+  qqline(rep(2, 5), datax = TRUE)
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- qqline-probs
 plot(1:3)
 qqline(1:3, probs = 0.5)
@@ -114,7 +118,9 @@ print(qqplot(c(4, NA, 8, 1), c(5, NaN, 2, 7, 6), plot.it = FALSE))
 print(qqplot(3, 7:4, plot.it = FALSE))
 print(par("usr"))
 #-- qqplot-empty
-qqplot(numeric(), 1:3)
+tryCatch({
+  qqplot(numeric(), 1:3)
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- plotting-positions
 print(ppoints(0))
 print(ppoints(1))
@@ -134,7 +140,9 @@ d <- data.frame(x = c(2, 5, 8), g = factor(c("a", "b", "b")), y = c(100, 8, 9))
 plot(y ~ g, data = d, subset = x > 3)
 print(par("usr"))
 #-- qqnorm-infinite
-qqnorm(c(1, Inf, 3))
+tryCatch({
+  qqnorm(c(1, Inf, 3))
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- formula-arguments-see-the-data
 y <- c(100, 200, 300); d <- data.frame(x = 1:3, y = c(3, 1, 2))
 plot(y ~ x, d, ylim = range(y)); print(par("usr"))

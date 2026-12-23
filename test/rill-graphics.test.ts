@@ -320,3 +320,22 @@ print(json.dumps([labels, pch, fills, inks, boxes]))
   assert.deepEqual(got[3], [null, null, null], "an NA text colour is the page's ink");
   assert.deepEqual(got[4], [[null], ["#d3d3d3"], [null, null]], "col = NULL leaves the boxes unfilled");
 });
+
+test("R graphics: the drawing functions' warnings have R's words", () => {
+  const got = run(SHOW + `
+out = []
+s.write_err = lambda t: None
+for src in ('plot(c(0, 1, 10), c(-1, 2, 30), log = "xy")', 'boxplot(1:4, notch = TRUE)', 'boxplot(c(1:4, 50), notch = TRUE, outline = FALSE)',
+            'boxplot(list(a = 1:9, b = NA_real_, c = 2:6), notch = TRUE)', 'try(plot(-1:-3, log = "y"), silent = TRUE)'):
+    s.last_warnings = []
+    assert _rill.run_cell(src) == 0, _rill.cell_error()
+    out.append([m for _, m in s.last_warnings])
+print(json.dumps(out))
+`);
+  // (R 4.5.3's conditionMessage() of each statement's warnings; the corpus rows draw the same plots under suppressWarnings())
+  const notch = "some notches went outside hinges ('box'): maybe set notch=FALSE";
+  assert.deepEqual(got.slice(0, 4), [
+    ["1 x value <= 0 omitted from logarithmic plot", "1 y value <= 0 omitted from logarithmic plot"], [notch], [notch], [notch],
+  ]);
+  assert.equal(got[4][0], "3 y values <= 0 omitted from logarithmic plot");
+});

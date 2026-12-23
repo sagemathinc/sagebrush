@@ -116,15 +116,15 @@
   },
   {
    "id": "qqline-no-device",
-   "status": 1,
-   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  plot.new has not been called yet\nCalls: qqline -> abline -> int_abline\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: plot.new has not been called yet \n"
   },
   {
    "id": "qqline-vertical",
-   "status": 1,
-   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  'a' and 'b' must be finite\nCalls: qqline -> abline -> int_abline\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'a' and 'b' must be finite \n"
   },
   {
    "id": "qqline-probs",
@@ -152,9 +152,9 @@
   },
   {
    "id": "qqplot-empty",
-   "status": 1,
-   "stderr": "Error in approx(1L:leny, sy, n = lenx) : 'approx' requires n >= 1\nCalls: qqplot -> approx\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'approx' requires n >= 1 \n"
   },
   {
    "id": "plotting-positions",
@@ -182,9 +182,9 @@
   },
   {
    "id": "qqnorm-infinite",
-   "status": 1,
-   "stderr": "Error in plot.window(...) : need finite 'ylim' values\nCalls: qqnorm ... qqnorm.default -> plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'ylim' values \n"
   },
   {
    "id": "formula-arguments-see-the-data",

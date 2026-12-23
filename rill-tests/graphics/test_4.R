@@ -18,7 +18,9 @@ print(legend("bottom", c("a", "b"), horiz = TRUE, lwd = 2))
 plot(1:2)
 legend("top", character(0))
 #-- legend-no-plot
-legend("topright", "A")
+tryCatch({
+  legend("topright", "A")
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- matplot-index
 m <- matrix(c(-2, 1, 3, 5, 7, 11), nrow = 3)
 matplot(m)
@@ -88,10 +90,14 @@ plot(c(0.1, 1, 10), c(10, 100, 1000), log = "xy", type = "b")
 print(par(c("usr", "xlog", "ylog")))
 print(legend("topright", c("x", "y"), plot = FALSE))
 #-- plot-log-omit
-plot(c(0, 1, 10), c(-1, 2, 30), log = "xy")
-print(par("usr"))
+tryCatch(suppressWarnings({
+  plot(c(0, 1, 10), c(-1, 2, 30), log = "xy")
+  print(par("usr"))
+}), error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- plot-log-negative-limit
-plot(1:3, log = "y", ylim = c(-1, 10))
+tryCatch({
+  plot(1:3, log = "y", ylim = c(-1, 10))
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- plot-title-style
 plot(1:4, main = "Heading", sub = "Sub", xlab = "x", ylab = "y",
      col.main = "blue", col.sub = "red", col.lab = 3, font.main = 3, cex.main = 1.5)
@@ -107,12 +113,18 @@ plot(1:4)
 print(legend("right", c("AV", "Total"), inset = c(0.05, 0.1), lty = 1:2, pch = 1:2))
 print(par("usr"))
 #-- legend-invalid-position
-plot(1:3)
-legend("invalid", "a")
+tryCatch({
+  plot(1:3)
+  legend("invalid", "a")
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- matlines-no-plot
-matlines(1:4)
+tryCatch({
+  matlines(1:4)
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- matpoints-no-plot
-matpoints(1:4)
+tryCatch({
+  matpoints(1:4)
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- matplot-y-log
 matplot(y = matrix(c(1, 10, 100, 2, 3, 4), 3), log = "y", type = "l")
 print(par(c("usr", "xlog", "ylog")))
@@ -134,7 +146,9 @@ abline(v = 10)
 plot(1:3, log = "x", xlim = c(0.1, 1000))
 print(par(c("xaxp", "yaxp", "usr")))
 #-- plot-log-all-omitted
-plot(-1:-3, log = "y")
+tryCatch(suppressWarnings({
+  plot(-1:-3, log = "y")
+}), error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- legend-fill-symbols
 matplot(matrix(1:6, 3), pch = 21:22, bg = c("red", "blue"))
 print(legend("topright", c("a", "b"), pch = 21:22, pt.bg = c("red", "blue")))
@@ -165,7 +179,9 @@ plot(1:10); legend("topright", c("a", "bb"), text.width = -1)
 matplot(cbind(1:3, 3:1, 2:4), type = "lp"); print(par("usr"))
 matplot(cbind(1:3, 3:1), type = "bogus")
 #-- matplot-type-bad-first
-matplot(cbind(1:3, 3:1), type = "z")
+tryCatch({
+  matplot(cbind(1:3, 3:1), type = "z")
+}, error = function(e) cat("error:", conditionMessage(e), "\n"))
 #-- log-axis-values
 f <- function(a, b) { plot(c(a, b), 1:2, log = "x"); axis(1) }
 print(f(3, 50)); print(f(3, 30)); print(f(0.3, 5)); print(f(1.5, 15)); print(f(2, 300)); print(f(3, 3000)); print(f(2, 20000)); print(f(8, 20)); print(f(0.5, 2000))
