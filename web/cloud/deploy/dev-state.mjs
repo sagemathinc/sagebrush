@@ -72,8 +72,8 @@ export function cfApi({ token, account, fetchImpl = fetch, worker = WORKER }) {
   if (worker !== WORKER && worker !== "sagebrush-keys-dev") throw new Error(`not a Worker this deploy reads: ${worker}`);
   if (!token || !/^[0-9a-f]{32}$/.test(account ?? "")) throw new Error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (32 hex) are needed");
   const base = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${worker}`;
-  const call = async (method, path, body) => {
-    const r = await fetchImpl(base + path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(30_000) });
+  const call = async (method, path, body, signal) => {
+    const r = await (signal ? within(fetchImpl, signal) : fetchImpl)(base + path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(30_000) });
     let j = null;
     try { j = await r.json(); } catch {}
     if (r.status !== 200 || j?.success !== true) throw new Error(`${method} ${worker}${path}: ${r.status}`);
@@ -81,8 +81,8 @@ export function cfApi({ token, account, fetchImpl = fetch, worker = WORKER }) {
   };
   return {
     /** the version the Worker serves now: its newest deployment, which must be one version at 100% */
-    async activeVersion() {
-      const res = await call("GET", "/deployments");
+    async activeVersion({ signal } = {}) {
+      const res = await call("GET", "/deployments", undefined, signal);
       const ds = Array.isArray(res?.deployments) ? res.deployments : [];
       if (!ds.length) throw new Error(`${worker} has no deployment`);
       const d = ds.reduce((a, b) => (Date.parse(b.created_on) > Date.parse(a.created_on) ? b : a));
@@ -231,6 +231,8 @@ export async function after({ priorState, cf, message, deployLog, waitMs = VERIF
 //  live, so it rolled back a good deploy, Dec 8 2026.  A known ownership mismatch refuses at once; the live version is
 //  read again after the site reads, so another version going live meanwhile refuses; every failure is reported)
 export const VERIFY_WAIT_MS = 90000, VERIFY_POLL_MS = 5000;
+/** The time recover gives smoke-dev.sh, all requests together. */
+export const SMOKE_MS = 120000;
 export async function verify({ decision, release, stamp, afterState, cf, fetchImpl, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
   const why = [];
   const notOurs = (v) => `the live version ${v} isn't this run's own (${afterState?.ours ?? "none identified"})`;
@@ -278,26 +280,46 @@ export async function verify({ decision, release, stamp, afterState, cf, fetchIm
   return { served: s.served, stamp: s.stamp };
 }
 
+/** `fetchImpl` with every request also ended by `signal` (its own timeout stays). */
+export const within = (fetchImpl, signal) => (url, init = {}) => fetchImpl(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, signal]) : signal });
+
 /**
  * The site read again every pollMs, until two reads in a row are right: right after a deploy or a rollback, Cloudflare's
- * servers don't all answer alike yet.  read() returns what is wrong (none: right); one that throws is wrong too.  As in
- * verify, no read starts that shouldn't end by waitMs.  Returns nothing once it is settled, else what the last wrong read found
+ * servers don't all answer alike yet.  read(signal) returns what is wrong (none: right); one that throws is wrong too.
+ * waitMs is the limit for all of it: a read gets the time that is left (`signal` ends its requests then, and it isn't
+ * waited for longer), and one that ends after the limit never counts.  Returns nothing once it is settled, else how long and
+ * how many reads first (a failure record keeps only the start of a reason), then what the last wrong read found
  * (run 51234159031, Dec 23 2026, read the site once, too early, after its deploy and again after its rollback).
  */
 export async function settle(read, { waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() } = {}) {
   const t0 = now(), waited = () => Math.max(0, now() - t0);
-  let wrong = [];
-  for (let reads = 1, right = 0; ; reads++) {
-    const t = now();
-    let bad;
-    try { bad = await read(); } catch (e) { bad = [String(e?.message ?? e)]; }
+  let wrong = [], right = 0, reads = 0, late = false;
+  const once = async () => {
+    const stop = new AbortController();
+    let timer;
+    const limit = new Promise((_, no) => { timer = setTimeout(() => { late = true; stop.abort(); no(new Error("no answer in time")); }, Math.max(0, waitMs - waited())); });
+    try { return await Promise.race([read(stop.signal), limit]); } catch (e) { return [String(e?.message ?? e)]; } finally { clearTimeout(timer); }
+  };
+  // (at most waitMs/pollMs further reads, whatever the clock says)
+  for (;;) {
+    reads++;
+    const bad = await once();
+    late ||= waited() > waitMs;
+    // (a read that the limit cut off says nothing about the site: what an earlier one found is kept)
+    if (late) { if (!wrong.length) wrong = bad; break; }
     if (bad.length) wrong = bad;
     right = bad.length ? 0 : right + 1;
     if (right === 2) return [];
-    if (reads > Math.floor(waitMs / pollMs) || waited() + pollMs + Math.max(0, now() - t) > waitMs)
-      return [...wrong, ...(right ? ["only the last read was right, and two in a row are needed"] : []), `(still so after ${Math.round(waited() / 1000)} s, ${reads} reads)`];
+    if (reads > Math.floor(waitMs / pollMs) || waited() + pollMs >= waitMs) break;
     await sleep(pollMs);
   }
+  return [`still wrong after ${Math.round(waited() / 1000)} s, ${reads} reads`, ...wrong, ...(late ? ["the last read didn't end in time"] : []), ...(right ? ["only one read was right at the end, and two in a row are needed"] : [])];
+}
+
+/** Whether smoke-dev.sh passes.  It is killed after timeoutMs, and has then failed: a stuck answer never keeps recover from
+ * writing its outcome. */
+export function runSmoke({ script = fileURLToPath(new URL("./smoke-dev.sh", import.meta.url)), timeoutMs = SMOKE_MS } = {}) {
+  return spawnSync("bash", [script], { stdio: "inherit", timeout: timeoutMs, killSignal: "SIGKILL" }).status === 0;
 }
 
 /**
@@ -322,11 +344,15 @@ export async function recover({ priorState, afterState, cf, fetchImpl, smoke, ..
   // (from here the version this run deployed goes in its failure record, deployed_version: what adopt_run identifies)
   try { await cf.rollbackTo(priorState.version); } catch (e) { return { outcome: "rollback failed", deployed: "true", halt: true, version: ours, reason: e.message }; }
   const why = [];
-  why.push(...await settle(async () => {
+  why.push(...await settle(async (signal) => {
     const bad = [];
-    const v = await cf.activeVersion();
-    if (v !== priorState.version) bad.push(`the live version is ${v}, not the prior ${priorState.version}`);
-    const s = await siteState({ fetchImpl });
+    // (each is read whatever the other answers, so a failed read hides nothing the other found)
+    try {
+      const v = await cf.activeVersion({ signal });
+      if (v !== priorState.version) bad.push(`the live version is ${v}, not the prior ${priorState.version}`);
+    } catch (e) { bad.push(`the live version can't be read: ${e.message}`); }
+    let s;
+    try { s = await siteState({ fetchImpl: within(fetchImpl ?? fetch, signal) }); } catch (e) { return [...bad, e.message]; }
     if (s.served !== priorState.served) bad.push(`served n${s.served}, not the prior n${priorState.served}`);
     if (priorState.stamp && !sameStamp(s.stamp, priorState.stamp)) bad.push(`the stamp isn't the old one (${JSON.stringify(priorState.stamp)}): ${JSON.stringify(s.stamp)}`);
     return bad;
@@ -364,8 +390,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (cmd === "recover" && c) {
       let afterState = null;
       try { afterState = read(b); } catch {}
-      const smoke = async () => spawnSync("bash", [fileURLToPath(new URL("./smoke-dev.sh", import.meta.url))], { stdio: "inherit" }).status === 0;
-      const r = await recover({ priorState: read(a), afterState, cf: cf(), smoke });
+      const r = await recover({ priorState: read(a), afterState, cf: cf(), smoke: async () => runSmoke() });
       writeFileSync(c, JSON.stringify(r) + "\n");
       console.log(`recover: ${r.outcome}${r.reason ? ` (${r.reason})` : ""}${r.halt ? "; the automation halts until a person clears it" : ""}`);
     } else {

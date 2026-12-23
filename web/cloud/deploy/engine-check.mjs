@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
-import { settle } from "./dev-state.mjs";
+import { settle, within } from "./dev-state.mjs";
 
 export const ENGINE_UNPUBLISHED = 3;
 
@@ -23,14 +23,16 @@ export const ENGINE_UNPUBLISHED = 3;
 export async function engineProblems(site, man, { latest = true, fetchImpl = fetch, ...timing } = {}) {
   const id = man?.id;
   if (typeof id !== "string" || !/^[0-9a-f]{20}$/.test(id)) return [`the local manifest has no engine id: ${id}`];
-  const get = (path, ms = 60_000) => fetchImpl(`${site}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(ms) });
+  const get = (path, ms = 60_000, f = fetchImpl) => f(`${site}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(ms) });
   if (latest) {
-    const bad = await settle(async () => {
+    const bad = await settle(async (signal) => {
       // (15 s, as siteState's: one read that hangs leaves time for more)
-      const l = await get("/engine/latest.json", 15_000).then((r) => r.json()).catch(() => null);
+      const r = await get("/engine/latest.json", 15_000, within(fetchImpl, signal));
+      if (!r.ok) return [`${site}/engine/latest.json answered ${r.status}`];
+      const l = await r.json().catch(() => null);
       return l?.id === id ? [] : [`${site}/engine/latest.json names ${l?.id}, not ${id}`];
     }, timing);
-    if (bad.length) return [bad.join(" ")];
+    if (bad.length) return [bad.join("; ")];
   }
   const r = await get(`/engine/${id}/manifest.json`).catch((e) => ({ status: String(e) }));
   if (r.status !== 200) return [`engine ${id}'s manifest: ${r.status}`];

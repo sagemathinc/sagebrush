@@ -8,7 +8,8 @@ SITE=https://dev.sagebrush.space
 fails=0
 smoke() { # <path> <status> <text the body must contain; empty: the body must be empty; "-": any body>
   local code body; body=$(mktemp)
-  code=$(curl -s -o "$body" -w '%{http_code}' "$SITE$1")
+  # (a stuck answer fails: the whole run has a limit too when dev-state.mjs recover starts it)
+  code=$(curl -s --max-time 15 -o "$body" -w '%{http_code}' "$SITE$1")
   if [ "$code" = "$2" ] && { if [ "$3" = - ]; then true; elif [ -z "$3" ]; then [ ! -s "$body" ]; else grep -qF -- "$3" "$body"; fi; }; then echo "smoke ok: $1 $code"
   else echo "SMOKE FAILED: $1 answered $code, wanted $2 with \"$3\": $(head -c 120 "$body")"; fails=$((fails + 1)); fi
   rm -f "$body"
