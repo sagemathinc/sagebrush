@@ -7,11 +7,10 @@ argument gives NA if any argument is NA, else NaN; and a NaN computed from argum
 
 The numerics, on Python's math module (each function says its formulas and errors): the normal density by its formula,
 with z and its square in two doubles; the exponential functions by theirs, with rate x in two doubles; the normal tail
-from erfc near the centre and, beyond, from the scaled erfc's continued fraction times exp(-x^2/2) with x^2 split
-exactly; the normal quantile by Wichura's AS 241 (PPND16) and by Newton's steps on log pnorm beyond its range; the
-binomial and Poisson probabilities by Loader's saddle-point formulas, in doubles where a bound of a few ulps holds and
-otherwise in integers (their section says how).  The runtime's special functions (lib/_special.py) import NumPy at
-load, so they are not used here.
+by exp(-x^2/2) times the Taylor series or, far out, the asymptotic series of the rest (DLMF 7.12.1); the normal
+quantile by Wichura's AS 241 (PPND16) and by Newton's steps beyond its range; the binomial and Poisson probabilities
+by Loader's saddle-point formulas, in doubles where a bound of a few ulps holds and otherwise in integers (their
+section says how).  The runtime's special functions (lib/_special.py) import NumPy at load, so they are not used here.
 """
 
 import functools
@@ -29,7 +28,6 @@ NAN = float("nan")
 LOG_SQRT_2PI = 0.918938533204672741780329736406  # log(sqrt(2 pi))
 SQRT_2PI_INV = 0.398942280401432677939946059934  # 1 / sqrt(2 pi)
 EXP_M512 = 4.3774910370530514541214727629e-223  # exp(-512)
-SQRT1_2 = 0.707106781186547524400844362105  # 1 / sqrt(2)
 LN2 = 0.693147180559945309417232121458
 
 
@@ -195,47 +193,68 @@ def _exp_minus(a, b):
 
 # ---------------------------------------------------------------- normal
 
-def _erfcx(t):
-    """exp(t^2) erfc(t) for t >= 2, by its continued fraction (DLMF 7.9.3 at z = it), 60 terms evaluated from the inside: at
-    t = 2, the slowest, they leave a relative 1.8e-17 (mpmath)."""
-    f = t
-    for k in range(60, 0, -1):
-        f = t + (k / 2.0) / f
-    return 1.0 / (math.sqrt(math.pi) * f)
+# The scaled tail T(x) = P(Z > x) exp(x^2 / 2), x >= 0, is k times the integral of exp(-x t - t^2 / 2) over t > 0, with
+# k = 1 / sqrt(2 pi), SQRT_2PI_INV. It falls from 1/2 to about k / x, and T' = x T - k.
+# From _TAIL_SERIES on, DLMF 7.12.1 with _TERMS terms; the first one left out bounds the error: 23!! / 16^24 = 2^-57.8.
+_TAIL_SERIES = 16.0
+_TERMS = 12
 
 
-def _exp_half_sq(x):
-    """exp(-x^2 / 2) with x^2 split exactly: x's leading part xs is a multiple of 1/16, at most 10 bits for |x| <= 40,
-    so xs^2 is exact, and the rest is below |x| / 8: an error of x^2's rounding isn't multiplied by x^2 / 2."""
-    xs = math.trunc(x * 16.0) / 16.0
-    return math.exp(-0.5 * xs * xs) * math.exp(-0.5 * (x - xs) * (x + xs))
+@functools.lru_cache(maxsize=None)
+def _tail_row(i):
+    """T's Taylor coefficients t_n = T^(n)(c) / n! at c = i / 4: t_12 ... t_1, then t_0 and what rounding took from it.
+
+    t_1 = c t_0 - k and (n + 1) t_(n+1) = c t_n + t_(n-1), the equation above differentiated n times. |T^(n)| / T falls with x
+    (by the integral), so on |x - c| <= 1/8 the remainder is relatively largest at c = 0: k / 13!! / 8^13 / T = 2^-56.
+    t_0 = Q(1/2, c^2 / 2) exp(c^2 / 2) / 2 (DLMF 8.4.6), in fixed point as all of the row."""
+    from ._distmath import _BITS, _HALF, _LN2, _LOG_SQRT_2PI, _ONE, _exp, _gamma_tail, _log_complement
+    if i:
+        v, upper = _gamma_tail(_HALF, i * i, 32)
+        m, e = _exp((v if upper else _log_complement(v)) - _LN2 + i * i * _ONE // 32)
+        t = m >> -e
+    else:
+        t = _HALF
+    m, e = _exp(-_LOG_SQRT_2PI)
+    row = [t, i * t // 4 - (m >> -e)]
+    for n in range(1, _TERMS):
+        row.append((i * row[n] // 4 + row[n - 1]) // (n + 1))
+    top = t / _ONE
+    return [c / _ONE for c in row[:0:-1]], top, (t - int(top * 2.0**_BITS)) / _ONE
 
 
-def _lower(x):
-    """The standard normal's lower tail at x <= 0: 0 below -40, where it is under 3.7e-350, and by _erfcx from
-    t = -x / sqrt(2) = 2 on, x = -sqrt(8).  erfc multiplies the rounding of t by 2 t^2, and the fraction's 60 terms are too few
-    for a small t.  Worst errors in 4,000 points of an interval, against mpmath, erfc's first: 10 and 6,300 ulps from -sqrt(8)
-    to -2, 9 and 3 from -2.83 to -2.7, 16 and 3 from -2.95 to -sqrt(8), 27 and 3 from -5 to -3.5."""
-    if x < -40.0:
-        return 0.0
-    if x < -2.8284271247461903:
-        return 0.5 * _erfcx(-x * SQRT1_2) * _exp_half_sq(x)
-    return 0.5 * math.erfc(-x * SQRT1_2)
+def _scaled_tail(x):
+    """T(x) for x >= 0."""
+    if x < _TAIL_SERIES:
+        i = round(4.0 * x)
+        row, top, low = _tail_row(i)
+        # (exact: i / 4 is 0, or within a factor 2 of x)
+        h = x - 0.25 * i
+        s = 0.0
+        for c in row:
+            s = s * h + c
+        return top + (s * h + low)
+    # sum (-1)^m (2m-1)!! / x^(2m), from the inside out
+    y = 1.0 / (x * x)
+    s = 1.0
+    for m in range(2 * _TERMS - 3, 0, -2):
+        s = 1.0 - m * y * s
+    return SQRT_2PI_INV / x * s
 
 
-def _log_lower(x):
-    """log of the standard normal's lower tail at x; -Inf only where x^2 / 2 itself leaves the doubles."""
-    if x > 0:
-        # (1 minus the other tail, by symmetry; log1p keeps a small tail that 1 - tail would round away: within 9.3 ulps for x to
-        # 37, where log(1 - tail) loses every digit: test_6.R, d6-zero-pnorm, test_2.R, dist2-4)
-        return math.log1p(-_lower(-x))
-    if x < -2.8284271247461903:
-        t = -x * SQRT1_2
-        # (erfcx(t) is 1 / (t sqrt(pi)), 0.5723649... being log(sqrt(pi)), within 1 / (2 t^2) = 5e-17 for t past 1e8, taken as a log so it can't underflow;
-        # x^2 / 2 as (x / 2) x, which stays finite to |x| = sqrt(2) * 1.34e154)
-        lg = -math.log(t) - 0.5723649429247001 if t > 1e8 else math.log(_erfcx(t))
-        return lg - LN2 - (0.5 * x) * x
-    return math.log(_lower(x))
+def _half_square(x):
+    """x^2 / 2 for x >= 0 as p + e: p rounded, e what that took.
+
+    x is split into halves of 26 bits, whose products are exact (Goldberg, "What every computer scientist should know about
+    floating-point arithmetic", Theorem 6 and the text before it). e is left at 0 where a product could overflow; p is the
+    nearest double to p + e there as everywhere. e grows with x (up to half an ulp of p), so it is small only where exp(-p)
+    isn't 0."""
+    p = x * (0.5 * x)
+    if x > 1e150:
+        return p, 0.0
+    m = 134217729.0 * x
+    hi = m - (m - x)
+    lo = x - hi
+    return p, (0.5 * hi * hi - p + hi * lo) + 0.5 * lo * lo
 
 
 # (pnorm's log of a probability that rounds to 1 is -0, and +0 only from here on: R's last -0 is at
@@ -244,13 +263,24 @@ Z_CERTAIN = 1e170
 
 
 def _pnorm_std(x, lower, log_p):
-    if not lower:
-        x = -x
-    if log_p:
-        return _log_lower(x)
-    # (above 0 as 1 minus the other tail, by symmetry: that tail is at most 1/2, so its error counts at most once in the
-    # result's: within 0.9 ulps of the exact value, erfc's own form for x > 0 within 1.03, against mpmath)
-    return _lower(x) if x <= 0 else 1.0 - _lower(-x)
+    """P(Z <= x) of a standard normal Z, or P(Z > x) when not lower; its natural log when log_p.  |x| < Z_CERTAIN.
+
+    The tail beyond |x| is Q = exp(-x^2 / 2) T(|x|) <= 1/2, and the other side is 1 - Q. In the log of Q both parts are negative,
+    so nothing cancels; log1p multiplies Q's relative error by at most 1.44."""
+    z = abs(x)
+    p, e = _half_square(z)
+    t = _scaled_tail(z)
+    small = (x < 0) == lower
+    if log_p and small:
+        return -p + (math.log(t) - e)
+    # exp(-p - e) = exp(-p) (1 - e): |e| is below 2^-43 where exp(-p) isn't 0. Where it is, Q is less than half the smallest
+    # double, so 0; e can be large there and t - t e negative, which would make it -0.
+    q = math.exp(-p)
+    if q:
+        q *= t - t * e
+    if small:
+        return q
+    return math.log1p(-q) if log_p else 1.0 - q
 
 
 def _half_z_squared(x, mu, sigma):
@@ -364,6 +394,25 @@ def _as241(q, r):
     return num / den
 
 
+def _qnorm_far(lp):
+    """The z > 0 with log P(Z > z) = lp, for lp < -729.
+
+    Newton's steps from sqrt(-2 lp), what the factor exp(-z^2 / 2) alone gives (DLMF 7.12.1). The start is too large by about
+    log(z sqrt(2 pi)) / z, at most 0.12. The slope of log P(Z > z) is -k / T(z), about -z, and its second derivative about -1, so
+    an error e becomes e^2 / (2 z): 1.9e-4, 5e-10, 3e-21."""
+    # (2 sqrt(-lp / 2), since -2 lp can overflow)
+    z = 2.0 * math.sqrt(-0.5 * lp)
+    # (from here on the start is relatively within log(z sqrt(2 pi)) / (-2 lp) < 2^-59)
+    if lp < -2.0**64:
+        return z
+    for _ in range(3):
+        p, e = _half_square(z)
+        t = _scaled_tail(z)
+        # (-lp - p is a difference of close numbers, exact after the first step)
+        z -= ((-lp - p) + (math.log(t) - e)) * (-t / SQRT_2PI_INV)
+    return z
+
+
 def _qnorm_std(p, lower, log_p):
     """The standard normal quantile; p in range (boundaries handled by the caller)."""
     if log_p:
@@ -383,21 +432,8 @@ def _qnorm_std(p, lower, log_p):
     else:
         ltail = l1mp if lower else lp
     r = math.sqrt(-ltail)
-    if r <= 27.0:  # (AS 241's error passes 1e-14 by r = 30, against mpmath)
-        z = _as241(None, r)
-    else:
-        # (beyond AS 241's range: log pnorm(-z) = log(erfcx(z / sqrt 2) / 2) - z^2 / 2 = ltail solved for z by
-        # fixed-point steps, z = sqrt(2) sqrt(log(erfcx / 2) - ltail), which converge fast as erfcx varies slowly;
-        # the square root taken apart so that -2 ltail can't overflow.  log(erfcx) falls like -log(z), so a step multiplies
-        # the error by 1 / z^2 < 1 / 1400: once two iterates are within 4e-16, 2 to 4 ulps, what is left is rounding.  At
-        # most 6 steps for r from 27 to 1e150)
-        z = math.sqrt(2.0) * r
-        for _ in range(10):
-            nz = math.sqrt(2.0) * math.sqrt(math.log(0.5 * _erfcx(z * SQRT1_2)) - ltail)
-            if abs(nz - z) <= 4e-16 * nz:
-                z = nz
-                break
-            z = nz
+    # (AS 241's error passes 1e-14 by r = 30, against mpmath)
+    z = _as241(None, r) if r <= 27.0 else _qnorm_far(ltail)
     return -z if q < 0 else z
 
 
