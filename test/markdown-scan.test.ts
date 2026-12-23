@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decodeHTMLAttribute } from "entities/decode";
+import { Marked, type Token } from "marked";
 import { parseFragment } from "parse5";
 import { render, renameAttachmentRefs } from "../web/markdown";
-import { equations, masked, type Equation, type Reading, type Source } from "../web/markdown-scan";
+import { blocksOf, equations, masked, type Equation, type Reading, type Source } from "../web/markdown-scan";
 import { decodePath, readmePath } from "../web/share-client/readme-path";
 import { ghPath } from "../web/gh/source";
 
@@ -48,7 +49,8 @@ const repeat = (unit: string, n: number) => unit.repeat(Math.ceil(n / unit.lengt
 function work(s: string, max: number, o?: Reading): { ops: number; entries: number } {
   ops.n = entries = 0;
   ops.max = max;
-  try { withTables(() => equations(counted(s), o)); } catch (e) { if (!(e instanceof TooMuch)) throw e; } finally { ops.max = Infinity; }
+  const blocks = blocksOf(s);
+  try { withTables(() => equations(counted(s), { ...o, blocks })); } catch (e) { if (!(e instanceof TooMuch)) throw e; } finally { ops.max = Infinity; }
   return { ops: ops.n, entries };
 }
 const B = "\\";
@@ -180,7 +182,7 @@ test("markdown: an equation is read before the Markdown around it and in it, as 
     // (its closing is no opening)
     ["A $$x\n$$\nthen\n$$\ny\n$$", "A D(x) then D(y)"], ["$$x\n$$ b $$y$$", "D(x) b D(y)"],
     // (what would be a list, a heading, a quote, a rule, a table, a tag, emphasis or a link)
-    ["A $$x\n- 1$$", "A D(x - 1)"], ["A $$\nx\n+ y\n$$", "A D(x + y)"], ["A $x\n+ y$ b", "A I(x + y) b"], ["A \\\\(x\n- y\\\\) b", "A I(x - y) b"], ["$$x\n1. y\n# z\n> w\n***\n---\n===\nv$$", "D(x 1. y # z > w *** --- === v)"],
+    ["A $$x\n- 1$$", "A D(x - 1)"], ["A $$\nx\n+ y\n$$", "A D(x + y)"], ["A $x\ny$ b", "A I(x y) b"], ["A \\\\(x\n- y\\\\) b", "A I(x - y) b"], ["$$x\n1. y\n# z\n> w\n***\n---\n===\nv$$", "D(x 1. y # z > w *** --- === v)"],
     ["$$x\n|a|b|\n|-|-|\n$$", "D(x |a|b| |-|-|)"], ["$$a<b>c$$ $_a_$ $*x$ b*", "D(a<b>c) I(_a_) I(*x) b*"], ["| a |\n|---|\n| $|x|$ |", "a I(|x|)"], ["- $$a\n- 1$$\n- b", "D(a - 1) b"], ["$a [b](c)$", "I(a [b](c))"],
     // (inside braces a delimiter closes nothing)
     ["$$a \\text{if $$b$$ c}$$ d", "D(a \\text{if $$b$$ c}) d"], ["$\\text{a $n$ b}$ c", "I(\\text{a $n$ b}) c"], ["$$a\\{$$ b", "D(a\\{) b"], ["$$a}$$ b", "D(a}) b"], ["$$a{$$ b", "$$a{$$ b"],
@@ -289,4 +291,66 @@ test("markdown: an attachment's new name is written where the page shows the pic
     assert.equal(page(out, "b.png"), page(src, "a.png"), JSON.stringify([src, out]));
   }
   assert.ok(renamed > 2000 && refused < 600, String([renamed, refused]));
+});
+
+test("markdown: an address ends where Marked ends it, and the equation beside it is one", () => {
+  for (const [src, want] of [
+    ["|a|b|\n|--|--|\n|https://a.com|$x y$|\n|c|$z$|", "a b [https://a.com](https://a.com) I(x y) c I(z)"], ["|https://a.com|$x$|\n|--|--|", "[https://a.com](https://a.com) I(x)"],
+    ["see <https://a.com>$x$ ok $y$", "see [https://a.com](https://a.com)I(x) ok I(y)"], ["**https://a.com**$x$", "[https://a.com](https://a.com)I(x)"],
+    ["file://$x$ a://$y$ https://$z$", "file://I(x) a://I(y) https://I(z)"], ["https://a.com($x$", "[https://a.com](https://a.com)(I(x)"],
+    ["https://a.com/$x$ www.a.com/$y$ $z$", "[https://a.com/$x$](https://a.com/$x$) [www.a.com/$y$](http://www.a.com/$y$) I(z)"], ["https://a.com/a|b$x$", "[https://a.com/a|b$x$](https://a.com/a|b$x$)"],
+    // (a tag, or a comment, that its block ends before is none)
+    ["<b title=\"a\n\n$x$ c\">d", "<b title=\"a I(x) c\">d"], ["a <!-- b\n\n$x$ -->", "a <!-- b I(x) -->"], ["|a <b title=\"|$x$ \">|\n|-|-|", "a <b title=\" I(x) \">"],
+  ]) assert.equal(shown(render(src)), want, src);
+});
+test("markdown: code is where Marked has it, and the equations after it are found", () => {
+  for (const [src, tex] of [
+    ["```\na\n    ```\nb $c$\n```\n$d$", ["d"]], ["    ```\n    $a$\n\ntext $b$ and\n\n```\n$c$\n```\n$d$", ["b", "d"]], ["- a\n  ```\n  code\n\n$x$ after\n\n```\nz\n```\n$w$", ["x", "w"]],
+    ["    $a\nb$ c $d$", ["d"]], ["```\n$a$", []], ["- ~~~\n  $a$\n- $b$", ["b"]], ["<div>\n$a\n</div>\n\nb$ $c$", ["c"]], ["$$\na\n\n    b\n$$ \n$c$", ["a\n\n    b", "c"]],
+    // (a link defined twice, a row that ends in a backslash)
+    ["[r]: u$v$\n[r]: u$v$\n\n```\n$a$\n```\n$b$", ["b"]], ["a|b\n-|-\nc|\\\n\n```\n$a$\n```\n$b$", ["b"]],
+  ] as [string, string[]][]) assert.deepEqual(texOf(render(src)), tex, src);
+  // (against Marked's own lexer: numbered equations in lists, quotes and code of both fences, at every indent, closed or not)
+  const lines = ["```", "```", "~~~", "~~~~", "````", "```py", "``` a`b", "", "", "", "text", "- a", "* b", "1. c", "> q", "# h", "---", "<div>", "</div>", "[r]: u"], marks = ["", "", "", "", "> ", "- ", "1. ", "> > ", "  - ", "\t"], indents = [0, 0, 0, 1, 2, 3, 4, 5, 6, 8];
+  const rnd = random(5), md = new Marked({ gfm: true });
+  let found = 0, inCode = 0;
+  for (let i = 0; i < 8000; i++) {
+    let k = 0;
+    const src = Array.from({ length: 2 + rnd(9) }, () => marks[rnd(marks.length)] + " ".repeat(indents[rnd(indents.length)]) + lines[rnd(lines.length)] + (rnd(2) ? ` $x_{${++k}}$` : "")).join("\n");
+    const want: number[] = [], numbers = (t: string) => [...t.matchAll(/x_\{(\d+)\}/g)].map((m) => +m[1]);
+    const walk = (ts: Token[]) => { for (const t of ts as any[]) {
+      if (t.type === "codespan" || t.type === "code") inCode += numbers(t.raw).length;
+      else if (t.type === "html" || t.type === "def") continue;
+      else if (t.items) t.items.forEach((x: any) => walk(x.tokens));
+      else if (t.tokens) walk(t.tokens);
+      else want.push(...numbers(t.raw));
+    } };
+    walk(md.lexer(src));
+    const got = texOf(render(src)).flatMap(numbers).sort((a, b) => a - b);
+    found += got.length;
+    assert.deepEqual(got, want.sort((a, b) => a - b), JSON.stringify(src));
+  }
+  assert.ok(found > 5000 && inCode > 5000, String([found, inCode]));
+});
+test("markdown: two prices don't join their blocks: `$...$` stays in its item, heading, row and cell (not as JupyterLab)", () => {
+  for (const src of [
+    "- apples: 5$/kg\n- pears: 6$/kg", "1. 5$/kg\n2. 6$/kg", "|a|b|\n|-|-|\n|x|5$/kg|\n|y|6$/kg|", "|a|b|\n|-|-|\n|5$|6$|", "# a 5$/kg\nb 6$/kg", "a 5$/kg\n---\nb 6$/kg", "a 5$/kg\n> b 6$/kg", "a 5$/kg\n<div>6$/kg</div>", "- a 5$/kg\n\n  b 6$/kg", "A $x\n+ y$ b",
+  ]) { assert.deepEqual(texOf(render(src)), [], src); assert.equal(render(src).replaceAll("$", "€"), render(src.replaceAll("$", "€")), src); }
+  // (a "|" in a cell's equation is its own; an equation in a paragraph may be on two lines, a displayed one on any)
+  for (const [src, tex] of [["| a |\n|---|\n| $|x|$ |", ["|x|"]], ["|a|b|\n|-|-|\n|$|x|$|$y$|", ["|x|", "y"]], ["- $a\n  b$", ["a\n  b"]], ["- $$a\n- 1$$", ["a\n- 1"]]] as [string, string[]][]) assert.deepEqual(texOf(render(src)), tex, src);
+  // (and whatever the text: the page's blocks are those of the text with "€")
+  const words = ["5$/kg", "6$ kg", "5$", "$7", "$8.", "a", "b", "$x$", "$", "`c`", "\\$", "(3$)", "$/"], marks = ["", "", "- ", "* ", "1. ", "# ", "  - ", "    ", "  ", "- - "];
+  const rnd = random(8), pick = <T>(a: T[]) => a[rnd(a.length)], some = () => Array.from({ length: 1 + rnd(4) }, () => pick(words)).join(" ");
+  const row = () => `|${some()}|${some()}|`;
+  const blocks = (h: string) => { const out: string[] = []; const go = (n: any) => { const b = /^(?:ul|ol|li|blockquote|h\d|table|tr|td|th|pre|p|hr|div)$/.test(n.tagName ?? ""); if (b) out.push(n.tagName); (n.childNodes ?? []).forEach(go); if (b) out.push("/"); }; go(parseFragment(h)); return out.join(" "); };
+  let drawn = 0;
+  for (let i = 0; i < 6000; i++) {
+    const quote = pick(["", "", "> "]);
+    const src = Array.from({ length: 1 + rnd(4) }, () => (rnd(4) ? pick(marks) + some() : `\n${row()}\n|-|-|\n${row()}\n${row()}\n`)).join("\n").split("\n").map((l) => quote + l).join("\n");
+    if (src.includes("$$")) continue;
+    const page = render(src);
+    drawn += texOf(page).length;
+    assert.equal(blocks(page), blocks(render(src.replaceAll("$", "€"))), JSON.stringify(src));
+  }
+  assert.ok(drawn > 3000, String(drawn));
 });

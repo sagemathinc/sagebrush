@@ -2,7 +2,8 @@
 // after, as JupyterLab does: so nothing in an equation is Markdown ("- 1" at a line's start is no list, "_a_" no
 // emphasis), whatever Marked's own rules make of the text around it. They are found in one pass over the text, whose
 // tables hold only the places of delimiters: never a search of the rest of the text at each of them, nor a table as
-// long as the text.
+// long as the text. Where its blocks are (code, a list's items, a table's rows) is what Marked's own lexer says.
+import { Lexer, type Token, type Tokens } from "marked";
 
 /** What the pass reads: a string (the tests count the reads of one). */
 export type Source = Pick<string, "length" | "charCodeAt" | "indexOf" | "slice">;
@@ -13,16 +14,19 @@ export interface Reading {
   texParens?: boolean;
   /** A line starting with ":::" is the edge of a MyST directive, which no equation crosses. */
   colons?: boolean;
+  /** Where the text's blocks are, by `blocksOf`. */
+  blocks?: Numbers | null;
 }
 
-const TAB = 9, NL = 10, SPACE = 32, BANG = 33, HASH = 35, DOLLAR = 36, OPEN = 40, CLOSE = 41, STAR = 42, PLUS = 43, DASH = 45, DOT = 46, SLASH = 47, COLON = 58, LT = 60, GT = 62;
-const LEFT = 91, BACKSLASH = 92, RIGHT = 93, TICK = 96, BRACE = 123, UNBRACE = 125, TILDE = 126;
+const TAB = 9, NL = 10, SPACE = 32, BANG = 33, DOLLAR = 36, OPEN = 40, CLOSE = 41, STAR = 42, DASH = 45, DOT = 46, SLASH = 47, COLON = 58, LT = 60, GT = 62;
+const LEFT = 91, BACKSLASH = 92, RIGHT = 93, TICK = 96, W = 119, BRACE = 123, PIPE = 124, UNBRACE = 125;
 const digit = (c: number) => c >= 48 && c <= 57;
 const space = (c: number) => c === SPACE || c === TAB || c === NL;
 
 /** Whether a text has an opening delimiter at all. */
 export const hasMath = (s: Source) => s.indexOf("$") >= 0 || s.indexOf("\\(") >= 0 || s.indexOf("\\[") >= 0;
 
+export type Numbers = Pick<List, "n" | "get">;
 /** Numbers, in the order they came. */
 class List {
   private at = new Int32Array(8);
@@ -32,78 +36,59 @@ class List {
     if (this.n === this.at.length) { const more = new Int32Array(2 * this.n); more.set(this.at); this.at = more; }
     this.at[this.n++] = v;
   }
+  set(i: number, v: number) { this.at[i] = v; }
 }
 
 // what stands at a place. (An unescaped "$" each, PAIR if it and the next are a "$$", counted from their run's start.
-// The brackets are those after two backslashes, and SINGLE more those after one. LINE: a line that starts another block, which no code span crosses)
-const EDGE = 0, SINGLE_DOLLAR = 1, PAIR = 2, ESCAPED_PAIR = 3, PAREN = 4, BRACKET = 5, SINGLE = 2, UNPAREN = 8, UNBRACKET = 9, TICKS = 12, MARKUP = 13, LINE = 14;
+// The brackets are those after two backslashes, and SINGLE more those after one. LINE: the start of another block, or of a table's row (1) or cell (2), which no code span
+// and no "$...$" crosses. CELL: of what may be a cell, or an equation's "|". CODE: of indented code or raw HTML, to `extra`)
+const EDGE = 0, SINGLE_DOLLAR = 1, PAIR = 2, ESCAPED_PAIR = 3, PAREN = 4, BRACKET = 5, SINGLE = 2, UNPAREN = 8, UNBRACKET = 9, TICKS = 12, MARKUP = 13, LINE = 14, CELL = 15, CODE = 16;
 
 /** The equations of `s`, in order. The rule is JupyterLab's (4.6.7, by what it shows):
  * - What starts first is read first: an equation, or a code span, a tag, a link's address, a URL.
  * - `$$...$$` and `\\[...\\]` are displayed, `$...$` and `\\(...\\)` in the line. One ends at the first closing outside
  *   any {...} opened in it, and never crosses a blank line or a code block.
  * Not as JupyterLab: a `$` has no space just inside it and no digit after its closing (prices); `$$...$$` alone on its
- * lines may hold a blank line; the ">" of a quote's lines aren't part of an equation in it. */
+ * lines may hold a blank line; the ">" of a quote's lines aren't part of an equation in it; `$...$` stays in its block (an
+ * item of a list, a heading, a paragraph), its table row and its cell, so that two prices never join them. */
 export function equations(s: Source, o: Reading = {}): Equation[] {
   const n = s.length, kind = new List(), place = new List(), depth = new List(), extra = new List();
   let braces = 0;
-  const note = (k: number, p: number, x = 0) => { kind.push(k); place.push(p); depth.push(braces); extra.push(x); };
+  const put = (k: number, p: number, x: number) => { kind.push(k); place.push(p); depth.push(braces); extra.push(x); };
+  // (the blocks that start up to `p`)
+  const blocks = o.blocks, blocksEnd = blocks ? blocks.n : 0;
+  let b = 0;
+  const reach = (p: number) => {
+    for (; b < blocksEnd && blocks!.get(b + 1) <= p; b += 3) {
+      const t = blocks!.get(b), from = blocks!.get(b + 1);
+      if (t === FENCED) put(EDGE, from, 1); else if (t === AS_WRITTEN) put(CODE, from, blocks!.get(b + 2)); else put(t === MAYBE_CELL ? CELL : LINE, from, t);
+    }
+  };
+  const note = (k: number, p: number, x = 0) => { reach(p); put(k, p, x); };
   // (the lines in quotes: where each starts and ends, and how many quotes)
   const quoteAt = new List(), quoteEnd = new List(), quoteDepth = new List();
   const code = (i: number) => (i < n ? s.charCodeAt(i) : NL);
   const lineEnd = (p: number) => { const e = s.indexOf("\n", p); return e < 0 ? n : e; };
 
   // ---- the first pass: lines, then what is on each
-  let fence = 0, fenceLength = 0, fenceQuotes = 0, quotesBefore = 0;
   for (let start = 0; start < n;) {
     const end = lineEnd(start);
-    let i = start, quotes = 0, indent = 0, wide = false;
-    const over = () => { indent = 0; while (i < end && (s.charCodeAt(i) === SPACE || s.charCodeAt(i) === TAB)) { indent += s.charCodeAt(i) === TAB ? 4 : 1; i++; } if (indent > 3) wide = true; };
-    over();
-    while (code(i) === GT && i < end && (!fence || quotes < fenceQuotes)) { quotes++; i++; over(); }
-    let c = code(i), run = 0;
-    if (fence && quotes < fenceQuotes) fence = 0;
-    if (fence) {
-      if (c === fence) {
-        while (code(i + run) === fence) run++;
-        let k = i + run;
-        while (k < end && space(s.charCodeAt(k))) k++;
-        if (run >= fenceLength && k === end) { fence = 0; note(EDGE, end); }
-      }
-      start = end + 1;
+    // (fenced code: past it)
+    if (start) reach(start - 1);
+    if (b < blocksEnd && blocks!.get(b) === FENCED && blocks!.get(b + 1) <= end) {
+      start = lineEnd(blocks!.get(b + 2) - 1) + 1;
+      reach(end);
       continue;
     }
+    let i = start, quotes = 0;
+    const over = () => { while (i < end && space(s.charCodeAt(i))) i++; };
+    over();
+    while (i < end && s.charCodeAt(i) === GT) { quotes++; i++; over(); }
     if (i >= end) note(EDGE, start);
-    // (a list's markers before a fence: "- ```")
-    let j = i;
-    for (;;) {
-      const m = code(j);
-      let k = j;
-      if (m === DASH || m === PLUS || m === STAR) k = j + 1;
-      else if (digit(m)) { while (digit(code(k)) && k < j + 9) k++; k = code(k) === DOT || code(k) === CLOSE ? k + 1 : j; }
-      if (k === j || !space(code(k)) || k >= end) break;
-      while (k < end && space(s.charCodeAt(k))) k++;
-      j = k;
-      wide = true;
-    }
-    c = code(j);
-    if (c === TICK || c === TILDE) {
-      while (code(j + run) === c) run++;
-      let info = -1;
-      if (run >= 3 && c === TICK) { info = s.indexOf("`", j + run); if (info > end) info = -1; }
-      if (run >= 3 && info < 0) {
-        let closed = true;
-        // (indented as code may be, or not: one in a list. Taken for one only if a closing is ahead)
-        if (wide) closed = s.indexOf(c === TICK ? "```" : "~~~", end) >= 0;
-        if (closed) { fence = c; fenceLength = run; fenceQuotes = quotes; note(EDGE, start); start = end + 1; continue; }
-      }
-    }
-    if (j > i || code(i) === HASH || quotes !== quotesBefore) note(LINE, start);
-    quotesBefore = quotes;
-    if (o.colons && code(i) === COLON && code(i + 1) === COLON && code(i + 2) === COLON) note(EDGE, start);
+    if (o.colons && code(i) === COLON && code(i + 1) === COLON && code(i + 2) === COLON) note(EDGE, start, 1);
     if (quotes) { quoteAt.push(start); quoteEnd.push(end); quoteDepth.push(quotes); }
     for (; i < end; i++) {
-      c = s.charCodeAt(i);
+      const c = s.charCodeAt(i);
       // (letters and most of the rest: nothing)
       if (c === BACKSLASH) {
         let k = i + 1;
@@ -134,6 +119,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
       else if (c === LT) { const a = code(i + 1) | 32; if (code(i + 1) === BANG || code(i + 1) === SLASH || (a >= 97 && a <= 122)) note(MARKUP, i); }
       else if (c === RIGHT) { if (code(i + 1) === OPEN) note(MARKUP, i); }
       else if (c === COLON && code(i + 1) === SLASH && code(i + 2) === SLASH) note(MARKUP, i);
+      else if (c === W && code(i + 1) === W && code(i + 2) === W && code(i + 3) === DOT) note(MARKUP, i);
     }
     start = end + 1;
   }
@@ -155,7 +141,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
   for (let i = m - 1; i >= 0; i--) {
     const k = kind.get(i), p = place.get(i);
     if (k === EDGE) { for (const l of ahead.values()) l.n = 0; ticks.clear(); continue; }
-    if (k === LINE) { ticks.clear(); continue; }
+    if (k >= LINE) { ticks.clear(); if (k !== CELL) { const l = ahead.get(SINGLE_DOLLAR); if (l) l.n = 0; } continue; }
     if (k === TICKS) {
       const x = extra.get(i), whole = x < 0 ? -x : x, opens = x < 0 ? -x - 1 : x;
       if (opens) match[i] = ticks.get(opens) ?? -1;
@@ -172,12 +158,17 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
 
   // ---- the third: what starts first is read first
   const found: Equation[] = [];
-  let at = 0, q = 0, escaped = 0, dollars = 0, comment = -1;
+  let at = 0, q = 0, escaped = 0, dollars = 0, comment = -1, next = 0, row = false;
+  /** Where the block after the event `i` starts. */
+  const blockEnd = (i: number) => { if (next <= i) next = i + 1; while (next < m && kind.get(next) !== LINE && kind.get(next) !== CODE && !(kind.get(next) === EDGE && extra.get(next))) next++; return next < m ? place.get(next) : n; };
   const quotesAt = (p: number) => { while (q < quoteAt.n && quoteEnd.get(q) < p) q++; return q < quoteAt.n && quoteAt.get(q) <= p ? quoteDepth.get(q) : 0; };
   const take = (p: number, from: number, to: number, end: number, display: boolean) => { found.push({ at: p, from, to, end, display, quotes: quotesAt(p) }); at = end; };
   for (let i = 0; i < m; i++) {
     const k = kind.get(i), p = place.get(i);
-    if (p < at || k === EDGE) continue;
+    if (k === LINE) row = extra.get(i) > 0;
+    if (p < at || k === EDGE || k === LINE || k === CELL) continue;
+    // (no equation starts in it; one before may reach over what only looks like it)
+    if (k === CODE) { at = extra.get(i); continue; }
     if (k === TICKS) {
       const j = match[i];
       if (j >= 0) at = place.get(j) + Math.abs(extra.get(j));
@@ -185,13 +176,13 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
     } else if (k === MARKUP) {
       const c = s.charCodeAt(p);
       if (c === LT && s.charCodeAt(p + 1) === BANG) {
-        if (code(p + 2) === DASH && code(p + 3) === DASH) { if (comment < p + 4 && comment !== n) { comment = s.indexOf("-->", p + 4); if (comment < 0) comment = n; } if (comment < n) at = comment + 3; }
+        if (code(p + 2) === DASH && code(p + 3) === DASH) { if (comment < p + 4 && comment !== n) { comment = s.indexOf("-->", p + 4); if (comment < 0) comment = n; } if (comment < blockEnd(i)) at = comment + 3; }
       } else if (c === LT) {
         let e = s.indexOf("<", p + 1);
-        if (e < 0) e = n;
+        e = Math.min(e < 0 ? n : e, blockEnd(i));
         const t = TAG.exec(s.slice(p, e));
-        if (t) at = p + t[0].length;
-      } else at = Math.max(at, c === COLON ? urlEnd(p) : addressEnd(p));
+        if (t && !(row && t[0].includes("|"))) at = p + t[0].length;
+      } else at = Math.max(at, c === RIGHT ? addressEnd(p) : urlEnd(p));
     } else if (k === SINGLE_DOLLAR || k === PAIR) {
       // (not one right before a code span on its line: the span is read)
       const two = i + 1 < m && place.get(i + 1) === p + 1 && (kind.get(i + 1) === PAIR || kind.get(i + 1) === SINGLE_DOLLAR), after = i + (two ? 2 : 1);
@@ -222,7 +213,25 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
   }
   return found;
 
-  function urlEnd(p: number) { let e = p; while (e < n && !space(s.charCodeAt(e)) && s.charCodeAt(e) !== LT) e++; return e; }
+  /** The end of the address with the "://" (or "www.") at `p`, or `p` if it's none that Marked makes a link: in <...>, or up to a space. */
+  function urlEnd(p: number) {
+    const www = s.charCodeAt(p) === W, ends = (c: number) => space(c) || c === LT || (row && c === PIPE);
+    let b = p, e = p + (www ? 4 : 3);
+    while (!www && b > 0 && p - b < 32 && /[a-z0-9+.-]/i.test(String.fromCharCode(s.charCodeAt(b - 1)))) b--;
+    if (b > 0 && s.charCodeAt(b - 1) === LT && !(b > 1 && s.charCodeAt(b - 2) === BACKSLASH)) {
+      let k = e;
+      while (k < n && !ends(s.charCodeAt(k)) && s.charCodeAt(k) !== GT) k++;
+      if (code(k) === GT) return k + 1;
+    }
+    if (!(www || /(?:https?|ftp)$/i.test(s.slice(b, p))) || !/[a-z0-9-]/i.test(String.fromCharCode(code(e)))) return p;
+    // (a "*" ends it too: "**http://a.b**$x$"; and a "(" with no ")" after it)
+    let open = -1;
+    for (; e < n && !ends(s.charCodeAt(e)) && s.charCodeAt(e) !== STAR; e++) {
+      if (s.charCodeAt(e) === CLOSE) open = -1;
+      else if (s.charCodeAt(e) === OPEN && open < 0) open = e;
+    }
+    return open < 0 ? e : open;
+  }
   /** The end of a link's address after the "](" at `p`, or `p`: in <...>, or up to its ")" with a few levels of parentheses in it. */
   function addressEnd(p: number) {
     let e = p + 2, open = 0;
@@ -231,6 +240,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
       const c = s.charCodeAt(e);
       if (c === BACKSLASH) e++;
       else if (space(c)) return e;
+      else if (row && c === PIPE) return p;
       else if (c === OPEN) { if (++open > 3) return p; }
       else if (c === CLOSE && --open < 0) return e;
     }
@@ -243,11 +253,68 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
     while (e < n && s.charCodeAt(e) !== NL && space(s.charCodeAt(e))) e++;
     return (b < 0 || s.charCodeAt(b) === NL) && MARKS.test(s.slice(b + 1, p)) && (e >= n || s.charCodeAt(e) === NL);
   }
-  /** Whether an edge other than a blank line is between two events. */
+  /** Whether fenced code or a directive's edge is between two events. */
   function hasFence(i: number, j: number) {
-    for (let k = i; k < j; k++) if (kind.get(k) === EDGE) { let p = place.get(k); while (p < n && (space(s.charCodeAt(p)) || s.charCodeAt(p) === GT) && s.charCodeAt(p) !== NL) p++; if (p < n && s.charCodeAt(p) !== NL) return true; }
+    for (let k = i; k < j; k++) if (kind.get(k) === EDGE && extra.get(k)) return true;
     return false;
   }
+}
+
+// ---- a text's blocks, found by the characters in them that can matter to an equation
+const MATTERS = /[$`~\\{}<]/g;
+const BLOCK = 0, ROW = 1, HARD_CELL = 2, MAYBE_CELL = 3, FENCED = 4, AS_WRITTEN = 5;
+/** Where Marked's lexer has the blocks of `s` (its line ends "\n"): three numbers each, what it is, the start of its first line
+ * with a character that matters (a cell's: that character), and the end of its last such character; or null if there's only one, or they're nested too deeply for it. The blocks come
+ * in the text's order and hold every such character once, so it's by their number that a block is found in `s`. */
+export function blocksOf(s: string): Numbers | null {
+  if (!/\n|```|~~~| {4}|\t/.test(s)) return null;
+  let tokens: Token[];
+  const lexer = new Lexer({ gfm: true, breaks: false });
+  // (a second definition of a link has no token: here none is a second)
+  lexer.tokens.links = new Proxy({}, { get: () => undefined });
+  try { tokens = lexer.blockTokens(s, []); } catch { return null; }
+  const out = new List(), count = (t: string) => { let k = 0; MATTERS.lastIndex = 0; while (MATTERS.test(t)) k++; return k; };
+  let at = 0, filled = false;
+  const add = (what: number, raw: string) => { const k = count(raw); if (k) { out.push(what); out.push(at); out.push(at += k); } return k > 0; };
+  // (what of a block's text is in none of its blocks: Marked loses a line of some quotes in quotes)
+  const inside = (t: { raw: string; tokens: Token[] }) => { const from = at; walk(t.tokens); if (filled) { const k = from + count(t.raw) - at; if (k > 0) { out.push(BLOCK); out.push(at); out.push(at += k); } } };
+  const walk = (list: Token[]) => {
+    for (const t of list) {
+      if (t.type === "blockquote") inside(t as Tokens.Blockquote);
+      else if (t.type === "list") for (const i of (t as Tokens.List).items) inside(i);
+      else if (t.type === "code") add((t as Tokens.Code).codeBlockStyle === "indented" ? AS_WRITTEN : FENCED, t.raw);
+      // (raw HTML is shown as written too)
+      else if (t.type === "html") add(AS_WRITTEN, t.raw);
+      else if (t.type === "table") {
+        // (a row with more cells than the table has may have an equation's "|" among its own)
+        const columns = (t as Tokens.Table).header.length;
+        for (const line of t.raw.split("\n")) {
+          const cells = line.trim().replace(/^\|/, "").replace(/(^|[^\\])\|$/, "$1").match(/(?:\\[^]?|[^\\|])+|\|/g) ?? [];
+          let bars = 0, first = true;
+          for (const c of cells) if (c === "|") bars++;
+          for (const c of cells) if (c !== "|" && add(first ? ROW : bars < columns ? HARD_CELL : MAYBE_CELL, c)) first = false;
+        }
+      } else add(BLOCK, t.raw);
+    }
+  };
+  walk(tokens);
+  const all = count(s);
+  if (at !== all) { filled = true; out.n = at = 0; walk(tokens); if (at !== all) return null; }
+  // (their places by number, as places in the text)
+  const places = new List();
+  let i = 0, k = 0, last = 0;
+  MATTERS.lastIndex = 0;
+  for (let m = MATTERS.exec(s); m; m = MATTERS.exec(s), k++) {
+    if (i < out.n && out.get(i + 2) === k) i += 3;
+    if (i < out.n && out.get(i + 1) === k) {
+      // (no two blocks are on one line, but for a row's cells: from the line's start)
+      const what = out.get(i);
+      places.push(what); places.push(what === HARD_CELL || what === MAYBE_CELL ? m.index : s.lastIndexOf("\n", m.index) + 1); places.push(0);
+    }
+    last = m.index;
+    if (places.n) places.set(places.n - 1, last + 1);
+  }
+  return places;
 }
 const MARKS = /^[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*$/;
 const TAG = /^<\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/i;
@@ -283,7 +350,7 @@ export interface Masked {
 export function masked(src: string, o: Reading): Masked | null {
   if (!hasMath(src)) return null;
   // (line ends as Marked reads them)
-  const s = src.replace(/\r\n|\r/g, "\n"), block = freeBlock(s), all = block ? equations(s, o) : [];
+  const s = src.replace(/\r\n|\r/g, "\n"), block = freeBlock(s), all = block ? equations(s, { ...o, blocks: blocksOf(s) }) : [];
   if (!all.length) return null;
   const ch = (k: number) => String.fromCharCode(block + k), D = ch(DISPLAY), I = ch(INLINE), E = ch(END), N = ch(NEXT);
   const hide = (t: string) => t.replace(/[\0-\x7f]/g, (c) => ch(c.charCodeAt(0)));
