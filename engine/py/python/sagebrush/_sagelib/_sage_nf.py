@@ -1648,16 +1648,10 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        n = _cyclo_order(self._K)
-        if n is not None:
-            # (equal elements of different cyclotomic fields hash alike: by their coordinates in the
-            # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
-            # hashes, audit B1356)
-            return hash(_more()._cyclo_lowest(n, self._c))
         if _nf_embedded(self._K):
-            # (the mean of the conjugates and that of their squares: the same in every field that holds the number)
-            d = self._K._n
-            return hash((_F((self * self).trace()) / d, _F(self.trace()) / d))
+            # (equal elements of different fields, cyclotomic ones too, hash alike; Sage's zeta9^3 and zeta3
+            # are equal with different hashes, audit B1356)
+            return _more()._value_hash(self)
         return hash(tuple(self._c))
 
     def multiplicative_order(self):

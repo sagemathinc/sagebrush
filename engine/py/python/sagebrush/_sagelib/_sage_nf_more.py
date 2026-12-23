@@ -64,6 +64,50 @@ def _value(x):
     return _sage_qqbar.AA(v) if v._is_real() else v
 
 
+def _value_hash(x):
+    """The hash of an irrational element x of a field with an embedding: of the integer parts of
+    64*Re(v) + pi and 64*Im(v) + pi for the number v that x is, so the same in every field that holds v.
+    v is algebraic and pi is not: neither is an integer, and enough digits tell the integer part.
+
+    EXAMPLES::
+
+        sage: b = NumberField(x^4 + 1, 'b', embedding=CC(1, 1)).gen(); z = CyclotomicField(8).gen()
+        sage: b == z, hash(b) == hash(z), {z: 1}.get(b), hash(z) == hash(z^3), hash(10^400*b) == hash(10^400*z)
+        (True, True, 1, False, True)
+    """
+    import math
+    K, c = x._K, x._c
+    g = K.__dict__.get("_hash_gen")
+    if g is None:
+        g = K._hash_gen = complex(K._gen_value_mp(_sa().ComplexField(64)))
+    try:
+        # (floats: the error of each operation, of the generator and of its powers is below 2^-48 of the sum
+        # of the absolute values)
+        v, size, r = 0j, 0.0, abs(g)
+        for a in reversed(c):
+            a = float(a)
+            v, size = v * g + a, size * r + abs(a)
+        e = 64 * size * len(c) * 2.0 ** -48
+        p = [math.floor(64 * t + math.pi - e) for t in (v.real, v.imag)]
+        if p == [math.floor(64 * t + math.pi + e) for t in (v.real, v.imag)]:
+            return hash(tuple(p))
+    except (OverflowError, ValueError):
+        pass  # (floor of an infinity or a NaN too)
+    bits = 128
+    while True:
+        C, R = _sa().ComplexField(bits), _sa().RealField(bits)
+        g, v, size = K._gen_value_mp(C), C(0), R(0)
+        r = abs(g)
+        for a in reversed(c):
+            a = R(a)
+            v, size = v * g + a, size * r + abs(a)
+        e = 64 * size * len(c) / R(2) ** (bits - 10)
+        p = [[(64 * t + R.pi() + s * e).floor() for t in (v.real(), v.imag())] for s in (-1, 1)]
+        if p[0] == p[1]:
+            return hash(tuple(map(int, p[0])))
+        bits *= 2
+
+
 def _embedded_pair(a, b):
     """The elements a and b of two fields with embeddings in the one that holds the other, else None."""
     c = _embedded_convert(b, a._K)

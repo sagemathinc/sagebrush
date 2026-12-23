@@ -805,16 +805,35 @@ class FFMatrixMethods:
     substitute = subs
 
     def derivative(self, *args):
-        """The derivative of each entry: 0, of numbers.
+        """The derivative of each entry, a number: the matrix itself for
+        order 0, else 0.  args are symbolic variables, each with a number of
+        times after it if that isn't 1.
 
         EXAMPLES::
 
-            sage: K.<a> = QuadraticField(2); matrix([[a, 1]]).derivative(x)
-            [0 0]
+            sage: K.<a> = QuadraticField(2); M = matrix([[a, 1]]); M.derivative(x), M.derivative(x, 0), M.derivative(x, 2)
+            ([0 0], [a 1], [0 0])
+            sage: M.derivative(x, -1)
+            Traceback (most recent call last):
+            ...
+            ValueError: derivative counts must be nonnegative
         """
         nf = _sys.modules.get("_sage_nf")
-        if not args or not (self._base is _sa().AA or self._base is _sa().QQbar or nf is not None and nf._nf_embedded(self._base)):
+        if not (self._base is _sa().AA or self._base is _sa().QQbar or nf is not None and nf._nf_embedded(self._base)):
             raise TypeError("no derivative of the elements of %r" % (self._base,))
+        order, last = 0 if args else 1, False
+        for v in args:
+            if isinstance(v, int):
+                if v < 0:
+                    raise ValueError("derivative counts must be nonnegative")
+                order += v - last
+                last = False
+            elif v is None or type(v).__name__ == "Expression" and v.is_symbol():
+                order, last = order + 1, True
+            else:
+                raise TypeError("argument symb must be a symbol")
+        if not order:
+            return FFMatrix(self._base, [list(r) for r in self._rows], self._ncols)
         return FFMatrix(self._base, [[0] * self._ncols for _ in self._rows], self._ncols)
 
     diff = derivative
@@ -902,7 +921,14 @@ class FFMatrixMethods:
             return self._numeric_route("eigenvectors_left", args, kwds)
         return self._eigenvectors("left", kwds.get("extend", True))
 
-    def _eigenspaces(self, side, multiplicity=False):
+    def _eigenspaces(self, side, multiplicity=False, format="all"):
+        if format not in ("all", "galois", None):
+            raise ValueError("format keyword must be None, 'all' or 'galois', not %s" % format)
+        nf = _sys.modules.get("_sage_nf")
+        if format == "galois" and nf is not None and nf._nf_embedded(self._base):
+            self._square_for(side)
+            if any(f.degree() > 1 for f, _ in self.charpoly().factor()):
+                raise NotImplementedError("eigenspaces over the field of a root of each factor of the characteristic polynomial (format='galois') are not available over number fields yet; format='all' gives them over QQbar")
         R, data = self._eigen_data(side, "eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
         n = self.nrows()
         return _Sequence((lam, _UserSubspace(R, n, basis)) + ((_sa().Integer(e),) if multiplicity else ()) for lam, e, basis in data)
@@ -923,7 +949,7 @@ class FFMatrixMethods:
               User basis matrix:
               [1 0])]
         """
-        return self._eigenspaces("right", algebraic_multiplicity)
+        return self._eigenspaces("right", algebraic_multiplicity, format)
 
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, left eigenspace)].
@@ -940,7 +966,7 @@ class FFMatrixMethods:
             [  1 100])
             ]
         """
-        return self._eigenspaces("left", algebraic_multiplicity)
+        return self._eigenspaces("left", algebraic_multiplicity, format)
 
     def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon
