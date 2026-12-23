@@ -70,7 +70,7 @@
    "id": "stats-sum-12",
    "status": 0,
    "stderr": "",
-   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n  \"1.5\"   \"1.9\"   \"2.2\"   \"2.2\"   \"2.6\"   \"3.0\"     \"1\" \n      Min.    1st Qu.     Median       Mean    3rd Qu.       Max.       NA's \n\"     1.5\" \"     1.9\" \"     2.2\" \"     2.2\" \"     2.6\" \"     3.0\"        \"1\" \n                      Min.                    1st Qu. \n\"1.000000000000000036e-10\" \"2.500000000750000062e-01\" \n                    Median                       Mean \n\"5.000000000500000041e-01\" \"5.000000000500000041e-01\" \n                   3rd Qu.                       Max. \n\"7.500000000250000021e-01\" \"1.000000000000000000e+00\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n\"   2.5\" \" 310.5\" \" 618.5\" \" 618.5\" \" 926.6\" \"1234.6\" \n"
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n  \"1.5\"   \"1.9\"   \"2.2\"   \"2.2\"   \"2.6\"   \"3.0\"     \"1\" \n      Min.    1st Qu.     Median       Mean    3rd Qu.       Max.       NA's \n\"     1.5\" \"     1.9\" \"     2.2\" \"     2.2\" \"     2.6\" \"     3.0\"        \"1\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. \n\"   2.5\" \" 310.5\" \" 618.5\" \" 618.5\" \" 926.6\" \"1234.6\" \n"
   },
   {
    "id": "stats-sum-13",
@@ -89,6 +89,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "mine\n"
+  },
+  {
+   "id": "stats-sum-many-digits-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                      Min.                    1st Qu. \n\"1.000000000000000036e-10\" \"2.500000000750000062e-01\" \n                    Median                       Mean \n\"5.000000000500000041e-01\" \"5.000000000500000041e-01\" \n                   3rd Qu.                       Max. \n\"7.500000000250000021e-01\" \"1.000000000000000000e+00\" \n"
   }
  ],
  "file": "rill-tests/stats/test_6.R",

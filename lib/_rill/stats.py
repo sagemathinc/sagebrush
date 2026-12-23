@@ -132,10 +132,6 @@ def round_digits(x, d):
         p = fractions.Fraction(10) ** d
         i = math.floor(fractions.Fraction(ax) * p)
         lo, hi = float(i / p), float((i + 1) / p)
-    elif d > 22 and float("%.*f" % (d, ax)) == ax:
-        # (10^d is no double here, and x is the one nearest a number of d decimals: x is its own rounding, R 4.5.3,
-        # format(summary(c(1e-10, 1)), digits = 19))
-        return x
     else:
         p = 10.0 ** d
         i = math.floor(ax * p)
@@ -1158,6 +1154,17 @@ def format_summary(sess, call, args):
     if count and _missing(vals[-1]):
         raise NotSupported("format() of a summary whose NA count is NA")
     zapped = zapsmall(vals, d + 4)
+    # (10^k is no double for k > 22 decimals, so that a value rounded there is right but for its last bits: where the
+    # digits asked for would show them, no answer; stats-sum-many-digits-refused in rill-tests/stats/test_6.R)
+    top = max((abs(v) for v in vals if not _missing(v) and v not in (math.inf, -math.inf)), default=0)
+    places = d + 4 - round(math.log10(top)) if top > 0 else 0
+    if places > 22:
+        from . import fmt
+        # (a value with no more bits than the places keep is left as it is by round_digits, and is exact)
+        texts = [fmt.format_real([z if _missing(z) or z == 0 or math.ulp(z) * 6 > 10.0 ** -places else z + k * math.ulp(z)
+                                  for z in zapped], d, sess.options["scipen"]) for k in (-4, 0, 4)]
+        if not texts[0] == texts[1] == texts[2]:
+            raise NotSupported("format() of a summary with this many digits")
     args = [(n, v) for n, v in args if n not in ("x", "digits")]
     args += [("x", RVector("double", zapped[:-1] if count else zapped, None))]
     args += [("digits", digits if digits is NULL else RVector("integer", [d]))]

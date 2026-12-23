@@ -710,6 +710,11 @@
    "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
    "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
   },
+  "rill-tests/stats/test_6.R#stats-sum-many-digits-refused": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary, where rounding to more than 22 decimals would show in the last digits (A3: statistics)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
   "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",

@@ -54,7 +54,6 @@ format(s)
 s <- summary(c(1.5, NA, 3))
 format(x = s, 2)
 format(s, 2, width = 8)
-format(summary(c(1e-10, 1)), digits = 19)
 options(digits = 3)
 format(summary(c(1234.5678, 2.5)), digits = NULL)
 #-- stats-sum-13
@@ -70,3 +69,5 @@ format(s)
 s <- summary(c(1.5, 2, NA))
 print.summaryDefault <- function(x, ...) cat("mine\n")
 s
+#-- stats-sum-many-digits-refused
+format(summary(c(1e-10, 1)), digits = 19)
