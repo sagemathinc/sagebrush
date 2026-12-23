@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "perfect-one-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 1\n[1] 5\n[1] 0\n"
+  },
+  {
+   "id": "perfect-one-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 1\n[1] 0\n"
+  },
+  {
+   "id": "perfect-square-overflow",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(y ~ 1)) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 1 4 1\n[1] 0\n[1] TRUE\n"
+  },
+  {
+   "id": "perfect-square-near",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(y ~ x)) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 2 3 2\n[1] TRUE\n"
+  },
+  {
+   "id": "perfect-both-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 2\n[1] Inf\n[1] NaN\n"
+  },
+  {
+   "id": "perfect-both-infinite-mean",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 1\n[1] Inf\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "perfect-spread-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 2\n[1] Inf\n[1] NaN\n[1] NaN\nvalue numdf dendf \n  NaN     1     4 \n"
+  },
+  {
+   "id": "perfect-spread-overflow-origin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5 1\n[1] Inf\n[1] NaN\n"
+  },
+  {
+   "id": "perfect-spread-overflow-rough",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 2\n[1] Inf\nvalue numdf dendf \n  NaN     1     4 \n"
+  }
+ ],
+ "file": "rill-tests/lm/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}
