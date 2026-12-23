@@ -8,3 +8,5 @@ A number of SR and an algebraic number have the value and the printed form that 
   and so is a sum with `sqrt(2)`, `pi` or `x`.
 - `AA(5).sqrt()*SR(I)` is a TypeError in Sage, which has no common ring for its field Q(I) and AA; here it is
   `2.236067977499790?*I`, as `AA(5).sqrt()*QQbar(I)` is in both.
+- `SR(RDF(2))/AA(5).sqrt()` is `0.894427190999916` in Sage and `0.8944271909999159` here, the double nearest to
+  $2/\sqrt{5} = 0.89442719099991587856...$
