@@ -2764,8 +2764,8 @@ async function firstTrashFolder() {
         await a.remove(dir);
         ca = viewClient(a);
         check(await until(() => settled(a, ca), 20_000), `${what}: up: ` + J([ca.status, ca.debug(), await outbox(a), await metaGet(a.ws, `sync:${nsOf(ca)}:scanned`), (await all(a.ws, "ops")).map((o) => [o.seq, o.op, o.path, o.to, o.origin])]));
-        const { all } = await serverOps(a), at = (g) => all.findIndex(g), rm = at((o) => o.op === "remove");
-        check(at((o) => o.fid === f.fid) >= 0 && at((o) => o.fid === f.fid) < rm && at((o) => o.ref === nb.ref) >= 0 && at((o) => o.ref === nb.ref) < rm && all.filter((o) => o.op === "remove").length === 1, `${what}: its files sent, then its removal, once: ` + J(await log(a)));
+        const sent = (await serverOps(a)).all, at = (g) => sent.findIndex(g), rm = at((o) => o.op === "remove");
+        check(at((o) => o.fid === f.fid) >= 0 && at((o) => o.fid === f.fid) < rm && at((o) => o.ref === nb.ref) >= 0 && at((o) => o.ref === nb.ref) < rm && sent.filter((o) => o.op === "remove").length === 1, `${what}: its files sent, then its removal, once: ` + J(await log(a)));
         const here = await a.list("/", { recursive: true }), listed = await metaGet(a.ws, `sync:${nsOf(ca)}:listed`);
         check(here.filter((e) => e.kind !== "folder").every((e) => e.path.startsWith("/Trash/")) && !(listed?.paths ?? []).length, `${what}: still in Trash here, nothing listed: ` + J([here.map((e) => e.path), listed]));
         cb = viewClient(b);
