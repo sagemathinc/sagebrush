@@ -3326,7 +3326,9 @@ export function createNotebook(root, opts = {}) {
       // The predecessor may have committed while this save waited in the queue.
       before = targetOf(withLateResult(mine, doc));
       const writer = store?.id === doc.id ? store : st;
-      const reopen = writer.journaled && writer.released;
+      // (one let go that still has saves to wait for, those queued behind this one, still writes: waiting for it to be
+      // done would be waiting for them, and they for this)
+      const reopen = writer.journaled && writer.released && !writer.saving;
       try {
         if (reopen) await writer.draining;
         const opts = { patches: writer.patches, recover: reopen ? () => writer.load() : null };
@@ -3535,7 +3537,10 @@ export function createNotebook(root, opts = {}) {
       const key = saveKey(st), before = unsettled.get(key);
       if (before) { try { st.noteQueued?.(doc, stamp); } catch { /* (a store's own error: the save still follows) */ } }
       // (started at once when no earlier save of this notebook is pending)
+      // (one that waits: the journal's store told, so a release of it meanwhile waits for this save too)
+      const taken = before ? st.queued?.() : null;
       const p = before ? before.then(start) : start();
+      if (taken) p.then(taken, taken);
       const others = savesPending++ ? saveChain : null;
       const done = p.then((t) => {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)

@@ -2101,7 +2101,7 @@ const handover = writerHandover({
   fieldFor: (k) => [...document.querySelectorAll("#cells .cell")].find((el) => el.cell?.id === k)?.cell?.ta ?? null,
   // (the notebook's own cells: what it saves; a cell no longer among them is gone from the document)
   hasKey: (k) => nb.cells().some((c) => c.id === k),
-  notApplied: (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); },
+  notApplied: (n) => inputLost(n),
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
   shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
@@ -2943,8 +2943,9 @@ let reopenHold = null;
 // (Save As's, until the file is written and opened, or another notebook is: let go the same way; opensAsked counts the
 // openings and the Save Ases)
 let saveAsHold = null, opensAsked = 0;
-// (the title's lock while a notebook opens: the latest open's, { was, done }; `done` once that open has ended, for the
-// switch's reopen to wait for (session.ts reopenJournaled))
+// (the title's lock while a notebook opens: the latest open's, { was, left, done, end }; `left` the notebook last shown;
+// `done` once that open has ended or another has overtaken it, for the switch's reopen to wait for (session.ts
+// reopenJournaled))
 let nameHold = null;
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
@@ -2955,7 +2956,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   // (the title, too, from leaving one notebook until the next is shown: it is still the last one's, and a change of it
   // would rename the next. showWriter says then whether it may be edited, or, when none is shown, the last open puts
   // it back as it was before the first)
-  let myName = null, left = null, keep = false, ended;
+  let myName = null, left = null, keep = false;
   try {
   for (const f of beforeSwitch) await f();
   await shareTest.beforeLeave?.();
@@ -2983,9 +2984,13 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   let on = true;
   nb.lockEdits(true);
   myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
-  left = { store: nb.store, id: current.id, kind: current.kind };
+  // (none shown, while another opens: the one shown before that)
+  const over = nameHold;
+  left = nb.store || !over ? { store: nb.store, id: current.id, kind: current.kind } : over.left;
   nb.detach();
-  myName = nameHold = { was: nameHold ? nameHold.was : nbName.readOnly, done: new Promise((r) => { ended = r; }) };
+  myName = nameHold = { was: over ? over.was : nbName.readOnly, left };
+  myName.done = new Promise((r) => { myName.end = r; });
+  over?.end();
   nbName.readOnly = true;
   docGen++;
   pageRunGone?.();
@@ -3018,8 +3023,9 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   // still finish opening promptly.
   restoreNotebookView(restoreView?.());
   notebookView = viewKey ? keepView(viewKey, readNotebookView) : null;
-  attachSeq++;
-  if (arrivalWait && arrivalWait.id !== id) {
+  // (the one before shown again after an open that failed (notOpened) is no other notebook to what was asked meanwhile)
+  if (!intent?.back) attachSeq++;
+  if (arrivalWait && arrivalWait.id !== id && !intent?.back) {
     if (statusEl.textContent === arrivalWait.said) statusEl.textContent = "";
     arrivalWait = null;
   }
@@ -3057,7 +3063,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   } finally {
     if (myName && nameHold === myName) { nbName.readOnly = myName.was; nameHold = null; }
     if (!keep) myHold?.();
-    ended?.();
+    myName?.end();
   }
   } finally {
     endSwitch();
@@ -3074,7 +3080,8 @@ async function notOpened(e, left, asked) {
   if (back) try {
     await nb.saved().catch(() => {}); // (one that fails is held, and said, as any left notebook's)
     if (nb.store || opensAsked !== asks) return false; // (another asked for meanwhile)
-    await open(left.store, left.id, left.kind);
+    // (and one asked for since that leaves this page first wins)
+    await open(left.store, left.id, left.kind, null, { back: true, attach: attachSeq, current: () => opensAsked === asks });
     wsTrackCurrent();
     statusEl.textContent = `the notebook couldn't be opened (${why}): the one before is shown again`;
     return false;
@@ -3090,15 +3097,15 @@ async function notOpened(e, left, asked) {
     b.onclick = () => { b.disabled = true; f().then(wsTrackCurrent, sayNotLeft).finally(() => { b.disabled = false; }); };
     return b;
   }, to = back ? left : asked, shown = cells().length > 0;
-  sayWriterBar(shown ? `The notebook couldn't be opened (${why}). What is shown here can't be edited or saved as it is. ` : `The notebook couldn't be opened (${why}). `);
-  // (a journal's store let go since (openId, openArrived) takes no more saves: opened by a new one)
-  writerBar.append(act("Try again", () => (to.store.released ? openId(to.id) : open(to.store, to.id, to.kind))));
+  notOpenedBar = [shown ? `The notebook couldn't be opened (${why}). What is shown here can't be edited or saved as it is. ` : `The notebook couldn't be opened (${why}). `,
+    // (a journal's store let go since (openStore, openArrived) takes no more saves: opened by a new one)
+    act("Try again", async () => (!to.store.released ? open(to.store, to.id, to.kind) : to.store.initial ? openStore(await storeFor(to.id, to.store.initial), to.id) : openId(to.id)))];
   // (its cells and settings, not the share of the one it was)
-  if (shown) writerBar.append(" ", act("Keep it as a new notebook", () => {
+  if (shown) notOpenedBar.push(" ", act("Keep it as a new notebook", () => {
     const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...doc } = nb.snapshot();
     return openDocument({ ...doc, name: docName() });
   }));
-  writerBarHeight();
+  sayWriterBar(null);
   return true;
 }
 // cells: code strings, or {md: text} for Markdown (examples, share links)
@@ -3310,7 +3317,14 @@ async function openDocument(doc, here = false, made = "elsewhere", guard = null,
   if (made === "host") { hostMade(id); perms.provenance(id, "host"); made = "elsewhere"; }
   madeAs.set(id, here ? "person" : made);
   const { here: _h, ...rest } = doc;
-  return open(await storeFor(id, { ...rest, ...(here ? { here: true } : {}), id, cells: (doc.cells ?? []).map((c) => (c.id ? c : { ...c, id: cellId() })) }), id, "browser", guard, intent);
+  return openStore(await storeFor(id, { ...rest, ...(here ? { here: true } : {}), id, cells: (doc.cells ?? []).map((c) => (c.id ? c : { ...c, id: cellId() })) }), id, guard, intent);
+}
+// (a store just made for a notebook of this browser, opened; let go, its lock with it, if it isn't: a switch refused
+// before anything was detached (another opened meanwhile), or a read that failed, else the next try would queue
+// read-only behind it)
+async function openStore(st, id, guard = null, intent = null) {
+  try { return await open(st, id, "browser", guard, intent); }
+  catch (e) { if (st.journaled && nb.store !== st) try { await st.release(); } catch {} throw e; }
 }
 // (here: a new notebook, written in this browser; else examples and share links)
 const openNew = (name, mode, codes, here = false, guard = null, intent = null) => openDocument({ name, mode, cells: codes.map(asCell) }, here, undefined, guard, intent);
@@ -3336,9 +3350,7 @@ async function openId(id, guard = null, intent = null) {
     await shareTest.afterRead?.(id);
     if (!doc) return await openArrived(id, intent);
     const st = await storeFor(id);
-    // (a switch refused before anything was detached (another opened meanwhile), or a read that failed: its store let go,
-    // its lock with it, else the next try would queue read-only behind it)
-    try { await open(st, id, "browser", guard, intent); } catch (e) { if (st.journaled && nb.store !== st) try { await st.release(); } catch {} throw e; }
+    await openStore(st, id, guard, intent);
     savedEl.textContent = "opened";
     return true;
   } finally {
@@ -3909,7 +3921,7 @@ const shareSent = {
 // trashing hook at "saved" and at "switched", so production never waits on it)
 // (test seams of B1: `pause(stage)`, null unless a test sets it; `state()`, the navigation counters, read only;
 // `nav.reopen`, the journal's reopen as sync calls it)
-const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook() } };
+const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook(), inputLost: (n) => inputLost(n) } };
 const shareTest = {
   // (tests only: the notebook's record of its link read as none, as when its save lags the publish)
   lagPublished: false,
@@ -6117,12 +6129,16 @@ docSyncReady.then(async (on) => {
 // over, reloaded as the writer, when that tab lets go)
 const writerBar = $("#writerbar");
 let writerBarTimer = null;
+// (what notOpened says, with its buttons: in the bar until a notebook is shown)
+let notOpenedBar = null;
+const inputLost = (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); };
 // (input made in a tab taking over that couldn't be applied: counted, said in the bar until another notebook is opened;
 // never dropped without a word (web/page/handover.ts))
 let inputNotAppliedCount = 0;
 function sayWriterBar(bar) {
-  writerBar.hidden = !bar && !inputNotAppliedCount;
+  writerBar.hidden = !bar && !inputNotAppliedCount && !notOpenedBar;
   writerBar.textContent = [bar, inputNotAppliedCount ? inputNotApplied(inputNotAppliedCount) : ""].filter(Boolean).join(" ");
+  if (notOpenedBar) writerBar.prepend(...notOpenedBar, " ");
   writerBarHeight();
 }
 // (the bar's height, for the page's scroll padding while it shows: it sticks under the toolbar)
@@ -6137,6 +6153,7 @@ function showWriter(store, id) {
   inputNotAppliedCount += handover.bind(store?.journaled ? store : null);
   const c = journalPage.pageControls(store);
   clearTimeout(writerBarTimer);
+  notOpenedBar = null;
   sayWriterBar(c.bar);
   writerBarHeight();
   // (TimeTravel's own changes too: Revert and Clear history)

@@ -626,15 +626,23 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (only this document's writer here saves, once its load and recovery are done: for the milestone, one tab per
     // device; a read-only tab's own state, flushed as it is reattached at a takeover, is refused (board's B), and so is
     // a save while recovery runs or after a release (the hardening review's P2))
-    if (!this.writer || !this.ready || this.released) return this.T.NOT_WRITER;
+    // (while a release waits for the saves taken before it, one queued behind them is still this writer's)
+    if (!this.writer || !this.ready || (this.released && !this.saving)) return this.T.NOT_WRITER;
     // (counted from here, so a release right after it waits for it: its base below is read before writeSave counts it.
     // Not `inflight`: a clear or a drop waits for that one, and writeSave for them)
-    this.saving++;
+    const end = this.queued();
     try {
       return await this.saveTaken(doc, opts);
     } finally {
-      if (!--this.saving) for (const w of this.savedWaiters.splice(0)) w();
+      end();
     }
+  }
+  /** A save to come, waiting its turn behind an earlier one: counted from now until the function returned is called, so
+   * a release meanwhile waits for it, and it is taken. (None once a release has nothing left to wait for.) */
+  queued() {
+    if (this.released && !this.saving) return () => {};
+    this.saving++;
+    return () => { if (!--this.saving) for (const w of this.savedWaiters.splice(0)) w(); };
   }
   // (a save this store has taken: its base, then writeSave)
   async saveTaken(doc, opts) {

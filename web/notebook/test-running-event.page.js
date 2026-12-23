@@ -285,9 +285,12 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     } finally { W.LOCK_WAIT.ms = ms; }
     await leave();
   } else if (action === "refused") {
-    // Hold the first acknowledgement until the writer has been released with the second edit queued.
+    // Hold the first acknowledgement until the notebook is left with the second edit queued (its release waits for
+    // that one, test-open-typing.mjs), and have the store refuse the second.
+    let asked = 0;
     const saved = Promise.withResolvers(), gate = Promise.withResolvers(), save = a.save.bind(a);
     a.save = async (...args) => {
+      if (++asked === 2) return a.T.NOT_WRITER;
       const result = await save(...args);
       saved.resolve();
       await gate.promise;
@@ -297,8 +300,9 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     nb.flush();
     await saved.promise;
     nb.setInput(nb.cells()[2], "44");
-    await leave();
+    const left = leave();
     gate.resolve();
+    await left;
     while (!nb.saveFailure(key)) await sleep(1);
   } else if (action !== "blankStay") await leave();
   const changeBlank = async () => {
