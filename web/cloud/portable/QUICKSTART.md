@@ -39,8 +39,9 @@ the site stores is in that volume.
 
 Keep the `-v` line, or put a folder of the computer in its place (`-v /srv/sagebrush:/var/lib/sagebrush`; its owner must
 be user 10001). Without it Docker makes a new unnamed volume for each `docker run`, and the next container sets up
-a new, empty site. Never keep the data in the container's own layer: it goes when the container is removed, and after a hard kill
-the server can't check it against the disk, so it starts again only after a reboot.
+a new, empty site. Never keep the data in the container's own layer: it goes when the container is removed. On images
+with the disk-state record (n34 doesn't have it; see "Stop, start, logs"), there is a second reason: a server killed
+outright while its record is armed can't check that layer against the disk, and starts again only after a reboot.
 
 ## 2. Sign in
 

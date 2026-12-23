@@ -486,7 +486,7 @@ await exitOf(server3);
   const same = await start();
   if (cannotCompare === null)
     ok(/files \(\d+ MB\) are on the disk as written, and every database passed integrity_check/.test(same.log()) && /Serving/.test(same.log()) && /admin@example.org\tadmin/.test(run("admin", "--data", dir, "list").stdout), "after a SIGKILL while armed, a start in the same boot compares the disk, checks and serves");
-  else ok(!/Serving/.test(same.log()) && same.log().includes("The disk couldn't be compared without a reboot: ") && ended(same.sv), `after a SIGKILL while armed, a start in the same boot is refused, for this disk can't be compared (${cannotCompare})`);
+  else ok(!/Serving/.test(same.log()) && same.log().includes(`The disk couldn't be compared without a reboot: ${cannotCompare}.`) && ended(same.sv), `after a SIGKILL while armed, a start in the same boot is refused, for this disk can't be compared (${cannotCompare})`);
   same.sv.kill("SIGTERM");
   await same.exited;
   // (a disk error seen: refused in the same boot; after a reboot (a new boot id, tests only) checked, and it serves)
