@@ -557,6 +557,84 @@
    "status": 0,
    "stderr": "",
    "stdout": "# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, y <dbl>\n# A tibble: 1 × 1\n      s\n  <dbl>\n1     0\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, y <int>\n[1] \"g\"\n# A tibble: 0 × 3\n# ℹ 3 variables: g <chr>, y <int>, z <fct>\n[1] \"v\" \"u\"\n"
+  },
+  {
+   "id": "column-assigned-null-or-a-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 1\n      v\n  <int>\n1     3\n2     4\n# A tibble: 2 × 1\n      v\n  <int>\n1     3\n2     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n# Groups:   g [1]\n      g     v\n  <dbl> <int>\n1     5     3\n2     5     4\n[1] \"g\"\n"
+  },
+  {
+   "id": "column-assigned-a-builtin-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "column-assigned-a-builtin-grouped-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\" \"v\"\n"
+  },
+  {
+   "id": "column-assigned-a-function-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "column-assigned-a-function-grouped-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\" \"v\"\n"
+  },
+  {
+   "id": "column-assigned-a-list-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ok\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "column-assigned-a-list-grouped-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ok\"\n[1] \"g\" \"v\"\n"
+  },
+  {
+   "id": "column-assigned-a-formula-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "column-assigned-a-formula-grouped-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\" \"v\"\n"
+  },
+  {
+   "id": "column-assigned-an-environment-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "column-assigned-an-environment-grouped-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\" \"v\"\n"
+  },
+  {
+   "id": "column-assigned-a-name-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "column-assigned-a-name-grouped-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"g\" \"v\"\n"
   }
  ],
  "file": "rill-tests/dplyr/test_7788.R",

@@ -481,6 +481,9 @@ def dollar_assign(sess, call, args):
     from .framecol import dollar_column
     if "tbl_df" not in x.attrs["class"].data:
         return dollar_column(x, name, value)
+    if value is not NULL and not isinstance(value, (RVector, RList)):
+        # (tibble's error for a function, a formula or an environment isn't Rill's yet)
+        raise NotSupported("$<- on a tibble with a value that isn't a vector or a list")
     if value is not NULL and len(value.data) not in (1, nrow_of(x)):
         # (a tibble recycles one value only, and its error for another length isn't Rill's yet)
         raise NotSupported("$<- on a tibble with a value of another length than 1 or its rows")

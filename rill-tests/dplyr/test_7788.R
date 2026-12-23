@@ -1046,3 +1046,68 @@ x <- tibble(g = character(0), y = integer(0))
 d <- x; d$y <- 1; print(d); print(summarise(d, s = sum(y)))
 d <- group_by(x, g); d$g <- "q"; print(d); print(group_vars(d))
 d <- x; d$z <- factor("u", levels = c("v", "u")); print(d); print(levels(d$z))
+#-- column-assigned-null-or-a-vector
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = 1:2, v = 3:4); G <- group_by(x, g)
+d <- x; d$g <- NULL; print(d); d <- G; d$g <- NULL; print(d)
+d <- G; d$new <- NULL; print(d); d <- G; d$g <- 5; print(d); print(group_vars(d))
+#-- column-assigned-a-builtin-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = 1:2)
+r <- tryCatch({ x$g <- mean; "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-builtin-grouped-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- group_by(tibble(g = 1:2, v = 3:4), g)
+r <- tryCatch({ x$g <- mean; "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-function-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = 1:2)
+r <- tryCatch({ x$g <- function(z) z; "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-function-grouped-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- group_by(tibble(g = 1:2, v = 3:4), g)
+r <- tryCatch({ x$g <- function(z) z; "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-list-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = 1:2)
+r <- tryCatch({ x$g <- list(1, "a"); "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-list-grouped-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- group_by(tibble(g = 1:2, v = 3:4), g)
+r <- tryCatch({ x$g <- list(1, "a"); "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-formula-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = 1:2)
+r <- tryCatch({ x$g <- y ~ x; "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-formula-grouped-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- group_by(tibble(g = 1:2, v = 3:4), g)
+r <- tryCatch({ x$g <- y ~ x; "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-an-environment-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = 1:2)
+r <- tryCatch({ x$g <- new.env(); "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-an-environment-grouped-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- group_by(tibble(g = 1:2, v = 3:4), g)
+r <- tryCatch({ x$g <- new.env(); "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-name-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = 1:2)
+r <- tryCatch({ x$g <- quote(a); "ok" }, error = function(e) "caught")
+print(r); print(names(x))
+#-- column-assigned-a-name-grouped-tibble
+suppressPackageStartupMessages(library(dplyr))
+x <- group_by(tibble(g = 1:2, v = 3:4), g)
+r <- tryCatch({ x$g <- quote(a); "ok" }, error = function(e) "caught")
+print(r); print(names(x))
