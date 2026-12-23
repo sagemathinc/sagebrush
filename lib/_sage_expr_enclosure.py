@@ -52,14 +52,15 @@ class _EnclosureConstant(_EnclosureAtom):
 
     def __complex__(self):
         v = self._number()
-        return Expression.__complex__(self) if v is None else complex(v) if v._complex else complex(float(v))
+        return Expression.__complex__(self) if v is None else complex(v)
 
     def n(self, prec=None, digits=None):
         v = self._number()
         if v is None:
             return Expression.n(self, prec, digits)
+        # (rounded once from the exact middle; more bits than the enclosure's field has are Sage's too)
         from _sage_real import N
-        return N(v, prec, digits)
+        return N(self, prec, digits)
 
     numerical_approx = N = n
 

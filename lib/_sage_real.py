@@ -34,6 +34,26 @@ def _enclosed(x):
     return x._enclosure() if isinstance(x, _EnclosureAtom) else x
 
 
+def _middle(x):
+    """The middle of the interval or ball x, exactly (a ball's own midpoint; an infinity or NaN as a float)."""
+    if x._ball:
+        return x._mid
+    m = _endpoint_sum(x._lo, x._hi)
+    return m if isinstance(m, float) else m / 2
+
+
+def _approximate(x, prec):
+    """The middle of the enclosure x rounded once, to prec bits: a real number when its imaginary part is exactly 0."""
+    if x._complex:
+        if x._y:
+            if prec == 53:
+                return _sa().CC(_sa().RR(_middle(x._x)), _sa().RR(_middle(x._y)))
+            R = RealField(prec)
+            return ComplexField(prec)(R(x._x), R(x._y))
+        x = x._x
+    return _sa().RR(_middle(x)) if prec == 53 else RealField(prec)(x)
+
+
 class _Enclosure:
     """Use one common parent for both operands, in either order.
 
@@ -48,6 +68,35 @@ class _Enclosure:
 
     def is_zero(self):
         return not self
+
+    def n(self, prec=None, digits=None):
+        """The middle, to prec bits or digits decimal digits; an interval gives no more bits than it has.
+
+        EXAMPLES::
+
+            sage: RealIntervalField(100)(pi).n(digits=20), RBF(pi).n(60), CIF(1, RIF(1, 2)).n()
+            (3.1415926535897932385, 3.1415926535897931, 1.00000000000000 + 1.50000000000000*I)
+            sage: RIF(pi).n(100)
+            Traceback (most recent call last):
+            ...
+            TypeError: cannot approximate to a precision of 100 bits, use at most 53 bits
+        """
+        if digits is not None:
+            prec = digits_to_prec(digits)
+        prec = 53 if prec is None else _prec_int(prec)
+        if not self._ball and prec > self._F_._prec:
+            raise TypeError("cannot approximate to a precision of %d bits, use at most %d bits" % (prec, self._F_._prec))
+        return _approximate(self, prec)
+
+    numerical_approx = N = n
+
+    def __float__(self):
+        if self._complex and self._y:
+            raise TypeError("unable to convert %r to a real number" % (self,))
+        return float(_sa().RR(_middle(self._x if self._complex else self)))
+
+    def __complex__(self):
+        return complex(float(self._x), float(self._y)) if self._complex else complex(float(self))
 
     def is_exact(self):
         if self._complex:
@@ -1749,6 +1798,13 @@ def _to_real(R, x, base=10):
         if x._im:
             raise TypeError("unable to convert %r to a real number" % (x,))
         return _to_real(R, x._re)
+    x = _enclosed(x)
+    if isinstance(x, _Enclosure):
+        if x._complex:
+            if x._y:
+                raise TypeError("unable to convert %r to a real number" % (x,))
+            x = x._x
+        return _to_real(R, _middle(x))
     s = getattr(x, "_s", None)
     if s is not None:
         v = evaluate(x, prec + 20)
@@ -4790,6 +4846,9 @@ class ComplexField_(_ParentMethods):
             # (CC, CDF and Python complex: their two doubles; ComplexField(30)(CDF(1, 2)) was a TypeError)
             z = complex(x)
             return ComplexNumberMP(self, R(z.real), R(z.imag))
+        x = _enclosed(x)
+        if isinstance(x, _Enclosure):
+            return ComplexNumberMP(self, R(x._x), R(x._y)) if x._complex else ComplexNumberMP(self, R(x), R(0))
         s = getattr(x, "_s", None)
         if s is not None:
             v = evaluate(x, self._prec + 20)
@@ -6107,6 +6166,12 @@ def N(x, prec=None, digits=None):
         p = _approx_prec(prec, 53) if type(x) is float else _prec_int(prec)
         return RealField(p)(float.__float__(x))
     prec = _prec_int(prec)
+    if isinstance(x, _Enclosure):
+        return x.n(prec)
+    if isinstance(x, _EnclosureAtom):
+        v = _enclosed(x)
+        if v is not x:
+            return _approximate(v, prec)
     s = getattr(x, "_s", None)
     if s is not None:
         if "F9:integrate4{" in s:
@@ -6965,9 +7030,6 @@ class RealIntervalElement(_RealEnclosure):
             (False, True, True)
         """
         return not (self._lo == 0 and self._hi == 0)
-
-    def __float__(self):
-        return float((self._lo + self._hi) / 2)
 
 
 # ------------------------------------------------------------------ checked functions

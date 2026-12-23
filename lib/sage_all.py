@@ -2645,6 +2645,8 @@ def n(x, prec=None, digits=None, algorithm=None):
         sage: N(exp(I), 100)
         0.54030230586813971740093660744 + 0.84147098480789650665250232163*I
     """
+    if getattr(x, "_is_enclosure", False):
+        return x.n(prec, digits)
     if prec is not None or digits is not None:
         import _sage_real
         # (the precision as given goes to N, which names it in a refusal:
