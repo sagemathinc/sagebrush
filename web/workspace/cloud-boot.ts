@@ -1,11 +1,15 @@
-// The DEV drive on the notebook page, loaded only for ?cloud=.
+// The DEV drive on the notebook page, loaded only for ?cloud=. (?cloud=mock: the mock Cloud in the Files section.)
 import type { Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { wasmCore } from "./cloud-core-wasm.ts";
-import type { Core } from "./cloud-core.ts";
+import { MAX_FILE_BYTES, type Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
-import type { SyncState } from "./cloud-volume.ts";
+import { CloudClient, CloudError } from "./cloud-client.ts";
+// (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
+export { CloudError, CloudClient };
+import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
+import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
@@ -74,7 +78,7 @@ function words(s: SyncState): string {
       return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "") +
         (s.too_large?.length ? ` — not synced, over 64 MiB, kept here: ${named(s.too_large)}` : "");
     case "error": return navigator.onLine === false ? "Cloud: offline" : `Cloud: couldn't sync: ${s.message}`;
-    case "volume-missing": return "Cloud: this volume no longer exists on the server";
+    case "volume-missing": return "Cloud: this volume no longer exists on the server; every file in its folder is kept here";
     case "needs-compaction": return "Cloud: the volume needs compacting before more changes can be sent; your files are kept here";
   }
 }
@@ -122,16 +126,127 @@ export function cloudHost(ws: Workspace, o: { device: string; onState?: (s: Sync
   };
 }
 
-export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement }) {
+type Mounted = { vid: string; sync: VolumeSync };
+
+/** What the person is asked when a volume is gone from the server (deleted elsewhere, or swept): everything in its
+ *  folder is still here; how many files would go up to a new drive, which only once they've arrived here (listed from the
+ *  account's own sync, their bytes not fetched yet), and what stays only in this browser: files over the per-file limit
+ *  (and, perhaps, those whose size isn't known), notebooks and boards (a drive doesn't sync them yet). */
+export function recreateQuestion(vid: string, n: { files: number; documents: number; large?: number; unknown?: number; arriving?: number } = { files: 0, documents: 0 }): string {
+  const files = `${n.files} file${n.files === 1 ? "" : "s"}`;
+  const docs = n.documents === 1 ? " Its 1 notebook or board stays only in this browser: a cloud drive doesn't sync those yet."
+    : n.documents > 1 ? ` Its ${n.documents} notebooks and boards stay only in this browser: a cloud drive doesn't sync those yet.` : "";
+  const mib = MAX_FILE_BYTES / (1024 * 1024), large = n.large ?? 0, unknown = n.unknown ?? 0, arriving = n.arriving ?? 0;
+  const big = large === 1 ? ` Its 1 file over ${mib} MiB stays only in this browser: a cloud drive doesn't sync files that big.`
+    : large > 1 ? ` Its ${large} files over ${mib} MiB stay only in this browser: a cloud drive doesn't sync files that big.` : "";
+  const unsized = unknown > 0 ? ` Its ${unknown} file${unknown === 1 ? "" : "s"} of unknown size may stay only in this browser: a cloud drive doesn't sync files over ${mib} MiB.` : "";
+  const later = arriving === 1 ? " Its 1 file that hasn't finished arriving in this browser goes up once it has."
+    : arriving > 1 ? ` Its ${arriving} files that haven't finished arriving in this browser go up once they have.` : "";
+  return `The cloud drive ${vid} no longer exists on the server. Everything in ${cloudFolder(vid)} is still here, in this browser. ` +
+    `Make a new cloud drive and upload its ${files} to it?${later}${big}${unsized}${docs} You'll choose a passphrase for it. If you don't, nothing here changes and nothing is synced.`;
+}
+
+/** Whether a volume is gone from the server: its own config, asked for directly, answers 404 or 410. Anything else (the
+ *  token route refusing access, any other failure, a network error) isn't taken as gone. */
+export async function volumeGone(client: CloudClient, vid: string): Promise<boolean> {
+  try { await client.read(vid, "config"); return false; }
+  catch (e) { return e instanceof CloudError && !e.fromToken && (e.status === 404 || e.status === 410) && e.code !== "gone"; }
+}
+
+/** A volume gone from the server, made again from this device's copy (recreate and
+ *  push again, never "empty, so delete local"), only on the person's word: a new volume (its own passphrase), and the
+ *  gone volume's folder renamed to the new one's before its first sync, so every file in it goes up to it (a new
+ *  volume's first sync starts from its own folder: no base, nothing pulled over it). Null, and nothing changed, if the
+ *  person says no or cancels the passphrase. (The folder is renamed only once the new volume exists and opens; if the
+ *  rename fails, the error goes on and the files stay where they were: the new, empty volume is the server's orphan
+ *  sweep's.) */
+export async function recreateVolume(ws: Workspace, gone: string, host: MountHost, o: { ask: (q: string) => boolean; mount?: typeof mountCloud }): Promise<Mounted | null> {
+  // (the folder as it is when the person is asked: only that folder is renamed and synced. One moved aside and
+  //  replaced meanwhile is refused (the workspace's own identity check, holding its lock), never uploaded in its place)
+  const folder = await ws.stat(cloudFolder(gone));
+  if (!folder || folder.kind !== "folder") return null;
+  const inside = (await ws.list(folder.path, { recursive: true })).filter((e) => !e.trashed);
+  // (by the size each entry has: a file over the limit isn't sent, and one of unknown size isn't promised; nor one
+  //  whose bytes aren't here yet)
+  const n = { files: 0, large: 0, unknown: 0, arriving: 0 };
+  for (const e of inside) if (e.kind === "file") n[e.size !== undefined && e.size > MAX_FILE_BYTES ? "large" : e.remote ? "arriving" : e.size === undefined ? "unknown" : "files"]++;
+  const documents = inside.filter((e) => e.kind === "notebook" || e.kind === "board").length;
+  if (!o.ask(recreateQuestion(gone, { ...n, documents }))) return null;
+  let made: string | null = null;
+  const mounted = await (o.mount ?? mountCloud)("new", {
+    ...host,
+    // (the address changes only once the new drive is mounted, never for one that couldn't be)
+    setVolumeInUrl: (vid) => { made = vid; },
+    files: async (vid) => {
+      const moved = await ws.rename(cloudFolder(gone), cloudFolder(vid), { expect: { kind: folder.kind, ref: folder.ref, fid: folder.fid, created: folder.created } });
+      // (synced as the folder just renamed, by its identity: not whatever is at that path a moment later)
+      return workspaceFiles(ws, moved);
+    },
+  });
+  if (mounted && made) host.setVolumeInUrl?.(made);
+  return mounted;
+}
+
+/** How long opening waits to hear whether the drive is gone, before it opens as usual. */
+export const GONE_CHECK_MS = 5000;
+
+export async function bootCloud(ws: Workspace, o: { search: string; device?: string; mount?: HTMLElement; ask?: (q: string) => boolean; mountWith?: typeof mountCloud; gone?: (vid: string) => Promise<boolean> }) {
+  // (`?cloud=mock`: the mock Cloud's volumes as nodes of the Files section (C1); no workspace folder, no passphrase,
+  //  nothing synced)
+  if (new URLSearchParams(o.search).get("cloud") === "mock") { await bootMockCloud(); return null; }
   const param = cloudParam(o.search);
   if (param === null) return null;
   let line = o.mount;
   const onState = (s: SyncState) => { (line ??= statusLine()).textContent = words(s); };
   try {
     await ws.mkdir("/Cloud"); // keeps an existing folder, refuses a file of that name
-    const mounted = await mountCloud(param, cloudHost(ws, { device: o.device ?? deviceName(), onState }));
-    // (others' changes, every PULL_MS while the page is visible; syncs never overlap)
-    if (mounted) setInterval(() => { if (document.visibilityState === "visible") void mounted.sync.sync(); }, PULL_MS);
+    const ask = o.ask ?? ((q: string) => confirm(q));
+    const mount = o.mountWith ?? mountCloud;
+    // (its requests can be given up: Chrome keeps a second request for the same address waiting behind the first)
+    const giveUp = new AbortController();
+    let client = new CloudClient("", { fetch: (i, n) => fetch(i, { ...n, signal: giveUp.signal }) });
+    const host: MountHost = { ...cloudHost(ws, { device: o.device ?? deviceName(), onState, ask }), client };
+    const gone = o.gone ?? ((vid: string) => volumeGone(client, vid));
+    const goneSoon = async (vid: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // (no answer in time: that request given up, and opened with a new client, which asks for access afresh)
+      const late = () => { host.client = client = new CloudClient(""); giveUp.abort(); return false; };
+      try { return await Promise.race([gone(vid), new Promise<boolean>((r) => { timer = setTimeout(() => r(late()), GONE_CHECK_MS); })]); }
+      finally { clearTimeout(timer); }
+    };
+    // (reopened after it went: asked before its passphrase, and only when this browser has its folder. Any answer but
+    //  gone, a failed check or one slow to answer too, opens it as usual. No, or a passphrase cancelled, leaves the line saying it's gone)
+    const lost = param !== "new" && (await ws.stat(cloudFolder(param)))?.kind === "folder" && (await goneSoon(param));
+    if (lost) onState({ state: "volume-missing", status: 404 });
+    const mounted = lost ? await recreateVolume(ws, param, host, { ask, mount }) : await mount(param, host);
+    let current: Mounted | null = mounted;
+    // (a sync that says the volume is missing: checked first with the volume's own config; only when that too says it's
+    //  gone (404 or 410) is its sync stopped and the person asked, once, whether to make a new one from what's here.
+    //  Anything else (a failure elsewhere, a network error) leaves the sync as it was, and the next one tries again)
+    const follow = (m: Mounted) => {
+      let asked = false, checking = false;
+      m.sync.onState((s) => {
+        if (s.state !== "volume-missing" || asked || checking) return;
+        checking = true;
+        setTimeout(async () => {
+          try {
+            if (!(await gone(m.vid))) return;
+            asked = true;
+            m.sync.stop();
+            if (current === m) current = null;
+            const again = await recreateVolume(ws, m.vid, host, { ask, mount });
+            if (again) { current = again; follow(again); }
+          } catch (e) {
+            onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
+          } finally { checking = false; }
+        }, 0);
+      });
+    };
+    if (mounted) {
+      follow(mounted);
+      // (others' changes, every PULL_MS while the page is visible; syncs never overlap)
+      setInterval(() => { if (current && document.visibilityState === "visible") void current.sync.sync(); }, PULL_MS);
+    }
     return mounted;
   } catch (e) {
     // Opening the drive can fail before VolumeSync starts reporting its state.
