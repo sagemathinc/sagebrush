@@ -484,7 +484,8 @@ def show(obj, *more, **options):
 
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
-from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial, FactorizationOrder as _FactorizationOrder
+from _sage_poly import ZZ, QQ, PolynomialRing, Frac, polygen, Polynomial as _Polynomial
+from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 true, false = True, False
 

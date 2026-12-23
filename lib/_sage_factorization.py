@@ -1,9 +1,9 @@
-"""The arithmetic and the order of factorizations (FactorizationOrder, lib/_sage_poly.py), loaded at the first
+"""The arithmetic and the order of factorizations (FactorizationOrder, lib/_parents.py), loaded at the first
 product, power or comparison of one."""
 
 import _parents
 import operator as _op
-from _sage_poly import FactorizationOrder, _F, _remake_factorization
+from _parents import FactorizationOrder, _Fraction as _F, _remake_factorization
 
 
 def _numbers(self):

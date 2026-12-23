@@ -308,14 +308,12 @@ NAMES = {
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
     '_sage_crystals': ('_sage_lie',),
-    '_sage_ff': ('_sage_frac', '_sage_poly'),
+    '_sage_ff': ('_sage_frac',),
     '_sage_ffmat': ('_sage_ff', '_sage_matrix'),
     '_sage_graph': ('sage_plot',),
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
     '_sage_modular': ('_sage_poly',),
-    '_sage_mpoly': ('_sage_poly',),
-    '_sage_nf': ('_sage_poly',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
 }
@@ -842,7 +840,6 @@ SHIM_NAMES = {
     'FFSubspace': '_sage_ffmat',
     'FFVector': '_sage_ffmat',
     'FFVectorSpace': '_sage_ffmat',
-    'FactorizationOrder': '_sage_ff',
     'Family': '_sage_lie',
     'FastRankTwo': '_sage_crystals',
     'FieldIdeal': '_sage_mpoly',
