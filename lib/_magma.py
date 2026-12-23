@@ -1377,6 +1377,12 @@ class _MCycles(list):
 
 
 def _key(x):
+    if type(x) is int:
+        return x
+    if type(x) is _sa.Rational:
+        # (an integral one by its integer, which it equals and hashes as, so that most of a set over the rationals is
+        # looked up without Python's fractions)
+        return x._numerator if x._denominator == 1 else x
     if isinstance(x, (MSeq, MRange, list)):
         return ("seq",) + tuple(_key(y) for y in x)
     if isinstance(x, MTuple):
@@ -1414,7 +1420,7 @@ def _key(x):
 def _sortkey(x):
     # sets of numbers print sorted; others in the order they were built
     if isinstance(x, (int, _Fraction)) and not isinstance(x, bool):
-        return (0, x)
+        return (0, x._numerator if type(x) is _sa.Rational and x._denominator == 1 else x)
     raise TypeError
 
 

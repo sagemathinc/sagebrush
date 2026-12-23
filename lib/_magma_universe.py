@@ -247,6 +247,11 @@ def sides(a, b, extra):
     out = []
     for s, ys in ((a, new[:len(a.items)]), (b, new[len(a.items):len(a.items) + len(b.items)])):
         t = MSet((), s.kind)
+        if s.kind != "multi" and isinstance(new[-1], _Fraction):
+            # (integers made rationals keep their keys, _key: nothing coincides, and nothing is looked up again)
+            t.items, t.keys = list(ys), dict(zip(s.keys, ys))
+            out.append(t)
+            continue
         for x, y in zip(s.items, ys):
             for _ in range(s.keys[s._item_key(x)][1] if s.kind == "multi" else 1):
                 t.add(y)
