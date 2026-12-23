@@ -848,6 +848,14 @@ def matrix_norm(x, /, *, keepdims=False, ord="fro"):
     return norm(_np.asanyarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
 
 
+def _inv_or_nan(m):
+    """The inverse of one matrix, all NaN when it is singular (NumPy's cond reads the inverse with errors ignored)."""
+    try:
+        return _L.inv(m)
+    except LinAlgError:
+        return _np.full(m.shape, _np.nan)
+
+
 def cond(x, p=None):
     return _single_out(_cond(x, p), x)
 
@@ -864,7 +872,8 @@ def _cond(x, p=None):
         s = svd(xr, compute_uv=False)
         r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
     else:
-        r = norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
+        _square(x)
+        r = norm(xr, p, axis=(-2, -1)) * norm(_stacked(_inv_or_nan, x, empty=lambda m, n, dt: ((n, n), dt)), p, axis=(-2, -1))
     # (a NaN is inf unless the matrix itself has a NaN, as NumPy's: float32 singular values past its range are inf,
     # and inf / inf is such a NaN)
     nan = _np.asarray(_np.isnan(r)) & ~_np.asarray(_np.isnan(x).any(axis=(-2, -1)))
