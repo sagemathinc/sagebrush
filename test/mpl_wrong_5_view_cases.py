@@ -138,3 +138,28 @@ val("off fill off", lambda: prog("y", B(lambda a: a.autoscale(False, "y")), B(la
 val("left bar log", lambda: prog("xy", A(lambda a: a.set_xlim(left=6)), B(lambda a: a.plot([6, 9], [12, 5])), A(lambda a: a.autoscale(False, "y")), A(lambda a: a.bar([3, 4], [3, -3])), A(lambda a: a.set_yscale("log")), B(lambda a: a.set_xlim(left=2))))
 val("read on off", lambda: prog("x", B(gl), A(at0), B(offx)))
 for v in (False, True): val("3d zorder %s" % v, lambda: P.figure().add_subplot(projection="3d", computed_zorder=v).computed_zorder)
+# (both axes' property set at once on one of two Axes sharing x (and y): the other's limits are its own to autoscale)
+def two(f, first, y, fixed, step):
+    fig, (a, b) = P.subplots(2, sharex=True, sharey=y)
+    if fixed:
+        (a if step else b).set(xlim=(1, 7), ylim=(-1, 14)); b.plot([30, 60], [10, 90]); f(b)
+        if step: b.plot([10, 70], [1, 2])
+    else:
+        a.plot([2, 6], [1, 2], "ro", ms=10); b.plot([2, 6], [4, 12])
+        if step: a.get_xlim()
+        f(b)
+    return lim(a, b) if first == "a" else lim(b, a)
+F0 = {"margins": lambda b: b.set(xmargin=.2, ymargin=.15), "xmargin": lambda b: b.set(xmargin=.2), "cut": lambda b: b.set(xmargin=-.1, ymargin=.15), "yx": lambda b: b.set(ymargin=.15, xmargin=.2), "auto": av, "on margin": lambda b: b.set(autoscale_on=True, xmargin=.3)}
+F1 = {"on": on, "onx": lambda b: b.set(autoscalex_on=True), "ony": lambda b: b.set(autoscaley_on=True), "auto": av, "on margins": lambda b: b.set(autoscale_on=True, xmargin=.2, ymargin=.1), "onx ymargin": lambda b: b.set(autoscalex_on=True, ymargin=.2), "x then y": lambda b: (b.autoscale(axis="x"), b.autoscale(axis="y")), "axis": lambda b: b.axis("auto"), "none": lambda b: b.autoscale(None)}
+for fixed, fs in enumerate((F0, F1)):
+    for n, f in fs.items():
+        for first in "ab":
+            for y in (False, True):
+                for step in (0, 1): val("two %s %s %s%s%s" % ("fixed" if fixed else "free", n, first, " sharey" if y else "", " later" if step else ""), lambda: two(f, first, y, fixed, step))
+val("off on on empty", lambda: prog("x", B(offx), A(av), B(av)))
+def child(*st):
+    fig, (a, b) = P.subplots(2, sharex=True)
+    b.plot([2, 6], [4, 12])
+    for f in st: f(b)
+    return b.plot([2, 3])[0].get_label()
+val("label after cla", lambda: (child(cl), child(cl, lambda b: b.axvline(3)), child(cl, p1), child(gx, cl)))

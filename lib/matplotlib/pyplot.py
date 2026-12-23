@@ -3693,7 +3693,8 @@ class Axes:
     def _child(self):
         # (matplotlib's label of an artist given none: '_child<n>', n the artists the Axes holds, a LineCollection
         # one whatever lines draw it (_lcx: the lines more than one))
-        return "_child%d" % (len(self._prims) - self._lcx)
+        # (the data limits kept by cla for the Axes sharing them, first in the list, are no artist)
+        return "_child%d" % (len(self._prims) - self._lcx - bool(self._prims and isinstance(self._prims[0], _DataLim)))
 
     def _drop_unheld_view(self, a):
         # (autoscaling asked for without a finite value: a view held goes when other data has a value on the axis,
@@ -4044,7 +4045,9 @@ class Axes:
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
         out = (r[0], r[1]) if a == "x" else (r[2], r[3])
-        group[0].__dict__["_shared_view_" + a] = (key, out)
+        # (a peek, _view_now, is no read: the view is still to be made, by its first reader's margins)
+        if not _PEEK[0]:
+            group[0].__dict__["_shared_view_" + a] = (key, out)
         # (the view autoscaled again, in the reading Axes' direction (a decreasing view it held too), is set on all of
         # the group that autoscale, as matplotlib's autoscale_view sets it with emit: one direction for them again (a
         # log leader's cla leaves its peers' views decreasing until then))
@@ -4053,7 +4056,7 @@ class Axes:
             o[a + "invert"] = True
         else:
             o.pop(a + "invert", None)
-        for g in group:
+        for g in group if not _PEEK[0] else ():
             if g._opts.get(a + "min") is None and g._opts.get(a + "max") is None \
                     and g._opts.get("_" + a + "view") is None:
                 g._opts.pop("_" + a + "view_rev", None)
@@ -6859,7 +6862,7 @@ class Axes:
         """a shared axis whose autoscaling was asked while another of its Axes kept its limits: autoscaled now, by
         this read, if this Axes autoscales it, else left as it is, as matplotlib's lazy autoscale_view runs on the
         Axes read first"""
-        if self._opts.get("_" + a + "stale"):
+        if self._opts.get("_" + a + "stale") and not _SETTLE_OFF[0]:
             for g in self._group(a):
                 g._opts.pop("_" + a + "stale", None)
             if not self._opts.get("_" + a + "fixed"):
@@ -6867,6 +6870,15 @@ class Axes:
                 _autoscale_now(self, a)
                 for g in self._group(a):
                     g.__dict__.pop("_viewat_" + a, None)  # (the view before it is over)
+                # (a peer that doesn't autoscale the axis holds the new limits as its own, as matplotlib's _set_lim sets
+                # them on it: later data doesn't move them)
+                kept = [g for g in self._group(a) if g is not self and not g._autoscale_on(a)]
+                if kept:
+                    r = self._panel().ranges(500, 400)
+                    for g in kept:
+                        g._opts[a + "min"], g._opts[a + "max"] = (r[0], r[1]) if a == "x" else (r[2], r[3])
+                        g._opts.pop("_" + a + "view", None)
+                        g._opts.pop(a + "invert", None)
 
     def _xlim(self):
         # (any limit read takes the pending autoscale of both axes, as matplotlib's _unstale_viewLim)
