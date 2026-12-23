@@ -87,6 +87,16 @@ function heading(rest) {
   return { type: kind && (kind === "raw" ? "raw" : "markdown"), title, depth };
 }
 
+/** Whether a text is a notebook file's, for a file whose name doesn't say: as fromFile reads one (NaN in it, and
+ *  nbformat 1, which names no version, too). Worksheets alone may be a spreadsheet's: they say a version, or have cells. */
+export function isNotebookText(text) {
+  if (!/^\s*\{/.test(text)) return false;
+  try {
+    const j = parseNotebook(text);
+    if (typeof versionOf(j) !== "number") return false;
+    return Array.isArray(j.cells) || (Array.isArray(j.worksheets) && (j.nbformat != null || j.worksheets.some((w) => Array.isArray(w?.cells))));
+  } catch { return false; }
+}
 /** A document from a file's name and text; `mode` for files that do not say (.py). */
 export function fromFile(name, text, mode = "python") {
   const base = name.replace(/\.[^.]*$/, "");
