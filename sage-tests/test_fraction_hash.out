@@ -12,3 +12,4 @@ over Finite Field in c of size 3^2 6 equal fractions, 0 pairs with two hashes
 ZZ[x][y] 2 equal fractions, 0 pairs with two hashes
 over RR 5 equal fractions, 0 pairs with two hashes
 over RR 2 equal fractions, 0 pairs with two hashes
+False False True True True False
