@@ -27,7 +27,7 @@ for nm, R in (('S', S), ('Q', Q), ('Z', Z)):
         T('%s scalar %r' % (nm, c), lambda: ((R.gen(0)*c), (R.gen(0)*c).parent()))
         T('%s scalar + %r' % (nm, c), lambda: ((R.gen(0) + c) == (c + R.gen(0)) if "O(" in repr(c) else R.gen(0) + c, (c + R.gen(0)).parent()))
         T('%s == %r' % (nm, c), lambda: (R(3) == c, R.gen(0) == c))
-for c in (0.5, 1.9, 2.0, float(2.0), CC(1), QQ(1)/2): T('GF7 of %r' % c, lambda: S(c))
+for c in (0.5, 1.9, 0.3333333333333333, 3.141592653589793, RealField(100)(1/2), CC(1/2), QuadraticField(2)(1/2), 2.0, float(2.0), CC(1), QQ(1)/2): T('GF7 of %r' % c, lambda: S(c))
 
 for u, v in (('x,y', 'y,z'), ('y,z', 'x,y'), ('x,y', 'z,w'), ('x,y,z', 'y,z,w'), ('a,b,c', 'c,d,a'), ('a,b,c', 'b,d'), ('c,d', 'a,b,c'), ('x,y', 'y,x')):
     for o in ('degrevlex', 'lex'):

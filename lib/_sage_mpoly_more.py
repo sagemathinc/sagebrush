@@ -4,8 +4,9 @@ and RDF of a polynomial in one variable, divisibility over Z/n, standard bases
 in the local term orders, and Groebner bases over ZZ."""
 
 from fractions import Fraction as _F
-import heapq
+import itertools
 import math
+import heapq
 
 import _sage_mpoly as _m
 from _sage_mpoly import MPolynomial, _deg, _generic_layers, _integral, _is_number_field, _ring_kind, _sa
@@ -327,11 +328,30 @@ def _cancel(h, g):
     return _m.MPolynomial(R, d)
 
 
-def normal_form(f, G):
+def _below(f, D):
+    """f without its terms of degree D and more."""
+    if all(sum(e) < D for e in f._d):
+        return f
+    return _m.MPolynomial(f._ring, {e: c for e, c in f._d.items() if sum(e) < D})
+
+
+def normal_form(f, G, D=None):
     """A weak normal form of f by G (Mora's tangent cone algorithm): h with
     u f - h in the ideal of G for a unit u of the localization at the origin,
     h = 0 or its leading monomial divisible by none of G's.  With G a
-    standard basis, h = 0 exactly when f is in the localized ideal."""
+    standard basis, h = 0 exactly when f is in the localized ideal.  With D,
+    a degree from which on every monomial is in the ideal (_high_degree), those
+    terms are dropped, and finitely many monomials are left: no other divisor
+    than G's is needed for the reduction to end."""
+    if D is not None:
+        h = _below(f, D)
+        while h._d:
+            e = h._leading()[0]
+            g = next((g for g in G if _m._divides_e(g._leading()[0], e)), None)
+            if g is None:
+                break
+            h = _below(_cancel(h, g), D)
+        return h
     T = [(_ecart(g), g) for g in G]
     h = f
     while h._d:
@@ -360,15 +380,22 @@ def standard_basis(F, R):
         raise NotImplementedError("standard bases over %s are not available in sagebrush yet" % (R._base,))
     one = (0,) * R._n
     G, P = [], []
+    degrees = R._order._name in _DEGREE_FIRST
+    D = None
 
     def add(h):
+        nonlocal D
         for i, g in enumerate(G):
             if not _m._is_coprime(g._leading()[0], h._leading()[0]):
                 P.append((R._flat(_m._lcm_e(g._leading()[0], h._leading()[0])), i, len(G)))
         G.append(h)
+        if degrees:
+            # (all of degree D is in the ideal of G: modulo what comes later
+            # it reduces to terms of higher degree, Nakayama's lemma)
+            D = _high_degree([g._leading()[0] for g in G], R)
 
     for f in F:
-        h = normal_form(f, G)
+        h = normal_form(f, G, D)
         if h._d:
             h = _m._monic(h)  # (an error for a leading coefficient that is no unit)
             if h._leading()[0] == one:
@@ -383,7 +410,7 @@ def standard_basis(F, R):
         l = _m._lcm_e(ea, eb)
         s = _m.MPolynomial(R, _times(a, R._dom.one, tuple(x - y for x, y in zip(l, ea))))
         t = _m.MPolynomial(R, _times(b, R._dom.one, tuple(x - y for x, y in zip(l, eb))))
-        h = normal_form(s - t, G)
+        h = normal_form(s - t, G, D)
         if h._d:
             h = _m._monic(h)  # (an error for a leading coefficient that is no unit)
             if h._leading()[0] == one:
@@ -397,9 +424,20 @@ def standard_basis(F, R):
     return keep
 
 
-def _high_degree(lead, n):
-    """A degree D with every monomial of degree >= D in the monomial ideal of
-    lead, when it holds a power of each variable; else None."""
+_DEGREE_FIRST = ("negdegrevlex", "negdeglex")
+
+
+def _high_degree(lead, R):
+    """A degree D with every monomial of degree >= D in the ideal of a
+    standard basis with leading monomials lead, when they hold a power of
+    each variable; else None.
+
+    With a degree first order a D for the monomial ideal of lead serves: what
+    a monomial of that degree reduces to has no lower degree.  Otherwise (in
+    neglex y^3 reduces to x*y - y^4 modulo y^2 + y^3 - x) D is the dimension s
+    of the quotient, a local ring where products of s variables vanish; over
+    Z/n they vanish modulo each prime, and D is s times the bits of n."""
+    n = R._n
     pure = [None] * n
     for e in lead:
         s = [i for i, x in enumerate(e) if x]
@@ -408,17 +446,30 @@ def _high_degree(lead, n):
             pure[i] = e[i] if pure[i] is None else min(pure[i], e[i])
     if any(p is None for p in pure):
         return None
-    return sum(p - 1 for p in pure) + 1
+    if R._order._name in _DEGREE_FIRST:
+        return sum(p - 1 for p in pure) + 1
+    s = math.prod(pure)
+    if s <= 1 << 12:
+        s = sum(not any(_m._divides_e(l, e) for l in lead) for e in itertools.product(*map(range, pure)))
+    k = 1 if R._base.is_field() else int(R._base.characteristic()).bit_length()
+    return s * k
 
 
 def _reduce_tails(G, R):
     """The basis with the tail terms that lie in the ideal removed: a unit
     factor dropped (x - x^2 is x times a unit), and in a zero-dimensional
     ideal every term reduced (from degree D on, all monomials are in the
-    ideal, so the reduction ends)."""
+    ideal, so the reduction ends).
+
+    EXAMPLES::
+
+        sage: R.<x,y> = PolynomialRing(QQ, order='neglex'); f = y^2 + y^3 - x
+        sage: I = R.ideal(f, x^2); I.groebner_basis(), f in I, y^2 - x in I
+        ([y^2 + y^3 - x, x^2], True, False)
+    """
     lead = [g._leading()[0] for g in G]
     G = [_m.MPolynomial(R, {e: R._dom.one}) if all(_m._divides_e(e, t) for t in g._d) else g for g, e in zip(G, lead)]
-    D = _high_degree(lead, R._n)
+    D = _high_degree(lead, R)
     if D is None:
         # (a tail monomial that is itself in the ideal goes)
         out = []

@@ -261,14 +261,22 @@ class _Dom:
     def _conv(self, x):
         """A raw coefficient from a base ring element (or int/rational)."""
         if self.p is not None:
-            if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            if type(x).__name__ in ("AlgebraicReal", "AlgebraicNumber", "NumberFieldElement"):
                 x = _sa().QQ(x)  # (AA(1/2) was 0 in GF(7)[x, y])
             if isinstance(x, _F) or type(x).__name__ == "Rational":
                 x = _F(x)
                 return (x.numerator * pow(x.denominator, -1, self.p)) % self.p
-            if isinstance(x, float) and (not math.isfinite(x) or x != int(x)):
+            if type(x) is int:
+                return x % self.p
+            if isinstance(x, float) or _inexact_number(x):
                 # a real number only by its integer (0.5 was 0 in GF(7)[x, y])
-                raise TypeError(_NO_MAPPING)
+                try:
+                    n = int(x)
+                except (TypeError, ValueError, OverflowError):
+                    raise TypeError(_NO_MAPPING) from None
+                if n != x:
+                    raise TypeError(_NO_MAPPING)
+                return n % self.p
             return int(x) % self.p
         if self.generic:
             return self.base(x)
@@ -1041,6 +1049,27 @@ def _by_name(R, f):
     if isinstance(f, MPolynomial):
         return f if f._ring is R else _map_vars(f, R)
     return R(f)
+
+
+def _inexact_number(x):
+    """Whether x is a real or complex number of some precision (a decimal of
+    16 digits is no Python float).
+
+    EXAMPLES::
+
+        sage: R = GF(7)['x,y']; R(3.0), R(RealField(100)(9))
+        (3, 2)
+        sage: for c in (0.5, 0.3333333333333333, 3.141592653589793, RealField(100)(1/2), CC(1/2)):
+        ....:     try: print(R(c))
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+    """
+    from _sage_matrix import _inexact_parent
+    return _inexact_parent(x) is not None
 
 
 _NO_MAPPING = "Could not find a mapping of the passed element to this ring."
@@ -5722,7 +5751,11 @@ class MPolynomialIdeal:
         if not self._ring._order.is_global() and self._ring._base is not _sa().ZZ:
             # (membership in the localization at the origin)
             import _sage_mpoly_more
-            return not _sage_mpoly_more.normal_form(f, list(self._groebner()))._d
+            G = list(self._groebner())
+            D = None
+            if self._ring._order._name in _sage_mpoly_more._DEGREE_FIRST:
+                D = _sage_mpoly_more._high_degree([g._leading()[0] for g in G], self._ring)
+            return not _sage_mpoly_more.normal_form(f, G, D)._d
         return not self._residue(f)._d
 
     def __eq__(self, o):
