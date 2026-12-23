@@ -7,7 +7,7 @@
 7 ValueError
 8 2
 9 ValueError
-10 True
+10 ValueError
 11 None
 12 ValueError
 13 TypeError
@@ -20,7 +20,7 @@
 20 [2, 1]
 21 [1, 2]
 22 TypeError
-23 2
+23 ValueError
 24 {0: 1}
 25 []
 26 ValueError
@@ -105,27 +105,27 @@
 105 2
 106 2
 107 2
-108 2
-109 nan
-110 2
-111 nan
-112 [0, 1]
-113 nan
-114 1
-115 3
-116 3
-117 nan
-118 nan
-119 [0, 1]
-120 nan
-121 nan
-122 nan
-123 2
-124 nan
-125 nan
-126 1
-127 1
-128 1
+108 ValueError
+109 ValueError
+110 ValueError
+111 ValueError
+112 ValueError
+113 ValueError
+114 ValueError
+115 ValueError
+116 ValueError
+117 ValueError
+118 ValueError
+119 ValueError
+120 ValueError
+121 ValueError
+122 ValueError
+123 ValueError
+124 ValueError
+125 ValueError
+126 ValueError
+127 ValueError
+128 ValueError
 129 [(0, 1, None)]
 130 []
 131 [(0, 1, None)]
@@ -835,7 +835,7 @@
 834 ValueError
 835 (1.5, 1.5)
 836 (2, 5.5)
-837 (nan, nan)
+837 ValueError
 838 ValueError
 839 ValueError
 840 (1, 1)
@@ -849,16 +849,16 @@
 848 [0, 2]
 849 ValueError
 850 True
-851 [0, 1, 2]
-852 3
-853 nan
-854 nan
-855 [0, 1]
-856 1
-857 1
-858 nan
-859 nan
-860 nan
+851 ValueError
+852 ValueError
+853 ValueError
+854 ValueError
+855 ValueError
+856 ValueError
+857 ValueError
+858 ValueError
+859 ValueError
+860 ValueError
 861 ValueError
 862 ValueError
 863 [0]

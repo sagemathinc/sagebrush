@@ -40,13 +40,13 @@
 40 ValueError
 41 Graph on 2 vertices
 42 ValueError
-43 Graph on 2 vertices
+43 ValueError
 44 [(0, 1, 1/2)]
 45 (True, [(0, 1, -3)])
 46 (True, [(0, 1, 3)])
 47 (False, [(0, 1, 3), (1, 0, -1)])
 48 [(0, 1, 3)]
-49 [(0, 1, 3)]
+49 ValueError
 50 ValueError
 51 ValueError
 52 [(0, 1, None)]
@@ -132,7 +132,7 @@
 132 2
 133 [0, 2]
 134 [0, 1, 2]
-135 nan
+135 ValueError
 136 ['Looped graph on 2 vertices', 'Multi-graph on 2 vertices', 'Looped multi-digraph on 2 vertices', 'Multi-digraph on 2 vertices', 'X: Looped graph on 1 vertex', 'Graph on 2 vertices', 'Graph on 1 vertex']
 137 ValueError
 138 [('a', 'b', None), ('c', 'd', None)]
@@ -240,7 +240,7 @@
 235 ValueError
 236 0
 237 ValueError
-238 ZeroDivisionError
+238 0-Cube
 239 [('0', '1', None)]
 240 ValueError
 241 ValueError

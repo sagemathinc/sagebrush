@@ -1,52 +1,76 @@
-# the order of the vertices, and the default root of a digraph's spanning trees, after relabelling,
-# copies, reversal and conversion, and of immutable graphs in every format, with and without multiple edges
-def T(*k):
-    f = k[-1]
+# The order of a graph's vertices, seen in the answers that depend on it: the
+# label kept of two opposite edges, relabel()'s numbers, the ends of an edge.
+# The .out is Sage 10.10's.
+from itertools import permutations
+
+
+def row(f):
     try:
-        print(*k[:-1], f())
+        print(repr(f()))
     except Exception as e:
-        print(*k[:-1], type(e).__name__)
-def trees(g):
-    return g.spanning_trees_count(), [g.spanning_trees_count(r) for r in g]
-def edges(g):
-    return [e[:2] for e in g.edges(sort=False)]
-# a relabelled graph, relabelled again
-g = DiGraph([(0,1)]); g.relabel({0:1, 1:0}); h = g.relabel(inplace=False)
-T('again', lambda: (h.edges(labels=False), h.spanning_trees_count()))
-g = Graph([(0,1,'a'),(1,2,'b')]); g.relabel({0:2, 2:0}); T('graph', lambda: g.relabel(inplace=False).edges(sort=True))
-# an immutable multigraph
-d = DiGraph([[1,0],[(1,0),(1,0)]], multiedges=True, immutable=True)
-T('multi', lambda: (d.spanning_trees_count(), d.spanning_trees_count(0), d.spanning_trees_count(1)))
-V = [[1,0], [2,0,1], [5,0,11], ['a',1,0], [0,'a',1], [1,0,(0,1)], [3,2,1,0]]
-for vs in V:
-    n = len(vs); p = dict(zip(vs, vs[1:] + vs[:1])); q = dict(zip(vs, reversed(vs)))
-    E = [(vs[i], vs[j]) for i in range(n) for j in range(n) if (i - j) % 3 == 1]
-    for how, make in enumerate([lambda: DiGraph(E), lambda: DiGraph([vs, E], format='vertices_and_edges'),
-                                lambda: DiGraph({v: [b for a, b in E if a == v] for v in vs})]):
-        g = make()
-        for k, r in enumerate((p, q)):
-            g.relabel(r); h = g.relabel(inplace=False)
-            T(vs, how, k, lambda: (list(g), edges(g), list(h), edges(h), trees(h)))
-            T(vs, how, k, 'map', lambda: sorted(g.relabel(inplace=False, return_map=True)[1].items(), key=str))
-            T(vs, how, k, 'copy', lambda: (list(g.copy()), list(g.reverse()), list(g.to_undirected())))
-            T(vs, how, k, 'immutable', lambda: (list(g.relabel(inplace=False, immutable=True)), list(g.copy(immutable=True).relabel(r, inplace=False))))
-            T(vs, how, k, 'undirected', lambda: edges(g.to_undirected().relabel(inplace=False)))
-    for C in (Graph, DiGraph):
-        for multi in (None, False, True):
-            F = E + E[:1] if multi else E
-            for how, make in enumerate([lambda: C(F, multiedges=multi, immutable=True),
-                                        lambda: C([vs, F], multiedges=multi, immutable=True),
-                                        lambda: C([vs, F], multiedges=multi, data_structure='static_sparse'),
-                                        lambda: C([vs, lambda a, b: str(a) < str(b)], multiedges=multi, immutable=True),
-                                        lambda: C([vs, F], multiedges=multi).copy(immutable=True)]):
-                k = (C.__name__, vs, multi, how)
-                T(*k, lambda: (list(make()), edges(make()), trees(make())))
-                T(*k, 'made', lambda: (list(make().to_undirected()), list(make().to_directed()), list(make().copy(immutable=False)), list(make().relabel(inplace=False))))
-                if C is DiGraph:
-                    T(*k, 'reverse', lambda: (list(make().reverse()), trees(make().reverse()), list(make().copy(immutable=False).reverse(immutable=True))))
-# a vertex None is a new one, added in its turn
-for vs in ([None,0], [0,None], [None,'a',0]):
-    for C in (Graph, DiGraph):
-        for multi in (None, True):
-            T(C.__name__, vs, multi, lambda: list(C([vs, [(vs[0], vs[1])]], multiedges=multi, immutable=True)))
-            T(C.__name__, vs, multi, 'rule', lambda: list(C([vs, lambda a, b: str(a) < str(b)], multiedges=multi, immutable=True)))
+        print(type(e).__name__)
+
+
+def kept(d):
+    # of the edges a -> b and b -> a, labelled 'a' and 'b', which one is left
+    return ' '.join(sorted('%s:%s' % ('-'.join(sorted((str(a), str(b)))), l) for a, b, l in Graph(d).edges(sort=False)))
+
+
+def both(vertices):
+    return DiGraph([(a, b, str(a)) for a in vertices for b in vertices if a != b])
+
+
+# weights: a digraph of two opposite edges, as it is and relabelled
+d = DiGraph([(10,1,4),(1,10,7)], weighted=True)
+row(lambda: [Graph(d).edge_label(1,10), Graph(d).distance(1,10,by_weight=True), d.to_undirected().edge_label(1,10)])
+d = DiGraph([(0,1,4),(1,0,7)], weighted=True)
+d.relabel({0:1,1:0})
+row(lambda: [Graph(d).edge_label(0,1), Graph(d).distance(0,1,by_weight=True), d.to_undirected().edge_label(0,1), Graph(d.copy()).edge_label(0,1)])
+# every pair in both orders, and relabelled
+small = [0, 1, 2, 9, 10, 11, 12]
+for a, b in permutations(small + [-1, 30, 1/2], int(2)):
+    row(lambda: kept(both([a, b])))
+for a, b in permutations([0, 1, 9, 10], int(2)):
+    for p, q in permutations([0, 1, 9, 10], int(2)):
+        def relabelled():
+            d = both([a, b])
+            d.relabel({a: p, b: q})
+            return [kept(d), kept(d.copy()), kept(both([a, b]).relabel({a: p, b: q}, inplace=False))]
+        row(relabelled)
+# triples and more
+for vertices in list(permutations([0, 1, 2])) + list(permutations([1, 9, 10])) + list(permutations([-1, 0, 10])) + list(permutations(['a', 'b', 'c'])) + [(0, 'a', 1), ('a', 0, 1), (3, 1, 2, 0), (12, 0, 11, 5), (4, 40, 3, 30)]:
+    row(lambda: kept(both(vertices)))
+    row(lambda: kept(both(vertices).reverse()))
+    row(lambda: kept(both(vertices).copy(immutable=True)) if len({type(v) for v in vertices}) == 1 else None)
+for n in (5, 10, 11, 25):
+    vertices = [(7*i + 3) % n for i in range(n)]
+    row(lambda: kept(both(vertices)))
+    row(lambda: kept(both(list(reversed(vertices)))))
+
+
+def after_deletion():
+    d = both([1, 0, 2])
+    d.delete_vertex(1)
+    d.add_edges([(5, 0, 'x'), (0, 5, 'y'), (1, 5, 'z'), (5, 1, 'w')])
+    return kept(d)
+
+
+row(after_deletion)
+# relabel() numbers the vertices in that order
+
+
+def numbered(g):
+    g.relabel()
+    return g.edges(sort=True, labels=False)
+
+
+row(lambda: numbered(Graph([(10,1),(1,2)])))
+row(lambda: numbered(DiGraph([(10,1),(1,2),(2,30)])))
+row(lambda: numbered(Graph([(3,'a'),('a',0),(0,'b')])))
+row(lambda: numbered(Graph(DiGraph([(11,1),(1,12),(12,0)]))))
+row(lambda: numbered(Graph([(11,1),(1,12),(12,0)]).to_directed()))
+# sort_vertices=False
+g = Graph([(0,1),(1,2)])
+g.relabel({0:1,1:0,2:2})
+row(lambda: g.edges(sort=True, labels=False, sort_vertices=False))
+row(lambda: Graph([(10,1),(1,2),(2,10)]).edges(sort=True, labels=False, sort_vertices=False))

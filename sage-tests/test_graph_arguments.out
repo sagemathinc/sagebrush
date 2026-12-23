@@ -104,7 +104,7 @@
 104 1
 105 1
 106 3
-107 nan
+107 ValueError
 108 ValueError
 109 [3]
 110 3

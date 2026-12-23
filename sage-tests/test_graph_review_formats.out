@@ -882,7 +882,7 @@ X Graph None two2True ValueError
 X Graph None onezTrue ValueError
 X Graph adjacency_matrix halfNone ([0, 1], [(0, 0, 1/2)], True, True, False)
 X Graph adjacency_matrix h2None ([0, 1], [(0, 1, 1/2)], True, False, False)
-X Graph adjacency_matrix h3None ([0, 1], [(0, 1, 1)], True, False, False)
+X Graph adjacency_matrix h3None ValueError
 X Graph adjacency_matrix colNone ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix rowNone ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix r2None ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
@@ -890,15 +890,15 @@ X Graph adjacency_matrix negNone ([0, 1], [(0, 1, -1)], True, False, False)
 X Graph adjacency_matrix twoNone ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopNone ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix loop2None ([0, 1], [(0, 0, None), (0, 0, None)], False, True, True)
-X Graph adjacency_matrix asymNone ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix asymwNone ([0, 1], [(0, 1, None), (0, 1, None), (0, 1, None)], False, False, True)
+X Graph adjacency_matrix asymNone ValueError
+X Graph adjacency_matrix asymwNone ValueError
 X Graph adjacency_matrix flNone ([0, 1], [(0, 1, None)], False, False, False)
 X Graph adjacency_matrix fl2None ([0, 1], [(0, 1, 1.50000000000000)], True, False, False)
 X Graph adjacency_matrix zeroNone ([0, 1], [], False, False, False)
 X Graph adjacency_matrix incNone ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
 X Graph adjacency_matrix incoNone ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix inc2None ([0, 1], [(0, 0, None), (0, 0, None)], False, True, True)
-X Graph adjacency_matrix incmNone ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
+X Graph adjacency_matrix incmNone ValueError
 X Graph adjacency_matrix inchNone ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix incrNone ([0, 1], [(0, 0, 0.500000000000000)], True, True, False)
 X Graph adjacency_matrix incsumNone ([0, 1], [(0, 0, 3)], True, True, False)
@@ -909,16 +909,16 @@ X Graph adjacency_matrix inc3None ([0, 1, 2], [(0, 0, None)], False, True, False
 X Graph adjacency_matrix incsymNone ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix oneNone ([0], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix moneNone ([0], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix inc1None ([0, 1], [(0, 0, None)], False, True, False)
+X Graph adjacency_matrix inc1None ValueError
 X Graph adjacency_matrix tallNone IndexError
 X Graph adjacency_matrix tall2None IndexError
 X Graph adjacency_matrix wide0None ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix abNone ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph adjacency_matrix abNone ValueError
 X Graph adjacency_matrix oddNone ([0, 1], [(0, 1, 5/2), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix negloNone ([0, 1], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix subNone ([0, 1], [(0, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None)], False, True, True)
-X Graph adjacency_matrix uplowNone ([0, 1], [], False, False, True)
-X Graph adjacency_matrix hoNone ([0, 1], [(0, 0, 1/2), (0, 1, 1/2), (1, 1, 3/2)], True, True, False)
+X Graph adjacency_matrix subNone ValueError
+X Graph adjacency_matrix uplowNone ValueError
+X Graph adjacency_matrix hoNone ValueError
 X Graph adjacency_matrix mmNone ([0, 1], [(0, 0, -1/2)], True, True, False)
 X Graph adjacency_matrix mmiNone ([0, 1], [(0, 0, -2)], True, True, False)
 X Graph adjacency_matrix threeNone ([0, 1, 2], [(0, 0, None)], False, True, False)
@@ -934,8 +934,8 @@ X Graph adjacency_matrix negFalse ValueError
 X Graph adjacency_matrix twoFalse ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopFalse ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix loop2False ([0, 1], [(0, 0, None), (0, 0, None)], False, True, True)
-X Graph adjacency_matrix asymFalse ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix asymwFalse ([0, 1], [(0, 1, None), (0, 1, None), (0, 1, None)], False, False, True)
+X Graph adjacency_matrix asymFalse ValueError
+X Graph adjacency_matrix asymwFalse ValueError
 X Graph adjacency_matrix flFalse ([0, 1], [(0, 1, None)], False, False, False)
 X Graph adjacency_matrix fl2False ValueError
 X Graph adjacency_matrix zeroFalse ([0, 1], [], False, False, False)
@@ -953,15 +953,15 @@ X Graph adjacency_matrix inc3False ([0, 1, 2], [(0, 0, None)], False, True, Fals
 X Graph adjacency_matrix incsymFalse ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix oneFalse ([0], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix moneFalse ValueError
-X Graph adjacency_matrix inc1False ([0, 1], [(0, 0, None)], False, True, False)
+X Graph adjacency_matrix inc1False ValueError
 X Graph adjacency_matrix tallFalse IndexError
 X Graph adjacency_matrix tall2False IndexError
 X Graph adjacency_matrix wide0False ([0, 1], [(0, 1, None)], False, False, False)
 X Graph adjacency_matrix abFalse ValueError
 X Graph adjacency_matrix oddFalse ValueError
 X Graph adjacency_matrix negloFalse ValueError
-X Graph adjacency_matrix subFalse ([0, 1], [(0, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None)], False, True, True)
-X Graph adjacency_matrix uplowFalse ([0, 1], [], False, False, True)
+X Graph adjacency_matrix subFalse ValueError
+X Graph adjacency_matrix uplowFalse ValueError
 X Graph adjacency_matrix hoFalse ValueError
 X Graph adjacency_matrix mmFalse ValueError
 X Graph adjacency_matrix mmiFalse ValueError
@@ -970,7 +970,7 @@ X Graph adjacency_matrix two2False ([0, 1], [(0, 0, None), (0, 0, None)], False,
 X Graph adjacency_matrix onezFalse ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix halfTrue ([0, 1], [(0, 0, 1/2)], True, True, False)
 X Graph adjacency_matrix h2True ([0, 1], [(0, 1, 1/2)], True, False, False)
-X Graph adjacency_matrix h3True ([0, 1], [(0, 1, 1)], True, False, False)
+X Graph adjacency_matrix h3True ValueError
 X Graph adjacency_matrix colTrue ([0, 1], [(0, 0, 1)], True, True, False)
 X Graph adjacency_matrix rowTrue ([0, 1], [(0, 0, 1), (0, 1, 1)], True, True, False)
 X Graph adjacency_matrix r2True ([0, 1, 2], [(0, 1, 1), (0, 2, 1)], True, False, False)
@@ -978,15 +978,15 @@ X Graph adjacency_matrix negTrue ([0, 1], [(0, 1, -1)], True, False, False)
 X Graph adjacency_matrix twoTrue ([0, 1], [(0, 1, 2)], True, False, False)
 X Graph adjacency_matrix loopTrue ([0, 1], [(0, 0, 1), (0, 1, 1)], True, True, False)
 X Graph adjacency_matrix loop2True ([0, 1], [(0, 0, 2)], True, True, False)
-X Graph adjacency_matrix asymTrue ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph adjacency_matrix asymwTrue ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph adjacency_matrix asymTrue ValueError
+X Graph adjacency_matrix asymwTrue ValueError
 X Graph adjacency_matrix flTrue ([0, 1], [(0, 1, 1.00000000000000)], True, False, False)
 X Graph adjacency_matrix fl2True ([0, 1], [(0, 1, 1.50000000000000)], True, False, False)
 X Graph adjacency_matrix zeroTrue ([0, 1], [], True, False, False)
 X Graph adjacency_matrix incTrue ([0, 1], [(0, 0, 1), (0, 1, 1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix incoTrue ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix inc2True ([0, 1], [(0, 0, 2)], True, True, False)
-X Graph adjacency_matrix incmTrue ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
+X Graph adjacency_matrix incmTrue ValueError
 X Graph adjacency_matrix inchTrue ([0, 1], [(0, 0, 1.00000000000000)], True, True, False)
 X Graph adjacency_matrix incrTrue ([0, 1], [(0, 0, 0.500000000000000)], True, True, False)
 X Graph adjacency_matrix incsumTrue ([0, 1], [(0, 0, 3)], True, True, False)
@@ -997,16 +997,16 @@ X Graph adjacency_matrix inc3True ([0, 1, 2], [(0, 0, 1)], True, True, False)
 X Graph adjacency_matrix incsymTrue ([0, 1], [(0, 0, 1)], True, True, False)
 X Graph adjacency_matrix oneTrue ([0], [(0, 0, 1)], True, True, False)
 X Graph adjacency_matrix moneTrue ([0], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix inc1True ([0, 1], [(0, 0, 1)], True, True, False)
+X Graph adjacency_matrix inc1True ValueError
 X Graph adjacency_matrix tallTrue IndexError
 X Graph adjacency_matrix tall2True IndexError
 X Graph adjacency_matrix wide0True ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph adjacency_matrix abTrue ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph adjacency_matrix abTrue ValueError
 X Graph adjacency_matrix oddTrue ([0, 1], [(0, 1, 5/2), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix negloTrue ([0, 1], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix subTrue ([0, 1], [(0, 1, 1), (1, 1, 5)], True, True, False)
-X Graph adjacency_matrix uplowTrue ([0, 1], [], True, False, False)
-X Graph adjacency_matrix hoTrue ([0, 1], [(0, 0, 1/2), (0, 1, 1/2), (1, 1, 3/2)], True, True, False)
+X Graph adjacency_matrix subTrue ValueError
+X Graph adjacency_matrix uplowTrue ValueError
+X Graph adjacency_matrix hoTrue ValueError
 X Graph adjacency_matrix mmTrue ([0, 1], [(0, 0, -1/2)], True, True, False)
 X Graph adjacency_matrix mmiTrue ([0, 1], [(0, 0, -2)], True, True, False)
 X Graph adjacency_matrix threeTrue ([0, 1, 2], [(0, 0, 1)], True, True, False)
@@ -1014,7 +1014,7 @@ X Graph adjacency_matrix two2True ([0, 1], [(0, 0, 2)], True, True, False)
 X Graph adjacency_matrix onezTrue ([0, 1], [(0, 0, 1)], True, True, False)
 X Graph weighted_adjacency_matrix halfNone ([0, 1], [(0, 0, 1/2)], True, True, False)
 X Graph weighted_adjacency_matrix h2None ([0, 1], [(0, 1, 1/2)], True, False, False)
-X Graph weighted_adjacency_matrix h3None ([0, 1], [(0, 1, 1)], True, False, False)
+X Graph weighted_adjacency_matrix h3None ValueError
 X Graph weighted_adjacency_matrix colNone ([0, 1], [(0, 0, 1)], True, True, False)
 X Graph weighted_adjacency_matrix rowNone ([0, 1], [(0, 0, 1), (0, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix r2None ([0, 1, 2], [(0, 1, 1), (0, 2, 1)], True, False, False)
@@ -1022,15 +1022,15 @@ X Graph weighted_adjacency_matrix negNone ([0, 1], [(0, 1, -1)], True, False, Fa
 X Graph weighted_adjacency_matrix twoNone ([0, 1], [(0, 1, 2)], True, False, False)
 X Graph weighted_adjacency_matrix loopNone ([0, 1], [(0, 0, 1), (0, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix loop2None ([0, 1], [(0, 0, 2)], True, True, False)
-X Graph weighted_adjacency_matrix asymNone ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph weighted_adjacency_matrix asymwNone ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph weighted_adjacency_matrix asymNone ValueError
+X Graph weighted_adjacency_matrix asymwNone ValueError
 X Graph weighted_adjacency_matrix flNone ([0, 1], [(0, 1, 1.00000000000000)], True, False, False)
 X Graph weighted_adjacency_matrix fl2None ([0, 1], [(0, 1, 1.50000000000000)], True, False, False)
 X Graph weighted_adjacency_matrix zeroNone ([0, 1], [], True, False, False)
 X Graph weighted_adjacency_matrix incNone ([0, 1], [(0, 0, 1), (0, 1, 1), (1, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix incoNone ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix inc2None ([0, 1], [(0, 0, 2)], True, True, False)
-X Graph weighted_adjacency_matrix incmNone ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
+X Graph weighted_adjacency_matrix incmNone ValueError
 X Graph weighted_adjacency_matrix inchNone ([0, 1], [(0, 0, 1.00000000000000)], True, True, False)
 X Graph weighted_adjacency_matrix incrNone ([0, 1], [(0, 0, 0.500000000000000)], True, True, False)
 X Graph weighted_adjacency_matrix incsumNone ([0, 1], [(0, 0, 3)], True, True, False)
@@ -1041,16 +1041,16 @@ X Graph weighted_adjacency_matrix inc3None ([0, 1, 2], [(0, 0, 1)], True, True, 
 X Graph weighted_adjacency_matrix incsymNone ([0, 1], [(0, 0, 1)], True, True, False)
 X Graph weighted_adjacency_matrix oneNone ([0], [(0, 0, 1)], True, True, False)
 X Graph weighted_adjacency_matrix moneNone ([0], [(0, 0, -1)], True, True, False)
-X Graph weighted_adjacency_matrix inc1None ([0, 1], [(0, 0, 1)], True, True, False)
+X Graph weighted_adjacency_matrix inc1None ValueError
 X Graph weighted_adjacency_matrix tallNone IndexError
 X Graph weighted_adjacency_matrix tall2None IndexError
 X Graph weighted_adjacency_matrix wide0None ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph weighted_adjacency_matrix abNone ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph weighted_adjacency_matrix abNone ValueError
 X Graph weighted_adjacency_matrix oddNone ([0, 1], [(0, 1, 5/2), (1, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix negloNone ([0, 1], [(0, 0, -1)], True, True, False)
-X Graph weighted_adjacency_matrix subNone ([0, 1], [(0, 1, 1), (1, 1, 5)], True, True, False)
-X Graph weighted_adjacency_matrix uplowNone ([0, 1], [], True, False, False)
-X Graph weighted_adjacency_matrix hoNone ([0, 1], [(0, 0, 1/2), (0, 1, 1/2), (1, 1, 3/2)], True, True, False)
+X Graph weighted_adjacency_matrix subNone ValueError
+X Graph weighted_adjacency_matrix uplowNone ValueError
+X Graph weighted_adjacency_matrix hoNone ValueError
 X Graph weighted_adjacency_matrix mmNone ([0, 1], [(0, 0, -1/2)], True, True, False)
 X Graph weighted_adjacency_matrix mmiNone ([0, 1], [(0, 0, -2)], True, True, False)
 X Graph weighted_adjacency_matrix threeNone ([0, 1, 2], [(0, 0, 1)], True, True, False)
@@ -1102,7 +1102,7 @@ X Graph weighted_adjacency_matrix two2False ValueError
 X Graph weighted_adjacency_matrix onezFalse ValueError
 X Graph weighted_adjacency_matrix halfTrue ([0, 1], [(0, 0, 1/2)], True, True, False)
 X Graph weighted_adjacency_matrix h2True ([0, 1], [(0, 1, 1/2)], True, False, False)
-X Graph weighted_adjacency_matrix h3True ([0, 1], [(0, 1, 1)], True, False, False)
+X Graph weighted_adjacency_matrix h3True ValueError
 X Graph weighted_adjacency_matrix colTrue ([0, 1], [(0, 0, 1)], True, True, False)
 X Graph weighted_adjacency_matrix rowTrue ([0, 1], [(0, 0, 1), (0, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix r2True ([0, 1, 2], [(0, 1, 1), (0, 2, 1)], True, False, False)
@@ -1110,15 +1110,15 @@ X Graph weighted_adjacency_matrix negTrue ([0, 1], [(0, 1, -1)], True, False, Fa
 X Graph weighted_adjacency_matrix twoTrue ([0, 1], [(0, 1, 2)], True, False, False)
 X Graph weighted_adjacency_matrix loopTrue ([0, 1], [(0, 0, 1), (0, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix loop2True ([0, 1], [(0, 0, 2)], True, True, False)
-X Graph weighted_adjacency_matrix asymTrue ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph weighted_adjacency_matrix asymwTrue ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph weighted_adjacency_matrix asymTrue ValueError
+X Graph weighted_adjacency_matrix asymwTrue ValueError
 X Graph weighted_adjacency_matrix flTrue ([0, 1], [(0, 1, 1.00000000000000)], True, False, False)
 X Graph weighted_adjacency_matrix fl2True ([0, 1], [(0, 1, 1.50000000000000)], True, False, False)
 X Graph weighted_adjacency_matrix zeroTrue ([0, 1], [], True, False, False)
 X Graph weighted_adjacency_matrix incTrue ([0, 1], [(0, 0, 1), (0, 1, 1), (1, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix incoTrue ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix inc2True ([0, 1], [(0, 0, 2)], True, True, False)
-X Graph weighted_adjacency_matrix incmTrue ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
+X Graph weighted_adjacency_matrix incmTrue ValueError
 X Graph weighted_adjacency_matrix inchTrue ([0, 1], [(0, 0, 1.00000000000000)], True, True, False)
 X Graph weighted_adjacency_matrix incrTrue ([0, 1], [(0, 0, 0.500000000000000)], True, True, False)
 X Graph weighted_adjacency_matrix incsumTrue ([0, 1], [(0, 0, 3)], True, True, False)
@@ -1129,16 +1129,16 @@ X Graph weighted_adjacency_matrix inc3True ([0, 1, 2], [(0, 0, 1)], True, True, 
 X Graph weighted_adjacency_matrix incsymTrue ([0, 1], [(0, 0, 1)], True, True, False)
 X Graph weighted_adjacency_matrix oneTrue ([0], [(0, 0, 1)], True, True, False)
 X Graph weighted_adjacency_matrix moneTrue ([0], [(0, 0, -1)], True, True, False)
-X Graph weighted_adjacency_matrix inc1True ([0, 1], [(0, 0, 1)], True, True, False)
+X Graph weighted_adjacency_matrix inc1True ValueError
 X Graph weighted_adjacency_matrix tallTrue IndexError
 X Graph weighted_adjacency_matrix tall2True IndexError
 X Graph weighted_adjacency_matrix wide0True ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph weighted_adjacency_matrix abTrue ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph weighted_adjacency_matrix abTrue ValueError
 X Graph weighted_adjacency_matrix oddTrue ([0, 1], [(0, 1, 5/2), (1, 1, 1)], True, True, False)
 X Graph weighted_adjacency_matrix negloTrue ([0, 1], [(0, 0, -1)], True, True, False)
-X Graph weighted_adjacency_matrix subTrue ([0, 1], [(0, 1, 1), (1, 1, 5)], True, True, False)
-X Graph weighted_adjacency_matrix uplowTrue ([0, 1], [], True, False, False)
-X Graph weighted_adjacency_matrix hoTrue ([0, 1], [(0, 0, 1/2), (0, 1, 1/2), (1, 1, 3/2)], True, True, False)
+X Graph weighted_adjacency_matrix subTrue ValueError
+X Graph weighted_adjacency_matrix uplowTrue ValueError
+X Graph weighted_adjacency_matrix hoTrue ValueError
 X Graph weighted_adjacency_matrix mmTrue ([0, 1], [(0, 0, -1/2)], True, True, False)
 X Graph weighted_adjacency_matrix mmiTrue ([0, 1], [(0, 0, -2)], True, True, False)
 X Graph weighted_adjacency_matrix threeTrue ([0, 1, 2], [(0, 0, 1)], True, True, False)
@@ -1586,7 +1586,7 @@ X Graph None two2{'loops':True} ValueError
 X Graph None onez{'loops':True} ValueError
 X Graph adjacency_matrix half{'loops':False} ValueError
 X Graph adjacency_matrix h2{'loops':False} ([0, 1], [(0, 1, 1/2)], True, False, False)
-X Graph adjacency_matrix h3{'loops':False} ([0, 1], [(0, 1, 1)], True, False, False)
+X Graph adjacency_matrix h3{'loops':False} ValueError
 X Graph adjacency_matrix col{'loops':False} ValueError
 X Graph adjacency_matrix row{'loops':False} ValueError
 X Graph adjacency_matrix r2{'loops':False} ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
@@ -1594,8 +1594,8 @@ X Graph adjacency_matrix neg{'loops':False} ([0, 1], [(0, 1, -1)], True, False, 
 X Graph adjacency_matrix two{'loops':False} ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loop{'loops':False} ValueError
 X Graph adjacency_matrix loop2{'loops':False} ValueError
-X Graph adjacency_matrix asym{'loops':False} ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix asymw{'loops':False} ([0, 1], [(0, 1, None), (0, 1, None), (0, 1, None)], False, False, True)
+X Graph adjacency_matrix asym{'loops':False} ValueError
+X Graph adjacency_matrix asymw{'loops':False} ValueError
 X Graph adjacency_matrix fl{'loops':False} ([0, 1], [(0, 1, None)], False, False, False)
 X Graph adjacency_matrix fl2{'loops':False} ([0, 1], [(0, 1, 1.50000000000000)], True, False, False)
 X Graph adjacency_matrix zero{'loops':False} ([0, 1], [], False, False, False)
@@ -1617,11 +1617,11 @@ X Graph adjacency_matrix inc1{'loops':False} ValueError
 X Graph adjacency_matrix tall{'loops':False} IndexError
 X Graph adjacency_matrix tall2{'loops':False} IndexError
 X Graph adjacency_matrix wide0{'loops':False} ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix ab{'loops':False} ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph adjacency_matrix ab{'loops':False} ValueError
 X Graph adjacency_matrix odd{'loops':False} ValueError
 X Graph adjacency_matrix neglo{'loops':False} ValueError
 X Graph adjacency_matrix sub{'loops':False} ValueError
-X Graph adjacency_matrix uplow{'loops':False} ([0, 1], [], False, False, True)
+X Graph adjacency_matrix uplow{'loops':False} ValueError
 X Graph adjacency_matrix ho{'loops':False} ValueError
 X Graph adjacency_matrix mm{'loops':False} ValueError
 X Graph adjacency_matrix mmi{'loops':False} ValueError
@@ -1630,7 +1630,7 @@ X Graph adjacency_matrix two2{'loops':False} ValueError
 X Graph adjacency_matrix onez{'loops':False} ValueError
 X Graph adjacency_matrix half{'multiedges':False} ([0, 1], [(0, 0, 1/2)], True, True, False)
 X Graph adjacency_matrix h2{'multiedges':False} ([0, 1], [(0, 1, 1/2)], True, False, False)
-X Graph adjacency_matrix h3{'multiedges':False} ([0, 1], [(0, 1, 1)], True, False, False)
+X Graph adjacency_matrix h3{'multiedges':False} ValueError
 X Graph adjacency_matrix col{'multiedges':False} ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix row{'multiedges':False} ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix r2{'multiedges':False} ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
@@ -1638,15 +1638,15 @@ X Graph adjacency_matrix neg{'multiedges':False} ([0, 1], [(0, 1, -1)], True, Fa
 X Graph adjacency_matrix two{'multiedges':False} ([0, 1], [(0, 1, None)], False, False, False)
 X Graph adjacency_matrix loop{'multiedges':False} ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix loop2{'multiedges':False} ([0, 1], [(0, 0, None)], False, True, False)
-X Graph adjacency_matrix asym{'multiedges':False} ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix asymw{'multiedges':False} ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix asym{'multiedges':False} ValueError
+X Graph adjacency_matrix asymw{'multiedges':False} ValueError
 X Graph adjacency_matrix fl{'multiedges':False} ([0, 1], [(0, 1, None)], False, False, False)
 X Graph adjacency_matrix fl2{'multiedges':False} ([0, 1], [(0, 1, 1.50000000000000)], True, False, False)
 X Graph adjacency_matrix zero{'multiedges':False} ([0, 1], [], False, False, False)
 X Graph adjacency_matrix inc{'multiedges':False} ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
 X Graph adjacency_matrix inco{'multiedges':False} ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix inc2{'multiedges':False} ([0, 1], [(0, 0, None)], False, True, False)
-X Graph adjacency_matrix incm{'multiedges':False} ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
+X Graph adjacency_matrix incm{'multiedges':False} ValueError
 X Graph adjacency_matrix inch{'multiedges':False} ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix incr{'multiedges':False} ([0, 1], [(0, 0, 0.500000000000000)], True, True, False)
 X Graph adjacency_matrix incsum{'multiedges':False} ([0, 1], [(0, 0, 3)], True, True, False)
@@ -1657,16 +1657,16 @@ X Graph adjacency_matrix inc3{'multiedges':False} ([0, 1, 2], [(0, 0, None)], Fa
 X Graph adjacency_matrix incsym{'multiedges':False} ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix one{'multiedges':False} ([0], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix mone{'multiedges':False} ([0], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix inc1{'multiedges':False} ([0, 1], [(0, 0, None)], False, True, False)
+X Graph adjacency_matrix inc1{'multiedges':False} ValueError
 X Graph adjacency_matrix tall{'multiedges':False} IndexError
 X Graph adjacency_matrix tall2{'multiedges':False} IndexError
 X Graph adjacency_matrix wide0{'multiedges':False} ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix ab{'multiedges':False} ([0, 1], [(0, 1, 3)], True, False, False)
+X Graph adjacency_matrix ab{'multiedges':False} ValueError
 X Graph adjacency_matrix odd{'multiedges':False} ([0, 1], [(0, 1, 5/2), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix neglo{'multiedges':False} ([0, 1], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix sub{'multiedges':False} ([0, 1], [(0, 1, None), (1, 1, None)], False, True, False)
-X Graph adjacency_matrix uplow{'multiedges':False} ([0, 1], [], False, False, False)
-X Graph adjacency_matrix ho{'multiedges':False} ([0, 1], [(0, 0, 1/2), (0, 1, 1/2), (1, 1, 3/2)], True, True, False)
+X Graph adjacency_matrix sub{'multiedges':False} ValueError
+X Graph adjacency_matrix uplow{'multiedges':False} ValueError
+X Graph adjacency_matrix ho{'multiedges':False} ValueError
 X Graph adjacency_matrix mm{'multiedges':False} ([0, 1], [(0, 0, -1/2)], True, True, False)
 X Graph adjacency_matrix mmi{'multiedges':False} ([0, 1], [(0, 0, -2)], True, True, False)
 X Graph adjacency_matrix three{'multiedges':False} ([0, 1, 2], [(0, 0, None)], False, True, False)
@@ -1674,7 +1674,7 @@ X Graph adjacency_matrix two2{'multiedges':False} ([0, 1], [(0, 0, None)], False
 X Graph adjacency_matrix onez{'multiedges':False} ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix half{'multiedges':True} ([0, 1], [(0, 0, 1/2)], True, True, True)
 X Graph adjacency_matrix h2{'multiedges':True} ([0, 1], [(0, 1, 1/2)], True, False, True)
-X Graph adjacency_matrix h3{'multiedges':True} ([0, 1], [(0, 1, 1)], True, False, True)
+X Graph adjacency_matrix h3{'multiedges':True} ValueError
 X Graph adjacency_matrix col{'multiedges':True} ([0, 1], [(0, 0, None)], False, True, True)
 X Graph adjacency_matrix row{'multiedges':True} ([0, 1], [(0, 0, None), (0, 1, None)], False, True, True)
 X Graph adjacency_matrix r2{'multiedges':True} ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, True)
@@ -1682,15 +1682,15 @@ X Graph adjacency_matrix neg{'multiedges':True} ([0, 1], [(0, 1, -1)], True, Fal
 X Graph adjacency_matrix two{'multiedges':True} ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loop{'multiedges':True} ([0, 1], [(0, 0, None), (0, 1, None)], False, True, True)
 X Graph adjacency_matrix loop2{'multiedges':True} ([0, 1], [(0, 0, None), (0, 0, None)], False, True, True)
-X Graph adjacency_matrix asym{'multiedges':True} ([0, 1], [(0, 1, None)], False, False, True)
-X Graph adjacency_matrix asymw{'multiedges':True} ([0, 1], [(0, 1, None), (0, 1, None), (0, 1, None)], False, False, True)
+X Graph adjacency_matrix asym{'multiedges':True} ValueError
+X Graph adjacency_matrix asymw{'multiedges':True} ValueError
 X Graph adjacency_matrix fl{'multiedges':True} ([0, 1], [(0, 1, None)], False, False, True)
 X Graph adjacency_matrix fl2{'multiedges':True} ([0, 1], [(0, 1, 1.50000000000000)], True, False, True)
 X Graph adjacency_matrix zero{'multiedges':True} ([0, 1], [], False, False, True)
 X Graph adjacency_matrix inc{'multiedges':True} ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, True)
 X Graph adjacency_matrix inco{'multiedges':True} ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, True)
 X Graph adjacency_matrix inc2{'multiedges':True} ([0, 1], [(0, 0, None), (0, 0, None)], False, True, True)
-X Graph adjacency_matrix incm{'multiedges':True} ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, True)
+X Graph adjacency_matrix incm{'multiedges':True} ValueError
 X Graph adjacency_matrix inch{'multiedges':True} ([0, 1], [(0, 0, None)], False, True, True)
 X Graph adjacency_matrix incr{'multiedges':True} ([0, 1], [(0, 0, 0.500000000000000)], True, True, True)
 X Graph adjacency_matrix incsum{'multiedges':True} ([0, 1], [(0, 0, 3)], True, True, True)
@@ -1701,16 +1701,16 @@ X Graph adjacency_matrix inc3{'multiedges':True} ([0, 1, 2], [(0, 0, None)], Fal
 X Graph adjacency_matrix incsym{'multiedges':True} ([0, 1], [(0, 0, None)], False, True, True)
 X Graph adjacency_matrix one{'multiedges':True} ([0], [(0, 0, None)], False, True, True)
 X Graph adjacency_matrix mone{'multiedges':True} ([0], [(0, 0, -1)], True, True, True)
-X Graph adjacency_matrix inc1{'multiedges':True} ([0, 1], [(0, 0, None)], False, True, True)
+X Graph adjacency_matrix inc1{'multiedges':True} ValueError
 X Graph adjacency_matrix tall{'multiedges':True} IndexError
 X Graph adjacency_matrix tall2{'multiedges':True} IndexError
 X Graph adjacency_matrix wide0{'multiedges':True} ([0, 1], [(0, 1, None)], False, False, True)
-X Graph adjacency_matrix ab{'multiedges':True} ([0, 1], [(0, 1, 3)], True, False, True)
+X Graph adjacency_matrix ab{'multiedges':True} ValueError
 X Graph adjacency_matrix odd{'multiedges':True} ([0, 1], [(0, 1, 5/2), (1, 1, 1)], True, True, True)
 X Graph adjacency_matrix neglo{'multiedges':True} ([0, 1], [(0, 0, -1)], True, True, True)
-X Graph adjacency_matrix sub{'multiedges':True} ([0, 1], [(0, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None)], False, True, True)
-X Graph adjacency_matrix uplow{'multiedges':True} ([0, 1], [], False, False, True)
-X Graph adjacency_matrix ho{'multiedges':True} ([0, 1], [(0, 0, 1/2), (0, 1, 1/2), (1, 1, 3/2)], True, True, True)
+X Graph adjacency_matrix sub{'multiedges':True} ValueError
+X Graph adjacency_matrix uplow{'multiedges':True} ValueError
+X Graph adjacency_matrix ho{'multiedges':True} ValueError
 X Graph adjacency_matrix mm{'multiedges':True} ([0, 1], [(0, 0, -1/2)], True, True, True)
 X Graph adjacency_matrix mmi{'multiedges':True} ([0, 1], [(0, 0, -2)], True, True, True)
 X Graph adjacency_matrix three{'multiedges':True} ([0, 1, 2], [(0, 0, None)], False, True, True)
@@ -1718,7 +1718,7 @@ X Graph adjacency_matrix two2{'multiedges':True} ([0, 1], [(0, 0, None), (0, 0, 
 X Graph adjacency_matrix onez{'multiedges':True} ([0, 1], [(0, 0, None)], False, True, True)
 X Graph adjacency_matrix half{'loops':True} ([0, 1], [(0, 0, 1/2)], True, True, False)
 X Graph adjacency_matrix h2{'loops':True} ([0, 1], [(0, 1, 1/2)], True, True, False)
-X Graph adjacency_matrix h3{'loops':True} ([0, 1], [(0, 1, 1)], True, True, False)
+X Graph adjacency_matrix h3{'loops':True} ValueError
 X Graph adjacency_matrix col{'loops':True} ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix row{'loops':True} ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix r2{'loops':True} ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, True, False)
@@ -1726,15 +1726,15 @@ X Graph adjacency_matrix neg{'loops':True} ([0, 1], [(0, 1, -1)], True, True, Fa
 X Graph adjacency_matrix two{'loops':True} ([0, 1], [(0, 1, None), (0, 1, None)], False, True, True)
 X Graph adjacency_matrix loop{'loops':True} ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix loop2{'loops':True} ([0, 1], [(0, 0, None), (0, 0, None)], False, True, True)
-X Graph adjacency_matrix asym{'loops':True} ([0, 1], [(0, 1, None)], False, True, False)
-X Graph adjacency_matrix asymw{'loops':True} ([0, 1], [(0, 1, None), (0, 1, None), (0, 1, None)], False, True, True)
+X Graph adjacency_matrix asym{'loops':True} ValueError
+X Graph adjacency_matrix asymw{'loops':True} ValueError
 X Graph adjacency_matrix fl{'loops':True} ([0, 1], [(0, 1, None)], False, True, False)
 X Graph adjacency_matrix fl2{'loops':True} ([0, 1], [(0, 1, 1.50000000000000)], True, True, False)
 X Graph adjacency_matrix zero{'loops':True} ([0, 1], [], False, True, False)
 X Graph adjacency_matrix inc{'loops':True} ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
 X Graph adjacency_matrix inco{'loops':True} ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix inc2{'loops':True} ([0, 1], [(0, 0, None), (0, 0, None)], False, True, True)
-X Graph adjacency_matrix incm{'loops':True} ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
+X Graph adjacency_matrix incm{'loops':True} ValueError
 X Graph adjacency_matrix inch{'loops':True} ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix incr{'loops':True} ([0, 1], [(0, 0, 0.500000000000000)], True, True, False)
 X Graph adjacency_matrix incsum{'loops':True} ([0, 1], [(0, 0, 3)], True, True, False)
@@ -1745,16 +1745,16 @@ X Graph adjacency_matrix inc3{'loops':True} ([0, 1, 2], [(0, 0, None)], False, T
 X Graph adjacency_matrix incsym{'loops':True} ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix one{'loops':True} ([0], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix mone{'loops':True} ([0], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix inc1{'loops':True} ([0, 1], [(0, 0, None)], False, True, False)
+X Graph adjacency_matrix inc1{'loops':True} ValueError
 X Graph adjacency_matrix tall{'loops':True} ([0, 1, 2], [(0, 1, None)], False, True, False)
 X Graph adjacency_matrix tall2{'loops':True} ([0, 1, 2], [(0, 1, None)], False, True, False)
 X Graph adjacency_matrix wide0{'loops':True} ([0, 1], [(0, 1, None)], False, True, False)
-X Graph adjacency_matrix ab{'loops':True} ([0, 1], [(0, 1, 3)], True, True, False)
+X Graph adjacency_matrix ab{'loops':True} ValueError
 X Graph adjacency_matrix odd{'loops':True} ([0, 1], [(0, 1, 5/2), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix neglo{'loops':True} ([0, 1], [(0, 0, -1)], True, True, False)
-X Graph adjacency_matrix sub{'loops':True} ([0, 1], [(0, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None), (1, 1, None)], False, True, True)
-X Graph adjacency_matrix uplow{'loops':True} ([0, 1], [], False, True, True)
-X Graph adjacency_matrix ho{'loops':True} ([0, 1], [(0, 0, 1/2), (0, 1, 1/2), (1, 1, 3/2)], True, True, False)
+X Graph adjacency_matrix sub{'loops':True} ValueError
+X Graph adjacency_matrix uplow{'loops':True} ValueError
+X Graph adjacency_matrix ho{'loops':True} ValueError
 X Graph adjacency_matrix mm{'loops':True} ([0, 1], [(0, 0, -1/2)], True, True, False)
 X Graph adjacency_matrix mmi{'loops':True} ([0, 1], [(0, 0, -2)], True, True, False)
 X Graph adjacency_matrix three{'loops':True} ([0, 1, 2], [(0, 0, None)], False, True, False)
@@ -3186,56 +3186,56 @@ X Graph adjacency_matrix loopFinite_Field_of_size_2 ([0, 1], [(0, 0, None), (0, 
 X Graph adjacency_matrix incoFinite_Field_of_size_2 ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
 X Graph adjacency_matrix incFinite_Field_of_size_2 ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
 X Graph adjacency_matrix h3Finite_Field_of_size_2 ([0, 1], [(0, 1, None)], False, False, False)
-X Graph adjacency_matrix asymFinite_Field_of_size_2 ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix asymFinite_Field_of_size_2 ValueError
 X Graph adjacency_matrix colFinite_Field_of_size_3 ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix twoFinite_Field_of_size_3 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopFinite_Field_of_size_3 ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix incoFinite_Field_of_size_3 ([0, 1], [(0, 0, None), (0, 1, None), (0, 1, None), (1, 1, None)], False, True, True)
 X Graph adjacency_matrix incFinite_Field_of_size_3 ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
-X Graph adjacency_matrix h3Finite_Field_of_size_3 ([0, 1], [(0, 1, None)], False, False, True)
-X Graph adjacency_matrix asymFinite_Field_of_size_3 ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix h3Finite_Field_of_size_3 ValueError
+X Graph adjacency_matrix asymFinite_Field_of_size_3 ValueError
 X Graph adjacency_matrix colRing_of_integers_modulo_4 ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix twoRing_of_integers_modulo_4 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopRing_of_integers_modulo_4 ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix incoRing_of_integers_modulo_4 ([0, 1], [(0, 0, None), (0, 1, None), (0, 1, None), (0, 1, None), (1, 1, None)], False, True, True)
 X Graph adjacency_matrix incRing_of_integers_modulo_4 ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
-X Graph adjacency_matrix h3Ring_of_integers_modulo_4 ([0, 1], [(0, 1, None)], False, False, True)
-X Graph adjacency_matrix asymRing_of_integers_modulo_4 ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix h3Ring_of_integers_modulo_4 ValueError
+X Graph adjacency_matrix asymRing_of_integers_modulo_4 ValueError
 X Graph adjacency_matrix colRational_Field ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix twoRational_Field ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopRational_Field ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix incoRational_Field ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix incRational_Field ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
-X Graph adjacency_matrix h3Rational_Field ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph adjacency_matrix asymRational_Field ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix h3Rational_Field ValueError
+X Graph adjacency_matrix asymRational_Field ValueError
 X Graph adjacency_matrix colReal_Field_with_53_bits_of_precision ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix twoReal_Field_with_53_bits_of_precision ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopReal_Field_with_53_bits_of_precision ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix incoReal_Field_with_53_bits_of_precision ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix incReal_Field_with_53_bits_of_precision ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
-X Graph adjacency_matrix h3Real_Field_with_53_bits_of_precision ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph adjacency_matrix asymReal_Field_with_53_bits_of_precision ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix h3Real_Field_with_53_bits_of_precision ValueError
+X Graph adjacency_matrix asymReal_Field_with_53_bits_of_precision ValueError
 X Graph adjacency_matrix colComplex_Field_with_53_bits_of_precision ([0, 1], [(0, 0, 1.00000000000000)], True, True, False)
 X Graph adjacency_matrix twoComplex_Field_with_53_bits_of_precision ([0, 1], [(0, 1, 2.00000000000000)], True, False, False)
 X Graph adjacency_matrix loopComplex_Field_with_53_bits_of_precision ([0, 1], [(0, 0, 1.00000000000000), (0, 1, 1.00000000000000)], True, True, False)
 X Graph adjacency_matrix incoComplex_Field_with_53_bits_of_precision ([0, 1], [(0, 0, 1.00000000000000), (0, 1, -1.00000000000000), (1, 1, 1.00000000000000)], True, True, False)
 X Graph adjacency_matrix incComplex_Field_with_53_bits_of_precision ([0, 1], [(0, 0, 1.00000000000000), (0, 1, 1.00000000000000), (1, 1, 1.00000000000000)], True, True, False)
-X Graph adjacency_matrix h3Complex_Field_with_53_bits_of_precision ([0, 1], [(0, 1, 1.00000000000000)], True, False, False)
-X Graph adjacency_matrix asymComplex_Field_with_53_bits_of_precision ([0, 1], [(0, 1, 1.00000000000000)], True, False, False)
+X Graph adjacency_matrix h3Complex_Field_with_53_bits_of_precision ValueError
+X Graph adjacency_matrix asymComplex_Field_with_53_bits_of_precision ValueError
 X Graph adjacency_matrix colAlgebraic_Field ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix twoAlgebraic_Field ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopAlgebraic_Field ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix incoAlgebraic_Field ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix incAlgebraic_Field ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
-X Graph adjacency_matrix h3Algebraic_Field ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph adjacency_matrix asymAlgebraic_Field ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix h3Algebraic_Field ValueError
+X Graph adjacency_matrix asymAlgebraic_Field ValueError
 X Graph adjacency_matrix colSymbolic_Ring ([0, 1], [(0, 0, None)], False, True, False)
 X Graph adjacency_matrix twoSymbolic_Ring ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
 X Graph adjacency_matrix loopSymbolic_Ring ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
 X Graph adjacency_matrix incoSymbolic_Ring ([0, 1], [(0, 0, 1), (0, 1, -1), (1, 1, 1)], True, True, False)
 X Graph adjacency_matrix incSymbolic_Ring ([0, 1], [(0, 0, None), (0, 1, None), (1, 1, None)], False, True, False)
-X Graph adjacency_matrix h3Symbolic_Ring ([0, 1], [(0, 1, 1)], True, False, False)
-X Graph adjacency_matrix asymSymbolic_Ring ([0, 1], [(0, 1, None)], False, False, False)
+X Graph adjacency_matrix h3Symbolic_Ring ValueError
+X Graph adjacency_matrix asymSymbolic_Ring ValueError
 X Graph incidence_matrix colFinite_Field_of_size_2 ([0, 1], [(0, 1, None)], False, False, False)
 X Graph incidence_matrix twoFinite_Field_of_size_2 ValueError
 X Graph incidence_matrix loopFinite_Field_of_size_2 ValueError

@@ -14,3 +14,8 @@ Rows left out of test_graph_construction.sage, with the reason.
 - `minimum_outdegree_orientation` reads weights such as `sqrt(2)` to 200 bits after the point, so the largest load is
   within (number of edges) / 2^199 of the least; Sage rounds them to floats.
 - `DiGraph('A_')` has the loop its dig6 string says; Sage refuses the string unless loops=True is given.
+- `graphs.CubeGraph(0)` is the graph with one vertex; Sage raises ZeroDivisionError.
+- `Graph(matrix([[0, 1], [0, 0]]), format='adjacency_matrix')` is a ValueError, and so is a weighted adjacency matrix
+  that isn't symmetric; Sage reads the upper triangle. No undirected graph has such a matrix.
+- `Graph([(0, 1, float('nan'))]).distance(0, 1, by_weight=True)` is a ValueError; Sage gives `nan`. NaN has no order,
+  so there is no least total.
