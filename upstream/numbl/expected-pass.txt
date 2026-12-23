@@ -51,6 +51,7 @@ arrays/imag_literal.m
 arrays/indexed_assignment.m
 arrays/introspection_predicates.m
 arrays/logical_assign.m
+arrays/logical_class_preservation.m
 arrays/logical_delete.m
 arrays/logical_index_orientation.m
 arrays/logical_indexing.m
@@ -139,6 +140,7 @@ builtins/test_cellfun_logical_output.m
 builtins/test_cellfun_multi_input.m
 builtins/test_cellfun_uniform_output.m
 builtins/test_class_logical_tensor.m
+builtins/test_clock_etime.m
 builtins/test_colon_range.m
 builtins/test_comparison_logical.m
 builtins/test_complex_builtins2.m
@@ -155,8 +157,10 @@ builtins/test_dec2hex_bin_negative.m
 builtins/test_deconv_column_vector.m
 builtins/test_delete.m
 builtins/test_diag_empty_shape.m
+builtins/test_discretize.m
 builtins/test_display_formats.m
 builtins/test_double_logical_flag.m
+builtins/test_eps.m
 builtins/test_exist.m
 builtins/test_find_complex.m
 builtins/test_find_last.m
@@ -394,6 +398,11 @@ functions/nested_deep_sharing.m
 functions/nested_func_arg_shadowing.m
 functions/nested_functions.m
 functions/nested_within_nested.m
+functions/private_functions/test_private_basic.m
+functions/private_functions/test_private_calling_private.m
+functions/private_functions/test_private_class.m
+functions/private_functions/test_private_precedence.m
+functions/private_functions/test_private_vs_method.m
 functions/prototype_name_functions.m
 functions/recursion.m
 functions/recursive_nested_handles.m
@@ -461,12 +470,17 @@ linear_algebra/complex_dot.m
 linear_algebra/complex_norm.m
 linear_algebra/decompositions.m
 linear_algebra/left_div.m
+linear_algebra/lu_complex.m
 linear_algebra/matrix_ops.m
 linear_algebra/null_space.m
 linear_algebra/sparse_blkdiag_broadcast.m
+linear_algebra/svd_nonfinite.m
 linear_algebra/test_blkdiag.m
+linear_algebra/test_complex_nonsquare_mldivide.m
+linear_algebra/test_cond.m
 linear_algebra/test_cross_dim.m
 linear_algebra/test_cross_matrix.m
+linear_algebra/test_det_complex.m
 linear_algebra/test_dot_dim.m
 linear_algebra/test_dot_matrix.m
 linear_algebra/test_eig.m
@@ -477,11 +491,14 @@ linear_algebra/test_gmres.m
 linear_algebra/test_horzcat_empty_shapes.m
 linear_algebra/test_kron.m
 linear_algebra/test_lu.m
+linear_algebra/test_matmul_complex.m
 linear_algebra/test_mldivide_empty.m
 linear_algebra/test_mpower.m
 linear_algebra/test_mrdivide.m
 linear_algebra/test_norm_args.m
 linear_algebra/test_pinv.m
+linear_algebra/test_rank.m
+linear_algebra/test_rcond.m
 linear_algebra/test_spdiags.m
 linear_algebra/test_svd.m
 linear_algebra/test_toeplitz.m
@@ -502,7 +519,7 @@ math/statistics.m
 math/test_abs_large_complex.m
 math/test_angle_tensor.m
 math/test_beta.m
-math/test_bitops_logical.m
+math/test_complex_scalar_overflow.m
 math/test_complex_tensor_ops.m
 math/test_complex_tensor_ops2.m
 math/test_complex_tensor_ops3.m
@@ -622,6 +639,7 @@ strings/test_num2str_scientific.m
 strings/test_num2str_special.m
 strings/test_num2str_vector.m
 strings/test_regexp.m
+strings/test_regexp_dotall.m
 strings/test_regexp_names.m
 strings/test_regexp_split.m
 strings/test_repmat_char.m
@@ -660,3 +678,4 @@ variables/test_global_advanced.m
 variables/test_global_cross_file.m
 variables/test_global_cross_function.m
 variables/test_global_unassigned.m
+variables/test_who.m
