@@ -156,10 +156,10 @@ export const LATEX_LAZY_CAPS = {
   //  train auto-1216-0909, + 64; was 71,819 / 24,544)
   // (71,996 / 24,576: Dec 21 2026, the agent link ignoring a query that carries a host's pairing fields (a review fix in
   //  the page side of host pairing): CI's 71,978 / 24,550; the gzip cap raised by the coordinator's ruling on that PR)
-  // (72,384 / 24,753: Dec 20 2026, #9987 Delegate: why it's missing, the remembered choice in the Allow dialog, titles cut
+  // (72,448 / 24,788: Dec 23 2026, #9987 Delegate: why it's missing, the remembered choice in the Allow dialog, titles cut
   //  on whole characters (Intl.Segmenter where available) and the pinned Allow and Cancel; measured on a fresh build of the
-  //  head merged with master f3dc0f71 with bun 1.4.4: 72,320 / 24,689, + 64; was 71,996 / 24,544)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72384, gzip: 24753 },
+  //  head merged with master 54f4079c with bun 1.4.4: 72,384 / 24,724, + 64; was 71,996 / 24,576)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 72448, gzip: 24788 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
