@@ -24,6 +24,7 @@ import { MAX_PATH, TRASH, within, type Kind } from "./paths";
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
+import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
 import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pin } from "./sync-pins";
@@ -72,7 +73,7 @@ export const ownedSeq = (r: OutboxRecord): number | undefined => r.heldSeq !== u
 type Totals = { count: number; bytes: number; charged: number; full?: { at: number; count: number; bytes: number } };
 const NONE: Totals = { count: 0, bytes: 0, charged: 0 };
 
-const key = (ns: string, what: "scanned" | "dseq" | "outbox" | "successors" | "sealedPrev" | "releaseOut" | "releaseRefused" | "confirmedTop") => `sync:${ns}:${what}`;
+const key = (ns: string, what: "scanned" | "dseq" | "outbox" | "successors" | "again" | "sealedPrev" | "releaseOut" | "releaseRefused" | "confirmedTop") => `sync:${ns}:${what}`;
 /** A release record's refusal (e2e PR 5d), kept until the next read of the log to its end decides what it was: the
  * pairs it named, whether it was a resend after a race, and whether the person asked for it ("delete old versions":
  * a file's history may be released only so). */
@@ -235,6 +236,9 @@ export class Outbox {
   /** This namespace's records are sealed (e2e PR 5d), set by the client that has the sealing module: a "delete old
    * versions" then waits in the scan until the verified index has this device's own writes. */
   sealing = false;
+  /** Whether the server's log goes on past what is applied here, set by the client: what another device deleted for good is
+   * made again (#22856) only once it is read to its end, for another device may have made it again, and deleted it since. */
+  behind: () => boolean = () => false;
   constructor(readonly w: Workspace, readonly lease: Lease) {
     checkNs(lease.ns);
     this.ns = lease.ns;
@@ -303,7 +307,46 @@ export class Outbox {
         made++;
       };
       let at = scanned;
-      for (const o of ops) {
+      // (first what another device deleted for good without having read that it was in place (#22856): made again as it is
+      // here now, under its own identity, before the ops on it, which would find nothing there, and before what is made in
+      // it; its folder before it.  One put in Trash here since waits there, as a successor does)
+      const againKey = key(this.ns, "again"), agains = ((await req(meta.get(againKey))) as string[] | undefined) ?? [], kept: string[] = [];
+      // (not while a large deletion's view is under way: its folders are noted after what is in them)
+      const replaying = agains.length > 0 && (this.behind() || (await req(meta.get(markerKey(this.ns)))) !== undefined);
+      let folderFirst = false;
+      const makeAgain = async (id: string): Promise<boolean> => {
+        const p = await pendingOf(tx, id), { again: due, ...st } = stateOf(p, this.ns);
+        if (!due) return true;
+        const ev = await entriesOf(tx), e = await ev.byIdent(id);
+        if (!e || p.latest?.after === null || (e.kind === "file" && !e.sha256)) { putPending(tx, p, this.ns, st, at); return true; }
+        if (within(e.path, TRASH)) return false;
+        const up = e.path.slice(0, e.path.lastIndexOf("/")), folder = up ? await ev.get(up) : undefined;
+        if (folder?.ident && !(await makeAgain(folder.ident))) return false;
+        // (a folder made, moved or brought back here since: its own op first, below)
+        if (folder?.ident && ((await pendingOf(tx, folder.ident)).latest?.seq ?? -1) > scanned) { folderFirst = true; return false; }
+        const file = e.kind === "file", ident = file || e.kind === "folder" ? { fid: e.fid! } : { ref: id };
+        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: e.kind === "folder" ? "mkdir" : "adopt", path: e.path, kind: e.kind, ...ident, ...(file ? { sha256: e.sha256!, size: e.size ?? 0 } : {}), ...(folder?.fid ? { parent: folder.fid } : {}) };
+        const lseq = p.latest?.seq ?? 0, r: OutboxRecord = { ns: this.ns, dseq, lseq, id, op, heldSeq: 0 };
+        if (!file) {
+          if (!fits(r)) { full = true; return false; }
+          admit(r);
+          putPending(tx, p, this.ns, st, at);
+          return true;
+        }
+        const cur = await pinOfCurrent(tx, e.fid!, e.sha256!);
+        r.pin = cur ? cur.seq : lseq;
+        if (!fits(r)) { full = true; return false; }
+        if (cur) tx.objectStore("pins").put({ ...cur, owner: { ns: this.ns, dseq } } satisfies Pin);
+        else await pinPresent(tx, id, lseq, e.path, e.sha256!, e.size ?? 0, e.fid!, { ns: this.ns, dseq });
+        admit(r);
+        // (its writes so far are in it)
+        const { unsent: _u, ...was } = st;
+        putPending(tx, p, this.ns, { ...was, cutoff: Math.max(st.cutoff ?? 0, lseq), allocated: { dseq: r.dseq, sha256: e.sha256!, pinned: true, state: "undecided" } }, at);
+        return true;
+      };
+      for (const id of agains) if (full || replaying || !(await makeAgain(id))) kept.push(id);
+      if (kept.length !== agains.length) meta.put(kept, againKey);
+      for (const o of full ? [] : ops) {
         const op = wireOf(o, dseq);
         if (op) {
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
@@ -446,7 +489,7 @@ export class Outbox {
       cut(5);
       // (waiting at a "delete old versions": no more this run, whatever the page held; the watermark stays before it, so
       // the next run reads it again in order, once what it waits for has come)
-      return { made, full, more: !waiting && (full || ops.length === OUTBOX.page) };
+      return { made, full, more: !waiting && (full || folderFirst || ops.length === OUTBOX.page) };
     });
     // (a pin released by the scan: its version prunable again, its file due; the cleanup begun)
     afterReleases(this.w);

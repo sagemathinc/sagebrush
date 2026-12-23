@@ -132,7 +132,7 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   const st = p?.byNs?.[ns];
   const unscanned = p?.latest && (scanned === undefined || p.latest.seq > scanned) ? p.latest : undefined;
   const journal = j && !j.sent ? j : undefined;
-  const own = out.length > 0 || !!st?.held || !!st?.successor || !!unscanned, any = own || !!journal;
+  const own = out.length > 0 || !!st?.held || !!st?.successor || !!st?.again || !!unscanned, any = own || !!journal;
   // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836), or is in
   // Trash with bytes not known to be an edit (#22868: never sent), takes the confirmed ones)
   return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
@@ -447,6 +447,11 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       if (oid && !items.has(oid)) {
         const it: Item = { id: oid, e: occ, ...(await viewOf(oid, occ)) };
         items.set(oid, it);
+        // (one to be made again (#22856) isn't on the server, where this one has the place: it steps aside, as it would there)
+        if (it.v.kind !== "entry" && it.intent && !within(occ.path, TRASH) && stateOf(await pendingOf(tx, oid), ns).again) {
+          const aside = await freeIn(occ.path);
+          if (aside) it.v = { kind: "entry", e: { id: oid, path: aside, kind: occ.kind, ...(occ.kind !== "file" && occ.kind !== "folder" ? { ref: oid } : { fid: occ.fid }), ...(occ.kind === "file" ? { sha256: occ.sha256, size: occ.size } : {}), created: occ.created, updated: occ.updated } as SyncEntry };
+        }
         if (it.v.kind === "entry" && keyOf(it.v.e.path) !== keyOf(occ.path)) {
           if (await large(it)) {
             // (a large occupant moving on: a debt; it stays, so this one is placed beside it below)

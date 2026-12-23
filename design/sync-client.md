@@ -114,6 +114,12 @@ Its test vectors are JSON, so the server's adoption of it (the auth agent, later
 - A local entry that disappears from the result is never deleted silently: it is kept as a conflict copy, or listed in the Sync panel.
 
 **Emptying Trash:** the server has no such op, so each entry emptied goes as `forget`, which is person-only.
+- **Emptied by a device that was behind (#22856).** B empties its Trash without having read that A brought something in it back. The server deletes it, though it is in place. No text goes with it:
+  - Such deletions (another device's `forget`s) are a page of their own as the log is applied, so each is judged by where the thing was, and by the text it had, at that moment. In place, though the op says `/Trash/…`: the device that emptied its Trash hadn't read the restore.
+  - A device that has it in place, with the bytes it had, keeps it and makes it again: `mkdir` or `adopt` under its own identity, its folder before it. Two devices doing so make it once.
+  - Once another device has made it again as it is here, nothing is left to do, so a later deletion by a device that had read all this stands.
+  - A device whose bytes are older than the text deleted doesn't make it again. The file stays deleted until a device that has the text connects.
+  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since.
 
 **The connection:**
 - one same-origin WebSocket to `/api/sync/v1/account`, authenticated by sharing's session cookie (`__Host-sb_session`);
