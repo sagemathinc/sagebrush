@@ -2164,7 +2164,7 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
-    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
+    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n), embedding=);
     TypeError without one.
 
     EXAMPLES::
@@ -2179,11 +2179,11 @@ def _from_nf_element(x):
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
     n = _sage_nf._cyclo_order(K)
-    if n is None or K._n == 2:
+    if K._n == 2:
         return _from_expr(_sa().SR(x))
-    z = _root_of_unity(n)
+    z = _root_of_unity(n) if n else K._gen_exact()
     r = AlgebraicNumber(None, [0], None)
-    for c in reversed(x._c):
+    for c in reversed(x._c if n else K._to_user(x._c)):
         r = r * z + AlgebraicNumber(None, [c], None)
     return r
 

@@ -133,6 +133,30 @@ def _power_of(b, x):
     return _sa().SR(b) ** _sa().SR(x) if isinstance(b, (int, _F)) else NotImplemented
 
 
+def _choose_root(K, z):
+    """Embed K, just made, at the root of its polynomial nearest to z: a real root when z is a real number, as Sage."""
+    sa = _sa()
+    if isinstance(z, NumberFieldElement) and _nf_embedded(z._K):
+        z = _value(z)
+    elif _is_expression(z):
+        try:
+            z = sa.QQbar(z)
+        except (TypeError, NotImplementedError):
+            z = sa.CC(z)
+    if isinstance(z, bool) or not (isinstance(z, (int, _F)) or _is_algebraic(z) or _inexact_number(z)):
+        raise TypeError("an embedding is given by a real or complex number near the generator's value, not %r" % (z,))
+    real = isinstance(z, (int, _F, float)) or z.parent() is sa.AA or not isinstance(z, complex) and not hasattr(type(z), "conjugate")
+    C = sa.ComplexField(200)
+    w = C(z)
+    roots = K.polynomial().roots(sa.AA if real else sa.QQbar, multiplicities=False)
+    if not roots:
+        raise ValueError("%s has no real root for the embedding" % (K.polynomial(),))
+    root = min(roots, key=lambda r: abs(C(r) - w))
+    K._emb, K._root = str(root), root
+    # (two roots can print alike: the exact one tells them apart)
+    K._emb_twin = sum(1 for r in roots[:roots.index(root)] if str(r) == K._emb)
+
+
 def _nf_real(K):
     """Whether the embedding of K is real."""
     n = _cyclo_order(K)
@@ -506,7 +530,7 @@ class RationalValueMethods:
         if self._is_rational():
             return _sa().floor(_sa().QQ(self._rational_()))
         self._sign()  # (a TypeError where the field has no real embedding)
-        return _sa().floor(_sa().SR(self))
+        return _sa().floor(_sa().SR(self) if self._K._n == 2 else _value(self))
 
     def ceil(self):
         """The least integer at least the element, where it is a real number.
@@ -557,7 +581,7 @@ class RationalValueMethods:
     numerical_approx = n
 
     def abs(self):
-        """The absolute value: in a quadratic field with a real embedding an element of the field, elsewhere (of
+        """The absolute value: in a field embedded in the real numbers an element of the field, elsewhere (of
         a rational element) in RR.
 
         EXAMPLES::
@@ -566,7 +590,7 @@ class RationalValueMethods:
             (a - 1, 2.00000000000000)
         """
         K = self.parent()
-        if isinstance(self, NumberFieldElement) and K._n == 2 and _nf_embedded(K) and _nf_real(K):
+        if isinstance(self, NumberFieldElement) and _cyclo_order(K) is None and _nf_embedded(K) and _nf_real(K):
             return abs(self)
         v = abs(self).n()
         return v.real() if v.parent() is _sa().CC else v
@@ -798,6 +822,16 @@ class ElementMethods:
             r = _expr(abs(D)) ** _F(1, 2)
             return _expr(p) + _expr(q) * (r if D > 0 else _expr(I) * r)
         n = _cyclo_order(K)
+        if n is None and not any(K._uf[1:-1]) and _nf_real(K):
+            # (x^m - q: the real root is q^(1/m) or its opposite)
+            q, m = _F(-K._uf[0], K._uf[-1]), K._n
+            r = _expr(abs(q)) ** _F(1, m)
+            r = -r if K._gen_value().real < 0 else r
+            s = _expr(0)
+            for k, c in enumerate(K._to_user(self._c)):
+                if c:
+                    s = s + _expr(c) * r ** k
+            return s
         if n is None:
             raise NotImplementedError("%r of %r as a symbolic expression is not available in sagebrush yet" % (self, K))
         s = _expr(0)
@@ -826,6 +860,9 @@ class ElementMethods:
         if self._is_rational():
             return _RationalValue._sign(self)
         t = _quadratic_parts(self) if type(self._K) is NumberField_absolute else None
+        if t is None and _nf_embedded(self._K) and _nf_real(self._K):
+            v = _value(self)
+            return (v > 0) - (v < 0)
         if t is None or t[2] < 0:
             raise TypeError("sign not well defined for %r" % (self,))
         p, q, D = t

@@ -231,6 +231,7 @@ class NumberField_absolute(_ParentMethods):
         self._name = name
         self._n = len(self._f) - 1
         self._emb = embedding_repr
+        self._emb_twin = 0  # (which of the roots that print as _emb: _choose_root)
         self._data = None
         self._bnf = None
         self._bnf_uncertified = None
@@ -460,10 +461,31 @@ class NumberField_absolute(_ParentMethods):
             prec *= 2
         raise NotImplementedError("the conjugates of %s are too close to tell apart in sagebrush" % (x,))
 
+    def gen_embedding(self):
+        """The generator's value under the field's embedding, None without one.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2).gen_embedding(), NumberField(x^3 - 2, 'c').gen_embedding() is None
+            (1.414213562373095?, True)
+        """
+        return _more()._value(self.gen()) if _nf_embedded(self) else None
+
+    def _gen_exact(self):
+        """The generator in QQbar, by the field's embedding."""
+        r = self.__dict__.get("_root")
+        if r is None:
+            C = _sa().ComplexField(100)
+            z = self._gen_value_mp(C)
+            r = self._root = min(self.polynomial().roots(_sa().QQbar, multiplicities=False), key=lambda w: abs(C(w) - z))
+        return r
+
     def _gen_value_mp(self, C):
         """The generator in C, a ComplexField(p), by the field's embedding:
         the root of its polynomial nearest to _gen_value()."""
         n = getattr(self, "_cyclotomic_order", None)
+        if "_root" in self.__dict__:
+            return C(self._root)
         if n is not None:
             R = _sa().RealField(C.precision())
             return C(0, 2 * R.pi() / int(n)).exp()
@@ -555,7 +577,7 @@ class NumberField_absolute(_ParentMethods):
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._var == self._var and other._name == self._name
-                and getattr(other, "_emb", None) == getattr(self, "_emb", None)
+                and getattr(other, "_emb", None) == getattr(self, "_emb", None) and other._emb_twin == self._emb_twin
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
@@ -1363,7 +1385,7 @@ def _latex_name(K):
     """The generator's name in LaTeX, as Sage writes it."""
     f = K._f
     emb = getattr(K, "_emb", None)
-    if emb and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
+    if emb and K._d == 1 and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
         # QuadraticField(D), embedded at the positive (or upper) root; a
         # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) keeps its name
         return "\\sqrt{%d}" % (-f[0])
@@ -2580,7 +2602,7 @@ class UnitGroup:
         return self._K
 
 
-def NumberField(polynomial, name=None, names=None, **kwds):
+def NumberField(polynomial, name=None, names=None, embedding=None, **kwds):
     """K.<a> = NumberField(x^3 - 2): the number field defined by an
     irreducible polynomial over Q, a its root (class groups and units by
     Buchmann's algorithm, proven by default, see lib/_erh.py). A non-monic or
@@ -2599,6 +2621,10 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         (-1/3, [3/2*b + 1/2, 3*b], -3)
         sage: NumberField(x^2 + 5, 'b')
         Number Field in b with defining polynomial x^2 + 5
+        sage: J.<c> = NumberField(x^3 - 2, embedding=1.25); J, c > 1, c.n(), J(5) < c^7
+        (Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?, True, 1.25992104989487, True)
+        sage: NumberField(x^3 - 2, 'c', embedding=CC(-1, 1))
+        Number Field in c with defining polynomial x^3 - 2 with c = -0.6299605249474365? + 1.091123635971722?*I
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -2616,7 +2642,10 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
-    return _unique(NumberField_absolute(polynomial, str(name)))
+    K = NumberField_absolute(polynomial, str(name))
+    if embedding is not None:
+        _more()._choose_root(K, embedding)
+    return _unique(K)
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -2626,7 +2655,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), K._emb_twin, getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old

@@ -2877,7 +2877,7 @@ def _nf_root(K):
     if emb is None or K.degree() != 2:
         return None
     c, b, _ = K.polynomial().list()
-    if b:
+    if b or c not in sa.ZZ:
         return None
     r = sa.QQbar(-c).sqrt()
     return -r if str(emb).startswith("-") else r
