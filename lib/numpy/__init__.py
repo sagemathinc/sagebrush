@@ -9473,10 +9473,53 @@ def _gz_bytes(data):
     return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + raw + struct.pack("<II", zlib.crc32(data) & 0xFFFFFFFF, len(data) & 0xFFFFFFFF)
 
 
-def _read_text(fname):
-    if hasattr(fname, "read"):
-        t = fname.read()
-        return t.decode() if isinstance(t, bytes) else t
+def _read_lines(fname, encoding=None):
+    """fname's lines, each with its end, where the file itself ends them, as NumPy takes them: an open file's are those
+    its iteration gives (so its own newline setting's), bytes read by encoding, else as latin1; a path's, a .gz one's too, end at \\n,
+    \\r\\n and \\r"""
+    if not hasattr(fname, "read"):
+        t = _read_text(fname, encoding)
+        if str(fname).endswith(".gz"):
+            t = t.replace("\r\n", "\n").replace("\r", "\n")
+    else:
+        t = _read_whole(fname, encoding or "latin1")
+        if t is None:
+            if hasattr(fname, "__iter__"):
+                return [l.decode(encoding or "latin1") if isinstance(l, bytes) else l for l in fname]
+            t = fname.read()
+            if isinstance(t, bytes):
+                t = t.decode(encoding or "latin1")
+    lines = t.split("\n")
+    last = lines.pop()
+    lines = [l + "\n" for l in lines]
+    return lines + [last] if last else lines
+
+
+def _read_whole(f, encoding):
+    """The rest of an open file read at once, which is faster, where its lines are surely those ended by \\n; else None,
+    the file where it was. Only for io's own classes and open()'s: a subclass may iterate as it likes"""
+    import io, sys
+    files = sys.modules.get("_pyjs_open")
+    kind = type(f)
+    if kind is io.BytesIO or files is not None and kind is files.BinaryFile:
+        # (another encoding is decoded line by line, as NumPy does: \n may not be one byte there, or a mark begin the text)
+        return f.read().decode(encoding) if encoding.lower() in ("latin1", "latin-1", "utf-8", "utf8", "ascii") else None
+    if kind is not io.StringIO and (files is None or kind is not files.TextFile):
+        return None
+    try:
+        at = f.tell()
+    except OSError:
+        return None  # (not seekable, or its iteration has begun)
+    t = f.read()
+    # (a text without \r: a StringIO's lines end at \n whatever its newline setting, which its text went through; a
+    # file's do with newline None or "")
+    if "\r" not in t and (kind is io.StringIO or f._nlnone or f._nlempty):
+        return t
+    f.seek(at)
+    return None
+
+
+def _read_text(fname, encoding=None):
     if str(fname).endswith(".gz"):
         # every member of the file, as gzip.open reads it (zlib.decompress
         # stops after the first: rows were dropped, the systematic review's
@@ -9490,9 +9533,20 @@ def _read_text(fname):
                 break  # trailing zero padding, which gzip allows
             out, pos = zlib._gzip_member(data, pos)
             parts.append(out)
-        return b"".join(parts).decode()
-    with open(fname) as f:
+        data = b"".join(parts)
+        _utf16_mark(data[:2], encoding)
+        return data.decode(encoding or "utf-8")
+    if encoding is not None:
+        with open(fname, "rb") as f:
+            _utf16_mark(f.read(2), encoding)
+    with open(fname, encoding=encoding) as f:
         return f.read()
+
+
+def _utf16_mark(b, encoding):
+    # (a file read as utf-16 begins with its byte order mark, as CPython's StreamReader and TextIOWrapper have it)
+    if encoding is not None and encoding.lower().replace("_", "-") in ("utf-16", "utf16") and len(b) == 2 and b not in (b"\xff\xfe", b"\xfe\xff"):
+        raise UnicodeDecodeError("utf-16", b, 0, 2, "Stream does not start with BOM")
 
 
 def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", footer="", comments="# ", encoding=None):
@@ -9518,25 +9572,94 @@ def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", foote
             f.write(text)
 
 
+def _loadtxt_field(t, conv, dtype, row, col):
+    """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores (a complex
+    one by its own grammar, which may have such whitespace inside its parentheses)"""
+    s = t.strip()
+    if conv is _loadtxt_complex or s.isascii() and "_" not in s:
+        try:
+            return conv(s)
+        except ValueError:
+            pass
+    raise ValueError("could not convert string %r to %s at row %d, column %d." % (t, dtype, row, col + 1))
+
+
+def _loadtxt_complex(t):
+    """The complex number of a field as NumPy's C reader reads it (to_complex_int): a number, a number and j, or two with
+    a sign between (+ and then the second's own sign too: 1+-2j, 1++2j), parentheses around it, whitespace only inside
+    and outside those"""
+    import re
+    t = t.strip()
+    if t[:1] == "(":
+        if t[-1] != ")":
+            raise ValueError
+        t = t[1:-1].strip()
+    num = r"([+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[iI][nN][fF](?:[iI][nN][iI][tT][yY])?|[nN][aA][nN]))"
+    m = re.fullmatch(num + r"(?:(j)|(?:\+|(?=-))" + num + "j)?", t)
+    if m is None:
+        raise ValueError
+    a, j, b = m.groups()
+    return complex(0.0, float(a)) if j else complex(float(a), float(b) if b else 0.0)
+
+
 def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecols=None, unpack=False, ndmin=0):
     if ndmin not in (0, 1, 2):
         raise ValueError("Illegal value of ndmin keyword: %s" % (ndmin,))
-    text = _read_text(fname)
-    if isinstance(usecols, int):
-        usecols = [usecols]
+    if isinstance(delimiter, bytes):
+        delimiter = delimiter.decode("latin1")
+    if delimiter is not None:
+        if not isinstance(delimiter, str) or len(delimiter) != 1:
+            raise TypeError("Text reading control character must be a single unicode character or None; but got: %r" % (delimiter,))
+        if delimiter in "\r\n":
+            raise TypeError("control character 'delimiter' cannot be a newline (`\\r` or `\\n`).")
+    lines = _read_lines(fname)
+    if usecols is not None:
+        # (read once: a map or a generator gives its columns one time)
+        try:
+            usecols = list(usecols)
+        except TypeError:
+            usecols = [usecols]
     import numpy as _self
-    conv = (lambda t: complex(t)) if _self.dtype(dtype).kind == "c" else float
-    rows = []
-    for i, line in enumerate(text.splitlines()):
+    kind = _self.dtype(dtype).kind
+    conv = _loadtxt_complex if kind == "c" else int if kind in "iu" else float
+    rows, ncols = [], None
+    # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
+    # line of blanks is a row, and a field's blanks are its own)
+    for i, line in enumerate(lines):
         if i < skiprows:
             continue
-        line = line.split(comments, 1)[0].strip() if comments else line.strip()
-        if not line:
+        # (a comment ends the line whatever follows it, else its own end does; an end before a comment isn't the
+        # line's, but for a comment of several characters, which NumPy cuts off before it reads the line)
+        cut = False
+        if comments and comments in line:
+            line = line.split(comments, 1)[0]
+            cut = len(comments) == 1
+        if not cut:
+            if line[-1:] == "\n":
+                line = line[:-1]
+            if line[-1:] == "\r":
+                line = line[:-1]
+        if "\r" in line or "\n" in line:
+            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
+        parts = line.split(delimiter) if line else []
+        if not parts:
             continue
-        parts = line.split(delimiter)
+        if ncols is None:
+            ncols = len(parts)
+        width = len(parts)
         if usecols is not None:
             parts = [parts[c] for c in usecols]
-        rows.append([conv(p) for p in parts])
+        elif width != ncols:
+            raise ValueError("the number of columns changed from %d to %d at row %d; use `usecols` to select a subset and avoid this error" % (ncols, width, len(rows) + 1))
+        try:
+            # (float() also reads underscores and Unicode digits, and doesn't strip \x1c-\x1f: _loadtxt_field)
+            if "_" in line or not line.isascii():
+                raise ValueError
+            rows.append([conv(p) for p in parts])
+        except ValueError:
+            # (the column in the file, which usecols may count from its end)
+            at = range(width) if usecols is None else [c + width if c < 0 else c for c in usecols]
+            rows.append([_loadtxt_field(p, conv, _self.dtype(dtype), len(rows), j) for j, p in zip(at, parts)])
     a = array(rows, dtype=dtype)
     # NumPy: squeeze extra dimensions, then at least ndmin of them
     if a.ndim > ndmin:
@@ -9609,20 +9732,12 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     skip_header = skip_header if skip_header > 0 else 0
     skip_footer = skip_footer if skip_footer > 0 else 0
     listed = isinstance(fname, (list, tuple)) or (not hasattr(fname, "read") and not isinstance(fname, (str, bytes)) and hasattr(fname, "__iter__"))
-    if listed:
-        chunks = [l.decode() if isinstance(l, bytes) else str(l) for l in fname]
-    else:
-        chunks = [_read_text(fname)]
-    # the lines, and whether each ended with a newline
-    lines, nl = [], []
-    for chunk in chunks:
-        keep = chunk.splitlines(True)
-        for p, q in zip(chunk.splitlines(), keep):
-            lines.append(p)
-            nl.append(len(q) > len(p))
-        if not keep and listed:
-            lines.append("")
-            nl.append(False)
+    # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
+    if encoding == "bytes":
+        encoding = None
+    lines = [l.decode(encoding or "latin1") if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname, encoding)
+    nl = [l.endswith("\n") for l in lines]
+    lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
     if isinstance(dtype, (list, tuple, dict)):
         raise NotImplementedError("genfromtxt with a structured dtype: structured arrays are not supported by sagebrush's numpy yet")
     if dtype is not None:
@@ -9657,20 +9772,24 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             cut = len(parts) > 1
             line = parts[0]
         if delimiter is None or isinstance(delimiter, str):
-            if not line.strip():
+            line = line.strip(" \r\n")
+            if not line:
                 continue
             fields = line.split(delimiter)
         elif slices is None:
+            line = line.strip("\r\n")
             fields = [line[i:i + delimiter] for i in range(0, len(line), delimiter)]
         else:
-            # (a blank line is a row of missing fields, as NumPy's, whose
-            # line keeps its newline: only a comment's or a bare one is nothing)
-            if not line and (cut or not nl[k]):
+            # (the line keeps its newline, as NumPy's, so a field that reaches it has it, which a converter sees, and
+            # a blank line is a row of missing fields: only a comment's or a bare one is nothing)
+            if nl[k] and not cut:
+                line += "\n"
+            if not line:
                 continue
             fields = [line[a:b] for a, b in slices]
         if not fields:
             continue
-        rows.append((k + 1, [f.strip() for f in fields]))
+        rows.append((k + 1, [f.strip() for f in fields] if autostrip else fields))
     found = bool(rows)
     if skip_footer > 0:
         rows = rows[:-skip_footer] if skip_footer < len(rows) else []
@@ -9683,15 +9802,20 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if ndmin == 2:
             a = a.reshape((0, 1))
         return a.T if unpack else a
-    if isinstance(usecols, int):
-        usecols = [usecols]
+    if usecols is not None and not isinstance(usecols, str):
+        try:
+            usecols = list(usecols)
+        except TypeError:
+            usecols = [usecols]
     ncols = len(rows[0][1])
+    # (usecols as NumPy normalizes it: a negative column counted from the end of the first row)
+    cols = [c + ncols if c < 0 else c for c in usecols] if usecols is not None else list(range(ncols))
     # a row of another number of columns: an error, or skipped (invalid_raise=False)
     errors, kept = [], []
     for ln, fields in rows:
         if usecols is not None:
             try:
-                fields = [fields[c] for c in usecols]
+                fields = [fields[c] for c in cols]
             except IndexError:
                 errors.append("    Line #%d (got %d columns instead of %d)" % (ln, len(fields), len(usecols)))
                 continue
@@ -9706,8 +9830,6 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             raise ValueError(msg)
         import warnings
         warnings.warn(_ConversionWarning(msg), stacklevel=2)
-    # (usecols as NumPy normalizes it: a negative column counted from the end of the first row)
-    cols = [c + ncols if c < 0 else c for c in usecols] if usecols is not None else list(range(ncols))
     width = len(cols)
     # a dictionary key's slot, as NumPy's: a column usecols selects is its
     # position there; any other key is a position itself (negative from the end)
@@ -9798,7 +9920,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                 if _builtins.any(r[j].strip() in missings[j] for r in kept):
                     raise NotImplementedError("genfromtxt with dtype=None and a missing value in a converter's column: structured arrays are not supported by sagebrush's numpy yet")
                 return d
-            vals = [r[j] for r in kept if r[j] not in missings[j]]
+            vals = [r[j] for r in kept if r[j].strip() not in missings[j]]
             def ok(conv):
                 try:
                     for v in vals:
@@ -9806,7 +9928,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
                     return True
                 except ValueError:
                     return False
-            return int64 if ok(int) else float64 if ok(float) else complex128 if ok(lambda t: complex(t.replace("i", "j"))) else "U"
+            return int64 if ok(int) else float64 if ok(float) else complex128 if ok(complex) else "U"
         types = [col_type(j) for j in range(width)]
         if "U" in types:
             raise NotImplementedError("genfromtxt with dtype=None and text fields: string arrays are not supported by sagebrush's numpy yet")
@@ -9834,7 +9956,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if t.upper() == "FALSE":
             return False
         raise ValueError("Invalid boolean")
-    conv = str2bool if kind == "b" else int if kind in "iu" else (lambda t: complex(t.replace("i", "j"))) if kind == "c" else float
+    conv = str2bool if kind == "b" else int if kind in "iu" else complex if kind == "c" else float
     convs = [conv] * width
     # (a converter's column: through usecols when given, an unselected one unused, as NumPy's)
     for c, f in (converters or {}).items():
@@ -9856,7 +9978,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             try:
                 row.append(convs[j](t))
             except (ValueError, TypeError):
-                if not loose and t not in missings[j]:
+                if not loose and t.strip() not in missings[j]:
                     raise ValueError("Cannot convert string '%s'" % t)
                 row.append(fills[j])
         out.append(row)

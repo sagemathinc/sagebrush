@@ -1,0 +1,586 @@
+'' | b'' | b'' | b'' | b'' | b''
+'=' | b'' | Error: Leading padding not allowed | b'' | b'' | Error: Leading padding not allowed
+'==' | b'' | Error: Leading padding not allowed | b'' | b'' | Error: Leading padding not allowed
+'Y' | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4
+'YQ' | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding
+'YQ=' | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding
+'YQ==' | b'a' | b'a' | b'a' | b'a' | b'a'
+'YQ===' | b'a' | Error: Excess padding not allowed | b'a' | b'a' | Error: Excess padding not allowed
+'YQ====' | b'a' | Error: Excess padding not allowed | b'a' | b'a' | Error: Excess padding not allowed
+'YWI' | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding | Error: Incorrect padding
+'YWI=' | b'ab' | b'ab' | b'ab' | b'ab' | b'ab'
+'YWI==' | b'ab' | Error: Excess padding not allowed | b'ab' | b'ab' | Error: Excess padding not allowed
+'YWJj' | b'abc' | b'abc' | b'abc' | b'abc' | b'abc'
+'YWJj=' | b'abc' | Error: Excess padding not allowed | b'abc' | b'abc' | Error: Excess padding not allowed
+'YWJjZ' | Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4
+'YQ==YQ==' | b'a\x06\x10' | Error: Excess data after padding | b'a\x06\x10' | b'a\x06\x10' | Error: Excess data after padding
+'YW=I' | Error: Incorrect padding | Error: Discontinuous padding not allowed | Error: Incorrect padding | Error: Incorrect padding | Error: Discontinuous padding not allowed
+'YW=I=' | b'ab' | Error: Discontinuous padding not allowed | b'ab' | b'ab' | Error: Discontinuous padding not allowed
+'Y=Q=' | Error: Incorrect padding | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Incorrect padding | Error: Incorrect padding | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4
+'Y=' | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 | Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4
+'=YQ==' | b'a' | Error: Leading padding not allowed | b'a' | b'a' | Error: Leading padding not allowed
+'YWJj=YWJj' | b'abcabc' | Error: Excess padding not allowed | b'abcabc' | b'abcabc' | Error: Excess padding not allowed
+'YW Jj' | b'abc' | Error: Only base64 data is allowed | b'abc' | b'abc' | Error: Only base64 data is allowed
+'YWJj\n' | b'abc' | Error: Only base64 data is allowed | b'abc' | b'abc' | Error: Only base64 data is allowed
+'\nYWJj' | b'abc' | Error: Only base64 data is allowed | b'abc' | b'abc' | Error: Only base64 data is allowed
+'YQ==\n' | b'a' | Error: Only base64 data is allowed | b'a' | b'a' | Error: Only base64 data is allowed
+'YQ=\n=' | b'a' | Error: Only base64 data is allowed | b'a' | b'a' | Error: Only base64 data is allowed
+'a-_b' | Error: Incorrect padding | Error: Only base64 data is allowed | b'k\xef\xdb' | b'k\xef\xdb' | b'k\xef\xdb'
+'a+/b' | b'k\xef\xdb' | b'k\xef\xdb' | b'k\xef\xdb' | b'k\xef\xdb' | b'k\xef\xdb'
+'Y!Q==' | b'a' | Error: Only base64 data is allowed | b'a' | b'a' | Error: Only base64 data is allowed
+a2b_base64 bytes b'YWJj' b'abc'
+a2b_base64 str 'YWJj' b'abc'
+a2b_base64 str 'YWJé' ValueError: string argument should contain only ASCII characters
+a2b_base64 bytearray bytearray(b'YWJj') b'abc'
+a2b_base64 memoryview 59574a6a b'abc'
+a2b_base64 memoryview 59574a6a TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'
+a2b_base64 array array('B', [89, 87, 74, 106]) b'abc'
+a2b_base64 array array('H', [22873, 27210]) b'a\x82c'
+a2b_base64 int 5 TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+a2b_base64 int 0 TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+a2b_base64 NoneType None TypeError: argument should be bytes, buffer or ASCII string, not 'NoneType'
+a2b_base64 float 1.5 TypeError: argument should be bytes, buffer or ASCII string, not 'float'
+a2b_base64 list [89, 87] TypeError: argument should be bytes, buffer or ASCII string, not 'list'
+a2b_base64 tuple (89,) TypeError: argument should be bytes, buffer or ASCII string, not 'tuple'
+a2b_base64 dict {} TypeError: argument should be bytes, buffer or ASCII string, not 'dict'
+a2b_base64 bytes b'' b''
+a2b_base64 str '' b''
+a2b_base64 type <class 'bytes'> TypeError: argument should be bytes, buffer or ASCII string, not 'type'
+b2a_base64 bytes b'YWJj' b'WVdKag==\n'
+b2a_base64 str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+b2a_base64 str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+b2a_base64 bytearray bytearray(b'YWJj') b'WVdKag==\n'
+b2a_base64 memoryview 59574a6a b'WVdKag==\n'
+b2a_base64 memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+b2a_base64 array array('B', [89, 87, 74, 106]) b'WVdKag==\n'
+b2a_base64 array array('H', [22873, 27210]) b'WVlKag==\n'
+b2a_base64 int 5 TypeError: a bytes-like object is required, not 'int'
+b2a_base64 int 0 TypeError: a bytes-like object is required, not 'int'
+b2a_base64 NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+b2a_base64 float 1.5 TypeError: a bytes-like object is required, not 'float'
+b2a_base64 list [89, 87] TypeError: a bytes-like object is required, not 'list'
+b2a_base64 tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+b2a_base64 dict {} TypeError: a bytes-like object is required, not 'dict'
+b2a_base64 bytes b'' b'\n'
+b2a_base64 str '' TypeError: a bytes-like object is required, not 'str'
+b2a_base64 type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+hexlify bytes b'YWJj' b'59574a6a'
+hexlify str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+hexlify str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+hexlify bytearray bytearray(b'YWJj') b'59574a6a'
+hexlify memoryview 59574a6a b'59574a6a'
+hexlify memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+hexlify array array('B', [89, 87, 74, 106]) b'59574a6a'
+hexlify array array('H', [22873, 27210]) b'59594a6a'
+hexlify int 5 TypeError: a bytes-like object is required, not 'int'
+hexlify int 0 TypeError: a bytes-like object is required, not 'int'
+hexlify NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+hexlify float 1.5 TypeError: a bytes-like object is required, not 'float'
+hexlify list [89, 87] TypeError: a bytes-like object is required, not 'list'
+hexlify tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+hexlify dict {} TypeError: a bytes-like object is required, not 'dict'
+hexlify bytes b'' b''
+hexlify str '' TypeError: a bytes-like object is required, not 'str'
+hexlify type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+b2a_hex bytes b'YWJj' b'59574a6a'
+b2a_hex str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+b2a_hex str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+b2a_hex bytearray bytearray(b'YWJj') b'59574a6a'
+b2a_hex memoryview 59574a6a b'59574a6a'
+b2a_hex memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+b2a_hex array array('B', [89, 87, 74, 106]) b'59574a6a'
+b2a_hex array array('H', [22873, 27210]) b'59594a6a'
+b2a_hex int 5 TypeError: a bytes-like object is required, not 'int'
+b2a_hex int 0 TypeError: a bytes-like object is required, not 'int'
+b2a_hex NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+b2a_hex float 1.5 TypeError: a bytes-like object is required, not 'float'
+b2a_hex list [89, 87] TypeError: a bytes-like object is required, not 'list'
+b2a_hex tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+b2a_hex dict {} TypeError: a bytes-like object is required, not 'dict'
+b2a_hex bytes b'' b''
+b2a_hex str '' TypeError: a bytes-like object is required, not 'str'
+b2a_hex type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+unhexlify bytes b'YWJj' Error: Non-hexadecimal digit found
+unhexlify str 'YWJj' Error: Non-hexadecimal digit found
+unhexlify str 'YWJé' ValueError: string argument should contain only ASCII characters
+unhexlify bytearray bytearray(b'YWJj') Error: Non-hexadecimal digit found
+unhexlify memoryview 59574a6a Error: Non-hexadecimal digit found
+unhexlify memoryview 59574a6a TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'
+unhexlify array array('B', [89, 87, 74, 106]) Error: Non-hexadecimal digit found
+unhexlify array array('H', [22873, 27210]) Error: Non-hexadecimal digit found
+unhexlify int 5 TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+unhexlify int 0 TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+unhexlify NoneType None TypeError: argument should be bytes, buffer or ASCII string, not 'NoneType'
+unhexlify float 1.5 TypeError: argument should be bytes, buffer or ASCII string, not 'float'
+unhexlify list [89, 87] TypeError: argument should be bytes, buffer or ASCII string, not 'list'
+unhexlify tuple (89,) TypeError: argument should be bytes, buffer or ASCII string, not 'tuple'
+unhexlify dict {} TypeError: argument should be bytes, buffer or ASCII string, not 'dict'
+unhexlify bytes b'' b''
+unhexlify str '' b''
+unhexlify type <class 'bytes'> TypeError: argument should be bytes, buffer or ASCII string, not 'type'
+a2b_hex bytes b'YWJj' Error: Non-hexadecimal digit found
+a2b_hex str 'YWJj' Error: Non-hexadecimal digit found
+a2b_hex str 'YWJé' ValueError: string argument should contain only ASCII characters
+a2b_hex bytearray bytearray(b'YWJj') Error: Non-hexadecimal digit found
+a2b_hex memoryview 59574a6a Error: Non-hexadecimal digit found
+a2b_hex memoryview 59574a6a TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'
+a2b_hex array array('B', [89, 87, 74, 106]) Error: Non-hexadecimal digit found
+a2b_hex array array('H', [22873, 27210]) Error: Non-hexadecimal digit found
+a2b_hex int 5 TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+a2b_hex int 0 TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+a2b_hex NoneType None TypeError: argument should be bytes, buffer or ASCII string, not 'NoneType'
+a2b_hex float 1.5 TypeError: argument should be bytes, buffer or ASCII string, not 'float'
+a2b_hex list [89, 87] TypeError: argument should be bytes, buffer or ASCII string, not 'list'
+a2b_hex tuple (89,) TypeError: argument should be bytes, buffer or ASCII string, not 'tuple'
+a2b_hex dict {} TypeError: argument should be bytes, buffer or ASCII string, not 'dict'
+a2b_hex bytes b'' b''
+a2b_hex str '' b''
+a2b_hex type <class 'bytes'> TypeError: argument should be bytes, buffer or ASCII string, not 'type'
+crc32 bytes b'YWJj' 1497598152
+crc32 str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+crc32 str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+crc32 bytearray bytearray(b'YWJj') 1497598152
+crc32 memoryview 59574a6a 1497598152
+crc32 memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+crc32 array array('B', [89, 87, 74, 106]) 1497598152
+crc32 array array('H', [22873, 27210]) 1407034818
+crc32 int 5 TypeError: a bytes-like object is required, not 'int'
+crc32 int 0 TypeError: a bytes-like object is required, not 'int'
+crc32 NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+crc32 float 1.5 TypeError: a bytes-like object is required, not 'float'
+crc32 list [89, 87] TypeError: a bytes-like object is required, not 'list'
+crc32 tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+crc32 dict {} TypeError: a bytes-like object is required, not 'dict'
+crc32 bytes b'' 0
+crc32 str '' TypeError: a bytes-like object is required, not 'str'
+crc32 type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+crc32 bytes b'YWJj' 1497598152
+crc32 str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+crc32 str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+crc32 bytearray bytearray(b'YWJj') 1497598152
+crc32 memoryview 59574a6a 1497598152
+crc32 memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+crc32 array array('B', [89, 87, 74, 106]) 1497598152
+crc32 array array('H', [22873, 27210]) 1407034818
+crc32 int 5 TypeError: a bytes-like object is required, not 'int'
+crc32 int 0 TypeError: a bytes-like object is required, not 'int'
+crc32 NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+crc32 float 1.5 TypeError: a bytes-like object is required, not 'float'
+crc32 list [89, 87] TypeError: a bytes-like object is required, not 'list'
+crc32 tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+crc32 dict {} TypeError: a bytes-like object is required, not 'dict'
+crc32 bytes b'' 0
+crc32 str '' TypeError: a bytes-like object is required, not 'str'
+crc32 type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+adler32 bytes b'YWJj' 57344357
+adler32 str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+adler32 str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+adler32 bytearray bytearray(b'YWJj') 57344357
+adler32 memoryview 59574a6a 57344357
+adler32 memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+adler32 array array('B', [89, 87, 74, 106]) 57344357
+adler32 array array('H', [22873, 27210]) 57737575
+adler32 int 5 TypeError: a bytes-like object is required, not 'int'
+adler32 int 0 TypeError: a bytes-like object is required, not 'int'
+adler32 NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+adler32 float 1.5 TypeError: a bytes-like object is required, not 'float'
+adler32 list [89, 87] TypeError: a bytes-like object is required, not 'list'
+adler32 tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+adler32 dict {} TypeError: a bytes-like object is required, not 'dict'
+adler32 bytes b'' 1
+adler32 str '' TypeError: a bytes-like object is required, not 'str'
+adler32 type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+b64encode bytes b'YWJj' b'WVdKag=='
+b64encode str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+b64encode str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+b64encode bytearray bytearray(b'YWJj') b'WVdKag=='
+b64encode memoryview 59574a6a b'WVdKag=='
+b64encode memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+b64encode array array('B', [89, 87, 74, 106]) b'WVdKag=='
+b64encode array array('H', [22873, 27210]) b'WVlKag=='
+b64encode int 5 TypeError: a bytes-like object is required, not 'int'
+b64encode int 0 TypeError: a bytes-like object is required, not 'int'
+b64encode NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+b64encode float 1.5 TypeError: a bytes-like object is required, not 'float'
+b64encode list [89, 87] TypeError: a bytes-like object is required, not 'list'
+b64encode tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+b64encode dict {} TypeError: a bytes-like object is required, not 'dict'
+b64encode bytes b'' b''
+b64encode str '' TypeError: a bytes-like object is required, not 'str'
+b64encode type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+b64decode bytes b'YWJj' b'abc'
+b64decode str 'YWJj' b'abc'
+b64decode str 'YWJé' ValueError: string argument should contain only ASCII characters
+b64decode bytearray bytearray(b'YWJj') b'abc'
+b64decode memoryview 59574a6a b'abc'
+b64decode memoryview 59574a6a b'abc'
+b64decode array array('B', [89, 87, 74, 106]) b'abc'
+b64decode array array('H', [22873, 27210]) b'a\x82c'
+b64decode int 5 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+b64decode int 0 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+b64decode NoneType None TypeError: argument should be a bytes-like object or ASCII string, not 'NoneType'
+b64decode float 1.5 TypeError: argument should be a bytes-like object or ASCII string, not 'float'
+b64decode list [89, 87] TypeError: argument should be a bytes-like object or ASCII string, not 'list'
+b64decode tuple (89,) TypeError: argument should be a bytes-like object or ASCII string, not 'tuple'
+b64decode dict {} TypeError: argument should be a bytes-like object or ASCII string, not 'dict'
+b64decode bytes b'' b''
+b64decode str '' b''
+b64decode type <class 'bytes'> TypeError: argument should be a bytes-like object or ASCII string, not 'type'
+standard_b64encode bytes b'YWJj' b'WVdKag=='
+standard_b64encode str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+standard_b64encode str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+standard_b64encode bytearray bytearray(b'YWJj') b'WVdKag=='
+standard_b64encode memoryview 59574a6a b'WVdKag=='
+standard_b64encode memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+standard_b64encode array array('B', [89, 87, 74, 106]) b'WVdKag=='
+standard_b64encode array array('H', [22873, 27210]) b'WVlKag=='
+standard_b64encode int 5 TypeError: a bytes-like object is required, not 'int'
+standard_b64encode int 0 TypeError: a bytes-like object is required, not 'int'
+standard_b64encode NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+standard_b64encode float 1.5 TypeError: a bytes-like object is required, not 'float'
+standard_b64encode list [89, 87] TypeError: a bytes-like object is required, not 'list'
+standard_b64encode tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+standard_b64encode dict {} TypeError: a bytes-like object is required, not 'dict'
+standard_b64encode bytes b'' b''
+standard_b64encode str '' TypeError: a bytes-like object is required, not 'str'
+standard_b64encode type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+standard_b64decode bytes b'YWJj' b'abc'
+standard_b64decode str 'YWJj' b'abc'
+standard_b64decode str 'YWJé' ValueError: string argument should contain only ASCII characters
+standard_b64decode bytearray bytearray(b'YWJj') b'abc'
+standard_b64decode memoryview 59574a6a b'abc'
+standard_b64decode memoryview 59574a6a b'abc'
+standard_b64decode array array('B', [89, 87, 74, 106]) b'abc'
+standard_b64decode array array('H', [22873, 27210]) b'a\x82c'
+standard_b64decode int 5 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+standard_b64decode int 0 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+standard_b64decode NoneType None TypeError: argument should be a bytes-like object or ASCII string, not 'NoneType'
+standard_b64decode float 1.5 TypeError: argument should be a bytes-like object or ASCII string, not 'float'
+standard_b64decode list [89, 87] TypeError: argument should be a bytes-like object or ASCII string, not 'list'
+standard_b64decode tuple (89,) TypeError: argument should be a bytes-like object or ASCII string, not 'tuple'
+standard_b64decode dict {} TypeError: argument should be a bytes-like object or ASCII string, not 'dict'
+standard_b64decode bytes b'' b''
+standard_b64decode str '' b''
+standard_b64decode type <class 'bytes'> TypeError: argument should be a bytes-like object or ASCII string, not 'type'
+urlsafe_b64encode bytes b'YWJj' b'WVdKag=='
+urlsafe_b64encode str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+urlsafe_b64encode str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+urlsafe_b64encode bytearray bytearray(b'YWJj') b'WVdKag=='
+urlsafe_b64encode memoryview 59574a6a b'WVdKag=='
+urlsafe_b64encode memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+urlsafe_b64encode array array('B', [89, 87, 74, 106]) b'WVdKag=='
+urlsafe_b64encode array array('H', [22873, 27210]) b'WVlKag=='
+urlsafe_b64encode int 5 TypeError: a bytes-like object is required, not 'int'
+urlsafe_b64encode int 0 TypeError: a bytes-like object is required, not 'int'
+urlsafe_b64encode NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+urlsafe_b64encode float 1.5 TypeError: a bytes-like object is required, not 'float'
+urlsafe_b64encode list [89, 87] TypeError: a bytes-like object is required, not 'list'
+urlsafe_b64encode tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+urlsafe_b64encode dict {} TypeError: a bytes-like object is required, not 'dict'
+urlsafe_b64encode bytes b'' b''
+urlsafe_b64encode str '' TypeError: a bytes-like object is required, not 'str'
+urlsafe_b64encode type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+urlsafe_b64decode bytes b'YWJj' b'abc'
+urlsafe_b64decode str 'YWJj' b'abc'
+urlsafe_b64decode str 'YWJé' ValueError: string argument should contain only ASCII characters
+urlsafe_b64decode bytearray bytearray(b'YWJj') b'abc'
+urlsafe_b64decode memoryview 59574a6a b'abc'
+urlsafe_b64decode memoryview 59574a6a b'abc'
+urlsafe_b64decode array array('B', [89, 87, 74, 106]) b'abc'
+urlsafe_b64decode array array('H', [22873, 27210]) b'a\x82c'
+urlsafe_b64decode int 5 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+urlsafe_b64decode int 0 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+urlsafe_b64decode NoneType None TypeError: argument should be a bytes-like object or ASCII string, not 'NoneType'
+urlsafe_b64decode float 1.5 TypeError: argument should be a bytes-like object or ASCII string, not 'float'
+urlsafe_b64decode list [89, 87] TypeError: argument should be a bytes-like object or ASCII string, not 'list'
+urlsafe_b64decode tuple (89,) TypeError: argument should be a bytes-like object or ASCII string, not 'tuple'
+urlsafe_b64decode dict {} TypeError: argument should be a bytes-like object or ASCII string, not 'dict'
+urlsafe_b64decode bytes b'' b''
+urlsafe_b64decode str '' b''
+urlsafe_b64decode type <class 'bytes'> TypeError: argument should be a bytes-like object or ASCII string, not 'type'
+b16encode bytes b'YWJj' b'59574A6A'
+b16encode str 'YWJj' TypeError: a bytes-like object is required, not 'str'
+b16encode str 'YWJé' TypeError: a bytes-like object is required, not 'str'
+b16encode bytearray bytearray(b'YWJj') b'59574A6A'
+b16encode memoryview 59574a6a b'59574A6A'
+b16encode memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+b16encode array array('B', [89, 87, 74, 106]) b'59574A6A'
+b16encode array array('H', [22873, 27210]) b'59594A6A'
+b16encode int 5 TypeError: a bytes-like object is required, not 'int'
+b16encode int 0 TypeError: a bytes-like object is required, not 'int'
+b16encode NoneType None TypeError: a bytes-like object is required, not 'NoneType'
+b16encode float 1.5 TypeError: a bytes-like object is required, not 'float'
+b16encode list [89, 87] TypeError: a bytes-like object is required, not 'list'
+b16encode tuple (89,) TypeError: a bytes-like object is required, not 'tuple'
+b16encode dict {} TypeError: a bytes-like object is required, not 'dict'
+b16encode bytes b'' b''
+b16encode str '' TypeError: a bytes-like object is required, not 'str'
+b16encode type <class 'bytes'> TypeError: a bytes-like object is required, not 'type'
+b16decode bytes b'YWJj' Error: Non-base16 digit found
+b16decode str 'YWJj' Error: Non-base16 digit found
+b16decode str 'YWJé' ValueError: string argument should contain only ASCII characters
+b16decode bytearray bytearray(b'YWJj') Error: Non-base16 digit found
+b16decode memoryview 59574a6a Error: Non-base16 digit found
+b16decode memoryview 59574a6a Error: Non-base16 digit found
+b16decode array array('B', [89, 87, 74, 106]) Error: Non-base16 digit found
+b16decode array array('H', [22873, 27210]) Error: Non-base16 digit found
+b16decode int 5 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+b16decode int 0 TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+b16decode NoneType None TypeError: argument should be a bytes-like object or ASCII string, not 'NoneType'
+b16decode float 1.5 TypeError: argument should be a bytes-like object or ASCII string, not 'float'
+b16decode list [89, 87] TypeError: argument should be a bytes-like object or ASCII string, not 'list'
+b16decode tuple (89,) TypeError: argument should be a bytes-like object or ASCII string, not 'tuple'
+b16decode dict {} TypeError: argument should be a bytes-like object or ASCII string, not 'dict'
+b16decode bytes b'' b''
+b16decode str '' b''
+b16decode type <class 'bytes'> TypeError: argument should be a bytes-like object or ASCII string, not 'type'
+encodebytes bytes b'YWJj' b'WVdKag==\n'
+encodebytes str 'YWJj' TypeError: expected bytes-like object, not str
+encodebytes str 'YWJé' TypeError: expected bytes-like object, not str
+encodebytes bytearray bytearray(b'YWJj') b'WVdKag==\n'
+encodebytes memoryview 59574a6a b'WVdKag==\n'
+encodebytes memoryview 59574a6a BufferError: memoryview: underlying buffer is not C-contiguous
+encodebytes array array('B', [89, 87, 74, 106]) b'WVdKag==\n'
+encodebytes array array('H', [22873, 27210]) TypeError: expected single byte elements, not 'H' from array
+encodebytes int 5 TypeError: expected bytes-like object, not int
+encodebytes int 0 TypeError: expected bytes-like object, not int
+encodebytes NoneType None TypeError: expected bytes-like object, not NoneType
+encodebytes float 1.5 TypeError: expected bytes-like object, not float
+encodebytes list [89, 87] TypeError: expected bytes-like object, not list
+encodebytes tuple (89,) TypeError: expected bytes-like object, not tuple
+encodebytes dict {} TypeError: expected bytes-like object, not dict
+encodebytes bytes b'' b''
+encodebytes str '' TypeError: expected bytes-like object, not str
+encodebytes type <class 'bytes'> TypeError: expected bytes-like object, not type
+decodebytes bytes b'YWJj' b'abc'
+decodebytes str 'YWJj' TypeError: expected bytes-like object, not str
+decodebytes str 'YWJé' TypeError: expected bytes-like object, not str
+decodebytes bytearray bytearray(b'YWJj') b'abc'
+decodebytes memoryview 59574a6a b'abc'
+decodebytes memoryview 59574a6a TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'
+decodebytes array array('B', [89, 87, 74, 106]) b'abc'
+decodebytes array array('H', [22873, 27210]) TypeError: expected single byte elements, not 'H' from array
+decodebytes int 5 TypeError: expected bytes-like object, not int
+decodebytes int 0 TypeError: expected bytes-like object, not int
+decodebytes NoneType None TypeError: expected bytes-like object, not NoneType
+decodebytes float 1.5 TypeError: expected bytes-like object, not float
+decodebytes list [89, 87] TypeError: expected bytes-like object, not list
+decodebytes tuple (89,) TypeError: expected bytes-like object, not tuple
+decodebytes dict {} TypeError: expected bytes-like object, not dict
+decodebytes bytes b'' b''
+decodebytes str '' TypeError: expected bytes-like object, not str
+decodebytes type <class 'bytes'> TypeError: expected bytes-like object, not type
+b'++//++//++//' b'--__--__--__' b'**..**..**..' b'--++--++--++'
+b'-' AssertionError: b'-' AssertionError: b'-'
+b'-_.' AssertionError: b'-_.' AssertionError: b'-_.'
+-_ TypeError: a bytes-like object is required, not 'str' b'k\xef\xdb'
+b'' AssertionError: b'' AssertionError: b''
+5 TypeError: object of type 'int' has no len() TypeError: argument should be a bytes-like object or ASCII string, not 'int'
+b'k\xef\xdb' Error: Only base64 data is allowed
+'6a' Error: Non-base16 digit found b'j' b'j'
+'6A' b'j' b'j' b'j'
+'6' Error: Odd-length string Error: Odd-length string Error: Odd-length string
+'6A6' Error: Odd-length string Error: Odd-length string Error: Odd-length string
+' 6A' Error: Non-base16 digit found Error: Non-base16 digit found Error: Non-base16 digit found
+'6A\n' Error: Non-base16 digit found Error: Non-base16 digit found Error: Non-base16 digit found
+'GG' Error: Non-base16 digit found Error: Non-base16 digit found Error: Non-base16 digit found
+'' b'' b'' b''
+14 76 True Error: Only base64 data is allowed
+True
+asked
+Error: Only base64 data is allowed
+asked
+b'abc'
+b'abc'
+Error: Only base64 data is allowed
+b'abc'
+Error: Only base64 data is allowed
+b'abc'
+TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+TypeError | TypeError | TypeError: a2b_base64() got an unexpected keyword argument 'strict'
+True
+b'==9/+' Error: Incorrect padding Error: Leading padding not allowed 2132382339
+b'-Y/9 QQ=YY' Error: Incorrect padding Error: Only base64 data is allowed 960980895
+b'Q' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 1398574158
+b'9_' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 Error: Only base64 data is allowed 846320372
+b'QY_Q=YQ\n_=+' Error: Incorrect padding Error: Only base64 data is allowed 992152998
+b'9\n9Y/\nY' Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 Error: Only base64 data is allowed 3739513639
+b'+9QQ/Q=\xff9=Y' b'\xfb\xd4\x10\xfd\x0fX' Error: Only base64 data is allowed 2713533386
+b'\n9==Q' Error: Incorrect padding Error: Only base64 data is allowed 2593539203
+b' +_9=+=9=Q-' Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 Error: Only base64 data is allowed 1561784958
+b' Y=Y9-QQ/+=' b'a\x8fPC\xff' Error: Only base64 data is allowed 3441636251
+b'Y+=Q+YYY' Error: Incorrect padding Error: Discontinuous padding not allowed 2157397820
+b'=Q/=\n+99' Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 Error: Leading padding not allowed 2974795344
+b'' b'' b'' 2061752110
+b'' b'' b'' 3507812654
+b'=9' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 Error: Leading padding not allowed 1224192940
+b'Q=' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 3000741484
+b'+YQYQQ+' Error: Incorrect padding Error: Incorrect padding 2552137835
+b'=' b'' Error: Leading padding not allowed 3066658020
+b'/_9 Y//9Q' Error: Incorrect padding Error: Only base64 data is allowed 2183357224
+b'+=\nY/9=Y' Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 580393147
+b'+//Q+=QY+' b'\xfb\xff\xd0\xf9\x06>' Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 3076695602
+b'QY=Y9+Q/Y' b'A\x86=\xf9\x0f\xd8' Error: Discontinuous padding not allowed 378323429
+b'==+QY=9/Q/' Error: Incorrect padding Error: Leading padding not allowed 195454941
+b'++=' Error: Incorrect padding Error: Incorrect padding 4160832061
+b'' b'' b'' 1073273514
+b'/QY=999YY9' Error: Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4 Error: Excess data after padding 3988333257
+b'_' b'' Error: Only base64 data is allowed 3955654122
+b'9YYY+Q99Q_=' Error: Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4 Error: Only base64 data is allowed 1791731295
+b'Q9=9Q===' b'C\xdfP' Error: Discontinuous padding not allowed 4125231394
+b'==Y=Y/\xff/' b'a\x8f\xff' Error: Leading padding not allowed 3973939966
+b'YQ=/++' Error: Invalid base64-encoded string: number of data characters (5) cannot be 1 more than a multiple of 4 Error: Discontinuous padding not allowed 2783050027
+b'9=/=Q' Error: Incorrect padding Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 453651911
+b'=9' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 Error: Leading padding not allowed 593037630
+b'/Y' Error: Incorrect padding Error: Incorrect padding 4168016692
+b'==+9/Y9\xffQYQ' b'\xfb\xdf\xd8\xf5\x06\x10' Error: Leading padding not allowed 2737690978
+b'Q9=Q' Error: Incorrect padding Error: Discontinuous padding not allowed 442247187
+b'+/=Y' Error: Incorrect padding Error: Discontinuous padding not allowed 3042659072
+b'Q' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 2662489430
+b'Q_+/+\xffQ+=' Error: Incorrect padding Error: Only base64 data is allowed 612530771
+b'9/9/ ' b'\xf7\xff\x7f' Error: Only base64 data is allowed 2052071469
+a2b_base64 b'YQ==' b'a' ['get', 'release'] False
+a2b_base64 b'4142' b'\xe3^6' ['get', 'release'] False
+a2b_base64 b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+a2b_base64 b'' b'' ['get', 'release'] False
+a2b_base64 b'YWJj' b'abc' ['get', 'release'] False
+a2b_base64 b'YQ==' TypeError: argument should be bytes, buffer or ASCII string, not 'Exporter' ['get'] True
+b2a_base64 b'YQ==' b'WVE9PQ==\n' ['get', 'release'] False
+b2a_base64 b'4142' b'NDE0Mg==\n' ['get', 'release'] False
+b2a_base64 b'Y' b'WQ==\n' ['get', 'release'] False
+b2a_base64 b'' b'\n' ['get', 'release'] False
+b2a_base64 b'YWJj' b'WVdKag==\n' ['get', 'release'] False
+b2a_base64 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+hexlify b'YQ==' b'59513d3d' ['get', 'release'] False
+hexlify b'4142' b'34313432' ['get', 'release'] False
+hexlify b'Y' b'59' ['get', 'release'] False
+hexlify b'' b'' ['get', 'release'] False
+hexlify b'YWJj' b'59574a6a' ['get', 'release'] False
+hexlify b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b2a_hex b'YQ==' b'59513d3d' ['get', 'release'] False
+b2a_hex b'4142' b'34313432' ['get', 'release'] False
+b2a_hex b'Y' b'59' ['get', 'release'] False
+b2a_hex b'' b'' ['get', 'release'] False
+b2a_hex b'YWJj' b'59574a6a' ['get', 'release'] False
+b2a_hex b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+unhexlify b'YQ==' Error: Non-hexadecimal digit found ['get', 'release'] False
+unhexlify b'4142' b'AB' ['get', 'release'] False
+unhexlify b'Y' Error: Odd-length string ['get', 'release'] False
+unhexlify b'' b'' ['get', 'release'] False
+unhexlify b'YWJj' Error: Non-hexadecimal digit found ['get', 'release'] False
+unhexlify b'YQ==' TypeError: argument should be bytes, buffer or ASCII string, not 'Exporter' ['get'] True
+a2b_hex b'YQ==' Error: Non-hexadecimal digit found ['get', 'release'] False
+a2b_hex b'4142' b'AB' ['get', 'release'] False
+a2b_hex b'Y' Error: Odd-length string ['get', 'release'] False
+a2b_hex b'' b'' ['get', 'release'] False
+a2b_hex b'YWJj' Error: Non-hexadecimal digit found ['get', 'release'] False
+a2b_hex b'YQ==' TypeError: argument should be bytes, buffer or ASCII string, not 'Exporter' ['get'] True
+crc32 b'YQ==' 3368017692 ['get', 'release'] False
+crc32 b'4142' 140090682 ['get', 'release'] False
+crc32 b'Y' 3233089245 ['get', 'release'] False
+crc32 b'' 0 ['get', 'release'] False
+crc32 b'YWJj' 1497598152 ['get', 'release'] False
+crc32 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+crc32 b'YQ==' 3368017692 ['get', 'release'] False
+crc32 b'4142' 140090682 ['get', 'release'] False
+crc32 b'Y' 3233089245 ['get', 'release'] False
+crc32 b'' 0 ['get', 'release'] False
+crc32 b'YWJj' 1497598152 ['get', 'release'] False
+crc32 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+adler32 b'YQ==' 51511589 ['get', 'release'] False
+adler32 b'4142' 33620172 ['get', 'release'] False
+adler32 b'Y' 5898330 ['get', 'release'] False
+adler32 b'' 1 ['get', 'release'] False
+adler32 b'YWJj' 57344357 ['get', 'release'] False
+adler32 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+compress b'YQ==' b'YQ==' ['get', 'release'] False
+compress b'4142' b'4142' ['get', 'release'] False
+compress b'Y' b'Y' ['get', 'release'] False
+compress b'' b'' ['get', 'release'] False
+compress b'YWJj' b'YWJj' ['get', 'release'] False
+compress b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+decompress b'YQ==' error: Error -3 while decompressing data: incorrect header check ['get', 'release'] False
+decompress b'4142' error: Error -3 while decompressing data: unknown compression method ['get', 'release'] False
+decompress b'Y' error: Error -5 while decompressing data: incomplete or truncated stream ['get', 'release'] False
+decompress b'' error: Error -5 while decompressing data: incomplete or truncated stream ['get', 'release'] False
+decompress b'YWJj' error: Error -3 while decompressing data: incorrect header check ['get', 'release'] False
+decompress b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b64encode b'YQ==' b'WVE9PQ==' ['get', 'release'] False
+b64encode b'4142' b'NDE0Mg==' ['get', 'release'] False
+b64encode b'Y' b'WQ==' ['get', 'release'] False
+b64encode b'' b'' ['get', 'release'] False
+b64encode b'YWJj' b'WVdKag==' ['get', 'release'] False
+b64encode b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b64decode b'YQ==' b'a' ['get', 'release'] False
+b64decode b'4142' b'\xe3^6' ['get', 'release'] False
+b64decode b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+b64decode b'' b'' ['get', 'release'] False
+b64decode b'YWJj' b'abc' ['get', 'release'] False
+b64decode b'YQ==' b'a' ['get', 'release'] False
+standard_b64decode b'YQ==' b'a' ['get', 'release'] False
+standard_b64decode b'4142' b'\xe3^6' ['get', 'release'] False
+standard_b64decode b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+standard_b64decode b'' b'' ['get', 'release'] False
+standard_b64decode b'YWJj' b'abc' ['get', 'release'] False
+standard_b64decode b'YQ==' b'a' ['get', 'release'] False
+urlsafe_b64encode b'YQ==' b'WVE9PQ==' ['get', 'release'] False
+urlsafe_b64encode b'4142' b'NDE0Mg==' ['get', 'release'] False
+urlsafe_b64encode b'Y' b'WQ==' ['get', 'release'] False
+urlsafe_b64encode b'' b'' ['get', 'release'] False
+urlsafe_b64encode b'YWJj' b'WVdKag==' ['get', 'release'] False
+urlsafe_b64encode b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+urlsafe_b64decode b'YQ==' b'a' ['get', 'release'] False
+urlsafe_b64decode b'4142' b'\xe3^6' ['get', 'release'] False
+urlsafe_b64decode b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+urlsafe_b64decode b'' b'' ['get', 'release'] False
+urlsafe_b64decode b'YWJj' b'abc' ['get', 'release'] False
+urlsafe_b64decode b'YQ==' b'a' ['get', 'release'] False
+b16encode b'YQ==' b'59513D3D' ['get', 'release'] False
+b16encode b'4142' b'34313432' ['get', 'release'] False
+b16encode b'Y' b'59' ['get', 'release'] False
+b16encode b'' b'' ['get', 'release'] False
+b16encode b'YWJj' b'59574A6A' ['get', 'release'] False
+b16encode b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b16decode b'YQ==' Error: Non-base16 digit found ['get', 'release'] False
+b16decode b'4142' b'AB' ['get', 'release'] False
+b16decode b'Y' Error: Non-base16 digit found ['get', 'release'] False
+b16decode b'' b'' ['get', 'release'] False
+b16decode b'YWJj' Error: Non-base16 digit found ['get', 'release'] False
+b16decode b'YQ==' Error: Non-base16 digit found ['get', 'release'] False
+encodebytes TypeError: object of type 'Exporter' has no len() ['get', 'release'] False
+decodebytes b'a' ['get', 'release', 'get', 'release'] False
+KeyError: 'truth' ['get', 'release']
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' bytearray(b'ZWJj')
+KeyError: 'truth' ['get', 'release']
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' bytearray(b'ZWJj')
+a2b_base64 TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview' TypeError: argument should be bytes, buffer or ASCII string, not 'NoneType'
+b2a_base64 ValueError: operation forbidden on released memoryview object TypeError: a bytes-like object is required, not 'NoneType'
+unhexlify TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview' TypeError: argument should be bytes, buffer or ASCII string, not 'NoneType'
+hexlify ValueError: operation forbidden on released memoryview object TypeError: a bytes-like object is required, not 'NoneType'
+a2b_base64 b'\xe3^6' ValueError: string argument should contain only ASCII characters
+unhexlify b'AB' ValueError: string argument should contain only ASCII characters
+hexlify TypeError: a bytes-like object is required, not 'S' TypeError: a bytes-like object is required, not 'S'
+b64decode b'\xe3^6' ValueError: string argument should contain only ASCII characters
+b16decode b'AB' ValueError: string argument should contain only ASCII characters
+b64encode TypeError: a bytes-like object is required, not 'S' TypeError: a bytes-like object is required, not 'S'
+urlsafe_b64decode b'\xe3^6' ValueError: string argument should contain only ASCII characters
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' b'ZWJj'
+5
