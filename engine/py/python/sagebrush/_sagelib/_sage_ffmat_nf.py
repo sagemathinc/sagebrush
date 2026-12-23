@@ -289,23 +289,23 @@ def _complex_solve(A, b):
     return FFMatrix(C, out, k) if isinstance(b, FFMatrix) else FFVector(C, [r[0] for r in out])
 
 
-def _solve_right(M, v):
+def _solve_right(M, v, check=True):
     """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector v,
     over the ring where they meet."""
     if isinstance(v, FFMatrix):
         if v.nrows() != M.nrows():
             raise ValueError("number of rows of self must equal number of rows of right-hand side")
         M, v = _matrices_meet(M, v, "solve")
-        return M.solve_right(v)
+        return M.solve_right(v, check)
     M = _nf_view(M)
     if isinstance(M, FFMatrix):
-        return M.solve_right(v)
+        return M.solve_right(v, check)
     P = _vector_pushout(M._base, v._base)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), v.parent()))
     if P is _sa().SR:
-        return _sr_matrix(M).solve_right(_over(P, [_symbolic(x) for x in v._e]))
-    return FFMatrix(P, M._rows, M.ncols()).solve_right(v)
+        return _sr_matrix(M).solve_right(_over(P, [_symbolic(x) for x in v._e]), check)
+    return FFMatrix(P, M._rows, M.ncols()).solve_right(v, check)
 
 
 def _unequal(pairs, eq):
