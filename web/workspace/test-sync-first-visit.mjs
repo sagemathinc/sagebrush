@@ -468,7 +468,9 @@ const CASES = {
       await B.until(row(back));
       await B.ev(`[...document.querySelectorAll("#wssidebar .frow[data-sel]")].find((r) => r.dataset.path === ${J(back)})?.click()`);
       await B.until(`document.querySelectorAll("#cells .cell").length === 5 && !document.querySelector("#cells .cell:not(.markdown) textarea").readOnly`, 30_000);
-      await sleep(500);
+      // (the page locks it for a moment as it turns to the synced copy: typed once it has been open to edits for 3 s)
+      let since = Date.now();
+      await until(async () => { if (await B.ev(`document.querySelector("#cells .cell:not(.markdown) textarea")?.readOnly !== false`)) since = Date.now(); return Date.now() - since > 3000; }, 30_000);
       k.say(await type(B, 0, "restored = 1"), "restored here, and edited");
       await until(() => at(b) === back);
       await k.settled(B);
