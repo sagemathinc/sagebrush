@@ -3094,10 +3094,11 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await hello(s, dev1);
   // (the account's batch rate is per account and A has sent many by now: a `rate` refusal is waited out, once)
   const askR = async (m) => {
-    let r = await s.ask(m);
+    // (30 s, as elsewhere here: a machine that is slow for more than 3 s isn't a lost answer)
+    let r = await s.ask(m, { wait: 30_000 });
     if (r?.code === "rate") {
       await new Promise((ok) => setTimeout(ok, Number(r.detail?.retry_after ?? 1000) + 50));
-      r = await s.ask(m);
+      r = await s.ask(m, { wait: 30_000 });
     }
     return r;
   };
@@ -3145,14 +3146,14 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // a document at its cap: refused `limit doc_bytes` before anything is written; the hold given back
   // (each call below that passes rc on is skipped when there was no document to recount: that check has already failed)
   if (rc !== NO_RECOUNT) await d.testSetCaps({ do_bytes: rc.do_bytes + 100, total: 1 << 30 });
-  a = await s.ask(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
+  a = await askR(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
   bg = await acct.budget();
   const rc2 = await recountOf(d);
   ok(a?.t === "error" && a.code === "limit" && a.detail?.limit === "doc_bytes", "2a-ii: over the cap: `limit doc_bytes`: " + JSON.stringify(a));
   ok(rc2.do_bytes === rc.do_bytes && rc2.recount === rc.do_bytes && bg.holds === 0 && bg.held === 0, "2a-ii: …nothing written, and the hold given back exactly once: " + JSON.stringify({ rc2, bg }));
   if (rc !== NO_RECOUNT) await d.testSetCaps({ do_bytes: 1 << 30, total: rc.total + 100 });
-  a = await s.ask(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
-  ok(a?.t === "error" && a.code === "limit" && a.detail?.limit === "doc_bytes", "2a-ii: over the total's cap: refused the same way");
+  a = await askR(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
+  ok(a?.t === "error" && a.code === "limit" && a.detail?.limit === "doc_bytes", "2a-ii: over the total's cap: refused the same way: " + JSON.stringify(a));
   await d.testSetCaps(null);
   a = await askR(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
   ok(a?.t === "ack", "2a-ii: the same batch under the caps commits: " + JSON.stringify(a?.batch ?? a));
@@ -3161,7 +3162,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   badm.patches[0].size = 5;
   a = await s.ask(badm);
   bg = await acct.budget();
-  ok(a?.t === "error" && a.code === "invalid" && bg.holds === 0 && bg.held === 0, "2a-ii: a malformed batch is refused, holding nothing");
+  ok(a?.t === "error" && a.code === "invalid" && bg.holds === 0 && bg.held === 0, "2a-ii: a malformed batch is refused, holding nothing: " + JSON.stringify({ a, bg }));
   // clear: the old epoch is retired, its rows still charged; the root charged with them (2b-4: the alarm then deletes
   // the old rows in steps, below)
   rc = await recountOf(d);
