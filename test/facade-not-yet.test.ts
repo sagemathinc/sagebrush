@@ -398,7 +398,7 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
         except AttributeError as e:
             if type(e) is not builtins.AttributeError or "not in Sagebrush" in str(e):
                 print(path, probe, repr(str(e)))
-print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).cumsum if hasattr(np.int64(3), "cumsum") else "no cumsum")
+print(hasattr(np.zeros(2), "shape"), hasattr(np.zeros(2), "__array__"), hasattr(np.int64(1), "dtype"), np.int64(3).cumsum().tolist() if hasattr(np.int64(3), "cumsum") else "no cumsum", repr(np.int64(3).sum()) if hasattr(np.int64(3), "sum") else "no sum")
 class Mine(sympy.Symbol):
     pass
 try:
@@ -406,7 +406,7 @@ try:
 except AttributeError as e:
     print(type(e) is builtins.AttributeError, e, e.name)
 `);
-  assert.equal(out, ["True True True no cumsum", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
+  assert.equal(out, ["True True True [3] np.int64(3)", "True 'Mine' object has no attribute 'sagebrush_no_such_name' sagebrush_no_such_name", ""].join("\n"));
 });
 
 test("the error shown: a traceback reads AttributeError, with the hint", () => {

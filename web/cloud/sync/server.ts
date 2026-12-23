@@ -41,6 +41,7 @@
 // refused before they authenticate count against a failure limit per IP (SYNC_PREAUTH); authenticated ones against
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
+import { MAX_MARKS } from "../../sync-protocol/marks.ts";
 import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
@@ -350,7 +351,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     // (the floors too, as /api/client-floor has them; when they can't be read the fields are absent, never zeros: the
     // status itself still answers, as an old page needs it to connect, and it ignores fields it doesn't know)
     const floors = await floorsNow(env).catch(() => null);
-    const r = json({ ...st, ...shown.fields, account, ...(floors ?? {}) });
+    // (marks: how many this server takes in hello (marks.ts): one that doesn't say so refuses a hello that has them)
+    const r = json({ ...st, ...shown.fields, account, marks: MAX_MARKS, ...(floors ?? {}) });
     if (testMode(env) && shown.read !== "skipped") r.headers.set("x-sync-test-sharing-read", shown.read);
     return r;
   }

@@ -797,6 +797,17 @@
   "owner": "Magma compatibility",
   "reason": "Admit the generator count before building the sequence of permutations"
  },
+ "lib/_magma.py :: _gen_sequence :: if R.n > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility",
+  "reason": "R<[t]> of a multivariate polynomial ring: the collection bound on its rank, before a name and a generator are made for each variable"
+ },
  "lib/_magma.py :: _guarded.intrinsic :: \"limit for this run; this call is not supported\" % name, \"'%s'\" % name) #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -1000,7 +1011,7 @@
   "owner": "Magma compatibility",
   "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
  },
- "lib/_magma.py :: _zq_power :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
+ "lib/_magma.py :: _poly_admit :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -1010,7 +1021,7 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
- "lib/_magma.py :: _zq_power :: err = _memory_error(_memguard.memory_guard(what, need, allow, \"one collection\", fixed=_COLLECT_MAX == 10 ** 6)) #0": {
+ "lib/_magma.py :: _poly_admit :: err = _memory_error(_memguard.memory_guard(what, need, allow, \"one collection\", fixed=_COLLECT_MAX == 10 ** 6)) #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -1037,5 +1048,10 @@
    }
   },
   "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _ideal :: return _unsupported(\"ideal\", pos) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only ideals of multivariate polynomial rings without parameters are supported."
  }
 }
