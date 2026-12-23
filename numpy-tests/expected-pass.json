@@ -91,6 +91,7 @@
   "test_ndarray_array_method.py",
   "test_nep50_int_ufuncs.py",
   "test_nextafter_audit_b1410.py",
+  "test_njit.py",
   "test_object.py",
   "test_out_casting_followups.py",
   "test_poly.py",
