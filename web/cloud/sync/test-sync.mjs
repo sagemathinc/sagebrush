@@ -471,6 +471,7 @@ const payloads = (item) => {
   ok(ej.status === 200 && bj.state === "active" && bj.held === undefined, "a Worker without the test entry ignores the seams' bindings: the hold-enable seam bound for this account does nothing");
   const pj = await fetchAt("https://plain.test", "/api/sync/v1/status", { headers: { cookie: sj, origin: "https://plain.test" } });
   const pjb = await pj.json();
+  ok(pjb.marks === 40, "status says how many marks a hello may have: " + pjb.marks);
   ok(Number.isSafeInteger(pjb.limit_bytes) && Number.isSafeInteger(pjb.used_bytes) && pj.headers.get("x-sync-test-sharing-read") === null, "…and the sharing-read failure seam bound for it does nothing either: status gives its storage line (" + JSON.stringify({ limit_bytes: pjb.limit_bytes, used_bytes: pjb.used_bytes }) + ")");
   const sn = await signIn(A, "https://nolimit.test");
   r = await fetchAt("https://nolimit.test", "/api/sync/v1/enable", { method: "POST", headers: { cookie: sn, origin: "https://nolimit.test", "content-type": "application/json" }, body: "{}" });
@@ -542,6 +543,25 @@ const dev2 = "device-two-0002";
   const s2 = await socket(sa);
   const h2 = await hello(s2, dev2, 0);
   ok(h2.welcome.next_dseq === 1 && h2.index.ops.length === 3, "another device gets the whole log, and its own dseq");
+  // (marks.ts: a device proves its place in the log; one that sends none sees no `common`)
+  {
+    // (the digest computed here again, without marks.ts's code: none of these ops has nested fields)
+    const COVERED = ["device", "dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent", "head", "adds", "releases", "chain_gen", "signer", "sig"];
+    const mark = (o) => ({ seq: o.seq, digest: createHash("sha256").update("sagebrush sync mark 1\n" + JSON.stringify([o.seq, ...COVERED.map((k) => o[k] ?? null)])).digest("hex") }), [o1, , o3] = h2.index.ops;
+    const asked = async (marks) => {
+      const x = await socket(sa);
+      x.send({ t: "hello", v: 3, device: dev2, name: "test", index_after: 0, marks });
+      const r = await x.next((m) => m.t === "welcome" || m.t === "error");
+      x.ws.close();
+      return r;
+    };
+    ok(!("common" in h2.welcome), "no marks sent: welcome has no common");
+    ok((await asked([mark(o3), mark(o1)])).common === 3, "marks of entries as the page gave them: common is the newest");
+    ok((await asked([{ ...mark(o3), digest: "0".repeat(64) }, mark(o1)])).common === 1, "another entry at the newest mark's seq: common is the next one's");
+    ok((await asked([{ seq: 9, digest: mark(o3).digest }, mark(o1)])).common === 1, "a mark past the log's end: common is the next one's");
+    ok((await asked([{ ...mark(o3), digest: mark(o1).digest }])).common === 0 && (await asked([])).common === 0, "none of them there, or none sent in the list: 0");
+    ok((await asked([mark(o1), mark(o3)])).code === "invalid" && (await asked("x")).code === "invalid" && (await asked(Array.from({ length: 41 }, (_, i) => ({ seq: 41 - i, digest: "0".repeat(64) })))).code === "limit", "marks out of order, not a list, or more than 40: refused");
+  }
   const a2 = await s2.ask({ t: "ops", ops: [op(1, { op: "mkdir", path: "/E" })] });
   ok(a2?.ops?.[0].seq === 4, "the server's seq orders both devices' ops");
   s.ws.close();

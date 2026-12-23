@@ -16,6 +16,7 @@ import {
   parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, same, TICKET_MS, LIMITS_TTL_MS, isSha, isKeyedAddress, isSealedSlice, checkRelease, NO_RELEASE, type Batch, type DocKind, type Head, type Result,
   type Release,
 } from "../../sync-protocol/protocol.ts";
+import { checkMarks, commonOf } from "../../sync-protocol/marks.ts";
 import { FloorCache, admitted, floorWire, floorResult, isStaleBuild, releaseOf } from "./floors.ts";
 import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, type FenceOut, type SessionIn, type SnapshotOut } from "./doc.ts";
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
@@ -102,6 +103,15 @@ const SCHEMA = [
   // answer's hold stays until its attempt can no longer commit, then the document's total replaces it (§6.1)
   "CREATE TABLE IF NOT EXISTS batch_holds (id TEXT PRIMARY KEY, doc TEXT NOT NULL, bytes INTEGER NOT NULL, due INTEGER NOT NULL)",
 ];
+
+/** The index log's entries, every column a page gives */
+const LOG_ENTRY = 'SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent, env, head, adds, releases, chain_gen, signer, sig FROM ops';
+/** An entry as a page gives it: its empty columns left out, a sealed op's references as the lists they were sent as */
+function shownEntry(r: Row): Record<string, unknown> {
+  const o: Record<string, unknown> = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
+  for (const k of ["adds", "releases"]) if (typeof o[k] === "string") o[k] = JSON.parse(o[k] as string);
+  return o;
+}
 
 /** The least time between two purge steps of one account when a step stops at a full page (§6.2). */
 const PURGE_PACE_MS = 250;
@@ -715,7 +725,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async handle(ws: WebSocket, att: Attachment, m: Record<string, unknown>) {
     const t = m.t;
     if (t === "hello") {
-      const h = fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release"], "hello");
+      const h = fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release", "marks"], "hello");
       const release = checkRelease(h.release);
       // (hello is checked against the floors before the device is registered: its check is hello's first statement)
       // (tests only: each hello's time, device and whether the floors refused it: T2's server-side count)
@@ -823,6 +833,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (typeof m.name !== "string" || m.name.length > 100) throw new SyncError("invalid", "name");
     if (!isNat(m.index_after)) throw new SyncError("invalid", "index_after");
     if (has(m, "docs") && (!Array.isArray(m.docs) || m.docs.length > LIMITS.helloDocs)) throw new SyncError("limit", "hello: too many docs", { limit: "hello_docs", max: LIMITS.helloDocs });
+    const marks = has(m, "marks") ? checkMarks(m.marks) : null;
     this.admit(att.account, false);
     // (the client's binding: the account and generation whose outbox it sends.  A socket whose session is another
     // account's, or another generation, is refused before anything is sent on it (CORR-PR58-1))
@@ -835,7 +846,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     ws.serializeAttachment({ ...att, device: m.device, release, conn: att.conn ?? randomHex(16) } satisfies Attachment);
     const next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", m.device)!.next_dseq);
     const head = this.indexHead();
-    send(ws, { t: "welcome", v: VERSION, state: this.state(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now });
+    send(ws, { t: "welcome", v: VERSION, state: this.state(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now, ...(marks ? { common: commonOf(marks, (seq) => this.logEntry(seq)) } : {}) });
     send(ws, { t: "index", ...this.index(m.index_after) });
     // (welcome carried the head: this socket knows it)
     this.known.set(ws, head);
@@ -1148,19 +1159,23 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The log after `after`, a page at a time (§5.2, §8). */
   private index(after: number): { ops: Row[]; more: boolean } {
-    const rows = this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent, env, head, adds, releases, chain_gen, signer, sig FROM ops WHERE seq > ? ORDER BY seq LIMIT ?', after, LIMITS.indexPage + 1).toArray() as Row[];
+    const rows = this.sql.exec(`${LOG_ENTRY} WHERE seq > ? ORDER BY seq LIMIT ?`, after, LIMITS.indexPage + 1).toArray() as Row[];
     const ops: Row[] = [];
     let bytes = 0;
     for (const r of rows.slice(0, LIMITS.indexPage)) {
-      const o: Record<string, unknown> = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
-      // (a sealed op: its references as the lists they were sent as)
-      for (const k of ["adds", "releases"]) if (typeof o[k] === "string") o[k] = JSON.parse(o[k] as string);
+      const o = shownEntry(r);
       const n = JSON.stringify(o).length;
       if (ops.length > 0 && bytes + n > LIMITS.indexPageBytes) return { ops, more: true };
       bytes += n;
       ops.push(o);
     }
     return { ops, more: rows.length > LIMITS.indexPage };
+  }
+
+  /** The index log's entry at `seq`, as a page gives it (marks.ts). */
+  private logEntry(seq: number): Record<string, unknown> | undefined {
+    const r = this.sql.exec(`${LOG_ENTRY} WHERE seq = ?`, seq).toArray()[0] as Row | undefined;
+    return r && shownEntry(r);
   }
 
   // ---- batches (§4.3, §5.3)

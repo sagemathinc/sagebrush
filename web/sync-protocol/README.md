@@ -36,6 +36,12 @@ Pinned so far:
 
 The reference server is checked against them in test-reference-server.mjs, and cloud's server in its test-sync.
 
+## The marks (marks.ts)
+
+A device proves its place in an account's index log with up to 40 marks, `{seq, digest}`, in `hello`. `welcome` answers
+`common`, the seq of the newest one the log has too. Less than the device's place: the server went back to older data
+(a restore, a snapshot). test-marks.mjs pins the digest's bytes, as devices keep digests.
+
 ## The force-reload floors (plan force-reload r7.2 §1-§2)
 
 A client may declare its release in hello: `release: {n, core}`, a registered build's ordinal and the exact core sha it
