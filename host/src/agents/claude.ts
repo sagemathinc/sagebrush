@@ -292,7 +292,7 @@ export class ClaudeDriver {
       for (const c of m.message.content) if (c.type === "tool_result") this.toolFinished(t, c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x: any) => x?.text ?? "").join(""));
       if (!m.parent_tool_use_id) t.reads.step();
     } else if (m.type === "result") {
-      t.reads.step();
+      t.reads.next();
       if (m.usage) t.emit({ type: "turn_usage", usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0, cache_read_tokens: m.usage.cache_read_input_tokens ?? 0, cache_write_tokens: m.usage.cache_creation_input_tokens ?? 0 } });
       me.pending = Math.max(0, me.pending - 1);
       // (the session's transcript, kept by the host, before the turn ends: a failure to keep it is said, never a hang)

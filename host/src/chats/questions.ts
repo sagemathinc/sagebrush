@@ -104,7 +104,7 @@ export class Questions {
     } else if (e.method === "chat.ask" && typeof p.text === "string") {
       this.n++;
       const q = id !== undefined && QUESTION_ID_RE.test(id) ? id : `q${this.n}`;
-      if (q !== id) { this.closeOld(); this.old.add(q); this.wasOld.add(q); }
+      if (q !== id) { for (const x of this.closeOld()) this.settled(x); this.old.add(q); this.wasOld.add(q); }
       this.openQs.push(pick(p, q, e.t));
       this.changed();
     } else if (e.method === "chat.dismiss" && typeof p.question === "string") {
@@ -136,7 +136,7 @@ export class Questions {
   find(id: string): Question | undefined { return this.openQs.find((q) => q.id === id); }
   /** How many count against the limits: open, or their answer on its way (they're open again if it never arrives); of
    *  one turn, or all. */
-  counted(turn?: string): number { return [...this.openQs, ...[...this.sent.values()].flat()].filter((q) => turn === undefined || q.turn === turn).length; }
+  counted(turn?: string): number { return [...new Set([...this.openQs, ...[...this.sent.values()].flat()])].filter((q) => turn === undefined || q.turn === turn).length; }
   /** Whether that message answered that question and never reached the agent. */
   neverHad(message: string, question: string) { return !!this.failed.get(message)?.includes(question); }
   /** Whether there was ever one by that id. */
@@ -151,9 +151,11 @@ export class Questions {
     const qs = this.sent.get(id);
     if (!qs) return;
     this.sent.delete(id);
-    for (const q of qs) if (this.wasOld.has(q.id)) this.old.add(q.id);
     this.failed.set(id, qs.map((q) => q.id));
-    this.openQs.push(...qs);
+    // (one that another message on its way closes too stays closed until that one's fate is known)
+    const again = qs.filter((q) => !this.onItsWay(q));
+    for (const q of again) if (this.wasOld.has(q.id)) this.old.add(q.id);
+    this.openQs.push(...again);
     this.openQs.sort((a, b) => num(a.id) - num(b.id));
     this.changed();
   }
@@ -165,16 +167,15 @@ export class Questions {
     this.changed();
     return q;
   }
-  /** The older host's questions closed, also by a message that may never have arrived: this one closes them now. */
+  private onItsWay(q: Question) { return [...this.sent.values()].some((l) => l.includes(q)); }
+  /** A question closed for good: no message's fate opens it again. */
+  private settled(q: Question) { for (const [id, l] of this.sent) { const rest = l.filter((x) => x !== q); if (rest.length) this.sent.set(id, rest); else this.sent.delete(id); } }
+  /** The older host's questions a message closes: the open ones, and those another message closed that may never have
+   *  arrived (each stays closed if either one does). */
   private closeOld(): Question[] {
     const qs = [...this.old].flatMap((id) => this.close(id) ?? []);
     this.old.clear();
-    for (const [id, l] of this.sent) {
-      const rest = l.filter((q) => !this.wasOld.has(q.id));
-      if (rest.length === l.length) continue;
-      qs.push(...l.filter((q) => this.wasOld.has(q.id)));
-      if (rest.length) this.sent.set(id, rest); else this.sent.delete(id);
-    }
+    for (const q of [...this.sent.values()].flat()) if (this.wasOld.has(q.id) && !qs.includes(q)) qs.push(q);
     return qs;
   }
   /** A message given to a turn (`into`: as it ran), with what the agent hasn't been told. */
@@ -191,7 +192,7 @@ export class Questions {
   private verdict(turn: string, had: boolean, ids = [...(this.given.get(turn)?.keys() ?? [])]) { for (const id of ids) if (had) this.had(id); else this.lost(id); }
   /** The agent has this message. */
   private had(id: string) {
-    this.sent.delete(id);
+    for (const q of this.sent.get(id) ?? []) this.settled(q);
     this.untold = this.untold.filter((x) => x.by !== id);
     this.back(id);
   }

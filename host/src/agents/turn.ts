@@ -40,15 +40,33 @@ export function agentEnv(env: Record<string, string | undefined> = process.env):
   return out;
 }
 
-/** The steers a program was given that it takes in at its next step (Claude Code, Codex): when each is read.
- *  `step`: a step ended (a tool's result, or the reply's end), so the request after it has every steer given before;
- *  `request`: a new request's answer began; `work`: the agent said or did something. */
+/** The steers a program was given that it takes in at its next step (Claude Code, Codex): when each is read. One is, once
+ *  the agent says or does something in answer to a request that has it.
+ *  `step`: a tool's result, so the request after it has every steer given before; `next`: the reply's end, after which the
+ *  first one waiting has a request of its own, and the others wait behind it; `took`: the program says it put this one in
+ *  the conversation (false: none waits with that text), so whatever it answers after has it; `request`: a new request's
+ *  answer began; `work`: the agent said or did something. */
 export function steerReads() {
-  let given: (() => void)[] = [], next: (() => void)[] = [], now: (() => void)[] = [];
+  type Steer = { read: () => void; text?: string };
+  let given: Steer[] = [], next: Steer[] = [], now: Steer[] = [];
+  // (said to be in the conversation before the program's answer that it took them was read here; worked: and answered)
+  let early: { text: string; worked: boolean }[] = [];
   return {
-    add(read?: () => void) { if (read) given.push(read); },
+    /** `sure`: it's in the request being made. */
+    add(read?: () => void, text?: string, sure = false) {
+      if (!read) return;
+      const e = early.find((x) => x.text === text);
+      if (e) early = early.filter((x) => x !== e);
+      if (e?.worked) read(); else (e || sure ? now : given).push({ read, text });
+    },
+    took(text: string): boolean {
+      for (const l of [next, given]) { const i = l.findIndex((x) => x.text === text); if (i >= 0) { now.push(...l.splice(i, 1)); return true; } }
+      early.push({ text, worked: false });
+      return false;
+    },
     step() { next.push(...given); given = []; },
+    next() { if (!next.length) next.push(...given.splice(0, 1)); },
     request() { now.push(...next); next = []; },
-    work() { const r = now; now = []; for (const f of r) f(); },
+    work() { const r = now; now = []; for (const e of early) e.worked = true; for (const x of r) x.read(); },
   };
 }

@@ -4,7 +4,7 @@
 // one that never reached the agent leaves its question open; answered twice (two devices): one message.
 //   bun host/test/test-questions.mjs
 // ci: checks.1 order=66 runner=bun
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
 import { askedOf, inShort, Questions } from "../src/chats/questions.ts";
@@ -19,6 +19,8 @@ const { ok, done } = check("questions");
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 process.env.STUB_REQUESTS = join(home, "requests.log");
+/** while this file is there, the reply of the stand-in for Claude Code to a message with its words in it stops after its first piece */
+const HOLD = process.env.STUB_HOLD = join(home, "hold");
 /** what the stand-in agent was given, each message in turn */
 const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).text) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -295,6 +297,63 @@ for (const [after, now] of [["found it", "q1"], ["and so", ""]]) {
   r.add(() => got.push("b")); r.request(); r.work();
   ok(got.join() === "a", "…but by the next request's answer; one sent after the step ended waits for the one after", got);
   r.step(); r.request(); r.work(); r.work(); ok(got.join() === "a,b", "…each once", got);
+  got.length = 0; for (const x of ["c", "d", "e"]) r.add(() => got.push(x), x);
+  r.next(); r.next(); r.request(); r.work(); ok(got.join() === "c", "after a reply's end, the first one waiting has a request of its own, not the ones behind it", got);
+  r.took("e"); r.work(); ok(got.join() === "c,e", "one the program says it took is in what it does next", got);
+  r.took("f"); r.add(() => got.push("f"), "f"); ok(got.at(-1) === "e", "…also when that's said before it's known here"); r.work(); ok(got.at(-1) === "f", "…read once the agent does something", got);
+  r.took("g"); r.work(); r.add(() => got.push("g"), "g"); ok(got.at(-1) === "g", "…or has already", got);
+}
+{
+  // ---- several messages while one reply runs: Claude Code answers them one after another
+  const k = C.create("claude", "several").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "One?" }, { question: "Two?" }, { question: "Three?" }]);
+  C.send(k, { id: "s1", text: "slow" }); await sleep(200);
+  await verb("chat.answer", { conversation: k, question: "q1", id: "v1", text: "yes" });
+  C.send(k, { id: "s2", text: "slow too", steer: true });
+  await verb("chat.dismiss", { conversation: k, question: "q3" });
+  await verb("chat.answer", { conversation: k, question: "q2", id: "v2", text: "no" });
+  const m = given().length;
+  await until(() => given().at(-1).startsWith("slow too")); await sleep(100);
+  C.interrupt(k); await idle(k);
+  const left = () => [open(k), C.questions.get(k).toTell([]).map((q) => q.id).join()].join("|");
+  const now = left(); restart();
+  ok(now === "q2|q3" && left() === now, "stopped after the first was answered: what the later ones carried is open, and told, again", [now, left(), given().slice(m)]);
+}
+for (const [text, now] of [["quiet", "|"], ["quiet one", "q2|"]]) {
+  // ---- Codex acts on an answer without a word
+  const k = C.create("codex", text).id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "Which file?" }, { question: "Which folder?" }, { question: "Which name?" }]);
+  await verb("chat.dismiss", { conversation: k, question: "q3" });
+  C.send(k, { id: "s1", text: "hello again" }); await idle(k);
+  C.send(k, { id: "s2", text }); await sleep(200);
+  await verb("chat.answer", { conversation: k, question: "q1", id: "u1", text: "summary.txt" });
+  await sleep(50);
+  await verb("chat.answer", { conversation: k, question: "q2", id: "u2", text: "docs" });
+  await until(() => evs(k, "turn.event").some((e) => e.params.event.type === "tool_call_finished")); await sleep(50);
+  C.interrupt(k); await idle(k);
+  const left = [open(k), C.questions.get(k).toTell([]).map((q) => q.id).join()].join("|"); restart();
+  ok(left === now && open(k) === now.split("|")[0], text === "quiet" ? "Codex took the answers in and ran a command, saying nothing: it had them" : "…one it hasn't taken in yet is open again", [left, open(k)]);
+}
+{
+  // ---- an older host's question: its answer had, and the message after it never
+  const k = C.create("claude", "older").id, L = C.get(k);
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  L.append("chat.ask", { text: "Old one?" }, true);
+  await idle(k);
+  C.send(k, { id: "o1", text: "slow yes" }); await sleep(200);
+  C.running.get(k).canSteer = () => false;
+  C.send(k, { id: "o2", text: "slow and this" });
+  await until(() => given().at(-1).startsWith("slow and this")); await sleep(50);
+  C.interrupt(k); await idle(k);
+  const now = open(k); restart();
+  ok(now === "" && open(k) === "", "an older host's question, answered; the next message stopped before anything came of it: still closed", [now, open(k)]);
+  // (and neither had: open again)
+  C.get(k).append("chat.ask", { text: "Old two?" }, true);
+  C.send(k, { id: "o3", text: "slow yes" }); await sleep(200); C.running.get(k).canSteer = () => false;
+  C.send(k, { id: "o4", text: "and this" }); C.interrupt(k); await idle(k);
+  ok(open(k) === "q2", "…neither had: open again", open(k));
 }
 {
   // ---- one id is one message
@@ -386,10 +445,12 @@ for (const [after, now] of [["found it", "q1"], ["and so", ""]]) {
   C.running.get(k).canSteer = () => false;
   await verb("chat.answer", { conversation: k, question: "q2", id: "f2", text: "yes" });
   let full = false;
+  writeFileSync(HOLD, "[The person's answer");
   L.append = (method, p, sync) => { if (full || (method === "chat.receipt" && p.state === "started")) { full = true; throw new Error("no space"); } return append(method, p, sync); };
   await until(() => full); await until(() => !C.isRunning(k)); await sleep(100);
   const was = open(k);
   L.append = append;
+  rmSync(HOLD);
   C.send(k, { id: "s3", text: "hello again" }); await idle(k);
   ok(was === "q2" && open(k) === "q2", "the log full as an answer's turn starts: its question is open again, at once and in the log", [was, open(k)]);
 }

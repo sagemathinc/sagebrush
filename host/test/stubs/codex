@@ -5,6 +5,7 @@
 //   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted")
 //   "fail …"   the turn fails, with an error
 //   "cmd …"    a command runs (started, then completed with its output) before the reply
+//   "quiet …"  after 500 ms it says which steers it took in (the first only, for "quiet one …"), runs a command, then waits
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
@@ -67,6 +68,16 @@ async function runTurn(id, text) {
     if (t.interrupted) return;
     item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and so" });
     await sleep(600);
+  }
+  // (a steer taken into the conversation, as Codex says it, and a command in answer to it, with no word)
+  if (text.startsWith("quiet")) {
+    const item = (method, x) => note(method, { turnId: id, item: x }), say = (s, i) => item("item/completed", { type: "userMessage", id: `${id}-u${i}`, content: [{ type: "text", text: s }] });
+    say(text, 0);
+    await sleep(500);
+    t.steers.slice(0, text.startsWith("quiet one") ? 1 : 9).forEach((s, i) => say(s.text, i + 1));
+    const c = { type: "commandExecution", id: `${id}-c`, command: "true" };
+    item("item/started", c); item("item/completed", { ...c, aggregatedOutput: "", exitCode: 0, status: "completed" });
+    await sleep(1000);
   }
   if (t.interrupted) return;
   if (text === "ratelimited") {
