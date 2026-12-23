@@ -349,10 +349,11 @@ async function main() {
   }
   // (a notebook as written: all of it, cells with their outputs, its language, its metadata, everything a later save
   // replaces; key order aside.  Not the store's own envelope, which the workspace sets on every write (the revision,
-  // the journal's marks, and the name, from the path): the correctness review B1-COPY-1)
+  // the journal's marks, the autosave's id, and the name, from the path): the correctness review B1-COPY-1.  Every field
+  // IdbStore.save leaves out of a record is here: test-share-copy-race.mjs reads them from stores.js)
   const canon = (v: any): any => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
   const asWritten = (d: any) => {
-    const { id: _i, rev: _r, updated: _u, baseRev: _b, j: _j, hash: _h, unjournaled: _n, stampOf: _s, name: _m, ...rest } = d ?? {};
+    const { id: _i, rev: _r, updated: _u, baseRev: _b, j: _j, hash: _h, unjournaled: _n, stampOf: _s, name: _m, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...rest } = d ?? {};
     return JSON.stringify(canon({ ...rest, cells: rest.cells ?? [], mode: rest.mode ?? "python" }));
   };
   const sameDoc = (a: any, b: any) => asWritten(a) === asWritten(b);
