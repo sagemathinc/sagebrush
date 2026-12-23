@@ -85,3 +85,17 @@ print(matrix(QQ, [[h, _sage_const_1 ]]) == N, N == matrix(QQ, [[h, _sage_const_1
 print(matrix(SR, [[t/(t + _sage_const_1 )]]) == matrix(SR, [[SR(t)/(t + _sage_const_1 )]]), matrix(AA, [[_sage_const_1 , _sage_const_2 ]]) == matrix([[X**_sage_const_0 , _sage_const_2 ]]))
 f = x/(x + _sage_const_1 ); print(matrix(SR, [[SR(f)]]) == matrix([[f]]), matrix([[f]]) == matrix(SR, [[SR(f)]]))
 print(SR(f), SR((m + _sage_const_1 )/n), (f + SR(_sage_const_1 )).parent() is SR)
+
+print("divided by a polynomial of an extension field, of a number field, or in another variable")
+k4 = GF(_sage_const_4 , 'a')['x'].gen(); y = QuadraticField(_sage_const_2 , 's')['x'].gen(); z = ZZ['z'].gen(); z6 = Zmod(_sage_const_6 )['x'].gen()
+print((matrix([[k4, _sage_const_1 ], [_sage_const_0 , k4]])/k4).list(), (matrix([[k4]])/(k4**_sage_const_0 )).list(), (matrix([[k, _sage_const_1 ]])/w).list())
+print((matrix([[k]])/k.parent()(_sage_const_2 )).list(), (matrix([[k, _sage_const_1 ]])/(k + _sage_const_1 )).list(), (matrix([[k]])/x).list())
+N = matrix([[y, _sage_const_1 ], [_sage_const_0 , y]])
+print((N*x).list(), (x*N).list(), (matrix([[x, _sage_const_0 ], [_sage_const_0 , x]]) + N).list(), (N*matrix([[x, _sage_const_1 ], [_sage_const_1 , x]])).list(), matrix([[x]])*vector([y]))
+print(vector([x])/m, vector([x, _sage_const_1 ])/x, vector([w])/k, vector([_sage_const_1 /w])/w, vector([m])/x, vector([w, _sage_const_1 ])/w.parent()(_sage_const_2 ), vector([k])/(_sage_const_2 *k))
+for f in (lambda: matrix([[x]])/z6, lambda: matrix([[m, _sage_const_1 ], [_sage_const_0 , m**_sage_const_2 ]])/z6, lambda: vector([_sage_const_1 /x])/z, lambda: vector([x])*z,
+          lambda: _sage_const_1 /x + z, lambda: z - _sage_const_1 /x, lambda: (_sage_const_1 /x)*z, lambda: z/(_sage_const_1 /x), lambda: (_sage_const_1 /x) + (_sage_const_1 /z), lambda: _sage_const_1 /x == z):
+    try:
+        print(f())
+    except TypeError as e:
+        print("TypeError")

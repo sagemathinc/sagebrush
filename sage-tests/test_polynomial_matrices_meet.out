@@ -59,3 +59,18 @@ True True False
 True False
 True True
 x/(x + 1) (x + 1)/y True
+divided by a polynomial of an extension field, of a number field, or in another variable
+[1, 1/x, 0, 1] [x] [1, 1/x]
+[3*x] [x/(x + 1), 1/(x + 1)] [1]
+[x^2, x, 0, x^2] [x^2, x, 0, x^2] [2*x, 1, 0, 2*x] [x^2 + 1, 2*x, x, x^2] (x^2)
+(1) (1, 1/x) (1) (1/x^2) (1) (3*x, 3) (3)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False

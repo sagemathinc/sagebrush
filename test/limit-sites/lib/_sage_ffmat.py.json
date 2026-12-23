@@ -353,6 +353,11 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _by_inverse :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (M.parent(), P)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a coercion TypeError, not a limit: polynomials over Zmod(n), n composite, have no fractions, as in Sage"
+ },
  "lib/_sage_ffmat.py :: _check_field_work :: lambda: NotImplementedError(\"%s exceeds the finite field work budget\" % what)) #0": {
   "class": "3",
   "disposition": {
