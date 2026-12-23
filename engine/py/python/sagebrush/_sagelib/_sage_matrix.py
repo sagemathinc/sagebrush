@@ -3071,6 +3071,10 @@ class Matrix:
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")
+        if isinstance(B, Vector) and B.base_ring() not in (_sa().ZZ, _sa().QQ):
+            x = _ffmat()._nf()._solve_poly_side(self, B, check)
+            if x is not None:
+                return x
         if self._base is _sa().SR:
             M = _ffmat()._nf()._nf_view(self)
             if M is not self:

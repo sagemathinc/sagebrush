@@ -5,7 +5,7 @@ import itertools
 from fractions import Fraction as _F
 
 from _sage_ffmat import (FFMatrix, FFVector, _algebraic, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_ring, _num_kind, _over,
-                         _real_part_field, _rel_base, _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
+                         _real_numeric_kind, _real_part_field, _rel_base, _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
 
 
 def _nf_meet(R, S, a, b):
@@ -118,6 +118,106 @@ def _matrix_times_vector(M, v, left):
     raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
 
 
+def _polynomials(b):
+    """The ring of the polynomials (or fractions) in a vector over SR like
+    vector([t, 1]), of them and of rational numbers; else None."""
+    import _sage_matrix as sm
+    sa = _sa()
+    if b.base_ring() is not sa.SR:
+        return None
+    P = [sa.parent(x) for x in b if not isinstance(x, (int, _F))]
+    return P[0] if P and sm._poly_base(P[0]) and all(p is P[0] for p in P) else None
+
+
+def _solve_poly_side(M, b, check=True):
+    """M.solve_right(b, check) for M over a ring of numbers and a vector b of
+    polynomials or fractions in one variable; None for the others.  With b
+    the sum of b_j*u^j over d, the solution is the sum of x_j*u^j over d for
+    M*x_j = b_j: the systems are solved where M and the coefficients meet.
+
+    TESTS::
+
+        sage: R.<t> = QQ[]; matrix(QQ, [[1, 2], [3, 1/3]]).solve_right(vector(R, [1, t]))
+        (6/17*t - 1/17, -3/17*t + 9/17)
+        sage: K.<a> = QuadraticField(2); x = matrix(K, [[a + 1]]).solve_right(vector(R, [t])); x, x.base_ring()
+        (((a - 1)*t), Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?)
+        sage: matrix(K, [[a]]).solve_right(vector(R.fraction_field(), [1/t]))
+        (1/2*a/t)
+        sage: vector([t, 1]) / matrix(QQ, [[1, 2], [3, 4]]), matrix(GF(7), [[2]]).solve_right(vector(R, [1]))
+        ((-2*t + 3/2, t - 1/2), (4))
+        sage: matrix(RDF, [[1, 2], [2, 4]]).solve_right(vector(R, [t, 2*t]))
+        (t, 0)
+        sage: matrix(QQ, [[1], [1]]).solve_right(vector(R, [t, t + 1]))
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+    """
+    import _sage_matrix as sm
+    if not isinstance(b, sm.Vector) or isinstance(b, sm.SeriesVector):
+        return None
+    sa = _sa()
+    R, S = M.base_ring(), b.base_ring()
+    S = _polynomials(b) or S
+    if S is R or not sm._poly_base(S) or sm._poly_base(R) or not (R is sa.ZZ or R is sa.QQ or _ring_class(R) or _real_numeric_kind(R)):
+        return None
+    from _sage_frac import _FractionField
+    T = S.ring() if isinstance(S, _FractionField) else S
+    C = T.base_ring()
+    if C is sa.SR or sm._poly_base(C):
+        return None
+    if len(b) != M.nrows():
+        raise ValueError("number of rows of self must equal degree of right-hand side")
+    d, nums = T(1), list(b)
+    if T is not S:
+        for x in {repr(x.denominator()): x.denominator() for x in nums}.values():
+            if x != 1:
+                d = d.lcm(x)
+        nums = [T((S(x) * d).numerator()) for x in nums]
+    rows = [T(x).list() for x in nums]
+    n = max([len(r) for r in rows] + [1])
+    try:
+        xs = [M.solve_right(sa.vector(C, [r[j] if j < len(r) else 0 for r in rows]), check) for j in range(n)]
+    except (ValueError, NotImplementedError) as e:
+        if type(e) is ValueError or n == 1 or not _num_kind(R):
+            raise
+        # (numpy's refusal of a singular or complex system: by elimination)
+        import _sage_ffmat_more as more
+        return more._solve_over(M, b, sa.SR, check)
+    except TypeError:
+        if n > 1 or d.degree() > 0:
+            raise
+        # (constants that no common ring holds: the rational ones go to R)
+        try:
+            c = [R(sa.QQ(r[0] if r else 0) / sa.QQ(d.list()[0])) for r in rows]
+        except (TypeError, ValueError, ArithmeticError):
+            c = None
+        if c is None:
+            raise
+        return M.solve_right(sa.vector(R, c), check)
+    F = xs[0].base_ring()
+    if F is sa.SR:
+        u = sa.SR(T.gen())
+        at = lambda cs: sum((c * u ** j for j, c in enumerate(cs)), sa.SR(0))
+        return _sr_vector([at(cs) / at(map(sa.SR, d.list())) for cs in zip(*xs)])
+    d0 = d.list()[0] if d.degree() <= 0 else None
+    try:
+        A = F[T.variable_name()]
+        P = A.fraction_field()
+    except (TypeError, NotImplementedError):
+        # (no field of fractions here: constants over F, or polynomials)
+        if d0 is None:
+            raise NotImplementedError("solving a system over %r and %r is not available in sagebrush yet" % (R, S)) from None
+        xs = [[x / F(d0) for x in v] if d0 != 1 else list(v) for v in xs]
+        return sa.vector(F, xs[0]) if n == 1 else sa.vector([A(list(cs)) for cs in zip(*xs)])
+    if R is sa.ZZ and C is sa.ZZ:
+        # (over Frac(ZZ[u]), as Sage)
+        P = T.fraction_field()
+        e = sa.lcm([1] + [sa.QQ(c).denominator() for x in xs for c in x])
+        return sa.vector(P, [P(T([sa.ZZ(c * e) for c in cs])) / P(e * d) for cs in zip(*xs)])
+    D = A([F(c) for c in d.list()])
+    return sa.vector(P, [P(A(list(cs))) / P(D) for cs in zip(*xs)])
+
+
 def _solve_meeting(M, b, check=True):
     """M.solve_right(b, check) over the ring where M and b meet, when one of
     them is over a number field, AA, QQbar or SR; None for the others, for
@@ -135,6 +235,9 @@ def _solve_meeting(M, b, check=True):
     is_mat = isinstance(b, (sm.Matrix, FFMatrix))
     if not is_mat and _vec_base(b) is None:
         return None
+    x = _solve_poly_side(M, b, check)
+    if x is not None:
+        return x
     sa = _sa()
     R, S = M.base_ring(), b.base_ring()
     if S is R or S is sa.ZZ or S is sa.QQ and R is not sa.ZZ or not {_ring_class(R), _ring_class(S)} & {"nf", "rel", "AA", "QQbar", "SR"}:
@@ -157,6 +260,8 @@ def _solve_meeting(M, b, check=True):
         if c is not None:
             return M.solve_right(c, check)
     if P is None:
+        if "mod" in (_ring_class(R), _ring_class(S)) and sa.SR in (R, S):
+            raise TypeError("positive characteristic not allowed in symbolic computations")
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
     if _num_kind(P) and (_nf_ring(R) or _algebraic(R) and not (M.is_square() and _vector_pushout(R, _real_part_field(P)) == _real_part_field(P))):
         x = _solve_exactly(M, b, P, check)
@@ -186,18 +291,14 @@ def _rational_side(R, S, b):
         ((1/14*n), (n))
         sage: b = vector(N, [2]); [matrix(F, [[4]]).solve_right(b) for F in (AA, QQbar, RDF, RR, GF(7))]
         [(1/2), (1/2), (0.5), (0.500000000000000), (4)]
-        sage: M.solve_right(vector(R, [t]))
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: matrices over Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? are not available in sagebrush yet
         sage: M.solve_right(vector(L, [b]))
         Traceback (most recent call last):
         ...
         TypeError: no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?'
     """
-    if _ring_class(R) not in ("nf", "rel", "num", "AA", "QQbar", "mod"):
+    if _ring_class(R) not in ("nf", "rel", "num", "AA", "QQbar", "mod") and not _real_numeric_kind(R):
         return None
-    sa, known = _sa(), _ring_class(S) in ("nf", "rel", "num", "SR") + (("AA", "QQbar") if _ring_class(R) == "mod" else ())
+    sa, known = _sa(), _ring_class(S) in ("nf", "rel", "num") or _ring_class(R) != "mod" and (_ring_class(S) == "SR" or _real_numeric_kind(S))
 
     def entry(x):
         if not known:

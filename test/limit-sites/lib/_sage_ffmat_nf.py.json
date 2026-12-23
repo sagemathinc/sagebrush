@@ -9,11 +9,6 @@
   "owner": "number fields",
   "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
  },
- "lib/_sage_ffmat_nf.py :: _rational_side :: NotImplementedError: matrices over Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? are not available in sagebrush yet #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a doctest: M*x = b with a polynomial that is not constant in b needs matrices over K['t'], which are not available yet"
- },
  "lib/_sage_ffmat_nf.py :: _scalar_meet :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), P)) #0": {
   "class": "none",
   "owner": "number fields",
@@ -23,5 +18,20 @@
   "class": "none",
   "owner": "number fields",
   "reason": "Rings whose meeting isn't modelled: the right-hand side's entries are converted into the matrix's ring, as before; nothing is refused."
+ },
+ "lib/_sage_ffmat_nf.py :: _solve_poly_side :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "no limit: RDF, CDF and CC have no field of fractions of polynomials here, so the solution is given over the field or as polynomials, or refused by name on the next line"
+ },
+ "lib/_sage_ffmat_nf.py :: _solve_poly_side :: except (ValueError, NotImplementedError) as e: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "no limit: numpy's refusal of a singular or complex system of polynomials is followed by elimination; every other error is raised again"
+ },
+ "lib/_sage_ffmat_nf.py :: _solve_poly_side :: raise NotImplementedError(\"solving a system over %r and %r is not available in sagebrush yet\" % (R, S)) from None #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a solution with a denominator over RDF, CDF or CC, where the field of fractions of polynomials is not available yet"
  }
 }

@@ -1487,6 +1487,10 @@ def _matrix_divide(A, B):
         (-1, 3)
     """
     RA, RB = A.base_ring(), B.base_ring()
+    from _sage_matrix import _poly_base
+    import _sage_ffmat_nf as _ffnf
+    if not hasattr(A, "nrows") and not _poly_base(RB) and (_poly_base(RA) or _ffnf._polynomials(A)):
+        return B.solve_left(A)
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)
     R = RA if RA is RB else _vector_pushout(RB, RA)

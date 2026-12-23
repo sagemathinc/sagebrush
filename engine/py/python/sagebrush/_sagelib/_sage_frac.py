@@ -277,9 +277,10 @@ def _pair(a, b, op, reverse=False):
 
 def _array_operand(o):
     """Whether o is a list, tuple, vector or matrix: arithmetic never reads
-    its entries as coefficients (a vector or matrix scales itself)."""
+    its entries as coefficients (a vector or matrix scales itself); or None,
+    _pair's "no common parent" (it was read as 0: Zmod(6)(5) - 1/y was -1/y)."""
     mat, ff = _sys.modules.get("_sage_matrix"), _sys.modules.get("_sage_ffmat")
-    return (isinstance(o, (list, tuple, dict, str)) or (mat is not None and isinstance(o, mat.Matrix))
+    return (o is None or isinstance(o, (list, tuple, dict, str)) or (mat is not None and isinstance(o, mat.Matrix))
             or (ff is not None and isinstance(o, (ff.FFVector, ff.FFMatrix))))
 
 
