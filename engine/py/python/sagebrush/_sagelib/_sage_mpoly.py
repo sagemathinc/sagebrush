@@ -973,9 +973,8 @@ def _coerces_into(S, R):
         return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
-    # GF(9, 'a'), QuadraticField(2, 'a'))
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
+    # Coefficient fields (including QQ) can also have a name and a generator.
+    elif _ring_kind(S) is None and hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
@@ -2816,7 +2815,7 @@ def _join(B, A, scalar=False):
     if a in inexact or b in inexact:
         from _sage_rpoly import _field, _info
         F, E = (A, B) if a in inexact else (B, A)
-        if _kind(E) == "nf" and _nf_root(E) is None:
+        if _kind(E) == "nf" and not _has_place(E):
             return None
         double, cplx, prec = _info(F)
         if cplx or _kind(E) == "AA" or _kind(E) == "nf" and _sa().AA.has_coerce_map_from(E):
@@ -2826,7 +2825,7 @@ def _join(B, A, scalar=False):
         return B if _nf_image(A, B) is not None else A if _nf_image(B, A) is not None else None
     if a == "nf" or b == "nf":
         X, K = (A, B) if b == "nf" else (B, A)
-        return X if _nf_root(K) is not None and X.has_coerce_map_from(K) else None
+        return X if _has_place(K) and X.has_coerce_map_from(K) else None
     return A if a == "QQbar" else B
 
 
@@ -2864,54 +2863,53 @@ def _is_algebraic(B):
     return _kind(B) in ("AA", "QQbar")
 
 
-def _nf_root(K):
-    """The generator of the number field K as an algebraic number, by its
-    embedding (quadratic fields and cyclotomic fields have one), or None."""
-    sa = _sa()
-    n, emb = getattr(K, "_cyclotomic_order", None), getattr(K, "_emb", None)
-    if n is not None:
-        return sa.QQbar.zeta(int(n))
-    if emb is None or K.degree() != 2:
-        return None
-    c, b, _ = K.polynomial().list()
-    if b:
-        return None
-    r = sa.QQbar(-c).sqrt()
-    return -r if str(emb).startswith("-") else r
+def _has_place(K):
+    """Whether the number field K has an embedding in the complex numbers
+    (quadratic and cyclotomic fields, and those made with embedding=)."""
+    from _sage_nf import _nf_embedded
+    return getattr(K, "_cyclotomic_order", None) is not None or _nf_embedded(K)
+
+
+def _quadratic(K):
+    """(a, b, D, s) for the quadratic field K of a*x^2 + b*x + c with an
+    embedding: its generator is (-b + s*sqrt(D))/(2*a) there, for the
+    square root of D that is positive or a positive multiple of I."""
+    c, b, a = K.polynomial().list()
+    D = b * b - 4 * a * c
+    r = 2 * a * K._chosen_root() + b
+    return a, b, D, 1 if (r if D > 0 else r.imag()) > 0 else -1
 
 
 def _sqrt_in(d, L):
-    """The square root of the integer d (positive, or a positive multiple of
-    I) in L, a quadratic or a cyclotomic field with its embedding, or None."""
+    """The square root of the rational number d (positive, or a positive
+    multiple of I) in L, a quadratic or a cyclotomic field with its
+    embedding, or None."""
     sa = _sa()
-    n = getattr(L, "_cyclotomic_order", None)
+    d, n = sa.QQ(d), getattr(L, "_cyclotomic_order", None)
     if n is None:
-        # d = r^2 e for L = QQ(sqrt(e))
-        r = sa.QQ(d) / -sa.ZZ(L.polynomial()[0])
-        if r < 0 or not r.is_square():
-            return None
-        r = L(r.sqrt()) * L.gen()
-        return -r if str(L._emb).startswith("-") else r
-    D = int(sa.ZZ(d).squarefree_part())
+        a, b, D, s = _quadratic(L)
+        r = d / D
+        return s * r.sqrt() * (2 * a * L.gen() + b) if r > 0 and r.is_square() else None
+    D = int(sa.ZZ(d.numerator() * d.denominator()).squarefree_part())
     D = D if D % 4 == 1 else 4 * D
     if n % abs(D):
         return None
     # the quadratic Gauss sum: the square root of the discriminant D
     w = L.gen() ** (int(n) // abs(D))
     g = sum((int(sa.kronecker(D, a)) * w ** a for a in range(1, abs(D))), L(0))
-    return g * (sa.QQ(d) / D).sqrt()
+    return g * (d / D).sqrt()
 
 
 def _nf_image(K, L):
     """The image of the generator of K in L, for quadratic and cyclotomic
     fields with their embeddings; None if K is not in L or not of these."""
-    if _nf_root(K) is None or _nf_root(L) is None:
-        return None
-    sa = _sa()
     m, n = getattr(K, "_cyclotomic_order", None), getattr(L, "_cyclotomic_order", None)
+    if any(o is None and not (F.degree() == 2 and _has_place(F)) for F, o in ((K, m), (L, n))):
+        return None
     if m is None:
-        r = _sqrt_in(-sa.ZZ(K.polynomial()[0]), L)
-        return -r if r is not None and str(K._emb).startswith("-") else r
+        a, b, D, s = _quadratic(K)
+        r = _sqrt_in(D, L)
+        return None if r is None else (s * r - b) / (2 * a)
     m = int(m)
     if n is None:
         if m == 4:
@@ -2940,10 +2938,9 @@ def _into_base(B, c):
         if _is_number_field(B):
             r = _nf_image(P, B)
         else:
-            from _sage_qqbar import _embed_nf
-            r = _nf_root(P)
-            if r is not None:
-                r = _embed_nf([_F(x) for x in v], r)
+            r = None
+            if _has_place(P):
+                r = _sa().QQbar(c)
                 return r if _kind(B) == "QQbar" else B(r)
         if r is None:
             raise TypeError("no canonical coercion from %s to %s" % (P, B))
@@ -6712,11 +6709,11 @@ def _roots_in(h, i, ring, native=False):
         if any(key(a) == key(b) for a, b in zip(roots, roots[1:])):
             raise NotImplementedError("variety order for tied number field factors is not implemented")
     roots = [r for r, _ in roots]
-    if not native and _is_number_field(ring) and getattr(ring, "_real_embedding", None) is not None:
+    if not native and _is_number_field(ring) and getattr(ring, "_exact_root", None) is not None:
         def key(r):
             value = 0
             for c in reversed(r.list()):
-                value = value * ring._real_embedding + c
+                value = value * ring._exact_root + c
             return value
         roots.sort(key=key, reverse=True)
     return roots
