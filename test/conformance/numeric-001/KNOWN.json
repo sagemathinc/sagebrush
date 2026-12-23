@@ -1251,11 +1251,13 @@
     }
   },
   "NP251-result-type-004": {
-    "reason": "Structured dtype promotion is silently replaced by float64 (B40 F8).",
+    "reason": "Structured dtypes are not supported: refused with a TypeError, not NumPy's DTypePromotionError (B40 F8).",
     "observed": {
       "id": "NP251-result-type-004",
-      "value": {
-        "dtype": "float64"
+      "error": {
+        "class": "TypeError",
+        "message": "Cannot interpret '[('x', 'i4')]' as a data type",
+        "phase": "expression"
       },
       "warnings": []
     }

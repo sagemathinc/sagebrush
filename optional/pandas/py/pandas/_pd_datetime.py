@@ -552,6 +552,8 @@ def to_datetime(arg, errors="raise", dayfirst=False, yearfirst=False, utc=False,
     """pandas' to_datetime for naive times: a string, datetime or number
     gives a Timestamp (or NaT), a list, tuple or array a DatetimeIndex, a
     Series a Series of datetime64[us]."""
+    from ._pd_dtypes import unzero
+    arg = unzero(arg)
     if errors not in ("raise", "coerce"):
         raise ValueError("errors must be one of 'raise', or 'coerce'.")
     if dayfirst or yearfirst or utc:

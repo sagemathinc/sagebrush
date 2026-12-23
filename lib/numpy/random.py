@@ -235,7 +235,19 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
             low, high = _wide_bound(low), _wide_bound(high)
         if shape is None:
             shape = list(_np.broadcast_shapes(*shapes))
-        low, high = (x if isinstance(x, int) else _np.broadcast_to(x, tuple(shape)) for x in (low, high))
+        # (the bounds need only broadcast together with size, as NumPy's iterator over the three: where that is a larger
+        # shape, the draws use its first places in order, and every bound is still checked)
+        full = _np.broadcast_shapes(tuple(shape), *shapes)
+        if full != tuple(shape):
+            _r.bounded(g, *(x if isinstance(x, int) else _np.broadcast_to(x, full) for x in (low, high)), list(full), lemire,
+                       dt.name, bool(endpoint), True)
+
+        def bound(x):
+            if isinstance(x, int):
+                return x
+            x = _np.broadcast_to(x, full)
+            return x if full == tuple(shape) else x.ravel()[:_math.prod(shape)].reshape(tuple(shape))
+        low, high = bound(low), bound(high)
     else:
         low, high = (int(x.item()) if isinstance(x, _np.ndarray) else x for x in (low, high))
     r = _r.bounded(g, low, high, shape, lemire, dt.name, bool(endpoint))

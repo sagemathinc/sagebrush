@@ -1,0 +1,102 @@
+Finite Field of size 2
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field of size 2 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field of size 2 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field of size 2 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+Finite Field of size 5
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field of size 5 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field of size 5 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field of size 5 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+Finite Field in a of size 2^2
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field in a of size 2^2 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field in a of size 2^2 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field in a of size 2^2 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+Finite Field in b of size 3^2
+in (1, 1, 1, 1)
+in, over ZZ (1, 1, 0, 0)
+in, parent True
+out TypeError: element [1, 0, 0, 0] is not in free module
+out, a vector TypeError: element [1, 1, 1, 0] is not in free module
+zero ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+out of the zero space TypeError: element [0, 0, 0, 1] is not in free module
+subspace Vector space of degree 4 and dimension 1 over Finite Field in b of size 3^2 | Basis matrix: | [1 1 1 1]
+subspace, no generators Vector space of degree 4 and dimension 0 over Finite Field in b of size 3^2 | Basis matrix: | []
+subspace, a generator outside ArithmeticError: argument gens (= [(1, 1, 0, 0), (0, 1, 0, 0)]) does not generate a submodule of self
+subspace, a list outside ArithmeticError: argument gens (= [[0, 1, 0, 0]]) does not generate a submodule of self
+span, a generator outside Vector space of degree 4 and dimension 1 over Finite Field in b of size 3^2 | Basis matrix: | [0 1 0 0]
+the whole space (1, 0, 1, 0)
+random (True, True, True)
+random, the zero space (0, 0, 0, 0)
+True True
+large (True, True, True, True)
+large, a vector outside TypeError: element [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0] is not in free module
+large (True, True, True, True)
+large, a vector outside TypeError: element [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 49, 55, 61, 67, 73, 79, 85, 91, 97, 2, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 98, 3, 9, 15, 22] is not in free module
+Real Double Field
+own (True, True, True, True, 1)
+lists and tuples (False, False)
+random True
+the basis [True, True]
+full rank True
+Complex Double Field
+own (True, True, True, True, 1)
+lists and tuples (False, False)
+the basis [True, True]
+full rank True
+Real Field with 53 bits of precision
+own (True, True, True, True, 1)
+lists and tuples (False, False)
+random True
+the basis [True, True]
+full rank True
+Complex Field with 53 bits of precision
+own (True, True, True, True, 1)
+lists and tuples (False, False)
+the basis [True, True]
+full rank True
+Real Field with 100 bits of precision
+own (True, True, True, True, 1)
+lists and tuples (False, False)
+random True
+the basis [True, True]
+full rank True
+Complex Field with 30 bits of precision
+own (True, True, True, True, 1)
+lists and tuples (False, False)
+the basis [True, True]
+full rank True

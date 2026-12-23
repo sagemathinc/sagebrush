@@ -12,7 +12,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, column_of_rows, refuse_complex_column, set_values, check_hold, enlarge_column, enlarge_empty, enlarge_warn
-from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
+from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed, unzero
 from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
 from ._pd_series import Series, aligned, _ctor_aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, object_filled, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
@@ -567,6 +567,7 @@ class DataFrame(object):
         vals = dict((k, listed(v) if k in keys else v) for k, v in data.items())
         # (the Series given as Series, not made from dicts: pandas casts those to the dtype before aligning them)
         given = set(k for k, v in vals.items() if isinstance(v, Series))
+        vals = dict((k, unzero(v)) for k, v in vals.items())
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
         if dicts:
@@ -825,6 +826,11 @@ class DataFrame(object):
             a.flags.writeable = False
         return a
 
+    # (pandas': an array's operator with a frame is the frame's reflected one)
+    __array_priority__ = 1000
+    # (but an array's in-place operator writes into the array)
+    _pyjs_inplace_operand = True
+
     def __array__(self, dtype=None, copy=None):
         if dtype is not None:
             cols, n, what = self._pd_cols, len(self), "numpy.asarray(DataFrame, dtype=)"
@@ -924,6 +930,14 @@ class DataFrame(object):
             out._pd_block = ()
         out = self._pd_carry_rowblk(out, range(len(self._pd_cols)))
         return out._pd_merge_rowblk() if deep else out
+
+    def merge(self, *args, **kwargs):
+        """A callable method even with a column named merge; joins remain outside the subset."""
+        raise _unsupported("DataFrame.merge")
+
+    def to_csv(self, *args, **kwargs):
+        """A callable method even with a column named to_csv; export remains outside the subset."""
+        raise _unsupported("DataFrame.to_csv")
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -1371,9 +1385,9 @@ class DataFrame(object):
         if kwargs:
             raise _unsupported("DataFrame.take(**kwargs)")
         if axis in (0, "index", "rows"):
-            return self._pd_take_rows(take_positions(indices, len(self)))
+            return self._pd_take_rows(take_positions(indices, self._pd_index))
         if axis in (1, "columns"):
-            return self._pd_take_cols(take_positions(indices, len(self._pd_cols)))
+            return self._pd_take_cols(take_positions(indices, self._pd_columns))
         raise ValueError("No axis named %s for object type DataFrame" % (axis,))
 
     # --- selection ---------------------------------------------------------
@@ -1518,6 +1532,7 @@ class DataFrame(object):
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
+        key = unzero(key)
         if isinstance(key, DataFrame):
             raise _unsupported("DataFrame[DataFrame] (where)")
         if isinstance(key, slice):
@@ -1672,6 +1687,7 @@ class DataFrame(object):
         """The missing values replaced by value: a scalar for every column,
         or a dict of column -> value (columns it doesn't name, and names that
         aren't columns, left alone)."""
+        value = unzero(value)
         if value is RS.NO_VALUE:
             raise TypeError("NDFrame.fillna() missing 1 required positional argument: 'value'")
         inplace = inplace_given(inplace, "DataFrame.fillna")
@@ -2061,7 +2077,36 @@ class DataFrame(object):
         raise _unsupported("DataFrame.__matmul__ (a matrix product)")
 
     def __rmatmul__(self, other):
-        raise _unsupported("DataFrame.__rmatmul__ (a matrix product)")
+        if not isinstance(other, np.ndarray):
+            raise _unsupported("DataFrame.__rmatmul__ (a matrix product)")
+        # (an array times a frame: on the frame's columns)
+        r = np.matmul(other, np.asarray(self))
+        return Series(r, index=self.columns) if r.ndim == 1 else DataFrame(r, columns=self.columns)
+
+    def _pd_bits(self, other, op):
+        from ._pd_series import bits
+        values, other = np.asarray(self), unzero(other)
+        kind = np.asarray(other).dtype.kind
+        if not isinstance(other, (np.ndarray, np.generic)) or kind not in "biu" or values.dtype.kind not in "biu":
+            return NotImplemented
+        if np.ndim(other) == 1 and len(other) != len(self.columns):
+            raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (len(self.columns), len(other)))
+        if np.ndim(other) == 2 and other.shape in ((1, self.shape[1]), (self.shape[0], 1)):
+            other = np.broadcast_to(other, self.shape)  # (one row or one column stretched, as pandas')
+        if np.ndim(other) == 2 and other.shape != self.shape:
+            raise ValueError("Unable to coerce to DataFrame, shape must be %s: given %s" % (self.shape, other.shape))
+        return DataFrame(bits(values, other, kind, op), index=self.index, columns=self.columns)
+
+    def __and__(self, other):
+        return self._pd_bits(other, "and")
+
+    def __or__(self, other):
+        return self._pd_bits(other, "or")
+
+    def __xor__(self, other):
+        return self._pd_bits(other, "xor")
+
+    __rand__, __ror__, __rxor__ = __and__, __or__, __xor__
 
     def __divmod__(self, other):
         # (pandas' own: self // other, and self - (self // other) * other, so divmod(1.0, inf) leaves NaN)
@@ -2288,6 +2333,7 @@ class DataFrame(object):
 
 
     def __setitem__(self, key, value):
+        key, value = unzero(key), unzero(value)
         if isinstance(key, DataFrame):
             raise _unsupported("DataFrame[DataFrame] = value (where)")
         X.refuse_categorical_key(key)
@@ -2698,8 +2744,8 @@ def _split(key):
         if len(key) != 2:
             from .errors import IndexingError
             raise IndexingError("Too many indexers")
-        return key[0], key[1]
-    return key, slice(None)
+        return unzero(key[0]), unzero(key[1])
+    return unzero(key), slice(None)
 
 
 class _FrameILoc(object):
@@ -2711,10 +2757,11 @@ class _FrameILoc(object):
     def __getitem__(self, key):
         f = self._pd_obj
         rk, ck = _split(key)
-        rows, rs = X.iloc_positions(rk, len(f))
+        in_tuple = isinstance(key, tuple)
+        rows, rs = X.iloc_positions(rk, len(f), in_tuple=in_tuple)
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
-        cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
+        cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0, in_tuple=in_tuple)
         out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
@@ -2722,8 +2769,11 @@ class _FrameILoc(object):
         return out
 
     def __setitem__(self, key, value):
+        value = unzero(value)
         f = self._pd_obj
         rk, ck = _split(key)
+        X.check_iloc_set_key(rk)
+        X.check_iloc_set_key(ck)
         rows, rs = X.iloc_set_positions(rk, len(f))
         try:
             cols, cs = X.iloc_set_positions(ck, len(f._pd_cols), axis=1)
@@ -2755,6 +2805,7 @@ class _FrameLoc(object):
         return out
 
     def __setitem__(self, key, value):
+        value = unzero(value)
         f = self._pd_obj
         rk, ck = _split(key)
         # (a new column label with all rows: added, as df[label] = value)

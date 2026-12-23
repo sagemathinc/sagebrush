@@ -277,6 +277,8 @@ for dtype in (int, str, object):
 a = np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)[:, ::-1]
 t("asarray K cast", lambda: copy_layout(a, dtype=float, order="K"))
 t("asarray A cast", lambda: copy_layout(a, dtype=float, order="A"))
+t("asarray A DType cast", lambda: copy_layout(a, dtype=np.dtypes.Float32DType, order="A"))
+t("array A implicit copy", lambda: np.array(a, dtype=float, order="A", copy=None).strides)
 t("asarray A", lambda: copy_layout(a, order="A"))
 t("asarray F", lambda: copy_layout(a, order="F"))
 t("asarray broadcast", lambda: copy_layout(np.broadcast_to(np.arange(3), (2, 3))))

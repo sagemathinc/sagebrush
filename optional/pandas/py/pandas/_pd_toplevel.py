@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ._pd_dtypes import is_missing
+from ._pd_dtypes import is_missing, unzero
 
 __all__ = ["isna", "notna", "isnull", "notnull", "concat", "melt"]
 
@@ -15,13 +15,13 @@ def isna(obj):
         return obj.isna()
     if isinstance(obj, Index):
         return obj._pd_column().isna()
-    if isinstance(obj, np.ndarray):
+    if isinstance(obj, np.ndarray) and obj.ndim:
         if str(obj.dtype) in ("float64", "float32"):
             return obj != obj
         return np.zeros(obj.shape, dtype=bool)
     if isinstance(obj, (list, tuple)):
         return np.array([is_missing(v) for v in obj], dtype=bool)
-    return is_missing(obj)
+    return is_missing(unzero(obj))
 
 
 def notna(obj):
