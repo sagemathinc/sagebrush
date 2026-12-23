@@ -1854,7 +1854,12 @@ class Expression:
         op = self._op()
         if op[0] == "fun:conjugate":
             x = Expression(op[1])._base_conjugates()
-            return x.real() - Expression(_call("const", "I")[0]) * x.imag()
+            re, im = x.real(), x.imag()
+            if re._op()[0] == "fun:real_part" and im._op()[0] == "fun:imag_part":
+                # (no exact parts, erf(1 + I): those of its double)
+                z = complex(x)
+                re, im = _expr(z.real), _expr(z.imag)
+            return re - Expression(_call("const", "I")[0]) * im
         rules = []
         for s in op[1:]:
             if "F9:conjugate1{" in s:

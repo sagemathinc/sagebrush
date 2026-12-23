@@ -35,7 +35,6 @@ _HALF = Fraction(1, 2)
 _NOT_NUMBERS = ("c+", "c-", "cu", "c?")
 _TINY = Fraction(1, 1 << 20)
 _FAR = Fraction(1, 1 << 320)
-_EPS = 2.0 ** -50
 _VALUED = frozenset(("zeta", "psi", "beta", "gamma", "log_gamma", "erf", "erfc"))
 _GOOD_DOUBLES = frozenset(("polylog", "dilog", "elliptic_kc", "elliptic_ec", "lambert_w"))
 _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError)
@@ -367,6 +366,7 @@ _POSITIVE = ("p", "e", "pi", "l", "lp")
 class _Reader:
     def __init__(self):
         self.work = 0
+        self.limit = _WORK
         self.nodes = 0
         self.memo = {}
         self.forms = {}   # key: form, for the atoms "r" and "f"
@@ -431,6 +431,15 @@ class _Reader:
             part = r
         return part
 
+    def rational_sum(self, part):
+        """The rational a sum of roots of unity and square roots is, or None."""
+        if not any(a[0] == "z" and k != _HALF for m in part for a, k in m) or any(
+                a[0] != "z" and (a[0] != "p" or k != _HALF) for m in part for a, k in m):
+            return None
+        self.spend(200)
+        r = _roots_reduced(self.square_roots(part))
+        return None if r is None or any(m != ((), 0) for m in r) else r.get(((), 0), Fraction(0))
+
     def is_period(self, part):
         """Whether a sum t with |t| < 2^-20 is 0, by exp(k*t/g) = 1 for
         g = 1, 1/pi, I, I/pi and an integer k < 2^15: then k*t/g is a
@@ -439,7 +448,7 @@ class _Reader:
         if not logs:
             return False
         k = math.lcm(*(c.denominator for c in part.values()))
-        if k * sum(map(abs, part.values())) > 256:
+        if k >= 1 << 15 or k * sum(map(abs, part.values())) > 256:
             return False
         over_pi = {((("pi",), Fraction(1)),): Fraction(1)}
         for g in ({(): Fraction(k)}, self.scale((over_pi, _ONE), k)[0]):
@@ -498,7 +507,7 @@ class _Reader:
 
     def spend(self, n):
         self.work += n
-        if self.work > _WORK:
+        if self.work > self.limit:
             raise _Stop("work")
 
     # -- arithmetic
@@ -842,9 +851,9 @@ class _Reader:
                     v = w = None
             if v is None or w is None:
                 z = self.double(e)
-                if z is None or z[0].imag:
+                if z is None or z[1]:
                     return None
-                w, d = Fraction(z[0].real), Fraction(z[1])
+                w, d = z[0], z[2]
             else:
                 w, d = w[0] if not v[1] and not w[1] and abs(v[0] - w[0]) <= max(1, abs(w[0])) * _FAR else None, max(1, abs(w[0])) * _FAR
             if w is not None:
@@ -861,21 +870,19 @@ class _Reader:
         return (tag in ("add", "mul", "pow") or tag[4:] in _VALUED) and all(self.has_value(o) for o in e.operands())
 
     def double(self, e):
-        """(z, d): a double near the constant e and a distance, for functions
-        with double values only, whose relative error is taken as 2^-46 or 2^-38
-        (measured: under 2^-48 and 2^-44).  The
-        distance grows through sums, products and arguments, so cancellation
-        shows.  None when there is no value."""
+        """(re, im, d): a value near the constant e and a distance, for
+        functions with double values only, whose relative error is taken as
+        2^-46 or 2^-38 (measured: under 2^-48 and 2^-44).  Sums and products
+        are exact, and the distance grows through them and through arguments,
+        so cancellation shows.  None when there is no value."""
         key = e._s, "double"
         if key not in self.signs:
             self.spend(200)
             self.signs[key] = None
             try:
-                r = self._double(e)
+                self.signs[key] = self._double(e)
             except _ERRORS:
-                r = None
-            if r is not None and math.isfinite(abs(r[0])) and math.isfinite(r[1]):
-                self.signs[key] = r
+                pass
         return self.signs[key]
 
     def _double(self, e):
@@ -883,36 +890,38 @@ class _Reader:
         if v is None:
             return None
         if v != "base":
-            z = complex((v[0][0] + v[1][0]) / 2, (v[2][0] + v[2][1]) / 2)
-            return z, float(v[1][0] - v[0][0] + v[2][1] - v[2][0]) + abs(z) * _EPS
+            return (v[0][0] + v[1][0]) / 2, (v[2][0] + v[2][1]) / 2, v[1][0] - v[0][0] + v[2][1] - v[2][0]
         tag = e._op()[0]
         ops = e.operands()
         parts = [self.double(o) for o in ops]
         if any(p is None for p in parts):
             return None
         if tag == "add":
-            return sum(p[0] for p in parts), sum(p[1] + abs(p[0]) * _EPS for p in parts)
+            return tuple(map(sum, zip(*parts)))
         if tag == "mul":
-            z, d = parts[0]
-            for w, c in parts[1:]:
-                z, d = z * w, abs(z) * c + abs(w) * d + c * d
-                d += abs(z) * _EPS
-            return z, d
-        if tag in ("fun:real_part", "fun:imag_part", "fun:abs"):
-            z, d = parts[0]
-            return complex(z.real if tag == "fun:real_part" else z.imag if tag == "fun:imag_part" else abs(z)), d
+            a, b, d = parts[0]
+            for p, q, c in parts[1:]:
+                a, b, d = a * p - b * q, a * q + b * p, (abs(a) + abs(b)) * c + (abs(p) + abs(q)) * d + c * d
+            return a, b, d
+        a, b, d = parts[0]
+        if tag in ("fun:real_part", "fun:imag_part"):
+            return a if tag == "fun:real_part" else b, Fraction(0), d
         z = complex(e)
-        d = abs(z) * 2.0 ** (-46 if tag[4:] in _GOOD_DOUBLES else -38)
-        for i, (w, c) in enumerate(parts):
+        r = abs(Fraction(z.real)) + abs(Fraction(z.imag))
+        d = r / (1 << (46 if tag[4:] in _GOOD_DOUBLES else 38))
+        for i, (a, b, c) in enumerate(parts):
             if self.enclosure(ops[i], 128) != "base":
                 continue
             # (an argument that is a double itself: what its error does)
-            if w.imag:
-                return None
-            for t in (w.real - c, w.real + c):
-                xs = [Expression(_rat_s(*t.as_integer_ratio())) if j == i else o for j, o in enumerate(ops)]
-                d += 4 * abs(complex(_build(e, tag, xs)) - z)
-        return z, d
+            if b:
+                if tag != "fun:abs":
+                    return None
+                d += c
+                continue
+            for u in (a - c, a + c):
+                xs = [Expression(_rat_s(u.numerator, u.denominator)) if j == i else o for j, o in enumerate(ops)]
+                d += 4 * Fraction(abs(complex(_build(e, tag, xs)) - z))
+        return Fraction(z.real), Fraction(z.imag), d
 
     def limits(self, e, prec):
         key = e._s, prec, "limits"
@@ -1096,9 +1105,31 @@ class _Reader:
                 raise _Stop("work")
             form, y = self._read(e)
             c = _rational(form)
+            if c is None and form[1] is _ONE:
+                c = self.rational_sum(form[0])
             if c is not None:
                 form, y = _const(c), Expression(_rat_s(c.numerator, c.denominator))
             r = self.memo[e._s] = form, y
+        return r
+
+    def part(self, e):
+        """read(e) for a term or factor e, as an integer when it is proved to
+        be one by itself, for a quarter of the work that is left."""
+        r = self.read(e)
+        if _rational(r[0]) is not None or not e.operands():
+            return r
+        v = self.enclosure(e, 128)
+        if v is None or v == "base" or not v[2][0] <= 0 <= v[2][1] or math.floor(v[1][0]) < math.ceil(v[0][0]):
+            return r
+        limit, self.limit = self.limit, self.work + (self.limit - self.work) // 4
+        try:
+            n = self.integer(r[1])
+        except _Stop:
+            n = None
+        finally:
+            self.limit = limit
+        if n is not None:
+            r = self.memo[e._s] = _const(n), Expression(_rat_s(n))
         return r
 
     def _read(self, e):
@@ -1120,7 +1151,7 @@ class _Reader:
             raise _Stop("inexact")
         if tag == "pow" and ops[0]._s == "ce" and ops[1]._s == "c-":
             return _ZERO_FORM, e
-        parts = [self.read(v) for v in ops]
+        parts = [self.part(v) if tag in ("add", "mul") else self.read(v) for v in ops]
         forms = [p[0] for p in parts]
         xs = [p[1] for p in parts]
         y = e if all(v._s == o._s for v, o in zip(xs, ops)) else _build(e, tag, xs)
@@ -1210,6 +1241,8 @@ class _Reader:
         if s:
             self.chosen = xs[0] if s > 0 else -xs[0]
             return self.scale(f, s)
+        if self.integer(xs[0]) == 0:
+            return _ZERO_FORM
         g = self.conjugate(f)
         return None if g is None else self.power(self.mul(f, g), _HALF)
 

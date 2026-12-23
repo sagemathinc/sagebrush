@@ -988,3 +988,5 @@ show("Integer(floor(exp(-SR(10)^30)))", lambda: Integer(floor(exp(-SR(_sage_cons
 show("Integer(imag_part(log(-1))/pi)", lambda: Integer(imag_part(log(-_sage_const_1 ))/pi))
 show("Integer(real_part(ceil(-4+(1-tanh(SR(60))))))", lambda: Integer(real_part(ceil(-_sage_const_4 +(_sage_const_1 -tanh(SR(_sage_const_60 )))))))
 show("int(real_part(3-exp(SR(-90))+I))", lambda: int(real_part(_sage_const_3 -exp(SR(-_sage_const_90 ))+I)))
+show("Integer(floor(4-polylog(3,SR(1)/2)/10^16))", lambda: Integer(floor(_sage_const_4 -polylog(_sage_const_3 ,SR(_sage_const_1 )/_sage_const_2 )/_sage_const_10 **_sage_const_16 )))
+show("Zmod(floor((((1+sqrt(5))/2)^5+((1-sqrt(5))/2)^5)-(tan(pi/8)*(1+sqrt(2)))))", lambda: Zmod(floor((((_sage_const_1 +sqrt(_sage_const_5 ))/_sage_const_2 )**_sage_const_5 +((_sage_const_1 -sqrt(_sage_const_5 ))/_sage_const_2 )**_sage_const_5 )-(tan(pi/_sage_const_8 )*(_sage_const_1 +sqrt(_sage_const_2 ))))))

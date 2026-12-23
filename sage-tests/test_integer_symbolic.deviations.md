@@ -103,6 +103,7 @@ exist (polylog, elliptic integrals, gamma and zeta of a complex number).  An
 integer nearer than that is not decided: `Integer(floor(...))` is then a
 TypeError and `int(...)` a ValueError, as `int` is in Sage.  So
 `Integer(floor(polylog(2,SR(1)/3)*10^30))` is refused, where Sage has the value.
+`Integer(floor(imag_part(gamma(2+I))*10^8))` is 34306583, a TypeError in Sage.
 
 `Zmod(mpmath.mpf(7))` and `Integers(mpmath.mpf(7))` are the ring modulo 7,
 where Sage has a TypeError; an mpf that is not an integer is a TypeError.

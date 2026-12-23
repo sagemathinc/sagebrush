@@ -14,6 +14,11 @@
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
  },
+ "lib/_sage_constants.py :: _Reader.__init__ :: self.limit = _WORK #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
  "lib/_sage_constants.py :: _Reader._limits :: b, k = self._limits(_fun(\"sech\" if t == \"fun:cosh\" else \"csch\", ops[0].operands()[0]), prec), -k #0": {
   "class": "none",
   "owner": "sage",
@@ -55,6 +60,21 @@
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
  },
  "lib/_sage_constants.py :: _Reader.limits :: self.signs[key] = self._limits(e, prec) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.part :: limit, self.limit = self.limit, self.work + (self.limit - self.work) // 4 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.part :: self.limit = limit #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.spend :: if self.work > self.limit: #0": {
   "class": "none",
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"

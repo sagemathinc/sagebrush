@@ -945,3 +945,5 @@ Integer(floor(exp(-SR(10)^30))) -> 0
 Integer(imag_part(log(-1))/pi) -> 1
 Integer(real_part(ceil(-4+(1-tanh(SR(60)))))) -> -3
 int(real_part(3-exp(SR(-90))+I)) -> 2
+Integer(floor(4-polylog(3,SR(1)/2)/10^16)) -> 3
+Zmod(floor((((1+sqrt(5))/2)^5+((1-sqrt(5))/2)^5)-(tan(pi/8)*(1+sqrt(2))))) -> Ring of integers modulo 10
