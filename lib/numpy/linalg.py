@@ -379,13 +379,13 @@ def eigh(a, UPLO="L"):
 
 def _eigh1(m, upper):
     # (the host takes a matrix apart into its blocks and scales each; only sums at the very top of the range overflow
-    # there.  The triangle that is not read has no say, neither in the scale)
-    k, big = 0, float(_np.max(_np.abs(_np.triu(m) if upper else _np.tril(m)))) if m.size else 0.0
-    if 2.0 ** 1000 < big < float("inf"):
-        k = -24 - m.shape[0].bit_length()
-        m = _ldexp(m, k)
+    # there, and only then is the whole matrix scaled: its subnormal entries would lose digits)
     w, v = _L.eigh(m, upper)
-    return (_ldexp(w, -k) if k else w), v
+    if m.size and not _np.all(_np.isfinite(w)) and _np.all(_np.isfinite(_np.triu(m) if upper else _np.tril(m))):
+        k = -24 - m.shape[0].bit_length()
+        w, v = _L.eigh(_ldexp(m, k), upper)
+        w = _ldexp(w, -k)
+    return w, v
 
 
 def _eigh(a, UPLO="L"):
