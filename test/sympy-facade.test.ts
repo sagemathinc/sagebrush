@@ -412,7 +412,7 @@ for f in [lambda: float((X + 1).subs(X, np.float32(2**24))),
           lambda: Float(2.5) * np.float32(1.5),
           lambda: np.array(Matrix([2**54 + 1]), dtype=np.int64),
           lambda: (X + Y + Z).subs({X + Y: 1, Y + Z: 2}),
-          lambda: (X**Y).subs(X**2, Z)]:
+          lambda: (X**(2*Y)).subs(X**Y, Z)]:
     try:
         print("no error", f())
     except NotImplementedError as e:
@@ -425,7 +425,7 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
     "NotImplementedError a NumPy float32",
     "NotImplementedError int64 values beyond 2**53 are not supported yet",
     "NotImplementedError subs with a dict whose keys of the same size give different results in different orders (SymPy orders them by its sort key; pass a list of pairs)",
-    "NotImplementedError subs of X**2 in X**Y (a symbolic exponent)",
+    "NotImplementedError subs of X**Y in X**(2*Y) (a symbolic exponent)",
     "Z + 1 16777217.0",
     "",
   ].join("\n"));
@@ -438,12 +438,12 @@ from sympy.abc import X, Y
 print((X/Y).subs(X, 0), (1/X).subs(X, 1), (X/(X - 1)).subs(X, 2))
 for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2).subs({X: 0}), lambda: (Y/X).subs([(X, 0), (Y, 0)]),
           lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0),
-          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0),
-          lambda: (X**-0.5).subs(X, Rational(1, 10**400))):
+          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0)):
     try:
         f()
     except NotImplementedError as e:
-        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0, 1.00000000000000e+200)
+        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0)
+print((X**-0.5).subs(X, Rational(1, 10**400)))
 `);
   assert.equal(out, [
     "0 1 2",
@@ -457,7 +457,7 @@ for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
-    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "1.00000000000000e+200",
     "",
   ].join("\n"));
 });
@@ -1019,7 +1019,7 @@ print([(e, diff(F, X).subs(X, e) < 0) for e in solve(F, X)])
 xr = symbols("x", real=True)
 print(xr, symbols("a b", real=True), solve(xr**2 + 1, xr), solve(xr**4 - 1, xr), solve((xr**2 + 1)*(xr**2 + 2)*(xr - 5), xr))
 for bad in (lambda: solve(x**2 + 1, x), lambda: solve(xr**3 - 2, xr), lambda: solve(x*y, x), lambda: solve(1/x - 2, x),
-            lambda: solve(x**2 - 4, x, set=True), lambda: symbols("p", positive=True), lambda: symbols("p", real=False)):
+            lambda: solve(x**2 - 4, x, set=True), lambda: symbols("p", integer=True), lambda: symbols("p", real=False)):
     try:
         print(bad())
     except NotImplementedError as e:
@@ -1052,7 +1052,7 @@ print(expand(3), expand(0.5), ((x + 1)**2).expand())
     "NotImplementedError sympy.solve of x*y, whose coefficients in x are not all numbers",
     "NotImplementedError sympy.solve of -2 + 1/x, which is not a polynomial in x",
     "NotImplementedError sympy.solve with set=True",
-    "NotImplementedError symbols(..., positive=True)",
+    "NotImplementedError symbols(..., integer=True)",
     "NotImplementedError symbols(..., real=False)",
     "x**2 + 2*x + 1",
     "x**3 + 3*x**2*y + 3*x*y**2 + y**3",
@@ -1105,6 +1105,47 @@ t(lambda: (type(expand(x)).__name__, solve(x - 2, expand(x)))); t(lambda: (Integ
     "2/(x**2 - x) + 3/(x - 1)",
     "('Symbol', [2])",
     "(3, 0.500000000000000)",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: sqrt and positive symbols refuse complex roots and unsupported assumptions by name (#11829)", () => {
+  const out = py(`
+import sympy as sp
+t = sp.symbols('t', positive=True)
+print(sp.sqrt(t**2))
+r = sp.symbols("r", real=True)
+for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegative=True),
+          lambda: sp.symbols("x", positive=False), lambda: sp.symbols("x", positive=True, real=False),
+          lambda: sp.sqrt(-1), lambda: sp.sqrt(-t), lambda: sp.sqrt([t]), lambda: sp.sqrt(t, evaluate=False),
+          lambda: t + sp.Symbol("t"), lambda: sp.Symbol("t", real=True)*t, lambda: (t + 1).subs(t + 1, sp.Symbol("t")),
+          lambda: sp.solve(t**2 - 2, t)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(e)
+`);
+  // (#13899 review, item 7: the engine keys symbols by name, so an expression never has a positive t and another t)
+  const assumptions = " is not part of Sagebrush's sympy, which takes the names, seq, real=True and positive=True";
+  const covered = " is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols(), real=True and positive=True), " +
+    "Rational, N, evalf (n), sqrt, pi, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, " +
+    "nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)";
+  const mixed = "an expression with both a positive symbol t and a t that isn't positive" +
+    covered.replace("sympy, which", "sympy (its symbols are keyed by name), which");
+  assert.equal(out, [
+    "t",
+    "symbols(..., integer=True)" + assumptions,
+    "Symbol(..., nonnegative=True)" + assumptions,
+    "symbols(..., positive=False)" + assumptions,
+    "symbols(..., positive=True, real=False)" + assumptions,
+    "sympy.sqrt of -1 (a complex result)" + covered,
+    "sympy.sqrt of -t (a complex result)" + covered,
+    "sympy.sqrt of [t]" + covered,
+    "sympy.sqrt with evaluate=False" + covered,
+    mixed,
+    mixed,
+    mixed,
+    "sympy.solve of t**2 - 2, whose roots are not all rational (SymPy gives them with sqrt, I or CRootOf)" + covered,
     "",
   ].join("\n"));
 });
@@ -1254,17 +1295,19 @@ from sympy import Integer, N, Rational, sqrt, symbols
 x = symbols("x")
 for f in (lambda: N(1/x, subs={x: 0}), lambda: N(x, subs={"x": sqrt(2)}),
           lambda: N((Integer(20)**Rational(1, 4))**0.3),
-          lambda: N((Integer(12)**Rational(2, 3))**2.0)):
+          lambda: N((Integer(18)**Rational(3, 4))**2.0)):
     try:
         print(f())
     except NotImplementedError as e:
         print(str(e).split(" is not part")[0])
+print(N((Integer(12)**Rational(2, 3))**2.0))
 `);
   assert.equal(out, [
     "sympy.evalf of a singular power",
     "sympy.evalf with an expression for a string key",
-    "sympy.nested numeric power with a Float exponent",
     "sympy.numeric product with a Float exponent",
+    "sympy.numeric product with a Float exponent",
+    "27.4731418212800",
     "",
   ].join("\n"));
 });

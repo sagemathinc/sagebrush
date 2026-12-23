@@ -2,8 +2,16 @@
 // chat's own folder, /Attachments/<chat>/, under a random name of its own; the message gets its path, and an agent that
 // takes images (workspace.image) reads it as one (agent-pair.ts's imageOut). Only PNG, JPEG, GIF and WebP, judged by
 // their bytes, and at most IMAGE_BYTES_MAX, the most an agent may see; never written over another file (create, which
-// refuses a taken path), and counted in the workspace's own limits like any file made there.
+// refuses a taken path), and counted in the workspace's own limits like any file made there. A chat answered by an open
+// model in the next UI takes any file too (its file tools read it by address): kept under its own name, "name (2)"
+// when that's taken, at most FILE_BYTES_MAX, its line its address (browser:/Attachments/<chat>/name). A notebook
+// (.ipynb) or board (.board.json) is a document in this browser's workspace, as the Files section's upload makes it: read
+// as one first (one that isn't is refused, never saved as something else); a .sbreplay isn't attached (upload it in
+// Files).
 import { IMAGE_BYTES_MAX, isRaster } from "../workspace/image-store";
+import { uploadAs } from "../workspace/paths";
+import { boardJson } from "../workspace/upload";
+import { fromFile } from "../notebook/ipynb.js";
 
 export const ATTACH_ROOT = "/Attachments";
 /** At most this many images from one paste or drop. */
@@ -21,20 +29,35 @@ export const ATTACH_COPY = {
   why: { exists: "a file with its name is already there.", limit: "the workspace is at one of its limits.", storage: "this browser's storage refused it.", read: "it couldn't be read.", other: "something went wrong." } as Record<string, string>,
   outside: (agent: string) => `Saved, but ${agent} can't read ${ATTACH_ROOT}: its access doesn't include that folder.`,
   line: (path: string) => `Image: \`${path}\``,
+  fileTooBig: (n: number) => `That file is ${(n / 1e6).toFixed(1)} MB: files can be at most ${FILE_BYTES_MAX / 1e6} MB.`,
+  fileFailed: (why: string) => `The file wasn't saved: ${why}`,
+  docTooBig: (name: string, n: number) => `${name} wasn't attached: kept in this browser it would be ${(n / 1e6).toFixed(1)} MB, and files can be at most ${FILE_BYTES_MAX / 1e6} MB.`,
+  notDoc: (name: string, what: string) => `${name} wasn't attached: it isn't a ${what} this page can read.`,
+  replay: (name: string) => `${name} wasn't attached: a notebook with its history is opened from Files (Upload), not attached.`,
+  /** an attached file's line: its address, which the agent's file tools read */
+  fileLine: (path: string) => `File: \`browser:${path}\``,
 } as const;
+/** The most a file attached to an open model's chat may be (as host chats). */
+export const FILE_BYTES_MAX = 8_000_000;
+/** Room left under FILE_BYTES_MAX for what this browser's workspace adds to a notebook's or board's document it keeps. */
+const DOC_ROOM = 64 << 10;
 
 export interface AttachHost {
   /** where the composer is (its paste and drop are taken before the editor's own) */
   composer: HTMLElement;
   /** the chat the composer is for, as the paste or drop happens */
   conversation(): string;
-  /** create a file only if its path is free (Workspace.createByPerson), or null with no workspace */
-  create: ((path: string, bytes: Uint8Array) => Promise<unknown>) | null;
+  /** create a file only if its path is free (Workspace.createByPerson), or null with no workspace: a data file's bytes,
+   *  or a notebook's or board's document (as the Files section's upload gives the workspace) */
+  create: ((path: string, content: Uint8Array | object) => Promise<unknown>) | null;
   /** add a line to that chat's draft (the composer's, if it still shows that chat) */
   append(conversation: string, line: string): void;
   /** the paired agent's name, and whether it reads a path (its grant's folders), if one is granted */
   agent(): { name: string; reads: (path: string) => boolean } | null;
   toast(text: string): void;
+  /** Whether any file (not only an image) may be attached to this chat: an open model's chat in the next UI, whose
+   *  file tools read it by its address. Such a file keeps its own name, in the chat's folder. */
+  anyFile?(conversation: string): boolean;
 }
 
 const EXT = (u: Uint8Array) => (u[0] === 0x89 ? "png" : u[0] === 0xff ? "jpg" : u[0] === 0x47 ? "gif" : "webp");
@@ -54,11 +77,18 @@ export async function attach(h: AttachHost, conversation: string, files: File[])
   if (!h.create || !folder) return h.toast(ATTACH_COPY.noWorkspace);
   for (const f of files) {
     // (the size first, from the file itself: nothing over the cap is read)
-    if (f.size > IMAGE_BYTES_MAX) { h.toast(ATTACH_COPY.tooBig(f.size)); continue; }
+    const any = !!h.anyFile?.(conversation), cap = any ? Math.max(IMAGE_BYTES_MAX, FILE_BYTES_MAX) : IMAGE_BYTES_MAX;
+    if (f.size > cap) { h.toast(any ? ATTACH_COPY.fileTooBig(f.size) : ATTACH_COPY.tooBig(f.size)); continue; }
     let u: Uint8Array;
     try { u = new Uint8Array(await f.arrayBuffer()); } catch { h.toast(ATTACH_COPY.failed(ATTACH_COPY.why.read)); continue; }
-    if (u.length > IMAGE_BYTES_MAX) { h.toast(ATTACH_COPY.tooBig(u.length)); continue; }
-    if (!isRaster(u)) { h.toast(ATTACH_COPY.notImage); continue; }
+    if (u.length > cap || (isRaster(u) && !any && u.length > IMAGE_BYTES_MAX)) { h.toast(isRaster(u) && !any ? ATTACH_COPY.tooBig(u.length) : ATTACH_COPY.fileTooBig(u.length)); continue; }
+    // (an open model's chat: an image is a file like any other there, under its own name, its line its address (the
+    //  file tools read it by that), up to FILE_BYTES_MAX)
+    if (!isRaster(u) || any) {
+      if (!any) { h.toast(ATTACH_COPY.notImage); continue; }
+      await attachFile(h, conversation, folder, f, u);
+      continue;
+    }
     const path = `${folder}/${randomName()}.${EXT(u)}`;
     try { await h.create(path, u); }
     // (said by its code only: an error's own text could carry anything)
@@ -67,6 +97,53 @@ export async function attach(h: AttachHost, conversation: string, files: File[])
     const a = h.agent();
     if (a && !a.reads(path)) h.toast(ATTACH_COPY.outside(a.name));
   }
+}
+
+/** A file's name as it can be saved: no path, no control characters, at most 120 characters (its extension kept), and
+ *  never ending ":N" or ":N-M" (its address would read that as a line range: "data:10" is kept as "data_10"). */
+export function safeName(name: string): string {
+  const lineEnd = (s: string) => s.replace(/:(\d+(?:-\d+)?)$/, "_$1");
+  const base = lineEnd(String(name).split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim().replace(/^\.+/, ""));
+  if (!base) return "file";
+  if (base.length <= 120) return base;
+  const dot = base.lastIndexOf(".");
+  const ext = dot > 0 && base.length - dot <= 12 ? base.slice(dot) : "";
+  // (cut, then checked again: a cut can end the name at ":10" too)
+  return lineEnd(base.slice(0, 120 - ext.length) + ext);
+}
+/** A non-image file in the chat's folder, under its own name: "name (2).ext" when the name is taken (create refuses a
+ *  taken path, so nothing is ever written over); its address added to the draft. */
+async function attachFile(h: AttachHost, conversation: string, folder: string, f: File, u: Uint8Array) {
+  if (u.length > FILE_BYTES_MAX) return h.toast(ATTACH_COPY.fileTooBig(u.length));
+  const name = safeName(f.name);
+  // (a notebook or board: its document, read as the Files section's upload reads one; never its bytes as a document)
+  const as = uploadAs(name);
+  if (as === "replay") return h.toast(ATTACH_COPY.replay(name));
+  let content: Uint8Array | object = u;
+  if (as === "notebook" || as === "board") {
+    try {
+      const t = new TextDecoder("utf-8", { fatal: true }).decode(u);
+      content = (as === "notebook" ? fromFile(name, t) : boardJson(t)) as object;
+    } catch { return h.toast(ATTACH_COPY.notDoc(name, as)); }
+    // (its document as this browser keeps it can be larger than the file (and the workspace adds its own fields: DOC_ROOM
+    //  left for them): held to the same most, so what's attached can always be read)
+    const n = new TextEncoder().encode(JSON.stringify(content)).length;
+    if (n > FILE_BYTES_MAX - DOC_ROOM) return h.toast(ATTACH_COPY.docTooBig(name, n));
+  }
+  // (the stem and extension: a board's two-part extension whole, so its copy is "x (2).board.json")
+  const ext = as === "board" ? name.slice(-".board.json".length) : name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".")) : "";
+  const stem = name.slice(0, name.length - ext.length);
+  for (let n = 1; n <= 50; n++) {
+    const path = `${folder}/${n === 1 ? name : `${stem} (${n})${ext}`}`;
+    try { await h.create!(path, content); }
+    catch (e: any) {
+      if (e?.code === "exists") continue;
+      const c = typeof e?.code === "string" && e.code !== "read" && e.code !== "other" && Object.hasOwn(ATTACH_COPY.why, e.code) ? e.code : "other";
+      return h.toast(ATTACH_COPY.fileFailed(ATTACH_COPY.why[c]));
+    }
+    return h.append(conversation, ATTACH_COPY.fileLine(path));
+  }
+  h.toast(ATTACH_COPY.fileFailed(ATTACH_COPY.why.exists));
 }
 
 /** Take the composer's pastes and drops of files: before the editor's own paste (text only), in the capture phase. A
