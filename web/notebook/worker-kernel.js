@@ -9,8 +9,6 @@
 //   kernel.on("loading", (what) => ...);  // a mode's library is being fetched ("Sage"), or done (null)
 //   kernel.start();
 
-import { cantRun } from "./nbformat.js";
-
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 // the flush request's bit in the interrupt word (src/runtime/interrupt.ts INTR_FLUSH), and how often it is set
 const INTR_FLUSH = 16, FLUSH_MS = 200;
@@ -187,6 +185,14 @@ export class WorkerKernel {
   static count = 0;
   // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
   static defaultLive = null;
+  /** Why this interpreter doesn't run a mode (a fallback runtime's, nbformat.js FALLBACK_BASE, whose code it would take
+   * for Python), or null for every mode it runs: its languages, none, or a name it doesn't know, which is Python as ever.
+   * (Here, not in a module of its own: this file is also loaded alone, from its text. The runs' chunk has it by its
+   * host's class, web/workspace/run-verbs.ts.) */
+  static cantRun(mode) {
+    const name = mode === "octave" ? "MATLAB (GNU Octave)" : mode === "gnur" ? "R (GNU R)" : mode === "cpython" ? "Python (CPython)" : null;
+    return name && `${name} can't run here, so nothing was run. Open the notebook in its own page and run it in a cell.`;
+  }
   /**
    * @param {object} o
    * @param {() => Worker} o.createWorker a new worker (or anything with postMessage/onmessage/terminate)
@@ -472,10 +478,10 @@ export class WorkerKernel {
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
    * which files it read and wrote ({reads, writes}: paths).
-   * A fallback runtime's mode (nbformat.js cantRun) is refused: an error, nothing sent and nothing journaled.
+   * A fallback runtime's mode (cantRun) is refused: an error, nothing sent and nothing journaled.
    */
   execute(code, opts, sink) {
-    const no = cantRun(opts.mode);
+    const no = WorkerKernel.cantRun(opts.mode);
     if (no) {
       sink.start?.();
       sink.out?.(no + "\n", true);
@@ -577,7 +583,7 @@ export class WorkerKernel {
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
       // (a question about code in a language this interpreter doesn't run has no answer here)
-      if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && cantRun(mode))) return resolve(fallback);
+      if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
       const entry = { reply: resolve, stopped: () => resolve(fallback) };

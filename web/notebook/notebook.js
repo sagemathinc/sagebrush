@@ -3875,8 +3875,10 @@ export function createNotebook(root, opts = {}) {
   // An agent's batch of changes, applied together and then run once (the
   // reactive notebook: what they affect reruns, in graph order):
   //   {set: [{id, code?, type?}], insert: [{code, type?, after?: id | null (first), id?}], remove: [id]}
+  // `run: false`: nothing runs; with `register` too, the reactive notebook's graph is still of the cells as they are now,
+  // every cell stale and its outputs kept (a language this page can't run: no run will come to register them).
   // Resolves to {ids (of inserted cells), report (the run's), outputs (id -> text of the cells that ran)}.
-  async function applyEdits(changes = {}, { run: doRun = true, budget: b, agent } = {}) {
+  async function applyEdits(changes = {}, { run: doRun = true, register = false, budget: b, agent } = {}) {
     const changed = [];
     for (const c of changes.set ?? []) {
       const cell = cellById(c.id);
@@ -3915,6 +3917,7 @@ export function createNotebook(root, opts = {}) {
     let report = null;
     if (doRun && reactive()) report = await engine().run(changed, { remove: removed, ...(b !== undefined ? { budget: b } : {}) });
     else if (doRun) for (const id of changed) await run(cellById(id));
+    else if (register && reactive()) { await engine().reset(true); for (const c of cells()) if (c.type === "code") markEdited(c); }
     const ran = report ? report.ran : changed;
     return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : ""])) };
   }

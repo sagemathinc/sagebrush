@@ -985,9 +985,10 @@ const newMode = (m) => m === "octave" && !OCTAVE_HERE ? FALLBACK_MODES.octave.ba
 // Why this page runs nothing of a notebook in `m`, or "". Said before any cell is touched (the kernel would say it only
 // in place of the cell's saved outputs), in a bar that stays in view, and to an agent as its error.
 const octaveRefusal = (m) => m === "octave" && !OCTAVE_HERE ? `${OCTAVE_UNAVAILABLE}, so nothing was run. Saved outputs are unchanged.` : "";
-// (nor does a file opened from the notebook shown; a .py is a notebook in Python, whatever the language shown, and in
-//  CPython only where that runs: not in the desktop app or the CoCalc entry)
-const fileMode = (name) => /\.py$/i.test(name) ? pyMode(nb.mode, !ENTRY && !tauri()) : newMode(nb.mode);
+// (a file that doesn't say its language is in the notebook shown's (`mode`), even one that can't run here: its cells are
+//  read by that language's markers; a .py is in Python, whatever the language shown, and in CPython only where that runs:
+//  not in the desktop app or the CoCalc entry)
+const fileMode = (name, mode = nb.mode) => /\.py$/i.test(name) ? pyMode(mode, !ENTRY && !tauri()) : mode;
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
 const fallbackStores = new WeakMap();
 const offerFallbacks = (selected) => {
@@ -5542,7 +5543,7 @@ const tools = [
     },
     async execute({ set, insert, remove, budget_ms }) {
       const no = octaveRefusal(nb.mode);
-      const r = await nb.applyEdits({ set, insert, remove }, { run: !no, budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
+      const r = await nb.applyEdits({ set, insert, remove }, { run: !no, register: !!no, budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
       if (no) return refusedRun(`The edits were made (new cells: ${r.ids.join(", ") || "none"}). `);
       return { content: [{ type: "text", text: JSON.stringify({ ...r, ...promptNumbers() }) }] };
     },
@@ -6591,7 +6592,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   }
   startNotebookAgent();
   let mode = "python";
-  try { mode = newMode(localStorage.getItem("sagebrush-mode") || mode); } catch {}
+  try { mode = localStorage.getItem("sagebrush-mode") || mode; } catch {}
   // a shared link opens as a new notebook; else the last one; else the welcome
   let shared = null, last = null;
   try { shared = await fromLink(location.hash); } catch {}
@@ -6671,7 +6672,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
       statusEl.textContent = `fetching ${name}…`;
       const r = await fetch(remote);
       if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      await openDocument(fromFile(name, await r.text(), mode));
+      await openDocument(fromFile(name, await r.text(), fileMode(name, mode)));
       opened = true;
     } catch (err) { statusEl.textContent = `could not open ${remote}: ${err.message ?? err}`; }
   }
@@ -6749,7 +6750,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
     // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js)
-    await openHostMade(mode === "sage" ? "Sage" : "Welcome", mode, mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
   }
   booted();
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed

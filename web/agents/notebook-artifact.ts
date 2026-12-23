@@ -5,7 +5,6 @@
 // can never reach another document at the same path; under sync's journal, the page's own journal store, with its
 // writer lock: the pane writes while it holds it, else follows the tab that does, as another tab of the page would
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
-import { cantRun } from "../notebook/nbformat.js";
 import { writerHandover } from "../page/handover";
 import type { Workspace } from "../workspace/api";
 import { imageFolder, saveImage } from "../workspace/image-store";
@@ -108,7 +107,7 @@ function lazyKernel(mod: any, closing: () => boolean = () => false) {
     // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
     if (closing()) return sink?.stopped?.("\nNot run: this notebook is closing.\n");
     // (a language this pane's interpreter doesn't run is refused by execute: no worker is started for it)
-    if (!k.worker && !cantRun(o?.mode)) k.start();
+    if (!k.worker && !mod.WorkerKernel.cantRun(o?.mode)) k.start();
     return execute(code, o, sink);
   };
   return k;
@@ -186,6 +185,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   refusal.setAttribute("role", "alert");
   refusal.hidden = true;
   el.append(notice, refusal, nbRoot);
+  let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   const refuseRun = () => {
     const why = cantRun(nb?.mode) ?? "";
     if (refusal.textContent !== why) refusal.textContent = why;
@@ -675,6 +675,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const mod: any = await import(new URL("sagebrush-notebook.js", SITE).href);
     if (!alive) return;
     toIpynb = mod.toIpynb;
+    cantRun = mod.WorkerKernel.cantRun;
     // (sync's journal writes this workspace's notebooks: its module, the notebook page's TimeTravel bundle, and the
     // history's storage, as the page's storeFor takes them)
     const hist: any = journal ? await import(new URL("sagebrush-history.js", SITE).href) : null;

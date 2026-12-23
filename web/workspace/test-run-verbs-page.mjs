@@ -4,13 +4,16 @@
 // (the pairing's own rows are test-agent-pair.mjs's). Every race is reached through a named hold the test releases.
 //   bun web/build.ts && CHROME=google-chrome bun web/workspace/test-run-verbs-page.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = join(import.meta.dir, "..");
 if (!existsSync(join(here, "dist", "sagebrush-agent-run.js"))) throw new Error("build web/dist first (bun web/build.ts)");
+// (whether this build has GNU Octave's runtime: web/build.ts puts its files in the site only then)
+const pin = JSON.parse(readFileSync(join(here, "vendor", "octave", "manifest.json"), "utf8"));
+const octaveBuilt = Object.values(pin.files).every(({ wire }) => existsSync(join(here, "dist", "vendor", "octave", pin.version, wire + ".bin")));
 let checks = 0;
 const fails = [];
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); console.log(`${ok ? "ok" : "FAIL"} ${what}`); };
@@ -141,8 +144,15 @@ try {
     }
   };
   await refusesOthers("");
-  // (and the notebook shown in the page, whose own run would be the page's: a build without GNU Octave, as CI's)
-  check(await evaluate(`(async () => { const e = await window.__ws.stat("/rv/octave.ipynb"); await sagebrush.open(e.ref); return sagebrush.notebook.mode; })()`) === "octave", "(the GNU Octave notebook shown in the page)");
+  // (and the notebook shown in the page, whose own run would be the page's: refused too in a build without GNU Octave
+  //  (CI's); in one with it (scripts/vendor-octave.mjs), run in the page, with its own answer, and the others refused as ever)
+  if (octaveBuilt) await evaluate(`(async () => { const p = "/rv/octave-shown.ipynb"; await window.__ws.create(p, { mode: "octave", content: { mode: "octave", cells: [{ id: "o", code: "disp(3^2 + 0.5)" }] } }); return true; })()`);
+  const shown = octaveBuilt ? "/rv/octave-shown.ipynb" : "/rv/octave.ipynb";
+  check(await evaluate(`(async () => { const e = await window.__ws.stat(${JSON.stringify(shown)}); await sagebrush.open(e.ref); return sagebrush.notebook.mode; })()`) === "octave", `(a GNU Octave notebook shown in the page, a build ${octaveBuilt ? "with" : "without"} it)`);
+  if (octaveBuilt) {
+    r = await evaluate(`window.__run("workspace.run_notebook", { path: ${JSON.stringify(shown)}, timeout_s: 120 })`);
+    check(r?.ended === "done" && r.cells?.[0]?.status === "ok" && r.cells[0].out === "9.5000\n", `run_notebook on the GNU Octave notebook shown: run in the page, Octave's own answer: ${JSON.stringify(r)}`);
+  }
   await refusesOthers("");
   // ---- a worktree: this grant's branch, seen as "/" (W1)
   const gb = `${url}${gbName}`;

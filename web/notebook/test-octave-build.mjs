@@ -123,6 +123,39 @@ try {
     await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: tools.identifier });
   }
 
+  // 3c. ...and an edit that ran nothing leaves the notebook's graph as a reload finds it, the other cells' saved outputs kept
+  // (deleted cells stayed in it, and new or changed ones weren't in it, until the reload)
+  if (!built) {
+    await t.send("Page.enable");
+    const tools = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(navigator, 'modelContext', { configurable: true, value: { registerTool(x) { (window.__tools ??= {})[x.name] = x; } } });" });
+    const codes = { a: "a = 1", b: "b = a + 1", c: "c = b + 1", p: "q = 1", q: "q = 2", r: "r = q + 1" };
+    const at = await t.ev(`sagebrush.workspace.create("/graph.ipynb", { mode: "octave", content: { mode: "octave", cells: ${J(Object.entries(codes).map(([id, code]) => ({ id, code, n: 1, outputs: [{ output_type: "stream", name: "stdout", text: `SAVED-${id}\n` }] })))} } }).then((e) => e.ref)`);
+    const settled = "sagebrush.notebook.kernel?.reactive && !sagebrush.notebook.kernel.reactive.busy";
+    const show = async () => { await open("?nb=" + encodeURIComponent(at) + "&reactive=1"); await t.until(`sagebrush.notebook.store.id === ${J(at)} && ${settled}`); };
+    const graph = async () => { await t.until(settled); return JSON.parse(await t.ev('window.__tools.notebook_graph.execute({}).then((r) => r.content[0].text)')); };
+    const edges = (g) => J(g.map((c) => [c.id, c.defines, c.reads, c.parents, c.children, c.errors ?? null]));
+    const edit = (args) => () => t.ev(`window.__tools.edit_notebook.execute(${J(args)}).then(() => 1)`, 60000);
+    await show();
+    for (const [how, go, id, reads, parents] of [
+      ["an added cell", edit({ insert: [{ id: "d", code: "d = a + c" }] }), "d", ["a", "c"], ["a", "c"]],
+      ["a changed cell", edit({ set: [{ id: "c", code: "c = a + 5" }] }), "c", ["a"], ["a"]],
+      ["a removed cell", edit({ remove: ["a"] }), "b", [], []],
+      ["a cell moved up", () => t.ev('(sagebrush.notebook.cells().find((c) => c.id === "q").el.querySelector("[data-a=up]").click(), 1)'), "r", ["q"], ["p"]],
+      ["a cell moved by an edit", edit({ remove: ["p"], insert: [{ id: "p2", code: "q = 1", after: null }] }), "r", ["q"], ["q"]],
+      ["a syntax error", edit({ set: [{ id: "b", code: "b = (" }] }), "b", [], []],
+    ]) {
+      await go();
+      const now = await graph(), cell = now.find((c) => c.id === id);
+      check(J(cell.reads.toSorted()) === J(reads) && J(cell.parents.toSorted()) === J(parents), `nothing run, ${how}: the graph has it`, cell);
+      const left = await t.ev(`(async () => { const nb = sagebrush.notebook; nb.flush(); await nb.saved(); return (await sagebrush.workspace.read("/graph.ipynb")).content.cells; })()`);
+      check(left.every((c) => !codes[c.id] || c.outputs?.[0]?.text === `SAVED-${c.id}\n`), `nothing run, ${how}: the saved outputs are kept`, left);
+      await show();
+      const after = await graph();
+      check(edges(now) === edges(after), `nothing run, ${how}: the graph is as after a reload`, { now: edges(now), after: edges(after) });
+    }
+    await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: tools.identifier });
+  }
+
   // 4. a new notebook made from there, and a Python one beside it
   await t.ev(`document.querySelector("#filemenu [data-f=new]").click()`);
   await t.until(`sagebrush.notebook.store.id !== ${J(ref)} && sagebrush.notebook.cells().length === 1`);
@@ -166,9 +199,34 @@ try {
     const mode = await t.ev("sagebrush.notebook.mode"), out = answer && (await run()).out;
     check(mode === to && out === answer, `foo.py opened from a notebook in ${from} is in ${to}${answer ? `: 3^2 is ${answer}` : ""}`, { mode, out });
   }
+  {
+    await open("?nb=" + encodeURIComponent(ref));
+    await t.until(`sagebrush.notebook.store.id === ${J(ref)} && typeof window.__launch === "function"`);
+    await t.ev('window.__launch({ files: [{ getFile: async () => new File(["x=1\\n# %%\\ny=2"], "notes.txt") }] })', 60000);
+    await t.until(`sagebrush.notebook.store.id !== ${J(ref)} && sagebrush.notebook.cells()[0]?.ta.value.includes("x=1")`);
+    const got = await t.ev("({ mode: sagebrush.notebook.mode, codes: sagebrush.notebook.cells().map((c) => c.ta.value) })");
+    check(got.mode === "octave" && J(got.codes) === J(["x=1", "y=2"]), "notes.txt opened from a notebook in octave is in octave, its cells kept", got);
+  }
   await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+  // (a file by link, in the language this browser used last: a file that doesn't say its language is in that one, cells
+  //  kept, though a new notebook wouldn't be; a .py in the desktop app is never in CPython, which doesn't run there)
+  const TAURI = 'window.__TAURI__ = { core: { invoke: async (c) => (c === "startup_files" ? [] : null) }, event: { listen: async () => () => {} }, window: { getCurrentWindow: () => ({ setTitle: async () => {} }) }, fs: {}, dialog: {} };';
+  for (const [name, text, last, to, codes, app] of [
+    ["notes.txt", "x=1\n# %%\ny=2", "octave", "octave", ["x=1", "y=2"], false], ["notes.txt", "x=1\n# %%\ny=2", "octave", "octave", ["x=1", "y=2"], true],
+    ["foo.py", "print(3^2)", "octave", "python", ["print(3^2)"], false], ["foo.py", "print(3^2)", "cpython", "cpython", ["print(3^2)"], false],
+    ["foo.py", "print(3^2)", "cpython", "python", ["print(3^2)"], true], ["foo.py", "print(3^2)", "sage", "sage", ["print(3^2)"], true]]) {
+    await open("");
+    const page = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("sagebrush-mode", ${J(last)}); { const get = window.fetch; window.fetch = (u, o) => (String(u).endsWith("/linked/${name}") ? Promise.resolve(new Response(${J(text)})) : get(u, o)); } ${app ? TAURI : ""}` });
+    await t.go(base + "?open=" + encodeURIComponent("/linked/" + name));
+    const shown = `(() => { const nb = window.sagebrush?.notebook; return nb?.store && { mode: nb.mode, codes: nb.cells().map((c) => c.ta.value) }; })()`;
+    await t.until(`${shown}?.codes.join("").includes(${J(codes[0])})`, 60000);
+    const got = await t.ev(shown);
+    check(got.mode === to && J(got.codes) === J(codes), `${name} opened by a link${app ? " in the desktop app" : ""}, ${last} used last: in ${to}, its cells kept`, got);
+    await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: page.identifier });
+  }
+  await t.ev(`(localStorage.setItem("sagebrush-mode", "python"), 1)`);
   const src = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  check(!/fromFile\([^\n]*(newMode\(|, nb\.mode\))|convertCopy\([^\n]*mode: (nb\.mode|newMode)/.test(src) && src.split(/fileMode\((?:f\.)?name\)\)|mode: fileMode\(e\.path\)/).length === 5, "...and so do the page's other ways to open one");
+  check(!/fromFile\([^\n]*(newMode\(|(?<!\(name), (nb\.)?mode\))|convertCopy\([^\n]*mode: (nb\.mode|newMode)/.test(src) && src.split(/fileMode\((?:f\.)?name\)\)|fileMode\(name, mode\)\)|mode: fileMode\(e\.path\)/).length === 6, "...and so do the page's other ways to open one");
 
   // 7. a new board from a notebook in a language boards don't have: Python's, and it says so; one they have keeps it
   for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["r", "R"], ["matlab", null]]) {

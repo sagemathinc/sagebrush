@@ -4,7 +4,7 @@
 // it, and nothing is sent, journaled or left pending, on a started kernel or not. They were run as Python, status ok.
 //   bun web/notebook/test-kernel-modes.mjs
 import { WorkerKernel } from "./worker-kernel.js";
-import { FALLBACK_BASE, LINK_MODES, cantRun } from "./nbformat.js";
+import { FALLBACK_BASE, LINK_MODES } from "./nbformat.js";
 
 let fails = 0;
 const check = (ok, what, detail) => { console.log((ok ? "ok   " : "FAIL ") + what + (ok || detail === undefined ? "" : " " + JSON.stringify(detail))); if (!ok) fails++; };
@@ -19,7 +19,7 @@ const run = (kernel, mode, code = "x = 3^2") => {
 };
 const refusedAs = (g, name) => g.done?.error === true && g.err === true && g.out.startsWith(name + " can't run here, so nothing was run.") && !g.display && !g.stopped;
 const names = { octave: "MATLAB (GNU Octave)", gnur: "R (GNU R)", cpython: "Python (CPython)" };
-check(JSON.stringify(Object.keys(names).sort()) === JSON.stringify(Object.keys(FALLBACK_BASE).sort()) && Object.keys(FALLBACK_BASE).every(cantRun), "every fallback runtime's mode is refused");
+check(JSON.stringify(Object.keys(names).sort()) === JSON.stringify(Object.keys(FALLBACK_BASE).sort()) && Object.keys(FALLBACK_BASE).every(WorkerKernel.cantRun), "every fallback runtime's mode is refused");
 for (const [m, name] of Object.entries(names)) check(refusedAs(run(k, m), name), `${m}: refused before the interpreter has started`, run(k, m));
 
 k.start();
