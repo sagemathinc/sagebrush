@@ -14087,6 +14087,11 @@ def _setfn(nargout, op, a, b, opts):
         if _isnumlike(b) and _farr(b).dtype.kind == "c":
             B = [tuple(complex(e).real for e in x) if rows else complex(x).real for x in B
                  if all(complex(e).imag == 0 for e in (x if rows else (x,)))]
+    elif op == "intersect" and cls in ("int64", "uint64"):
+        # (the integers exactly, not as complex doubles; an element that isn't real is in no intersection with them, as a
+        # NaN isn't)
+        real = lambda e: (e.real if e.imag == 0 else _math.nan) if type(e) is complex else e
+        A, B = ([tuple(real(e) for e in x) if rows else real(x) for x in X] for X in (A, B))
     else:
         A, B = _set_complex(A, B)
     plain = _set_plain(A) and _set_plain(B)

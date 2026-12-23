@@ -115,3 +115,10 @@ test("tokens are the outermost groups', and regexprep takes several expressions"
     ["regexprep('abc', 'a', {'x', 'y'})", "as many expressions"],
   ]);
 });
+
+test("intersect of 64-bit integers with complex numbers", () => {
+  checks([
+    "isequal(intersect(int64([1 2]), [2 3i]), int64(2)) && isa(intersect(int64([1 2]), [2 3i]), 'int64') && isequal(intersect([2 3i], uint64([1 2])), uint64(2))",
+    "isequal(out(3, 3, @() intersect(int64([1 2]), [3i 2])), 2) && isequal(intersect(int64([1 2; 3 4]), [3 4; 1 2i], 'rows'), int64([3 4]))",
+  ]);
+});
