@@ -949,9 +949,11 @@ class Picture {
           // (from a node, or to one, the curve runs between their borders at the out and in angles, as TikZ's: its
           //  control points from those, and the distance between them)
           const uo = [Math.cos((out * Math.PI) / 180), Math.sin((out * Math.PI) / 180)], ui = [Math.cos((inn * Math.PI) / 180), Math.sin((inn * Math.PI) / 180)];
+          // (out= and in= name the border's point by the angle on the page, whatever the path's transform, a bend by the angle
+          //  as the transform turns it)
           const atBorder = (nd, at, u) => {
             if (!nd) return at;
-            const v = [st.m[0] * u[0] + st.m[2] * u[1], st.m[1] * u[0] + st.m[3] * u[1]], l = Math.hypot(v[0], v[1]);
+            const v = bend === null ? u : [st.m[0] * u[0] + st.m[2] * u[1], st.m[1] * u[0] + st.m[3] * u[1]], l = Math.hypot(v[0], v[1]);
             return l > 1e-12 ? apply(inverse(st.m), this.anchorPt(nd, String((Math.atan2(v[1], v[0]) * 180) / Math.PI))) : at;
           };
           const s0 = atBorder(curNode, cur, uo), s1 = atBorder(q[3], p, ui);
@@ -960,10 +962,14 @@ class Picture {
           const turn = bend !== null && Math.hypot(dx, dy) > 1e-9 ? Math.atan2(dy, dx) - (dir * Math.PI) / 180 : 0, ct = Math.cos(turn), sn = Math.sin(turn);
           const c1 = [s0[0] + dist * (uo[0] * ct - uo[1] * sn), s0[1] + dist * (uo[1] * ct + uo[0] * sn)];
           const c2 = [s1[0] + dist * (ui[0] * ct - ui[1] * sn), s1[1] + dist * (ui[1] * ct + ui[0] * sn)];
-          // (it starts and ends at those points: what follows goes on from there, not from the node)
-          if (curNode) { curNode.edges.push(this.paths.length); jump(cur = s0); curNode = null; }
-          if (q[3]) q[3].edges.push(this.paths.length);
-          curve(c1, c2, end = s1);
+          // (a bend starts and ends at those points: what follows it goes on from there. out= and in= are any curve between the
+          //  nodes: its ends at the borders toward its control points, what follows it going on from the node)
+          if (bend === null) curve(c1, c2, p, q[3]);
+          else {
+            if (curNode) { curNode.edges.push(this.paths.length); jump(cur = s0); curNode = null; }
+            if (q[3]) q[3].edges.push(this.paths.length);
+            curve(c1, c2, end = s1);
+          }
         }
         placeInline(); lastSeg = before; first = first0; settle(end, q[2]); i = q[1]; continue;
       }
@@ -1057,9 +1063,11 @@ class Picture {
   node1(spec, st0, where) {
     if (++this.nodeCount > TIKZ_LIMITS.NODES) fail("more than " + TIKZ_LIMITS.NODES + " nodes in a picture");
     const st = { ...st0, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], placeShift: null,
-      placeOf: null, pos: null, name: null, nscale: 1, inNode: true };
+      placeOf: null, pos: null, name: null, nscale: 1, inNode: true, m: [1, 0, 0, 1, 0, 0] };
     if (this.styles.has("every node")) this.options(this.styles.get("every node"), st);
     for (const o of spec.opts) this.options(o, st);
+    // (its own shifts, collected in m, are the page's, whatever its picture's or path's transform: that moves only its place)
+    const own = st.m; st.m = st0.m;
     // (the node's own scale; its picture's transform moves it, but scales it only with transform shape, a uniform one)
     let sc = st.nscale;
     const [a, b, c, d] = st.m;
@@ -1120,6 +1128,7 @@ class Picture {
       else fail("a node on a path before its first point");
       p = apply(st.m, u);
     }
+    p = st.tshape ? [p[0] + a * own[4] + c * own[5], p[1] + b * own[4] + d * own[5]] : [p[0] + own[4], p[1] + own[5]];
     if (st.placeShift) p = [p[0] + st.placeShift[0], p[1] + st.placeShift[1]];
     const av = anchorVec(nd, st.anchor || "center");
     nd.c = checkPt([p[0] - av[0], p[1] - av[1]]);
