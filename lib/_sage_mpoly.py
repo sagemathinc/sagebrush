@@ -727,11 +727,15 @@ class MPolynomialRing_(_ParentMethods):
                 return False
         try:
             v = self(x)
-        except (TypeError, ValueError, ZeroDivisionError):
+        except (TypeError, ValueError, ZeroDivisionError, NotImplementedError):
             return False
         from _sage_frac import _symbolic
         # (an equation converts but is not equal to its value; over a base of characteristic p only 0 is, as Sage)
-        return not _symbolic(x) or not x.is_relational() and (not v or not self.characteristic())
+        if not _symbolic(x) or self._base is _sa().SR:
+            return True
+        if "Interval" in type(self._base).__name__ or "Ball" in type(self._base).__name__:
+            return not x.is_relational() and all(p._lo == p._hi for c in v.coefficients() for p in (c.real(), c.imag()))
+        return not x.is_relational() and (not v or not getattr(self._base, "characteristic", int)())
 
     def __getitem__(self, names):
         return _sa().PolynomialRing(self, names)
@@ -1131,9 +1135,11 @@ def _eval_string(R, s):
     except _NoArithmetic:
         return _eval_python(R, s)
     except TypeError:
-        if _generic(R._base):
-            return _eval_python(R, s)
         raise TypeError("unable to convert %r into %r" % (s, R)) from None
+    except (ValueError, NotImplementedError, OverflowError) as e:
+        if _generic(R._base) or isinstance(e, ValueError):
+            raise TypeError("unable to convert %r into %r" % (s, R)) from None
+        raise
 
 
 class _NoArithmetic(Exception):
@@ -1164,13 +1170,14 @@ class _Text:
         sa = _sa()
         kind = _ring_kind(self.B)
         self.generic = _generic(self.B)
+        self.characteristic = characteristic = getattr(self.B, "characteristic", int)()
         # (exact: Sage's own arithmetic of literals, in which 2^-1 is no element of ZZ[x, y] nor QQ[x, y])
-        self.exact = kind in ("ZZ", "QQ", "mod", "ff", "nf") or not self.generic and self.B.characteristic() != 0
+        self.exact = kind in ("ZZ", "QQ", "mod", "ff", "nf") or not self.generic and characteristic != 0
         self.rational = kind in ("QQ", "nf") or not self.exact  # (QQ maps to the base ring)
         self.integral = self.B is sa.ZZ or kind == "mod" and not self.B.is_field()
         # (x/x is a fraction over QQbar, and refused over the numbers with decimals and exact rings, as Sage)
         self.fractions = type(self.B).__name__.startswith("_Algebraic")
-        self.decimals = kind in ("real", "complex", "float") or self.B is sa.SR or "Interval" in type(self.B).__name__ or "Ball" in type(self.B).__name__
+        self.decimals = kind in ("real", "complex", "float") or self.B is sa.SR
         self.names = dict(zip(R._names, R.gens()))
         self.tokens, i, depth = [], 0, 0
         blank = re.compile(r"[ \t\f]*"), re.compile(r"[ \t\f\r\n]*")
@@ -1193,8 +1200,16 @@ class _Text:
         v = self.sum()
         if self.tokens[self.i][0]:
             raise _NoArithmetic
+        if self.generic and not _in_variables(v) and type(v) not in (int, _F):
+            return _constant(self.R, self.B(v))  # (a decimal alone converts, 0.5 + 0.5, and does not meet x)
         v = self.element(v)
-        return v if isinstance(v, MPolynomial) else self.R(v)
+        if not isinstance(v, MPolynomial):
+            v = self.R(v)
+        if self.generic and self.B is not _sa().SR and not self.characteristic:
+            # (x/2 is no polynomial over ZZ[t], x/2*2 is one)
+            for c in v.coefficients():
+                self.B(c)
+        return v
 
     def take(self, *ops):
         k, t = self.tokens[self.i]
@@ -1304,10 +1319,14 @@ class _Text:
             # (x^2.0 is x^2; 2^0.5 a decimal)
             if not _in_variables(v):
                 return self.number(v) ** n
-            if not n == n.floor():
+            if hasattr(n, "imag") and not n.imag():
+                n = n.real()
+            if not hasattr(n, "floor"):
                 raise TypeError
-            if abs(n) > 2 ** 62:
+            if abs(n) > 2 ** 62 and self.exact:
                 raise OverflowError("the exponent %s is too large" % n)
+            if abs(n) > 2 ** 62 or not n == n.floor():
+                raise TypeError
             n = int(n.floor())
         n = _F(n)
         if _in_variables(v):
@@ -1412,7 +1431,7 @@ def _of_expression(R, e):
                     except (TypeError, ValueError):
                         pass
                 return _constant(R, _in_base(B, e))
-            except (ValueError, NotImplementedError):
+            except (ValueError, NotImplementedError, ZeroDivisionError):
                 raise refuse(e) from None
         op = e._op()
         if op[0] == "symbol":
@@ -1426,7 +1445,10 @@ def _of_expression(R, e):
             n = _integral(args[1])
             if n is None:
                 raise refuse(e)
-            return value(args[0]) ** n
+            try:
+                return value(args[0]) ** n
+            except ValueError:
+                raise refuse(e) from None
         v = value(args[0])
         for a in args[1:]:
             v = v + value(a) if op[0] == "add" else v * value(a)
@@ -1443,7 +1465,7 @@ def _of_expression(R, e):
         return v
     try:
         return R(v)
-    except ValueError:
+    except (ValueError, ZeroDivisionError):
         raise refuse(e) from None
 
 
