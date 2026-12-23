@@ -1,0 +1,161 @@
+// The Agents page's next UI (?ui=next, page landing N6b): file addresses in chat. An address (browser:/…, cloud:/…,
+// <machine>:~/…) in a message, the person's or an agent's, or in a tool's row, is a chip (chips.ts), and a click (or
+// Enter) on it opens that file beside the chat, as the Files tree opens it; in the composer an address is marked as
+// it's typed and a chip once written; @ in the composer opens the files menu (at-menu.ts). The places are the
+// registered Files locations (locations.ts) and the address is production's (web/workspace/address.ts: the host's
+// parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts; in
+// the classic UI nothing here runs.
+import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, placeNames, resolve, tryParse, type Address } from "../../workspace/address";
+import { locations, onLocations, type FileLocation } from "../../workspace/locations";
+import { noteRecent, recentFiles } from "../../workspace/files-tree";
+import { highlightMarkdown } from "../../notebook/highlight.js";
+import { chipify, chipHtml, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
+import { mountAtMenu, type AtFile } from "../at-menu";
+import { toast } from "./dom";
+import { filesTree } from "./files";
+import { paneOf } from "./home";
+import { hooks } from "./hooks";
+import { openLocationFile } from "./location-file";
+import { md } from "./render";
+import { closedOf } from "./pane";
+import { openFromSide } from "./side";
+import { workspace } from "./state";
+import { uiNext } from "./ui-flag";
+
+/** The locations an address's place names, reachable by address. */
+const locsOf = (place: string): FileLocation[] => addressable(locations()).ok.filter((x) => x.loc.place!.name === place).map((x) => x.loc);
+/** The places two locations claim: neither is reachable by address until one is renamed. */
+const clashes = () => addressable(locations()).clashes;
+/** Whether an address opens here (or would, its place back online): not one two locations claim. */
+const opens = (a: Address) => { try { resolve(a); return true; } catch { return false; } };
+export const chipPlaces: ChipPlaces = {
+  known: (p) => placeNames().includes(p),
+  state: (a) => (!opens(a) && clashes().some((c) => c.name === a.place) ? "ambiguous"
+    : a.place === CLOUD_PLACE || a.place === BROWSER_PLACE ? null : locsOf(a.place).some((l) => l.status() === "online") ? "live" : "offline"),
+  // (a machine's home isn't told to the page by its location: its ~/… addresses are shown as they're written)
+  home: () => null,
+  label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? "This browser" : locsOf(p)[0]?.label ?? p),
+};
+
+/** The composer's blocks, drawn: Markdown with its addresses as chips. */
+export const composerRender = (src: string) => chipHtml(md(src), chipPlaces);
+/** The composer's field, highlighted as it's typed: Markdown's, with each address marked. */
+export const composerHighlight = (src: string) => markAddresses(highlightMarkdown(src, false), chipPlaces);
+
+/** Open the file at an address beside the chat (or in Home's tabs, where they're shown), as the Files tree opens it:
+ *  This browser's as the Files section does (a notebook as a notebook, …), another place's as the pane's location
+ *  file. What can't be opened is said, never guessed: an address of no place here, a place offline, a folder. */
+export async function openAddress(text: string): Promise<void> {
+  const a = tryParse(text);
+  if (!a) return;
+  let r: ReturnType<typeof resolve>;
+  try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
+  const { loc, path, shown } = r;
+  if (loc.status() !== "online") { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  // (a place's own root, or a home folder: no folder lists it)
+  if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
+  if (loc.kind === "browser") {
+    const ws = workspace;
+    if (!ws) { toast("This browser's workspace isn't open yet", 4000); return; }
+    const e = await ws.stat(path).catch(() => null);
+    if (!e) { toast(`${shown} isn't there`, 4000); return; }
+    if (e.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
+    noteRecent(shown);
+    await openFromSide(e, "here");
+    return;
+  }
+  // (another place's: its entry as its folder lists it, so a folder isn't opened as a file; where the listing can't be
+  //  had, the file is opened as one and its view says what it finds)
+  const parent = path.replace(/\/[^/]*$/, "") || (path.startsWith("~") ? "~" : "/");
+  const entry = await loc.list(parent).then((es) => es.find((x) => x.path === path) ?? null, () => undefined);
+  if (entry === null) { toast(`${shown} isn't there`, 4000); return; }
+  if (entry?.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
+  noteRecent(shown);
+  openLocationFile(loc, entry ?? { path, kind: "file", size: 0, mtime_ms: 0, version: "" });
+}
+
+/** A file's address and its parsed form, if it has one here that opens it. */
+function atFile(loc: FileLocation | undefined, path: string, dir: boolean, why?: AtFile["why"]): AtFile | null {
+  if (!loc) return null;
+  const text = addressOf(loc, path), addr = text ? tryParse(text) : null;
+  return text && addr && opens(addr) ? { addr, text, dir, ...(why ? { why } : {}) } : null;
+}
+const locById = (id: string) => locations().find((l) => l.id === id);
+
+function start() {
+  // (a chip in chat: its file opened; not in the composer, where a click is to write)
+  // (by the event's path: the composer's own click handler has put its field in the chip's place by now)
+  const chipOf = (e: Event) => { const c = (e.target as Element | null)?.closest?.<HTMLElement>(".sb-chip"); return c && !e.composedPath().some((x) => x instanceof Element && x.id === "editor") ? c : null; };
+  document.addEventListener("click", (e) => { const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
+  document.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
+  installChipCopy();
+  // (a place registered, gone or changed state: the chat's addresses made chips where they now can be, and every chip's
+  //  badge repainted, at the next frame; only when the places or their states did change, not on each file's)
+  let frame = 0, was = "";
+  const watched = new Map<FileLocation, () => void>();
+  const repaint = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => l.status())]), clashes()]);
+      if (now === was) return;
+      was = now;
+      const log = document.getElementById("log");
+      if (log) chipify(log, chipPlaces);
+      paintChips(document, chipPlaces);
+    });
+  };
+  let atMenu: ReturnType<typeof mountAtMenu> | null = null;
+  const watch = () => {
+    // (a place two locations claim now: none of its files stays in the @ menu)
+    atMenu?.placesChanged((f) => opens(f.addr));
+    const now = new Set(locations());
+    for (const [l, off] of watched) if (!now.has(l)) (off(), watched.delete(l));
+    for (const l of now) if (!watched.has(l)) watched.set(l, l.onChange(repaint));
+    repaint();
+  };
+  onLocations(watch);
+  watch();
+  // (@ in the composer: the files menu)
+  const box = document.getElementById("editor");
+  if (box) atMenu = mountAtMenu(box, {
+    first: () => {
+      const out: AtFile[] = [];
+      // (what's open beside the chat (or in Home's tabs), in the tabs' order, as the prototype lists them)
+      const pane = paneOf(), closed = closedOf(pane);
+      for (const x of pane.artifacts) {
+        if (!x.path || closed.has(x.id)) continue;
+        const f = atFile(x.location ? locById(x.location) : locById("browser"), x.path, false, "open");
+        if (f) out.push(f);
+      }
+      for (const t of recentFiles()) {
+        const addr = tryParse(t);
+        if (addr && opens(addr)) out.push({ addr, text: t, dir: false, why: "recent" });
+      }
+      return out;
+    },
+    all: async () => {
+      const tree = filesTree();
+      if (!tree) return [];
+      const found = await tree.search("");
+      const out: AtFile[] = [];
+      for (const { addr, kind } of found) {
+        const loc = locById(addr.place);
+        // (not what's in a place's Trash)
+        if (loc?.trashDir && (addr.path === loc.trashDir || addr.path.startsWith(loc.trashDir + "/"))) continue;
+        const f = atFile(loc, addr.path, kind === "dir");
+        if (f) out.push(f);
+      }
+      return out;
+    },
+    live: () => [...new Set(locations().filter((l) => l.place && l.status() === "online").map((l) => chipPlaces.label(l.place!.name)))],
+    label: chipPlaces.label,
+    folder: (a: Address) => folderText(a, chipPlaces),
+  });
+}
+if (uiNext()) {
+  hooks.composerExtras.push(start);
+  // (each entry of the chat as it's drawn: its addresses made chips, the person's message, the agent's text and its tool
+  //  rows alike)
+  hooks.entryNode.push((node) => chipify(node, chipPlaces));
+}

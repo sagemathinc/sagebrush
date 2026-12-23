@@ -10,6 +10,8 @@ export interface ComposerHooks {
   submit(mode: UserEntry["mode"]): void;
   stop(): void;
   render(src: string): string;
+  /** the text being written, highlighted (escaped HTML): Markdown's by default */
+  highlight?(src: string): string;
   typeset(el: Element): void;
   /** after every change of the text the person makes (not one set by the page) */
   changed?(value: string): void;
@@ -33,6 +35,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   const primary = () => h.submit(running ? (steer ? "steer" : nowFirst ? "sent" : "queued") : "sent");
   const editor = new BlockEditor("", {
     render: h.render,
+    ...(h.highlight ? { highlight: h.highlight } : {}),
     typeset: h.typeset,
     placeholder: "Message Claude…",
     keepEmpty: true,
