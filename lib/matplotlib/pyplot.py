@@ -7260,7 +7260,8 @@ class Axes:
                 bb = self._active_position()
                 # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
                 w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
-        elif self.__dict__.get("_applied") is not None or self.__dict__.get("_box_aspect") is not None:
+        elif (self.__dict__.get("_applied") is not None or self.__dict__.get("_box_aspect") is not None) \
+                and self._opts.get("log_autoscale") != "domain":  # (MATLAB's axes: the ticks of the box before its aspect)
             b = self._active_position()  # (its box once its aspect is applied: a draw, get_position)
             w, h, grid = b.width, b.height, None
         if grid is not None and not self._opts.get("exact"):
