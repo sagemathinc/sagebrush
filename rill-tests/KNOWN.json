@@ -22,7 +22,7 @@
   },
   "rill-tests/access/test_1.R#cat-fill-refused": {
    "class": "not-implemented",
-   "reason": "cat()'s fill, labels and append, deferred by A1.2's scope (A1.6)",
+   "reason": "cat()'s fill and labels, deferred by A1.2's scope (A1.6)",
    "sha256": "c0341f3f037c697af2371cfc89528c7d56808a69f9e5d3bfda735418cf4222e6"
   },
   "rill-tests/access/test_1.R#complex-chr-part-refused": {
@@ -119,11 +119,6 @@
    "class": "not-implemented",
    "reason": "General condition handling and finally expressions (A1.4).",
    "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
-  },
-  "rill-tests/core/test_2.R#cat-file-effect": {
-   "class": "not-implemented",
-   "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
-   "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
   "rill-tests/df/test_11.R#agg-factor-mean": {
    "class": "not-implemented",
@@ -1124,6 +1119,26 @@
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "3284fd7da09e558d08ec4061b0fb0e9fe83aeadf4cc13807e739abf21e314b34"
+  },
+  "rill-tests/files/test_4.R#cat-file-argument-fails": {
+   "class": "file-safety",
+   "reason": "cat() to a file whose arguments fail: R has emptied the file already, Rill keeps it (design section 14)",
+   "sha256": "6092cfd1075421a428b17b14941eb557e60d9951dd29cdd4d01f4c99b32af820"
+  },
+  "rill-tests/files/test_4.R#cat-file-reads-itself": {
+   "class": "file-safety",
+   "reason": "cat() to a file its own arguments read: R empties it first and loses it, Rill reads it whole (design section 14)",
+   "sha256": "33ebaa418465ae58dc0ce2e778762f62d2eb278569b98c621c5c823c2ee610aa"
+  },
+  "rill-tests/files/test_4.R#write-read-before-close": {
+   "class": "file-safety",
+   "reason": "a connection's output is in the file at once; R holds it until close() (design section 14, RILL-SEC-1)",
+   "sha256": "327a3eaab3e3be5c15b245fff1e0b50f5c26c9aea3bfea8a0b7149521506b867"
+  },
+  "rill-tests/files/test_4.R#write-interleaved-appends": {
+   "class": "file-safety",
+   "reason": "two append connections: written in call order; R writes each one's buffer at close() (design section 14, RILL-SEC-1)",
+   "sha256": "965b9cc73139b281e0dec1de8827e5bd0254994c47859fa810b825c8ec54faf0"
   }
  },
  "format": 1
