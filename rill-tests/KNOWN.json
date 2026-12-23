@@ -1594,6 +1594,41 @@
    "class": "not-implemented",
    "reason": "an error in a call that doesn't fit on two lines (phase D)",
    "sha256": "314f0f4928796f94355808c921e6529dce7cf4299a778c16dbbaf33473d3f128"
+  },
+  "rill-tests/dplyr/test_14.R#a-function-made-from-a-masked-one": {
+   "class": "not-implemented",
+   "reason": "a function of the program's named as one of R's, given to a function call in .fns (B)",
+   "sha256": "24479b81c65786c75960b69547dac5423b51b6d056a97b413822786597fb6979"
+  },
+  "rill-tests/dplyr/test_14.R#a-function-made-from-a-value-named-as-rs-function": {
+   "class": "not-implemented",
+   "reason": "a value of the program's named as one of R's functions, in a call in .fns (B)",
+   "sha256": "24479b81c65786c75960b69547dac5423b51b6d056a97b413822786597fb6979"
+  },
+  "rill-tests/dplyr/test_14.R#pull-of-an-embraced-missing-argument": {
+   "class": "not-implemented",
+   "reason": "pull() of a missing argument in {{ }} (B)",
+   "sha256": "3404d1c15150f86643e2b6b64f69c13b4f067b716ea09ae5feb6de8269f317f5"
+  },
+  "rill-tests/dplyr/test_14.R#group-split-one-bracket": {
+   "class": "not-implemented",
+   "reason": "one bracket on group_split()'s result, a list_of (B)",
+   "sha256": "ecdccd424ca003fdae553a40e1cb7299a294c3501f1bcdf4444bf8ba956f9b28"
+  },
+  "rill-tests/dplyr/test_14.R#transmute-nothing": {
+   "class": "not-implemented",
+   "reason": "transmute() without a data frame (B)",
+   "sha256": "e27d52db692634f5a7143f2a910b98b87609d18fd8fcde26a999c49640d2d732"
+  },
+  "rill-tests/dplyr/test_14.R#bind-rows-refused": {
+   "class": "not-implemented",
+   "reason": "bind_rows(), not written yet (B)",
+   "sha256": "6eba10597e041949b1046bf07a4fe53b1b131a8fd36d627f9b06eb91e14037aa"
+  },
+  "rill-tests/dplyr/test_14.R#left-join-refused": {
+   "class": "not-implemented",
+   "reason": "left_join(), not written yet (B)",
+   "sha256": "a449adba021c8dd4b99f41ec4cfcb6a852dc490b076716b0f57aee1403dc364f"
   }
  },
  "format": 1

@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "removed-then-added-keeps-its-place",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y z k\n1 1 2.5 1 1\n2 2 3.5 2 1\n3 3 4.5 3 1\n  x   y k\n1 5 2.5 1\n2 5 3.5 1\n3 5 4.5 1\n  x   y\n1 5 2.5\n2 5 3.5\n3 5 4.5\n  x k\n1 5 2\n2 5 2\n3 5 2\n"
+  },
+  {
+   "id": "removed-then-added-grouped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     k\n  <chr> <dbl> <dbl>\n1 a         5     1\n2 a         5     1\n3 b         5     1\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     z     k\n  <chr> <int> <int> <dbl>\n1 a         1     2     1\n2 a         2     2     1\n3 b         3     1     1\n"
+  },
+  {
+   "id": "removed-then-added-in-transmute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x k\n1 5 1\n2 5 1\n3 5 1\n  k x\n1 1 5\n2 2 5\n3 3 5\n"
+  },
+  {
+   "id": "removed-column-in-pick-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y a b\n1 1 2 1 a\n2 2 2 1 a\n3 3 2 1 a\n"
+  },
+  {
+   "id": "across-reads-its-function-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(nosuch, 5)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(x, 5)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(5:9, \"a\")`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \n"
+  },
+  {
+   "id": "if-any-reads-its-function-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `if_any(nosuch, 5)`.\nCaused by error in `if_any()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `if_all(x, \"a\")`.\nCaused by error in `if_all()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \n"
+  },
+  {
+   "id": "a-function-made-from-a-masked-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y\n1 3 2.5\n2 3 3.5\n3 3 4.5\n"
+  },
+  {
+   "id": "a-function-made-from-the-callers-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x   y\n1 43 2.5\n2 43 3.5\n3 43 4.5\n  x   y\n1 6 2.5\n2 7 3.5\n3 8 4.5\n"
+  },
+  {
+   "id": "a-function-made-from-a-value-named-as-rs-function",
+   "status": 1,
+   "stderr": "Error in `mutate()`:\nℹ In argument: `across(x, h(t))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `v + k`:\n! non-numeric argument to binary operator\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "pull-of-an-embraced-missing-argument",
+   "status": 1,
+   "stderr": "Error in `pull()`:\n! `var` is absent but must be supplied.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "group-split-one-bracket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n# A tibble: 2 × 2\n  g         x\n  <chr> <int>\n1 a         1\n2 a         2\n<list_of<\n  tbl_df<\n    g: character\n    x: integer\n  >\n>[1]>\n[[1]]\n# A tibble: 2 × 2\n  g         x\n  <chr> <int>\n1 a         1\n2 a         2\n\n"
+  },
+  {
+   "id": "transmute-nothing",
+   "status": 1,
+   "stderr": "Error: no applicable method for 'transmute' applied to an object of class \"NULL\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "transmute-only-the-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 3 rows\n"
+  },
+  {
+   "id": "bind-rows-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y\n1 1 2.5\n2 2 3.5\n3 3 4.5\n4 1 2.5\n5 2 3.5\n6 3 4.5\n"
+  },
+  {
+   "id": "left-join-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y.x y.y\n1 1 2.5 2.5\n2 2 3.5 3.5\n3 3 4.5 4.5\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_14.R",
+ "format": "rill-out",
+ "v": 1
+}

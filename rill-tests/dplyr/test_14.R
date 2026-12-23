@@ -1,0 +1,84 @@
+# Rill corpus: dplyr: a column removed and added again keeps its place, across() and if_any() read their function before the
+# selection, functions made from a value of the caller, and dplyr's functions that Rill refuses by name.
+#-- removed-then-added-keeps-its-place
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+mutate(d, z = NULL, k = 1, z = x)
+mutate(d, x = NULL, k = 1, x = 5)
+mutate(d, x = NULL, x = 5)
+mutate(d, x = NULL, x = 5, k = 2, y = NULL)
+#-- removed-then-added-grouped
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+gd <- group_by(data.frame(g = c("a", "a", "b"), x = 1:3), g)
+mutate(gd, x = NULL, k = 1, x = 5)
+mutate(gd, z = NULL, k = 1, z = n())
+#-- removed-then-added-in-transmute
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+transmute(d, x = NULL, k = 1, x = 5)
+transmute(d, k = x, x = NULL, x = 5)
+#-- removed-column-in-pick-order
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+mutate(d, y = NULL, a = 1, y = 2, b = names(pick(everything()))[2])
+#-- across-reads-its-function-first
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+tryCatch(mutate(d, across(nosuch, 5)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(mutate(d, across(x, 5)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(summarise(d, across(5:9, "a")), error = function(e) cat(conditionMessage(e), "\n"))
+#-- if-any-reads-its-function-first
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+tryCatch(filter(d, if_any(nosuch, 5)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(filter(d, if_all(x, "a")), error = function(e) cat(conditionMessage(e), "\n"))
+#-- a-function-made-from-a-masked-one
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+mean <- function(v) 42
+h <- function(g) function(v) g(v) + 1
+mutate(d, across(x, h(mean)))
+#-- a-function-made-from-the-callers-value
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+myf <- function(v) 42
+h <- function(g) function(v) g(v) + 1
+mutate(d, across(x, h(myf)))
+five <- 5
+h <- function(k) function(v) v + k
+mutate(d, across(x, h(five)))
+#-- a-function-made-from-a-value-named-as-rs-function
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+t <- 5
+h <- function(k) function(v) v + k
+mutate(d, across(x, h(t)))
+#-- pull-of-an-embraced-missing-argument
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+f <- function(d, c) pull(d, {{ c }})
+f(d)
+#-- group-split-one-bracket
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+gd <- group_by(data.frame(g = c("a", "a", "b"), x = 1:3), g)
+length(group_split(gd))
+group_split(gd)[[1]]
+group_split(gd)[1]
+#-- transmute-nothing
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+transmute()
+#-- transmute-only-the-frame
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+transmute(d)
+#-- bind-rows-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+bind_rows(d, d)
+#-- left-join-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(x = 1:3, y = c(2.5, 3.5, 4.5))
+left_join(d, d, by = "x")
