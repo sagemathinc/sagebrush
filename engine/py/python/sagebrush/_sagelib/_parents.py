@@ -343,6 +343,103 @@ def matrix_member(M, x):
     return _rules().matrix_member(M, x)
 
 
+def _in_one_parent(a, b):
+    """a and b in one parent where one's coerces into the other's: 1/10 and
+    0.1 in RR, 2 and t in ZZ[t].  As they are otherwise."""
+    P, Q = parent_of(a), parent_of(b)
+    if P is not Q and not (isinstance(P, type) or isinstance(Q, type)):
+        # (polynomial rings over a number field have no such method, and number fields don't answer for every ring:
+        # the two values' own comparison decides then)
+        try:
+            if hasattr(Q, "has_coerce_map_from") and Q.has_coerce_map_from(P):
+                return Q(a), b
+            if hasattr(P, "has_coerce_map_from") and P.has_coerce_map_from(Q):
+                return a, P(b)
+        except (TypeError, ValueError, NotImplementedError):
+            pass
+    return a, b
+
+
+def _same_value(a, b):
+    """Whether two values or units of factorizations are equal."""
+    try:
+        a, b = _in_one_parent(a, b)
+        return bool(a == b)
+    except NotImplementedError:
+        # (a number field, or polynomials over one, with real numbers: no
+        # common parent yet.  A rational number is compared as one)
+        QQ = _ZZ[0].fraction_field()
+        try:
+            return bool((a if isinstance(a, float) else QQ(a)) == (b if isinstance(b, float) else QQ(b)))
+        except (TypeError, ValueError):
+            pass
+        raise
+
+
+class FactorizationOrder:
+    """Sage's comparison of two factorizations, for the classes that are
+    lists of (factor, exponent) pairs with a unit and value(): by the values,
+    then by the units, then by the lists.  What isn't such a factorization,
+    a list too, is never equal to one and has no order with one.
+
+    EXAMPLES::
+
+        sage: factor(12) == factor(12), factor(12) == list(factor(12)), factor(12.0) == factor(12)
+        (True, False, False)
+        sage: factor(7) < factor(12), sorted([factor(3.0), factor(1), factor(2.5)])
+        (True, [1, 2.50000000000000, 3.00000000000000])
+        sage: factor(12) < [(13, 1)]
+        Traceback (most recent call last):
+        ...
+        TypeError: '<' not supported between instances of 'Factorization' and 'list'
+    """
+    __slots__ = ()
+
+    def __eq__(self, other):
+        if not issubclass(type(other), FactorizationOrder):
+            # (not NotImplemented for a list: its own comparison would answer)
+            return False if issubclass(type(other), list) else NotImplemented
+        # (all three must agree; the values, the most work, last)
+        if not list.__eq__(self, other):
+            return False
+        return _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
+
+    __hash__ = None
+
+    def _ordered(self, other, op, sign):
+        if not issubclass(type(other), FactorizationOrder):
+            raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
+                sign, type(self).__name__, type(other).__name__))
+        a, b = self.value(), other.value()
+        if _same_value(a, b):
+            a, b = self.unit(), other.unit()
+            if _same_value(a, b):
+                return op(list(self), list(other))
+        a, b = _in_one_parent(a, b)
+        try:
+            return op(a, b)
+        except (AttributeError, NotImplementedError):
+            pass  # (values without an order here, such as polynomials over a number field)
+        raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
+            sign, type(a).__name__, type(b).__name__))
+
+    def __lt__(self, other):
+        return self._ordered(other, _op.lt, "<")
+
+    def __le__(self, other):
+        return self._ordered(other, _op.le, "<=")
+
+    def __gt__(self, other):
+        return self._ordered(other, _op.gt, ">")
+
+    def __ge__(self, other):
+        return self._ordered(other, _op.ge, ">=")
+
+
 class SetPythonType:
     """The objects of a Python type, as a map's domain (Sage's
     Set_PythonType): one per type.
