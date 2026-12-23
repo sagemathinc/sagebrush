@@ -577,7 +577,20 @@ def solve(sess, call, args):
             if rcond < tol:
                 raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond,
                                     call)
+        if tol > 0 and lu is None:
+            large_rcond(anorm)
         raise NotSupported("solve() of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet")
+
+    def large_rcond(anorm):
+        # (LAPACK's estimate past _DGECON_MAX, on the engine's elimination.  R's is on another order of the same steps,
+        # and near singularity the number is their rounding: refused within a factor 8 of a tol that small, as in
+        # diag(65) with a[1:3, 1:3] = c(5, 0, 3, 0, 1, 1, 5, 1, 4 - 14 * 2^-51), 2.07e-16 in R 4.5.3 and above 2^-52 here.
+        # A tol that is no rounding is decided by the estimate, but where the two are the same to 9 digits)
+        rcond = _large_dgecon(a_array(), n, anorm)
+        if rcond is None or (tol / 8 < rcond < 8 * tol if tol < 1e-8 else abs(rcond / tol - 1) < 1e-9):
+            raise NotSupported("solve() of a large matrix this near to singular")
+        if rcond < tol:
+            raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
 
     if tol <= 0 and b is not None:
         # (no reciprocal condition number is below a tol of 0 or less, so R checks only for an exactly singular
@@ -611,14 +624,22 @@ def solve(sess, call, args):
         else:
             # (also where the reference LU of a finite matrix overflows: R's BLAS, adding in another order, can stay
             # finite where it doesn't, and the estimate on an infinite U would be NaN, which passes any tol)
-            # (past _DGECON_MAX first the condition number by the inverse, 1 / (|a| |inv(a)|) in the 1-norm.  LAPACK's
-            # estimate of |inv(a)| is |inv(a) x| for an x of 1-norm 1, never above it (Higham, "FORTRAN codes for
-            # estimating the one-norm of a real or complex matrix", ACM Trans. Math. Softw. 14 (1988), 381-396), so a
-            # system this one accepts, R's accepts too; one it refuses is decided, and its number printed, by the
-            # estimate)
             rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
-            if n > _DGECON_MAX and 0 < tol and rcond < tol:
-                rcond = _large_dgecon(a_array(), n, anorm, rcond)
+            if n > _DGECON_MAX and tol > 0:
+                # (first that number, 1 / (|a| |inv(a)|) in the 1-norm.  LAPACK's estimate of |inv(a)| is |inv(a) x| for
+                # an x of 1-norm 1, never above it but for rounding (Higham, "FORTRAN codes for estimating the one-norm of
+                # a real or complex matrix", ACM Trans. Math. Softw. 14 (1988), 381-396): a system 8 times over tol is
+                # accepted, any other decided by the estimate.  Of a matrix below 1e-300 R 4.5.3's estimate
+                # underflows: solve(diag(1e-307, 65)) is singular to it, solve(diag(1e-300, 65)) isn't)
+                if anorm < 1e-300:
+                    raise NotSupported("solve() of a large matrix with entries this small")
+                # (an inverse with an NaN has no norm)
+                finite = all(math.isfinite(e) for e in inv)
+                if not (finite and 8 * tol <= rcond < math.inf):
+                    large_rcond(anorm)
+                    if not finite and b is None:
+                        raise NotSupported("solve() of a large matrix whose inverse overflows")
+                    rcond = tol
         if tol <= 0:
             return _make("double", inv, n, n, cn, rn)
         if rcond < tol:
@@ -911,17 +932,18 @@ def _dlatrs(a, n, upper, trans, unit, x, cnorm):
     return scale
 
 
-def _large_dgecon(a, n, anorm, otherwise):
-    """_dgecon on the engine's elimination of the array a (lu_factors: LAPACK's pivots, scaling and updates), or
-    `otherwise` where that isn't finite."""
+def _large_dgecon(a, n, anorm):
+    """_dgecon on the engine's elimination of the array a (lu_factors: LAPACK's pivots, scaling and updates), or None
+    where that isn't finite or the estimate isn't a number."""
     import _nplinalg
     import _numpy
     # (the factors as an array and as rows, and the estimate's vectors)
     with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (4 * n, "double")):
         lu = _nplinalg.lu_factors(a, False, False, False, False)[0]
         if not bool(_numpy.all(_numpy.u_isfinite(lu))):
-            return otherwise
-        return _dgecon(lu.tolist(), n, anorm)
+            return None
+        rcond = _dgecon(lu.tolist(), n, anorm)
+        return rcond if rcond == rcond else None
 
 
 def _dgecon(a, n, anorm):
@@ -1057,19 +1079,38 @@ def _lapack_lu(data, n):
     return a
 
 
-def _lapack_det(a):
-    """The determinant from the engine's elimination of the array a (lu_factors: LAPACK's pivots, scaling by the
-    pivot's reciprocal and updates), its modulus summed in logs and exponentiated (det()): R 4.5.3's
-    det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is -2.337001075320916e+307 where dividing by the
-    pivot overflows."""
+# (the size up to which det() takes LAPACK's own order for a zero or overflowing determinant, in Python: a matter of
+# time only)
+_LAPACK_DET_MAX = 64
+
+
+def _lapack_det(data, n):
+    """The determinant by LAPACK's elimination, its modulus summed in logs and exponentiated (det()): up to
+    _LAPACK_DET_MAX by _lapack_lu, past it by the engine's lu_factors (LAPACK's pivots, scaling by the pivot's
+    reciprocal and updates).  R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is
+    -2.337001075320916e+307 where dividing by the pivot overflows."""
     import math
-    import _nplinalg
-    d, _, sign, info, _ = _nplinalg.lu_factors(a, False, False, True, True)
-    if info:
-        # (a zero pivot: 0; an entry that isn't finite, info -1, is refused by _square before)
-        return 0.0
+    if n <= _LAPACK_DET_MAX:
+        a = _lapack_lu(data, n)
+        sign, seen, perm, pivots = 1, [False] * n, [row[n] for row in a], [a[i][i] for i in range(n)]
+        # (the permutation's sign: each cycle of even length turns it)
+        for start in range(n):
+            j, length = start, 0
+            while not seen[j]:
+                seen[j], j, length = True, perm[j], length + 1
+            if length and length % 2 == 0:
+                sign = -sign
+    else:
+        import _nplinalg
+        d, _, sign, info, _ = _nplinalg.lu_factors(_array(data, n, n), False, False, True, True)
+        if info:
+            # (a zero pivot; an entry that isn't finite, info -1, is refused by _square before)
+            return 0.0
+        pivots = d.tolist()
     logmod = 0.0
-    for e in d.tolist():
+    for e in pivots:
+        if e == 0:
+            return 0.0
         if e < 0:
             sign = -sign
         logmod += math.log(abs(e))
@@ -1116,7 +1157,12 @@ def det(sess, call, args):
             # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: then the
             # LU as LAPACK orders it, R 4.5.3: det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3))) is 1, not 0;
             # the untransposed matrix is 1 in R only by OpenBLAS's order, and 0 here: a known difference)
-            return RVector("double", [_lapack_det(_array(data, n, n))])
+            other = _lapack_det(data, n)
+            if other != other or (other == 0) != (mod == 0) and math.inf in (mod, abs(other)):
+                # (0 by one order of the steps and infinite by another: only their rounding decides, and R's order is
+                # its BLAS's: rill-tests/mat/test_12.R, det-zero-or-infinite-refused)
+                raise NotSupported("det() of a matrix this near to singular with entries this large")
+            return RVector("double", [other])
         return RVector("double", [float(sign) * mod])
 
 
@@ -1206,10 +1252,12 @@ def chol2inv(sess, call, args):
 
 
 # (up to this many columns chol2inv takes LAPACK's unblocked order, as dtrtri.f and dlauum.f do up to their block size,
-# 64 (ilaenv.f): a small factor's last digits as R 4.5.3's, and where a result overflows the same Inf and NaN, an Inf
-# meeting a zero or not by the order (rill-tests/mat/test_12.R, chol2inv-digits; test_6.R,
-# chol2inv-mixed-scale-overflow).  Past it the runtime's upper_inverse (engine/nd's trinv) and a product, the last
-# digits its own)
+# 64 (ilaenv.f), so that where a result overflows the same Inf and NaN come out, an Inf meeting a zero or not by the order
+# (rill-tests/mat/test_6.R, chol2inv-mixed-scale-overflow).  Finite digits: R's BLAS adds in an order that depends on the
+# processor.  Of 600 random factors of 2 to 12 columns 375 are the recording machine's R 4.5.3 to the last bit; an entry
+# that cancels to rounding can be another small number, or 0, on another machine (test_12.R, chol2inv-digits,
+# chol2inv-cancelled-entry; design/rill.md).  Past it the runtime's upper_inverse (engine/nd's trinv) and a product, the
+# last digits its own)
 CHOL2INV_LAPACK = 64
 
 

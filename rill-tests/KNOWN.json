@@ -1484,6 +1484,36 @@
    "class": "lapack-rounding",
    "reason": "the condition number of a matrix this near to singular is all rounding: R 4.5.3 on OpenBLAS prints another one than LAPACK's reference order",
    "sha256": "d1d5b28031d2e76e71351e713b7d0d13ca4e64995891e10ee459c7a63b5b92e8"
+  },
+  "rill-tests/mat/test_12.R#solve-diagonal-near-tol-past-64-refused": {
+   "class": "not-implemented",
+   "reason": "solve() of a matrix with more than 64 columns whose reciprocal condition number is within a factor 8 of tol: rounding decides, refused (B)",
+   "sha256": "58fde8d5e795d76428a23394e8c52512d88901ea242bff1a8bec2804a5858384"
+  },
+  "rill-tests/mat/test_12.R#solve-large-tol-equal-refused": {
+   "class": "not-implemented",
+   "reason": "solve(tol =) equal to the estimate of the reciprocal condition number to 9 digits: rounding decides, refused (B)",
+   "sha256": "58fde8d5e795d76428a23394e8c52512d88901ea242bff1a8bec2804a5858384"
+  },
+  "rill-tests/mat/test_12.R#solve-large-near-singular-refused": {
+   "class": "not-implemented",
+   "reason": "solve() of a matrix with more than 64 columns whose reciprocal condition number is within a factor 8 of tol: rounding decides, refused (B)",
+   "sha256": "58fde8d5e795d76428a23394e8c52512d88901ea242bff1a8bec2804a5858384"
+  },
+  "rill-tests/mat/test_12.R#solve-large-tiny-refused": {
+   "class": "not-implemented",
+   "reason": "solve() of a matrix with more than 64 columns and entries below 1e-300, where R's estimate underflows: refused (B)",
+   "sha256": "b8018040d8ba923c20448719644df48851e2ffbe30f997a3131c0829a884779c"
+  },
+  "rill-tests/mat/test_12.R#det-zero-or-infinite-refused": {
+   "class": "not-implemented",
+   "reason": "det() where one order of LAPACK's steps gives 0 and another overflows: rounding decides, refused (B)",
+   "sha256": "b0f3c12f284a5d90963989893f430440aa2a3aaa4d1e149820a2db57515158fa"
+  },
+  "rill-tests/mat/test_12.R#det-infinite-or-zero-refused": {
+   "class": "not-implemented",
+   "reason": "det() where one order of LAPACK's steps gives 0 and another overflows: rounding decides, refused (B)",
+   "sha256": "b0f3c12f284a5d90963989893f430440aa2a3aaa4d1e149820a2db57515158fa"
   }
  },
  "format": 1
