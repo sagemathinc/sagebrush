@@ -143,3 +143,9 @@ print(T5.augment(T5,subdivide=True).apply_map(lambda e: e^2).subdivisions())
 
 # A matrix already in echelon form is its own over any ring.
 print(matrix([[z-z]]).echelon_form().list(), matrix([[z^0,0]]).echelon_form().list(), matrix([[x1^0,0,x1],[0,1,2]]).echelon_form().list())
+
+# GF(5)[x, y] beside its coefficients (joined), and beside rings it does not meet (refused).
+h = GF(5)['x,y'].gen(0); H = matrix([[h,1]])
+print([m.list() == [h.parent()(e) for e in l] and parent(m.list()[1]) is h.parent() for m, l in ((H.stack(matrix(GF(5),[[3,1]])), (h,1,3,1)), (H.augment(matrix(GF(5),[[3,1]])), (h,1,3,1)),
+       (matrix(Zmod(10),[[7,1]]).stack(H), (2,1,h,1)), (H.stack(matrix(GF(5),0,2)), (h,1)))])
+print([result(f) for f in (lambda: H.stack(matrix(RR,[[2,1]])), lambda: H.stack(matrix([[GF(5)['t'].gen(),1]])), lambda: matrix([[GF(5)['t'].gen(),1]]).augment(H), lambda: H.stack(matrix([[Zmod(10)['z'].gen(),1]])))])

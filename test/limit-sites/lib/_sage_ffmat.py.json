@@ -404,6 +404,10 @@
   "class": "none",
   "owner": "Sage polynomial matrices"
  },
+ "lib/_sage_ffmat.py :: _meet_ring :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

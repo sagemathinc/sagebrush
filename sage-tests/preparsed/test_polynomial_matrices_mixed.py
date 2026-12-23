@@ -1,5 +1,5 @@
 # Generated from ../test_polynomial_matrices_mixed.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_40 = Integer(40); _sage_const_0p1 = RealNumber('0.1'); _sage_const_400 = Integer(400); _sage_const_25 = Integer(25); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8)# Integer and rational matrices beside polynomial ones, whose ring is inferred
+_sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_40 = Integer(40); _sage_const_0p1 = RealNumber('0.1'); _sage_const_400 = Integer(400); _sage_const_25 = Integer(25); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10)# Integer and rational matrices beside polynomial ones, whose ring is inferred
 # from the entries, and the sparse and random rows (Sage 10.10).
 def result(f):
     try:
@@ -144,3 +144,9 @@ print(T5.augment(T5,subdivide=True).apply_map(lambda e: e**_sage_const_2 ).subdi
 
 # A matrix already in echelon form is its own over any ring.
 print(matrix([[z-z]]).echelon_form().list(), matrix([[z**_sage_const_0 ,_sage_const_0 ]]).echelon_form().list(), matrix([[x1**_sage_const_0 ,_sage_const_0 ,x1],[_sage_const_0 ,_sage_const_1 ,_sage_const_2 ]]).echelon_form().list())
+
+# GF(5)[x, y] beside its coefficients (joined), and beside rings it does not meet (refused).
+h = GF(_sage_const_5 )['x,y'].gen(_sage_const_0 ); H = matrix([[h,_sage_const_1 ]])
+print([m.list() == [h.parent()(e) for e in l] and parent(m.list()[_sage_const_1 ]) is h.parent() for m, l in ((H.stack(matrix(GF(_sage_const_5 ),[[_sage_const_3 ,_sage_const_1 ]])), (h,_sage_const_1 ,_sage_const_3 ,_sage_const_1 )), (H.augment(matrix(GF(_sage_const_5 ),[[_sage_const_3 ,_sage_const_1 ]])), (h,_sage_const_1 ,_sage_const_3 ,_sage_const_1 )),
+       (matrix(Zmod(_sage_const_10 ),[[_sage_const_7 ,_sage_const_1 ]]).stack(H), (_sage_const_2 ,_sage_const_1 ,h,_sage_const_1 )), (H.stack(matrix(GF(_sage_const_5 ),_sage_const_0 ,_sage_const_2 )), (h,_sage_const_1 )))])
+print([result(f) for f in (lambda: H.stack(matrix(RR,[[_sage_const_2 ,_sage_const_1 ]])), lambda: H.stack(matrix([[GF(_sage_const_5 )['t'].gen(),_sage_const_1 ]])), lambda: matrix([[GF(_sage_const_5 )['t'].gen(),_sage_const_1 ]]).augment(H), lambda: H.stack(matrix([[Zmod(_sage_const_10 )['z'].gen(),_sage_const_1 ]])))])

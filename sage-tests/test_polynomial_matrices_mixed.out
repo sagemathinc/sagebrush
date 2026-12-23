@@ -254,3 +254,5 @@ True True True
 [True, True, True, True, True, True, False, False, True, False]
 ([], [2])
 [0] [1, 0] [1, 0, x, 0, 1, 2]
+[True, True, True, True]
+['TypeError', 'TypeError', 'TypeError', 'TypeError']

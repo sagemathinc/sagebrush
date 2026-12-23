@@ -1073,6 +1073,15 @@ def _meet_ring(R, S):
             return P
     if _poly_ring(R) or _poly_ring(S):
         return _poly_meet(R, S)
+    known = False
+    for X, Y in ((R, S), (S, R)):
+        if type(X).__name__ == "MPolynomialRing_" and not (_has_variables(Y) or _tower(Y) or Y is _sa().SR):
+            # (coefficients of Y's: X's own ring when it takes them)
+            B = X.base_ring()
+            P = _meet_ring(B, Y)
+            if P is None or P == B:
+                return P and X
+            known = True
     if not (_tower(R) or _tower(S)):
         classes = _ring_class(R), _ring_class(S)
         if "SR" in classes and "nf" in classes and not any(_embedded(X) for X in (R, S)):
@@ -1089,7 +1098,10 @@ def _meet_ring(R, S):
                 return (R(1) + S(1)).parent()
             except (AttributeError, TypeError):
                 pass
-        return _vector_pushout(R, S)
+        P = _vector_pushout(R, S)
+        if P is None and known:
+            raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
+        return P
     if not _tower(R):
         R, S = S, R
     if S is _sa().ZZ or S is _sa().QQ:
