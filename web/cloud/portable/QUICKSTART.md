@@ -62,7 +62,30 @@ these two lines in `/etc/hosts` first (edit it with `sudo`):
 ```
 
 To add people, open <http://site.localhost:8787/site-admin/accounts>. Each new account gets a one-time password,
-shown to you once. Nobody can sign up on their own.
+shown to you once.
+
+## Let people sign up
+
+**This needs an image newer than `n368`.** Releases up to `n368` don't have the `signup` command, and that includes
+`n34`, the one this page uses. To check an image, run this with its tag: the usage line it prints lists `signup` if the
+image has it.
+
+```sh
+docker run --rm sagemathinc/sagebrush-cloud:latest help
+```
+
+To move your site to a newer image, see "Upgrading" below.
+
+By default nobody can sign up on their own. To let them, turn sign-up on and restart:
+
+```sh
+docker exec sagebrush /opt/sagebrush/current/bin/sagebrush-server signup --data /var/lib/sagebrush/site on
+docker restart sagebrush
+```
+
+The sign-in page then has a "Create an account" button. Whoever can reach the site can make a user account, never an admin's.
+Sagebrush sends no mail, so it doesn't check that an address belongs to the person who typed it: turn this on only
+where everyone who can reach the site is welcome. `signup ... off` turns it off again; the accounts made stay.
 
 ## Your own email, or other ports
 

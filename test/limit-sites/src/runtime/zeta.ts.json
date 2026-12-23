@@ -1,0 +1,7 @@
+{
+ "src/runtime/zeta.ts :: zetaArray :: if (work > 1_000_000) return false; // scipy.special._WORK_MAX #0": {
+  "class": "none",
+  "owner": "scipy.special",
+  "reason": "Native dispatch only. The original scalar admission handles the entire call above this work count."
+ }
+}

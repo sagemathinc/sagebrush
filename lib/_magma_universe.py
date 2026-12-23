@@ -4,11 +4,11 @@ slower ways of lib/_magma.py's coercions, memberships and map images (_more ther
 
 import _magma as _m
 from _magma import (MRange, MReal, MSeq, MSet, MTuple, MagmaError, Parent, RealField_, _DEEP, _Fraction,
-                    _MCoeffPoly, _MFFPoly, _MFunRatElt, _MNFElt, _MPairUniverse, _MPolyRingZQ, _MResElt, _NOCOERCE,
+                    _MCoeffPoly, _MFFPoly, _MFunRatElt, _MPairUniverse, _MPolyRingZQ, _MResElt, _NOCOERCE,
                     _QQ, _RANGE_DIGITS, _UNDEF, _UNIVERSE_FAIL, _ZZ, _check_map_codomain, _coerce, _coerce_struct,
                     _collect_refusal, _desc, _elt_into, _elt_type, _eq_kind, _ext_type, _ff_norm, _ff_sets, _ffwrap,
                     _fixed_universe, _image_universe, _in, _infer_from, _int, _is_ff, _m_num, _member_of, _num,
-                    _qelt, _ring_into, _sa, _scalar, _seq, _smat, _snf, _sp, _type_of, _udesc, _universe, _usig)
+                    _qelt, _ring_into, _sa, _scalar, _seq, _smat, _NFElt, _NFField, _sp, _type_of, _udesc, _universe, _usig)
 
 
 class NoUniverse(Exception):
@@ -251,7 +251,7 @@ def into_universe(items, universe, fail):
                 raise fail(k)
             out.append(y)
         return out
-    if universe is _ZZ or universe is _QQ or isinstance(universe, (_sp.PolynomialRing_, RealField_, _snf.NumberField_absolute)):
+    if universe is _ZZ or universe is _QQ or isinstance(universe, (_sp.PolynomialRing_, RealField_, _NFField)):
         # (each item coerced, as Magma's: {Integers() | 1/2} is its error, [P | [1, 2]] is [ 2*x + 1 ])
         out = []
         for k, x in enumerate(items):
@@ -272,7 +272,7 @@ def ring_into(R, x):
         return x
     if isinstance(R, _MPolyRingZQ) and (_num(x) or isinstance(x, _sp.Polynomial)):
         return _m._into(x, _udesc(R), R)  # (1/2 doesn't go into Z[x])
-    if isinstance(R, _snf.NumberField_absolute) and isinstance(x, (MSeq, MRange)) and (
+    if isinstance(R, _NFField) and isinstance(x, (MSeq, MRange)) and (
             len(x) != R.degree() or not all(_num(c) for c in x)):
         return _NOCOERCE  # (a sequence is an element's coefficients, one for each power of the generator)
     try:
@@ -322,7 +322,7 @@ def psig(x):
     if t is MSet:
         u = getattr(x, "_inf", None)
         return (t, u) if len(x) and x.universe is None and (u is _ZZ or u is _QQ) else None
-    if isinstance(x, (_sp.Polynomial, _snf.NumberFieldElement)) or _is_ff(x):
+    if isinstance(x, (_sp.Polynomial, _NFElt)) or _is_ff(x):
         return (t, id(x.parent()))
     return (t, id(x.F)) if t is _MFunRatElt else t
 
@@ -487,14 +487,14 @@ def constant(x):
             return None
         c = [_Fraction(v) for v in n.list()]
         return _m_num(c[0] / _Fraction(d.list()[0])) if c else 0
-    if isinstance(x, (_sp.Polynomial, _snf.NumberFieldElement)):
+    if isinstance(x, (_sp.Polynomial, _NFElt)):
         return _scalar(x)
     return x
 
 
 # the elements that can be in Integers(), Rationals() or a real field: a value of another kind is Magma's error there
 def ring_element(x):
-    return _num(x) or isinstance(x, (MReal, _MResElt, _MFunRatElt, _sp.Polynomial, _snf.NumberFieldElement, _smat.Matrix)) or _is_ff(x)
+    return _num(x) or isinstance(x, (MReal, _MResElt, _MFunRatElt, _sp.Polynomial, _NFElt, _smat.Matrix)) or _is_ff(x)
 
 
 def integer_of(x):
@@ -555,7 +555,7 @@ def rational_of(x):
 def in_rationals(x):
     if isinstance(x, _MResElt) or _is_ff(x) or _eq_kind(x) in ("bool", "str", "cat", "seq", "set", "mset", "tup", "struct"):
         raise MagmaError("Bad argument types", "'in'", True)
-    return isinstance(x, (_MFunRatElt, _sp.Polynomial, _snf.NumberFieldElement)) and constant(x) is not None
+    return isinstance(x, (_MFunRatElt, _sp.Polynomial, _NFElt)) and constant(x) is not None
 
 
 def residue_of(x, R):
@@ -592,7 +592,7 @@ def universe_of(x, s):
     """The universe of the collection s, x one of its elements, where x's parent says it; else None."""
     if one_parent([x]) and one_parent(s):
         # (the elements are of one universe since the collection was made: _unified)
-        if isinstance(x, (MReal, _MResElt, _MFunRatElt, _MNFElt)) or isinstance(x, _sp.Polynomial) and isinstance(x.parent(), _MPolyRingZQ):
+        if isinstance(x, (MReal, _MResElt, _MFunRatElt, _NFElt)) or isinstance(x, _sp.Polynomial) and isinstance(x.parent(), _MPolyRingZQ):
             return Parent(x)
         if isinstance(x, MTuple) and all(ring_element(y) for y in x):
             return _MPairUniverse(tuple(Parent(y) for y in x))
