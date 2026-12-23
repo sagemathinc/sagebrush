@@ -226,4 +226,26 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(bus.indexOf("sudo loginctl enable-linger ann && sudo systemctl start user@1001.service") > 0 && bus.indexOf("export XDG_RUNTIME_DIR=/run/user/1001") > bus.indexOf("sudo loginctl") && bus.lastIndexOf("run this") > bus.indexOf("export") && !badCommands(bus).length, "no user session: enable-linger with sudo, then XDG_RUNTIME_DIR, then the command, in that order", bus);
   ok(svc.leftText(join(d, "gone"), join(d, "home")) === "No files of the host's are left.", "uninstall with nothing left says so");
 }
+// the install lock, each time over one left by a process that's gone: never two at once, one that's held never moved, and
+// never there without its text
+{
+  const d = tempHome("sblock-"), fs = await import("node:fs"), one = join(d, "one.mjs"), state = join(d, "host", "state"), file = join(state, "install.lock"), J = JSON.stringify;
+  fs.mkdirSync(state, { recursive: true });
+  fs.writeFileSync(one, `import { locked } from ${J(join(import.meta.dir, "../src/release/service.ts"))};
+import { mkdirSync, readFileSync, renameSync, rmdirSync, utimesSync, writeFileSync } from "node:fs";
+const file = ${J(file)}, inside = ${J(join(d, "in"))}, dead = ${J(join(d, "dead-"))} + process.pid;
+for (let i = 0; i < 12; i++) await locked(${J(join(d, "host"))}, async () => {
+  mkdirSync(inside);
+  for (const until = Date.now() + 25; Date.now() < until; ) { let t = "none"; try { t = readFileSync(file, "utf8"); } catch {} if (t !== "sagebrush-host " + process.pid + "\\n") throw new Error("the lock held here: " + JSON.stringify(t)); }
+  rmdirSync(inside);
+  writeFileSync(dead, i % 2 ? "sagebrush-host 4194305\\n" : ""); utimesSync(dead, new Date(0), new Date(0)); renameSync(dead, file);
+});`);
+  fs.writeFileSync(file, "sagebrush-host 4194305\n");
+  const look = Bun.spawn([process.execPath, "-e", `const fs = require("node:fs"); let n = 0; for (;;) { if (fs.existsSync(${J(join(d, "end"))})) break; for (let i = 0; i < 500; i++) try { const s = fs.statSync(${J(file)}); if (!s.size && s.mtimeMs > 1e12) n++; } catch {} } console.log(n);`], { stdout: "pipe" });
+  const all = await Promise.all(Array.from({ length: 8 }, async () => { const p = Bun.spawn([process.execPath, one], { stdout: "ignore", stderr: "pipe" }); return { err: await new Response(p.stderr).text(), code: await p.exited }; }));
+  fs.writeFileSync(join(d, "end"), "");
+  const empty = Number(await new Response(look.stdout).text());
+  ok(all.every((x) => x.code === 0) && fs.readdirSync(state).join() === "install.lock", "8 processes at once, 96 times over a lock left behind (its number, or empty): one at a time, and the one held stays in its place", all.map((x) => x.err.slice(-300)));
+  ok(empty === 0, "…and a new lock is never seen empty", empty);
+}
 done();
