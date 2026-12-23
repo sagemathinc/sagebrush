@@ -1,0 +1,997 @@
+{
+ "cases": [
+  {
+   "id": "hold1-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a   b\n1 red red\n2   2   4\n"
+  },
+  {
+   "id": "hold1-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 1 4\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 1\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"u\" \"v\"\n $ b: chr  \"u\" \"v\"\n"
+  },
+  {
+   "id": "hold1-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: num  18262 2\n $ b: num  18262 4\n"
+  },
+  {
+   "id": "hold1-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: num  18262 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"y\" \"y\"\n $ b: chr  \"y\" \"y\"\n"
+  },
+  {
+   "id": "hold1-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: num  18262 18262\n $ b: num  18262 18262\n"
+  },
+  {
+   "id": "hold1-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: Date, format: \"2020-01-01\" \"2020-01-01\"\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: Date, format: \"2020-01-01\" \"2020-01-01\"\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: num  18262 18262\n $ b: num  18262 18262\n"
+  },
+  {
+   "id": "hold1-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ a: int  1 2\n $ b: int  3 4\n $ n: Factor w/ 1 level \"y\": 1 1\n"
+  },
+  {
+   "id": "hold1-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  4 variables:\n $ a: int  1 2\n $ b: int  3 4\n $ n: chr  \"y\" \"y\"\n $ m: chr  \"y\" \"y\"\n"
+  },
+  {
+   "id": "hold1-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  4 variables:\n $ a: int  1 2\n $ b: int  3 4\n $ n: num  18262 18263\n $ m: num  18262 18263\n"
+  },
+  {
+   "id": "hold1-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ a: int  1 2\n $ b: int  3 4\n $ n: Date, format: \"2020-01-01\" \"2020-01-01\"\n"
+  },
+  {
+   "id": "hold1-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ a: chr  \"1\" \"2\" \"q\"\n $ b: chr  \"3\" \"4\" \"q\"\n"
+  },
+  {
+   "id": "hold1-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ a: num  1 2 18262\n $ b: int  3 4 NA\n"
+  },
+  {
+   "id": "hold1-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ f: Factor w/ 2 levels \"u\",\"v\": 2 2\n $ n: chr  \"v\" \"2\"\n"
+  },
+  {
+   "id": "hold1-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ f: Factor w/ 2 levels \"u\",\"v\": 2 2\n $ n: int  1 2\n"
+  },
+  {
+   "id": "hold1-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ f: Factor w/ 2 levels \"v\",\"w\": 1 2\n $ n: int  1 2\n"
+  },
+  {
+   "id": "hold1-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ f: Factor w/ 2 levels \"u\",\"v\": 2 1\n $ n: int  1 2\n"
+  },
+  {
+   "id": "hold1-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ f: Factor w/ 2 levels \"u\",\"v\": 2 1\n $ n: int  1 2\n"
+  },
+  {
+   "id": "hold1-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ f: Factor w/ 2 levels \"u\",\"v\": 2 2\n $ n: int  9 2\n"
+  },
+  {
+   "id": "hold1-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ f: Factor w/ 2 levels \"u\",\"v\": 2 2\n $ n: int  2 2\n"
+  },
+  {
+   "id": "hold1-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: num  2 4\n"
+  },
+  {
+   "id": "hold1-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  5 6\n $ b: int  7 8\n"
+  },
+  {
+   "id": "hold1-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  5 6\n $ b: int  7 8\n"
+  },
+  {
+   "id": "hold1-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  5 2\n $ b: int  6 4\n"
+  },
+  {
+   "id": "hold1-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  5 6\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold1-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 0 items, need 4 \n"
+  },
+  {
+   "id": "hold1-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 0 items, need 2 \n"
+  },
+  {
+   "id": "hold1-35",
+   "status": 1,
+   "stderr": "Error: replacement has length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold1-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 0 rows, data has 2 \n"
+  },
+  {
+   "id": "hold1-37",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, a, value = integer(0)) : \n  replacement has 0 rows, data has 2\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold1-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 3 rows, data has 1 \n"
+  },
+  {
+   "id": "hold1-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 3 rows, data has 2 \n"
+  },
+  {
+   "id": "hold1-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 3 rows, data has 2 \n"
+  },
+  {
+   "id": "hold1-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 3 items, need 4 \n"
+  },
+  {
+   "id": "hold1-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "replacement has 3 rows, data has 2 \n"
+  },
+  {
+   "id": "hold1-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b V3 V4\n1 1 3  7  5\n2 2 4  8  6\n"
+  },
+  {
+   "id": "hold1-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b V3 V4\n1 1 3  2  1\n2 2 4  2  1\n"
+  },
+  {
+   "id": "hold1-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "new columns would leave holes after existing columns \n"
+  },
+  {
+   "id": "hold1-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b V3 V4\n1 1 3  6  5\n2 2 4 NA NA\n"
+  },
+  {
+   "id": "hold1-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b V3\n1 7 3  5\n2 8 4  6\n"
+  },
+  {
+   "id": "hold1-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 7\n2 2 4\n"
+  },
+  {
+   "id": "hold1-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "hold1-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 7\n2 2 4\n"
+  },
+  {
+   "id": "hold1-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 3\n2 7 4\n"
+  },
+  {
+   "id": "hold1-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 7 7\n"
+  },
+  {
+   "id": "hold1-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 7\n2 2 7\n"
+  },
+  {
+   "id": "hold1-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 7 7\n"
+  },
+  {
+   "id": "hold1-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 7\n2 2 7\n"
+  },
+  {
+   "id": "hold1-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "hold1-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "hold1-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 7\n2 7 7\n"
+  },
+  {
+   "id": "hold1-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing values are not allowed in subscripted assignments of data frames \n"
+  },
+  {
+   "id": "hold1-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing values are not allowed in subscripted assignments of data frames \n"
+  },
+  {
+   "id": "hold1-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 7 7\n2 7 7\n"
+  },
+  {
+   "id": "hold1-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "hold1-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing values are not allowed in subscripted assignments of data frames \n"
+  },
+  {
+   "id": "hold1-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"character\"\n'data.frame':\t1 obs. of  1 variable:\n $ a: Factor w/ 1 level \"x\": 1\n'data.frame':\t1 obs. of  2 variables:\n $ a: chr \"x\"\n $ b: Factor w/ 1 level \"y\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: Factor w/ 1 level \"x\": 1\n'data.frame':\t1 obs. of  2 variables:\n $ a: chr \"x\"\n $ e: Factor w/ 1 level \"z\": 1\n"
+  },
+  {
+   "id": "hold2-65",
+   "status": 1,
+   "stderr": "Error: negative values are not allowed in a matrix subscript\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-66",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\ninteger(0)\n[1] 1\n[1] NA\n    a  b\nNA NA NA\n    a  b\nNA NA NA\n"
+  },
+  {
+   "id": "hold2-68",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, Inf) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-69",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, c(TRUE, NA)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-70",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, c(FALSE, NA)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-71",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, , c(FALSE, NA)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-72",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, NA) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-73",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, NA) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-74",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, , NA) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n2 2 4\n    a  b\nNA NA NA\nNULL\nNULL\nNULL\ndata frame with 0 columns and 1 row\n"
+  },
+  {
+   "id": "hold2-76",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, c(FALSE, NA), drop = FALSE) : \n  undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold2-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v w\n1 1 2 2\n[1] FALSE\n"
+  },
+  {
+   "id": "hold2-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n           k v w\n1 2020-01-01 1 1\n2 2020-01-01 2 1\n  k v w\n1 1 1 1\n2 2 2 2\n'data.frame':\t3 obs. of  3 variables:\n $ k: num  1 2 2.5\n $ v: int  1 2 NA\n $ w: int  1 NA 2\n'data.frame':\t1 obs. of  1 variable:\n $ k: chr \"b\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": 1\n"
+  },
+  {
+   "id": "hold2-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"a\",\"b\": 1 2\n'data.frame':\t0 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": \n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": 1\n'data.frame':\t2 obs. of  1 variable:\n $ k: chr  \"a\" \"b\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: chr \"a\"\n"
+  },
+  {
+   "id": "hold2-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"b\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": 1\n'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"a\",\"b\": 1 2\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"a\",\"b\": 2\n'data.frame':\t3 obs. of  1 variable:\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2 3\n'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"a\",\"b\": 1 2\n"
+  },
+  {
+   "id": "hold2-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 2 3\n'data.frame':\t3 obs. of  2 variables:\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2 3\n $ j: int  1 2 3\n'data.frame':\t3 obs. of  2 variables:\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2 3\n $ j: int  1 2 3\n'data.frame':\t2 obs. of  1 variable:\n $ k: logi  FALSE TRUE\n'data.frame':\t3 obs. of  1 variable:\n $ k: num  1 2 NA\n'data.frame':\t3 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"a\",\"b\": 1 2 NA\n"
+  },
+  {
+   "id": "hold2-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  3 variables:\n $ k: int  1 2 3\n $ f: Factor w/ 2 levels \"u\",\"v\": 1 2 NA\n $ g: Date, format: NA \"2020-01-01\" ...\n"
+  },
+  {
+   "id": "hold3-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ k: Date, format: \"2020-01-01\" \"2020-01-01\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: Date, format: \"2020-01-02\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: num 3.5\n'data.frame':\t1 obs. of  1 variable:\n $ k: int 3\n'data.frame':\t1 obs. of  1 variable:\n $ k: int 3\n'data.frame':\t1 obs. of  1 variable:\n $ k: logi TRUE\n"
+  },
+  {
+   "id": "hold3-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"q\",\"b\": 2\n'data.frame':\t1 obs. of  2 variables:\n $ k: Factor w/ 1 level \"b\": 1\n $ j: num 1\n'data.frame':\t1 obs. of  2 variables:\n $ k: chr \"b\"\n $ j: num 1\n'data.frame':\t1 obs. of  3 variables:\n $ k: chr \"b\"\n $ v: num NA\n $ w: num 2\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"b\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ k: Ord.factor w/ 1 level \"b\": 1\n"
+  },
+  {
+   "id": "hold3-85",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-86",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ k: chr \"b\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": 1\n'data.frame':\t0 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": \n'data.frame':\t0 obs. of  1 variable:\n $ k: chr \n'data.frame':\t1 obs. of  1 variable:\n $ k: num 2.5\n[1] NA\n"
+  },
+  {
+   "id": "hold3-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] NA\n[1] NA\n[1] 2 3\n[1] NA\n"
+  },
+  {
+   "id": "hold3-89",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, c(NA, NA)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-90",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, c(NA, TRUE)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-91",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, , c(TRUE, NA)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-92",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, c(TRUE, FALSE, TRUE)) : \n  undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-93",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, , c(FALSE, FALSE, TRUE)) : \n  undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\ndata frame with 0 columns and 1 row\nNULL\n"
+  },
+  {
+   "id": "hold3-95",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, 3:4) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\ndata frame with 0 columns and 1 row\n  a b\n1 1 3\ndata frame with 0 columns and 1 row\n"
+  },
+  {
+   "id": "hold3-97",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, c(\"a\", \"z\")) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-98",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1, c(\"z\", NA)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 1 row\ndata frame with 0 columns and 1 row\ndata frame with 0 columns and 2 rows\n[1] 1\n[1] 3\nNULL\n"
+  },
+  {
+   "id": "hold3-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\n<0 rows> (or 0-length row.names)\ndata frame with 0 columns and 1 row\ndata frame with 0 columns and 2 rows\ndata frame with 0 columns and 2 rows\n[1] a b\n<0 rows> (or 0-length row.names)\n  a b\n2 2 4\n"
+  },
+  {
+   "id": "hold3-101",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, , 1e+12) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-102",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, 1e+12) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-103",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold3-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "hold3-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "hold3-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold3-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold3-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold3-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n"
+  },
+  {
+   "id": "hold3-119",
+   "status": 1,
+   "stderr": "Error in m[c(NA, 1), 1] <- 1:3 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-120",
+   "status": 1,
+   "stderr": "Error in m[c(NA, 1), 1] <- 1:2 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    9    3\n[2,]    2    4\n"
+  },
+  {
+   "id": "hold3-122",
+   "status": 1,
+   "stderr": "Error in m[1, c(NA, 1)] <- 1:3 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-123",
+   "status": 1,
+   "stderr": "Error in m[c(NA, 1), ] <- 1:3 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-124",
+   "status": 1,
+   "stderr": "Error in m[c(NA, 1), 1] <- integer() : replacement has length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-125",
+   "status": 1,
+   "stderr": "Error in m[c(NA, TRUE), 1] <- 1:3 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-126",
+   "status": 1,
+   "stderr": "Error in m[c(NA, TRUE), 1] <- 1:2 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-127",
+   "status": 1,
+   "stderr": "Error in m[1:2, 1] <- 1:3 : \n  number of items to replace is not a multiple of replacement length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no 'dimnames' attribute for array \n"
+  },
+  {
+   "id": "hold3-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "subscript out of bounds \n"
+  },
+  {
+   "id": "hold3-130",
+   "status": 1,
+   "stderr": "Error in x[c(NA, 1)] <- 1:3 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-131",
+   "status": 1,
+   "stderr": "Error in x[c(NA, 1)] <- 1:2 : \n  NAs are not allowed in subscripted assignments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9 2 3\n"
+  },
+  {
+   "id": "hold3-133",
+   "status": 1,
+   "stderr": "Error in x[c(NA, 1)] <- integer() : replacement has length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-134",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n[1]  1 NA\n[1] 1 2\n[1] 2\n[1] NA\ninteger(0)\n"
+  },
+  {
+   "id": "hold3-136",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-137",
+   "status": 1,
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\ninteger(0)\ninteger(0)\n[1] NA\n[1] 1\nNULL\n"
+  },
+  {
+   "id": "hold3-139",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(data.frame(a = 1:2), 1, c(TRUE, TRUE)) : \n  undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold3-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nNULL\ndata frame with 0 columns and 1 row\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "hold3-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    9    9\n"
+  },
+  {
+   "id": "hold3-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    9    9\n"
+  },
+  {
+   "id": "hold3-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    1    2    3\n"
+  },
+  {
+   "id": "hold3-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b n p q\n1 1 3 0 1 3\n2 2 4 0 2 4\n"
+  },
+  {
+   "id": "hold3-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 1\n"
+  },
+  {
+   "id": "hold4-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  2 variables:\n $ a: chr \"x\"\n $ b: Factor w/ 1 level \"y\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: Factor w/ 1 level \"x\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: chr \"x\"\n'data.frame':\t1 obs. of  2 variables:\n $ a: chr \"x\"\n $ b: Factor w/ 1 level \"y\": 1\n'data.frame':\t1 obs. of  2 variables:\n $ a: Factor w/ 1 level \"x\": 1\n $ b: Factor w/ 1 level \"y\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: chr \"x\"\n"
+  },
+  {
+   "id": "hold4-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ a: Factor w/ 1 level \"x\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: chr \"x\"\n'data.frame':\t1 obs. of  2 variables:\n $ X1: Factor w/ 1 level \"a\": 1\n $ X2: Factor w/ 1 level \"b\": 1\n'data.frame':\t1 obs. of  2 variables:\n $ X1: Factor w/ 1 level \"a\": 1\n $ X2: Factor w/ 1 level \"b\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: chr \"x\"\n'data.frame':\t1 obs. of  3 variables:\n $ d.a: chr \"x\"\n $ d.n: num 1\n $ a  : chr \"z\"\n"
+  },
+  {
+   "id": "hold4-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          x         y\nx 1.0000000 0.8660254\ny 0.8660254 1.0000000\n         x y\nx 1.333333 1\ny 1.000000 1\n          x         y\nx 1.0000000 0.7071068\ny 0.7071068 1.0000000\n  x y\nx 2 1\ny 1 1\n  x y\nx 2 1\ny 1 1\n[1] 1\n"
+  },
+  {
+   "id": "hold4-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0.8660254\n                     x                    y\nx 24.59148148148148039 0.867499999999999938\ny  0.86749999999999994 0.022291666666666668\n                    x                   y\nx 1.00000000000000000 0.97036574368954498\ny 0.97036574368954498 1.00000000000000000\n                    x                   y\nx 1.00000000000000000 0.97091902641985783\ny 0.97091902641985783 1.00000000000000000\n                     x                    y\nx 17.05222222222221973 0.598611111111111094\ny  0.59861111111111109 0.022291666666666668\n"
+  },
+  {
+   "id": "hold4-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                       mpg                  cyl                 disp\nmpg    36.3241028225806417  -9.1723790322580641  -633.09720766129033\ncyl    -9.1723790322580641   3.1895161290322580   199.66028225806451\ndisp -633.0972076612903265 199.6602822580645125 15360.79982862903307\n                      mpg                  cyl                 disp\nmpg   1.00000000000000000 -0.85216195942661321 -0.84755137926247870\ncyl  -0.85216195942661321  1.00000000000000000  0.90203287214699879\ndisp -0.84755137926247870  0.90203287214699879  1.00000000000000000\n                       Ozone               Solar.R                  Wind\nOzone    1.00000000000000000  0.348341692993602681 -0.601546529888950188\nSolar.R  0.34834169299360268  1.000000000000000000 -0.056791665769846698\nWind    -0.60154652988895019 -0.056791665769846698  1.000000000000000000\nTemp     0.69836034215093190  0.275840271340804633 -0.457987879104832962\n                        Temp\nOzone    0.69836034215093190\nSolar.R  0.27584027134080463\nWind    -0.45798787910483296\nTemp     1.00000000000000000\n                       Ozone              Solar.R                Wind\nOzone   1088.200524737631213 1056.583456183456292 -70.938530734632693\nSolar.R 1056.583456183456292 8110.519414265470004 -17.945970713273503\nWind     -70.938530734632693  -17.945970713273503  12.411538527691780\nTemp     218.521214392803586  229.159754369390640 -15.272136222910218\n                       Temp\nOzone   218.521214392803586\nSolar.R 229.159754369390640\nWind    -15.272136222910218\nTemp     89.591331269349851\n                       Ozone               Solar.R                  Wind\nOzone    1.00000000000000000  0.348341692993602681 -0.601546529888950188\nSolar.R  0.34834169299360268  1.000000000000000000 -0.056791665769846698\nWind    -0.60154652988895019 -0.056791665769846698  1.000000000000000000\nTemp     0.69836034215093190  0.275840271340804633 -0.457987879104832962\n                        Temp\nOzone    0.69836034215093190\nSolar.R  0.27584027134080463\nWind    -0.45798787910483296\nTemp     1.00000000000000000\n                     Sepal.Length          Sepal.Width         Petal.Length\nSepal.Length  1.00000000000000000 -0.11756978413300205  0.87175377588658320\nSepal.Width  -0.11756978413300205  1.00000000000000000 -0.42844010433053969\nPetal.Length  0.87175377588658320 -0.42844010433053969  1.00000000000000000\nPetal.Width   0.81794112627157567 -0.36612593253643910  0.96286543140279612\n                      Petal.Width\nSepal.Length  0.81794112627157567\nSepal.Width  -0.36612593253643910\nPetal.Length  0.96286543140279612\nPetal.Width   1.00000000000000000\n"
+  },
+  {
+   "id": "hold4-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x\nx NaN\n    x   y\nx NaN NaN\ny NaN   1\n    x   y\nx   1 NaN\ny NaN   1\n    x   y\nx NaN NaN\ny NaN   1\n    x   y\nx NaN NaN\ny NaN   1\n    x   y\nx   1 NaN\ny NaN   1\n"
+  },
+  {
+   "id": "hold4-152",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(data.frame(x = c(1, 1), y = 1:2), use = \"pairwise.complete.obs\") :\n  the standard deviation is zero\n",
+   "stdout": "   x  y\nx NA NA\ny NA  1\n"
+  },
+  {
+   "id": "hold4-153",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(data.frame(x = c(1, 1), y = 1:2)) : the standard deviation is zero\n",
+   "stdout": "   x  y\nx  1 NA\ny NA  1\n"
+  },
+  {
+   "id": "hold4-154",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x   y\nx   1 NaN\ny NaN   1\n    x   y\nx   1 NaN\ny NaN   1\n[1] NaN\n[1] NaN\n   x  y\nx NA NA\ny NA  1\n  x y\nx 1 1\ny 1 1\n"
+  },
+  {
+   "id": "hold4-155",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x  y\nx NA NA\ny NA  1\n   x   y\nx NA  NA\ny NA 0.5\n   x\nx NA\n   x\nx NA\n   x  y\nx  1 -1\ny -1  1\n          x         y\nx 1.0000000 0.9819805\ny 0.9819805 1.0000000\n"
+  },
+  {
+   "id": "hold4-156",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(data.frame(x = 1e-200 * c(1, 2, 4), y = 1:3)) :\n  the standard deviation is zero\n",
+   "stdout": "   x  y\nx  1 NA\ny NA  1\n"
+  },
+  {
+   "id": "hold4-157",
+   "status": 1,
+   "stderr": "Error in cor(data.frame(x = c(NA, NA), y = c(1, 2)), use = \"complete.obs\") : \n  no complete element pairs\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold4-158",
+   "status": 1,
+   "stderr": "Error in cor(data.frame(x = c(1, NA), y = c(1, 2)), use = \"all.obs\") : \n  missing observations in cov/cor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hold4-159",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x  y  z\nx  1 NA NA\ny NA  1 NA\nz NA NA  1\n   x  y  z\nx NA NA NA\ny NA NA NA\nz NA NA NA\n   x  y  z\nx NA NA NA\ny NA NA NA\nz NA NA NA\n           x          y          z\nx  1.0000000 -0.9285714 -1.0000000\ny -0.9285714  1.0000000  0.4193139\nz -1.0000000  0.4193139  1.0000000\n   x  y\nx NA NA\ny NA NA\n[1] 2 1\n"
+  },
+  {
+   "id": "hold4-160",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  res\na  NA\nb  NA\n'data.frame':\t2 obs. of  1 variable:\n $ res: logi  NA NA\n'data.frame':\t0 obs. of  1 variable:\n $ res: logi \nList of 2\n $ a: int [1:3] 1 2 3\n $ b: NULL\n'data.frame':\t3 obs. of  1 variable:\n $ res: int  1 NA 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 3\n"
+  },
+  {
+   "id": "hold4-161",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 3\n $ b: int  2 4\nList of 2\n $ a: int [1:2] 1 3\n $ b: int 2\n'data.frame':\t0 obs. of  1 variable:\n $ res: logi \n'data.frame':\t1 obs. of  1 variable:\n $ res: num 1\n'data.frame':\t2 obs. of  1 variable:\n $ res: int  1 2\n'data.frame':\t2 obs. of  3 variables:\n $ a  : Factor w/ 1 level \"x\": 1 1\n $ m.1: Factor w/ 2 levels \"a\",\"b\": 1 2\n $ m.2: Factor w/ 2 levels \"c\",\"d\": 1 2\n"
+  },
+  {
+   "id": "hold4-162",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ a: Factor w/ 1 level \"x\": 1 1\n $ z: chr  \"p\" \"q\"\n $ b: Factor w/ 2 levels \"u\",\"v\": 1 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: Factor w/ 1 level \"x\": 1 NA\n $ b: Factor w/ 1 level \"q\": NA 1\n'data.frame':\t2 obs. of  2 variables:\n $ Var1: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ Freq: int  1 1\n'data.frame':\t2 obs. of  1 variable:\n $ V1: Factor w/ 2 levels \"u\",\"v\": 1 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: Factor w/ 1 level \"x\": 1 1\n $ b: int  1 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: Factor w/ 2 levels \"x\",\"y\": 1 2\n"
+  },
+  {
+   "id": "hold4-163",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t0 obs. of  1 variable:\n $ a: Factor w/ 0 levels: \n'data.frame':\t0 obs. of  2 variables:\n $ X1: Factor w/ 0 levels: \n $ X2: Factor w/ 0 levels: \n  X1 X2\nr  b  b\ns  a  a\n"
+  },
+  {
+   "id": "merge-tied-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 7 4 2 5 8 6 3 9\n"
+  },
+  {
+   "id": "merge-tied-rows-unsorted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 7 4 2 5 8 6 3 9\n"
+  }
+ ],
+ "file": "rill-tests/df/test_84.R",
+ "format": "rill-out",
+ "v": 1
+}

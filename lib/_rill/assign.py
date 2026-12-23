@@ -28,7 +28,7 @@ import math
 from . import mem
 from .access import _positions, names_or_1d
 from .eval import PLAIN, NotSupported, RError, plain_error
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character", "list")
 # (a vector of one element, as a list holds a vector's elements: the vector, its data and the number)
@@ -79,6 +79,9 @@ def _assign_positions(i, x, call):
     if i is MISSING:
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
+        if not i.data and dim is not None:
+            # (R drops the dim)
+            raise NotSupported("[<- of a matrix with an empty character subscript")
         # (a Date made from a one-way table is matched by its dimnames, R 4.5.3)
         nm = names_or_1d(x)
         # (an empty name never matches, not even an empty name of x: each "" adds an element, R 4.5.3)
@@ -103,6 +106,8 @@ def _assign_positions(i, x, call):
         return _positions(i, x, call), {}
     if isinstance(i, RVector) or i is NULL:
         return _positions(i, x, call), {}
+    if isinstance(i, (RClosure, RBuiltin)):
+        raise NotSupported("[<- with a function as a subscript")
     raise RError("invalid subscript type '%s'" % _kind(i), call)
 
 

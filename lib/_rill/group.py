@@ -16,7 +16,7 @@ from . import mem
 from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target, vector_expr, written_name
 from .eval import PLAIN, Callback, NotSupported, RError, _aliased, _later, argument_expr, is_plain, method_call, plain_call
 from .factors import droplevels, is_factor, labels_of, levels_of, make
-from .frames import is_df, make_df, nrow_of
+from .frames import class_last, is_df, make_df, nrow_of
 from .lists import RANK, names_of
 from .mkfactor import factor
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
@@ -1050,7 +1050,7 @@ def _rowsum(run, args):
         groups, labels = _row_groups(run, group, n, reorder)
         sums = [_group_sums(c, groups, na_rm) for c in cols]
         if frame:
-            return make_df([RVector(c.type, s) for c, s in zip(cols, sums)], names, chr_(labels))
+            return class_last(make_df([RVector(c.type, s) for c, s in zip(cols, sums)], names, chr_(labels)))
         return _make(x.type, [e for s in sums for e in s], len(labels), len(cols), chr_(labels), names)
 
 

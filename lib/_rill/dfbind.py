@@ -16,7 +16,7 @@ import re
 
 from . import mem
 from .dfops import carried, renewed
-from .eval import NotSupported, RError, argument_expr
+from .eval import PLAIN, NotSupported, RError, argument_expr
 from .factors import is_factor, levels_of, make
 from .frames import (AUTO_ROWS, _auto_rows, _flag, _is_date_column, _is_time_column, data_frame, is_df,
                      make_df, make_unique, nrow_of, unique_bytes)
@@ -50,10 +50,11 @@ def has_frame(args):
 
 # ---------------------------------------------------------------- data.frame()'s matrix and list arguments
 
-def as_frame(sess, v, name, expr):
+def as_frame(sess, v, name, expr, as_factors=False):
     """data.frame()'s argument v, a matrix or a plain list, as the data frame its columns make (R 4.5.3): a matrix's
     columns under its column names, else 1, 2, ... (one column without a name: the argument's own); a list's elements
-    under their names, else their values' text."""
+    under their names, else their values' text.  as_factors: strings become factors, but not those of a data frame inside
+    the list (stringsAsFactors = TRUE, R 4.5.3)."""
     if isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames"} and v.type in _TYPES:
         d = dims(v)
         if d is None:
@@ -68,6 +69,9 @@ def as_frame(sess, v, name, expr):
         with mem.reserve(nr * nc, v.type, (nc, "character"), (nr, "character")):
             data = list(v.data)
             cols = [RVector(v.type, data[j * nr:(j + 1) * nr]) for j in range(nc)]
+            if as_factors and v.type == "character":
+                from .mkfactor import factor
+                cols = [factor(sess, PLAIN, [("x", c)]) for c in cols]
             if cn is not None:
                 names = list(cn.data)
             elif nc == 1:
@@ -81,9 +85,13 @@ def as_frame(sess, v, name, expr):
         for tag, e in zip(tags, v.data):
             if not isinstance(e, RVector) and not (e is not NULL and isinstance(e, RList)):
                 raise NotSupported("data.frame() of a list with an element of this kind")
+            if isinstance(e, RVector) and e.attrs and "dim" in e.attrs and "class" in e.attrs and \
+                    list(e.attrs["class"].data) == ["table"]:
+                from .dfops import table_frame
+                e = table_frame(e, strings=as_factors if e.type == "character" else None)
             if type(e) is RList and not is_df(e) or isinstance(e, RVector) and e.attrs and "dim" in e.attrs and \
                     "class" not in e.attrs:
-                e = as_frame(sess, e, tag, e)
+                e = as_frame(sess, e, tag, e, as_factors)
             if is_df(e):
                 # (several columns go under the element's name and their own, one under its own, R 4.5.3)
                 own = e.attrs["names"].data
@@ -92,8 +100,8 @@ def as_frame(sess, v, name, expr):
                 names.append(tag or argument_name(e))
             # (under a stand-in name, as a list's element may be named row.names or check.names)
             items.append(("x", e))
-        out = data_frame(sess, Lang(sym("data.frame"), items), items + [("check.names", RVector("logical", [False]))],
-                         plain=True)
+        out = data_frame(sess, Lang(sym("data.frame"), items), items + [
+            ("check.names", RVector("logical", [False])), ("stringsAsFactors", RVector("logical", [as_factors]))], plain=True)
         out.attrs["names"] = RVector("character", names)
         return out
     raise NotSupported("data.frame() of this kind of value")
@@ -150,6 +158,9 @@ def _piece(tag, v):
         p.names = ["V%d" % (j + 1) for j in range(nc)] if cn is None else cn.data
         p.n, p.frame = nr, True
         if rn is not None:
+            if len(set(rn.data)) != nr:
+                # (R makes them syntactic and unique first)
+                raise NotSupported("rbind() of a data frame and a matrix with repeated row names")
             p.rows = rn.data
         return p
     if isinstance(v, RList):
@@ -221,6 +232,13 @@ def _row_names(pieces, total):
     return RVector("integer", out)
 
 
+def _fill(data, at, values):
+    """values put into data from position at, one by one: the engine's Python can't assign a slice of 130,000 elements
+    (it raises RecursionError)."""
+    for k, e in enumerate(values, at):
+        data[k] = e
+
+
 class _Column:
     """A result column while the arguments' values are put into it."""
 
@@ -273,7 +291,7 @@ class _Column:
             codes = [None if s is None else self.codes.get(s) for s in labels]
             if any(c is None and s is not None for c, s in zip(codes, labels)):
                 sess.warn("invalid factor level, NA generated", None, caller=False)
-            self.data[at:at + n] = codes
+            _fill(self.data, at, codes)
             return
         if self.attrs is not None:
             self.put_time(sess, at, n, v, kind, data)
@@ -281,7 +299,7 @@ class _Column:
         if _TYPES[kind] > _TYPES[self.type]:
             self.data = coerce(RVector(self.type, self.data), kind)
             self.type = kind
-        self.data[at:at + n] = [coerce_elt(e, kind, self.type) for e in data]
+        _fill(self.data, at, (coerce_elt(e, kind, self.type) for e in data))
 
     def put_time(self, sess, at, n, v, kind, data):
         if _is_time_column(v):
@@ -305,7 +323,7 @@ class _Column:
         if _TYPES[kind] > _TYPES[self.type]:
             self.type = kind
             self.data = [None if e is None else float(e) for e in self.data] if kind == "double" else self.data
-        self.data[at:at + n] = [float(e) if self.type == "double" and e is not None else e for e in data]
+        _fill(self.data, at, (float(e) if self.type == "double" and e is not None else e for e in data))
 
     def result(self):
         if self.levels is not None:

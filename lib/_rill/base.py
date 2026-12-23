@@ -27,7 +27,7 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .eval import NotSupported, RError, Shortened, condition_message, stop
+from .eval import Callback, LazyArg, NotSupported, RError, Shortened, condition_message, stop
 from .values import GLOBAL_ENV, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
@@ -1605,15 +1605,15 @@ ESCAPE_BOUND = 10
 
 
 def identity(sess, call, args):
-    """identity(x): x, shown unless x is a call that hides its value (R's own evaluates it last: identity(invisible(5))
-    prints nothing, R 4.5.3)."""
-    e = call.args[0][1] if len(call.args) == 1 else None
-    if isinstance(e, Lang) and isinstance(e.fn, Sym):
-        if e.fn.name == "invisible":
-            sess.visible = False
-        elif e.fn.name not in sess.builtins and e.fn.name != "(" and sess.frame is None:
-            raise NotSupported("identity() of a call of a function that may hide its value")
-    return args[0][1]
+    """identity(x): x, evaluated last as R's own does, so what x's evaluation leaves visible or hidden stays so:
+    identity(print(1)) prints once, identity(cat("a\\n")) shows no NULL (R 4.5.3)."""
+    x = args[0][1]
+    if not isinstance(x, LazyArg):
+        return x
+
+    def steps():
+        return (yield x.expr)
+    return Callback(steps(), preserve_visibility=True, frame_call=call, frame_names=("identity",))
 
 
 def invisible(sess, call, args):

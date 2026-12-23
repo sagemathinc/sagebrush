@@ -33,6 +33,7 @@ pair of indices even without output columns.
 """
 
 import itertools
+import math
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
@@ -154,6 +155,11 @@ def _hashable(e, kind):
         return None
     if kind == "number" and e != e:
         return "NaN"
+    if kind == "date":
+        # (two Dates match when they print as the same day: a fraction of a day plays no part, R 4.5.3)
+        if e != e or math.isinf(e):
+            raise NotSupported("merge() by a Date that is NaN or infinite")
+        return math.floor(e)
     return e
 
 
@@ -170,10 +176,9 @@ def merge(sess, call, args):
     with mem.reserve(0, "list", extra_bytes=held):
         x_, y_, bx, by_, kinds, names, flags = _plan(call, args, x, y)
     all_x, all_y, order = flags
-    if "date" in kinds:
-        if len(bx) > 1:
-            raise NotSupported("merge() by several keys, one of them a Date")
-        kinds = ["number"]
+    if "date" in kinds and len(bx) > 1:
+        raise NotSupported("merge() by several keys, one of them a Date")
+    own = [y.data[j] for j in by_]
     x, y, factors = _factor_keys(x, y, bx, by_)
     if bx:
         pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
@@ -184,7 +189,9 @@ def merge(sess, call, args):
         # (R writes the numbers of joined keys as as.character does under options(scipen), which Rill's text
         # doesn't follow yet: refused, never sorted by other text; a result of one row or none has no order)
         raise NotSupported("merge() sorting several keys with numbers under options(scipen)")
-    return _result(x, y, bx, by_, kinds, pairs, order, names, held, factors)
+    # (Dates sort by their values, the fraction of a day included)
+    return _result(x, y, bx, by_, ["number" if k == "date" else k for k in kinds], pairs, order, names, held, factors,
+                   own)
 
 
 def _factor_keys(x, y, bx, by_):
@@ -427,7 +434,8 @@ def _by_text(pairs):
     return not ((all_x and not all(hit)) or (all_y and len(used) < ny))
 
 
-def _result(x, y, bx, by_, kinds, pairs, order, names, held, factors):
+def _result(x, y, bx, by_, kinds, pairs, order, names, held, factors, own):
+    """The merged frame; own: y's key columns as they were given, a factor still one."""
     from .collate import Sorting
     from .base import coerce_elt
     from .frames import _auto_rows, class_last, make_df, nrow_of
@@ -478,7 +486,10 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held, factors):
             if all_y:
                 rows.extend((None, j) for j in range(ny) if j not in used)
         keycols = []
-        for i, j in zip(bx, by_):
+        # (when y's rows without a match are the only ones, the key columns are y's own, their type, class and
+        # levels: no row of x's is there to join them to, R 4.5.3)
+        only_y = bool(rows) and all(a is None for a, _ in rows)
+        for i, j in zip(bx, by_) if not only_y else ():
             cx, cy = x.data[i], y.data[j]
             t = cx.type
             if any(a is None for a, _ in rows) and _RANK.get(cy.type, 0) > _RANK.get(t, 0):
@@ -486,7 +497,12 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held, factors):
             keycols.append(RVector(t, [coerce_elt(cx.data[a], cx.type, t) if a is not None
                                        else coerce_elt(cy.data[b], cy.type, t) for a, b in rows],
                                    {"class": cx.attrs["class"]} if has_class(cx, "Date") else None))
-        keycols = [c if f is None else _refactored(c.data, f, rows) for c, f in zip(keycols, factors)]
+        if only_y:
+            keycols = [_take(c, [b for _, b in rows]) for c in own]
+            factors = [c if _factors().is_factor(c) else None for c in own]
+        else:
+            keycols = [c if f is None else _refactored(c.data, f, rows)
+                       for c, f in zip(keycols, factors)]
         if order and k > 1 and _by_text(pairs):
             # (several keys sort by their values joined as text, collated: 10 before 2 before 9; when all.x or all.y
             # keeps an unmatched row R sorts by the keys' values, the first key first, as for one key, R 4.5.3)
@@ -522,7 +538,9 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held, factors):
             out.append(_take(x.data[i], [a for a, _ in rows]))
         for j in yr:
             out.append(_take(y.data[j], [b for _, b in rows]))
-        return class_last(make_df(out, names, _auto_rows(len(rows))))
+        # (sorted, the class goes last, behind the row names: R 4.5.3)
+        made = make_df(out, names, _auto_rows(len(rows)))
+        return class_last(made) if order and pairs is not None else made
 
 
 def _take(col, at):

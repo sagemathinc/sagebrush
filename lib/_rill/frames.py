@@ -10,6 +10,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 """
 
 import bisect
+import itertools
 import math
 import re
 
@@ -176,22 +177,23 @@ def data_frame(sess, call, args, plain=False):
             # (NULL is an argument of no rows: data.frame(NULL, a = 1:2) is R's "differing number of rows: 0, 2")
             lengths.append(0)
             continue
-        given = True
         if type(v) is RList and not (v.attrs and "class" in v.attrs) or isinstance(v, RVector) and v.attrs and \
                 "dim" in v.attrs and "class" not in v.attrs:
             from .dfbind import as_frame
-            given, v = False, as_frame(sess, v, name, expr)
+            v = as_frame(sess, v, name, expr, as_factors)
         if isinstance(v, RVector) and v.attrs and "class" in v.attrs and list(v.attrs["class"].data) == ["table"] and \
                 "dim" in v.attrs:
             from .dfops import table_frame
-            given, v = False, table_frame(v)
+            # (a table of strings, summary(d)'s, has its factors as strings, or factors under stringsAsFactors = TRUE;
+            # one of counts always as factors; its cells stay as they are, R 4.5.3)
+            v = table_frame(v, strings=as_factors if v.type == "character" else None)
         if is_df(v):
             # (a data frame's columns, under their own names, each after the argument's tag and a dot when it has
             # more than one column, R 4.5.3)
             sub = v.attrs["names"].data
             for c, nm in zip(v.data, sub):
                 cols.append(c)
-                framed.append(given)
+                framed.append(True)
                 names.append("%s.%s" % (name, nm) if name and len(sub) > 1 else nm)
             # (its rows, with or without columns: a 2-row frame of no columns makes a 2-row frame)
             lengths.append(nrow_of(v))
@@ -505,6 +507,8 @@ def _cell(df, i, call):
 def double_bracket_df(df, i, call, exact=True):
     """df[[name]] (partially matched with exact = FALSE) and df[[k]]: a column, NULL for a name it lacks, an empty
     name, NaN or Inf (R 4.5.3)."""
+    if not isinstance(i, RVector):
+        raise NotSupported("[[ on a data frame with this subscript")
     if i.attrs and "dim" in i.attrs and len(i.attrs["dim"].data) == 2:
         return _cell(df, i, call)
     if not (isinstance(i, RVector) and len(i.data) == 1 and i.data[0] is not None):
@@ -785,18 +789,30 @@ def _pick_reservation(df, ilen, cbound, *extra, extra_bytes=0):
 
 
 def _absent_column(df, j):
-    """Whether j is one column subscript that names no column: a name not among the columns (NA and "" too), or a
-    position past the last column, NA, NaN, Inf or -Inf."""
-    if not isinstance(j, RVector) or len(j.data) != 1 or (j.attrs and set(j.attrs) != {"names"}):
+    """Whether j selects one column and that one isn't there: a name not among the columns (NA and "" too), a position
+    past the last column, NA, NaN, Inf or -Inf, zeros aside, or a mask with one TRUE or NA that isn't a column's TRUE
+    (d[1, c(FALSE, NA)] is NULL, R 4.5.3)."""
+    if not isinstance(j, RVector) or (j.attrs and set(j.attrs) != {"names"}):
         return False
-    e = j.data[0]
-    if j.type == "character":
-        # ("" never names a column, even one named "": R 4.5.3)
-        return e is None or e == "" or e not in df.attrs["names"].data
+    k = len(df.data)
+    if j.type == "logical":
+        m = len(j.data)
+        if not m:
+            return False
+        at = list(itertools.islice((c for c in range(max(k, m)) if j.data[c % m] is not False), 2))
+        return len(at) == 1 and (at[0] >= k or j.data[at[0] % m] is None)
     if j.type in ("integer", "double"):
         # (NA too: d[1, match("q", names(d))] is NULL, R 4.5.3)
-        return e is None or e != e or math.isinf(e) or int(e) > len(df.data)
-    return False
+        picked = list(itertools.islice((e for e in j.data if e is None or e != e or math.isinf(e) or int(e)), 2))
+        if len(picked) != 1:
+            return False
+        e = picked[0]
+        return e is None or e != e or math.isinf(e) or int(e) > k
+    if len(j.data) != 1:
+        return False
+    # ("" never names a column, even one named "": R 4.5.3)
+    e = j.data[0]
+    return j.type == "character" and (e is None or e == "" or e not in df.attrs["names"].data)
 
 
 def _pick(df, i, j, drop, call):
@@ -833,8 +849,11 @@ def _pick(df, i, j, drop, call):
     picked_names = [names[c] for c in cs]
     keep = j is MISSING and i is not MISSING
     out = make_df(picked, picked_names if keep else make_unique(picked_names), new_rn)
-    kept = {k: v for k, v in df.attrs.items() if j is MISSING and k in ("terms", "na.action") or keep and k == "out.attrs"}
-    if kept or i is not MISSING:
+    kept = {k: v for k, v in df.attrs.items() if j is MISSING and k in ("terms", "na.action", "out.attrs")}
+    if i is MISSING and kept and set(kept) <= {"na.action", "out.attrs"}:
+        # (with neither subscript the attributes keep the order they have, R 4.5.3)
+        out.attrs = {k: new_rn if k == "row.names" else out.attrs.get(k, v) for k, v in df.attrs.items()}
+    elif kept or i is not MISSING:
         # (rows of a model frame, m[, ] too, are one, with its terms, unless columns are selected: R 4.5.3)
         out.attrs = {"names": out.attrs["names"], **kept, "row.names": new_rn, "class": out.attrs["class"]}
     return out

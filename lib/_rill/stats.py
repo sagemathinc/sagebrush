@@ -519,6 +519,9 @@ def var(sess, call, args):
             if not vals and use == "complete.obs":
                 raise RError("no complete element pairs", call)
         na_rm = False
+        if use == "pairwise.complete.obs" and len(vals) > 1:
+            with mem.reserve(1, "double", (len(vals), "double")):
+                return RVector("double", [_two_pairwise(sess, call, vals, vals, False)])
     with mem.reserve(1, "double", (len(vals), "double")):
         return RVector("double", [_var(vals, na_rm)])
 
@@ -591,14 +594,15 @@ def _ranks(vals):
     return out
 
 
-def _pair_values(v, which, call):
+def _pair_values(v, which, call, cor=True):
     if isinstance(v, list):
         return v
     if isinstance(v, RList) and v.attrs and "row.names" in v.attrs:
         # (R makes a matrix of it: cor(d, y) is each column's correlation with y)
         raise NotSupported("cor() and cov() of a data frame and another value")
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
-        raise RError("'%s' must be numeric" % which, call)
+        raise RError("'%s' must be numeric" % which if cor else
+                     "is.numeric(%s) || is.logical(%s) is not TRUE" % (which, which), call)
     if v.attrs and set(v.attrs) - {"names"}:
         raise NotSupported("cor() and cov() of a matrix (A3's matrices)")
     return _numeric_elements(v)
@@ -652,12 +656,12 @@ def _two(sess, call, x, y, use, method, cor):
             cols = x.data if frame else [x]
             empty_frame = frame and all(isinstance(c, (RVector, RList)) and len(c.data) == 0 for c in cols)
             if not empty_frame and not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
-                       for c in cols):
+                                       and not (frame and _is_time(c)) for c in cols):
                 raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
             _missing_observations(x, frame, cols, empty_frame, use, call)
             raise NotSupported("cor() and cov() of a matrix or data frame")
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
-    xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
+    xs, ys = _pair_values(x, "x", call, cor), _pair_values(y, "y", call, cor)
     if method != "pearson" and use not in ("everything", "all.obs"):
         # (the rank methods drop incomplete pairs first, by R's own cbind and complete.cases)
         if len(xs) != len(ys):
@@ -683,6 +687,8 @@ def _two(sess, call, x, y, use, method, cor):
         if n < 2:
             return RVector("double", [None])
         xs, ys = [a for a, _ in pairs], [b for _, b in pairs]
+        if use == "pairwise.complete.obs" and method == "pearson":
+            return RVector("double", [_two_pairwise(sess, call, xs, ys, cor)])
         if method == "spearman":
             xs, ys = _ranks(xs), _ranks(ys)
         if method == "kendall":
@@ -715,6 +721,33 @@ def _two(sess, call, x, y, use, method, cor):
         d = sx * sy
         r = cov / d if d != 0 else math.nan if cov == 0 or cov != cov else math.copysign(math.inf, cov)
         return RVector("double", [max(-1.0, min(1.0, r)) if r == r else r])
+
+
+def _two_pairwise(sess, call, xs, ys, cor):
+    """cov or cor of two complete columns under use = "pairwise.complete.obs": the means are kept at 80 bits, not
+    rounded to doubles as for the other uses, and the correlation is one 80-bit quotient, the sum of products over the
+    product of the roots of the sums of squares (fitted on R 4.5.3's output: none of 600 pairs of columns differs by a
+    bit, 112 covariances and 327 correlations with rounded means; rill-tests/df/test_84.R)."""
+    n = len(xs)
+    mx, my = _ld_first(lambda: iter(xs), n).neg_(), _ld_first(lambda: iter(ys), n).neg_()
+    sxy, sxx, syy = _LD(), _LD(), _LD()
+    for a, b in zip(xs, ys):
+        dx, dy = _LD.of(a).add(mx), _LD.of(b).add(my)
+        sxy, sxx, syy = sxy.add(dx.mul(dy)), sxx.add(dx.mul(dx)), syy.add(dy.mul(dy))
+    if not cor:
+        return sxy.div_int(n - 1).to_double()
+    if any(s.kind == "num" and s.num == 0 for s in (sxx, syy)):
+        sess.warn("the standard deviation is zero", call)
+        return None
+    d = _ld_sqrt(sxx).mul(_ld_sqrt(syy))
+    if sxy.kind != "num" or d.kind != "num" or d.num == 0:
+        # (an infinite value among them, R 4.5.3)
+        return math.nan
+    # (the quotient to at least 2 bits beyond the 80-bit format's 64, a sticky bit for an inexact one)
+    k = max(0, BITS_LD + 2 + d.num.bit_length() - sxy.num.bit_length())
+    q, rest = divmod(abs(sxy.num) << k, d.num)
+    q = _LD((q << 1) | (1 if rest else 0), sxy.exp - d.exp - k - 1).to_double()
+    return max(-1.0, min(1.0, -q if sxy.num < 0 else q))
 
 
 def _cor_cov(cor):
@@ -812,13 +845,13 @@ def _square_attrs(n, names):
 
 
 def _pairwise(sess, call, cols, nc, out):
-    """cor(m, use = "pairwise.complete.obs")'s cells in out: cor(x, y) of each two columns, a column with itself 1, or
-    NA where its values are all equal or fewer than two; one warning for all the standard deviations of 0 (R 4.5.3)."""
+    """cor(m, use = "pairwise.complete.obs")'s cells in out: cor(x, y) of each two columns, a column with itself too
+    (NaN when it holds an Inf), NA where the values are all equal or fewer than two; one warning for all the standard deviations of 0 (R 4.5.3)."""
     before = len(sess.warnings)
     for i in range(nc):
         for j in range(i, nc):
             r = _two(sess, call, cols[i], cols[j], "pairwise.complete.obs", "pearson", True).data[0]
-            out[i + j * nc] = out[j + i * nc] = 1.0 if i == j and r is not None else r
+            out[i + j * nc] = out[j + i * nc] = r
     del sess.warnings[before + 1:]
     return out
 

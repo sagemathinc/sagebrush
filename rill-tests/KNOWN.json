@@ -200,6 +200,16 @@
    "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",
    "sha256": "2895225944cb2f3f20f7360349b7881a3fba25b9e27453ce674083799f6f38b5"
   },
+  "rill-tests/df/test_84.R#merge-tied-rows": {
+   "class": "layout-undocumented",
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
+   "sha256": "629b39d3b5b9d2f439f4afe02210fa933c891b0a8b3546473a60ddf973cedf23"
+  },
+  "rill-tests/df/test_84.R#merge-tied-rows-unsorted": {
+   "class": "layout-undocumented",
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
+   "sha256": "5f32725bbbdbd054be880bdd74061f8306a1695efb3891a7a51687e31888f83a"
+  },
   "rill-tests/distributions/test_3.R#dist3-42": {
    "class": "r-inexact",
    "reason": "R's dpois(3:7, 2.5) are 1, 1, 1, 0 and 1 ulps from the exact values rounded (mpmath, R's doubles by %a); Rill's are 0, 0, 0, 1 and 1 (0:2 are exact in both)",

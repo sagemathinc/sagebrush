@@ -16,7 +16,7 @@ from .dfops import CARRIED, _plainly, carried, error, renewed
 from .eval import LazyArg, NotSupported, RError, _LoopJump
 from .factors import is_factor
 from .framecol import unique_columns
-from .frames import class_last, is_df, nrow_of
+from .frames import _is_time_column, class_last, is_df, nrow_of
 from .values import MISSING, NULL, Lang, RList, RVector, sym
 
 _CALL = Lang(sym("[<-"), [(None, sym("x")), (None, sym("i")), ("value", sym("value"))])
@@ -61,7 +61,12 @@ def _positions(i, extent, names, what):
     if any(math.isinf(e) or abs(e) >= 2 ** 31 for e in i.data):
         # (R's integers: a larger position isn't one, ?.Machine)
         raise NotSupported("[<- of a data frame with this %s subscript" % what)
+    if any(e > extent and e != int(e) for e in i.data):
+        # (R makes room up to the next whole number: d[3.9, "x"] <- 1 gives a data frame of two rows four, the last NA)
+        raise NotSupported("[<- of a data frame with a fractional subscript past its last %s" % what)
     ks = [int(e) for e in i.data]
+    if what == "column" and 0 in ks:
+        raise NotSupported("[<- of a data frame with column 0")
     if any(k < 0 for k in ks):
         if any(k > 0 for k in ks):
             raise NotSupported("[<- of a data frame with positive and negative subscripts")
@@ -77,9 +82,14 @@ def _positions(i, extent, names, what):
 # ---------------------------------------------------------------- a data frame
 
 def _unnamed(c):
-    if is_factor(c) or not c.attrs or "class" in c.attrs:
+    """A value as a column takes it: without its element names, a factor or a Date still one (R 4.5.3)."""
+    if not c.attrs:
         return c
-    return RVector(c.type, c.data)
+    if "class" not in c.attrs:
+        return RVector(c.type, c.data)
+    if "names" not in c.attrs:
+        return c
+    return RVector(c.type, c.data, {k: a for k, a in c.attrs.items() if k != "names"})
 
 
 def _parts(value, n, p):
@@ -102,14 +112,23 @@ def _parts(value, n, p):
         if set(value.attrs) - {"dim", "dimnames"} or list(value.attrs["dim"].data) != [n, p]:
             raise NotSupported("[<- of a data frame with a matrix of another size")
         value = RVector(value.type, value.data)
-    if value.attrs and "class" in value.attrs and p != 1 and m != 1:
-        raise NotSupported("[<- of several columns of a data frame with a classed value")
     if p == 1:
         if m != n and (m > n or n % m):
             raise error("replacement has %d row%s, data has %d" % (m, "" if m == 1 else "s", n))
         return [_unnamed(value)]
+    # (several columns take the value as a plain matrix of n rows: a factor's labels, a Date's or a time difference's
+    # numbers, R 4.5.3)
+    if is_factor(value):
+        from .factors import labels_of
+        value = RVector("character", labels_of(value))
+    elif value.attrs and "class" in value.attrs:
+        if value.attrs["class"].data not in (["Date"], ["difftime"]):
+            raise NotSupported("[<- of several columns of a data frame with a value of this class")
+        value = RVector(value.type, value.data)
     total = n * p
-    if m > total or total % m:
+    if m > total:
+        raise NotSupported("[<- of several columns of a data frame with more values than cells")
+    if total % m:
         raise error("replacement has %d item%s, need %d" % (m, "" if m == 1 else "s", total))
     if m == 1 or n % m == 0:
         return [_unnamed(value)] * p
@@ -147,6 +166,7 @@ def _room(nr, nc, subs):
     """The memory for x[subs] <- value of nr rows and nc columns: every column copied, with the rows up to the largest
     new position, and new columns.  Without new rows R's message names the cells, with them a column of row names."""
     i, j = subs if len(subs) == 2 else (MISSING, subs[0] if subs else MISSING)
+    # (each subscript of a column may name a new one: d[paste0("n", 1:1000)] <- 0)
     more = len(j.data) if isinstance(j, RVector) else 0
     total = nr
     if isinstance(i, RVector) and i.data:
@@ -156,7 +176,7 @@ def _room(nr, nc, subs):
             # (a missing position or one from 2^31 on ends in _positions)
             total = max(nr, max(int(e) for e in i.data))
     if total == nr:
-        return mem.reserve(nr * nc, "character", (nr + nc, "character"))
+        return mem.reserve(nr * (nc + more), "character", (nr + nc + more, "character"))
     return mem.reserve(total, "integer", (total * (nc + more + 1), "character"), (nc + more, "character"))
 
 
@@ -195,7 +215,15 @@ def _by_matrix(sess, x, i, value):
     for j, c in enumerate(x.data):
         rows = [r for r in range(nr) if i.data[j * nr + r]]
         cols.append(_put(sess, c, rows, _unnamed(value), nr) if rows else c)
+    if True not in i.data:
+        # (nothing chosen: x itself, its attributes in their own order, R 4.5.3)
+        return x
     return renewed(x, cols, list(x.attrs["names"].data), x.attrs["row.names"])
+
+
+def _on_dates(x, at):
+    """Whether a column at these positions is a Date or a time difference, whose own [<- takes a value of no elements."""
+    return any(k < len(x.data) and _is_time_column(x.data[k]) for k in at)
 
 
 def _assign(sess, x, i, j, value):
@@ -206,18 +234,37 @@ def _assign(sess, x, i, j, value):
         raise NotSupported("[<- of a column of a data frame twice")
     if value is NULL:
         if i is not MISSING:
+            # (an error in the rows comes first; no rows change nothing, R 4.5.3)
+            by_name = isinstance(i, RVector) and i.type == "character"
+            rows, _ = _positions(i, nr, [str(r) for r in rn.data] if by_name else (), "row")
+            if (not i.data or isinstance(j, RVector) and not j.data) and not (rows and at):
+                return x
+            if not rows or not at:
+                return renewed(x, list(x.data), names, rn)
+            if new or _on_dates(x, at):
+                raise NotSupported("[<- NULL of rows of these columns")
             raise error("replacement has length zero")
         if None in new:
             raise NotSupported("[<- NULL past the columns of a data frame")
+        if not at and isinstance(j, RVector) and not j.data:
+            return x
         gone = set(at)
         keep = [k for k in range(len(names)) if k not in gone]
-        return renewed(x, [x.data[k] for k in keep], [names[k] for k in keep], rn)
+        kept = [names[k] for k in keep]
+        # (a name x lacks makes the others unique, R 4.5.3: x["none"] <- NULL)
+        return renewed(x, [x.data[k] for k in keep], unique_columns(kept) if new else kept, rn)
     if new and None in new:
         # (positions past the last column: only the next ones, named V and their position)
-        past = [k for k in at if k >= len(names)]
+        past = sorted(k for k in at if k >= len(names))
         if past != list(range(len(names), len(names) + len(new))):
             raise error("new columns would leave holes after existing columns")
-        new = ["V%d" % (k + 1) for k in past]
+        own = value.attrs.get("names") if isinstance(value, RList) and value.attrs and value.data else None
+        if own is not None and None in own.data:
+            raise NotSupported("[<- of a data frame with a list with a missing name")
+        # (named by the value's own names where it is a list or a data frame that has them, given out from the left
+        # in the order the subscripts name new columns: d[4:3] <- list(u =, w =) puts w's values under u, R 4.5.3)
+        new = ["V%d" % (k + 1) for k in past] if own is None else \
+            [own.data[p % len(own.data)] for p, k in enumerate(at) if k >= len(names)]
     if i is not MISSING and len(x.attrs["class"].data) != 1:
         raise NotSupported("[<- of a tibble's rows")
     whole = i is MISSING
@@ -227,13 +274,29 @@ def _assign(sess, x, i, j, value):
         raise NotSupported("[<- of a new column of an empty data frame")
     n, total = len(rows), nr + len(added)
     if isinstance(value, RVector) and not value.data:
-        raise error("replacement has length zero") if n else NotSupported("[<- of no rows of a data frame with no values")
+        if len(at) > 1 and n:
+            raise error("replacement has 0 items, need %d" % (n * len(at)))
+        if whole or not n:
+            # (one whole column: NA in every row, R 4.5.3)
+            raise NotSupported("[<- of a data frame with no values")
+        if _on_dates(x, at):
+            raise NotSupported("[<- of a date column with no values")
+        raise error("replacement has length zero")
+    if whole and len(at) == 1 and isinstance(value, RVector) and value.attrs and "dim" in value.attrs:
+        # (R keeps the matrix, a column with dim)
+        raise NotSupported("[<- of a data frame's column with a matrix")
     if len(set(rows)) != n:
         raise NotSupported("[<- of a row of a data frame twice")
     if not n or not at:
         if added or new:
             raise NotSupported("[<- of no rows of a data frame")
-        return x
+        if not at and isinstance(j, RVector) and not j.data or j is MISSING and isinstance(i, RVector) and not i.data:
+            return x
+        if not at and isinstance(value, RVector) and len(value.data) > 1:
+            # (R warns: non-empty data for zero-extent matrix)
+            raise NotSupported("[<- of no column of a data frame with several values")
+        # (the class goes last, as after any other assignment, R 4.5.3)
+        return renewed(x, list(x.data), names, rn)
     parts = _parts(value, n, len(at))
     cols = [_grown(c, len(added)) for c in x.data] if added else list(x.data)
     cols += [None] * len(new)
@@ -285,6 +348,8 @@ def _extent_positions(i, extent, names, has_names, call):
     if is_factor(i) or not _plain_index(i) or i.type not in _KINDS:
         raise NotSupported("[<- of a matrix with this kind of subscript")
     if i.type == "character":
+        if not i.data:
+            return []
         if names is None:
             raise RError("subscript out of bounds" if has_names else "no 'dimnames' attribute for array", call)
         where = {}
@@ -334,8 +399,11 @@ def matrix_assign(sess, call, args):
     n, m = len(x.data), len(value.data)
     bound = 1
     for s, e in zip(subs, dim):
-        bound *= len(s.data) if isinstance(s, RVector) and s.type != "logical" and s.data else e
-    with mem.reserve(n, kind, (m, kind), (bound, "integer")):
+        # (negative subscripts select what they don't name: up to the whole extent)
+        picked = isinstance(s, RVector) and s.type != "logical" and s.data and not (
+            s.type in ("integer", "double") and any(v is not None and v < 0 for v in s.data))
+        bound *= len(s.data) if picked else e
+    with mem.reserve(n, kind, (m, kind), (2 * bound, "integer")):
         picks = [_extent_positions(s, e, None if dn is None or dn.data[k] is NULL else dn.data[k], dn is not None, call)
                  for k, (s, e) in enumerate(zip(subs, dim))]
         cells, step = [0], 1
@@ -348,10 +416,10 @@ def matrix_assign(sess, call, args):
             return x if kind == x.type else RVector(kind, _coerce(x, kind), dict(x.attrs))
         if not m:
             raise RError("replacement has length zero", call)
-        if len(cells) % m:
-            raise RError("number of items to replace is not a multiple of replacement length", call)
         if None in cells and m > 1:
             raise RError("NAs are not allowed in subscripted assignments", call)
+        if len(cells) % m:
+            raise RError("number of items to replace is not a multiple of replacement length", call)
         out = list(x.data) if kind == x.type else list(_coerce(x, kind))
         new = value.data if kind == value.type else _coerce(value, kind)
         for k, c in enumerate(cells):
@@ -420,6 +488,10 @@ def within(sess, call, args):
                         v = _recycled(_unnamed(v), n)
                     elif v.attrs and set(v.attrs) - {"levels", "class", "units", "names"}:
                         raise NotSupported("within() with a variable of this kind")
+                    # (assigned to the frame without its names, R 4.5.3)
+                    v = _unnamed(v)
+            elif frame:
+                v = _unnamed(v)
             cols.append(v)
             kept.append(k)
         sess.visible = True

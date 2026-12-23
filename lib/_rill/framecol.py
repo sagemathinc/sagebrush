@@ -72,7 +72,8 @@ def _set_column(x, at, name, value, what):
         # (the column list and names, at most as many as x's, reserved before anything is copied)
         with mem.reserve(0, "list", (len(x.data), "list"), (len(old), "character")):
             if at is None:
-                return x
+                # (nothing to remove, but the class goes last, R 4.5.3)
+                return class_last(RList(list(x.data), dict(x.attrs)))
             kept = list(old[:at]) + list(old[at + 1:])
             return class_last(RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept))))
     if not _column_ok(value) and not _is_time_column(value):

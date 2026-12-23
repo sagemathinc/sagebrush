@@ -84,7 +84,7 @@ PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 # (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)

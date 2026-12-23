@@ -835,6 +835,17 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
       assert.match(far.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
       assert.doesNotMatch(far.stderr, /Traceback/);
     }
+    // (new columns count too: a million rows of a thousand of them, refused before any is made)
+    for (const at of ['paste0("n", 1:1000)', ', paste0("n", 1:1000)', ", 2:1001"]) {
+      const wide = rill(`d <- data.frame(a = 1:1000000); d[${at}] <- 0`, dir);
+      assert.equal(wide.status, 1);
+      assert.match(wide.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
+      assert.doesNotMatch(wide.stderr, /Traceback/);
+    }
+    // (rows past the engine's largest slice assignment)
+    const bound = rill('x <- data.frame(x = 1:150000, row.names = paste0("r", 1:150000)); dim(rbind(x, x))', dir);
+    assert.equal(bound.status, 0);
+    assert.equal(bound.stdout, "[1] 300000      1\n");
     // (a size past any host's limits is computed in Python integers, never an overflow or a host error)
     const huge = rill("1:4e15", dir);
     assert.equal(huge.status, 1);
@@ -1270,6 +1281,50 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 for code in ['x <- lengths(l)', 'x <- lengths(v)']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(before !== null && before < 200000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// data frames and matrices (lib/_rill/dfassign.py): new columns and the cells negative subscripts choose are reserved
+// before they are made (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: assigning new columns or past negative subscripts stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for c in ['d <- data.frame(x = 1:1000)', 'm <- matrix(TRUE, 400, 400)', 'k <- matrix(1:160000, 400)',
+          # (the modules imported before measuring: their code isn't sized by the data)
+          'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5})']:
+    s.evaluate(parse(c)[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['d[, 2:1001] <- 0L', 'd[paste0("n", 1:1000)] <- 0', 'm[-1, -1] <- FALSE', 'k[-1, ] <- 0.5']:
     reserved[0] = 0
     before[0] = None
     tracemalloc.start()

@@ -231,6 +231,9 @@ def _set_row_names(sess, x, value):
     if not isinstance(value, RVector) or not (_is_label(value) or value.type == "character" and
                                               not (value.attrs and set(value.attrs) - {"names"})):
         raise NotSupported("row names of this kind")
+    if value.type == "integer" and value.attrs and "names" in value.attrs and "levels" not in value.attrs:
+        # (R keeps the names on the integer row names)
+        raise NotSupported("integer row names that have names of their own")
     n = nrow_of(x)
     with mem.reserve(max(n, len(value.data)), "character", (len(value.data), "integer")):
         # (an integer factor's codes aren't its labels)

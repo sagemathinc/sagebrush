@@ -347,7 +347,9 @@ def transform_(sess, call, args):
     from .dfops import _plainly
     from .values import Lang, sym
     with _plainly(sess):
-        return data_frame(sess, Lang(sym("data.frame"), [(None, sym("x"))] * (len(added) + 1)), [(None, out)] + added)
+        # (the new columns' names as they are, not made syntactic or unique, R 4.5.3)
+        return data_frame(sess, Lang(sym("data.frame"), [(None, sym("x"))] * (len(added) + 2)),
+                          [(None, out)] + added + [("check.names", RVector("logical", [False]))])
 
 
 ENTRIES = {"with": with_, "transform": transform_}

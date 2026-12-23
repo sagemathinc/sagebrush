@@ -1,0 +1,595 @@
+{
+ "cases": [
+  {
+   "id": "hold5-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$names\n[1] \"x\" \"y\"\n\n$out.attrs\n$out.attrs$dim\nx y \n2 2 \n\n$out.attrs$dimnames\n$out.attrs$dimnames$x\n[1] \"x=1\" \"x=2\"\n\n$out.attrs$dimnames$y\n[1] \"y=3\" \"y=4\"\n\n\n\n$class\n[1] \"data.frame\"\n\n$row.names\n[1] 1 2 3 4\n\n[1] FALSE\n[1] \"names\"     \"out.attrs\" \"class\"     \"row.names\"\n[1] \"names\"     \"out.attrs\" \"row.names\" \"class\"    \n[1] \"names\"     \"class\"     \"row.names\"\n[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold5-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"out.attrs\" \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold5-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"out.attrs\" \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold5-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"out.attrs\" \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold5-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"out.attrs\" \"row.names\" \"names\"     \"class\"    \n"
+  },
+  {
+   "id": "hold5-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"out.attrs\" \"row.names\" \"names\"     \"class\"    \n"
+  },
+  {
+   "id": "hold5-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"out.attrs\" \"class\"     \"row.names\"\n"
+  },
+  {
+   "id": "hold5-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"out.attrs\" \"class\"     \"row.names\"\n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"class\"     \"row.names\"\n[1] \"names\"     \"row.names\" \"class\"     \"na.action\"\n[1] \"names\"     \"out.attrs\" \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "hold5-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ x: int  1 2\n $ z: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ y: num  3 4\n"
+  },
+  {
+   "id": "hold5-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n[1] \"a\" \"b\"\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "hold5-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\" \"7\"\n"
+  },
+  {
+   "id": "hold5-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"u\" \"v\"\n"
+  },
+  {
+   "id": "hold5-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "hold5-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "hold5-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "hold5-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"3\" \"5\"\n"
+  },
+  {
+   "id": "hold5-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 1\n2 2\n"
+  },
+  {
+   "id": "hold5-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"1\" \"2\"\n\n[[2]]\n[1] \"x\"\n\n"
+  },
+  {
+   "id": "hold5-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "hold5-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "hold6-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n[1] \"x\" \"y\"\n[1] \"u\" \"v\"\n[1] \"x\" \"y\"\n[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "hold6-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"x\" \"y\"\n[1] \"x\" \"y\"\n[1] \"1\" \"2\"\n[1] \"u\" \"v\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "hold6-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X1\"   \"X1.1\"\n[1] \"a\"   \"a.1\"\n[1] \"1\" \"2\"\n[1] \"X1\"   \"X1.1\" \"b.c\" \n[1] \"a\"   \"a.1\" \"b.c\"\n[1] \"\"  \"a\"\n"
+  },
+  {
+   "id": "hold6-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X\"   \"X.1\"\n[1] \"a\"   \"a.2\" \"a.1\"\n[1] \"if.\"   \"if..1\"\n[1] \"X1\"   \"X1.1\"\n[1] \"Freq\"   \"Freq.1\"\n  Freq Freq.1\n1    1      1\n2    2      1\n"
+  },
+  {
+   "id": "hold6-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Freq\"   \"Freq.1\" \"Freq.2\"\n[1] \"a\"      \"Freq\"   \"Freq.1\"\n[1] \"n\"   \"n.1\"\n[1] \"a\"    \"a.1\"  \"Freq\"\n[1] \"Var1\" \"Var2\" \"Freq\"\n[1] \"Freq\"   \"Freq.1\"\n"
+  },
+  {
+   "id": "hold6-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Freq\"   \"Freq.1\"\n[1] \"a.b\"  \"Freq\"\n[1] \"names for current but not for target\"             \n[2] \"Length mismatch: comparison on first 0 components\"\n[1] \"names for target but not for current\"             \n[2] \"Length mismatch: comparison on first 0 components\"\n[1] TRUE\n[1] \"names for current but not for target\"                                 \n[2] \"Attributes: < Component “row.names”: Numeric: lengths (0, 1) differ >\"\n[3] \"Length mismatch: comparison on first 0 components\"                    \n"
+  },
+  {
+   "id": "hold6-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names for target but not for current\"                                 \n[2] \"Attributes: < Component “row.names”: Numeric: lengths (1, 0) differ >\"\n[3] \"Length mismatch: comparison on first 0 components\"                    \n[1] \"names for current but not for target\"             \n[2] \"Length mismatch: comparison on first 0 components\"\n[1] \"names for target but not for current\"             \n[2] \"Length mismatch: comparison on first 0 components\"\n[1] \"names for current but not for target\"\n[1] \"Length mismatch: comparison on first 1 components\"\n[1] \"Length mismatch: comparison on first 1 components\"\n"
+  },
+  {
+   "id": "hold6-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Names: 2 string mismatches\"                      \n[2] \"Component 1: Mean relative difference: 1.333333\" \n[3] \"Component 2: Mean relative difference: 0.5714286\"\n[1] \"names for target but not for current\"             \n[2] \"Length mismatch: comparison on first 0 components\"\n[1] \"names for current but not for target\"             \n[2] \"Length mismatch: comparison on first 0 components\"\n[1] \"Attributes: < Component “row.names”: Numeric: lengths (2, 1) differ >\"\n[2] \"Component “a”: Numeric: lengths (2, 1) differ\"                        \n[3] \"Component “b”: Numeric: lengths (2, 1) differ\"                        \n[1] \"Attributes: < Component “row.names”: Numeric: lengths (2, 0) differ >\"\n[2] \"Component “a”: Numeric: lengths (2, 0) differ\"                        \n[3] \"Component “b”: Numeric: lengths (2, 0) differ\"                        \n[1] \"names for current but not for target\"\n"
+  },
+  {
+   "id": "hold6-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names for target but not for current\"\n[1] \"names for current but not for target\"\n[2] \"Numeric: lengths (0, 1) differ\"      \n[1] 1\na\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "hold6-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "hold6-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "hold6-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "hold6-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "hold6-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "hold6-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "hold6-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hold6-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 2\n  a b\n1 1 3\n2 2 4\n[1] 1\n"
+  },
+  {
+   "id": "hold6-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 6\n[1] 1\n"
+  },
+  {
+   "id": "hold6-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\nNULL\n[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "hold6-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "hold6-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[[1]]\n[1] 1\n\n[1] 1\n[1] 1\n[[1]]\n[1] 1\n\n[1] 1\n"
+  },
+  {
+   "id": "hold6-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 2\n[1] 1 2 3\n[1] 1 2 3\n[1] 1\n[1] 1\n[1] 1\n[1] \"a\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "hold6-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n     [,1]\n[1,]    1\n[1] \"2020-01-01\"\n[1] \"2020-01-01\"\n[1] \"2020-01-01\"\n[1] TRUE\n[1] TRUE\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "hold6-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] 1\n[1] 1\n     [,1]\n[1,]    1\n[1] \"environment\"\n  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "hold6-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n  a b\n1 1 3\n2 2 4\n  values ind\n1      1   a\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] \"a\"     \"c.1:2\" \"c.2:3\"\n"
+  },
+  {
+   "id": "hold6-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"c.u\" \"c.v\"\n[1] \"a\" \"u\"\n[1] \"a\"   \"c.1\" \"c.2\"\n[1] \"a\"   \"p q\"\n[1] \"a\"     \"c.1:2\" \"c.2:3\"\n[1] \"a\"     \"c.1.2\" \"c.2.3\"\n"
+  },
+  {
+   "id": "hold6-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"     \"c.1:2\" \"c.2:3\"\n"
+  },
+  {
+   "id": "hold7-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 18262.0 18262.0 18262.5 18262.5\n"
+  },
+  {
+   "id": "hold7-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 18262.0 18262.0 18262.5 18262.5 18263.0\n"
+  },
+  {
+   "id": "hold7-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 18262.00 18262.50 18263.00 18264.25\n"
+  },
+  {
+   "id": "hold7-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 18262.5 18262.0 18262.2 18263.0\n"
+  },
+  {
+   "id": "hold7-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1.5 -0.5\n"
+  },
+  {
+   "id": "hold7-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ k: Date, format: \"2020-01-01\" \"2020-01-01\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: Date, format: \"2020-01-02\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: num 3.5\n'data.frame':\t1 obs. of  1 variable:\n $ k: int 3\n'data.frame':\t1 obs. of  1 variable:\n $ k: int 3\n'data.frame':\t1 obs. of  1 variable:\n $ k: logi TRUE\n"
+  },
+  {
+   "id": "hold7-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"q\",\"b\": 2\n'data.frame':\t1 obs. of  2 variables:\n $ k: Factor w/ 1 level \"b\": 1\n $ j: num 1\n'data.frame':\t1 obs. of  2 variables:\n $ k: chr \"b\"\n $ j: num 1\n'data.frame':\t1 obs. of  3 variables:\n $ k: chr \"b\"\n $ v: num NA\n $ w: num 2\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"b\": 1\n'data.frame':\t1 obs. of  1 variable:\n $ k: Ord.factor w/ 1 level \"b\": 1\n"
+  },
+  {
+   "id": "hold7-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ k: chr \"b\"\n'data.frame':\t1 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": 1\n'data.frame':\t0 obs. of  1 variable:\n $ k: Factor w/ 1 level \"a\": \n'data.frame':\t0 obs. of  1 variable:\n $ k: chr \n'data.frame':\t1 obs. of  1 variable:\n $ k: num 2.5\n'data.frame':\t3 obs. of  1 variable:\n $ k: Factor w/ 3 levels \"z\",\"y\",\"x\": 1 2 3\n"
+  },
+  {
+   "id": "hold7-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  1 variable:\n $ k: Factor w/ 3 levels \"z\",\"y\",\"x\": 1 2 3\n'data.frame':\t3 obs. of  1 variable:\n $ k: chr  \"x\" \"y\" \"z\"\n'data.frame':\t3 obs. of  1 variable:\n $ k: Factor w/ 3 levels \"z\",\"y\",\"x\": 3 2 1\n'data.frame':\t3 obs. of  2 variables:\n $ k: Factor w/ 3 levels \"z\",\"y\",\"x\": 1 2 3\n $ j: int  3 2 1\n'data.frame':\t2 obs. of  1 variable:\n $ k: Date, format: \"2020-01-02\" \"2020-01-06\"\n[1] 18263.25 18267.50\n"
+  },
+  {
+   "id": "hold7-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ k: num  2.5 3\n'data.frame':\t2 obs. of  2 variables:\n $ k: num  2 3\n $ j: int  4 3\n'data.frame':\t2 obs. of  1 variable:\n $ k: num  2 3\n'data.frame':\t1 obs. of  3 variables:\n $ k: chr \"z\"\n $ f: Factor w/ 2 levels \"u\",\"v\": NA\n $ g: Date, format: \"2020-01-01\"\n'data.frame':\t2 obs. of  3 variables:\n $ k: chr  \"a\" \"b\"\n $ f: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ g: Date, format: NA NA\n'data.frame':\t1 obs. of  1 variable:\n $ k: Date, format: \"1970-01-03\"\n"
+  },
+  {
+   "id": "hold8-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.6\n[1] 0.60000000000000009\n[1] 0.67764521399706723\n[1] 0.54006172486732162\n[1] 0.24227808904183282\n[1] 0.24227808904183282\n"
+  },
+  {
+   "id": "hold8-87",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(1, 1), 1:2, use = \"pairwise\") : the standard deviation is zero\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "hold8-88",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(1, 1), 1:2, use = \"pairwise\", method = \"spearman\") :\n  the standard deviation is zero\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "hold8-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.28770998600685388\n[1] 0.28770998600685388\n[1] -1\n[1] NaN\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "hold8-90",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(Inf, Inf), c(1, 1), use = \"pairwise\") :\n  the standard deviation is zero\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "hold8-91",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(Inf, Inf), c(1, 1)) : the standard deviation is zero\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "hold8-92",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(c(Inf, 2), c(1, 1), use = \"complete\") :\n  the standard deviation is zero\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "hold8-93",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(matrix(c(Inf, 1, 1, 1), 2), use = \"pairwise\") :\n  the standard deviation is zero\n",
+   "stdout": "     [,1] [,2]\n[1,]  NaN   NA\n[2,]   NA   NA\n"
+  },
+  {
+   "id": "hold8-94",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(matrix(c(Inf, 1, 1, 1), 2), use = \"complete\") :\n  the standard deviation is zero\n",
+   "stdout": "     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n"
+  },
+  {
+   "id": "hold8-95",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(matrix(c(Inf, 1, 1, 1), 2), use = \"everything\") :\n  the standard deviation is zero\n",
+   "stdout": "     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n"
+  },
+  {
+   "id": "hold8-96",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(matrix(c(NA, 1, 1, 1), 2), use = \"pairwise\") :\n  the standard deviation is zero\n",
+   "stdout": "     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n"
+  },
+  {
+   "id": "hold8-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n[1] NaN\n[1] NaN\n     [,1] [,2]\n[1,]  NaN  NaN\n[2,]  NaN    0\n     [,1] [,2]\n[1,]    1   -1\n[2,]   -1    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "hold8-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1.333333\n         [,1] [,2]\n[1,] 1.333333    1\n[2,] 1.000000    1\n[1] 2\n         x\nx 1.333333\n[1] NaN\n"
+  }
+ ],
+ "file": "rill-tests/df/test_85.R",
+ "format": "rill-out",
+ "v": 1
+}

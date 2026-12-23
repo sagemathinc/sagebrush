@@ -14,7 +14,7 @@ from . import fmt, mem
 from .eval import NotSupported, RError, method_call
 from .factors import is_factor, labels_of, levels_of, make
 from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _take, class_last,
-                     is_df, make_df, make_unique, nrow_of)
+                     is_df, make_df, make_unique, nrow_of, _repair_names)
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
 _NUMBERS = ("logical", "integer", "double")
@@ -118,7 +118,10 @@ def as_matrix(sess, df, force=None):
     rows = _own_rows(df) if force is None else [str(r) for r in df.attrs["row.names"].data] if force else None
     names = list(_names(df))
     if not nr or not nc:
-        return RVector("logical", [], _dim_attrs(nr, nc, rows, names if nc else None))
+        attrs = _dim_attrs(nr, nc, rows, names if nc else None)
+        # (with no columns the dimnames are there and hold nothing, R 4.5.3)
+        attrs.setdefault("dimnames", RList([NULL, NULL]))
+        return RVector("logical", [], attrs)
     text = any(is_factor(c) or _is_time_column(c) or c.type == "character" for c in df.data)
     if any(c.type not in _NUMBERS + ("character",) for c in df.data):
         raise NotSupported("as.matrix() of a data frame with a column of this kind")
@@ -292,8 +295,12 @@ def na_omit(sess, call, args):
                 gone = [a or b for a, b in zip(gone, _missing(c))]
     else:
         gone = _missing(x)
+    # (a data frame's other attributes stay, between the names and the row names, na.action in its place or last,
+    # R 4.5.3)
+    others = {k: v for k, v in x.attrs.items() if k not in ("names", "row.names", "class")} if frame else {}
     if True not in gone:
-        return class_last(RList(x.data, dict(x.attrs))) if frame else x
+        return RList(x.data, {"names": x.attrs["names"], **others, "row.names": x.attrs["row.names"],
+                              "class": x.attrs["class"]}) if frame else x
     names = x.attrs["row.names"] if frame else x.attrs.get("names") if x.attrs else None
     with mem.reserve(len(gone), "integer", (len(gone), "character"), (len(gone), "double")):
         omitted = [i for i, g in enumerate(gone) if g]
@@ -304,8 +311,9 @@ def na_omit(sess, call, args):
         action.attrs["class"] = RVector("character", ["omit"])
         if frame:
             out = _rows(x, kept)
-            out.attrs = {"names": out.attrs["names"], "row.names": out.attrs["row.names"], "class": x.attrs["class"],
-                         "na.action": action}
+            out.attrs = {"names": out.attrs["names"], **others, "row.names": out.attrs["row.names"],
+                         "class": x.attrs["class"]}
+            out.attrs["na.action"] = action
             return out
         out = _take(x, kept)
         attrs = dict(out.attrs or {})
@@ -478,11 +486,9 @@ def math_(sess, name, f, e, args):
     with mem.reserve(nrow_of(df) * len(df.data), "double"), _plainly(sess):
         call = Lang(sym(name), [(None, sym("x"))] + [(None, sym("y"))] * len(more))
         out = [f(sess, call, [(args[0][0], RVector(c.type, c.data))] + more) for c in df.data]
-        out = _like(df, [RVector(c.type, c.data) for c in out])
-        # (a tibble stays one: sqrt(tibble(a = 4)); an operator gives a plain data frame, R 4.5.3 with tibble 3.3)
-        del out.attrs["class"]
-        out.attrs["class"] = df.attrs["class"]
-        return out
+        # (the frame with its attributes, so a tibble stays one: sqrt(tibble(a = 4)); an operator gives a plain data
+        # frame, R 4.5.3 with tibble 3.3)
+        return renewed(df, [RVector(c.type, c.data) for c in out], list(_names(df)), df.attrs["row.names"])
 
 
 # ---------------------------------------------------------------- as.data.frame()
@@ -508,7 +514,7 @@ def as_data_frame(sess, call, args):
     if response is not None and not table or nm is not None and (not isinstance(x, RVector) or "dim" in (x.attrs or ())):
         raise NotSupported("as.data.frame() with these arguments")
     if x is NULL:
-        return make_df([], [], _auto_rows(0))
+        return class_last(make_df([], [], _auto_rows(0)))
     if _frame(x):
         if given or strings is not None:
             raise NotSupported("as.data.frame() of a data frame with more arguments")
@@ -534,6 +540,9 @@ def as_data_frame(sess, call, args):
             name = _one_string(nm, "nm")
         else:
             name = argument_name(next((a for k, a in call.args if k in ("x", None)), None) or x)
+        if given and given[0][1] is NULL:
+            # (as if not given: the vector's names are the row names, R 4.5.3)
+            given = []
         return class_last(data_frame(sess, inner, [(name, x)] + given + options + unchecked))
 
 
@@ -556,8 +565,13 @@ def _matrix_frame(sess, x, given, options, unchecked, inner, data_frame):
     with mem.reserve(nr * nc, x.type, (nr, "character")):
         data = list(x.data)
         cols = [RVector(x.type, data[j * nr:(j + 1) * nr]) for j in range(nc)]
-        if rn is not None and not given:
-            given = [("row.names", RVector("character", make_unique(list(rn.data))))]
+        if rn is not None and (not given or given[0][1] is NULL):
+            # (row names that repeat are made syntactic and unique, "1", "1" X1 and X1.1; others stay as they are)
+            own = list(rn.data)
+            if options and options[0][1].data[0] and x.type == "character":
+                # (R leaves the row names on the factors)
+                raise NotSupported("as.data.frame(stringsAsFactors = TRUE) of a matrix of strings with row names")
+            given = [("row.names", RVector("character", own if len(set(own)) == len(own) else _repair_names(own)))]
         if not nc:
             return make_df([], [], given[0][1] if given and isinstance(given[0][1], RVector) else _auto_rows(nr))
         out = data_frame(sess, Lang(inner.fn, inner.args * nc), [("x", c) for c in cols] + given + options + unchecked)
@@ -581,14 +595,16 @@ def table_frame(x, response="Freq", strings=None):
             codes = [i // step % size + 1 for i in range(n)]
             labels = list(dn.data[k].data)
             # (a missing level, table(useNA =)'s, is a missing value, R 4.5.3)
-            levels = [s for s in labels if s is not None]
+            # (a level that repeats is one level, R 4.5.3)
+            levels = list(dict.fromkeys(s for s in labels if s is not None))
             if strings is False:
                 cols.append(RVector("character", [labels[c - 1] for c in codes]))
             else:
                 at = {s: j + 1 for j, s in enumerate(levels)}
                 cols.append(make([at.get(labels[c - 1]) for c in codes], levels))
             step *= size
-        return make_df(cols + [RVector(x.type, list(x.data))], names + [response], _auto_rows(n))
+        # (the names are made syntactic and unique together: table(Freq = 1:2)'s are Freq and Freq.1, R 4.5.3)
+        return make_df(cols + [RVector(x.type, list(x.data))], _repair_names(names + [response]), _auto_rows(n))
 
 
 # ---------------------------------------------------------------- expand.grid, stack, unstack
@@ -614,6 +630,9 @@ def expand_grid(sess, call, args):
         if not isinstance(v, RVector) or v.type not in _NUMBERS + ("character",) or \
                 (v.attrs and set(v.attrs) != {"names"} and not is_factor(v) and not has_class(v, "Date")):
             raise NotSupported("expand.grid() of this kind of value")
+        if v.attrs and "names" in v.attrs:
+            # (R keeps the names on the column, where data.frame(), rbind() and others then find them)
+            raise NotSupported("expand.grid() of a vector with element names")
         total *= len(v.data)
     names = [k or "Var%d" % (i + 1) for i, (k, _) in enumerate(items)]
     with mem.reserve(total * len(items), "character", (total, "integer")):
@@ -621,8 +640,6 @@ def expand_grid(sess, call, args):
         for _, v in items:
             size = len(v.data)
             at = [i // step % size for i in range(total)]
-            if v.attrs and "names" in v.attrs:
-                v = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"} or None)
             if strings and v.type == "character":
                 levels = list(dict.fromkeys(e for e in v.data if e is not None))
                 code = {s: j + 1 for j, s in enumerate(levels)}
@@ -690,6 +707,9 @@ def stack(sess, call, args):
     names = list(x.attrs["names"].data)
     if None in names or "" in names:
         raise NotSupported("stack() of this kind of list")
+    if frame:
+        # (a column's name that repeats is made unique, x and x.1, a list's isn't, R 4.5.3)
+        names = make_unique(names)
     parts = [RVector(x.type, [v]) for v in x.data] if isinstance(x, RVector) else x.data
     if any(isinstance(v, RList) for v in parts):
         raise NotSupported("stack() of a list with an element of this kind")
@@ -763,6 +783,9 @@ def unstack(sess, call, args):
     if _is_time_column(values):
         # (the columns are the dates' numbers, R 4.5.3)
         values = RVector(values.type, values.data)
+    if "" in levels:
+        # (R names that column by its values' text)
+        raise NotSupported("unstack() with an empty group name")
     if values.attrs and set(values.attrs) != {"names"} or None in levels or not n:
         raise NotSupported("unstack() of this data frame")
     with mem.reserve(n, values.type, (len(levels), "list")):
@@ -772,11 +795,13 @@ def unstack(sess, call, args):
                 groups[c - 1].append(e)
         cols = [RVector(values.type, g) for g in groups]
         sizes = {len(g) for g in groups}
+        if sizes <= {0, 1}:
+            # (a value or none for each level: one column, NA where a level has none, logical when none has any,
+            # R 4.5.3)
+            col = RVector(values.type if 1 in sizes else "logical", [g[0] if g else None for g in groups])
+            return make_df([col], ["res"], RVector("character", levels))
         if len(sizes) != 1:
             return RList([c if c.data else NULL for c in cols], {"names": RVector("character", levels)})
-        if sizes == {1}:
-            return make_df([RVector(values.type, [g[0] for g in groups])], ["res"], RVector("character", levels))
-        from .frames import _repair_names
         return make_df(cols, _repair_names(levels), _auto_rows(sizes.pop()))
 
 
@@ -814,6 +839,9 @@ def _on_matrix(sess, name, f, e, args):
 
 
 def _on_list(sess, name, f, e, args):
+    if name == "as.list" and set(args[0][1].attrs) - {"names", "row.names", "class"}:
+        # (R keeps the attributes on the list)
+        raise NotSupported("as.list() of a data frame with other attributes")
     return f(sess, e, [(args[0][0], _columns(args[0][1]))] + args[1:])
 
 
@@ -852,16 +880,31 @@ def _index(sess, name, f, e, args):
             at = [None if m.data[i % k] is None else i for i in range(nr * nc) if m.data[i % k] is not False]
         elif m.type in ("integer", "double") and m.attrs["dim"].data[1] == 2:
             half = len(m.data) // 2
-            at = []
-            for i, j in zip(m.data[:half], m.data[half:]):
-                if i is None or j is None:
-                    at.append(None)
-                    continue
-                if not (i >= 1 and j >= 1):
-                    raise NotSupported("selecting from a data frame with this matrix")
-                if int(i) > nr or int(j) > nc:
-                    raise error("subscript out of bounds")
-                at.append((int(j) - 1) * nr + int(i) - 1)
+            at, bad = [], []
+            if any(e is not None and e == e and abs(e) >= 2 ** 31 for e in m.data):
+                # (R makes each NA with a warning, "NAs introduced by coercion to integer range")
+                raise NotSupported("selecting from a data frame with a matrix past the integer range")
+            for pair in zip(m.data[:half], m.data[half:]):
+                cell, step = 0, 1
+                # (row then column, up to the first that is NA, a NA cell, or 0, no cell: R 4.5.3)
+                for e, extent in zip(pair, (nr, nc)):
+                    e = None if e is None or e != e else int(e)
+                    if not e:
+                        cell = e
+                        break
+                    if e < 0 or e > extent:
+                        bad.append("negative values are not allowed in a matrix subscript" if e < 0 else
+                                   "subscript out of bounds")
+                        break
+                    cell, step = cell + (e - 1) * step, nr
+                else:
+                    cell += 1
+                if cell != 0:
+                    at.append(None if cell is None else cell - 1)
+            if bad:
+                if len(set(bad)) > 1:
+                    raise NotSupported("selecting from a data frame with a matrix wrong in two ways")
+                raise error(bad[0])
         else:
             raise NotSupported("selecting from a data frame with this matrix")
         return RVector(x.type, [None if i is None else x.data[i] for i in at])

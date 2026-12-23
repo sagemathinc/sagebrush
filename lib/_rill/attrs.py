@@ -245,7 +245,8 @@ def _framed(x, items):
     n = len(x.data[0].data) if x.data and isinstance(x.data[0], RVector) else None
     if len(rows.data) == 2 and rows.data[0] is None and rows.type in ("integer", "double") and rows.data[1] is not None \
             and abs(rows.data[1]) == n:
-        rows = _auto_rows(n)
+        # (c(NA, n) stands for the row names 1..n as if they were given, R 4.5.3)
+        rows = _auto_rows(n) if rows.data[1] <= 0 else RVector("integer", list(range(1, n + 1)))
     if rows.type not in ("integer", "character") or len(rows.data) != n or None in rows.data or len(set(rows.data)) != n:
         raise NotSupported("structure() of a data frame with these row names")
     if not all((_column_ok(c) or _is_time_column(c)) and len(c.data) == n for c in x.data):
