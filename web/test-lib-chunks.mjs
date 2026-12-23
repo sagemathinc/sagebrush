@@ -149,7 +149,7 @@ ok(fb.manifest.chunks["mod-sage-ffmat-bin"]?.src && !fb.manifest.chunks["mod-sag
 // start fetches a Rill group; and the offline inventory's Rill item owns every rill-* group)
 const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage_shared.py": "", "_rill/__init__.py": "", "_rill/eval.py": "",
   "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/verbs.py": "", "_rill/tibble.py": "",
-  "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/gl.py": "", "_rill/vecops.py": "", "_rill/textfns.py": "", "_rill/regex.py": "" }, {
+  "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/gl.py": "", "_rill/vecops.py": "", "_rill/textfns.py": "", "_rill/regex.py": "", "_rill/rxfollow.py": "" }, {
   py: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py") }),
   sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_shared": mod("_sage_shared.py") }),
   rill: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py"), "py|_sage_shared": mod("_sage_shared.py"), "py|_rill": mod("_rill/__init__.py"), "py|_rill.eval": mod("_rill/eval.py") }),
@@ -162,7 +162,7 @@ ok(fr["_rill/dplyr/verbs.py"] === "rill-dplyr" && fr["_rill/tibble.py"] === "ril
 ok(fr["_rill/data/mtcars.py"] === "rill-data", "_rill/data/**: rill-data");
 ok(fr["_rill/graphics.py"] === "rill-graphics", "_rill/graphics.py: rill-graphics");
 ok(fr["_rill/vecops.py"] === "rill-vectors" && fr["_rill/gl.py"] === "rill-vectors", "_rill/vecops.py and _rill/gl.py: rill-vectors");
-ok(fr["_rill/textfns.py"] === "rill-text" && fr["_rill/regex.py"] === "rill-text", "_rill/textfns.py and _rill/regex.py: rill-text");
+ok(["textfns", "regex", "rxfollow"].every((f) => fr[`_rill/${f}.py`] === "rill-text"), "_rill/textfns.py, regex.py and rxfollow.py: rill-text");
 ok(["_rill/stats/lm.py", "_rill/base/strings.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");
 ok(!Object.values(fr).includes("mod-rill"), "no file is mod-rill");
 ok(JSON.stringify(rl.manifest.modes.rill) === JSON.stringify(["core", "sage", "rill"]), "Rill's start fetches its start group and the groups it shares, in START_ORDER: " + JSON.stringify(rl.manifest.modes.rill));
