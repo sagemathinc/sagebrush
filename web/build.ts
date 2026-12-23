@@ -62,12 +62,14 @@ const LATEX_BUNDLES = [
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
   ["engine/docnames.mjs", "sagebrush-latex-docnames.js"],
+  ["engine/exam.mjs", "sagebrush-latex-exam.js"],
   ["engine/figures.mjs", "sagebrush-latex-figures.js"],
   ["engine/frontmatter.mjs", "sagebrush-latex-frontmatter.js"],
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
   ["hl.ts", "sagebrush-latex-hl.js"],
   ["interact.ts", "sagebrush-latex-interact.js"],
   ["engine/journals.mjs", "sagebrush-latex-journals.js"],
+  ["engine/mathfix.mjs", "sagebrush-latex-math.js"],
   ["names.ts", "sagebrush-latex-names.js"],
   ["engine/natbib.mjs", "sagebrush-latex-natbib.js"],
   ["engine/refnames.mjs", "sagebrush-latex-refnames.js"],
@@ -539,7 +541,8 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; algorithms.mjs on a pseudocode or algorithm package; PythonTeX's results pass,
+  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; the math fix-ups,
+  // engine/mathfix.mjs, when it has a formula KaTeX can't draw as written; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
   for (const [entry, name] of LATEX_BUNDLES) {
@@ -1043,11 +1046,14 @@ rmSync(join(DIST, "shell", "preview-set.json"), { force: true });
 rmSync(join(DIST, "agents"), { recursive: true, force: true });
 if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force: true });
 {
+  // (the relays the page may reach hosts through: the same exact origins the page's policy names, and the hosts on which
+  //  its own origin's relay is one too (DEV's), csp-policy.mts)
+  const { RELAY_ORIGINS, RELAY_SELF_HOSTS } = await import("./csp-policy.mts");
   // (the page's build id (agents/page/page-version.ts): a placeholder in agents.js, then the hash of the page's own files
   //  (agents.js with the placeholder, index.html, chats-early.js) in its place and in build.json beside it, so an open
   //  page can tell a newer one is there; the same sources, the same id)
   const PAGE_BUILD_TOKEN = "sbpagebuild00000";
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN) } });
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);

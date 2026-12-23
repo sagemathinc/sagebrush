@@ -1,0 +1,102 @@
+{
+ "claude": {
+  "version": "2.1.354",
+  "platforms": {
+   "linux-x64": {
+    "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.354.tgz",
+    "integrity": "sha512-+e00FMo3DM/JLED7xUdhsT7DGKgzGuCuFQ4TsRxb0OqI2YJUKj2t6T4xUln5WAm3LEb9EMXOGCgA2hiUfhMDzQ==",
+    "bin": "package/claude",
+    "size": 165696364,
+    "unpacked": 326362362
+   },
+   "linux-arm64": {
+    "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64/-/claude-code-linux-arm64-2.1.354.tgz",
+    "integrity": "sha512-7NuhmtpsLy/A4SAg7MU1StPMSjnu20Ax1tB3Y22a1rinZR9bh2xl58eqotU8hltbcrQfrhvHkeUa0tfPl0TL4A==",
+    "bin": "package/claude",
+    "size": 170237569,
+    "unpacked": 350546074
+   },
+   "darwin-arm64": {
+    "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-arm64/-/claude-code-darwin-arm64-2.1.354.tgz",
+    "integrity": "sha512-ssJKq5FuFMEhszkBsV61YFcT0slAqs6cpok9pzAVDIyW4V1lEFy+nnPfIxhXETD2DwMPHw7SexmAIRKNro++yQ==",
+    "bin": "package/claude",
+    "size": 160515759,
+    "unpacked": 339628977
+   },
+   "darwin-x64": {
+    "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-x64/-/claude-code-darwin-x64-2.1.354.tgz",
+    "integrity": "sha512-TTAWcs9aGo/vL7mjM75ELcvUOLmTyKEyKbjQmjtr54JV+WjKPGyJc7OqA379L3xiUmXVJIRaz4+/n4sTfeTqyQ==",
+    "bin": "package/claude",
+    "size": 159626570,
+    "unpacked": 318132937
+   },
+   "win32-x64": {
+    "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code-win32-x64/-/claude-code-win32-x64-2.1.354.tgz",
+    "integrity": "sha512-X+y1l/wcy1xKjwT8hQmXp2zsD4BbX2wOSrJkopQ8Iodc7mvrf+RNM7Iqhtw5qT8PjMfYfnnmjtfTgyoP35owbw==",
+    "bin": "package/claude.exe",
+    "size": 168594829,
+    "unpacked": 328442073
+   },
+   "win32-arm64": {
+    "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code-win32-arm64/-/claude-code-win32-arm64-2.1.354.tgz",
+    "integrity": "sha512-ekn2Ni4huU8nalrAu5Zsap6mnvs3G6SQ7CgF69vPWcouCbkp7vaZvWWIOw07Ik2Qkq6sa6UqPNOSe8pltR026Q==",
+    "bin": "package/claude.exe",
+    "size": 169688949,
+    "unpacked": 348789473
+   }
+  }
+ },
+ "codex": {
+  "version": "0.177.4",
+  "platforms": {
+   "linux-x64": {
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-linux-x64.tgz",
+    "integrity": "sha512-DRvCCqRt4krDATyxcEYVHHniCshGkSlDOAyZXp0APe1y9F3ZFlDnNKZSnGVtQVUPhjR/h5t4GeT8jCp/kUnfFw==",
+    "bin": "package/vendor/x86_64-unknown-linux-musl/bin/codex",
+    "path": "package/vendor/x86_64-unknown-linux-musl/codex-path",
+    "size": 156572468,
+    "unpacked": 419475578
+   },
+   "linux-arm64": {
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-linux-arm64.tgz",
+    "integrity": "sha512-vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q==",
+    "bin": "package/vendor/aarch64-unknown-linux-musl/bin/codex",
+    "path": "package/vendor/aarch64-unknown-linux-musl/codex-path",
+    "size": 158903045,
+    "unpacked": 420644740
+   },
+   "darwin-arm64": {
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-darwin-arm64.tgz",
+    "integrity": "sha512-3oTLmYi96o82dAFaxdxj0k1csY1Jw4if54aIrYUB1rE5UWNPv/mLzCQW9R4HjsVkuAOn4PUltYc41IJMDBh/9Q==",
+    "bin": "package/vendor/aarch64-apple-darwin/bin/codex",
+    "path": "package/vendor/aarch64-apple-darwin/codex-path",
+    "size": 141431477,
+    "unpacked": 373131134
+   },
+   "darwin-x64": {
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-darwin-x64.tgz",
+    "integrity": "sha512-bOV0V5q7fUYrZngA2WTbhifGigA1OR4ihub5oBkiokG8uBtoeBoZm7cg4icYQPhqpcB/tuR2doKMa9xZKSFpuQ==",
+    "bin": "package/vendor/x86_64-apple-darwin/bin/codex",
+    "path": "package/vendor/x86_64-apple-darwin/codex-path",
+    "size": 152270085,
+    "unpacked": 395263590
+   },
+   "win32-x64": {
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-win32-x64.tgz",
+    "integrity": "sha512-DYswDG//5F6E1/a5g16ymZV5lx5/zdhiY0tIMGqj2mYOD2/LO3/ymubqjP/HFdMfYv3Lx30mYrz8Fx/YscL+dg==",
+    "bin": "package/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
+    "path": "package/vendor/x86_64-pc-windows-msvc/codex-path",
+    "size": 165918406,
+    "unpacked": 492126847
+   },
+   "win32-arm64": {
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-win32-arm64.tgz",
+    "integrity": "sha512-c4edkyME8PO+dq1lz5W9KsEqjcnGG3YpOS/lHKqgw0G9N9YMiRkAxHGlXVcA8xpVyl1rO3hYeLrN4vDWHNdAhg==",
+    "bin": "package/vendor/aarch64-pc-windows-msvc/bin/codex.exe",
+    "path": "package/vendor/aarch64-pc-windows-msvc/codex-path",
+    "size": 154281269,
+    "unpacked": 424538239
+   }
+  }
+ }
+}
