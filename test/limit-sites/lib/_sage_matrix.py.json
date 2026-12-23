@@ -168,11 +168,6 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
- "lib/_sage_matrix.py :: Matrix._entry :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage compatibility",
-  "reason": "translates or falls back: the call is answered or refused by name right after"
- },
  "lib/_sage_matrix.py :: Matrix._finite :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",

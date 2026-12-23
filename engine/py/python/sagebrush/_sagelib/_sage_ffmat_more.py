@@ -15,6 +15,12 @@ from _sage_ffmat import (_nf, _nf_ring, _has_variables, _joined, _loose, _meet_r
                          _ring_class, _scalar_parent, _vector_pushout, identity_matrix, _sa, _vec_base)
 
 
+def _symbolic(M):
+    """M over SR: the eigenvalues of a matrix over QQ[x, y] are there, not in the ring's fractions."""
+    from _sage_matrix import Matrix
+    return Matrix(_sa().SR, M._rows, M._ncols)
+
+
 def _check_mutable(M):
     """Sage's refusal of an in-place change to an immutable matrix (the in-place operations changed
     one, a code's cached generator matrix among them, and so its encodings)."""
@@ -850,6 +856,8 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvalues", args, kwds)
+        if _qq_mpoly(self._base):
+            return _symbolic(self).eigenvalues(**kwds)
         ev = self._splitting()[1] if extend else None
         if ev is not None:
             return [lam for lam, e in ev for _ in range(e)]
@@ -969,6 +977,8 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvectors_right", args, kwds)
+        if _qq_mpoly(self._base):
+            return _symbolic(self).eigenvectors_right(*args, **kwds)
         return self._eigenvectors("right", kwds.get("extend", True))
 
     def eigenvectors_left(self, *args, **kwds):
@@ -981,11 +991,16 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvectors_left", args, kwds)
+        if _qq_mpoly(self._base):
+            return _symbolic(self).eigenvectors_left(*args, **kwds)
         return self._eigenvectors("left", kwds.get("extend", True))
 
     def _eigenspaces(self, side, multiplicity=False, format="all"):
         if format not in ("all", "galois", None):
             raise ValueError("format keyword must be None, 'all' or 'galois', not %s" % format)
+        if _qq_mpoly(self._base):
+            M = _symbolic(self)
+            return (M.eigenspaces_right if side == "right" else M.eigenspaces_left)(algebraic_multiplicity=multiplicity)
         nf = _sys.modules.get("_sage_nf")
         if format == "galois" and nf is not None and nf._nf_embedded(self._base):
             self._square_for(side)

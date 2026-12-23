@@ -31,7 +31,8 @@ print("item assignment converts to the ring")
 def assigned(M, c):
     M[0, 0] = c
     return M.list()
-for M, c in ((matrix([[z, 1]]), 1/2), (matrix([[z, 1]]), x/2), (matrix([[x, 1]]), t), (matrix([[x, 1]]), 1/x), (matrix([[x, 1]]), z), (matrix([[x, 1]]), 1.5), (matrix([[z, 1]]), 2*x)):
+for M, c in ((matrix([[x, 1]]), 1/x), (matrix([[x, 1]]), x^2/x), (matrix([[x, 1]]), z), (matrix([[z, 1]]), 2*x), (matrix([[X, 1]]), 1/Y), (matrix([[g, 1]]), 7),
+             (matrix([[z, 1/2]]), 1/3), (matrix([[x, t]]), RR(1/3)), (matrix([[x, 1]]), AA(2))):
     r(lambda: assigned(M, c))
 
 print("the ring of the result")
@@ -49,3 +50,20 @@ r(lambda: matrix([[2*z]]).solve_right(vector([1]), extend=False))
 r(lambda: matrix([[2*z, 2]]).solve_right(vector([1]), extend=False))  # sagebrush only
 r(lambda: matrix([[z, 2], [3, z + 1]]).solve_right(vector([2*z + 6, 3*z + 9]), extend=False))  # sagebrush only
 r(lambda: matrix([[z, 1], [1, z]]).solve_right(vector([1, z]), extend=False))  # sagebrush only
+
+print("a vector over a polynomial of another ring")
+K = QuadraticField(2, 'a'); a = K.gen(); k = K['x'].gen()
+print(vector([z, 1])/x + vector([1, 1]), vector([z, 2])/x*vector([1, 1]), (vector([z, 1])/(x + 1)).dot_product(vector([1, 1])))
+print(matrix([[z, 1]])*(vector([z, 1])/x), 2*(vector([z, 2])/x), vector([a, 1])/x + vector([1, 1]), vector([x, 1])/k + vector([1, 1]))
+print((vector([z, 2])/x).base_ring())
+r(lambda: vector([Zmod(6)['x'].gen(), 1])/ZZ['x'](5))
+
+print("positive characteristic beside symbolic values")
+for u in (g, 1/g, G, 1/G, 1/h, Zmod(6)['x'].gen()):
+    print(bool(u == t), bool(t == u), bool(u != t), bool(u == SR(2)), bool(SR(2) != u), bool(u == pi))
+print(1/g in [t], [t, 1/g].index(1/g), [1/g, t].count(t))
+
+print("eigenvalues over QQ[x, y]")
+print(matrix([[X, 1], [2, X]]).eigenvalues(), matrix([[X, 1], [0, Y]]).eigenvalues())  # sagebrush only
+print(matrix([[X, 1], [0, Y]]).eigenvectors_right())  # sagebrush only
+r(lambda: matrix([[z]]).solve_right(vector([t]), extend=False))

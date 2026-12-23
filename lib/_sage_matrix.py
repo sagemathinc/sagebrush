@@ -1849,15 +1849,17 @@ class Matrix:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 from _sage_expr import _ObjectExpression
                 return _ObjectExpression(x)
-            P = None if type(x) is bool else next((e.parent() for r in self._rows for e in r if _is_polynomial(e)), None)
-            if P is not None:
-                # (a matrix of polynomials: its ring's conversion, as Sage)
-                try:
+            if type(x) is not bool and isinstance(x, (int, _F)):
+                P = _finite_ring_of_entries(self._rows)
+                if P is not None:
                     return P(x)
-                except NotImplementedError:
-                    pass
-                except (TypeError, ValueError, ArithmeticError):
-                    if _ring_of_entries(self) is not None:
+            elif type(x).__name__ in ("FractionFieldElement", "MFraction"):
+                P = _ring_of_entries(self)
+                if P is not None:
+                    # (a fraction in a matrix of polynomials: the polynomial it equals, or an error, as Sage)
+                    try:
+                        return P(x)
+                    except (TypeError, ValueError, ArithmeticError):
                         raise TypeError("unable to convert %s to an element of %r" % (x, P)) from None
             return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
@@ -5153,6 +5155,8 @@ def _inferred_field(rows):
                 raise
             from _sage_ffmat_poly import _meeting
             met = _meeting(base, parent)
+            if met is False and any(getattr(R, "characteristic", int)() for R in (base, parent)):
+                raise TypeError("unable to find a common ring for all elements")
             if not met or not _sage_ffmat._matrix_base(met[0]):
                 return _algebraic_field(rows)  # (the entries as they are, or _met_entries)
             base = met[0]
@@ -5907,6 +5911,18 @@ def _reduced_numbers(P, r):
     if any(isinstance(x, _F) for x in r) and type(P).__name__ != "_FractionField":
         raise TypeError("no common canonical parent for objects with parents: 'Rational Field' and '%r'" % (P,))
     return [P(x) if isinstance(x, int) or isinstance(x, _F) else x for x in r]
+
+
+def _finite_ring_of_entries(rows):
+    """The parent of the polynomials or fractions among the entries when 1 + ... + 1 = 0 in it, or None."""
+    for r in rows:
+        for x in r:
+            if _is_polynomial(x):
+                P = x.parent()
+                return P if getattr(P, "characteristic", int)() else None
+            if not isinstance(x, (int, _F)):
+                return None  # (expressions)
+    return None
 
 
 def _met_entries(rows):

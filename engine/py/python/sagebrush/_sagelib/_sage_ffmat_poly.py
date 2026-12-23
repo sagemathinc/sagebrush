@@ -197,6 +197,8 @@ def _solve_in_ring(M, b, check=True, P=None):
         if met is False:
             raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (P, S))
         P = met[0]
+        if S is sa.SR:
+            return M.solve_right(b, check)
         if P is None or P is sa.SR:
             raise NotImplementedError("solving a system over %r and %r is not available in sagebrush yet" % (M.base_ring(), S))
     if not _poly_base(P) and not hasattr(P, "variable_name") or _is_fraction_ring(P):
@@ -842,7 +844,12 @@ def _entry_by_entry(x, y, op, R, S, P):
 
     def back(r, vector, n):
         return _held_vector(P, r[0]) if vector else _held(P, r, n)
-    c = _reciprocal(P, y) if op == "/" and P is not None else None
+    c = None
+    if op == "/" and P is not None:
+        if not P.is_integral_domain():
+            raise TypeError("self must be an integral domain")
+        c = _reciprocal(P, y)
+        P = c.parent() if getattr(c, "_sb_ring_element", False) else P  # (the fractions, unless y has an inverse in P)
     try:
         if op in ("dot", "cross") or op == "*" and va and vb:
             from _sage_ffmat import _cross

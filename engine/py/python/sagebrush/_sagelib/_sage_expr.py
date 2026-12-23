@@ -1170,8 +1170,10 @@ class Expression:
                     return equal == (op == "==")
             raise
         except TypeError:
-            # An element of a number field without an embedding is not in SR.
-            if op in ("==", "!=") and hasattr(other, "_K"):
+            # An element of a number field without an embedding is not in SR,
+            # nor is a polynomial or a fraction over a ring where 1 + ... + 1 = 0.
+            if op in ("==", "!=") and (hasattr(other, "_K") or getattr(other, "_sb_ring_element", False)
+                                       and other.parent().characteristic()):
                 return op == "!="
             raise
         if o is None:
