@@ -91,6 +91,12 @@
    "stdout": "[1] \"-cc\"\n[1] \"-\"\n[1] \"-cc\"\n"
   },
   {
+   "id": "follow-start-at-the-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-b\"\n[1] \"--\"  \"---\"\n[1] 1 2 3 4\n[[1]]\n[1] \"x\"  \"\"   \"ay\"\n\n"
+  },
+  {
    "id": "follow-wide-repeat",
    "status": 0,
    "stderr": "",

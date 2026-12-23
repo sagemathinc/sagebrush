@@ -34,6 +34,10 @@ gsub("^(a|ab)|b(c|cd)", "-", "abbcdab", perl = TRUE); gsub("(?:^a|\\bb+)+c?", "-
 sub("(b|c|cc)(b|c|cc)", "-", "bccc"); regexpr("(b|c|cc)(b|c|cc)", "bccc")
 #-- follow-first-start-kept
 sub("(b|c|cc)(b|c|cc)", "-", "bccc", perl = TRUE); sub("(b|c|cc)(b|c|cc)", "-", "bc"); sub("(b|c)(b|c)", "-", "bccc")
+#-- follow-start-at-the-end
+# (another match starts right where the first one ends, and ends later: R takes the first)
+sub("(a|aa)*b?", "-", "bb"); gsub("(a|aa)*b?", "-", c("bb", "abbab")); unlist(gregexpr("(a|aa)*b?", "cbbab"))
+strsplit("xbbay", "(a|aa)*b")
 #-- follow-wide-repeat
 # (each of 200 repeats can be empty: many ways open at once, on a long text)
 x <- paste(rep(letters, 2000), collapse = "")
