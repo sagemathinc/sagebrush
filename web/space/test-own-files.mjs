@@ -411,6 +411,60 @@ await ev(`${F}.postMessage(window.__refresh, location.origin)`);
 await sleep(400);
 ok(await ev(`${F}.space3d.room === null && window.__starts === 1`), "a later refresh does not enter the notebook again");
 await closePair();
+
+// ---- the folder's refresh arriving just after Back: the camera still gets to the view of everything
+await openPair();
+ok(await until(inPair, 5000), "the notebook opened again");
+await sleep(1200);
+const seen = `(() => { const c = ${F}.space3d.camera.position; return [c.x, c.y, c.z]; })()`;
+const inside = await ev(seen);
+await ev(`(${F}.document.querySelector('[data-c="back"]').click(), new Promise((r) => setTimeout(() => { ${F}.postMessage(window.__refresh, location.origin); r(1); }, 60)))`);
+await sleep(1600);
+const arrived = await ev(seen);
+await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
+await sleep(1200);
+const all = await ev(seen);
+ok(await ev(`${F}.space3d.room === null`) && arrived.every((x, k) => Math.abs(x - all[k]) < 0.01) && all.some((x, k) => Math.abs(x - inside[k]) > 0.5),
+  "Back, then the folder written again on the way: it ends at the view of everything", { inside, arrived, all });
+await closePair();
+
+// ---- a notebook with more output than a text of a space may have: Back leads out all the same; one too long to enter
+//      says so, also when the folder's refresh comes while it is read
+await ev(`(async () => {
+  const w = window.sagebrush.workspace, big = (id) => ({ id, code: "1", outputs: [{ output_type: "stream", name: "stdout", text: "x".repeat(1100000) }] });
+  await w.remove("/pair/demo.ipynb");
+  await w.create("/pair/demo.ipynb", { content: { mode: "python", cells: [big("a"), big("b")] }, mode: "python" });
+})()`, 60000);
+await until(`!!(${PAIR_MORE})`);
+await openPair();
+ok(await until(inPair, 10000), "a notebook with 2.2 MB of output opened");
+await clickBack();
+ok(await until(`${F}.space3d.room === null`, 3000), "...and Back leads out", await ev(`${F}.document.querySelector('[data-c="status"]').textContent`));
+ok(await ev(`!${F}.space3d.space.nodes.some((n) => (n.text ?? "").length > 1000000)`), "...the folder's objects have their short texts again");
+await closePair();
+await ev(`(async () => {
+  const w = window.sagebrush.workspace;
+  await w.remove("/pair/demo.ipynb");
+  await w.create("/pair/demo.ipynb", { content: { mode: "python", cells: [{ id: "a", code: "#".repeat(1048577) }] }, mode: "python" });
+  const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js");
+  window.__refresh = null; window.__starts = 0;
+  const scan = new Promise((r) => window.__finishScan = r);
+  SPACE3D_TESTING.reading = async (p, d) => {
+    if (d < 0) return;
+    if (p === "/pair/a.txt") await scan;
+    if (p === "/pair/demo.ipynb" && ++window.__starts === 1) await new Promise((resolve) => {
+      ${F}.addEventListener("message", (e) => { if (e.data?.sagebrush === "space-load") { window.__refresh = e.data; resolve(); } });
+      window.__finishScan();
+    });
+  };
+})()`, 60000);
+await until(`!!(${PAIR_MORE})`);
+await openPair();
+const said = `${F}.document.querySelector('[data-c="status"]').textContent`;
+ok(await until(`!!window.__refresh && /too long to enter/.test(${said})`, 10000), "a notebook too long to enter says so", await ev(said));
+await sleep(1000);
+ok(await ev(`/too long to enter/.test(${said}) && ${F}.space3d.space.nodes.some(n => n.id === "d:sub" && n.lines === 202)`), "...and still does once the folder's refresh is shown", await ev(said));
+await closePair();
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 
 // ---- where it is offered: every host of the site (SPACE_HOSTS "*")

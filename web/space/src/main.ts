@@ -873,6 +873,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     return;
   }
   const view = again && space ? { pos: camera.position.clone(), target: controls.target.clone(), sel: selected } : null;
+  // (on the way somewhere, as after Back: the flight goes on in the new copy)
+  const going = view ? flight : null;
   if (!opts.room) { scopes.length = 0; spaceName = name; }
   // (the same space written again, on a tour of it: the tour goes on in the new copy, if it is still there)
   if (view && tour && tour.space === space) refreshTour(next);
@@ -969,6 +971,11 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     camera.position.copy(view.pos);
     controls.target.copy(view.target);
     if (deskWalk) land(); // (standing where you were, not falling)
+    if (going && !going.jumped) {
+      const ms = Math.max(200, going.ms - (performance.now() - going.t0));
+      if (going.home) flyHome(positions, ms);
+      else flyToView(going.to, going.toT, ms, going.cruise);
+    }
     const nd = view.sel === null ? null : nodes.find((n) => n.id === view.sel);
     if (nd) { selected = nd.id; setGlow(nd, 0.4); edgeColors(); }
   } else {
@@ -1055,6 +1062,7 @@ function frame(P, remember = false, ms = remember ? 900 : 1) {
   if (scene.fog) { scene.fog.near = r * 1.2; scene.fog.far = r * 6; }
   camera.updateProjectionMatrix();
   flyToView(to, c, ms);
+  flight.home = true;
 }
 
 // ---------------------------------------------------------------- flying, Back and Forward
@@ -1078,6 +1086,13 @@ function flyToView(to, toT, ms = 900, cruise = false) {
   brake();
   flight = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT, t0: performance.now(), ms: reduced.matches ? 1 : ms, cruise };
 }
+// (to the view of everything, which moves if the space is written again on the way; and to where Back leads)
+function flyHome(P, ms = 900) {
+  const h = homeView(P);
+  flyToView(h.to, h.toT, ms);
+  flight.home = true;
+}
+const flyBack = (v) => (v.home ? flyHome(positions) : flyToView(v.pos, v.target));
 // (where to see object i from: in front of its face (the slabs face +z), or a plot from in front and below its middle,
 //  far enough to have it whole)
 function viewOf(i, dist) {
@@ -1115,7 +1130,7 @@ function go(from, to) {
     if (!v) return;
     const i = v.sel === null ? -1 : space.nodes.findIndex((n) => n.id === v.sel);
     if (i >= 0) showOverlay(space.nodes[i]); else closeOverlay();
-    flyToView(v.pos, v.target);
+    flyBack(v);
     return;
   }
   const v = from.pop();
@@ -1659,6 +1674,8 @@ async function loadResolvers() {
 // (a file's whole text: from its `src` (a file of this site, or of the person's workspace, which the page that opened
 //  this view reads for it), once; the faces drawn again with it)
 const fetched = new Map();
+// (the text each object had before: Back puts it back, or a folder whose files were opened could pass the limits)
+const excerpts = new WeakMap<object, { short: unknown; full: string }>();
 async function fullText(nd) {
   if (!nd.src || nd._full) return String(nd.text ?? "");
   const src = String(nd.src), mine = src.startsWith("workspace:");
@@ -1666,6 +1683,7 @@ async function fullText(nd) {
   if (!fetched.has(key)) fetched.set(key, mine ? askPage(decodeURIComponent(src.slice("workspace:".length))) : readText(readable(src)));
   let text;
   try { text = await fetched.get(key); } catch (e) { fetched.delete(key); throw e; }
+  excerpts.set(nd, { short: nd.text, full: text });
   nd.text = text; nd._full = true;
   const o = objects[space.nodes.indexOf(nd)];
   if (o) { for (const t of o.userData.tex) t?.dispose(); o.userData.tex = []; o.userData.level = -1; }
@@ -1782,15 +1800,20 @@ function leaveRoom() {
   if (k >= 0) history.length = k;
   future.length = 0;
   // (the space you come back to is checked again, as any space is, without what drawing it added: its objects' links
-  //  to each other (_in, _out), which load draws anew. Refused (it was changed meanwhile, past the limits), you stay in
+  //  to each other (_in, _out), which load draws anew, and the whole text of a file opened, fetched again if asked. Refused (it was changed meanwhile, past the limits), you stay in
   //  the room you are in)
-  for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") { delete n._in; delete n._out; }
+  for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") {
+    delete n._in; delete n._out;
+    const was = excerpts.get(n);
+    // (not one edited since)
+    if (was && n.text === was.full) { delete n._full; if (was.short === undefined) delete n.text; else n.text = was.short; }
+  }
   load(spaceName, s.space, false, { room: true, P: s.P }).catch((e) => { scopes.push(s); fail(e); });
   xr.roomChanged();
   // (frame the folder as it is now, including any update while inside)
   if (v?.home) {
     const h = homeView(positions);
-    return { pos: h.to, target: h.toT, sel: null };
+    return { pos: h.to, target: h.toT, sel: null, home: true };
   }
   return v ?? { pos: camera.position.clone(), target: controls.target.clone(), sel: null };
 }
@@ -1798,7 +1821,7 @@ function leaveTo(k) {
   if (entering) return;
   let v = null;
   while (scopes.length > k) v = leaveRoom() ?? v;
-  if (v) flyToView(v.pos, v.target);
+  if (v) flyBack(v);
 }
 function labelOf(s) {
   const r = s.room;
@@ -2917,10 +2940,12 @@ function embed() {
         const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
         if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
         const pending = opening = { refresh: null };
-        await enterRoom(nd, true);
+        const entered = await enterRoom(nd, true), why = ui.status.textContent;
         if (opening !== pending) return;
         opening = null;
         if (pending.refresh) await load(name, pending.refresh, true);
+        // (why it wasn't entered stays said)
+        if (!entered) ui.status.textContent = why;
       }
     }).catch(fail);
   }
@@ -3149,7 +3174,7 @@ window.space3d = {
   back, forward, frame: () => frame(positions, true), flyTo,
   // (rooms: enter the object with this id; leave the room you are in; where you are)
   enter(id) { const nd = space?.nodes.find((n) => n.id === id); return nd ? enterRoom(nd) : Promise.resolve(false); },
-  leave() { const v = leaveRoom(); if (v) flyToView(v.pos, v.target); return !!v; },
+  leave() { const v = leaveRoom(); if (v) flyBack(v); return !!v; },
   get room() { return scopes.length ? roomPath() : null; },
   get floorY() { return floorY; },
   groundAt: (x, z) => groundAt(x, z),
