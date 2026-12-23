@@ -59,3 +59,8 @@ for s in columns:
         print(s.dtype, s.tolist(), repr(v), "|", show(lambda: s.fillna(v)), "|", show(lambda: filled(s, v, False)), "|",
               show(lambda: s.fillna(v).sum()), "|", show(lambda: filled(s, v, False).sum()), "|",
               show(lambda: len(s.fillna(v).iloc[1])))
+
+for s in (pd.Series(["a", None]), pd.Series([None, None], dtype=object), pd.Series([1., nan])):
+    for m in ({1: np.str_("x")}, {0: np.str_("x"), 1: "y"}, {0: 1, 1: np.str_("x")}, {1: np.str_("x\x00")}):
+        print(s.dtype, m, "|", show(lambda: s.fillna(m)), "|", show(lambda: pd.DataFrame({"x": s}).fillna({"x": m})), "|",
+              show(lambda: filled(s, m, False)))

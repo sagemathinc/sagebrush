@@ -91,6 +91,11 @@ def fill_mapped(col, index, mapping, inplace=False):
     if isinstance(src, CT.CatColumn):
         raise CT.refuse("filling with a category column")
     out, vals, warn = None, fills.tolist(), False
+    if any(type(v) is np.str_ for v in mapping.values()):
+        # (a NumPy string stays one, as pandas' Series of the dict holds it)
+        given = list(mapping.values())
+        ranks = Series(dict((k, i) for i, k in enumerate(mapping)), index=index)._pd_col.take(at).tolist()
+        vals = [given[int(r)] if r == r and type(given[int(r)]) is np.str_ else v for r, v in zip(ranks, vals)]
     if d in ("float64", "float32") and (s in INTS or s in FLOATS):
         x = src._pd_values
         if d == "float32":
@@ -106,10 +111,13 @@ def fill_mapped(col, index, mapping, inplace=False):
         out = fill_positions(col, dict((p, v) for p, v in zip(at, vals) if not is_missing(v)))
     else:
         warn = d != "object"
-        new = col.tolist()
-        for p, v in zip(at, vals):
-            new[p] = v
-        out = column_from(new, STR if d is STR and s == "object" and all(map(texts, vals)) else "object")
+        if d is STR and s == "object" and all(map(texts, vals)):
+            out = fill_positions(col, dict((p, v) for p, v in zip(at, vals) if not is_missing(v)))
+        else:
+            new = col.tolist()
+            for p, v in zip(at, vals):
+                new[p] = v
+            out = column_from(new, "object")
     if warn:
         _incompatible(fills, "str" if d is STR else d, "StringArray" if s is STR else "DatetimeArray" if s is DT else "ndarray")
     if inplace and d == "float32" and out.dtype == "float64" and bool(

@@ -187,3 +187,152 @@ columns [1.0, 2.5] 0.0 | [1.0, 2.5, 0.0] [[5, 6, 9], [5, 6, 9]] | KeyError | Key
 columns [1.0, 2.5] np.int64(1) | [1.0, 2.5] [[9, 6], [9, 6]] | [0, 1] [5, 5] | [1.0] [[5], [5]]
 columns [1.0, 2.5] np.True_ | [1.0, 2.5, np.True_] [[5, 6, 9], [5, 6, 9]] | KeyError | ValueError
 columns [1.0, 2.5] 2 | [1.0, 2.5, 2.0] [[5, 6, 9], [5, 6, 9]] | KeyError | KeyError
+9 [False, 1]
+repeated [True, False, True] True | [False] [1] | [False] [1] | [True, False, True] [9, 1, 9]
+repeated [True, False, True] False | [True, True] [0, 2] | [True, True] [0, 2] | [True, False, True] [0, 9, 2]
+repeated [True, False, True] 1 | [False] [1] | [False] [1] | [True, False, True, 1] [0, 1, 2, 9]
+repeated [True, False, True] 0 | [True, True] [0, 2] | [True, True] [0, 2] | [True, False, True, 0] [0, 1, 2, 9]
+repeated [True, False, True] 1.0 | [False] [1] | [False] [1] | [True, False, True, 1.0] [0, 1, 2, 9]
+repeated [True, False, True] np.int64(1) | [False] [1] | [False] [1] | [True, False, True, np.int64(1)] [0, 1, 2, 9]
+repeated [True, False, True] 2 | KeyError | [True, False, True] [0, 1, 2] | [True, False, True, 2] [0, 1, 2, 9]
+repeated [True, False, True] [0] | [True, True] [0, 2] | [True, True] [0, 2] | KeyError
+repeated [True, False, True] [1] | [False] [1] | [False] [1] | KeyError
+repeated [True, False, True] [True] | [False] [1] | [False] [1] | IndexError
+repeated [True, False, True] [1, 0] | [] [] | [] [] | KeyError
+repeated [True, False, True] [True, 1] | [False] [1] | [False] [1] | KeyError
+repeated [True, False, True] [True, 2] | KeyError | [False] [1] | KeyError
+repeated [False, False, True] True | [False, False] [0, 1] | [False, False] [0, 1] | [False, False, True] [0, 1, 9]
+repeated [False, False, True] False | [True] [2] | [True] [2] | [False, False, True] [9, 9, 2]
+repeated [False, False, True] 1 | [False, False] [0, 1] | [False, False] [0, 1] | [False, False, True, 1] [0, 1, 2, 9]
+repeated [False, False, True] 0 | [True] [2] | [True] [2] | [False, False, True, 0] [0, 1, 2, 9]
+repeated [False, False, True] 1.0 | [False, False] [0, 1] | [False, False] [0, 1] | [False, False, True, 1.0] [0, 1, 2, 9]
+repeated [False, False, True] np.int64(1) | [False, False] [0, 1] | [False, False] [0, 1] | [False, False, True, np.int64(1)] [0, 1, 2, 9]
+repeated [False, False, True] 2 | KeyError | [False, False, True] [0, 1, 2] | [False, False, True, 2] [0, 1, 2, 9]
+repeated [False, False, True] [0] | [True] [2] | [True] [2] | KeyError
+repeated [False, False, True] [1] | [False, False] [0, 1] | [False, False] [0, 1] | KeyError
+repeated [False, False, True] [True] | [False, False] [0, 1] | [False, False] [0, 1] | IndexError
+repeated [False, False, True] [1, 0] | [] [] | [] [] | KeyError
+repeated [False, False, True] [True, 1] | [False, False] [0, 1] | [False, False] [0, 1] | KeyError
+repeated [False, False, True] [True, 2] | KeyError | [False, False] [0, 1] | KeyError
+repeated [1, 1, 2] True | KeyError | [2] [2] | KeyError
+repeated [1, 1, 2] False | KeyError | [1, 1, 2] [0, 1, 2] | KeyError
+repeated [1, 1, 2] 1 | [2] [2] | [2] [2] | [1, 1, 2] [9, 9, 2]
+repeated [1, 1, 2] 0 | KeyError | [1, 1, 2] [0, 1, 2] | [1, 1, 2, 0] [0, 1, 2, 9]
+repeated [1, 1, 2] 1.0 | [2] [2] | [2] [2] | [1, 1, 2] [9, 9, 2]
+repeated [1, 1, 2] np.int64(1) | [2] [2] | [2] [2] | [1, 1, 2] [9, 9, 2]
+repeated [1, 1, 2] 2 | [1, 1] [0, 1] | [1, 1] [0, 1] | [1, 1, 2] [0, 1, 9]
+repeated [1, 1, 2] [0] | KeyError | [1, 1, 2] [0, 1, 2] | KeyError
+repeated [1, 1, 2] [1] | [2] [2] | [2] [2] | [1, 1] [0, 1]
+repeated [1, 1, 2] [True] | KeyError | [2] [2] | IndexError
+repeated [1, 1, 2] [1, 0] | KeyError | [2] [2] | KeyError
+repeated [1, 1, 2] [True, 1] | [2] [2] | [2] [2] | [1, 1, 1, 1] [0, 1, 0, 1]
+repeated [1, 1, 2] [True, 2] | [] [] | [] [] | [1, 1, 2] [0, 1, 2]
+repeated [0, 1, 0] True | KeyError | [0, 0] [0, 2] | KeyError
+repeated [0, 1, 0] False | KeyError | [1] [1] | KeyError
+repeated [0, 1, 0] 1 | [0, 0] [0, 2] | [0, 0] [0, 2] | [0, 1, 0] [0, 9, 2]
+repeated [0, 1, 0] 0 | [1] [1] | [1] [1] | [0, 1, 0] [9, 1, 9]
+repeated [0, 1, 0] 1.0 | [0, 0] [0, 2] | [0, 0] [0, 2] | [0, 1, 0] [0, 9, 2]
+repeated [0, 1, 0] np.int64(1) | [0, 0] [0, 2] | [0, 0] [0, 2] | [0, 1, 0] [0, 9, 2]
+repeated [0, 1, 0] 2 | KeyError | [0, 1, 0] [0, 1, 2] | [0, 1, 0, 2] [0, 1, 2, 9]
+repeated [0, 1, 0] [0] | [1] [1] | [1] [1] | [0, 0] [0, 2]
+repeated [0, 1, 0] [1] | [0, 0] [0, 2] | [0, 0] [0, 2] | [1] [1]
+repeated [0, 1, 0] [True] | KeyError | [0, 0] [0, 2] | IndexError
+repeated [0, 1, 0] [1, 0] | [] [] | [] [] | [1, 0, 0] [1, 0, 2]
+repeated [0, 1, 0] [True, 1] | [0, 0] [0, 2] | [0, 0] [0, 2] | [1, 1] [1, 1]
+repeated [0, 1, 0] [True, 2] | KeyError | [0, 0] [0, 2] | KeyError
+repeated [1.0, 1.0, 0.0] True | KeyError | [0.0] [2] | KeyError
+repeated [1.0, 1.0, 0.0] False | KeyError | [1.0, 1.0] [0, 1] | KeyError
+repeated [1.0, 1.0, 0.0] 1 | [0.0] [2] | [0.0] [2] | [1.0, 1.0, 0.0] [9, 9, 2]
+repeated [1.0, 1.0, 0.0] 0 | [1.0, 1.0] [0, 1] | [1.0, 1.0] [0, 1] | [1.0, 1.0, 0.0] [0, 1, 9]
+repeated [1.0, 1.0, 0.0] 1.0 | [0.0] [2] | [0.0] [2] | [1.0, 1.0, 0.0] [9, 9, 2]
+repeated [1.0, 1.0, 0.0] np.int64(1) | [0.0] [2] | [0.0] [2] | [1.0, 1.0, 0.0] [9, 9, 2]
+repeated [1.0, 1.0, 0.0] 2 | KeyError | [1.0, 1.0, 0.0] [0, 1, 2] | [1.0, 1.0, 0.0, 2.0] [0, 1, 2, 9]
+repeated [1.0, 1.0, 0.0] [0] | [1.0, 1.0] [0, 1] | [1.0, 1.0] [0, 1] | [0.0] [2]
+repeated [1.0, 1.0, 0.0] [1] | [0.0] [2] | [0.0] [2] | [1.0, 1.0] [0, 1]
+repeated [1.0, 1.0, 0.0] [True] | KeyError | [0.0] [2] | IndexError
+repeated [1.0, 1.0, 0.0] [1, 0] | [] [] | [] [] | [1.0, 1.0, 0.0] [0, 1, 2]
+repeated [1.0, 1.0, 0.0] [True, 1] | [0.0] [2] | [0.0] [2] | [1.0, 1.0, 1.0, 1.0] [0, 1, 0, 1]
+repeated [1.0, 1.0, 0.0] [True, 2] | KeyError | [0.0] [2] | KeyError
+repeated [True, True] True | [] [] | [] [] | [True, True] [9, 9]
+repeated [True, True] False | KeyError | [True, True] [0, 1] | KeyError
+repeated [True, True] 1 | [] [] | [] [] | [True, True, 1] [0, 1, 9]
+repeated [True, True] 0 | KeyError | [True, True] [0, 1] | [True, True, 0] [0, 1, 9]
+repeated [True, True] 1.0 | [] [] | [] [] | [True, True, 1.0] [0, 1, 9]
+repeated [True, True] np.int64(1) | [] [] | [] [] | [True, True, np.int64(1)] [0, 1, 9]
+repeated [True, True] 2 | KeyError | [True, True] [0, 1] | [True, True, 2] [0, 1, 9]
+repeated [True, True] [0] | KeyError | [True, True] [0, 1] | KeyError
+repeated [True, True] [1] | [] [] | [] [] | KeyError
+repeated [True, True] [True] | [] [] | [] [] | IndexError
+repeated [True, True] [1, 0] | KeyError | [] [] | KeyError
+repeated [True, True] [True, 1] | [] [] | [] [] | KeyError
+repeated [True, True] [True, 2] | KeyError | [] [] | KeyError
+repeated [True, False] True | [False] [1] | [False] [1] | [True, False] [9, 1]
+repeated [True, False] False | [True] [0] | [True] [0] | [True, False] [0, 9]
+repeated [True, False] 1 | KeyError | [True, False] [0, 1] | [True, False] [9, 1]
+repeated [True, False] 0 | KeyError | [True, False] [0, 1] | [True, False] [0, 9]
+repeated [True, False] 1.0 | KeyError | [True, False] [0, 1] | [True, False] [9, 1]
+repeated [True, False] np.int64(1) | KeyError | [True, False] [0, 1] | [True, False] [9, 1]
+repeated [True, False] 2 | KeyError | [True, False] [0, 1] | [True, False, 2] [0, 1, 9]
+repeated [True, False] [0] | KeyError | [True, False] [0, 1] | KeyError
+repeated [True, False] [1] | KeyError | [True, False] [0, 1] | KeyError
+repeated [True, False] [True] | [False] [1] | [False] [1] | IndexError
+repeated [True, False] [1, 0] | KeyError | [True, False] [0, 1] | KeyError
+repeated [True, False] [True, 1] | KeyError | [True, False] [0, 1] | KeyError
+repeated [True, False] [True, 2] | KeyError | [True, False] [0, 1] | KeyError
+repeated [True, 1, 2] True | [2] [2] | [2] [2] | [True, 1, 2] [9, 9, 2]
+repeated [True, 1, 2] False | KeyError | [True, 1, 2] [0, 1, 2] | KeyError
+repeated [True, 1, 2] 1 | [2] [2] | [2] [2] | [True, 1, 2] [9, 9, 2]
+repeated [True, 1, 2] 0 | KeyError | [True, 1, 2] [0, 1, 2] | [True, 1, 2, 0] [0, 1, 2, 9]
+repeated [True, 1, 2] 1.0 | [2] [2] | [2] [2] | [True, 1, 2] [9, 9, 2]
+repeated [True, 1, 2] np.int64(1) | [2] [2] | [2] [2] | [True, 1, 2] [9, 9, 2]
+repeated [True, 1, 2] 2 | [True, 1] [0, 1] | [True, 1] [0, 1] | [True, 1, 2] [0, 1, 9]
+repeated [True, 1, 2] [0] | KeyError | [True, 1, 2] [0, 1, 2] | KeyError
+repeated [True, 1, 2] [1] | [2] [2] | [2] [2] | [True, 1] [0, 1]
+repeated [True, 1, 2] [True] | [2] [2] | [2] [2] | IndexError
+repeated [True, 1, 2] [1, 0] | KeyError | [2] [2] | KeyError
+repeated [True, 1, 2] [True, 1] | [2] [2] | [2] [2] | [True, 1, True, 1] [0, 1, 0, 1]
+repeated [True, 1, 2] [True, 2] | [] [] | [] [] | [True, 1, 2] [0, 1, 2]
+RangeIndex True IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+RangeIndex np.True_ IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+RangeIndex 0 0
+RangeIndex np.int64(0) 0
+RangeIndex 1.0 IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+RangeIndex 'a' IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+RangeIndex None IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+RangeIndex 5 IndexError: index 5 is out of bounds for axis 0 with size 2
+Index True ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+Index np.True_ ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+Index 0 5
+Index np.int64(0) 5
+Index 1.0 IndexError: Indexing with a float is no longer supported. Manually convert to an integer key instead.
+Index 'a' IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+Index None ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+Index 5 IndexError: index 5 is out of bounds for axis 0 with size 2
+Index True ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+Index np.True_ ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+Index 0 a
+Index np.int64(0) a
+Index 1.0 IndexError: Indexing with a float is no longer supported. Manually convert to an integer key instead.
+Index 'a' IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+Index None ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+Index 5 IndexError: index 5 is out of bounds for axis 0 with size 1
+DatetimeIndex True ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+DatetimeIndex np.True_ ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+DatetimeIndex 0 2024-01-01 00:00:00
+DatetimeIndex np.int64(0) 2024-01-01 00:00:00
+DatetimeIndex 1.0 IndexError: Indexing with a float is no longer supported. Manually convert to an integer key instead.
+DatetimeIndex 'a' IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+DatetimeIndex None ValueError: Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+DatetimeIndex 5 IndexError: index 5 is out of bounds for axis 0 with size 1
+'2024-01' | [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] [[5, 6]] | ValueError
+'2024' | [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] [[5, 6]] | ValueError
+'2024-01-01' | [0] [5] | [Timestamp('2024-01-02 00:00:00')] [[6]]
+'2024-01-02' | [0] [6] | [Timestamp('2024-01-01 00:00:00')] [[5]]
+'2024-01-01 05:00' | KeyError | KeyError
+'x' | KeyError | KeyError
+Timestamp('2024-01-01 00:00:00') | [0] [5] | [Timestamp('2024-01-02 00:00:00')] [[6]]
+'2024-01' | [Timestamp('2024-01-01 05:00:00'), Timestamp('2024-01-01 00:00:00')] [[5, 7]] | ValueError
+'2024' | [Timestamp('2024-01-01 05:00:00'), Timestamp('2024-02-02 00:00:00'), Timestamp('2024-01-01 00:00:00')] [[5, 6, 7]] | ValueError
+'2024-01-01' | [Timestamp('2024-01-01 05:00:00'), Timestamp('2024-01-01 00:00:00')] [[5, 7]] | ValueError
+'2024-01-01 05:00' | [0] [5] | [Timestamp('2024-02-02 00:00:00'), Timestamp('2024-01-01 00:00:00')] [[6, 7]]
+Timestamp('2024-02-02 00:00:00') | [0] [6] | [Timestamp('2024-01-01 05:00:00'), Timestamp('2024-01-01 00:00:00')] [[5, 7]]

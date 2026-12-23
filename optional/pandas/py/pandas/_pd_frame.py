@@ -1704,6 +1704,8 @@ class DataFrame(object):
             raise _unsupported("DataFrame.fillna(axis=, limit=)")
         labels = self._pd_columns.tolist()
         if isinstance(value, dict):
+            if any(isinstance(v, (Series, DataFrame)) for v in value.values()):
+                raise _unsupported("DataFrame.fillna(a dict holding a Series)")
             cols = [c.copy() if not RS.hashable(lab) or lab not in value else
                     RS.fill_mapped(c, self._pd_index, value[lab]) if isinstance(value[lab], dict) else
                     RS.fill_column(c, value[lab]) for c, lab in zip(self._pd_cols, labels)]

@@ -38,6 +38,9 @@ for n in (5, 8, 12, 25):
 for m in (1, 2, 0, -1, True, np.int64(2), 1.5, 1.0, np.float64(1), "1", None, nan):
     print("min_count", repr(m), "|", show(lambda: pd.Series([1, 2, 3]).groupby([0, 1, 0]).sum(min_count=m)), "|",
           show(lambda: pd.DataFrame({"k": [0, 1, 0], "v": [1, 2, nan]}).groupby("k").sum(min_count=m)))
+    for values in ([1, 2, 3], [1., 2., 3.], [1., nan, 3.], [True, False, True]):
+        print("   sorted", values, show(lambda: pd.Series(values).groupby([0, 0, 1]).sum(min_count=m)), "|",
+              show(lambda: pd.DataFrame({"k": ["a", "a", "b"], "v": values}).groupby("k").sum(min_count=m)))
 
 for s in (pd.Series([1, 2, 3]), pd.Series([1.5, 2, 3]), pd.Series(["a", "b", "c"])):
     for name, f in (("index", lambda x: x.index), ("range", lambda x: pd.RangeIndex(len(x))),

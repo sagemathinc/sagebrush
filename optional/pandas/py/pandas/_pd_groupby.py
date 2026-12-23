@@ -215,7 +215,6 @@ def _int_sum_column(col, sums):
 def _with_min_count(res, col, groups, min_count):
     """A sum per group, missing for a group with fewer values present than
     min_count (an integer or bool sum then float64, an object's None)."""
-    min_count = operator.index(min_count)
     if min_count <= 0:
         return res
     miss = col.isna().tolist()
@@ -373,7 +372,12 @@ def reduce_groups(col, groups, op, owner, min_count=0, block_nan=None, ddof=1, s
     whether the column's pandas block (its frame's columns of that float
     dtype) holds a missing value; the column's own when None."""
     res = _reduce_groups(col, groups, op, owner, block_nan, ddof, skipna)
-    return _with_min_count(res, col, groups, min_count) if op == "sum" else res
+    if op != "sum":
+        return res
+    # (a sum of sorted runs only compares min_count, so it takes 1.5 too, as pandas)
+    if not fast_path(col, groups, op, bool(col.isna().any()) if block_nan is None else block_nan):
+        min_count = operator.index(min_count)
+    return _with_min_count(res, col, groups, min_count)
 
 
 def _reduce_groups(col, groups, op, owner, block_nan, ddof, skipna):

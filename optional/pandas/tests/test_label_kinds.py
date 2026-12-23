@@ -43,7 +43,13 @@ for ix in ([False], [True], [1], [0], [True, False], [5, 1], [1.0, 2.5]):
 
 s = pd.Series([5], index=[False])
 s.loc[1] = 9
-print(s.loc[1], s.loc[False], s.index.tolist())
+print(s.loc[1], s.index.tolist())
+
+for ix in ([True, False, True], [False, False, True], [1, 1, 2], [0, 1, 0], [1.0, 1.0, 0.0], [True, True], [True, False], [True, 1, 2]):
+    s = pd.Series(range(len(ix)), index=ix)
+    for k in (True, False, 1, 0, 1.0, np.int64(1), 2, [0], [1], [True], [1, 0], [True, 1], [True, 2]):
+        print("repeated", ix, repr(k), "|", show(lambda: s.drop(k)), "|", show(lambda: s.drop(k, errors="ignore")), "|",
+              show(lambda: s.loc[k] if isinstance(k, list) else put(s, k, True)))
 
 for ix in (pd.RangeIndex(2), pd.Index([5, 6]), pd.Index(["a"]), pd.DatetimeIndex(["2024-01-01"])):
     for k in (True, np.True_, 0, np.int64(0), 1.0, "a", None, 5):

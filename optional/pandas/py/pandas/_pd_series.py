@@ -1322,7 +1322,10 @@ class Series(object):
     def _pd_set_labels(self, key, value, align=False):
         if isinstance(key, (int, float, np.integer, np.floating)) and key in (0, 1) and \
                 not isinstance(self._pd_index, RangeIndex) and self._pd_index.dtype == "bool" and bool(key) in self._pd_index:
-            # (set by 1, a bool index's True is found; where it has none, 1 is a new label of its own)
+            # (set by 1, a bool index's True is found; where it has none, or repeats a label, 1 is a new label)
+            if not self._pd_index.is_unique and not isinstance(key, (bool, np.bool_)):
+                self._pd_enlarge(key, value)
+                return
             key = bool(key)
         try:
             positions, scalar = X.loc_positions(self._pd_index, key)

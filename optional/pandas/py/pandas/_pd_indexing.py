@@ -180,7 +180,7 @@ def _label_list(index, labels):
     from ._pd_index import DatetimeIndex, bools_apart
     out = []
     missing = []
-    if bools_apart(index, labels):
+    if bools_apart(index, labels) or bools_apart(index, [v for v in labels if not isinstance(v, (bool, np.bool_))]):
         raise KeyError("%r not in index" % (labels,))
     # (a DatetimeIndex converts a list of labels as pandas 3.1 does: all strings, or all times and dates, else
     # each label as it is)

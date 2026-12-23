@@ -716,7 +716,7 @@ def keep_positions(index, labels, errors):
     of them; every position of a repeated one). A label the index hasn't
     raises pandas' KeyError unless errors='ignore'."""
     from ._pd_index import DatetimeIndex, bools_apart
-    from ._pd_datetime import NaT
+    from ._pd_datetime import NaT, Timestamp
     labs = list(labels) if X.is_list_like(labels) else [labels]
     # (a repeated DatetimeIndex drops by pandas' isin, which never matches a string to a time, while
     # its missing-label check parses the string: such a label is found, yet drops no row. Strings
@@ -729,13 +729,13 @@ def keep_positions(index, labels, errors):
     mixed = has_str and not all(stringy(lab) for lab in labs)
     # (a list without strings holding pd.NaT or a time converts as pandas' datetime array of it: pd.NaT, None and a
     # float NaN all its NaT. Lists with strings keep the lookups below)
-    from ._pd_datetime import Timestamp
     as_times = (isinstance(index, DatetimeIndex) and not any(isinstance(lab, str) for lab in labs)
                 and any(lab is NaT or isinstance(lab, Timestamp) for lab in labs)
                 and all(lab is NaT or lab is None or isinstance(lab, Timestamp) or (isinstance(lab, float) and lab != lab)
                         for lab in labs))
     gone = set()
-    missing = list(labs) if bools_apart(index, labs, objects=False) else []
+    apart = bools_apart(index, labs, False) or bools_apart(index, [v for v in labs if not isinstance(v, (bool, np.bool_))], False)
+    missing = list(labs) if apart and (index.is_unique or index.dtype != "bool" and errors != "ignore") else []
     for lab in [] if missing else labs:
         if mixed and isinstance(lab, str):
             missing.append(lab)
