@@ -1208,7 +1208,7 @@ def _shape(x):
     if isinstance(x, FFVector):
         return ("vector", x._base, (x._e,), len(x._e))
     if isinstance(x, _sage_matrix.Vector) and not isinstance(x, _sage_matrix.SeriesVector):
-        return ("vector", x.base_ring(), (x,), list.__len__(x))
+        return ("vector", x._entry_base(), (x,), list.__len__(x))
     S = _scalar_parent(x)
     if S is not None or type(x) is float:
         return ("scalar", S, None, None)
@@ -1334,7 +1334,7 @@ def _vec_base(v):
         return v._base
     import _sage_matrix
     if isinstance(v, _sage_matrix.Vector) and not isinstance(v, _sage_matrix.SeriesVector):
-        return v.base_ring()
+        return v._entry_base()
     return None
 
 

@@ -1219,7 +1219,7 @@ class FFVectorMethods:
         """
         sa = _sa()
         # (into ZZ and QQ a residue by its lift, as vector() has it)
-        return sa.vector(R, self._e if R is sa.ZZ or R is sa.QQ else [R(a) for a in self._e])
+        return sa.vector(R, self._e)
 
     def apply_map(self, phi, R=None):
         """The vector of the values phi(a) for the entries a (over R).

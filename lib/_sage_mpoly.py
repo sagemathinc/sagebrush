@@ -5342,10 +5342,11 @@ class MFraction:
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
-        self, o = self._meet(o)
-        if o is None:
-            return False
-        return self._num * o._den == o._num * self._den
+        a, b = self._meet(o)
+        if b is None:
+            # (a symbolic expression compares this fraction in SR)
+            return NotImplemented if type(o).__name__ == "Expression" else False
+        return a._num * b._den == b._num * a._den
 
     def __hash__(self):
         # (in _sage_frac_more, loaded on first use: not at Sage's start)
