@@ -506,3 +506,51 @@ encoding utf-32 b'\xff\xfe\x00\x001\x00\x00\x00' False [1.0, 2.0]
 encoding utf-32 b'\xff\xfe\x00\x001\x00\x00\x00' True [1.0, 2.0]
 encoding utf-32 b'' False []
 encoding utf-32 b'' True []
+usecols loadtxt 'sample_1,10,20\n' map [10.0, 20.0]
+usecols genfromtxt 'sample_1,10,20\n' map [10.0, 20.0]
+usecols loadtxt 'sample_1,10,20\n' generator [20.0, 10.0]
+usecols genfromtxt 'sample_1,10,20\n' generator [20.0, 10.0]
+usecols loadtxt 'sample_1,10,20\n' iter 10.0
+usecols genfromtxt 'sample_1,10,20\n' iter 10.0
+usecols loadtxt 'sample_1,10,20\n' range [10.0, 20.0]
+usecols genfromtxt 'sample_1,10,20\n' range [10.0, 20.0]
+usecols loadtxt 'sample_1,10,20\n' array [10.0, 20.0]
+usecols genfromtxt 'sample_1,10,20\n' array [10.0, 20.0]
+usecols loadtxt 'sample_1,10,20\n' int64 20.0
+usecols genfromtxt 'sample_1,10,20\n' int64 20.0
+usecols loadtxt 'sample_1,10,20\n' tuple 20.0
+usecols genfromtxt 'sample_1,10,20\n' tuple 20.0
+usecols loadtxt 'a,1,2\nb_c,3,4\n' map [[1.0, 2.0], [3.0, 4.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' map [[1.0, 2.0], [3.0, 4.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' generator [[2.0, 1.0], [4.0, 3.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' generator [[2.0, 1.0], [4.0, 3.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' iter [1.0, 3.0]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' iter [1.0, 3.0]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' range [[1.0, 2.0], [3.0, 4.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' range [[1.0, 2.0], [3.0, 4.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' array [[1.0, 2.0], [3.0, 4.0]]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' array [[1.0, 2.0], [3.0, 4.0]]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' int64 [2.0, 4.0]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' int64 [2.0, 4.0]
+usecols loadtxt 'a,1,2\nb_c,3,4\n' tuple [2.0, 4.0]
+usecols genfromtxt 'a,1,2\nb_c,3,4\n' tuple [2.0, 4.0]
+usecols loadtxt '\xe9,1,2\n' map [1.0, 2.0]
+usecols genfromtxt '\xe9,1,2\n' map [1.0, 2.0]
+usecols loadtxt '\xe9,1,2\n' generator [2.0, 1.0]
+usecols genfromtxt '\xe9,1,2\n' generator [2.0, 1.0]
+usecols loadtxt '\xe9,1,2\n' iter 1.0
+usecols genfromtxt '\xe9,1,2\n' iter 1.0
+usecols loadtxt '\xe9,1,2\n' range [1.0, 2.0]
+usecols genfromtxt '\xe9,1,2\n' range [1.0, 2.0]
+usecols loadtxt '\xe9,1,2\n' array [1.0, 2.0]
+usecols genfromtxt '\xe9,1,2\n' array [1.0, 2.0]
+usecols loadtxt '\xe9,1,2\n' int64 2.0
+usecols genfromtxt '\xe9,1,2\n' int64 2.0
+usecols loadtxt '\xe9,1,2\n' tuple 2.0
+usecols genfromtxt '\xe9,1,2\n' tuple 2.0
+could not convert string 'x' to float64 at row 0, column 3.
+loadtxt complex '(\xa01j)' -> 'complex128 1j' : 0020
+loadtxt complex '\u20031+2j\xa0' -> 'complex128 (1+2j)' : 0020
+loadtxt complex '(1_0j)' -> "ValueError could not convert string '(1_0j)' to complex128 at row 0, column 1." : 0020
+loadtxt complex '(\u0661j)' -> "ValueError could not convert string '(\u0661j)' to complex128 at row 0, column 1." : 0020
+loadtxt complex '1\xa0+2j' -> "ValueError could not convert string '1\\xa0+2j' to complex128 at row 0, column 1." : 0020

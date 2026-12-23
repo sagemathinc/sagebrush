@@ -196,3 +196,15 @@ for enc in ["utf-16", "UTF_16", "utf-16-le", "utf-32"]:
             except Exception as e:
                 r = type(e).__name__
             print("encoding", enc, data[:8], p[-3:] == ".gz", r)
+
+# usecols is read once, whatever gives it: a map's or a generator's columns hold for the rows read field by field too
+for text in ["sample_1,10,20\n", "a,1,2\nb_c,3,4\n", "\u00e9,1,2\n"]:
+    for name, cols in [("map", lambda: map(int, "12")), ("generator", lambda: (c for c in (2, -2))), ("iter", lambda: iter([1])), ("range", lambda: range(1, 3)), ("array", lambda: np.array([1, 2])), ("int64", lambda: np.int64(2)), ("tuple", lambda: (2,))]:
+        for reader in [np.loadtxt, np.genfromtxt]:
+            print("usecols", reader.__name__, ascii(text), name, reader(io.StringIO(text), delimiter=",", usecols=cols()).tolist())
+try:
+    np.loadtxt(io.StringIO("a_b,1,x\n"), delimiter=",", usecols=map(int, "12"))
+except ValueError as e:
+    print(e)
+for s in ["(\xa01j)", "\u20031+2j\xa0", "(1_0j)", "(\u0661j)", "1\xa0+2j"]:
+    show("loadtxt complex %a" % s, lambda c: load(s, dtype=complex, delimiter=","), [32])

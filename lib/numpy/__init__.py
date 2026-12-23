@@ -9535,9 +9535,10 @@ def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", foote
 
 
 def _loadtxt_field(t, conv, dtype, row, col):
-    """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores"""
+    """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores (a complex
+    one by its own grammar, which may have such whitespace inside its parentheses)"""
     s = t.strip()
-    if s.isascii() and "_" not in s:
+    if conv is _loadtxt_complex or s.isascii() and "_" not in s:
         try:
             return conv(s)
         except ValueError:
@@ -9574,8 +9575,12 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
         if delimiter in "\r\n":
             raise TypeError("control character 'delimiter' cannot be a newline (`\\r` or `\\n`).")
     lines = _read_lines(fname)
-    if isinstance(usecols, int):
-        usecols = [usecols]
+    if usecols is not None:
+        # (read once: a map or a generator gives its columns one time)
+        try:
+            usecols = list(usecols)
+        except TypeError:
+            usecols = [usecols]
     import numpy as _self
     kind = _self.dtype(dtype).kind
     conv = _loadtxt_complex if kind == "c" else int if kind in "iu" else float
@@ -9759,8 +9764,11 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
         if ndmin == 2:
             a = a.reshape((0, 1))
         return a.T if unpack else a
-    if isinstance(usecols, int):
-        usecols = [usecols]
+    if usecols is not None and not isinstance(usecols, str):
+        try:
+            usecols = list(usecols)
+        except TypeError:
+            usecols = [usecols]
     ncols = len(rows[0][1])
     # (usecols as NumPy normalizes it: a negative column counted from the end of the first row)
     cols = [c + ncols if c < 0 else c for c in usecols] if usecols is not None else list(range(ncols))
