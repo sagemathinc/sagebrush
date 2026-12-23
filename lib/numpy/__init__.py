@@ -5890,31 +5890,115 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
     return avg
 
 
-def cov(m, y=None, rowvar=True, bias=False, ddof=None):
-    X = atleast_2d(_floats(m))
-    if not rowvar and X.shape[0] != 1:
-        X = X.T
+def _number_array(x):
+    # (x as an array for cov or gradient, which compute with floats where NumPy keeps objects, a Fraction or a large
+    # integer; a list of integers beyond 2**53, which the runtime has no int64 array for, as floats too. Text and None
+    # are refused, as their arithmetic would be)
+    try:
+        a = asarray(x)
+    except NotImplementedError:
+        return asarray(x, dtype=float64)
+    if a.dtype.kind != "O":
+        return a
+    for v in a.flat:
+        if v is None or isinstance(v, (str, bytes)):
+            raise TypeError("unsupported operand type(s) for -: '%s' and '%s'" % (type(v).__name__, type(v).__name__))
+    return a.astype(float64)
+
+
+def cov(m, y=None, rowvar=True, bias=False, ddof=None, fweights=None, aweights=None, *, dtype=None):
+    # (cov and corrcoef ported from NumPy 2.5.1's, numpy/lib/_function_base_impl.py, BSD 3-Clause; NOTICE.md)
+    if ddof is not None and ddof != int(ddof):
+        raise ValueError("ddof must be integer")
+    m = _number_array(m)
+    if m.ndim > 2:
+        raise ValueError("m has more than 2 dimensions")
     if y is not None:
-        y = atleast_2d(_floats(y))
+        y = _number_array(y)
+        if y.ndim > 2:
+            raise ValueError("y has more than 2 dimensions")
+    if dtype is None:
+        dtype = result_type(m, float64) if y is None else result_type(m, y, float64)
+
+    X = array(m, ndmin=2, dtype=dtype)
+    if not rowvar and m.ndim != 1:
+        X = X.T
+    if X.shape[0] == 0:
+        return array([]).reshape(0, 0)
+    if y is not None:
+        y = array(y, copy=None, ndmin=2, dtype=dtype)
         if not rowvar and y.shape[0] != 1:
             y = y.T
         X = concatenate((X, y), axis=0)
+
     if ddof is None:
-        ddof = 0 if bias else 1
-    n = X.shape[1]
-    X = X - _mean0(X, axis=1, keepdims=True)
-    c = X @ X.T.conj() / (n - ddof)
-    return c.squeeze() if c.size == 1 else c
+        ddof = 1 if bias == 0 else 0
+
+    # (the product of the frequencies and the weights)
+    w = None
+    if fweights is not None:
+        fweights = asarray(fweights, dtype=float)
+        if not _all0(fweights == around(fweights)):
+            raise TypeError("fweights must be integer")
+        if fweights.ndim > 1:
+            raise RuntimeError("cannot handle multidimensional fweights")
+        if fweights.shape[0] != X.shape[1]:
+            raise RuntimeError("incompatible numbers of samples and fweights")
+        if _any0(fweights < 0):
+            raise ValueError("fweights cannot be negative")
+        w = fweights
+    if aweights is not None:
+        aweights = asarray(aweights, dtype=float)
+        if aweights.ndim > 1:
+            raise RuntimeError("cannot handle multidimensional aweights")
+        if aweights.shape[0] != X.shape[1]:
+            raise RuntimeError("incompatible numbers of samples and aweights")
+        if _any0(aweights < 0):
+            raise ValueError("aweights cannot be negative")
+        # (a new array, where NumPy multiplies the caller's own float64 fweights in place)
+        w = aweights if w is None else w * aweights
+
+    if w is None:
+        n = X.shape[1]
+        if n and X.dtype == complex64:
+            # (the quotient taken in double, then rounded, as NumPy's mean: equal samples leave no residue)
+            avg = (_sum0(X, axis=1) / float64(n)).astype(complex64)
+        else:
+            avg = _mean0(X, axis=1)
+        fact = n - ddof
+    else:
+        avg, w_sum = average(X, axis=1, weights=w, returned=True)
+        w_sum = w_sum[0]
+        if ddof == 0:
+            fact = w_sum
+        elif aweights is None:
+            fact = w_sum - ddof
+        else:
+            fact = w_sum - ddof * _sum0(w * aweights) / w_sum
+    if fact <= 0:
+        import warnings
+        warnings.warn("Degrees of freedom <= 0 for slice", RuntimeWarning, stacklevel=2)
+        fact = 0.0
+
+    X -= avg[:, None]
+    c = dot(X, (X if w is None else X * w).T.conj())
+    c *= true_divide(1, fact)
+    return c.squeeze()
 
 
-def corrcoef(x, y=None, rowvar=True):
-    c = cov(x, y, rowvar)
-    if asarray(c).ndim == 0:
+def corrcoef(x, y=None, rowvar=True, *, dtype=None):
+    c = cov(x, y, rowvar, dtype=dtype)
+    if c.ndim == 0:
+        # (one variable: nan for a covariance of nan, inf or 0, else 1)
         return c / c
-    d = sqrt(diag(c))
-    c = c / d[:, None]
-    c = c / d[None, :]
-    return clip(c, -1, 1)
+    stddev = sqrt(diag(c).real)
+    c /= stddev[:, None]
+    c /= stddev[None, :]
+    # (the real and the imaginary parts clipped to [-1, 1] each, as NumPy's)
+    clip(c.real, -1, 1, out=c.real)
+    if iscomplexobj(c):
+        clip(c.imag, -1, 1, out=c.imag)
+    return c
 
 
 # ------------------------------------------------------------------ shapes
@@ -7665,75 +7749,113 @@ diff = _np.array_function_dispatch(diff, ("a", "prepend", "append"), "numpy.diff
 
 
 def ediff1d(ary, to_end=None, to_begin=None):
-    a = diff(asarray(ary).ravel())
-    parts = ([asarray(to_begin).ravel()] if to_begin is not None else []) + [a] + ([asarray(to_end).ravel()] if to_end is not None else [])
-    return concatenate(parts)
+    # (ported from NumPy 2.5.1's, numpy/lib/_arraysetops_impl.py, BSD 3-Clause; NOTICE.md: the result in ary's own
+    # dtype, to_begin and to_end cast to it by the same_kind rule)
+    ary = asanyarray(ary).ravel()
+    ends = []
+    for name, v in (("to_begin", to_begin), ("to_end", to_end)):
+        if v is not None:
+            v = asanyarray(v)
+            if not can_cast(v, ary.dtype, casting="same_kind"):
+                raise TypeError("dtype of `%s` must be compatible with input `ary` under the `same_kind` rule." % name)
+            v = v.ravel()
+        ends.append(v)
+    begin, end = ends
+    # (diff has the elements' own subtraction for objects, but not_equal for booleans, which subtract refuses)
+    d = diff(ary) if ary.dtype.kind == "O" else subtract(ary[1:], ary[:-1])
+    if to_begin is None and to_end is None:
+        return d
+    nb = 0 if begin is None else len(begin)
+    nd = len(d)
+    r = empty_like(ary, shape=nd + nb + (0 if end is None else len(end)))
+    if nb:
+        r[:nb] = begin
+    if end is not None and len(end):
+        r[nb + nd:] = end
+    r[nb:nb + nd] = d
+    return r
+
+
+def _gradient_edge(out, i, v):
+    # (a Python complex, from a step that is one, is refused by a real array in NumPy; a NumPy complex loses its
+    # imaginary part with a ComplexWarning. The runtime's assignment warns for both)
+    if type(v) is complex and out.dtype.kind != "c":
+        raise TypeError("float() argument must be a string or a real number, not 'complex'")
+    out[i] = v
 
 
 def gradient(f, *varargs, axis=None, edge_order=1):
-    f = _floats(f)
-    axes = list(range(f.ndim)) if axis is None else list(_normalize_axis_tuple(axis, f.ndim))
-    # (NumPy's rule: no spacing, one scalar for every axis, or one per
-    # axis; any other count is a TypeError, not a truncated zip)
+    # (ported from NumPy 2.5.1's, numpy/lib/_function_base_impl.py, BSD 3-Clause; NOTICE.md: in f's own dtype when it
+    # is floating or complex, float64 for any other; dates are not supported here)
+    f = _number_array(f)
+    axes = tuple(range(f.ndim)) if axis is None else _normalize_axis_tuple(axis, f.ndim)
     n = len(varargs)
     if n == 0:
-        spacing = [1.0] * len(axes)
+        steps = [1.0] * len(axes)
     elif n == 1 and ndim(varargs[0]) == 0:
-        spacing = list(varargs) * len(axes)
+        steps = varargs * len(axes)
     elif n == len(axes):
-        spacing = list(varargs)
+        # (each spacing a scalar, or 1-D coordinates as long as its axis)
+        steps = list(varargs)
+        for i, x in enumerate(steps):
+            x = _number_array(x)
+            if x.ndim == 0:
+                continue
+            if x.ndim != 1:
+                raise ValueError("distances must be either scalars or 1d")
+            if len(x) != f.shape[axes[i]]:
+                raise ValueError("when 1d, distances must match the length of the corresponding dimension")
+            if x.dtype.kind in "iu":
+                # (float64, so that small integers do not wrap in diff)
+                x = x.astype(float64)
+            dx = diff(x)
+            steps[i] = dx[0] if _all0(dx == dx[0]) else dx
     else:
         raise TypeError("invalid number of arguments")
     if edge_order > 2:
         raise ValueError("'edge_order' greater than 2 not supported")
-    if edge_order < 1:
-        raise ValueError("'edge_order' must be 1 or 2")
-    # (each spacing a scalar, or 1-D coordinates as long as its axis, as
-    # NumPy's; evenly spaced coordinates are a scalar spacing, CORR-CDE-1)
-    steps = []
-    for ax, h in zip(axes, spacing):
-        hv = _floats(h)
-        if hv.ndim == 0:
-            steps.append(float(hv))
-            continue
-        if hv.ndim != 1:
-            raise ValueError("distances must be either scalars or 1d")
-        if len(hv) != f.shape[ax]:
-            raise ValueError("when 1d, distances must match the length of the corresponding dimension")
-        dx = diff(hv)
-        steps.append(float(dx[0]) if len(dx) and bool((dx == dx[0]).all()) else dx)
+
+    otype = f.dtype
+    if otype.kind not in "fc":
+        if otype.kind in "iu":
+            f = f.astype(float64)
+        otype = float64
+
     res = []
     for ax, h in zip(axes, steps):
-        fm = moveaxis(f, ax, 0)
-        if fm.shape[0] < edge_order + 1:
+        if f.shape[ax] < edge_order + 1:
             raise ValueError("Shape of array too small to calculate a numerical gradient, at least (edge_order + 1) elements are required.")
-        g = zeros(fm.shape, float64)
-        if not isinstance(h, ndarray):
-            g[1:-1] = (fm[2:] - fm[:-2]) / (2 * h)
-            if edge_order == 1:
-                g[0] = (fm[1] - fm[0]) / h
-                g[-1] = (fm[-1] - fm[-2]) / h
-            else:
-                g[0] = (-1.5 * fm[0] + 2.0 * fm[1] - 0.5 * fm[2]) / h
-                g[-1] = (0.5 * fm[-3] - 2.0 * fm[-2] + 1.5 * fm[-1]) / h
+        out = empty_like(f, dtype=otype)
+        at = lambda i: (slice(None),) * ax + (i,)
+        lo, mid, hi = f[at(slice(None, -2))], f[at(slice(1, -1))], f[at(slice(2, None))]
+        even = ndim(h) == 0
+        if even:
+            out[at(slice(1, -1))] = (hi - lo) / (2. * h)
         else:
-            dx = h
-            dx1, dx2 = dx[:-1], dx[1:]
-            a = -dx2 / (dx1 * (dx1 + dx2))
-            b = (dx2 - dx1) / (dx1 * dx2)
-            c = dx1 / (dx2 * (dx1 + dx2))
-            sh = (-1,) + (1,) * (fm.ndim - 1)
-            g[1:-1] = a.reshape(sh) * fm[:-2] + b.reshape(sh) * fm[1:-1] + c.reshape(sh) * fm[2:]
-            if edge_order == 1:
-                g[0] = (fm[1] - fm[0]) / dx[0]
-                g[-1] = (fm[-1] - fm[-2]) / dx[-1]
+            d1, d2 = h[:-1], h[1:]
+            shape = (-1,) + (1,) * (f.ndim - ax - 1)
+            a = (-d2 / (d1 * (d1 + d2))).reshape(shape)
+            b = ((d2 - d1) / (d1 * d2)).reshape(shape)
+            c = (d1 / (d2 * (d1 + d2))).reshape(shape)
+            out[at(slice(1, -1))] = a * lo + b * mid + c * hi
+        if edge_order == 1:
+            out[at(0)] = (f[at(1)] - f[at(0)]) / (h if even else h[0])
+            out[at(-1)] = (f[at(-1)] - f[at(-2)]) / (h if even else h[-1])
+        else:
+            if even:
+                a, b, c = -1.5 / h, 2. / h, -0.5 / h
             else:
-                d1, d2 = float(dx[0]), float(dx[1])
-                g[0] = (-(2.0 * d1 + d2) / (d1 * (d1 + d2))) * fm[0] + ((d1 + d2) / (d1 * d2)) * fm[1] + (-d1 / (d2 * (d1 + d2))) * fm[2]
-                d1, d2 = float(dx[-2]), float(dx[-1])
-                g[-1] = (d2 / (d1 * (d1 + d2))) * fm[-3] + (-(d2 + d1) / (d1 * d2)) * fm[-2] + ((2.0 * d2 + d1) / (d2 * (d1 + d2))) * fm[-1]
-        res.append(moveaxis(g, 0, ax))
-    return res[0] if len(res) == 1 else res
+                d1, d2 = h[0], h[1]
+                a, b, c = -(2. * d1 + d2) / (d1 * (d1 + d2)), (d1 + d2) / (d1 * d2), -d1 / (d2 * (d1 + d2))
+            _gradient_edge(out, at(0), a * f[at(0)] + b * f[at(1)] + c * f[at(2)])
+            if even:
+                a, b, c = 0.5 / h, -2. / h, 1.5 / h
+            else:
+                d1, d2 = h[-2], h[-1]
+                a, b, c = d2 / (d1 * (d1 + d2)), -(d2 + d1) / (d1 * d2), (2. * d2 + d1) / (d2 * (d1 + d2))
+            _gradient_edge(out, at(-1), a * f[at(-3)] + b * f[at(-2)] + c * f[at(-1)])
+        res.append(out)
+    return res[0] if len(axes) == 1 else tuple(res)
 
 
 def trapezoid(y, x=None, dx=1.0, axis=-1):

@@ -17,6 +17,8 @@ pub mod cond;
 pub mod gemm;
 pub mod lu;
 pub mod micro;
+pub mod qr;
+mod reflect;
 mod scale;
 pub mod solve;
 pub mod trinv;
