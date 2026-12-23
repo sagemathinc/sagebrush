@@ -251,3 +251,7 @@ for name, w in (("I", I), ("1+I", 1+I), ("w", K5.gen()), ("K5(2)", K5(2)), ("a",
     show("a residue modulo %s" % name, lambda: inverse_mod(Mod(3, 7), w), True)
     show("a unit modulo 12, modulo %s" % name, lambda: inverse_mod(Mod(5, 12), w), True)
     show("an element of GF(9) modulo %s" % name, lambda: inverse_mod(GF(9, 'c')(2), w), True)
+import numpy
+for k in (7, -7, 5, 1, -1, 0, 7.5):
+    show("a residue modulo numpy.float64(%s)" % k, lambda: inverse_mod(Mod(3, 7), numpy.float64(k)), True)
+    show("an element of GF(9) modulo numpy.float64(%s)" % k, lambda: inverse_mod(GF(9, 'c')(2), numpy.float64(k)), True)

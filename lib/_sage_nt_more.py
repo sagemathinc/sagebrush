@@ -233,7 +233,7 @@ def _inverse_mod_general(a, m):
         return pow(a, -1, m)   # (as before, a TypeError)
     from _sage_ff import FiniteFieldElement, IntegerMod
     residue = isinstance(a, (IntegerMod, FiniteFieldElement))
-    if residue and type(m) in (str, bytes, float):
+    if residue and (type(m) in (str, bytes, float) or isinstance(m, float) and type(m).__name__ == "float64"):
         m = int(Integer(m))
         return inverse_mod(a, m if m != 1 else True)   # (0 modulo such a 1, as Sage)
     if (residue or isinstance(a, Rational)) and _is_modulus_one(m):

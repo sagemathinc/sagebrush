@@ -235,3 +235,17 @@ an element of GF(9) modulo float(1) -> 0 | Integer Ring
 a residue modulo b'7' -> 5 | Integer Ring
 a unit modulo 12, modulo b'7' -> 3 | Integer Ring
 an element of GF(9) modulo b'7' -> 4 | Integer Ring
+a residue modulo numpy.float64(7) -> 5 | Integer Ring
+an element of GF(9) modulo numpy.float64(7) -> 4 | Integer Ring
+a residue modulo numpy.float64(-7) -> 5 | Integer Ring
+an element of GF(9) modulo numpy.float64(-7) -> 4 | Integer Ring
+a residue modulo numpy.float64(5) -> 2 | Integer Ring
+an element of GF(9) modulo numpy.float64(5) -> 3 | Integer Ring
+a residue modulo numpy.float64(1) -> 0 | Integer Ring
+an element of GF(9) modulo numpy.float64(1) -> 0 | Integer Ring
+a residue modulo numpy.float64(-1) -> 0 | Integer Ring
+an element of GF(9) modulo numpy.float64(-1) -> 0 | Integer Ring
+a residue modulo numpy.float64(0) !! ZeroDivisionError inverse of Mod(3, 0) does not exist
+an element of GF(9) modulo numpy.float64(0) !! ZeroDivisionError inverse of Mod(2, 0) does not exist
+a residue modulo numpy.float64(7.50000000000000) !! TypeError cannot convert non-integral float to integer
+an element of GF(9) modulo numpy.float64(7.50000000000000) !! TypeError cannot convert non-integral float to integer
