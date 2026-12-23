@@ -179,3 +179,4 @@ pi e
 [False, True, True, True, False, False]
 (c^3, c^2) [c^3 + c^2]
 (1/2*a^2 - 3/2, 1/6*a^3 + 1/6*a)
+[True, True, True, True, True, True, False, True, True, True, False, False, False, False, True, True]

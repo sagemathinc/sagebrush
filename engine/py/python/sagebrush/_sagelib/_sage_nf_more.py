@@ -167,8 +167,29 @@ def _quadratic_in_cyclotomic(x, K):
         if (d > 0) == (D > 0):
             r = _rational_root(_F(D) / d)
             if r is not None:
-                return p + q * r * _cyclo_embed(abs(d), [_F(a) for a in _root_of_discriminant(d)], K)
+                # (kept with the field: a table of roots compared or multiplied took this sum each time)
+                roots = K.__dict__.setdefault("_discriminant_roots", {})
+                if d not in roots:
+                    roots[d] = _cyclo_embed(abs(d), [_F(a) for a in _root_of_discriminant(d)], K)._c
+                c = [q * r * a for a in roots[d]]
+                c[0] += p
+                return K._element_class(K, c)
     return None
+
+
+def _gaussian_of(x):
+    """(a, b), rational, with x = a + b*i for the i of x's field by its embedding (_i_of); None for another x."""
+    from _sage_ffmat_nf import _i_of
+    try:
+        i = _i_of(x._K)
+    except NotImplementedError:
+        return None
+    if i is None:
+        return None
+    c, d = x._c, i._c
+    k = next(k for k in range(1, len(d)) if d[k])
+    b = _F(c[k]) / d[k]
+    return (c[0] - b * d[0], b) if all(u == b * v for u, v in zip(c[1:], d[1:])) else None
 
 
 def _hash(x):
@@ -178,7 +199,8 @@ def _hash(x):
     in a quadratic field."""
     n, c = _cyclo_order(x._K), x._c
     if n is None:
-        return hash(tuple(c))
+        g = _gaussian_of(x)
+        return hash(tuple(c)) if g is None else _trace_norm_hash(g[0], g[1], 0, 1)
     n, c = _cyclo_lowest(n, c)
     if n in (3, 4):
         return _trace_norm_hash(c[0], c[1], 1 if n == 3 else 0, 1)
