@@ -1049,7 +1049,8 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         Fun::Acoth => if real && x.abs() > 1.0 { r((1.0 / x).atanh()) } else { None },
         Fun::Asech => if real && x > 0.0 && x <= 1.0 { r((1.0 / x).acosh()) } else { None },
         Fun::Acsch => if real { r((1.0 / x).asinh()) } else { None },
-        Fun::Log => if real && x > 0.0 { r(x.ln()) } else { Some(clog(z)) },
+        // (a negative real number has +I*pi whatever the sign of its zero imaginary part, as in Sage's symbolic ring)
+        Fun::Log => if real && x > 0.0 { r(x.ln()) } else if real && x < 0.0 { Some(((-x).ln(), std::f64::consts::PI)) } else { Some(clog(z)) },
         // (|x| itself on the real line: x^2 leaves the doubles first)
         Fun::Abs => r(if real { x.abs() } else { cabs(z) }),
         Fun::Sign => if real { r(if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }) } else { None },
