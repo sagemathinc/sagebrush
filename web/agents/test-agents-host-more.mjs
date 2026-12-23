@@ -222,8 +222,11 @@ try {
   const { conversation: E } = await there("chat.create", { agent: "claude", title: "From elsewhere" });
   await there("chat.send", { conversation: E.id, id: "elsewhere1", text: "said elsewhere" });
   await sleep(500);
+  // (its host's list comes after the page is up, as from a machine far away)
+  at["chat.list"] = async () => { await sleep(2500); };
   await go(`${origin}/agents/?speed=20&chat=${E.id}`);
   ok("HM-wanted", await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === "${E.id}" && /said elsewhere/.test(${log}) && new URLSearchParams(location.search).get("chat") === "${E.id}"`, 10000), "a link to a chat this browser hadn't heard of: shown once its host has listed it", { shown: await shownId(), url: await ev("location.search") });
+  delete at["chat.list"];
 
   // ---- a chat removed from elsewhere, with words in its box here
   await type("words of a removed chat"); await sleep(500);
