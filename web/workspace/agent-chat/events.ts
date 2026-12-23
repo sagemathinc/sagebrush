@@ -62,8 +62,10 @@ export interface UserEntry {
   agent?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
-  // (it was waiting as the page closed, and the agent's log no longer says whether it went: only the person sends it)
+  // (it didn't go, or it was waiting as the page closed and the agent's log no longer says whether it went: only the
+  //  person sends it. `unsent_why`: why it couldn't go; absent, it isn't known whether it went)
   unsent?: true;
+  unsent_why?: "full" | "over" | "disconnected";
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
   marker?: "context-cleared" | "agent-switched";
@@ -144,7 +146,8 @@ export interface Turn {
 
 /** Live messages applied while the log before them was still to come (its ask was refused): the last number from before
  *  them, and their turns, each with its last number here and, if it began here, its first; and the artifacts and cards
- *  they changed, each with the number that did last (a card's key names its turn too). */
+ *  they changed and the steers they had receipts for, each with the number that did last (a card's key names its turn
+ *  too). */
 export interface Gap {
   after: number;
   turns: { id: string; from?: number; last: number }[];

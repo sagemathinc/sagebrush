@@ -67,6 +67,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const node = userNode(e, hooks.md, () => sent++), find = (n, tag) => (n.tagName === tag ? n : n.children.map((c) => find(c, tag)).find(Boolean));
     find(node, "button")?.onclick();
     check(/Not sent/.test(node.innerHTML) && !/Queued/.test(node.innerHTML) && sent === 1 && !find(userNode(e, hooks.md), "button") && !find(userNode({ ...e, unsent: undefined }, hooks.md, () => {}), "button"), "an unsent message says so, with Send where the page can send it", node.innerHTML);
+    const why = (w) => userNode({ ...e, unsent_why: w }, hooks.md, () => {}).innerHTML;
+    check(/can't say whether/.test(node.innerHTML) && /limit/.test(why("over")) && /waiting/.test(why("full")) && /disconnected/.test(why("disconnected")) && !["over", "full", "disconnected"].some((w) => /can't say whether/.test(why(w))) && /can't say whether/.test(why("<b>")), "and why, where it couldn't go", why("over"));
   }
   check(tag({ receipt: "rejected" }) === "Not delivered: the agent dropped it when the turn ended", "rejected: fixed words", tag({ receipt: "rejected" }));
   check(tag({ receipt: "rejected", receipt_reason: "busy" }) === "Not delivered: the agent had too many messages waiting" && tag({ receipt: "rejected", receipt_reason: HOSTILE }) === "Not delivered: the agent dropped it when the turn ended", "rejected (busy), and a hostile reason: fixed words only");

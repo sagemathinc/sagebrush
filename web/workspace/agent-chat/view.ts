@@ -28,6 +28,12 @@ export function steerTag(e: UserEntry): string {
   return "Steering: the agent reads it at its next step";
 }
 
+const UNSENT = {
+  unknown: "Not sent: the agent can't say whether it already has this message",
+  full: "Not sent: too much was waiting to go to the agent",
+  over: "Not sent: it's over this connection's limit",
+  disconnected: "Not sent: the agent was disconnected",
+};
 /** `send`: what sends a message the page wouldn't send by itself (`unsent`), where the page can. */
 export function userNode(e: UserEntry, md: (src: string) => string, send?: () => void): HTMLElement {
   const div = document.createElement("div");
@@ -40,7 +46,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, send?: () =>
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
-    (e.unsent ? `<div class="tag">Not sent: the agent can't say whether it already has this message</div>` : e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
+    (e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
   if (e.unsent && send) {

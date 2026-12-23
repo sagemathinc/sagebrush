@@ -277,6 +277,8 @@ export function mountPairing(ws: Workspace) {
             editor.focus();
           }
         }
+        // (its agent may have started again behind a runner's connection: its new run is asked, though nothing came yet)
+        if (p.state === "granted" && pairing === p) session.follow();
         if (p.state === "closed" && !granted && p.closeReason === "not allowed" && connectFrom?.checkVisibility()) {
           connectFrom.focus();
           connectFrom = null;
