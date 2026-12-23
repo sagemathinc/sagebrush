@@ -248,7 +248,15 @@
   "rill-tests/arith/test_31.R",
   "rill-tests/math/test_31.R",
   "rill-tests/print/test_31.R",
-  "rill-tests/print/test_71.R"
+  "rill-tests/print/test_71.R",
+  "rill-tests/formula/test_22751.R",
+  "rill-tests/math/test_22751.R",
+  "rill-tests/apply/test_22751.R",
+  "rill-tests/print/test_22751.R",
+  "rill-tests/df/test_22751.R",
+  "rill-tests/closures/test_22751.R",
+  "rill-tests/list/test_22751.R",
+  "rill-tests/dates/test_22751.R"
  ],
  "format": 1,
  "note": "The case files the Rill corpus replay covers (design/rill.md §7; grader's conditions, Nov 7): whole files, never a held-out one; the scope only grows, and a removal needs a stated reason in its PR."

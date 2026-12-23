@@ -635,11 +635,6 @@
    "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",
    "sha256": "0ed81343f3c5eee83de15549f8f81255440264205bf62d135533386e6b19cfcd"
   },
-  "rill-tests/dates/test_1.R#date-print-max-refused": {
-   "class": "not-implemented",
-   "reason": "printing Dates beyond max.print: R prints the first max.print dates and counts the rest; refused rather than printed in full (B)",
-   "sha256": "2996540c8d6872687409ea797a598f632f83752147d0657c120ee55508e5fda3"
-  },
   "rill-tests/dates/test_1.R#plot-date-refused": {
    "class": "not-implemented",
    "reason": "plot() of Dates: R labels the axis with calendar dates; refused rather than drawn with day numbers (B)",
@@ -1060,11 +1055,6 @@
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "d76710e8b3f45d1aee1013fb8d913d115bd8a5fd646ccfa65628f08f485f3b26"
   },
-  "rill-tests/dates/test_31.R#date-abs": {
-   "class": "not-implemented",
-   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
-   "sha256": "c02be949b4cc92bda978e7be97f5ad4b3fb36282dc563fdbe9586aa64727591a"
-  },
   "rill-tests/dates/test_61.R#header-power": {
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
@@ -1084,11 +1074,6 @@
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "7468bc9402f96343b17d7284bad8dcfb45b9c257fb3b5ab300764358812073cc"
-  },
-  "rill-tests/dates/test_61.R#header-sqrt": {
-   "class": "not-implemented",
-   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
-   "sha256": "0a93f0c10020eb7d8a79088a75e425fc7cce289e775607c466f6ef5730b1cf53"
   },
   "rill-tests/dates/test_61.R#header-units-assign": {
    "class": "not-implemented",

@@ -1064,6 +1064,76 @@ print(json.dumps(out))
   }
 });
 
+// (#22751's review) Filter()'s answers and the elements as.list() makes are counted before they are built, as are a
+// list's keys in duplicated() and its elements' text: the measured peak stays within the reservation, and under a
+// small allowance each is refused before much is built
+test("§8.5: Filter(), as.list(), duplicated() and a list's text stay within their reservations (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+allowance, small = mem._allowance, mem.SMALL_BYTES
+out = {}
+for before, code in [
+        ('flags <- rep(TRUE, 1000)', 'x <- Filter(function(i) flags, 1:100)'),
+        ('flags <- rep("TRUE", 1000)', 'x <- Filter(function(i) flags, 1:100)'),
+        ('flags <- factor(rep("TRUE", 1000))', 'x <- Filter(function(i) if (i == 1) 1 else flags, 1:100)'),
+        ('d <- as.Date(1:4000)', 'x <- as.list(d)'),
+        ('d <- as.Date(setNames(1:4000, paste0("n", 1:4000)))', 'x <- as.list(d)'),
+        ('d <- 1:40000', 'x <- as.list(d)'),
+        ('d <- list(1:40000, 1:40000)', 'x <- duplicated(d)'),
+        ('d <- list(1:40000 + 0.5)', 'x <- as.character(d)')]:
+    # (run once unmeasured: a module's first use is no part of it)
+    run(before)
+    run(code)
+    run("x <- NULL")
+    reserved[0] = 0
+    tracemalloc.start()
+    run(code)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    held = reserved[0]
+    run("x <- NULL")
+    mem._allowance, mem.SMALL_BYTES = (lambda: (100000 - mem.open_bytes(), None)), 0
+    tracemalloc.start()
+    try:
+        run(code)
+        refused = False
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    built = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem._allowance, mem.SMALL_BYTES = allowance, small
+    out[before + "; " + code] = [peak, held, refused, built, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 8);
+  for (const [code, [peak, reserved, refused, built, open]] of got) {
+    assert.ok(peak > 400000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(refused, `${code}: refused under a 100,000-byte allowance`);
+    assert.ok(built < peak / 2, `${code}: refused before it was built (${built} of ${peak} bytes)`);
+    assert.equal(open, 0, code);
+  }
+});
+
 // lengths(): R dispatches lengths() on x's class and length() on each element's; Rill's length() doesn't, so a
 // class with its own method is refused rather than answered without it
 test("lengths() refuses a class with its own lengths() or length() method", () => {
