@@ -101,9 +101,13 @@ test("a statement's start and a refused block's end are found in one walk, howev
     magmaToPython(src, "<stdin>", { recover: "session" });
     return process.cpuUsage(({ user: t, system: 0 })).user;
   };
-  time(500);
+  // (the best of three, after runs that warm up: a busy machine makes some runs slower, never faster. The smaller
+  // size takes tens of milliseconds, far above the clock's step; the larger one fails in seconds when quadratic)
+  const best = (n: number) => Math.min(time(n), time(n), time(n));
+  time(2000), time(2000);
+  const small = best(2000), large = best(16000);
   // (8 times the statements: about 8 times the work, 64 when quadratic)
-  assert.ok(time(8000) < 24 * Math.max(time(1000), 5000));
+  assert.ok(large < 24 * small, `${large} us of CPU for 16000 statements, ${small} for 2000`);
 });
 
 test("the prompt reports a wrong terminator at once and takes the next line", () => {

@@ -65,7 +65,11 @@ const FIGURES = `
 import builtins, math, os, zlib
 import sage_plot3d as p3
 from sage_plot3d import line3d, point3d, sphere, text3d, plot3d
-h = lambda s: "%08x-%d" % (zlib.crc32(s.encode()), len(s))
+from _graphics import unshift_text
+def h(s):
+    # (its SVG's texts with the dominant-baseline their dy stands for, as the pinned master wrote them)
+    s = unshift_text(s)
+    return "%08x-%d" % (zlib.crc32(s.encode()), len(s))
 t = [i / 9 for i in range(600)]
 x = [3.25 * math.cos(v) for v in t]; y = [math.sin(2 * v) - 0.25 * v for v in t]; z = [v / 4 for v in t]
 x[40] = float("nan"); y[41] = -0.0; z[42] = 5e-324; x[43] = 123465.0; y[44] = 0.25; z[44] = -1e-300
