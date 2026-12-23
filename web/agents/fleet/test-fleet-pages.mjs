@@ -77,6 +77,8 @@ function api(u) {
     const entries = all.slice(after + 1, after + 3);
     return jsonRes(svc.chainPage ? svc.chainPage(entries, head) : JSON.stringify({ entries, head }));
   }
+  if (p === "/api/fleet/v1/hosts" && svc.hostsStatus) return jsonRes({ error: "unavailable" }, svc.hostsStatus);
+  if (p === `/api/fleet/v1/hosts/${HOST}/state` && svc.stateBody) return jsonRes(svc.stateBody());
   if (p === "/api/fleet/v1/hosts") return jsonRes(svc.hostsBody ?? { hosts: [hostRow({ ack: null })] });
   if (p === `/api/fleet/v1/hosts/${HOST}/grants` && svc.grantsStatus) return jsonRes({ error: "rate_limited" }, svc.grantsStatus);
   if (p === `/api/fleet/v1/hosts/${HOST}/grants`) return jsonRes(svc.grantsBody ?? { grants: [grant], head: 1 });
@@ -676,10 +678,13 @@ try {
       const fleet = core.newId(), dev = core.newId(), at = Date.now() - 60_000, signer = { kind: "device", id: dev, alg: "ed25519", key: D.key };
       const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud: F.aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: at, device: { id: dev, alg: "ed25519", key: core.b64(D.raw), name: "laptop", tier: "browser" }, recovery_key: { alg: "ed25519", key: core.b64(R.raw) } }, D);
       const st = (await core.applyChainEntry(null, g, { aud: F.aud, fleet })).state;
-      service = { fleetBody: { fleet, aud: F.aud }, chain: [dec(g)], hostsBody: { hosts: [] } };
+      const made = (service = { fleetBody: { fleet, aud: F.aud }, chain: [dec(g)], hostsBody: { hosts: [] } });
+      // (a machine of this fleet, for the cases on its own page)
+      const C = JSON.parse(F.objects.host_cert), raw = (k) => Uint8Array.from(Buffer.from(k, "base64url"));
+      made.withHost = async () => { made.hostsBody = { hosts: [hostRow({ ack: null, grant_gen: null, cert: dec(await core.seal(C.type, signer, { ...C.body, fleet, chain_seq: 0, at_ms: at, fingerprint: core.b64(await core.hostFingerprint(HOST, raw(C.body.sign_key), raw(C.body.enc_key))) }, D)) })] }; };
       commit = async ({ key, request }) => {
         const t = Date.now() - 1000;
-        service.chain.push(dec(await core.seal("sb.device-chain.v1", signer, { fleet, aud: F.aud, seq: 1, prev: st.head, op: "bind", at_ms: t, auth_time_ms: t, binding: core.newId(), device: dev, bound: [{ purpose: "channel-sign", alg: "ed25519", key }], not_after_ms: t + 7 * 86_400_000, request }, D)));
+        made.chain.push(dec(await core.seal("sb.device-chain.v1", signer, { fleet, aud: F.aud, seq: 1, prev: st.head, op: "bind", at_ms: t, auth_time_ms: t, binding: core.newId(), device: dev, bound: [{ purpose: "channel-sign", alg: "ed25519", key }], not_after_ms: t + 7 * 86_400_000, request }, D)));
       };
     };
     // (a fleet of its own per case, so a key of its own. bind: ms until the service commits the write, null for never; then: the keys page's answer, "close" for none)
@@ -696,6 +701,7 @@ try {
       if (p === "/how") return new Response(how.then);
       if (p !== "/asked") return new Response(keysPage, { headers: { "content-type": "text/html" } });
       const asked = await r.json();
+      if (how.asked) await how.asked(asked);
       if (how.down) service = { status: 503, error: "unavailable" };
       if (how.bind === 0) await commit(asked); else if (how.bind) setTimeout(() => void commit(asked), how.bind);
       return new Response(how.then);
@@ -703,11 +709,13 @@ try {
     const real = '"https://dev.sagebrush.space": "https://keys-dev.sagebrush.space"';
     ok(js.split(real).length === 2, "A-0: the page has one address for the DEV keys page (replaced below by the stand-in's)");
     jsNow = js.replace(real, `${JSON.stringify(new URL(site).origin)}: "http://localhost:${keys.port}"`);
+    // (a change of hash alone loads nothing, so open() would wait 10 s for a load)
+    const go = async (P, hash) => { await P.ev(`(location.hash = ${JSON.stringify(hash)}, true)`); await P.until(`!!document.querySelector("#allow-btn")`, 20000); };
     const allow = async (h) => {
       how = h;
       await start();
       const P = await fresh();
-      await open(P, site + "#hosts", `!!document.querySelector("#allow-btn")`);
+      await go(P, "#hosts");
       // (this browser's key storage failing just as the refusal arrives, before the page checks the chain)
       if (h.noStorage) await P.ev(`(addEventListener("message", (e) => { if (e.data?.type !== "sagebrush.bind.refused") return; const t = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (...a) { if (this.name === "sagebrush-site-key-v1") throw new Error("storage"); return t.apply(this, a); }; window.__broke = true; }, true), true)`);
       await P.ev(`(window.__heard = [], new BroadcastChannel("sagebrush-site-bind").onmessage = (e) => __heard.push(e.data), window.__said = [], new MutationObserver(() => __said.push(document.querySelector("#allow")?.innerText ?? "")).observe(document.querySelector("#fleet"), { childList: true, subtree: true, characterData: true }), document.querySelector("#allow-btn").click(), true)`, { userGesture: true });
@@ -734,6 +742,67 @@ try {
       ok(r.btn && /Not allowed \(declined\)\. Nothing changed\./.test(r.t), "A-4: Don't allow: certain, so \"Nothing changed\"", r);
       const c = await allow({ bind: null, then: "shut" });
       ok(c.btn && /closed before you allowed it/.test(c.t) && !/Not confirmed/.test(c.t), "A-5: the window closed before the request was sent: nothing could have been signed, said as before", c);
+    }
+    // ---- the same on a machine's own page, with parts of the fleet unread, the view drawn again, a retry, another account
+    const click = `(window.__said = [], new MutationObserver(() => __said.push(document.querySelector("#allow")?.innerText ?? "")).observe(document.querySelector("#fleet"), { childList: true, subtree: true, characterData: true }), document.querySelector("#allow-btn").click(), true)`;
+    const settled = `(() => { const b = document.querySelector("#allow-btn"); return !document.querySelector("#allow") ? false : !b || (!b.disabled && !!document.querySelector("#allow-msg").textContent); })()`;
+    const seenNow = (P) => P.ev(`({ t: document.querySelector("#fleet").innerText, btn: !!document.querySelector("#allow-btn"), off: document.querySelector("#allow-btn")?.disabled ?? null, nb: !!document.querySelector("#open-notebook"), rows: document.querySelectorAll("li.host").length, said: window.__said ?? [] })`);
+    const at = async (h, hash, set = async () => {}) => { how = h; await start(); await set(service); const P = await fresh(); await go(P, hash); return P; };
+    const undo = /didn't mean to/;
+    {
+      const P = await at({ bind: 0, then: "failed" }, `#host/${HOST}`, (v) => v.withHost());
+      await P.ev(click, { userGesture: true });
+      await P.until(`!!document.querySelector("#open-notebook")`, 20000);
+      const r = await seenNow(P);
+      ok(r.nb && /can open your machines until/.test(r.t) && /Your keys page didn't confirm it/.test(r.t) && undo.test(r.t), "A-6: an unconfirmed Allow found on a machine's own page: Open notebook, and also until when, that it wasn't confirmed and how to undo it", r);
+    }
+    {
+      const P = await at({ bind: 0, then: "failed", asked: () => { service.hostsStatus = 503; } }, "#hosts", (v) => v.withHost());
+      await P.ev(`(window.__heard = [], new BroadcastChannel("sagebrush-site-bind").onmessage = (e) => __heard.push(e.data), true)`);
+      await P.ev(click, { userGesture: true });
+      await P.until(settled, 20000);
+      const r = await seenNow(P), heard = await P.ev("__heard.length");
+      ok(!r.btn && /can open your machines until/.test(r.t) && undo.test(r.t) && r.rows === 1 && heard === 1, "A-7: the machine list can't be read (503) after an unconfirmed Allow the device list shows: allowed, how to undo it, the machines as they were, and a waiting notebook is told", { r, heard });
+    }
+    {
+      // (the report turns stale, and the view is drawn again by itself, within the 3 s before the second read)
+      const P = await at({ bind: null, then: "failed" }, `#host/${HOST}`, async (v) => { await v.withHost(); v.stateBody = () => { const t = v.t ??= Date.now() - 27_000; return { host: { reported_at_ms: t, last_seen_ms: t, health: "ok", health_reasons: [] }, agents: {} }; }; });
+      await P.ev(`(window.__card = document.querySelector("#allow"), window.__log = [], true)`);
+      const left = service.t + 30_000 + 250 - Date.now() - 1000;
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      await P.ev(click, { userGesture: true });
+      await P.until(`!!document.querySelector("#allow") && document.querySelector("#allow") !== window.__card`, 20000);
+      const mid = await seenNow(P);
+      await P.until(settled, 20000);
+      const r = await seenNow(P);
+      ok(mid.off === true && /Checking your fleet's device list/.test(mid.t) && r.btn && !r.off && /Not confirmed: .*doesn't show this browser so far/.test(r.t) && /reload this page/.test(r.t), "A-8: the view drawn again by itself during the check: the button stays off and the check is still said, then \"Not confirmed\"", { mid, r });
+    }
+    {
+      // (the first request's write lands only during the second one)
+      let first = null;
+      const P = await at({ bind: null, then: "failed", asked: (a) => { first = a; } }, "#hosts");
+      await P.ev(click, { userGesture: true });
+      await P.until(settled, 20000);
+      const one = await seenNow(P);
+      how = { bind: null, then: "failed", asked: () => commit(first) };
+      await P.ev(click, { userGesture: true });
+      await P.until(`!document.querySelector("#allow-btn") && !!document.querySelector("#allow")`, 20000);
+      const r = await seenNow(P);
+      ok(one.btn && /doesn't show this browser so far/.test(one.t) && !r.said.slice(-1).some((t) => /doesn't show this browser/.test(t)) && !/doesn't show this browser/.test(r.t) && /can open your machines until/.test(r.t) && undo.test(r.t) && /earlier request of this browser\. Your last one isn't confirmed/.test(r.t), "A-9: a retry during which only the first request's write lands: this browser is allowed, by the earlier request, and the last one isn't confirmed", { one: one.t, r });
+    }
+    {
+      const P = await at({ bind: 0, then: "failed", asked: async (a) => { await commit(a); const A = service; how.bind = null; await start(); how.back = A; } }, "#hosts");
+      await P.ev(click, { userGesture: true });
+      await P.until(settled, 20000);
+      const r = await seenNow(P);
+      service = how.back;
+      await P.ev(`(location.hash = "#device", true)`);
+      await P.until(`!document.querySelector("#allow") && !/^Loading/.test(document.querySelector("#fleet").innerText)`, 20000);
+      await P.ev(`(location.hash = "#hosts", true)`);
+      await P.until(`!!document.querySelector("#allow")`, 20000);
+      const back = await seenNow(P);
+      ok(r.btn && /signed in to another account now, so the fleet you asked for couldn't be checked/.test(r.t) && !/doesn't show this browser/.test(r.t), "A-10: another account signed in before the check: the fleet asked for couldn't be checked, not \"doesn't show this browser\"", r);
+      ok(!back.btn && /can open your machines until/.test(back.t) && undo.test(back.t), "A-10: back with the first account, no reload: allowed, unconfirmed by the keys page, how to undo it", back);
     }
     keys.stop(true);
     jsNow = js; service = null;
