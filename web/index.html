@@ -2069,6 +2069,7 @@ const handover = writerHandover({
   // made as a revert is, a change made here, saved and recorded)
   shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
   replaceDoc: (doc) => nb.replace(doc, { stored: true }),
+  takeBack: (was, wrote) => nb.takeBack(was, wrote),
 });
 // Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
 // person's own exclusive create; only a workspace notebook has a place for them. Read back from the workspace to be

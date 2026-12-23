@@ -2847,7 +2847,7 @@ export function createNotebook(root, opts = {}) {
     setPrompt(cell, cell.type !== "code" ? "" : "[ ]");
     cell.runb.title = cell.type === "markdown" ? "Show the text (Shift+Enter)" : cell.type === "raw" ? "Raw text: not run" : "Run (Shift+Enter)";
     cell.typeSel.value = cell.type;
-    if (cell.type !== "code") { forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; freshen(cell); }
+    if (cell.type !== "code") { forgetInteracts(cell.out); cell.out.textContent = ""; clearTiming(cell); freshen(cell); }
     // (a Markdown cell being written is blocks; one about to be shown rendered,
     // as a notebook's are when it opens, is not made blocks first)
     if (cell.type === "markdown") queueMicrotask(() => ensureBlocks(cell));
@@ -3765,6 +3765,7 @@ export function createNotebook(root, opts = {}) {
         continue;
       }
       mine.delete(rc.id);
+      const L = textOf(c); // (before its type changes: a raw cell's own line ends)
       // type and metadata: a change here only is kept
       if (cellType(rc) !== c.type) {
         if (b && b.type === cellType(rc)) dirty = true;
@@ -3804,7 +3805,7 @@ export function createNotebook(root, opts = {}) {
           }
         }
       }
-      const L = textOf(c), Rt = rc.code ?? "";
+      const Rt = rc.code ?? "";
       let textChanged = false, conflictText = null, text = Rt, sel = null;
       if (L !== Rt) {
         if (b && b.code === Rt) dirty = true; // changed here only: kept
@@ -3915,6 +3916,21 @@ export function createNotebook(root, opts = {}) {
     lastJson = null;
     const counts = stored && new Map(doc.cells.map((c) => [c.id, countsOf(c)]));
     Promise.resolve().then(() => flush(counts)); // after applyRemote's own microtask
+  }
+  // Take back a replacement made here that couldn't be saved: `was`, the document before it, merged in as a change made
+  // elsewhere, from `wrote`, the document as the replacement left it, so what was changed here since stays; and saved.
+  // (a cell whose text both the replacement and a change since made stays as it is now, whole: a merge could drop typing)
+  function takeBack(was, wrote) {
+    const { synced } = shown, now = snapshot(), rev = synced?.rev ?? 0;
+    const mine = new Map(now.cells.map((c) => [c.id, c])), its = new Map(wrote.cells.map((c) => [c.id, c.code]));
+    const typedOver = (c) => its.has(c.id) && mine.has(c.id) && its.get(c.id) !== (c.code ?? "") && mine.get(c.id).code !== its.get(c.id);
+    const back = { cells: was.cells.map((c) => (typedOver(c) ? mine.get(c.id) : c)) };
+    for (const k of Object.keys({ ...was, ...wrote })) if (k !== "cells" && JSON.stringify(now[k]) === JSON.stringify(wrote[k])) back[k] = was[k];
+    shown.synced = syncedOf(rev, wrote);
+    applyRemote({ ...back, rev }, true, true);
+    shown.synced = synced; // (what the store has didn't change)
+    lastJson = null;
+    Promise.resolve().then(() => flush()); // after applyRemote's own microtask
   }
   // The store's own document, replacing what's here ("Reload (discard my changes)" after a change on disk): applied as
   // a revert, and taken as the synced base, so a later change from elsewhere merges against it, never against what
@@ -4220,7 +4236,7 @@ export function createNotebook(root, opts = {}) {
     warm,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
-    load, snapshot, storeSnapshot, applyRemote, replace, adopt, flush, saved,
+    load, snapshot, storeSnapshot, applyRemote, replace, takeBack, adopt, flush, saved,
     setMeta(patch) { meta = { ...meta, ...patch }; gateCfg = null; schedule(); },
     /** Count this document's pictures in `budget` (a board's: shared by its
      * pictures, notes and code, afresh for each document shown, image-size.ts). */

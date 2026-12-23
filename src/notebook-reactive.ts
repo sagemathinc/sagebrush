@@ -694,11 +694,12 @@ export class Reactive {
   // Page-order scoping: the code each cell runs.  A name defined by several
   // cells (not all the same import) and read by one is renamed in the later
   // definitions and the cells reading them; names that cannot be renamed
-  // keep their multiple-definition error.
-  private async effectiveCodes(sources: Map<string, string>): Promise<Map<string, string>> {
+  // keep their multiple-definition error.  (`use` false: only asked, the
+  // names of the code that runs stay as they are.)
+  private async effectiveCodes(sources: Map<string, string>, use = true): Promise<Map<string, string>> {
     const eff = new Map(sources);
     if (!this.host.rename || sources.size < 2) {
-      this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, new Map()) : new Map();
+      if (use) this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, new Map()) : new Map();
       return eff;
     }
     const an = new Map<string, CellAnalysis>();
@@ -741,7 +742,7 @@ export class Reactive {
         taken.add(name + SCOPE_SEP + k);
       }
     }
-    this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, scoped) : scoped;
+    if (use) this.scoped = testHooks?.scopedInPlace ? testHooks.scopedInPlace(this.scoped, scoped) : scoped;
     return eff;
   }
 
@@ -771,6 +772,31 @@ export class Reactive {
     return out;
   }
 
+  // The graph as it would be with these cells' code as now in the editor (the other cells' as registered); nothing changes.
+  private async graphNow(edited: string[], cells: CellInfo[]): Promise<NotebookGraph> {
+    const sources = new Map<string, string>();
+    for (const c of cells) {
+      const source = edited.includes(c.id) ? c.code : this.registered.get(c.id)?.source;
+      if (source !== undefined) sources.set(c.id, source);
+    }
+    const list: GraphCell[] = [];
+    for (const [id, code] of await this.effectiveCodes(sources, false)) {
+      const a = await this.host.analyze(code);
+      list.push("error" in a ? { id, code, error: a.error } : { id, code, analysis: a });
+    }
+    const graph = new NotebookGraph(list);
+    graph.setFiles(this.files);
+    graph.setShown(this.shown);
+    return graph;
+  }
+  // (graphNow for the action in progress, when it runs cells while others wait "changed"; else null)
+  private asNow: NotebookGraph | null = null;
+  // Whether a cell asked for runs without `p`, a "changed" one above it: only where that one's new code gives it nothing
+  // and its old code never ran here, so left nothing; else it waits, stale.
+  private runsWithout(p: string, id: string): boolean {
+    return !!this.asNow && !this.asNow.parents(id).has(p) && !this.outcome.has(p);
+  }
+
   private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> {
     if (this.actionSession !== this.session) return this.report([], [], [], []);
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
@@ -780,8 +806,14 @@ export class Reactive {
     const present = new Set(cells.map((c) => c.id));
     ids = ids.filter((id) => present.has(id));
     // (never-run cells the cells run need, by their text now: submitted with them, so that they run first; so is a
-    // "changed" one)
-    for (const [id, why] of this.byHand(cells)) if (why === "changed") pending = [...pending, id];
+    // "changed" one, whatever way they need it: a name it defines or changes in place, a file, an output)
+    const waiting = [...this.byHand(cells)].filter(([, why]) => why === "changed").map(([id]) => id);
+    pending = [...pending, ...waiting];
+    this.asNow = waiting.length && ids.length ? await this.graphNow([...ids, ...pending], cells) : null;
+    if (this.asNow) {
+      const above = this.asNow.closure(ids, { children: false, inclusive: false });
+      ids = [...ids, ...waiting.filter((id) => !ids.includes(id) && above.has(id))];
+    }
     if (pending.length && ids.length) ids = [...ids, ...(await this.upstream(ids, pending, cells)).pending];
     const before = new Set(this.graph.ids);
     const errorsBefore = new Set(this.errors.keys());
@@ -964,7 +996,7 @@ export class Reactive {
     }
     const byHand = this.byHand();
     // optional cells not run: manual ones, and everything downstream of them (a "changed" one not even where a cell
-    // asked for reads it, which runs without it)
+    // asked for reads it: runsWithout)
     const held = new Set<string>();
     const off = optional.filter((id) => byHand.has(id) && (!all || byHand.get(id) === "changed"));
     for (const [id, why] of byHand) if (why === "changed" && required.delete(id)) off.push(id);
@@ -1071,7 +1103,7 @@ export class Reactive {
           else if (!order.includes(p) && this.outcome.get(p) === "stopped") block = { by: p, why: "interrupted" };
           // (a parent that did not run because of another: that one)
           else if (!order.includes(p) && this.outcome.get(p) === "cancelled" && this.cancelledBy.has(p)) block = this.cancelledBy.get(p);
-          else if (stale.has(p) && !(own.has(id) && byHand.get(p) === "changed")) {
+          else if (stale.has(p) && !(own.has(id) && byHand.get(p) === "changed" && this.runsWithout(p, id))) {
             stale.add(id);
             this.markStale(id, "ancestor");
             block = undefined;

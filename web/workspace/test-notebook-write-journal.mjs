@@ -413,6 +413,38 @@ try {
       "W4l: a tab that follows drops the replaced cell's manual mark and run time", { writer, follows, had, was, w2, got, has, look });
     await F.close();
   }
+  // W4p: in a tab that follows, a raw cell's text goes when code replaces it, and a run time when raw text does
+  {
+    const p = "/w4p.ipynb";
+    await create(A, p, nbJson(["1"]));
+    await write(A, p, { cells: [{ id: "a", type: "raw", code: "x = 1\r\nprint(x)" }, { id: "b", code: "x = 1", ms: 20, metadata: manual }] }, await revOf(p));
+    const ref = await refOf(A, p), writer = await opened(A, ref), F = await tab(`${base}?nb=${ref}&reactive=1`);
+    tabs.push(F);
+    const follows = await F.until(`${NB}.store.readOnly === "other" && !!${NB}.reactive`), had = await F.ev(`${NB}.snapshot().cells[1].ms`);
+    const step = async (cells, type) => {
+      const w = await write(A, p, { cells }, await revOf(p));
+      await F.until(`${NB}.cells()[1].type === ${J(type)}`, 10000);
+      return w.ok;
+    };
+    const ok1 = await step([{ id: "a", code: "print(42)" }, { id: "b", type: "raw", code: "notes" }], "raw");
+    const ok2 = await step([{ id: "a", code: "print(42)" }, { id: "b", code: "x = 2" }], "code");
+    const there = await F.ev(`${NB}.snapshot().cells.map(({ code, ms = null }) => ({ code, ms }))`);
+    check(writer && follows && had === 20 && ok1 && ok2 && J(there) === J([{ code: "print(42)", ms: null }, { code: "x = 2", ms: null }]),
+      "W4p: a tab that follows keeps no raw text of a cell made code, nor its run time from before it was raw", { writer, follows, had, ok1, ok2, there });
+    await F.close();
+  }
+  // W4q: a manual cell that changes a list, replaced: a Run of the list's reader runs the new code first, never the old
+  {
+    const p = "/w4q.ipynb";
+    await create(A, p, nbJson(["1"]));
+    const cells = [{ id: "a", code: "v = []" }, { id: "b", code: "v.append(1)", metadata: manual }, { id: "c", code: "print(v)" }];
+    await write(A, p, { cells }, await revOf(p));
+    const writer = await opened(A, await refOf(A, p));
+    cells[1] = { id: "b", code: "v.append(2)", metadata: { tags: ["edited"] } };
+    const w = await write(A, p, { cells }, await revOf(p));
+    const got = await A.ev(`(async () => { const nb = ${NB}; await nb.run(nb.cells()[2]); await nb.saved(); return { out: nb.cells()[2].out.textContent.trim(), stale: [...nb.reactive.stale] }; })()`);
+    check(writer && w.ok && got.out === "[2]" && !got.stale.length, "W4q: a manual cell changing a list, replaced: running the list's reader runs the new code first", { writer, w, got });
+  }
   // W4m: what the writer's tab says of a manual cell goes with its mark, and comes with it
   {
     const p = "/w4m.ipynb";
@@ -529,6 +561,48 @@ try {
     check(writer && follows && paused && took && o && !o.ok && o.code === "conflict" && commits === 0 && rc?.codes?.[0]?.includes("7") && !/agent/.test(J([rc, shownC])), "W5: the holder held after its save while the person takes the notebook over in another tab: nothing applied there (no commit reached), the person's text kept, and the write ends as a conflict", { writer, follows, paused, took, o, commits, rc, shownC });
     await B.ev(`window.__sbTestWritePause = null`);
     await C.close(); await B.close();
+  }
+  // W5d: an agent's write whose save fails (the workspace's lock held elsewhere past the save's 10 s, its version already
+  // in the history) is taken back; what the person typed meanwhile stays, there and once saved and opened again, in
+  // cells the write left alone, changed and added; nothing of the write does in the cells not typed in
+  {
+    const k = "w5d", p = "/w5d.ipynb";
+    await create(A, p, nbJson(["1"]));
+    const cells = [{ id: "x", code: "x = 1" }, { id: "y", code: "y = 1" }, { id: "z", code: "z = 1" }, { id: "gone", code: "g = 1" }, { id: "raw", type: "raw", code: "a\r\nb\rc" }];
+    await write(A, p, { cells }, await revOf(p));
+    const ref = await refOf(A, p), B = await tab(`${base}?nb=${ref}`);
+    tabs.push(B);
+    const writer = await B.until(`!!(${NB}.store.journaled && ${NB}.store.writer && ${NB}.store.ready && ${NB}.store.history?.head())`, 15000);
+    const r = await read(A, p);
+    await pauseAt(B, "commit");
+    const marks = { tags: ["agent"] }, [x, y, z, , ...rest] = cells;
+    const doc = { tag: "agent", cells: [{ ...x, code: "x = 2", metadata: marks }, { ...y, metadata: marks }, { ...z, code: "z = 2", metadata: marks }, { id: "new", code: "n = 1" }, { id: "new2", code: "m = 1" }, ...rest] };
+    await A.ev(`(() => { window.__w ??= {}; window.__w[${J(k)}] = null; window.__sbTestWs.asAgent(${J(AUTHOR)}).write(${J(p)}, ${J(doc)}, { base: ${r.rev} }).then((r) => { window.__w[${J(k)}] = { ok: true, rev: r.rev }; }, (e) => { window.__w[${J(k)}] = { ok: false, code: e.code ?? null, msg: e.message }; }); return true; })()`);
+    const paused = await B.until(`window.__wp.at === "commit"`, 10000);
+    const C = await tab(base);
+    tabs.push(C);
+    // (its version kept first, then the lock taken, then its record's save asked for)
+    const versions = `${NB}.store.history.versions().length`, had = await B.ev(versions);
+    await B.ev(`(window.sagebrush.notebook.store.t2Hold = new Promise((go) => { window.__t2 = go; }), true)`);
+    await resume(B);
+    const applied = await B.until(`${NB}.snapshot().cells[0].code === "x = 2" && ${versions} > ${had}`, 5000);
+    await C.ev(`new Promise((had) => { navigator.locks.request("sagebrush-workspace", () => new Promise((go) => { window.__letGo = go; had(true); })); })`);
+    await B.ev(`(window.sagebrush.notebook.store.t2Hold = null, window.__t2(), true)`);
+    // (typed as the save fails, before the write is taken back: any earlier than half a second, and a next save has it)
+    await B.ev(`(() => { const off = ${NB}.on("saved", (s) => { if (!/^not saved/.test(s)) return; off(); for (const [id, more] of [["x", "  # mine"], ["y", "  # keep this note"], ["new", "  # and this"]]) { const c = ${NB}.cells().find((c) => c.id === id); c.ta.value += more; c.ta.dispatchEvent(new Event("input", { bubbles: true })); } }); return true; })()`);
+    const back = await B.until(`${NB}.snapshot().cells.some((c) => c.code === "z = 1")`, 15000);
+    await C.ev(`(window.__letGo(), true)`);
+    const o = await outcome(A, k, 60000);
+    await B.ev(`(async () => { for (let i = 0; i < 5; i++) { try { await ${NB}.saved(); return true; } catch { await new Promise((r) => setTimeout(r, 500)); } } return false; })()`);
+    const want = [["x", "x = 2  # mine"], ["y", "y = 1  # keep this note"], ["z", "z = 1"], ["gone", "g = 1"], ["new", "n = 1  # and this"], ["raw", "a\r\nb\rc"]].sort();
+    const is = (d) => J(d.cells.map((c) => [c.id, c.code]).sort()) === J(want) && d.cells.every((c) => c.id === "x" || !c.metadata) && d.tag === undefined;
+    const now = await B.ev(`${NB}.snapshot()`), kept = (await read(A, p)).content;
+    await B.close();
+    const D = await tab(`${base}?nb=${ref}`);
+    tabs.push(D);
+    const next = await D.ev(`${NB}.snapshot()`);
+    check(writer && paused && applied && back && o && !o.ok && is(now) && is(kept) && is(next), "W5d: an agent's write whose save fails is taken back, and what the person typed just before it failed stays", { writer, paused, applied, back, o, now: now.cells, tag: now.tag, kept: is(kept), next: is(next) });
+    await D.close(); await C.close();
   }
   // W5b (S1): the holder held at the commit (after "ready") while the person takes the notebook over: it applies
   // nothing (its page never shows the agent's text), and the write then ends as a conflict
