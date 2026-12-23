@@ -318,17 +318,20 @@ _TRY = (". You might want to try:\n"
 # (the formats pandas 3.1 reads a string in without being given one: a scalar
 # in whichever matches, a list in the one its first string matches)
 _SHAPES = [
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), "%Y-%m-%d"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})"), "%Y-%m-%d %H:%M"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})"), "%Y-%m-%d %H:%M:%S"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{1,6})"), "%Y-%m-%d %H:%M:%S.%f"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})"), "%Y-%m-%dT%H:%M"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})"), "%Y-%m-%dT%H:%M:%S"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{1,6})"), "%Y-%m-%dT%H:%M:%S.%f"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})"), "%Y-%m-%d"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2})"), "%Y-%m-%d %H:%M"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2}):(\d{2})"), "%Y-%m-%d %H:%M:%S"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2}):(\d{2})\.(\d{1,6})"), "%Y-%m-%d %H:%M:%S.%f"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2})"), "%Y-%m-%dT%H:%M"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2}):(\d{2})"), "%Y-%m-%dT%H:%M:%S"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2}):(\d{2})\.(\d{1,6})"), "%Y-%m-%dT%H:%M:%S.%f"),
     (re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})"), "%m/%d/%Y"),
     (re.compile(r"(\d{4})(\d{2})(\d{2})"), "%Y%m%d"),
+    (re.compile(r"(\d{4})-(\d{2})"), "%Y-%m"),
+    (re.compile(r"(\d{4})"), "%Y"),
 ]
-_NAT_TEXT = ("", "NaT", "nat", "NAT")
+# (pandas' nat_strings, and the empty string: as they are, not with spaces around them)
+_NAT_TEXT = ("", "NaT", "nat", "NAT", "nan", "NaN", "NAN")
 
 
 def _shape_of(t):
@@ -356,25 +359,61 @@ def _checked(t, y, mo, d, h=0, mi=0, sec=0, us=0):
 def _build(t, rx, fmt):
     g = rx.fullmatch(t).groups()
     if fmt == "%m/%d/%Y":
-        return _checked(t, int(g[2]), int(g[0]), int(g[1]))
+        mo, d = int(g[0]), int(g[1])
+        if mo > 12 >= d > 0:
+            # (a first number that is no month: the day, as pandas reads it, with its warning)
+            mo, d = d, mo
+            _warn("Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass "
+                  "`dayfirst=True` or specify a format to silence this warning.")
+        elif mo > 12 or mo == 0:
+            raise DateParseError("Invalid date specified (%d/%d)" % (mo, d))
+        return _checked(t, int(g[2]), mo, d)
+    if len(g) < 3:
+        return _checked(t, int(g[0]), int(g[1]) if len(g) > 1 else 1, 1)
     rest = [int(x) for x in g[3:6]] + ([int(g[6].ljust(6, "0"))] if len(g) > 6 else [])
     return _checked(t, int(g[0]), int(g[1]), int(g[2]), *rest)
 
 
+# (the words dateutil's parser knows)
+_DATE_WORDS = frozenset((
+    "at on and ad m t of st nd rd th mon monday tue tuesday wed wednesday thu thursday fri friday sat saturday sun sunday "
+    "jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov "
+    "november dec december h hour hours minute minutes s second seconds am a pm p utc gmt z").split())
+
+
+_MONTH_WORDS = frozenset("jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov november "
+                         "dec december".split())
+# (the words the parser passes over)
+_SKIPPED = frozenset("at on and ad m t of st nd rd th".split())
+# (the quarters pandas reads: 2024q1, 24-q1, 1q2024, ...)
+_QUARTER = re.compile(r"(?:\d\d|\d{4})-?q[1-4]|(?:\d|\d{3}) q[1-4]|[1-4]q(?:-\d|-?\d\d|-?\d{4}| \d| \d{3})", re.I)
+
+
 def _unparsed(s):
-    t = s.strip()
-    # (no digit at all: pandas' DateParseError; else a form this subset doesn't read)
-    if not re.search(r"\d", t):
+    # (no digit and not one month's name alone, or a word that is no part of a date, a time zone's name in capitals aside: pandas'
+    # DateParseError; else a form this subset doesn't read; "now" and "today" are read as they are here only, not "Today")
+    words = re.findall(r"[^\W\d_]+", s)
+    if not _QUARTER.fullmatch(s) and s not in ("now", "today") and (
+            any(w.lower() not in _DATE_WORDS and w != w.upper() for w in words)
+            or not re.search(r"\d", s) and (sum(w.lower() in _MONTH_WORDS for w in words) != 1
+                                            or any(w.lower() not in _MONTH_WORDS and w.lower() not in _SKIPPED for w in words))):
         return DateParseError("Unknown datetime string format, unable to parse: %s" % s)
     return _subset("reading the time %r (only ISO dates and times, M/D/YYYY and YYYYMMDD are read)" % s[:60])
 
 
+def _warn(message):
+    import warnings
+    warnings.warn(message, UserWarning, stacklevel=5)
+
+
 def _parse(s):
-    """A string as pandas 3.1 reads it alone (a scalar): 'NaT' and '' are
-    NaT."""
-    t = s.strip()
-    if t in _NAT_TEXT:
+    """A string as pandas 3.1 reads it alone (a scalar): 'NaT', 'nan' and
+    '' are NaT."""
+    if s in _NAT_TEXT:
         return NaT
+    t = s.strip()
+    if not t:
+        raise DateParseError("Unable to parse datetime string: %s" % s)
     sh = _shape_of(t)
     if sh is None:
         raise _unparsed(s)
@@ -418,26 +457,40 @@ def string_bounds(s):
     return lo_us, lo_us + span - 1
 
 
-def _parse_like(s, rx, fmt):
-    """s in the format a list's first string gave, or pandas' ValueError."""
+def _guess(s):
+    """The format of a list's first string, as pandas' guess_datetime_format
+    gives it: the spaces around it kept, %d/%m/%Y (with pandas' warning)
+    where the first number is no month; None where it names no real time (the
+    strings are then read one by one, as pandas does with its warning)."""
     t = s.strip()
-    if t in _NAT_TEXT:
-        return NaT
-    if rx.fullmatch(t):
-        return _build(t, rx, fmt)
-    m = rx.match(t)
-    if m:
-        raise ValueError("unconverted data remains when parsing with format \"%s\": \"%s\"" % (fmt, t[m.end():]) + _TRY)
-    raise ValueError("time data \"%s\" doesn't match format \"%s\"" % (s, fmt) + _TRY)
+    sh = _shape_of(t)
+    if sh is None:
+        return None
+    try:
+        _build(t, *sh)
+    except DateParseError:
+        return None
+    fmt = sh[1]
+    if fmt == "%m/%d/%Y" and int(t.split("/")[0]) > 12:
+        fmt = "%d/%m/%Y"
+    if t != s and fmt in ("%Y", "%Y-%m"):
+        # (pandas guesses no format for a year, or a year and month, among spaces)
+        return None
+    at = s.index(t)
+    return s[:at] + fmt + s[at + len(t):]
 
 
 # (CPython's _strptime patterns, which pandas 3.1's array_strptime uses: a month of 13 or a day-of-year of 367 doesn't match)
 _FMT = {"%Y": r"(?P<Y>\d\d\d\d)", "%m": r"(?P<m>1[0-2]|0[1-9]|[1-9])", "%d": r"(?P<d>3[0-1]|[1-2]\d|0[1-9]|[1-9]| [1-9])",
         "%H": r"(?P<H>2[0-3]|[0-1]\d|\d| \d)", "%M": r"(?P<M>[0-5]\d|\d)", "%S": r"(?P<S>6[0-1]|[0-5]\d|\d)", "%y": r"(?P<y>\d\d)",
-        "%f": r"(?P<f>[0-9]{1,6})", "%j": r"(?P<j>36[0-6]|3[0-5]\d|[1-2]\d\d|0[1-9]\d|00[1-9]|[1-9]\d|0[1-9]|[1-9])", "%%": "%"}
+        "%f": r"(?P<f>[0-9]{1,9})", "%j": r"(?P<j>36[0-6]|3[0-5]\d|[1-2]\d\d|0[1-9]\d|00[1-9]|[1-9]\d|0[1-9]|[1-9])", "%%": "%"}
 
 
-def _parse_format(s, fmt):
+# (the pattern of the last format used, by the format)
+_COMPILED = {}
+
+
+def _format_pattern(fmt):
     # (a format of %Y %m %d %H %M %S %y %f and literal text: the directives the corpus uses)
     pat = []
     i = 0
@@ -448,20 +501,38 @@ def _parse_format(s, fmt):
                 raise _subset("to_datetime's format directive %r" % d)
             pat.append(_FMT[d])
             i += 2
+        elif fmt[i].isspace():
+            # (a run of whitespace matches any run, as strptime's)
+            while i < len(fmt) and fmt[i].isspace():
+                i += 1
+            pat.append(r"\s+")
         else:
             pat.append(re.escape(fmt[i]))
             i += 1
-    t = s.strip()
+    _COMPILED.clear()
+    rx = _COMPILED[fmt] = re.compile("".join(pat), re.IGNORECASE)
+    return rx
+
+
+def _parse_format(s, fmt):
+    rx = _COMPILED.get(fmt) or _format_pattern(fmt)
+    # (the string as it is, not stripped, letters in either case, as strptime matches)
+    t = s
     if t in _NAT_TEXT:
         return NaT
-    rx = re.compile("".join(pat))
     m = rx.fullmatch(t)
+    if not m and t in ("now", "today"):
+        raise _subset("reading the time %r" % t)
     if not m:
         pm = rx.match(t)
         if pm:
             raise ValueError("unconverted data remains when parsing with format \"%s\": \"%s\"" % (fmt, t[pm.end():]) + _TRY)
         raise ValueError("time data \"%s\" doesn't match format \"%s\"" % (s, fmt) + _TRY)
     g = m.groupdict()
+    if g.get("f") and len(g["f"]) > 6:
+        if g["f"][6:].strip("0"):
+            raise _subset("a time with nanoseconds")
+        g["f"] = g["f"][:6]
     y = int(g["Y"]) if g.get("Y") else (2000 + int(g["y"]) if int(g["y"]) < 69 else 1900 + int(g["y"])) if g.get("y") else 1900
     if g.get("j"):
         # (a day of the year: counted from 1 January, into the next year past its end, as pandas' strptime)
@@ -477,10 +548,13 @@ def _checked_fmt(t, y, mo, d, h, mi, sec, us):
     # seconds 60 and 61 run on into the next minute)
     if not 1685 <= y <= 2255:
         raise _subset("a time outside the years 1685 to 2255")
-    last = (date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)).day
-    if d > last:
-        raise ValueError("day %d must be in range 1..%d for month %d in year %d" % (d, last, mo, y))
-    return datetime(y, mo, d, h, mi, min(sec, 59), us) + timedelta(seconds=max(0, sec - 59))
+    if d > 28:
+        last = (date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)).day
+        if d > last:
+            raise ValueError("day %d must be in range 1..%d for month %d in year %d" % (d, last, mo, y))
+    if sec < 60:
+        return datetime(y, mo, d, h, mi, sec, us)
+    return datetime(y, mo, d, h, mi, 59, us) + timedelta(seconds=sec - 59)
 
 
 _UNITS = {"D": 86400 * 10 ** 6, "s": 10 ** 6, "ms": 10 ** 3, "us": 1}
@@ -493,11 +567,17 @@ def _number_us(v, unit, origin_us, scalar):
         # (pandas 3.1 makes a list with a fractional number datetime64[ns]: not here; a scalar is a Timestamp)
         if not scalar and not float(v).is_integer():
             raise _subset("to_datetime of a list with a fractional number (a datetime64[ns] result)")
-        exact = float(v) * _UNITS[unit]
-        # (a fraction of a microsecond is a nanosecond Timestamp in pandas: not here)
-        if exact != int(exact):
+        v = float(v)
+        if v in (float("inf"), float("-inf")):
+            raise ValueError("cannot convert input with unit '%s'" % unit)
+        # (pandas' cast_from_unit: the fraction rounded to the digits of the unit's nanoseconds, then truncated to
+        # them; a fraction of a microsecond is a nanosecond Timestamp in pandas: not here)
+        ns = _UNITS[unit] * 1000
+        whole = int(v)
+        ns = whole * ns + int(round(v - whole, len(str(ns)) - 1) * ns)
+        if ns % 1000:
             raise _subset("to_datetime of a number below a microsecond (a nanosecond result)")
-        us = origin_us + int(exact)
+        us = origin_us + ns // 1000
     else:
         us = origin_us + int(v) * _UNITS[unit]
     if not -_EXACT < us < _EXACT:
@@ -507,7 +587,7 @@ def _number_us(v, unit, origin_us, scalar):
 
 def _one(v, fmt, like, unit, origin_us, scalar, errors):
     """The microseconds of one value (NAT_INT for a missing one); `like`, a
-    list's inferred format for its strings."""
+    list's guessed format for its strings."""
     from ._pd_dtypes import is_missing
     try:
         if v is None or v is NaT or is_missing(v):
@@ -520,7 +600,7 @@ def _one(v, fmt, like, unit, origin_us, scalar, errors):
             if fmt is not None:
                 d = _parse_format(v, fmt)
             elif like is not None:
-                d = _parse_like(v, *like)
+                d = _parse_format(v, like)
             else:
                 d = _parse(v)
             return NAT_INT if d is NaT else as_us(d)
@@ -537,13 +617,17 @@ def _many(vals, fmt, unit, origin_us, errors):
     import numpy as np
     like = None
     if fmt is None:
-        first = next((v for v in vals if isinstance(v, str) and v.strip() not in _NAT_TEXT), None)
-        if first is not None:
-            like = _shape_of(first.strip())
+        from ._pd_dtypes import is_missing
+        # (the first value present: where it isn't a string, each string is read by itself)
+        first = next((v for v in vals if not is_missing(v) and not (isinstance(v, str) and v in _NAT_TEXT)), None)
+        if isinstance(first, str):
+            like = _guess(first)
             if like is None:
-                if errors != "coerce":
-                    raise _unparsed(first)
-        elif vals and all(isinstance(v, str) for v in vals):
+                _warn("Could not infer format, so each element will be parsed individually, falling back to `dateutil`. "
+                      "To ensure parsing is consistent and as-expected, please specify a format.")
+        elif first is not None:
+            pass
+        elif vals and all(isinstance(v, str) and v.lower() != "nan" for v in vals):
             raise _subset("to_datetime of strings that are all NaT (pandas makes datetime64[s] of them)")
     return np.array([_one(v, fmt, like, unit, origin_us, False, errors) for v in vals], dtype=np.int64)
 
@@ -552,12 +636,16 @@ def to_datetime(arg, errors="raise", dayfirst=False, yearfirst=False, utc=False,
     """pandas' to_datetime for naive times: a string, datetime or number
     gives a Timestamp (or NaT), a list, tuple or array a DatetimeIndex, a
     Series a Series of datetime64[us]."""
+    from ._pd_dtypes import unzero
+    arg = unzero(arg)
     if errors not in ("raise", "coerce"):
         raise ValueError("errors must be one of 'raise', or 'coerce'.")
     if dayfirst or yearfirst or utc:
         raise _subset("to_datetime's dayfirst, yearfirst and utc")
     if unit is not None and unit not in _UNITS:
         raise _subset("to_datetime's unit=%r" % (unit,))
+    if format is not None and unit is not None:
+        raise ValueError("cannot specify both format and unit")
     if format is not None and (not isinstance(format, str) or format in ("ISO8601", "mixed")):
         raise _subset("to_datetime's format=%r" % (format,))
     if exact is not True and format is not None:
@@ -574,15 +662,33 @@ def to_datetime(arg, errors="raise", dayfirst=False, yearfirst=False, utc=False,
     from ._pd_series import Series
     from ._pd_index import Index
     from ._pd_column import Column
+    if has_origin and not _numeric_arg(arg):
+        raise ValueError("'%s' is not compatible with origin='%s'; it must be numeric with a unit specified" % (arg, origin))
+    from ._pd_frame import DataFrame
+    if isinstance(arg, (dict, DataFrame)):
+        raise _subset("to_datetime of a dict or a DataFrame of date parts")
     if isinstance(arg, Series):
         col = Column(DT, _many(arg._pd_col.tolist(), format, unit, origin_us, errors))
         return Series._pd_new(col, arg.index.copy(), arg.name)
     if isinstance(arg, (list, tuple, np.ndarray, Index)):
         vals = arg.tolist() if isinstance(arg, (np.ndarray, Index)) else list(arg)
-        return Index(Column(DT, _many(vals, format, unit, origin_us, errors)))
+        return Index(Column(DT, _many(vals, format, unit, origin_us, errors)), name=arg.name if isinstance(arg, Index) else None)
     if arg is None:
         return NaT
     return from_us(_one(arg, format, None, unit, origin_us, True, errors))
+
+
+def _numeric_arg(arg):
+    # (pandas' check of what an origin moves: a number, or an array of numbers)
+    if _is_int(arg) or _is_float(arg):
+        return True
+    if isinstance(arg, (list, tuple)):
+        arg = list(arg)
+        return all(_is_int(v) or _is_float(v) for v in arg)
+    from ._pd_dtypes import INTS, FLOATS
+    from ._pd_series import Series
+    from ._pd_index import Index
+    return isinstance(arg, (np.ndarray, Series, Index)) and str(arg.dtype) in INTS + FLOATS
 
 
 def fmt_times(values):
