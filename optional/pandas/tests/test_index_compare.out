@@ -159,40 +159,40 @@ Index-dates: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bo
 Index-range: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
 Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 == no-times
-Timestamp: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-Timestamp, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-NaT: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-NaT, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-datetime: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-datetime, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-date: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-date, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-'2024-01-01': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'2024-01-01', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'2024-01-02 00:00': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'2024-01-02 00:00', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'x': ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-'x', left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-'NaT': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'NaT', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'a': ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-'a', left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-None: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-None, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-nan: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-nan, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-2: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-2, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-1.5: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-1.5, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-True: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-True, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-int64: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-int64, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-float32: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-float32, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+Timestamp: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+Timestamp, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+NaT: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+NaT, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+datetime: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+datetime, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+date: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'2024-01-01', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'2024-01-02 00:00': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'2024-01-02 00:00', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'x': ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'NaT', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'a': ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+None, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+nan: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+nan, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+2: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
 list: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -205,8 +205,8 @@ list-mixed: ValueError | ValueError | ValueError | ValueError | ValueError | Val
 list-mixed, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-list-0: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-list-0, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+list-0: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+list-0, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
 array: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -217,8 +217,8 @@ array-object: ValueError | ValueError | ValueError | ValueError | ValueError | V
 array-object, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-array-0d: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
-array-0d, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+array-0d: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool empty | ndarray bool empty | TypeError | TypeError | TypeError | TypeError
 Series: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Series, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Series-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -227,7 +227,7 @@ frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueErr
 frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-times-nat: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-Index-no-times: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Index-no-times: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
 Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-int: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -237,7 +237,7 @@ Index-str-nan: ValueError | ValueError | ValueError | ValueError | ValueError | 
 Index-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-range: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-Index-empty: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Index-empty: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
 == one-time
 Timestamp: ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool T
 Timestamp, left: ndarray bool F | ndarray bool T | ndarray bool T | ndarray bool T | ndarray bool F | ndarray bool F
@@ -958,40 +958,40 @@ Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeE
 Index-range: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
 Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 == empty
-Timestamp: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-Timestamp, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-NaT: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-NaT, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-datetime: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-datetime, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-date: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-date, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'2024-01-01': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'2024-01-01', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'2024-01-02 00:00': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'2024-01-02 00:00', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'x': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'x', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'NaT': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'NaT', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'a': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-'a', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-None: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-None, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-nan: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-nan, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-2: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-2, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-1.5: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-1.5, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-True: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-True, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-int64: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-int64, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-float32: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-float32, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Timestamp: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+Timestamp, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+NaT: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+NaT, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+datetime: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+datetime, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+date: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+date, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'2024-01-01': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'2024-01-01', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'2024-01-02 00:00': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'2024-01-02 00:00', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'x': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'x', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'NaT': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'NaT', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'a': ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+'a', left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+None: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+None, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+nan: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+nan, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+2: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+2, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+1.5: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+1.5, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+True: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+True, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+int64: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+int64, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+float32: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+float32, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
 list: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -1004,8 +1004,8 @@ list-mixed: ValueError | ValueError | ValueError | ValueError | ValueError | Val
 list-mixed, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-list-0: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-list-0, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+list-0: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+list-0, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
 array: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -1016,8 +1016,8 @@ array-object: ValueError | ValueError | ValueError | ValueError | ValueError | V
 array-object, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-array-0d: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
-array-0d, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+array-0d: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
+array-0d, left: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
 Series: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Series, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Series-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -1026,7 +1026,7 @@ frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueErr
 frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-times-nat: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-Index-no-times: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Index-no-times: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
 Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-int: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
@@ -1036,7 +1036,7 @@ Index-str-nan: ValueError | ValueError | ValueError | ValueError | ValueError | 
 Index-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
 Index-range: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
-Index-empty: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Index-empty: ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty | ndarray bool empty
 == tuples
 object (1, 2, 3) ndarray bool FFF ndarray bool TTT Series bool FFF
 object range(1, 4) ndarray bool FFF ndarray bool TTT Series bool FFF
@@ -1130,8 +1130,8 @@ strs-NaT eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool 
 strs-NaT ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
 strs-NaT lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
 strs-NaT ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
-Series bool  Series bool  Series bool  Series bool  TypeError
-Series bool  Series bool  Series bool  Series bool  TypeError
+Series bool empty Series bool empty Series bool empty Series bool empty TypeError
+Series bool empty Series bool empty Series bool empty Series bool empty TypeError
 TypeError TypeError TypeError TypeError TypeError
 == lengths
 times list ('Lengths must match to compare', (3,), (2,))

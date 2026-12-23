@@ -46,7 +46,7 @@ def show(f):
         return "DataFrame %s" % ["".join("FT"[v] for v in row) for row in r.values.tolist()]
     if isinstance(r, bool) or getattr(r, "ndim", 0) == 0:
         return "%s %s" % (type(r).__name__, r)
-    return "%s %s %s" % (type(r).__name__, r.dtype, "".join("FT"[v] for v in np.ravel(r).tolist()))
+    return "%s %s %s" % (type(r).__name__, r.dtype, "".join("FT"[v] for v in np.ravel(r).tolist()) or "empty")
 
 
 for name, index in LEFT.items():
