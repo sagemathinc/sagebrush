@@ -111,6 +111,9 @@ export function registerPackageCommands(spec) {
 //  registers commands (packageCommands) imports it first; with nothing registered, nothing reads it)
 let IMPLIED = null;
 export function setImplied(t) { IMPLIED = t; }
+// (only these counters need an expansion request retained for a lazy layout renderer)
+export const LAZY_RENDER_COUNTERS = new Set(["algorithm", "ALG@line", "ALC@line"]);
+
 export function impliedBy(kind, name, opts = "") {
   if (!IMPLIED) return [];
   const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
@@ -850,7 +853,13 @@ export class Machine extends CoreMachine {
         const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
         // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
-        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
+        // (aastex and elsarticle's [authoryear] cite natbib's authors and years, as pdflatex's "(Jones et al. 1990)" shows:
+        //  marked so, the renderer's author-year citations; the other classes' natbib not marked, as before)
+        if (!off) {
+          this.setS("sb:natbib", "1", true);
+          if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") });
+          else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: pass.join(",") });
+        }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
@@ -927,6 +936,8 @@ export class Machine extends CoreMachine {
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
       const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
+      // (xspace's \xspace, the core's \sb@xspace, defined by the package, never over a document's own)
+      if (list.includes("xspace") && this.getS("m:xspace") === undefined) this.setS("m:xspace", this.getS("m:sb@xspace"), true);
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -936,7 +947,7 @@ export class Machine extends CoreMachine {
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
         if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); keyOf[n] = r.key; if (STY_READ.length < 64) STY_READ.push(n); }
       }
-      this.mark({ k: "pkg", names: list, where });
+      this.mark({ k: "pkg", names: list, where, opt: opt ? this.toks2str(opt) : "" });
       // (a package whose file is read here, in order, isn't the core's to read again: with the host's key the same
       //  path as the core's own (mainDir + name), it would be read twice, the second time after the later packages)
       this.pushArg(Object.keys(keyOf).length ? names.split(",").filter((x) => !keyOf[x.trim().replace(/^(\.\/)+/, "")]).join(",") : names);
@@ -971,7 +982,11 @@ export class Machine extends CoreMachine {
     P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
     P.prim("ExecuteOptions", function () { this.readArgRaw(); });
-    P.prim("PassOptionsToPackage", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("PassOptionsToPackage", function () {
+      const opt = this.toks2str(this.readArgRaw()), names = this.readArgString().split(",").map((n) => n.trim());
+      // (lazy renderers can decline unsupported settings from the commands actually expanded, including inputs)
+      this.mark({ k: "pkgopt", names, opt });
+    });
     P.prim("ProcessOptions", function () { star(this); });
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
@@ -1015,7 +1030,12 @@ export class Machine extends CoreMachine {
       //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
       const key = this.readArgString();
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}) });
+      // (a note's own macros expanded, as LaTeX typesets it: \cite[\apj]{k} with \newcommand{\apj}{Local} is [1, Local];
+      //  what the machine leaves, a command the renderer draws, stays as written for it)
+      const noteOf = (ts) => { if (!ts || !ts.length) return ts; this.pushList([mkChar(CAT.BGROUP, 123), ...ts, mkChar(CAT.EGROUP, 125)]); return this.readGroupExpanded(); };
+      pre = noteOf(pre); opt = noteOf(opt);
+      // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
+      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
     });
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
@@ -1230,14 +1250,20 @@ export class Machine extends CoreMachine {
     //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
     { const f = core("stepcounter");
       P.prim("stepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
+        this.pushArg(name); f.call(this, t);
         if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
       }); }
     //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
     //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
     { const f = core("refstepcounter");
       P.prim("refstepcounter", function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
+        this.pushArg(name); f.call(this, t);
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
@@ -1246,6 +1272,8 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readArgString();
+        // (a lazy renderer may own this counter without the core having a register for it; retain the request)
+        if (LAZY_RENDER_COUNTERS.has(name)) this.mark({ k: "ctrset", name });
         // Beamer's theorem counter steps in the renderer. Pass additions as deltas, not stale totals.
         if (name === "theorem" && this.getS("sb:cls") === "beamer" && this.counterReg(name) < 0) {
           this.pushList(this.readArgRaw().concat(this.csTok("relax")));
