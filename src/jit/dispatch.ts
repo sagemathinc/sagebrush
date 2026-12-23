@@ -32,6 +32,8 @@ const remove = new FinalizationRegistry<WeakRef<Dispatcher>>(ref => all.delete(r
 // undefined until the first eligible call. A failed load disables compilation
 // for the session, including calls through other decorators.
 let compiler: ReturnType<typeof loadCompiler> | undefined;
+/** The compiler, loaded once: null where it can't be. */
+export const theCompiler = () => (compiler === undefined ? (compiler = loadCompiler()) : compiler);
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_NJIT !== "0";
 // The shim already checks config.DISABLE_JIT. Also observe changes to
 // Python's environment between import and decoration, including jit_module.
@@ -50,8 +52,7 @@ function dispatcher(py: any) {
   remove.register(d, ref);
   const f: any = (...args: any[]) => {
     if (enabled && args.length === py.$sig?.args.length) {
-      if (compiler === undefined) compiler = loadCompiler();
-      const result = compiler?.tryCall(d, args);
+      const result = theCompiler()?.tryCall(d, args);
       if (result) return result.value;
     }
     d.python++;

@@ -2176,6 +2176,7 @@ export function jitSupport() {
   return {
     D,
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    f64Unary: (op: string, x: number): number | undefined => f64Unary(op, x),
     scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
   };

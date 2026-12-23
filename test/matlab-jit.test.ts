@@ -1,0 +1,140 @@
+// MATLAB functions marked %#jit (src/jit/matlab*.ts, design/jit.md): each program runs compiled and interpreted, and
+// must print the same; the report says what was compiled, so that a test can't pass by never compiling.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const CLI = join(__dirname, "..", "src", "cli.js"), FUZZ = join(__dirname, "..", "..", "scripts", "matlab-jit-fuzz.mjs");
+
+interface Run { out: string; report: string }
+function run(file: string, mode: string): Promise<Run> {
+  return new Promise((done, fail) => {
+    const p = spawn(process.execPath, [CLI, "--matlab", file], { env: { ...process.env, SAGEBRUSH_MATLAB_JIT: mode, SAGEBRUSH_JIT_REPORT: "1" }, timeout: 120_000 });
+    let out = "", report = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (report += d));
+    p.on("error", fail);
+    p.on("close", (code) => done({ out: `${out}[exit ${code}]`, report }));
+  });
+}
+/** Runs a program compiled and interpreted, checks that they agree, and gives the output and the compiled run's report. */
+async function both(src: string, mode = "1"): Promise<Run> {
+  const dir = mkdtempSync(join(tmpdir(), "matlab-jit-"));
+  try {
+    const file = join(dir, "prog.m");
+    writeFileSync(file, src);
+    const [on, off] = await Promise.all([run(file, mode), run(file, "0")]);
+    assert.equal(on.out, off.out);
+    assert.doesNotMatch(off.report, /compiled, giving/);
+    assert.doesNotMatch(on.report, /compiler: /, "an error inside the compiler");
+    return on;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const show = "function sh(v)\nfprintf('%s %s:%s\\n', class(v), mat2str(size(v)), sprintf(' %.17g', double(v(:))));\nend\n";
+const lines = (r: Run) => r.out.split("\n").slice(0, -1);
+
+test("loops, conditions, indexing and calls: the interpreter's answers, compiled", async () => {
+  const cases: [call: string, fn: string, want: string][] = [
+    ["s1(10)", "function s = s1(n) %#jit\ns = 0; for k = 1:n, s = s + k; end\nend", "double [1 1]: 55"],
+    // (the pragma among the comments before the first statement)
+    ["s2(3)", "function s = s2(n)\n% Adds.\n%#jit\ns = 0; for k = n:-1:1, s = 10*s + k; end\nend", "double [1 1]: 321"],
+    ["s3(4)", "function s = s3(n) %#jit\ns = 0; for t = 0:0.25:n/4, s = s + t; end\nend", "double [1 1]: 2.5"],
+    ["s4([1 2;3 4])", "function s = s4(A) %#jit\ns = A(end) + 10*A(end,1) + 100*A(1,end) + 1000*A(3);\nend", "double [1 1]: 2234"],
+    ["s5(3)", "function A = s5(n) %#jit\nA = zeros(n); for i = 1:n, for j = 1:i, A(i,j) = i + 10*j; end, end\nend", "double [3 3]: 11 12 13 0 22 23 0 0 33"],
+    ["s6(20)", "function r = s6(n) %#jit\nr = 0; k = 0;\nwhile true\n k = k + 1; if mod(k,2) == 0, continue; end\n if k > n, break; end\n r = r + k;\nend\nend", "double [1 1]: 100"],
+    // (a loop variable changed in the body: the next turn takes the range's next value; after the loop it is the last)
+    ["s7(3)", "function r = s7(n) %#jit\nr = 0; for k = 1:n, k = 2*k; r = r + k; end, r = r + 100*k;\nend", "double [1 1]: 612"],
+    ["s8([1 2 3],[1;2])", "function C = s8(x,y) %#jit\nC = x .* y - x ./ 2 + 1;\nend", "double [2 3]: 1.5 2.5 2 4 2.5 5.5"],
+    ["s9(5)", "function b = s9(n) %#jit\nb = true(1,n); b(2) = 0; b(3) = 7; b(4) = false;\nend", "logical [1 5]: 1 0 1 0 1"],
+    ["s10(3,-0)", "function r = s10(a,b) %#jit\nr = a / b;\nend", "double [1 1]: -Inf"],
+    ["s11([5 6 7])", "function s = s11(v) %#jit\ns = 0; for x = v, s = 10*s + x; end\nend", "double [1 1]: 567"],
+    ["s12(-7,3)", "function r = s12(a,b) %#jit\nr = 100*mod(a,b) + rem(a,b);\nend", "double [1 1]: 199"],
+    ["s13(4)", "function s = s13(n) %#jit\n[a, b] = s13b(n); if b, s = a; else, s = -a; end\nend\nfunction [x, y] = s13b(n) %#jit\nx = n^2; y = x > 10;\nend", "double [1 1]: 16"],
+    ["s14([1 2;3 4])", "function s = s14(A) %#jit\n[m, n] = size(A'); B = A'; s = m*n + numel(A) + B(1,2) + length(A);\nend", "double [1 1]: 13"],
+    ["s15(3)", "function r = s15(x) %#jit\nif x > 2 && ~(x > 5) || x == 9, r = 1; elseif x, r = 2; else, r = 3; end\nend", "double [1 1]: 1"],
+    ["s16(1)", "function r = s16(x) %#jit\nx(1) = 4; r = x;\nend", "double [1 1]: 4"],
+  ];
+  const compiled = cases.filter(([c]) => c !== "s16(1)");
+  const r = await both(cases.map(([c]) => `sh(${c});`).join("\n") + "\n" + cases.map(([, f]) => f).join("\n") + "\n" + show);
+  assert.deepEqual(lines(r), cases.map(([, , w]) => w));
+  for (const [c] of compiled) assert.match(r.report, new RegExp(`^${c.split("(")[0]}: 1 compiled calls, 0 interpreted calls, 0 given up$`, "m"));
+  assert.match(r.report, /s16: 0 compiled calls, 1 interpreted.*\n.*not compiled: it changes an array's size/);
+});
+
+test("arguments keep their values, and outputs are arrays of their own", async () => {
+  const r = await both(`A = [1 2 3]; [B, C] = g(A); B(1) = 50; sh(A); sh(B); sh(C);
+D = h(A); D(2) = 7; sh(A); sh(D);
+E = k(A); E(3) = 9; sh(A);
+function [X, Y] = g(X) %#jit
+X(2) = 20; Y = X; Y(3) = 30;
+end
+function X = h(X) %#jit
+end
+function Z = k(X) %#jit
+Z = X; Z(1) = Z(1) + 1;
+end
+${show}`);
+  assert.deepEqual(lines(r), ["double [1 3]: 1 2 3", "double [1 3]: 50 20 3", "double [1 3]: 1 20 30", "double [1 3]: 1 2 3", "double [1 3]: 1 7 3", "double [1 3]: 1 2 3"]);
+  assert.equal(r.report.match(/: 1 compiled calls, 0 interpreted/g)?.length, 3);
+});
+
+test("what the compiled code gives up on, the interpreter answers: errors, growth, complex results, unset variables", async () => {
+  const f = (name: string, body: string, params = "x") => `function r = ${name}(${params}) %#jit\n${body}\nend\n`;
+  const calls = ["range([1 2 3])", "zero([1 2 3])", "half([1 2 3])", "grow([1 2 3])", "root(-4)", "pw(-8)", "unset(-1)", "never(0)", "nan(NaN)", "sizes([1 2 3])", "fails(3)", "missing()"];
+  const r = await both(calls.map((c) => `try, sh(${c}); catch e, disp(e.message); end`).join("\n") + "\n" +
+    f("range", "r = 0; for k = 1:4, r = r + x(k); end") + f("zero", "r = 0; for k = 0:2, r = r + x(k); end") + f("half", "r = x(1.5);") +
+    f("grow", "for k = 1:5, x(k) = k; end, r = x;") + f("root", "r = sqrt(x);") + f("pw", "r = x^(1/3);") +
+    f("unset", "if x > 0, y = 1; end, r = y;") + f("never", "for k = 1:x, end, r = k;") + f("nan", "if x, r = 1; else, r = 2; end") +
+    f("sizes", "r = x + [1 2];") + f("fails", "r = x; if x > 2, error('too big: %d', x); end") + f("missing", "r = x + 1;") + show);
+  assert.match(r.out, /Index exceeds the number of array elements/);
+  assert.match(r.out, /double \[1 5\]: 1 2 3 4 5/);
+  assert.match(r.out, /double \[0 0\]:/);
+  assert.match(r.out, /too big: 3/);
+  // (each was compiled, and gave its call back: but missing, whose argument is never there)
+  for (const c of calls.slice(0, -1)) assert.match(r.report, new RegExp(`^${c.split("(")[0]}: 0 compiled calls, 1 interpreted calls, 1 given up$`, "m"));
+});
+
+test("a function that keeps giving up is left to the interpreter", async () => {
+  const r = await both("s = 0; for k = 1:20, s = s + numel(g([1 2], k)); end, sh(s);\nfunction x = g(x, k) %#jit\nx(k + 2) = 1;\nend\n" + show);
+  assert.match(r.report, /^g: 0 compiled calls, 20 interpreted calls, 4 given up$/m);
+});
+
+test("what is not compiled is refused with a reason, and runs as written", async () => {
+  const bodies: Record<string, [string, RegExp]> = {
+    prints: ["r = x", /a statement that prints/], cells: ["c = {x}; r = c{1};", /a cell array/], text: ["s = 'a'; r = double(s);", /text/],
+    field: ["s.a = x; r = s.a;", /a structure or a cell array/], sw: ["switch x, case 1, r = 1; otherwise, r = 2; end", /a switch statement/],
+    tr: ["try, r = x; catch, r = 0; end", /a try statement/], hand: ["f = @(t) t + 1; r = f(x);", /a function handle/], gl: ["global G; G = x; r = G;", /a global variable/],
+    outer: ["r = other(x);", /a call of other, which is not marked/], prod: ["A = [x 1;1 x]; A = A*A; r = A(1);", /a matrix product/], rec: ["if x < 1, r = 0; else, r = x + rec(x-1); end", /recursion/],
+    slice: ["A = [x 1 2]; r = A(:); r = r(3);", /an index of a whole row or column/], un: ["r = constructor(x);", /a call of constructor/],
+  };
+  const names = Object.keys(bodies);
+  const r = await both(names.map((n) => `try, sh(${n}(3)); catch e, disp(e.message); end`).join("\n") + "\n" +
+    names.map((n) => `function r = ${n}(x) %#jit\n${bodies[n][0]}\nend\n`).join("") + "function r = other(x)\nr = 2*x;\nend\n" + show);
+  for (const n of names) assert.match(r.report, new RegExp(`^${n}: 0 compiled calls.*(\\n  .*)*not compiled: .*${bodies[n][1].source}`, "m"), n);
+});
+
+test("only marked functions are compiled", async () => {
+  const src = (mark: string) => `sh(f(3));\nfunction r = f(n)\n${mark}\nr = 0; for k = 1:n, r = r + k; end\nend\n` + show;
+  for (const mark of ["", "% jit", "%#jitter", "% %#jit", "r = 1; %#jit"]) assert.equal((await both(src(mark))).report.trim(), "", mark);
+  assert.match((await both(src("%#jit"))).report, /^f: 1 compiled/);
+  assert.match((await both(src(""), "force")).report, /^f: 1 compiled/m);
+});
+
+test("a built-in's name taken by a function of the program's is that function", async () => {
+  const r = await both("sh(f(-3));\nfunction r = f(x) %#jit\nr = abs(x);\nend\nfunction r = abs(x) %#jit\nr = 100 + x;\nend\n" + show);
+  assert.deepEqual(lines(r), ["double [1 1]: 97"]);
+});
+
+test("random programs: compiled and interpreted agree", async () => {
+  let compiled = 0;
+  await Promise.all([1, 2, 3, 4].map(async (seed) => {
+    const src = spawnSync(process.execPath, [FUZZ, String(seed), "8"], { encoding: "utf8" }).stdout;
+    compiled += (await both(src)).report.match(/compiled, giving/g)?.length ?? 0;
+  }));
+  assert.ok(compiled >= 15, `${compiled} signatures compiled`);
+});

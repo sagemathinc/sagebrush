@@ -60,8 +60,8 @@ if (isMainThread) {
   await send({ startDir: "/work" });
   await send({ init: { limits: null } });
   let id = 0;
-  const cell = async (code, want, sage = false) => {
-    await send({ code, sage, id: ++id });
+  const cell = async (code, want, sage = false, matlab = false) => {
+    await send({ code, sage, matlab, id: ++id });
     const out = messages.filter(m => m.id === id);
     const stream = name => out.filter(m => m.stream === name).map(m => m.text).join("");
     assert.ok(out.some(m => m.done && !m.error), stream("stderr") || code);
@@ -91,6 +91,13 @@ if (isMainThread) {
       await cell("import math\ndef nested(x): return math.sqrt(f(x))\nnumba.jit_module()\nprint(nested(8), _njit.stats(nested))", "3.0 (1, 0, 0)");
       assert.deepEqual(counts(), [1, 1]);
     }
+    // (a MATLAB function marked %#jit: compiled by the same chunk, or run as written without it)
+    await cell(`function s = addup(n) %#jit
+s = 0; for k = 1:n, s = s + k; end
+end
+disp(addup(10))`, "55", false, true);
+    await cell("import _mjit\nprint(_mjit.report().split(', ')[0])", `addup: ${+hot} compiled calls`);
+    assert.deepEqual(counts(), [1, +hot]);
     assert.equal(g.unverified, undefined);
     if (!hot) await cell("print(_njit.signatures(f), _njit.signatures(total))", "[] []");
     const notices = messages.filter(m => m.offlineMissing);

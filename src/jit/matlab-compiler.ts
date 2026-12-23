@@ -1,0 +1,114 @@
+// Compiles a marked MATLAB function for the classes of its arguments and the number of outputs asked for, and runs
+// it (design/jit.md §3.2, §3.5). The compiled code changes only arrays it made, so giving up needs no undoing.
+import { mkfloat } from "../runtime/ops";
+import * as Obj from "../runtime/object";
+import { NDArray, jitSupport } from "../runtime/numpy";
+import { type Ty, tyKey } from "./ir";
+import { Refusal, refuse } from "./infer";
+import { emitJs } from "./emit-js";
+import { type Ctx, Deopt, newCtx } from "./rt";
+import type { MatlabDispatcher, MatlabSpec } from "./state";
+import { type Def, lowerMatlab } from "./matlab";
+import { LOGICAL, LOGICALS, MATLAB, NUM, NUMS, name } from "./matlab-ops";
+
+const { D } = jitSupport();
+
+/** A MATLAB value's type, or null where compiled code does not take it: a real double or a logical, a scalar or a
+ * matrix (lib/_matlab.py's values). A NaN with a payload stays the interpreter's, as compiled code would lose it. */
+function typeOf(x: any): Ty | null {
+  switch (typeof x) {
+    case "number": return Number.isInteger(x) ? null : NUM;
+    case "boolean": return LOGICAL;
+    case "object":
+      if (x instanceof Obj.FloatBox) return x.nanBits === undefined ? NUM : null;
+      if (x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && x.shape.length === 2 && x.isC())
+        return x.dt === D.float64 ? NUMS : x.dt === D.bool ? LOGICALS : null;
+  }
+  return null;
+}
+const unbox = (x: any) => (x instanceof Obj.FloatBox ? x.v : x);
+function box(t: Ty, x: any, tag: string): any {
+  if (t.k === "union") return tag === tyKey(LOGICAL) ? x : mkfloat(x);
+  if (t.k === "scalar") return t.rep === "bool" ? x : mkfloat(x);
+  // (an array of one element is a scalar: lib/_matlab.py's _box)
+  const a = x as NDArray;
+  if (a.shape[0] !== 1 || a.shape[1] !== 1) return a;
+  return a.dt === D.bool ? a.data[a.offset] !== 0 : mkfloat(a.data[a.offset]);
+}
+
+const active = new Set<string>();
+function specialize(d: MatlabDispatcher, nargout: number, types: Ty[]): MatlabSpec {
+  const key = `${nargout}:${types.map(tyKey).join(",")}`;
+  const old = d.specs.get(key);
+  if (old && old.guards.every((g) => g())) return old;
+  const spec: MatlabSpec = { types, nargout, guards: [], jit: 0, deopts: 0 };
+  const mine = `${d.id}/${key}`;
+  const recursive = active.has(mine);
+  const builtins = new Set<string>();
+  try {
+    if (recursive) return refuse("recursion");
+    active.add(mine);
+    const def: Def & { why?: string } = (d.def ??= JSON.parse(d.tree));
+    if (def.why) return refuse(def.why);
+    const fn = lowerMatlab(def, types, nargout, {
+      local: (n) => Object.hasOwn(d.names, n),
+      builtin(n) {
+        if (builtins.has(n)) return;
+        builtins.add(n);
+        const check = () => d.builtin(n) === true;
+        spec.guards.push(check);
+        if (!check()) refuse(`${n} is not the built-in function here`);
+      },
+      callee(n, outs, ts) {
+        const g = d.globals, k = d.names[n], f = g[k], target = d.marked(f);
+        spec.guards.push(() => g[k] === f);
+        if (!target) return refuse(`a call of ${n}, which is not marked %#jit`);
+        const s = specialize(target, outs, ts);
+        spec.guards.push(...s.guards);
+        if (!s.code) return refuse(`a call of ${n}: ${s.reason}`);
+        return { ty: s.code.fn.ret!, run: s.code.run };
+      },
+    });
+    spec.code = emitJs(fn, MATLAB);
+    if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
+  } catch (e) {
+    spec.reason = e instanceof Refusal ? e.message : "compiler: " + (e as Error).message;
+  } finally {
+    if (!recursive) active.delete(mine);
+  }
+  if (!recursive) d.specs.set(key, spec);
+  return spec;
+}
+
+/** A call by compiled code: its value, or undefined where the interpreter is to run it. */
+export function tryMatlab(d: MatlabDispatcher, nargout: number, args: any[]): { value: any } | undefined {
+  const types: Ty[] = [];
+  for (const x of args) {
+    const t = typeOf(x);
+    if (t === null) return undefined;
+    types.push(t);
+  }
+  const s = specialize(d, Math.max(1, nargout), types);
+  // (a signature that keeps giving up costs its interpreter's time again and again: it is left to the interpreter)
+  if (!s.code || (s.deopts >= 4 && s.deopts > s.jit)) return undefined;
+  const c: Ctx = newCtx();
+  let r: any;
+  try {
+    r = s.code.run(c, ...args.map(unbox));
+  } catch (e) {
+    if (c.intr || Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
+    const why = e instanceof Deopt ? e.why : `exception: ${e instanceof Error ? e.message : Obj.isinstance(e, Obj.T.BaseException) ? Obj.typeName(e) : String(e)}`;
+    s.deopts++;
+    d.deopts++;
+    d.why.set(why, 1 + (d.why.get(why) ?? 0));
+    return undefined;
+  }
+  s.jit++;
+  d.jit++;
+  const t = s.code.fn.ret!;
+  return { value: t.k === "tuple" ? t.els.map((e, k) => box(e, r[k], "")) : box(t, r, c.rk) };
+}
+
+/** What was compiled and what was not, for the report: argument types, outputs, and the reason of a refusal. */
+export const matlabSignatures = (d: MatlabDispatcher) => [...d.specs.values()].map((s) => Obj.tuple([
+  s.types.map(name).join(", "), s.nargout, !!s.code, s.code ? (s.code.fn.ret!.k === "tuple" ? (s.code.fn.ret as any).els.map(name).join(", ") : name(s.code.fn.ret!)) : s.reason]));

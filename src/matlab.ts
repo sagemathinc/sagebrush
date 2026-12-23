@@ -37,6 +37,7 @@ interface Tok {
   update?: boolean; // Octave read-modify-write target (analysis only)
   args?: string[]; // a command's words (format long)
   cont?: boolean; // (the end of input) the input ended in a continuation, `...`
+  jit?: boolean; // a %#jit comment follows it
 }
 
 const KEYWORDS = new Set(
@@ -132,7 +133,11 @@ export function lex(src: string, octave = false): Tok[] {
       }
       continue;
     }
-    if (c === "%" || c === "#") { while (i < n && src[i] !== "\n") i++; continue; }
+    if (c === "%" || c === "#") {
+      if (/^%#jit(?![\w-])/.test(src.slice(i, i + 7)) && out.length) out[out.length - 1].jit = true;
+      while (i < n && src[i] !== "\n") i++;
+      continue;
+    }
     const L = line, C = col();
     if (c === "\n") {
       if (top() === "(") { newline(); sp = true; continue; }
@@ -313,7 +318,7 @@ type BinExpr = { k: "bin"; op: string; l: Expr; r: Expr };
 // (a chain of more operators than this is emitted flat: Emitter.binExpr)
 const CHAIN_FLAT = 32;
 
-type Expr =
+export type Expr =
   | { k: "num"; v: string }
   | { k: "str"; v: string; dq: boolean }
   | { k: "id"; name: string; line: number; col: number; token?: Tok }
@@ -332,8 +337,8 @@ type Expr =
   | { k: "anon"; params: string[]; body: Expr }
   | { k: "handle"; name: string };
 
-interface LValue { name: string; path: Expr[]; line: number; col: number } // path: index/field nodes, outermost last; e chains through them
-type Stmt = { line: number; col: number } & (
+export interface LValue { name: string; path: Expr[]; line: number; col: number } // path: index/field nodes, outermost last; e chains through them
+export type Stmt = { line: number; col: number } & (
   | { k: "expr"; e: Expr; print: boolean }
   | { k: "assign"; lhs: (LValue | null)[]; rhs: Expr; print: boolean; multi: boolean }
   | { k: "if"; clauses: [Expr, Stmt[]][]; els: Stmt[] | null }
@@ -347,8 +352,8 @@ type Stmt = { line: number; col: number } & (
   | { k: "cmd"; name: string; args: string[]; print: boolean }
 );
 
-// (nested: the functions defined in its body, in a file whose functions end with `end`)
-interface FuncDef { name: string; params: string[]; outs: string[]; body: Stmt[]; line: number; args: ArgEntry[]; outArgs?: ArgEntry[]; nested?: FuncDef[] }
+// (nested: the functions defined in its body, in a file whose functions end with `end`; jit: marked %#jit)
+export interface FuncDef { name: string; params: string[]; outs: string[]; body: Stmt[]; line: number; args: ArgEntry[]; outArgs?: ArgEntry[]; nested?: FuncDef[]; jit?: boolean }
 
 /** an entry of an `arguments` block: x (1,:) double {mustBeNumeric} = 0, or opts.Name ... */
 /** a classdef file: the class's definition, and the local functions after it */
@@ -375,6 +380,9 @@ export const NESTING_MESSAGE = "this code is nested too deeply";
 // steps compiles with Node's default stack, 8,300 with 400 KB, 4,500 with 250 KB), so the bound holds with 250 KB.
 export const MAX_CHAIN = 4000;
 export const CHAIN_MESSAGE = "this expression is too long";
+
+// (SAGEBRUSH_MATLAB_JIT=force compiles every function, as if each were marked: for tests)
+const forceJit = () => typeof process !== "undefined" && process.env?.SAGEBRUSH_MATLAB_JIT === "force";
 
 class Parser {
   private i = 0;
@@ -691,6 +699,9 @@ class Parser {
       }
       this.next();
     }
+    // (%#jit on the function's line, or among the comments before its first statement)
+    let jit = !!this.peek(-1).jit;
+    for (let k = 0; ["nl", "op"].includes(this.peek(k).t) && ["\n", ";", ","].includes(this.peek(k).v); k++) jit ||= !!this.peek(k).jit;
     const body: Stmt[] = [];
     const args: ArgEntry[] = [];
     const outArgs: ArgEntry[] = [];
@@ -714,6 +725,7 @@ class Parser {
     const f: FuncDef = { name, params, outs, body, line: ft.line, args };
     if (outArgs.length) f.outArgs = outArgs;
     if (nested.length) f.nested = nested;
+    if (jit) f.jit = true;
     return f;
   }
 
@@ -1662,6 +1674,16 @@ class Emitter {
     // (with an arguments block: the positional arguments declared, nargin(fun)'s count)
     const npos = f.args.length ? `, ${f.params.filter((p) => !f.args.some((a) => a.field && a.name === p)).length}` : "";
     this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"}${npos})`);
+    if (f.jit || forceJit()) this.jitMark(f, py, imports?.length ? "import statements" : opts.nest || f.nested ? "nested functions" : this.classCtx ? "a class's method" : null);
+  }
+
+  /** A function marked %#jit: its syntax tree, for the compiler (src/jit/matlab-dispatch.ts), or why it has none;
+   * the file's functions' Python names; and what a name it uses is, found as its own code finds it. */
+  private jitMark(f: FuncDef, py: string, why: string | null) {
+    const tree = why ? { why } : { name: f.name, params: f.params, outs: f.outs, args: f.args, outArgs: f.outArgs, body: f.body };
+    const json = JSON.stringify(tree, (k, v) => (k === "frame" || k === "outer" || k === "token" || k === "col" ? undefined : v));
+    const names = JSON.stringify(Object.fromEntries([...this.fnNames].map((n) => [n, pyName(n)])));
+    this.emit(`_m.jit(${py}, ${JSON.stringify(json)}, ${JSON.stringify(names)}, lambda _n: _m.${this.fileFns ? "fnf" : "fn"}(_n${this.pvArg()}))`);
   }
 
   /** an arguments block's defaults, conversions and validations, in order */

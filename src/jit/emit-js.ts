@@ -11,6 +11,7 @@ import { type Contract, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
 import { structured } from "./structured";
 import { drawPlan, gather, median, sample } from "./python-ops";
+import { arrayLocals, matlabInst } from "./emit-matlab";
 import * as Obj from "../runtime/object";
 
 
@@ -71,6 +72,9 @@ const CMP: Record<string, string> = { lt: "<", le: "<=", eq: "===", ne: "!==", g
  * this backend does not cover) throws a Refusal, as inference's do.
  */
 export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled {
+  const matlab = contract.name === "matlab";
+  // (nested blocks and loops in place of the dispatch loop: with exactInts a second, wide copy follows them)
+  const direct = exactInts || matlab;
   const errs = verify(fn);
   if (errs.length) throw new Error(`emitJs of an IR function that does not verify: ${errs.join("; ")}`);
   const order = rpo(fn);
@@ -78,7 +82,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   // A caller can transfer a disposable contiguous gather to a one-argument
   // helper. Only consume it if the parameter is used exactly once, for a
   // copy in the entry block. Ordinary calls leave the flag undefined.
-  const param = fn.params.length === 1 ? fn.params[0] : null;
+  const param = !matlab && fn.params.length === 1 ? fn.params[0] : null;
   const refs = param && plan.uses.get(param);
   const take = refs?.length === 1 && refs[0]?.op === "copy" && fn.entry.insts.includes(refs[0]) ? refs[0] : null;
   const K: unknown[] = [];
@@ -97,8 +101,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   // unchanged. Arrays are already objects, Python integers are primitives.
   const boxed = (v: Value) => tyOf(v).k === "tuple" ||
     (["scalar", "union"].includes(tyOf(v).k) && members(v).some(m => m.rep === "f64" || m.box === "np"));
-  const track = fn.params.some(boxed);
-  const nestedOrigins = order.some(block => block.insts.some(i => i.op === "call" && i.args.some(boxed)));
+  const track = !matlab && fn.params.some(boxed);
+  const nestedOrigins = !matlab && order.some(block => block.insts.some(i => i.op === "call" && i.args.some(boxed)));
   const refsOf = new Map<Value, string>();
   const origin = (v: Value) => refsOf.get(v) ?? "undefined";
   // Lowered tuple literals can carry tags. A join of separately built tuples cannot.
@@ -145,6 +149,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   let slow = false;
   function inst(i: Inst, b: Block): string[] {
     const a = i.args, v = name(i);
+    if (matlab && i.flavor === "ml") return matlabInst(i, { name, tag, num, konst, isUnion: isU, type: tyOf });
     if (plan.omit.has(i)) return [];
     const fused = plan.fused.get(i);
     if (fused) {
@@ -356,10 +361,11 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         out.push(`${name(p)} = ${tmp[k]};`);
         if (refsOf.has(p)) out.push(`${origin(p)} = ${tmp[k]}r;`);
         if (isU(p)) out.push(`${tagName(p)} = ${tmp[k]}k;`);
+        if (matlab && tyOf(args[k]).k === "arr") out.push(...arrayLocals(p, name).set);
       });
       out.push("}");
     }
-    if (!slow && exactInts) out.push(visited.has(to) ? `continue l${to.id};` : `break f${to.id};`);
+    if (!slow && direct) out.push(visited.has(to) ? `continue l${to.id};` : `break f${to.id};`);
     else out.push(`$b = ${to.id + (slow ? offset : 0)}; continue;`);
     return out;
   }
@@ -377,6 +383,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     const t = v.ty!;
     return t.k === "scalar" ? (t.rep === "bool" ? "false" : "0") : t.k === "union" ? (t.members[0].rep === "bool" ? "false" : "0") : "null";
   };
+  if (matlab) for (const v of [...fn.params, ...order.flatMap(b => [...b.params, ...b.insts])]) if (tyOf(v).k === "arr") decl.push(...arrayLocals(v, name).declare);
   for (const b of order) {
     for (const p of b.params) {
       reference(p);
@@ -397,14 +404,15 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     for (const b of order) {
       visited.add(b);
       const from = lines.length;
-      if (slow || !exactInts) lines.push(`case ${b.id + (slow ? offset : 0)}:`);
+      if (slow || !direct) lines.push(`case ${b.id + (slow ? offset : 0)}:`);
       if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
         lines.push(...inst(i, b));
+        if (matlab && tyOf(i).k === "arr") lines.push(...arrayLocals(i, name).set);
         if (refsOf.has(i) && i.op === "tuple") lines.push(`${origin(i)} = [${i.args.map(origin).join(", ")}];`);
         if (refsOf.has(i) && i.op === "item") lines.push(`${origin(i)} = ${origin(i.args[0])}?.[${Number(i.imm)}];`);
-        if (!slow && checked(i)) {
+        if (!matlab && !slow && checked(i)) {
           const guard = isU(i) ? `${tag(i)} === "int:py" && ` : "";
           const jump = exactInts ? `$b = ${resume(i)}; break fast;` : 'H.bail("int past 2**53");';
           lines.push(`if (${guard}Math.abs(${name(i)}) > ${SAFE_LIT}) { ${jump} }`);
@@ -426,7 +434,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           lines.push(`return ${name(t.value)};`);
         }
       } else lines.push(`H.bail(${JSON.stringify(t.reason)});`);
-      if (!slow && exactInts) fast.set(b, lines.splice(from));
+      if (!slow && direct) fast.set(b, lines.splice(from));
     }
   }
   const params = fn.params.map(name);
@@ -436,8 +444,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   const src = [
     `return function ${fname}$jit(c${params.map((p) => `, ${p}`).join("")}) {`,
     ...(decl.length ? [`let ${decl.join(", ")};`] : []),
+    ...(matlab ? fn.params.filter(p => keyOf(p).startsWith("arr")).flatMap(p => arrayLocals(p, name).set) : []),
     `let $b = ${exactInts && large ? `(${large}) ? ${fn.entry.id + offset} : ` : ""}${fn.entry.id};`,
-    ...(exactInts ? [`fast: if ($b === ${fn.entry.id}) {`, ...structured(order, fast), "}"] : []),
+    ...(direct ? [`fast: if ($b === ${fn.entry.id}) {`, ...structured(order, fast), "}"] : []),
     "for (;;) switch ($b) {",
     ...lines,
     `default: H.bail("no block " + $b);`,

@@ -121,3 +121,4 @@ function describe(t: Ty): string {
 }
 export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s =>
   Obj.tuple([s.types.map(describe).join(", "), !!s.code, s.code ? describe(s.code.fn.ret!) : s.reason]));
+export { tryMatlab, matlabSignatures } from "./matlab-compiler";
