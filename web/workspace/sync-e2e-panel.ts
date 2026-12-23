@@ -63,7 +63,7 @@ export const REMOVED_LINE = "This browser was removed from your account's device
 /** How often the section asks again while a setup from another device is finishing. */
 export const PENDING_POLL_MS = 4000;
 /** What a new device waits for when the sign-in here isn't recent, by the name it gave itself. */
-export const heldLine = (name: string) => `You approved a new device that calls itself “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here within 15 minutes. If you didn't approve it, choose Don't add it.`;
+export const heldLine = (name: string) => `You approved a new device that calls itself “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here within 15 minutes of approving it. If you didn't approve it, choose Don't add it.`;
 export const STILL_HELD = "Your sign-in isn't recent enough. Choose Confirm it's you first, then finish adding the device.";
 export const MISMATCH_LINE = "Setup stopped. If the codes were different, someone may have interfered: start again, and tell us if it happens again.";
 const LABEL_MAX = 64;
@@ -78,6 +78,10 @@ export function parseSession(typed: string): string | null {
 }
 const addedLine = (name: string) => `Added ${name}. It syncs your encrypted files once it finishes setting up.`;
 export const LAPSED_LINE = "The device wasn't added: your approval is too old, or your account's devices changed since. Start again.";
+/** "Don't add it" chosen for a device that was added after all (an earlier Finish whose answer was lost), and when that
+ * can't be told. */
+export const TOO_LATE_LINE = "This device was already added. If you don't want it, remove it from your account's devices.";
+export const UNTOLD_LINE = "Couldn't check whether the device was already added, so nothing changed. Try again when you're online.";
 const UNCERTAIN_LINE = "The new browser's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.";
 /** A six-digit code as shown: two groups of three. */
 const showCode = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
@@ -374,10 +378,13 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (!hash) throw new Error("the signed-in account isn't known yet");
       const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
-      if (!add) await k.dropEnrollment(x.session);
-      else {
+      if (!add) {
+        const r = await k.dropEnrollment(x.session);
+        if (r !== "dropped") outcome = { text: r === "done" ? TOO_LATE_LINE : UNTOLD_LINE, cls: "note warn" };
+      } else {
         const r = await k.finishEnrollment(x.session);
         outcome = r === "done" ? { text: addedLine(x.name), cls: "note" }
+          : r === "gone" ? null
           : r === "sign_in" ? { text: STILL_HELD, cls: "note warn" }
           : r === "pending" ? { text: UNCERTAIN_LINE, cls: "note" }
           : { text: r === "stale" ? LAPSED_LINE : enrollWords({ code: "server" }), cls: "note error" };
@@ -460,10 +467,13 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (mine !== gen) return;
       if (k) {
         // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
-        // (one the server now refuses for want of a recent sign-in: drawn again, to ask)
         const mineKeys = k as { resumeEnrollments?: () => Promise<{ outcome: string }[]>; heldEnrollments?: () => Promise<{ session: string; name: string }[]> };
-        void mineKeys.resumeEnrollments?.().then((r) => { if (r.some((x) => x.outcome === "sign_in") && !working && !disposed) void refresh(); }).catch(() => {});
-        const waiting = (await mineKeys.heldEnrollments?.().catch(() => [])) ?? [];
+        const heldNow = async () => (await mineKeys.heldEnrollments?.().catch(() => [])) ?? [];
+        const waiting = await heldNow();
+        // (what is asked about below may change by it: one the server now wants a recent sign-in for, or one that turns
+        //  out to be on the chain, or another page's work. Then the section is drawn again)
+        const which = (l: { session: string }[]) => l.map((x) => x.session).sort().join();
+        void mineKeys.resumeEnrollments?.().then(heldNow).then((l) => { if (which(l) !== which(waiting) && mine === gen && !working && !disposed) void refresh(); }).catch(() => {});
         if (mine !== gen) return;
         // (a setup that was finishing here has landed: sync starts for it, as when the dialog finishes)
         // (only when this device is the one for the account the setup was finishing for, and that account is still
