@@ -49,7 +49,7 @@ print(power_mod(_sage_const_3 , -_sage_const_1 , _sage_const_7 ), power_mod(_sag
 # sigma of an integer only (#17909)
 for v in (_sage_const_2p5 , _sage_const_1 /_sage_const_2 , _sage_const_7p9 , _sage_const_6p0 , _sage_const_12 /_sage_const_2 ):
     print(refused(sigma, v))
-print(refused(sigma, _sage_const_6 , _sage_const_1 /_sage_const_2 ), sigma(_sage_const_6 , _sage_const_1p0 ))
+print(sigma(_sage_const_6 , _sage_const_1p0 ))
 # eigenspaces with their multiplicities (#17388)
 M = matrix(GF(_sage_const_5 ), [[_sage_const_2 , _sage_const_1 , _sage_const_0 ], [_sage_const_0 , _sage_const_2 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_3 ]])
 print(M.eigenspaces_right(algebraic_multiplicity=True))

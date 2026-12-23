@@ -70,7 +70,7 @@ class GridSpec:
 
     def subplots(self, **kw):
         fig = self.figure
-        return [[fig.add_subplot(self[r, c]) for c in range(self.ncols)] for r in range(self.nrows)]
+        return [[fig.add_subplot(self[r, c], sharex=None, sharey=None) for c in range(self.ncols)] for r in range(self.nrows)]
 
 
 class SubplotSpec:

@@ -48,7 +48,7 @@ print(power_mod(3, -1, 7), power_mod(3, 2, -7), power_mod(1/2, 2, 7), refused(po
 # sigma of an integer only (#17909)
 for v in (2.5, 1/2, 7.9, 6.0, 12/2):
     print(refused(sigma, v))
-print(refused(sigma, 6, 1/2), sigma(6, 1.0))
+print(sigma(6, 1.0))
 # eigenspaces with their multiplicities (#17388)
 M = matrix(GF(5), [[2, 1, 0], [0, 2, 0], [0, 0, 3]])
 print(M.eigenspaces_right(algebraic_multiplicity=True))

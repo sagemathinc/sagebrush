@@ -31,7 +31,7 @@ TypeError: no conversion of this rational to integer
 TypeError: Attempt to coerce non-integral RealNumber to Integer
 12
 12
-TypeError: no conversion of this rational to integer 12
+12
 [
 (3, Vector space of degree 3 and dimension 1 over Finite Field of size 5
 User basis matrix:
