@@ -369,7 +369,7 @@ export function install(proto, CMDS, deps) {
   };
   CMDS.subtitle = function (nodes, i, ctx) {
     const [, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
-    [this.meta.subtitle, this.metaSage.subtitle] = this.captured(() => this.inline(a, ctx)); return j;
+    this.fieldThanks("subtitle", () => { [this.meta.subtitle, this.metaSage.subtitle] = this.captured(() => this.inline(a, ctx)); }); return j;
   };
   // \title, \author, \institute and \date in beamer: a [short] form first, for the furniture; the long one as before
   for (const k of ["title", "author", "institute", "date"]) {

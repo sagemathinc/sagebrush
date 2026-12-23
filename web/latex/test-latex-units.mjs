@@ -2565,20 +2565,20 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
 }
 
 // (#9164: two titles, each with its own \maketitle: each as its fields are there. Expected values are pdfLaTeX's, but
-//  for memoir's second note, which it marks † and lists after the first's, and llncs's date, which it doesn't print; what
+//  that memoir, beamer and titling list a title's notes again with the next one's, here once; what
 //  follows the first title is by class: a second title in beamer, memoir, KOMA's and llncs; its words as text in article,
 //  report, book and the AMS classes, whose \maketitle ends the title commands; nothing in IEEEtran and proc)
 {
   const two = "\\title{First\\thanks{t1}}\\author{A. One\\thanks{a1}}\\date{May 1}\\maketitle Body one.\\footnote{f1} \\title{Second\\thanks{t2}}\\author{B. Two}\\date{May 2}\\maketitle Body two.\\footnote{f2}";
   const R = (cls, body, opt = "") => new Engine().update("\\documentclass" + opt + "{" + cls + "}\n\\begin{document}\n" + body + "\n\\end{document}\n");
   const words = (r) => r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), blocks = (r) => r.chunks.join("").split('class="titleblock"').length - 1;
-  for (const c of ["memoir", "scrartcl", "llncs"]) {
+  for (const [c, t2, d1, d2] of [["memoir", "†", "May 1", "May 2"], ["scrartcl", "∗", "May 1", "May 2"], ["llncs", "∗", "No Institute Given", "No Institute Given"]]) {
     const r = R(c, two), w = words(r);
-    check("two-titles-" + c, blocks(r) === 2 && w === "First ∗ A. One † May 1 Body one. 1 ∗ t1 † a1 1 f1 Second ∗ B. Two May 2 Body two. 1 ∗ t2 1 f2", w);
+    check("two-titles-" + c, blocks(r) === 2 && w === "First ∗ A. One † " + d1 + " Body one. 1 ∗ t1 † a1 1 f1 Second " + t2 + " B. Two " + d2 + " Body two. 1 " + t2 + " t2 1 f2", w);
   }
   for (const [c, o] of [["article", ""], ["article", "[titlepage]"], ["report", ""], ["book", ""]]) {
     const r = R(c, "\\title{First}\\author{A. One}\\date{May 1}\\maketitle Body one. \\title{Second\\thanks{t2}}\\author{B\\and C}\\date{May 2}\\maketitle Body two.", o), w = words(r);
-    check("two-titles-words-as-text-" + c + o, blocks(r) === 1 && w === "First A. One May 1 Body one. Secondt2BCMay 2Body two." && !r.problems.length, [w, r.problems]);
+    check("two-titles-words-as-text-" + c + o, blocks(r) === 1 && w === "First A. One May 1 Body one. Secondt2B CMay 2Body two." && !r.problems.length, [w, r.problems]);
   }
   const am = R("amsart", "\\title{First}\\author{A}\\maketitle Body. \\keywords{kw}\\subjclass{11A}\\thanks{late}\\date{May 3} More.");
   check("amsart-title-commands-after-maketitle", words(am) === "First A Body. kw11Alate More.", words(am));
@@ -2589,12 +2589,21 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (what the text after one title may still give: llncs's \keywords, in its abstract; a \thanks, by class; titling, whose
   //  \maketitle ends nothing)
   for (const [n, c, body, want] of [
-    ["llncs-keywords", "llncs", "\\title{T}\\author{A}\\date{D}\\maketitle\\begin{abstract}Abs.\\keywords{kw1 \\and kw2}\\end{abstract}Body.", "T A D Abstract Abs. Keywords: kw1 · kw2 Body."],
-    ["llncs-subjclass", "llncs", "\\title{T}\\author{A}\\date{D}\\maketitle Body.\\subjclass[2010]{11A}", "T A D Body. Mathematics Subject Classification (2010): 11A"],
+    ["llncs-keywords", "llncs", "\\title{T}\\author{A}\\date{D}\\maketitle\\begin{abstract}Abs.\\keywords{kw1 \\and kw2}\\end{abstract}Body.", "T A No Institute Given Abstract Abs. Keywords: kw1 · kw2 Body."],
     ["ieeetran-thanks", "IEEEtran", "\\title{T}\\author{A}\\maketitle Body.\\thanks{Funded.} More \\title{U\\thanks{q}}.", "T A Body.Funded. More ."],
     ["tufte-thanks", "tufte-handout", "\\title{T}\\author{A}\\date{D}\\maketitle Body.\\thanks{Funded.} More.", "T A D Body. 1 More. 1 Funded."],
     ["titling", "article", "\\usepackage{titling}\\title{First}\\author{A}\\date{D}\\maketitle One. \\title{Second}\\author{B}\\date{E}\\maketitle Two.", "First A D One. Second B E Two."],
-    ["titling-ieeetran", "IEEEtran", "\\usepackage{titling}\\title{First}\\author{A}\\maketitle One. \\title{Second}\\author{B}\\maketitle Two.", "First A One. Second B Two."],
+    ["titling-ieeetran", "IEEEtran", "\\usepackage{titling}\\title{First}\\author{A}\\date{D}\\maketitle One. \\title{Second}\\author{B}\\date{E}\\maketitle Two.", "First A D One. Second B E Two."],
+    ["titling-amsart", "amsart", "\\usepackage{titling}\\title{First}\\author{A}\\date{D}\\maketitle One. \\title{Second}\\author{B}\\date{E}\\maketitle Two.", "First D One. Second E Two."],
+    ["amsart-and", "amsart", "\\title{T}\\author{A}\\keywords{red \\and blue}\\maketitle \\keywords{green \\and black} \\author{B \\and C}", "T A green and black B and C Key words and phrases. red and blue."],
+    ["proc-no-date", "proc", "\\title{T}\\author{A}\\date{D}\\maketitle Body.", "T A Body."],
+    ["llncs-fields-cleared", "llncs", "\\title{T}\\author{A}\\institute{N}\\maketitle One. \\title{U}\\maketitle Two. \\author{B}\\maketitle", "T A N One. U No Author Given No Institute Given Two. No Title Given B No Institute Given"],
+    ["llncs-loose-notes", "llncs", "\\title{T}\\author{A}\\institute{N}Pre\\thanks{early}\\maketitle X\\thanks{late}\\title{U\\thanks{u}}\\author{B}\\institute{M}\\maketitle Y", "Pre 1 T A N X 1 ∗ early U ∗ B M Y ∗ late ∗ u"],
+    ["scrartcl-loose-notes", "scrartcl", "\\title{T\\thanks{t}}\\author{A}\\date{}\\maketitle X\\thanks{late}\\footnote{body}\\title{U\\thanks{u}}\\maketitle Y\\footnote{g}", "T ∗ A X 1 2 ∗ t 2 body ∗ late U ∗ A Y 1 ∗ u 1 g"],
+    ["article-loose-notes", "article", "Pre\\thanks{l1} P\\thanks{l2}\\title{T\\thanks{t}}\\author{A\\thanks{a}}\\date{D}\\maketitle Body\\footnote{f}", "Pre 1 P 2 T ‡ A § D Body 1 ∗ l1 † l2 ‡ t § a 1 f"],
+    ["report-footnote-first", "report", "X\\footnote{x}\\title{T\\thanks{t}}\\author{A}\\date{D}\\maketitle Y\\footnote{y}", "X 1 1 x T 2 A D 2 t Y 1 1 y"],
+    ["beamer-notes", "beamer", "\\title{T\\thanks{t}}\\subtitle{S\\thanks{s}}\\author{A\\thanks{a}}\\institute{I\\thanks{i}}\\date{D\\thanks{d}}\\maketitle\\title{U}\\maketitle", "T 1 S 2 A 3 I 4 D 5 1 t 2 s 3 a 4 i 5 d U S 6 A 7 I 8 D 9 6 s 7 a 8 i 9 d"],
+    ["beamer-date-only", "beamer", "\\title{}\\date{D}\\maketitle\\title{U}\\maketitle\\title{}\\date{}\\maketitle\\institute{I}\\maketitle", "D U D I"],
   ]) {
     const [pre, rest] = body.startsWith("\\usepackage") ? ["\\usepackage{titling}\n", body.slice("\\usepackage{titling}".length)] : ["", body];
     const w = words(new Engine().update("\\documentclass{" + c + "}\n" + pre + "\\begin{document}\n" + rest + "\n\\end{document}\n"));
@@ -2605,9 +2614,15 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("after-the-title-hidden-sage", sg.sageItems.length === 1 && sg.sageItems[0].err === "hidden" && sn.sageItems.length === 1 && sn.sageItems[0].err !== "hidden", [sg.sageItems.map((x) => x.err), sn.sageItems.map((x) => x.err)]);
   // (a \\thanks outside the fields is the next title's alone; so many of both don't repeat each other)
   const lo = words(R("scrartcl", "\\title{T}\\author{A}\\date{D}Pre\\thanks{n0}\\maketitle One.\\thanks{n1}\\title{U}\\maketitle Two."));
-  check("two-titles-notes-between-them-once", lo.split("n0").length === 2 && lo.split("n1").length === 2 && lo.indexOf("n0") < lo.indexOf("One.") + 12 && lo.indexOf("n1") > lo.indexOf("Two."), lo);
+  check("two-titles-notes-between-them-once", lo.split("n0").length === 2 && lo.split("n1").length === 2 && lo.indexOf("n0") < lo.indexOf("One.") + 12 && lo.indexOf("n1") < lo.indexOf("U A"), lo);
   const many = R("memoir", "\\title{T}\\author{A}" + "\\thanks{nn}\\maketitle\n\n".repeat(200)).chunks.join("");
   check("two-titles-many-notes-linear", many.split("nn<").length - 1 === 200, many.split("nn<").length - 1);
+  // (the note's own type ends with it)
+  const bf = R("article", "\\title{T}\\author{A}\\date{}\\maketitle Before \\thanks{\\bfseries Bold} After.").chunks.join("");
+  check("after-the-title-thanks-is-a-group", /<(b|strong|span)[^>]*>\s*Bold\s*<\/\1>\s*After\./.test(bf), bf);
+  // (a replaced title's note isn't printed, so its \sage isn't counted as shown)
+  const rp = R("article", "\\title{T\\thanks{\\sage{5}}}\\title{U}\\author{A}\\date{}\\maketitle").sageItems;
+  check("a-replaced-titles-note-hidden-sage", rp.length === 1 && rp[0].err === "hidden", rp);
   const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
 }
