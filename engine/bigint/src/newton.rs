@@ -12,25 +12,35 @@ use dashu_base::{BitTest, DivRem, UnsignedAbs};
 use dashu_int::{IBig, UBig, Word};
 
 /// Division is by the reciprocal when the shorter of divisor and quotient
-/// has at least this many bits and the longer twice as many.  Measured with
-/// examples/newton_time.rs on one core of an EPYC 9B14, against dashu's
-/// division: 1.1 to 1.2 of its time at 2^18 by 2^18 bits, 1.0 at 1.5 2^18,
-/// 0.6 at 2^19 by 2^19, 0.6 at 2^18 by 2^20 either way, 0.3 at 2^22.
+/// has at least this many bits and the longer twice as many; three times as
+/// many when the quotient is the longer and the divisor under 11/8 of this.
+/// Measured with examples/newton_time.rs, both lengths in steps of an
+/// eighth of this.
 pub const NEWTON_DIV_BITS: usize = 1 << 18;
 /// Reciprocals of at most this many bits are by dashu's division.
 const BASE_BITS: usize = 1 << 16;
+/// The quotient's first words, up to this many, are by dashu's division when
+/// the rest fill whole blocks; with two such blocks or more, up to an eighth
+/// of a block besides.
+const FIRST_WORDS: usize = 32;
 /// The most corrections of one quotient block.
 const FIXUPS: usize = 16;
 
-/// Whether an `la`-bit integer over an `ld`-bit one is divided here.
+/// Whether an `la`-bit integer over an `ld`-bit one is divided here.  The
+/// quotient's length is taken as `la - ld`, the least it can be: it may
+/// have one bit more, so one of exactly the least length can stay with
+/// dashu's division.
 #[inline]
 pub fn newton_route(la: usize, ld: usize) -> bool {
+    const B: usize = NEWTON_DIV_BITS;
     let lq = la.saturating_sub(ld);
-    ld.min(lq) >= NEWTON_DIV_BITS && ld.max(lq) >= 2 * NEWTON_DIV_BITS
+    let longer = if lq > ld && ld < B / 8 * 11 { 3 * B } else { 2 * B };
+    ld.min(lq) >= B && ld.max(lq) >= longer
 }
 
 /// About 2^(2k)/d, k the bit length of d.
 fn reciprocal(d: &UBig) -> UBig {
+    crate::check_interrupt();
     let k = d.bit_len();
     if k <= BASE_BITS {
         return (UBig::ONE << (2 * k)) / d;
@@ -103,15 +113,32 @@ pub fn div_rem(a: &UBig, d: &UBig) -> (UBig, UBig) {
     // cut from the dividend's words and written to the quotient's in place,
     // so a long quotient costs no copies of the whole
     let words = (la - k + 1).div_ceil(W);
-    let n = words.div_ceil(k / W);
-    let w = words.div_ceil(n);
+    // (a little more than a whole number of greatest blocks, as when both
+    // lengths are round, is dashu's division's: not worth one more block)
+    let (whole, over) = (words / (k / W), words % (k / W));
+    let first = match whole {
+        0 => 0,
+        1 if over > FIRST_WORDS => 0,
+        _ if over > FIRST_WORDS + k / W / 8 => 0,
+        _ => over,
+    };
+    let n = (words - first).div_ceil(k / W);
+    let w = (words - first).div_ceil(n);
     let t = w * W;
     let x = reciprocal(&(d >> (k - t)));
     let aw = a.as_words();
-    let mut q = vec![0 as Word; w * n];
+    let mut q = vec![0 as Word; w * n + first];
     let mut r = UBig::from_words(aw.get(w * n..).unwrap_or(&[]));
+    if first > 0 {
+        let (qi, ri) = r.div_rem(d);
+        let qw = qi.as_words();
+        q[w * n..w * n + qw.len()].copy_from_slice(qw);
+        r = ri;
+    }
     let mut top = Vec::with_capacity(w + d.as_words().len());
     for i in (0..n).rev() {
+        // (a product of these sizes need not check for a stop itself)
+        crate::check_interrupt();
         // r 2^t + the block's words
         top.clear();
         top.extend_from_slice(&aw[(w * i).min(aw.len())..(w * (i + 1)).min(aw.len())]);
@@ -140,6 +167,7 @@ pub(crate) mod signed {
     #[cold]
     #[inline(never)]
     pub(crate) fn div_rem(a: &IBig, d: &IBig) -> (IBig, IBig) {
+        crate::check_interrupt();
         if !newton_route(a.bit_len(), d.bit_len()) {
             return a.div_rem(d);
         }
@@ -160,6 +188,7 @@ pub(crate) mod unsigned {
     #[cold]
     #[inline(never)]
     pub(crate) fn div_rem(a: &UBig, d: &UBig) -> (UBig, UBig) {
+        crate::check_interrupt();
         if newton_route(a.bit_len(), d.bit_len()) {
             super::div_rem(a, d)
         } else {
