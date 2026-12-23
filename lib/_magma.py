@@ -1571,6 +1571,8 @@ def _unified(items, kind):
     t = type(items[0]) if items else None
     if t in (str, bool, _Cat) and all(type(x) is t for x in items):
         return items
+    if t is MSeq and all(type(x) is t and x.universe is None and getattr(x, "_inf", None) is _ZZ for x in items):
+        return items  # (rows of integers)
     return _more().unified(items, kind)
 
 
