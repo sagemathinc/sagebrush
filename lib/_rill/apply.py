@@ -1,10 +1,11 @@
 """Apply-family calls over R values, with callbacks evaluated by the trampoline."""
 
+import itertools
 import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
+from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call, plain_error
 from .lists import RANK, _element, names_of, plain
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
@@ -771,25 +772,45 @@ def _filter(sess, call, vals, callback):
         # (its error is under the call Filter's lapply() makes, R 4.5.3)
         callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "unlist", "lapply")
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
-        from .access import _to
-        flags, types = [], set()
+        results = []
         for i in range(len(values)):
-            keep = yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)
-            if keep is NULL:
-                continue
-            if not isinstance(keep, RVector) or keep.type == "complex" or keep.attrs and not set(keep.attrs) <= {"names", "dim", "dimnames"}:
-                raise NotSupported("Filter() with a function that returns this kind of value")
-            types.add(keep.type == "character")
-            flags.extend(keep.data if keep.type == "logical" else _to(keep, "logical", call, sess))
-        if len(types) > 1:
-            raise NotSupported("Filter() with a function that returns strings and other values")
+            results.append((yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)))
+        flags = _flags(sess, results)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
-        at = [i for i, e in enumerate(flags) if e]
-        n = len(values)
-        selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
-        attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
-        return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
+        n, m = len(values), sum(map(len, flags))
+        with mem.reserve(m, kind, (m, "integer"), (m, "list"), (0 if names is None else m, "character")):
+            at = [i for i, e in enumerate(itertools.chain.from_iterable(flags)) if e]
+            selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
+            attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
+            return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
+
+
+def _flags(sess, results):
+    """Filter()'s logical vector, in parts, of what its function returned, as as.logical(unlist(results)) gives it
+    (R 4.5.3): values of several types take their common type first (1 beside "TRUE" is "1", so NA), factors alone
+    are their labels, else their codes."""
+    results = [v for v in results if v is not NULL]
+    if all(isinstance(v, RVector) and v.type == "logical" for v in results):
+        return [v.data for v in results]
+    if any(isinstance(v, (Lang, Sym, RClosure, RBuiltin, REnv)) for v in results):
+        raise plain_error("'list' object cannot be coerced to type 'logical'")
+    from .access import as_logical
+    from .factors import is_factor, labels_of
+    from .lists import unlist_
+    coded = [is_factor(v) for v in results]
+    if any(coded) and any(isinstance(v, RList) for v in results):
+        raise NotSupported("Filter() with a function that returns factors and lists")
+    if all(coded):
+        # (one level given twice, or levels, are matched by their text)
+        with mem.reserve(sum(map(len, results)), "list"):
+            parts = [chr_(labels_of(v)) for v in results]
+    else:
+        parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v for v in results]
+    v = unlist_(sess, None, [("x", RList(parts)), ("use.names", lgl([False]))])
+    if isinstance(v, RVector) and v.type == "complex":
+        return [[z is not None and z == z and z != 0 for z in v.data]]
+    return [] if v is NULL else [as_logical(sess, PLAIN, [("x", v)]).data]
 
 
 def Filter(sess, call, args):

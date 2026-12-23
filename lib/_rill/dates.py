@@ -76,7 +76,8 @@ def elements(x):
     """as.list() of a Date or time difference: each element of its class and unit, the names on the list (R 4.5.3)."""
     kept = {k: v for k, v in x.attrs.items() if k in ("class", "units")}
     names = one_extent_names(x)
-    with mem.reserve(len(x.data), "list", (len(x.data), "list")):
+    # (each element a vector of its own, with its data and attributes)
+    with mem.reserve(len(x.data), x.type, (len(x.data), "list"), extra_bytes=512 * len(x.data)):
         return RList([RVector(x.type, [e], dict(kept)) for e in x.data], {"names": names} if names is not None else None)
 
 
@@ -1034,6 +1035,9 @@ def as_difftime(sess, call, args):
         raise error("'tim' is not character or numeric")
     if cls not in ([], ["AsIs"], ["table"]):
         raise NotSupported("as.difftime() of a value of this class")
+    if u is not None:
+        from .eval import force_arg
+        u = force_arg(sess, u)
     unit = "auto" if u is None else _checked_unit(u)
     if unit == "auto":
         raise error("need explicit units for numeric conversion")

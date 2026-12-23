@@ -201,6 +201,7 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
             raise NotSupported("str() of an empty time difference")
         text = " ".join("NA" if s is None else s for s in coerce(RVector("double", v.data[:4]), "character"))
         size = "" if n == 1 else " " if in_df else " [1:%d]" % n
+        text = _clipped(text)
         unit, _ = _vector_line(RVector("character", v.attrs["units"].data), False, depth, scipen, attribute=True)
         return "'difftime' num%s %s%s" % (size, text, " ..." if n > 4 else ""), \
             [_names_lead(depth) + '(*, "units")= ' + unit]
