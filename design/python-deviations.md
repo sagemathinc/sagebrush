@@ -360,3 +360,72 @@ It shows only when `f` counts its calls or changes the state in place:
 **Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
 the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
 `test/python-deviations.test.ts`.
+
+## SciPy: the more accurate value, and input it refuses
+
+In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
+come from rational or high-precision arithmetic.
+
+| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
+| `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
+| `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
+| `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
+| `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |
+
+Ruling: December 22, 2026 (where the reference is provably wrong or less accurate, Sagebrush keeps the right answer).
+Pinned by `test/python-deviations.test.ts`.
+
+## `ast.unparse` of a long expression
+
+`len(ast.unparse(ast.parse('+'.join(['a']*500))))` is `1997` here: 500 names and 499 separators of three characters.
+CPython 3.14 raises `RecursionError` at its default recursion limit, and also gives 1997 once the limit is raised.
+
+Ruling: December 22, 2026 (an answer that is right where the reference only runs out of stack is kept).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy: the nearer complex product and power
+
+In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's is.
+
+| Input | NumPy 2.5.1 | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.complex64(2)**np.complex64(3+4j)`, imaginary part | `2.8854926` | `2.8854928` | `2.88549272551...`, and ours is the nearest float32 |
+| `(a*a)[0].real` with `a = np.array([0.1+0.1j])` | `-8.326672684688674e-19` | `0.0` | 0, as the two parts are equal |
+
+Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy and pandas: more values nearer to the exact one
+
+| Input | Reference | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.complex64(3+4j)**1.5` | `2.0000005+11.000001j` | `2+11j` | $(2 + i)^3 = 2 + 11i$ |
+| `np.complex64(1j)**100` | `1+2.9406276e-06j` | `1-6.1232338e-15j` | $i^{100} = 1$ |
+| `np.prod(a).real` with `a = np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T` | `0.0` | `2.9802322387695312e-08` | `2.9802322387695312e-08` for the float32 entries |
+| `d.sum(axis=None)`, `d.mean(axis=None)` with `d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')` | `5.7499995`, `0.63888884` | `5.75`, `0.6388889` | `5.75000000745...`, `0.63888888971...` |
+| `pd.DataFrame([r, r]).sum(axis=1)` with `r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]` | `0.0`, `0.0` | `2.0`, `2.0` | 2 |
+
+The references are NumPy 2.5.1 and pandas 3.1.0. In the two pandas sums only the order of the additions differs:
+Sagebrush's sum is the nearer one for these inputs, and pandas' is for some others.
+
+Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the CPU
+
+| Input | Reference | Sagebrush | Why |
+|---|---|---|---|
+| `np.fft.irfft(np.array([7+0j])[:0], n=4)` | four times `1.75`, but four times `2.25` with 9 in place of 7 | four zeros | The input is empty in both cases; padded with zeros, as documented, its transform is zero |
+| `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
+| `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
+| `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
+| `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last row neither order is more right than
+the other; Sagebrush's doesn't depend on the CPU.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.

@@ -15,6 +15,11 @@ runs.
 |---|---|---|
 | `f'''{1.5 # := comment\n + 2r}'''` | `f'''{RealNumber('1.5') # := comment\n + 2r}'''` | `f'''{RealNumber('1.5') # := comment\n + 2}'''` |
 
+The same holds for `f'''{1 # := comment` and `+ 2r}'''` on two lines (`3`), for a field with a bare carriage return
+after such a comment, and for a named escape inside a nested f-string, `f'{f"\N{CJK UNIFIED IDEOGRAPH-4E00}"}'`
+(U+4E00). Sage 10.10 raises `SyntaxError` for all three; CPython 3.14 gives Sagebrush's value for the same text without
+the `r` suffixes.
+
 Ruling: December 15, 2026 (Sage's text is invalid Python, so Sagebrush keeps the result that runs).  Pinned by
 `test/sage-deviations.test.ts`, and the Sagebrush text by `test/sagepre-statements.test.ts`.
 
@@ -465,3 +470,75 @@ Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ root
 
 The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
 its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.
+
+## Exact answers where Sage 10.10 gives none, or one that is not right
+
+Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an unfinished result or a wrong value:
+
+| Input | Sage 10.10 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `f = AA['t'].gen()^2 - 2; g = f.change_ring(QQbar); f == g, g in {f}, len({f, g})` | `(True, False, 2)` | `(True, True, 1)` | Equal objects must have equal hashes, so a set holds one of them |
+| `t = AA['t'].gen(); pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` | $t^2 \equiv -1$ modulo $t^2+1$, so $t^{-2} \equiv -1$; Sage's value isn't reduced |
+| `EllipticCurve('960d1').rank_bounds()` | `(0, 2)` | `(0, 0)` | The rank is 0 in both; ours is the tighter true bound |
+| `Partitions(1, min_length=2).first()` | `[-1]` | `StopIteration` | The set is empty in both (`cardinality()` is 0) |
+| `Partitions(1, min_length=2).an_element()` | `[-2, 1]` | `EmptySetError` | The same set |
+| `IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2])` | `[3/2, 3/2]` | `TypeError` | The elements are lists of integers |
+| `A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]; A[0,0].subs(x=1)` | `2*asin(1)` | `pi` | $\arcsin 1 = \pi/2$ |
+| `numerical_integral(math.sqrt, 0, 1)[0]` | `0.0`, after printed error messages | `0.66666666972...` | $\int_0^1 \sqrt{t}\,dt = 2/3$; Sage gives this too for `lambda t: math.sqrt(t)` |
+| `p = MixedIntegerLinearProgram(solver='GLPK'); p.set_integer(p[0]); p.set_max(p[0], 1.5); p.set_objective(p[0]); p.solve()` | `MIPSolverException` (incorrect bounds) | `1.0` | The largest integer up to 1.5 is 1; Sage's default solver gives `1.0` |
+| `Permutations(3, 4).unrank(0)` | `UnboundLocalError` | `ValueError` | The set is empty, so no rank exists |
+| `SR('log(x)').subs(x=RDF(0))`, and the same with `RR(0)` | `NaN + NaN*I` | `-infinity` | The limit from the right, and Sage's own `log(RDF(0))` |
+| `G = EllipticCurve(GF(2), [0,0,1,1,1]).abelian_group(); y = list(G)[0]; G(y.element()) == y` | `TypeError` | `True` | The group is trivial, and `y` is its own image |
+| `arg(RealField(60, rnd='RNDU')(-1))` | `3.1415926535897932` | `3.1415926535897933` | Rounding up must not go below $\pi$; Sage's own `RealField(60, rnd='RNDU').pi()` ends in 3 |
+| `matrix(2, 2, O(t^2)).list()`, `t` the generator of `QQ[['t']]` | `[0, 0, 0, 0]` | `[O(t^2), 0, 0, O(t^2)]` | `O(t^2)` is not an exact 0; Sage's own `identity_matrix(R, 2)*O(t^2)` keeps it |
+| `sigma(12, 1/2)` | `TypeError` | `sqrt(6) + 3*sqrt(3) + sqrt(2) + 3` | The sum of $\sqrt{d}$ over the divisors 1, 2, 3, 4, 6, 12 |
+| `CuspForms(1, 24).new_subspace().dimension()` | `NotImplementedError` | `2` | Level 1 has no lower level, so every cusp form is new, and $\dim S_{24} = 2$ |
+| `GF(9, 'b')['x']({2: '1/2'})` | `0` | `2*x^2` | In characteristic 3, $1/2 = 2$; Sage's own `GF(9, 'b')(1)/2` is `2` |
+| `N((1 + 1/10^40)^pi - 1)` | `0.000000000000000` | `3.14159265358979e-40` | $(1+e)^\pi - 1 = \pi e + O(e^2)$; Sage gives this too at 400 bits |
+| `N(log_gamma(1 - cos(10^-12)))` and `N(psi(1 - cos(10^-12)))` | `NaN + NaN*I` and `NaN` | `55.9551894124170` and `-2.00000000000000e24` | Sage gives these values at 1200 bits |
+| `QQ(7.450580596923828e-9)` | `134217728/18014398509481985` | `1/134217728` | The double is exactly $2^{-27}$; Sage's fraction only rounds to it |
+| `QQ['x,y']({(2^32,0): 1})` | `OverflowError` | `x^4294967296` | That is the monomial asked for; $2^{32} = 4294967296$ |
+| `GF(9, 'b')('1/2')` | `0` | `2` | $2 \cdot 2 = 1$ in characteristic 3 |
+| `GF(2^17, 'e')([1, 2])` | `e^2 + 1` | `1` | $2 = 0$ in characteristic 2; Sage's own `GF(2^8, 'e')([1, 2])` is `1` |
+| `GF(7)['x']({1: 2^63})` and `Zmod(8)['x']({1: 10^30})` | `OverflowError` | `x` and `0` | $2^{63} = 8^{21} \equiv 1 \pmod 7$, and $8$ divides $10^{30}$ |
+| `GF(65536, 'a')(['1', SR(QQ(1)/3)])` | `TypeError` | `a + 1` | $1/3 = 1$ in characteristic 2 |
+| `x = var('x'); assume(0 < x); x.is_real()` | `False` | `True` | Only a real number is greater than 0; Sage gives `True` for `assume(x > 0)` |
+
+In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
+$\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
+isn't part of the definition.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/sage-deviations.test.ts`.
+
+## `sys.exit(3)` in a .sage file exits with status 3
+
+The preparser makes the 3 a Sage `Integer`, which isn't a Python int, so Sage 10.10 treats it as a message: it prints
+`3` and exits with status 1. Sagebrush exits with the status that was asked for, as `sys.exit(int(3))` does in both.
+
+| Input, in a `.sage` file | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `import sys; sys.exit(3)` | prints `3`, status 1 | prints nothing, status 3 |
+| `raise SystemExit(99)` | prints `99`, status 1 | prints nothing, status 99 |
+
+Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/sage-deviations.test.ts`.
+
+## Fields of characteristic 2, codes, and predicates Sage doesn't decide
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `arctanh(RR(2))` | `NaN` | `0.549306144334055 + 1.57079632679490*I` | Its tanh is 2, and it is the branch of Sage's own `arctanh(2).n()` (`arctanh(CC(2))` is the conjugate there) |
+| `GF(65536, 'a')(['2', '1'])` | `a^2` | `a` | The element is $2 + a$, and $2 = 0$; Sage's own `GF(4, 'a')([2, 1])` is `a` |
+| `GF(131072, 'a')(['-3', '0'])` | `TypeError` | `1` | $-3 = 1$ in characteristic 2 |
+| `u = var('u', domain='real'); log(1 + sqrt(u^6)).is_real()` | `False` | `True` | $1 + \lvert u \rvert^3 \ge 1$, so its logarithm is real |
+| `is_prime(Fraction(7r, 2r))` | `TypeError` | `False` | $7/2$ isn't an integer, and a field has no primes |
+| `codes.BCHCode(GF(2), 3, 2, offset=1) == codes.BCHCode(GF(2), 3, 2, offset=2)` | `False` | `True` | Both codes are $\{000, 111\}$ |
+| `codes.BCHCode(F, 8, 2, primitive_root=a) == codes.BCHCode(F, 8, 3, primitive_root=a)` over `F.<a> = GF(9)` | `True` | `False` | Their dimensions are 7 and 6, in Sage too |
+| `R.vector_form_of_matrix(matrix(F, 1, 0)).base_ring()` for a rank metric code `R` over `F = GF(4, 'a')` | `Integer Ring` | `Finite Field in a of size 2^2` | The vector is in $F^0$, over $F$, as it is over $F$ for every matrix with columns |
+| `(RR(-2)^RR(0.5)).imag().sign_mantissa_exponent()` | `(1, 6369051672525772, -52)` | `(1, 6369051672525773, -52)` | $\sqrt 2 \cdot 2^{52} = 6369051672525772.5\ldots$, so the second is nearer; Sage's own `RR(2).sqrt()` has it |
+
+In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1$, `multiplicative_generator()` is
+`2*a + 2` in Sage and `a + 1` in Sagebrush. Each has order 8, and a generator isn't unique.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/sage-deviations.test.ts`.
