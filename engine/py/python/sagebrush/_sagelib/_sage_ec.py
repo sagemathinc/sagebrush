@@ -323,23 +323,271 @@ def _f_bound(ld, t):
     return s, tail * 1.01 + ((M + 10) * 2.3e-16 + 1e-13) * sabs + 1e-300
 
 
-def lseries_values(E, s, k=0, prec=53, check=False):
+def _lfun_point(s, prec):
+    """s as a pair (re, im) of dyadic Fractions.  Exact for an integer, a
+    dyadic rational, a float or complex, and an element of a real or complex
+    field of any precision; any other number (1/3, sqrt(2), pi*I) is rounded
+    to 2 prec + 64 significant bits in each part (_settled_point says how a
+    symbolic expression is evaluated for that).  NumPy's scalars and arrays
+    of dimension 0 are read exactly, an object with __complex__ as its double.
+    A decimal literal, or a string such as
+    "0.3" or "1+2j", is read by its digits (0.3 is 3/10, rounded as 1/3 is),
+    except that for prec <= 53 a literal that is a double is that double, and
+    a string's numbers are the nearest doubles.  ValueError for an s that is
+    not finite."""
+    from fractions import Fraction
+    from _sage_real import ComplexField, ComplexNumberMP, RealNumberMP, _lit_of
+    C = ComplexField(2 * prec + 64)
+    try:
+        return _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of)
+    except OverflowError:
+        raise ValueError("s must be finite, not %s" % (s,)) from None
+
+
+def _numpy_fraction(x):
+    """A real NumPy scalar (or a float, a part of a complex one) as a
+    Fraction of Python ints, exactly."""
+    from fractions import Fraction
+    if getattr(getattr(x, "dtype", None), "kind", "f") in "iub":
+        return Fraction(int(x))
+    if hasattr(x, "as_integer_ratio"):  # (longdouble: more than a double's bits)
+        a, b = x.as_integer_ratio()
+        return Fraction(int(a), int(b))
+    return Fraction(float(x))
+
+
+def _complex_string(t):
+    """The strings of the real and imaginary parts of "2", "1+2j", "-I" or
+    "1 - 2.5e-3*I".  ValueError for anything else, as from complex()."""
+    import re
+    bad = ValueError("%r is not a complex number" % (t if len(t) < 100 else t[:80] + "...",))
+
+    def number(x):
+        x, sign = x.strip(), ""
+        if x[:1] in ("+", "-"):
+            x, sign = x[1:].lstrip(), x[0]
+        if not re.fullmatch(r"(?:[0-9][0-9_]*(?:\.[0-9_]*)?|\.[0-9][0-9_]*)(?:[eE][+-]?[0-9][0-9_]*)?|inf|infinity|nan", x, re.IGNORECASE):
+            raise bad
+        float(x)  # (its ValueError: "1__0")
+        return sign + x
+
+    u = str(t).strip()
+    if u[:1] == "(" and u[-1:] == ")":
+        u = u[1:-1].strip()
+    if u[-1:] not in ("i", "j", "I", "J"):
+        return number(u), "0"
+    u = u[:-1].rstrip()
+    # (the sign that begins the imaginary part: the last one that is not an
+    # exponent's)
+    i = max([j for j in range(len(u)) if u[j] in "+-" and (j == 0 or u[j - 1] not in "eE")] or [0])
+    im = u[i:]
+    if im in ("", "+", "-"):
+        im += "1"
+    elif im[-1:] == "*":
+        im = im[:-1]
+    return number(u[:i]) if i else "0", number(im)
+
+
+def _settled_point(s, prec):
+    """A symbolic s as a number of ComplexField(2 prec + 64).  An expression
+    can cancel (2^400 log(1 + 2^-400)), so it is evaluated with more bits,
+    three times those of its longest number (at most 2^16 in all), then with
+    1024 more, and again with more until two evaluations differ by at most
+    2^-(2 prec + 64) max(1, |part|) in each part.  This is no proof: an
+    expression can cancel by more than that.  At prec <= 53 an expression that
+    cannot be evaluated above 53 bits (erf(1), gamma(I)) is returned as a
+    complex."""
+    import re
+    from _sage_real import ComplexField
+    bits = 2 * prec + 64
+    # (_s is the expression's text, its numbers in decimal: 10 digits have less than 34 bits)
+    longest = max(map(len, re.findall("[0-9]+", s._s)), default=0)
+    p = min(bits + 3 * 34 * longest // 10, 2**16)
+    last = None
+    while True:
+        try:
+            z = ComplexField(p)(s)
+        except NotImplementedError:
+            if prec > 53:
+                raise
+            return complex(s)
+        now = (z._re._q(), z._im._q())
+        if last is not None:
+            if all(abs(a - b) * 2**bits <= max(1, abs(b)) for a, b in zip(last, now)):
+                return ComplexField(bits)(z)
+            if p >= 2**17:
+                raise ArithmeticError("s = %s cannot be evaluated: its digits do not settle up to %d bits" % (s, p))
+        last, p = now, (p + 1024 if last is None else 2 * p)
+
+
+def _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of):
+    if getattr(s, "shape", None) == () and hasattr(s, "__array__"):
+        s = s[()]  # (an array of dimension 0: its element)
+    if isinstance(s, (bytes, bytearray)):
+        raise TypeError("s must be a number, not %s" % type(s).__name__)
+    if isinstance(s, str):
+        re_, im = _complex_string(s)
+        if prec <= 53:
+            return Fraction(float(re_)), Fraction(float(im))
+        R = C._real_field()
+        return R(re_)._q(), R(im)._q()
+    kind = getattr(getattr(s, "dtype", None), "kind", None)
+    if kind is not None and getattr(s, "shape", None) == ():
+        if kind == "c":
+            return _numpy_fraction(s.real), _numpy_fraction(s.imag)
+        if kind in "iubf":
+            return _numpy_fraction(s), Fraction(0)
+
+    def part(x):
+        if isinstance(x, float) and (prec <= 53 or _lit_of(x) is None):
+            return Fraction(x)
+        if isinstance(x, RealNumberMP) and _lit_of(x) is None:
+            return x._q()
+        if not isinstance(x, float):
+            try:
+                q = Fraction(x)
+            except TypeError:
+                q = None
+            if q is not None and not q.denominator & (q.denominator - 1):
+                return q
+        return C._real_field()(x)._q()
+
+    if isinstance(s, complex) or type(s).__name__ == "ComplexDoubleElement":
+        z = complex(s)
+        return part(z.real), part(z.imag)
+    if hasattr(s, "_mpc_"):  # (mpmath's)
+        return part(s.real), part(s.imag)
+    if not isinstance(s, (int, float, Fraction, RealNumberMP, ComplexNumberMP)) and type(s).__name__ != "Rational":
+        if isinstance(getattr(s, "_s", None), str):
+            s = _settled_point(s, prec)
+            if isinstance(s, complex):
+                return Fraction(s.real), Fraction(s.imag)
+        else:
+            try:
+                s = C(s)
+            except TypeError:
+                # (any object with __complex__: its double)
+                if not hasattr(s, "__complex__"):
+                    raise
+                z = complex(s)
+                return Fraction(z.real), Fraction(z.imag)
+    if isinstance(s, ComplexNumberMP):
+        return part(s._re), part(s._im)
+    return part(s), Fraction(0)
+
+
+def lseries_number(E, s, k=0, prec=53):
+    """L^(k)(E, s) as a number: in RR, or CC for s not real, for prec <= 53;
+    else in RealField(prec) or ComplexField(prec), rounded from the
+    enclosure's exact endpoints.  The evaluator's error is relative to
+    max(1, |value|): a value found to be small and nonzero is evaluated again
+    with that many more bits, so its error is relative to the value
+    (NotImplementedError when that takes more than the evaluator's 4096
+    bits).  Where the enclosure contains 0, its midpoint is returned: the
+    enclosure's width is about 2^-prec; L(E, 1) is exactly 0 when the root number is -1."""
+    from sage_all import RR, CC, RealField, ComplexField
+    s = _lfun_point(s, prec)
+    r = lseries_values(E, s, k, prec)
+    if k == 0 and s == (1, 0) and r["eps"] == -1:
+        # (the functional equation: L(E, 1) = -L(E, 1))
+        return RR(0) if prec <= 53 else RealField(prec)(0)
+    v = r["derivs"][k]
+    # (a lower bound for |value|)
+    low = max(0, v[0], -v[1], v[2], -v[3])
+    if 0 < low < 1:
+        need = prec + int(1 / low).bit_length()
+        if max(v[1] - v[0], v[3] - v[2]) * 2 ** prec > 2 * low:
+            if need > 4096:
+                raise NotImplementedError("L(E, s) is about 2^%d here: %d correct bits of it need more than the "
+                                          "evaluator's 4096 bits" % (prec - need, prec))
+            v = lseries_values(E, s, k, need)["derivs"][k]
+    # (from the exact endpoints: a double would underflow for a tiny value)
+    R, K = (RR, CC) if prec <= 53 else (RealField(prec), ComplexField(prec))
+    re = R((v[0] + v[1]) / 2)
+    return re if s[1] == 0 else K(re, R((v[2] + v[3]) / 2))
+
+
+def _near_integer(N, s, k, prec):
+    """(n, x, y, m, rests) with s = n + d, d = x + I*y, for an integer n != 1
+    and 0 < |d| < 2^-(20 + prec//4), else None: next to n the evaluator loses
+    about (k + 1) log2(1/|d|) bits to a pole of Gamma(s) or Gamma(2 - s)
+    (observed; 20 + prec//4 is chosen with room to spare, and decides which way
+    is taken, not the error).  m <= 12 is the number of terms of Taylor's
+    formula at n that brings the bound rests[j] of its remainder for L^(j)
+    below 2^-(prec + 16), for every j <= k (None when 12 are not enough).
+
+    The bound: |R| is at most |d|^m/m! times the largest |L^(j+m)| between n
+    and n + d.  A circle of radius 0.39 about a point there is within 0.4 of
+    n, and with |L| <= B on that disc Cauchy's estimate gives
+    |L^(i)| <= B i!/0.39^i.
+    For n >= 2: Re s >= 1.6, so |L| <= zeta(1.1)^2 < 113 (|a_m| <= d(m) sqrt(m)).
+    For n <= 0, with c = -n: by the functional equation
+        |L(s)| = |(N/(4 pi^2))^(1-s) Gamma(2-s) L(2-s)/Gamma(s)|,
+    where Re(2-s) is in [c + 1.6, c + 2.4], so |L(2-s)| < 113 and
+    |Gamma(2-s)| <= Gamma(c + 3) = (c + 2)!; 1 - Re s <= c + 1.4 and 4 pi^2 > 39;
+    1/Gamma(s) = Gamma(1-s) sin(pi s)/pi, |sin(pi s)| <= cosh(0.4 pi) < 1.9, and
+    |Gamma(1-s)| <= 1.5 (c + 1)!  (Gamma(0.6) < 1.5), so |1/Gamma(s)| < (c + 1)!."""
+    from fractions import Fraction
+    n = round(s[0])
+    x, y = s[0] - n, s[1]
+    d2 = x * x + y * y
+    if n == 1 or not 0 < d2 * 4**(20 + prec // 4) < 1:
+        return None
+    # (h >= |d|, a power of 2)
+    e = (d2.denominator.bit_length() - d2.numerator.bit_length() - 1) // 2
+    h, B = Fraction(1, 2**e), Fraction(113)
+    if n <= 0:
+        B *= _m.factorial(2 - n) * _m.factorial(1 - n) * max(Fraction(1), Fraction(int(N), 39))**(2 - n)
+    r = Fraction(39, 100)
+    for m in range(2, 13):
+        rests = [B * _m.comb(j + m, m) * _m.factorial(j) * h**m / r**(j + m) for j in range(k + 1)]
+        if max(rests) * 2**(prec + 16) < 1:
+            return n, x, y, m, rests
+    return None
+
+
+def _lseries_beside(r, x, y, m, rests):
+    """lseries_values' dict at n + d, d = x + I*y, from the dict r at the
+    integer n with m - 1 derivatives more:
+        L^(j)(n + d) = sum_{i < m} d^i/i! L^(j+i)(n) + R, |R| <= rests[j]
+    (_near_integer).  The L^(j)(n) are real."""
+    out = []
+    for j, rest in enumerate(rests):
+        box, (u, v) = [-rest, rest, -rest if y else 0, rest if y else 0], (1, 0)
+        for i in range(m):
+            # (u + I*v = d^i/i!)
+            a, b = r["derivs"][j + i][:2]
+            for t, w in ((0, u), (2, v)):
+                box[t] += min(w * a, w * b)
+                box[t + 1] += max(w * a, w * b)
+            u, v = (u * x - v * y) / (i + 1), (u * y + v * x) / (i + 1)
+        out.append((*box, complex(float((box[0] + box[1]) / 2), float((box[2] + box[3]) / 2))))
+    return dict(r, derivs=out)
+
+
+def lseries_values(E, s, k=0, prec=53, check=True):
     """L^(j)(E, s) for j <= k, enclosed on balls (engine/ap/src/lfun.rs):
-    sagebrush.ap.lfun's dict.  More a_n are computed when the evaluator
-    asks for them; the root number is decided by Dokchitser's check, or,
-    where the check leaves both signs open, taken from root_number() and
-    verified by the check.  The check runs on the curve's first evaluation
-    (and whenever check=True); later evaluations reuse its root number."""
+    sagebrush.ap.lfun's dict, at s as _lfun_point reads it (a tuple is such a
+    point already).  More a_n are computed when the evaluator asks for them;
+    the root number is decided by Dokchitser's check, or, where the check
+    leaves both signs open, taken from root_number() and verified by the
+    check.  The engine repeats the check only for data it has not checked:
+    other a_n, more of them, or more precision (check="always": every time)."""
     from _sagebrush_lib import ap as _apm
+    if not isinstance(s, tuple):
+        s = _lfun_point(s, prec)
     ld = E._ldata()
-    # (the check runs on a curve's first evaluation; later ones reuse its
-    # root number and skip the second splitting point)
+    near = _near_integer(ld.N, s, k, prec)
+    if near:
+        n, x, y, m, rests = near
+        return _lseries_beside(lseries_values(E, (n, 0), k + m - 1, prec, check), x, y, m, rests)
+    # (known from an earlier evaluation; the check verifies it for new data)
     eps = getattr(ld, "lfun_eps", None)
     # (each rung of the engine's precision may ask for more a_n: at most a
     # few dozen requests, the list growing each time)
     for _ in range(40):
         try:
-            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check if check == "always" else (eps is None or check))
+            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check)
         except ArithmeticError as e:
             if eps is None and "RootNumberUndecided" in str(e):
                 eps = root_number(ld)
