@@ -19,3 +19,4 @@ factor(12, limit=1) | 12
 gcd of a NaN | ERR ValueError gcd of NaN is not defined
 GF(1000003, modulus='conway').gen() | 2
 a singular system over RR off by 0.01 | ERR ValueError matrix equation has no solutions
+power_mod(7.0, 1000, 10^18 + 9) | -1.80256572260099e17

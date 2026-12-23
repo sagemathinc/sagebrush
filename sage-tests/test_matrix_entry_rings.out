@@ -292,3 +292,36 @@ PolynomialRing(QQ,"t").gen()*matrix(2,2,[1,2,3,4]) -> [  t 2*t]
 matrix(QQ,[[PolynomialRing(QQ,"t").gen()]]) -> TypeError: t is not a constant polynomial
 matrix(QQ,[[PolynomialRing(QQ,"t")(2)]]) -> [2]
 (PolynomialRing(QQ,"t").gen()*identity_matrix(2)).change_ring(QQ) -> TypeError: t is not a constant polynomial
+matrix(QQ, 2, 0.1*1) -> [1/10    0]
+[   0 1/10]
+matrix(QQ, 2, 1/3*1.0) -> [1/3   0]
+[  0 1/3]
+matrix(QQ, 2, 1/2), matrix(QQ, 2, 4/2) -> ([1/2   0]
+[  0 1/2], [0 0]
+[0 0])
+matrix(ZZ, 2, 2.0) -> [2 0]
+[0 2]
+matrix(ZZ, 2, 2.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+matrix(RR, 2, 0.5), matrix(RDF, 2, 0.5), matrix(CC, 2, I) -> ([0.500000000000000 0.000000000000000]
+[0.000000000000000 0.500000000000000], [0.5 0.0]
+[0.0 0.5], [1.00000000000000*I  0.000000000000000]
+[ 0.000000000000000 1.00000000000000*I])
+matrix(GF(5), 2, 1/2), matrix(RR, 2, pi), matrix(RR, 2, SR(2)) -> ([3 0]
+[0 3], [ 3.14159265358979 0.000000000000000]
+[0.000000000000000  3.14159265358979], [0.000000000000000 0.000000000000000]
+[0.000000000000000 0.000000000000000])
+matrix(RR, 2, "3"), matrix(RR, 2, None) -> ([ 3.00000000000000 0.000000000000000]
+[0.000000000000000  3.00000000000000], [0.000000000000000 0.000000000000000]
+[0.000000000000000 0.000000000000000])
+matrix(ZZ, [[1, 2]])*QQbar(2).sqrt() -> [1.414213562373095? 2.828427124746190?]
+QQbar(2).sqrt()*matrix(QQ, [[1, 1/2]]) -> [ 1.414213562373095? 0.7071067811865475?]
+matrix(ZZ, [[1, 2]])*RIF(2) -> [2 4]
+matrix(ZZ, [[1, 2]])*Qp(5)(2) -> [2 + O(5^20) 4 + O(5^20)]
+matrix(ZZ, [[1, 2]])*PowerSeriesRing(QQ, "q").gen() -> [  q 2*q]
+matrix(QQ, [[1, 2]])*LaurentSeriesRing(QQ, "q").gen() -> [  q 2*q]
+matrix(ZZ, [[1, 2]])*QQ["x", "y"].gen(0) -> [  x 2*x]
+matrix(QQ, [[RIF(2)]]), matrix(QQ, [[QQ["x", "y"](3)]]), vector(QQ, [QQ["x", "y"](3)]) -> TypeError: unable to convert 2 to a rational
+matrix(QQ, [[QQ["x", "y"].gen(0)]]) -> TypeError: x is not a constant polynomial
+matrix(QQ, [[PowerSeriesRing(QQ, "q").gen()]]) -> TypeError: unable to convert q to a rational
+vector(QQ, 4/2), vector(QQ, 1/2), vector(1/2), vector(ZZ, 4/2), vector(QQ, 2) -> ((2), (1/2), (1/2), (2), (0, 0))
+raised(lambda: matrix(RR, 2, "a")), raised(lambda: matrix(RR, 2, "1/2")) -> ('TypeError', 'TypeError')

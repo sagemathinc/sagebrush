@@ -84,3 +84,22 @@ factor(12, limit='3') -> TypeError: an integer is required
 factor(12, limit=5/2) -> 2^2 * 3
 power_mod(2, -1, 4) -> ZeroDivisionError: inverse of Mod(2, 4) does not exist
 (power_mod(3, -1, 101), power_mod(-3, 5, 7), log(8, 2), log(1, 2)) -> (34, 2, 3, 0)
+inverse_mod(GF(5)(2), QQ["t"].gen()), inverse_mod(GF(5)(2), GF(5)["t"].gen()) -> (3, 3)
+inverse_mod(True, 0), inverse_mod(-1, 0) -> (1, -1)
+[power_mod(a, 0, 10) for a in (2.0, 2.5, 7)], power_mod(2.0, 0, 1) -> ([1.00000000000000, 1.00000000000000, 1], 0.000000000000000)
+[power_mod(2.0, 3, m) for m in (5, -5, 7, 2.5, 1/2)] -> [-2.00000000000000, -2.00000000000000, 1.00000000000000, -0.125000000000000, 0.000000000000000]
+[power_mod(a, k, m) for a, k, m in [(6.0, 1, 4), (2.0, 1, 4), (3.0, 2, 6), (-3.0, 1, 6), (3.0, 7, -6), (7.0, 2^200 + 1, 101)]] -> [-2.00000000000000, 2.00000000000000, -3.00000000000000, -3.00000000000000, 3.00000000000000, 15.0000000000000]
+[power_mod(float(a), k, m) for a, k, m in [(2, 3, -5), (2.5, 3, 10), (7, 1, 10), (5, 7, -10)]] -> [-2.0, 5.625, 7.0, -5.0]
+power_mod(2.5, 3, 10), power_mod(2.5, 3, -10), power_mod(-2.5, 7, 3), power_mod(RealField(100)(2.5), 11, 7) -> (0.625000000000000, 0.625000000000000, 0.00781250000000000, -0.59326171875000000000000000000)
+power_mod(2.0, -1, 5), power_mod(2.0, -2, 5) -> (3, 4)
+power_mod(2.5, -1, 10) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+power_mod(2.5, 3, 0) -> ZeroDivisionError: modulus must be nonzero
+power_mod(2, 3, 5.0) -> -2.00000000000000
+lcm(4.0, SR.var("s")), lcm(SR.var("s"), 4.0), lcm(4.0, sqrt(2)) -> (4.00000000000000*s, 4.00000000000000*s, 4.00000000000000*sqrt(2))
+lcm(float(4), SR.var("s")) -> TypeError: unable to find lcm of 4.0 and s
+factor(-1, limit=-1), factor(1, limit=5) -> (-1, 1)
+factor(0, limit=-1) -> ArithmeticError: factorization of 0 is not defined
+factor(0, algorithm="zz") -> ArithmeticError: factorization of 0 is not defined
+factor(3/4, algorithm="zz"), factor(-8/9, verbose=0) -> (2^-2 * 3, -1 * 2^3 * 3^-2)
+factor(3/4, limit=1) -> TypeError: factor() got an unexpected keyword argument 'limit'
+raised(lambda: inverse_mod("3", QQ["t"].gen())), raised(lambda: power_mod("3", 3, QQ["t"].gen())) -> ('TypeError', 'TypeError')

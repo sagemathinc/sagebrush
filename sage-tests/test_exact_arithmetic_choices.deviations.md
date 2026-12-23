@@ -32,3 +32,6 @@ The `.out` file is Sagebrush's output. Sage's is quoted below; each entry says w
 - `gcd([RR("NaN")])`: Sage gives 1. A NaN is no number, so it has no divisors.
 - `GF(1000003, modulus="conway")`: Sage has no table entry for this prime and raises a RuntimeError. The Conway
   polynomial of degree 1 is x - g for the least primitive root g by definition, and 2 is one mod 1000003.
+- `power_mod(7.0, 1000, 10^18 + 9)`: Sage gives -3.05803805175054e17, squaring in RR, where the products of 19-digit
+  numbers are rounded. 7^1000 is congruent to -180256572260099281 modulo 10^18 + 9; Sagebrush computes with integers when
+  the squares of the modulus do not fit the real field's precision.

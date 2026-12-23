@@ -451,3 +451,28 @@ show('PolynomialRing(QQ,"t").gen()*matrix(2,2,[1,2,3,4])', lambda: PolynomialRin
 show('matrix(QQ,[[PolynomialRing(QQ,"t").gen()]])', lambda: matrix(QQ,[[PolynomialRing(QQ,"t").gen()]]))
 show('matrix(QQ,[[PolynomialRing(QQ,"t")(2)]])', lambda: matrix(QQ,[[PolynomialRing(QQ,"t")(2)]]))
 show('(PolynomialRing(QQ,"t").gen()*identity_matrix(2)).change_ring(QQ)', lambda: (PolynomialRing(QQ,"t").gen()*identity_matrix(2)).change_ring(QQ))
+show('matrix(QQ, 2, 0.1*1)', lambda: (matrix(QQ, 2, 0.1*1)))
+show('matrix(QQ, 2, 1/3*1.0)', lambda: (matrix(QQ, 2, 1/3*1.0)))
+show('matrix(QQ, 2, 1/2), matrix(QQ, 2, 4/2)', lambda: (matrix(QQ, 2, 1/2), matrix(QQ, 2, 4/2)))
+show('matrix(ZZ, 2, 2.0)', lambda: (matrix(ZZ, 2, 2.0)))
+show('matrix(ZZ, 2, 2.5)', lambda: (matrix(ZZ, 2, 2.5)))
+show('matrix(RR, 2, 0.5), matrix(RDF, 2, 0.5), matrix(CC, 2, I)', lambda: (matrix(RR, 2, 0.5), matrix(RDF, 2, 0.5), matrix(CC, 2, I)))
+show('matrix(GF(5), 2, 1/2), matrix(RR, 2, pi), matrix(RR, 2, SR(2))', lambda: (matrix(GF(5), 2, 1/2), matrix(RR, 2, pi), matrix(RR, 2, SR(2))))
+show('matrix(RR, 2, "3"), matrix(RR, 2, None)', lambda: (matrix(RR, 2, "3"), matrix(RR, 2, None)))
+show('matrix(ZZ, [[1, 2]])*QQbar(2).sqrt()', lambda: (matrix(ZZ, [[1, 2]])*QQbar(2).sqrt()))
+show('QQbar(2).sqrt()*matrix(QQ, [[1, 1/2]])', lambda: (QQbar(2).sqrt()*matrix(QQ, [[1, 1/2]])))
+show('matrix(ZZ, [[1, 2]])*RIF(2)', lambda: (matrix(ZZ, [[1, 2]])*RIF(2)))
+show('matrix(ZZ, [[1, 2]])*Qp(5)(2)', lambda: (matrix(ZZ, [[1, 2]])*Qp(5)(2)))
+show('matrix(ZZ, [[1, 2]])*PowerSeriesRing(QQ, "q").gen()', lambda: (matrix(ZZ, [[1, 2]])*PowerSeriesRing(QQ, "q").gen()))
+show('matrix(QQ, [[1, 2]])*LaurentSeriesRing(QQ, "q").gen()', lambda: (matrix(QQ, [[1, 2]])*LaurentSeriesRing(QQ, "q").gen()))
+show('matrix(ZZ, [[1, 2]])*QQ["x", "y"].gen(0)', lambda: (matrix(ZZ, [[1, 2]])*QQ["x", "y"].gen(0)))
+show('matrix(QQ, [[RIF(2)]]), matrix(QQ, [[QQ["x", "y"](3)]]), vector(QQ, [QQ["x", "y"](3)])', lambda: (matrix(QQ, [[RIF(2)]]), matrix(QQ, [[QQ["x", "y"](3)]]), vector(QQ, [QQ["x", "y"](3)])))
+show('matrix(QQ, [[QQ["x", "y"].gen(0)]])', lambda: (matrix(QQ, [[QQ["x", "y"].gen(0)]])))
+show('matrix(QQ, [[PowerSeriesRing(QQ, "q").gen()]])', lambda: (matrix(QQ, [[PowerSeriesRing(QQ, "q").gen()]])))
+show('vector(QQ, 4/2), vector(QQ, 1/2), vector(1/2), vector(ZZ, 4/2), vector(QQ, 2)', lambda: (vector(QQ, 4/2), vector(QQ, 1/2), vector(1/2), vector(ZZ, 4/2), vector(QQ, 2)))
+def raised(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+show('raised(lambda: matrix(RR, 2, "a")), raised(lambda: matrix(RR, 2, "1/2"))', lambda: (raised(lambda: matrix(RR, 2, "a")), raised(lambda: matrix(RR, 2, "1/2"))))

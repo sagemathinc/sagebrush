@@ -4273,6 +4273,15 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
     return FFMatrixSpace(base, m, n)
 
 
+def _is_scalar_entry(x):
+    """Whether x in matrix(F, n, x) is a scalar, not a number of columns: no
+    integer, integral rational or residue."""
+    from _sage_matrix import _inexact_parent, _is_sr_scalar
+    if isinstance(x, _F):
+        return x.denominator != 1
+    return x is None or isinstance(x, str) or _inexact_parent(x) is not None or _is_sr_scalar(x) and not x.is_integer()
+
+
 def matrix(base, *args, **kwds):
     """matrix(GF(q), rows), matrix(GF(q), m, n, entries or scalar).
 
@@ -4328,6 +4337,10 @@ def matrix(base, *args, **kwds):
         if not m or len(args[1]) % m:
             raise ValueError("entries do not fill a matrix with %d rows" % m)
         args = (m, len(args[1]) // m, args[1])
+    if len(args) == 2 and _is_scalar_entry(args[1]):
+        args = (args[0], args[0], args[1])  # (matrix(RR, 2, 0.5): a scalar matrix)
+    elif len(args) == 2 and type(args[1]).__name__ == "Expression":
+        args = (args[0], int(args[1]))
     m = _dim(args[0])
     n = _dim(args[1], "columns") if len(args) > 1 and not isinstance(args[1], (list, tuple, range)) else m
     m, n = _dimensions(m, n)
@@ -4338,7 +4351,7 @@ def matrix(base, *args, **kwds):
         if P is not None:
             return P
         return FFMatrix(base, rows, n)
-    if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
+    if callable(entries) and not _is_scalar_entry(entries) and not any(hasattr(entries, a) for a in ("__iter__", "__len__", "__getitem__")):
         # matrix(F, m, n, f): the entries f(i, j), as Sage, after the shape
         # is checked; each value converted as it is returned, and over QQbar
         # and AA (and a number field, by its coordinates) each row charged as
@@ -4351,7 +4364,12 @@ def matrix(base, *args, **kwds):
             r = [base(entries(i, j)) for j in range(n)]
             rows.append(charge.row(r) if charge is not None else r)
         return FFMatrix(base, rows, n)
-    c = base(entries)
+    try:
+        c = base(0 if entries is None else entries)
+    except ValueError as e:
+        if not isinstance(entries, str):
+            raise
+        raise TypeError(str(e)) from None
     zero = base.zero()
     if c != zero and m != n:
         # (matrix(GF(5), 2, 3, 1) was a 2 x 3 "diagonal" matrix)

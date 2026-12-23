@@ -37,18 +37,16 @@ def _norm(c):
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
 
 
-def _is_polynomial(x):
-    """A polynomial that isn't constant."""
-    return type(x).__name__ == "Polynomial" and x.degree() > 0
-
-
-def _no_polynomials(m):
-    """The matrix m over ZZ or QQ, once no entry is a polynomial that isn't
-    constant: Sage's TypeError for matrix(QQ, [[x]])."""
+def _only_rationals(m):
+    """The matrix m over ZZ or QQ, once every entry is a rational number:
+    Sage's TypeError for matrix(QQ, [[x]]) with a polynomial x, sqrt(2) in
+    QQbar, a power series, ..., and the lift of a p-adic number."""
     for r in m._rows:
-        for x in r:
-            if type(x) is not int and _is_polynomial(x):
-                raise TypeError("%s is not a constant polynomial" % (x,))
+        for j, x in enumerate(r):
+            if not isinstance(x, (int, _F)):
+                if type(x).__name__ in ("Polynomial", "MPolynomial") and x.degree() > 0:
+                    raise TypeError("%s is not a constant polynomial" % (x,))
+                r[j] = _norm(_exact_entry(m._base, x))
     return m
 
 
@@ -60,11 +58,11 @@ def _exact_entry(base, x, products=False):
     residue to its lift; None to 0; a string as QQ(s) or ZZ(s) read it; NaN,
     an infinity and a complex number are refused.  (An int or a rational is
     returned as it is: the caller checks a ZZ entry's denominator.)  With
-    products, a polynomial that isn't constant is kept: x*M for M over ZZ or
-    QQ has such entries, and matrix(QQ, ...) refuses them (_no_polynomials)."""
+    products, an element of another exact or interval ring is kept: c*M for
+    M over ZZ or QQ and c a polynomial, sqrt(2) in QQbar, RIF(2), a power
+    series or 2 + O(5^20) has such entries, and matrix(QQ, ...) converts or
+    refuses them (_only_rationals)."""
     if isinstance(x, (int, _F)):
-        return x
-    if products and _is_polynomial(x):
         return x
     if x is None:
         return 0
@@ -78,6 +76,10 @@ def _exact_entry(base, x, products=False):
             return x
     if any(c.__name__ == "IntegerMod" for c in type(x).__mro__):
         return int(x.lift())
+    if type(x).__name__ == "MPolynomial" and x.is_constant():
+        return x.constant_coefficient()
+    if products and not isinstance(x, (str, complex)) and sa._real_kind(x) is None and sa._parents._numpy_kind(type(x)) is None:
+        return x
     if base is sa.ZZ:
         return sa._integral_real(x) if sa._real_kind(x) is not None else base(x)
     try:
@@ -2114,7 +2116,7 @@ class Matrix:
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
-        return _no_polynomials(Matrix(R, self._rows, self._nc))
+        return _only_rationals(Matrix(R, self._rows, self._nc))
 
     # ---- arithmetic
     def _same(self, other):
@@ -4697,6 +4699,8 @@ def vector(*args):
         TypeError: unable to convert 2.50000000000000 to an element of Integer Ring
     """
     import _sage_ffmat
+    if 1 <= len(args) <= 2 and isinstance(args[-1], _F):
+        args = args[:-1] + ([args[-1]],)  # (vector(QQ, 1/2): one entry)
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]) and not isinstance(args[1], (int, dict)):
         return _sage_ffmat.vector(args[0], args[1])
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
@@ -5598,7 +5602,7 @@ def matrix(*args, **kwds):
             inferred = _inferred_field([[ent]])
             if _sage_ffmat._is_ff(inferred):
                 return _sage_ffmat.matrix(inferred, r, c, ent)
-        if (base is sa.QQ or base is sa.ZZ) and (ent is None or _inexact_parent(ent) is not None or _is_sr_scalar(ent)):
+        if (base is sa.QQ or base is sa.ZZ) and (ent is None or type(ent).__name__ == "MPolynomial" or _inexact_parent(ent) is not None or _is_sr_scalar(ent)):
             # (matrix(QQ, 2, 2, 0.1) is 1/10 times the identity)
             ent = _norm(_exact_entry(base, ent))
         if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational":
@@ -5651,6 +5655,9 @@ def matrix(*args, **kwds):
         rows = [[e if i == j else zero for j in range(r)] for i in range(r)]
     elif len(args) == 2 and isinstance(args[0], int) and not isinstance(args[1], int):
         # matrix(QQ, nrows, entries): the number of columns from the entries
+        if isinstance(args[1], _F) or _inexact_parent(args[1]) is not None:
+            # (matrix(QQ, 2, 1/2), matrix(QQ, 2, 0.5): a scalar matrix)
+            return matrix(*(() if base is None else (base,)), args[0], args[0], args[1])
         ent = _bounded_list(args[1])
         r = _dim(args[0])
         if ent and isinstance(ent[0], (list, tuple)):
@@ -5700,7 +5707,7 @@ def matrix(*args, **kwds):
     elif (base is sa.ZZ or base is sa.QQ) and _sys.modules.get("_sage_nf") is not None:
         rows = [[_nf_rational(x) for x in r] for r in rows]
     m = Matrix(base, rows, ncols)
-    return m if base is sa.SR else _no_polynomials(m)
+    return m if base is sa.SR else _only_rationals(m)
 
 
 Matrix_ = matrix

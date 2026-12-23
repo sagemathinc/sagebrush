@@ -3763,12 +3763,18 @@ def factor(n, proof=None, **kwds):
             for k in kwds:
                 if k not in ("limit", "algorithm", "int_", "verbose"):
                     raise TypeError("factor() got an unexpected keyword argument '%s'" % k)
+            if n == 0:
+                raise ArithmeticError("factorization of 0 is not defined")
             if kwds.get("algorithm") not in (None, "pari", "flint", "kash", "magma", "qsieve", "ecm"):
                 raise ValueError("algorithm is not known")
             if kwds.get("limit") is not None:
-                return _factor_limited(int(n), kwds["limit"])
+                if abs(n) != 1:
+                    return _factor_limited(int(n), kwds["limit"])
+                _int_arg(kwds["limit"])
         elif isinstance(n, _Fraction):
-            raise TypeError("factor() got an unexpected keyword argument '%s'" % next(iter(kwds)))
+            for k in kwds:
+                if k not in ("algorithm", "int_", "verbose"):
+                    raise TypeError("factor() got an unexpected keyword argument '%s'" % k)
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
         if proof:
@@ -4261,6 +4267,12 @@ def lcm(*args):
     if any(_real_kind(a) is not None for a in args):
         r = args[0]
         for a in args[1:] or (1,):
+            if any(type(x).__name__ == "Expression" for x in (r, a)) and r and a:
+                # (in SR, where 4.0 and s have no common factor)
+                if _real_kind(r) == "float":
+                    raise TypeError("unable to find lcm of %s and %s" % (r, a))
+                r = r * a
+                continue
             g = _real_bezout(r, a)[0]
             u, v = r / g if g else r, a
             try:
@@ -4654,13 +4666,15 @@ def inverse_mod(a, m):
         sage: R.<t> = QQ[]; inverse_mod(t + 1, t^2)
         -t + 1
     """
+    if _poly_like(m) and isinstance(a, (_sage_ff_mod().IntegerMod, _sage_ff_mod().FiniteFieldElement)):
+        return a ** -1  # (a constant: its inverse in its own ring)
     a, m, P = _modular_operands(a, m)
     if P is not None:
         return P(inverse_mod(a, m)) if isinstance(m, int) else _poly_inverse_mod(a, m)
     if isinstance(a, int) and isinstance(m, int):
         if m == 0:
             if a in (1, -1):
-                return a
+                return int(a) if isinstance(a, bool) else a
             raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
         if abs(m) == 1:
             return 0
@@ -4687,6 +4701,8 @@ def _modular_operands(a, m):
     if type(a) is int and type(m) is int:
         return a, m, None
     if _poly_like(a) or _poly_like(m):
+        if isinstance(a, str) or isinstance(m, str):
+            raise TypeError("unable to convert %r to a polynomial" % (a if isinstance(a, str) else m,))
         P = (a if _poly_like(a) else m).parent()
         if _poly_like(a) and _poly_like(m) and m.parent() is not P:
             P = (a + m).parent()
@@ -4727,7 +4743,8 @@ def power_mod(a, k, m):
     """a^k modulo m, for an integer k (negative when a is invertible), as
     Sage: 0 for m = 1 and else 1 for k = 0; for k = -1 the inverse in 0,
     ..., |m| - 1, and other powers have the sign of m.  a may be a rational,
-    a residue modulo a multiple of m, or a polynomial.
+    a residue modulo a multiple of m, a polynomial, or a real number (for
+    k >= 0 the result is then real too, by the % of its field).
 
     EXAMPLES::
 
@@ -4751,6 +4768,26 @@ def power_mod(a, k, m):
     if isinstance(k, (ff.IntegerMod, ff.FiniteFieldElement)):
         raise ff._ring_exponent_error(k)
     k = _int_arg(k)
+    if isinstance(a, int) and k >= 0 and _real_kind(m) in ("rr", "rdf"):
+        a = m.parent()(a)
+    kind = _real_kind(a)
+    if kind is not None and k >= 0 and (isinstance(m, (int, _Fraction)) or _real_kind(m) is not None):
+        # in a's field, by its %: in RR the absolutely smallest remainder
+        if not m:
+            raise ZeroDivisionError("modulus must be nonzero")
+        R = float if kind == "float" else a.parent()
+        if k == 0 or m == 1:
+            return R(0 if m == 1 else 1)
+        try:
+            n, q = _int_arg(a), _int_arg(m)
+        except (TypeError, ValueError, OverflowError):
+            n = None
+        if n is not None and (kind == "rdf" or q.bit_length() * 2 > (R.precision() if kind == "rr" else 53)):
+            # (exactly, where the products would be rounded)
+            x = pow(n, k, q)
+            return R(x - q if kind == "rr" and 2 * abs(x) > abs(q) else x)
+        m = R(m)
+        return _power_by_squaring(a % m, k, m)
     a, m, P = _modular_operands(a, m)
     if isinstance(m, int) and isinstance(a, int):
         if m == 0:
@@ -4774,7 +4811,12 @@ def power_mod(a, k, m):
         a, k = _poly_inverse_mod(a, m), -k
     if type(a).__name__ == "Polynomial_ff":
         return pow(a, k, m)  # (the engine's)
-    r, a = None, a % m
+    return _power_by_squaring(a % m, k, m)
+
+
+def _power_by_squaring(a, k, m):
+    """a^k reduced by % m after each product, for k > 0 and a reduced."""
+    r = None
     while True:
         if k & 1:
             r = a if r is None else r * a % m

@@ -359,11 +359,6 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
- "lib/_sage_ffmat.py :: _extension_pushout :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
- },
  "lib/_sage_ffmat.py :: _heap_budget :: (lib/_capacity.py) where there is one, else _heap_limit().\"\"\" #0": {
   "class": "2",
   "owner": "linear algebra/runtime memory",
