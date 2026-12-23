@@ -28,7 +28,7 @@ from _graphics import Primitive as _Primitive, _fmt as _svg_num, _finite
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
-from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap, \
+from matplotlib.colors import _Mappable, to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap, \
     _named_changed
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
@@ -1306,6 +1306,87 @@ def _cmap_size(cmap):
         return cmap.N
     from _graphics import cmap_size
     return cmap_size(cmap) or 256
+
+
+def _rgb_px(A):
+    """an RGB(A) array's pixels: floats in [0, 1], integers in [0, 255]"""
+    import numpy as np
+    F = A.astype(float)
+    if A.dtype.kind in "iu":
+        F = F / 255.0
+    px = np.zeros(A.shape[:2] + (4,), dtype=np.uint8)
+    for ch in range(A.shape[2]):
+        px[:, :, ch] = np.clip(np.round(F[:, :, ch] * 255), 0, 255).astype(np.uint8)
+    if A.shape[2] == 3:
+        px[:, :, 3] = 255
+    return px
+
+
+def _normed(A, F, finite, norm):
+    """an image's values through a norm object, scaled first where it isn't yet (F the values as floats, finite those
+    that are)"""
+    import numpy as np
+    if A.dtype.kind in "iub":
+        norm.autoscale_None(A)
+    elif finite.size or not F.size:
+        norm.autoscale_None(finite)
+    else:
+        norm.autoscale_None(np.array([0.0]))
+    return np.atleast_1d(np.asarray(norm(A if A.dtype.kind == "f" else F))) if F.size else np.zeros(F.shape)
+
+
+def _normed_px(F, t, name):
+    """an image's pixels: its values F, t of the norm, through a colormap or the name of one"""
+    import numpy as np
+    # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
+    bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
+    from _graphics import cmap_table
+    tab = cmap_table(name) if isinstance(name, str) else None
+    if not isinstance(name, str) and hasattr(name, "_table"):
+        # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+        # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+        if t.dtype.kind in "iu":
+            # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last)
+            px = np.asarray(name(t, bytes=True), dtype=np.uint8)
+            px[bad] = 0
+        else:
+            px = np.asarray(name(np.where(bad, np.nan, t), bytes=True), dtype=np.uint8)
+    elif tab is not None:
+        # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
+        n = len(tab)
+        lut = np.zeros((n + 1, 4), dtype=np.uint8)
+        for i in builtin_range(n):
+            lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
+    else:
+        n = 256
+        lut = np.zeros((257, 4), dtype=np.uint8)
+        for i in builtin_range(256):
+            r, g, b = _rgb(colormap(i / 255, name))
+            lut[i] = (r, g, b, 255)
+    if isinstance(name, str) or not hasattr(name, "_table"):
+        # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad"
+        # color, transparent)
+        if t.dtype.kind in "iu":
+            idx = np.clip(t, 0, n - 1).astype(int)
+        else:
+            # (+-inf, a norm's values past either end (TwoSlopeNorm's), the last or the first color)
+            idx = np.clip(np.floor(np.where(np.isnan(t), 0.0, t) * n), 0, n - 1).astype(int)
+        idx = np.where(bad, n, idx)
+        px = lut[idx]
+    return px
+
+
+def _image_array(X):
+    """imshow's array, a copy (values, or RGB(A) colors), as matplotlib checks it"""
+    import numpy as np
+    A = np.array(X)
+    if A.dtype.kind not in "fiub":
+        raise TypeError("Image data of dtype %s cannot be converted to float" % A.dtype)
+    if A.ndim == 3 and A.shape[2] == 1:
+        A = A[:, :, 0]  # (one channel: values)
+    if A.ndim not in (2, 3) or (A.ndim == 3 and A.shape[2] not in (3, 4)):
+        raise TypeError("Invalid shape %s for image data" % (tuple(A.shape),))
+    return A
 
 
 def _cmap_object(cmap):
@@ -2645,6 +2726,99 @@ def _weight_opt(weight):
     return "bold" if _is_bold(weight) else None
 
 
+class _PathCollection(_Artist, _Mappable):
+    """What scatter returns: its points colored again, when they are drawn, after its values, norm or colormap changed"""
+
+    def __init__(self, prim, values, norm, cmap):
+        import numpy as np
+        _Artist.__init__(self, prim, "collections.PathCollection")
+        self._A = None if values is None else np.asarray(values, dtype=float).ravel()
+        self.norm, self.cmap = norm, cmap
+        self._stale = False
+
+    def changed(self):
+        self._stale = True
+        _Mappable.changed(self)
+
+    def get_array(self):
+        return None if self._A is None else self._A.copy()
+
+    def set_array(self, A):
+        """The values the points are colored by, from now on"""
+        import numpy as np
+        if A is not None:
+            A = np.array(A)
+            if A.dtype.kind not in "fiub":
+                raise TypeError("Image data of dtype %s cannot be converted to float" % A.dtype)
+        self._A, self._stale = A, True
+        if A is not None and (self.norm.vmin is None or self.norm.vmax is None):
+            self.autoscale_None()
+
+
+_PathCollection.__name__ = _PathCollection.__qualname__ = "PathCollection"
+
+
+class _AxesImage(_Artist, _Mappable):
+    """What imshow returns: its pixels made again, when it is drawn, after its data, norm, colormap or alpha changed"""
+
+    def __init__(self, prim, A, norm, cmap, alpha, extent):
+        _Artist.__init__(self, prim, "image.AxesImage")
+        self._A, self._extent, self._alpha, self._stale = A, extent, alpha, False
+        if hasattr(norm, "autoscale_None"):
+            self.norm = norm
+        else:
+            self._the_norm = norm  # (an object of vmin and vmax only)
+        self.cmap = cmap
+        prim._refresh = self._redraw
+        self._stale = False
+
+    def changed(self):
+        self._stale = True
+        _Mappable.changed(self)
+
+    def get_alpha(self):
+        return self._alpha
+
+    def set_alpha(self, alpha):
+        if alpha is not None and not isinstance(alpha, (int, float)):
+            raise NotImplementedError("AxesImage.set_alpha of an array is not supported by Sagebrush's matplotlib")
+        self._alpha, self._stale = _alpha_checked(alpha), True
+
+    def get_extent(self):
+        # (as given, its integers exact (2**54 + 1), as matplotlib's; the default one, of the first array, as floats)
+        return list(self._extent)
+
+    def set_data(self, A):
+        """The image's values, or colors, from now on, over the extent it has; the norm's limits stay as they are"""
+        self._A = _image_array(A)
+        self._stale = True
+        if self._prim.href is None and self._A.size:
+            self._prim.options["hidden"] = False  # (an empty image has cells now)
+
+    set_array = set_data
+
+    def _redraw(self):
+        if not self._stale:
+            return
+        import numpy as np
+        p, A = self._prim, self._A
+        nr, nc = int(A.shape[0]), int(A.shape[1])
+        if A.ndim == 3:
+            px = _rgb_px(A)
+        else:
+            F = A.astype(float)
+            px = _normed_px(F, _normed(A, F, F[np.isfinite(F)], self.norm), self.cmap)
+        self._stale = False
+        if self._alpha is not None:
+            px[:, :, 3] = (px[:, :, 3].astype(float) * float(self._alpha)).astype(np.uint8)
+        p._px = px if nr and nc else None
+        p.href = _png_url(px) if nr and nc else None
+        p.options["what"] = "image %d by %d" % (nr, nc)
+
+
+_AxesImage.__name__ = _AxesImage.__qualname__ = "AxesImage"
+
+
 class _TextArtist(_Artist):
     """What ax.text returns: its font weight read and set, as matplotlib's Text"""
 
@@ -3235,6 +3409,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     edge_now = None if edgecolors is None or unfilled or (isinstance(edgecolors, str) and edgecolors == "face") \
         else (lambda: np.zeros((1, 4))) if _one_none(edgecolors, len(xy)) else given(
             edgecolors, "mapped" if mapped is not None else "given")
+    dropped = ()
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
         # (the sizes flattened, as scatter read them)
@@ -3256,16 +3431,15 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         out_edges = _scatter_edges_out(xy, sz, vals0, lw, plotnonfinite)
 
     def face():
-        if mapped is not None:
-            nrm, cmap_obj = mapped
-            vals = vals0
+        if art._A is not None:
+            nrm, cmap_obj, vals = art.norm, art.cmap, np.asarray(art._A, dtype=float).ravel()
             t = np.asarray(nrm(vals), dtype=float).reshape(vals.shape) if vals.size else vals
             invalid = ~np.isfinite(vals) | np.isnan(t)
             # (a point left out is masked in matplotlib: a colormap's own call gets the masked value as its data,
             # matplotlib's Colormap call the "bad" color; with no masked arrays here, NaN for matplotlib's call and the
             # value for a colormap's own)
             own = type(cmap_obj).__call__ is not _Colormap.__call__
-            bad = invalid if own else invalid | dropped
+            bad = invalid if own or len(dropped) != len(vals) else invalid | dropped
             # (a finite value LogNorm's own call masks, a non-positive one, reaches a colormap's own call as 1.0 under
             # the mask, as a black-box run of Matplotlib 3.11.1 shows; a NaN any other norm, or a LogNorm subclass's
             # own call, returns stays NaN, unmasked. A call that reaches matplotlib's Colormap call, the mask kept
@@ -3314,7 +3488,6 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         art._prim._on_draw = on_draw_array
     art.get_offsets = lambda: art._offsets
     art.get_sizes = sizes
-    art.get_array = lambda: None if values is None else np.asarray(values, dtype=float).ravel().copy()
     art.get_facecolors = art.get_facecolor = face
     art.get_edgecolors = art.get_edgecolor = edge
 
@@ -4677,7 +4850,7 @@ class Axes:
             marker = "s"
         if c is None or color is not None:
             edgecolors, clear = _first_of_two(edgecolors, alpha, n, clear)
-        colors = clim = kept_idx = mapped_alpha = mapped_t = mapped_cm = drawn = None
+        colors = clim = kept_idx = mapped_alpha = mapping = drawn = value_array = mapped_by = None
         count = {}  # (the points a mapped scatter leaves out not counted in its description, as when they were removed)
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
@@ -4762,7 +4935,7 @@ class Axes:
                                                   kept_alpha)):
                     colors[i] = v
                 value_array, mapped_by = carr, (nrm, _cmap_object(cmap or _default_cmap()))
-                mapped_t, mapped_cm = (t if vals.size else vals), _cmap_object(cmap or _default_cmap())
+                mapping = {"t": t if vals.size else vals, "cmap": mapped_by[1]}
                 if per_point:
                     mapped_alpha, alpha = alpha, None
                 clim = (nrm.vmin, nrm.vmax)
@@ -4864,7 +5037,8 @@ class Axes:
 
             def paint_m(ma):
                 cols = [None] * len(xs)
-                for i, v in zip(kept_idx, _mapped_css(mapped_t, mapped_cm, ma[keep_np] if ma.size == len(xs) else ma)):
+                for i, v in zip(kept_idx, _mapped_css(mapping["t"], mapping["cmap"],
+                                                          ma[keep_np] if ma.size == len(xs) else ma)):
                     cols[i] = v
                 out = {"colors": cols}
                 if el is not None:
@@ -4911,7 +5085,7 @@ class Axes:
                 import warnings
                 warnings.warn("No data for colormapping provided via 'c'. Parameters %s will be ignored"
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
-        art = _Artist(self._add(p), "collections.PathCollection")
+        art = _PathCollection(self._add(p), value_array, *(mapped_by or (None, None)))
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
@@ -4951,17 +5125,43 @@ class Axes:
                 inner()
             p._refresh = refresh_kept_only
         if clim is not None:
-            # (colored by values: a mappable, for colorbar)
-            art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
-            # (the norm's bounds as they are now, as matplotlib's get_clim reads its norm)
-            art.get_clim = lambda: (nrm.vmin, nrm.vmax)
-            art.get_cmap = lambda: _cmap_object(art.cmap)
-        else:
-            # (colors given: the colormap the default was when the points were made, a cmap given ignored, as
-            # matplotlib's collection keeps it)
-            art.get_clim = lambda: (None, None)
-            cm0 = _default_cmap()
-            art.get_cmap = lambda: _cmap_object(cm0)
+            art._ax = self
+        inner_refresh = p._refresh
+
+        def recolored():
+            # (the values mapped again after the norm, its limits, the colormap or the values changed, as matplotlib's
+            # update_scalarmappable: the points of a mapped scatter left out still left out while the values are one per
+            # point)
+            import numpy as np
+            inner_refresh()
+            if not art._stale or art._A is None:
+                return
+            vals = np.asarray(art._A, dtype=float).ravel()
+            idx = kept_idx if kept_idx is not None and len(vals) == len(xs) else list(builtin_range(len(vals)))
+            if (mapped_alpha is not None and idx is not kept_idx) or (given_alpha is not None and mapped_alpha is None
+                                                                       and not isinstance(given_alpha, (int, float))):
+                raise NotImplementedError("scatter(): new values under an alpha for each point aren't drawn by Sagebrush yet")
+            vals = vals[np.array(idx, dtype=int)]
+            ok = np.isfinite(vals)
+            if ok.any() or not len(vals):
+                art.norm.autoscale_None(vals[ok])
+            else:
+                art.norm.autoscale_None(np.array([0.0]))
+            t = np.atleast_1d(np.asarray(art.norm(np.where(ok, vals, np.nan)))) if len(vals) else vals
+            if not ok.all():
+                t = np.where(ok, t, np.nan) if t.dtype.kind == "f" else t
+            if mapped_alpha is not None:
+                mapping.update(t=t, cmap=art.cmap)
+                p.options.update(paint_m(_alpha_values(mapped_alpha)))
+            else:
+                out = [None] * (len(xs) if idx is kept_idx else len(vals))
+                for i, v, good in zip(idx, _mapped_css(t, art.cmap, alpha), ok.tolist()):
+                    out[i] = "none" if not good else v if alpha is None else _opaque(v)
+                p.options["colors"] = out
+                if face_edges:
+                    p.options["edgecolor"] = list(out)
+            art._stale = False
+        p._refresh = recolored
         return art
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
@@ -6387,7 +6587,7 @@ class Axes:
         interpolation is asked for."""
         import numpy as np
         cmap = _cmap(cmap)
-        A = np.asarray(X)
+        A = np.array(X)  # (a copy, as matplotlib's: the array written later doesn't change the image)
         if A.ndim not in (2, 3) or (A.ndim == 3 and A.shape[2] not in (3, 4)):
             raise TypeError("Invalid shape %s for image data" % (tuple(A.shape),))
         if A.ndim == 3 and A.size == 0:
@@ -6422,14 +6622,7 @@ class Axes:
             if norm is not None and not isinstance(norm, str) and (vmin is not None or vmax is not None):
                 raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
                                  "Please pass vmin/vmax as arguments to the norm object when creating it")
-            F = A.astype(float)
-            if A.dtype.kind in "iu":
-                F = F / 255.0
-            px = np.zeros((nr, nc, 4), dtype=np.uint8)
-            for ch in range(A.shape[2]):
-                px[:, :, ch] = np.clip(np.round(F[:, :, ch] * 255), 0, 255).astype(np.uint8)
-            if A.shape[2] == 3:
-                px[:, :, 3] = 255
+            px = _rgb_px(A)
         else:
             F = A.astype(float)
             finite = F[np.isfinite(F)]
@@ -6442,13 +6635,7 @@ class Axes:
                 # (float32 kept), as matplotlib's; a norm object with vmin or vmax too is its error; every value
                 # masked, the bounds of a wholly masked array, 0; an empty image isn't drawn, nor its norm called)
                 norm = _norm_for(norm, vmin, vmax)
-                if A.dtype.kind in "iub":
-                    norm.autoscale_None(A)
-                elif finite.size or not F.size:
-                    norm.autoscale_None(finite)
-                else:
-                    norm.autoscale_None(np.array([0.0]))
-                t = np.atleast_1d(np.asarray(norm(A if A.dtype.kind == "f" else F))) if F.size else np.zeros(F.shape)
+                t = _normed(A, F, finite, norm)
                 lo, hi = norm.vmin, norm.vmax
                 live = norm
             elif norm is not None:
@@ -6468,45 +6655,13 @@ class Axes:
                     lo = None if vmin is None else float(vmin)
                     hi = None if vmax is None else float(vmax)
                     px = np.zeros(F.shape + (4,), dtype=np.uint8)
+                elif lo > hi:
+                    # (refused when it is drawn, as matplotlib's Normalize does it, unless a colorbar has swapped them)
+                    px = np.zeros(F.shape + (4,), dtype=np.uint8)
                 else:
                     px = _image_rgba(F, cmap or _default_cmap(), lo, hi)
             else:
-                # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
-                bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
-                name = cmap or _default_cmap()
-                from _graphics import cmap_table
-                tab = cmap_table(name) if isinstance(name, str) else None
-                if not isinstance(name, str) and hasattr(name, "_table"):
-                    # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
-                    # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
-                    if t.dtype.kind in "iu":
-                        # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last)
-                        px = np.asarray(name(t, bytes=True), dtype=np.uint8)
-                        px[bad] = 0
-                    else:
-                        px = np.asarray(name(np.where(bad, np.nan, t), bytes=True), dtype=np.uint8)
-                elif tab is not None:
-                    # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
-                    n = len(tab)
-                    lut = np.zeros((n + 1, 4), dtype=np.uint8)
-                    for i in builtin_range(n):
-                        lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
-                else:
-                    n = 256
-                    lut = np.zeros((257, 4), dtype=np.uint8)
-                    for i in builtin_range(256):
-                        r, g, b = _rgb(colormap(i / 255, name))
-                        lut[i] = (r, g, b, 255)
-                if isinstance(name, str) or not hasattr(name, "_table"):
-                    # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad"
-                    # color, transparent)
-                    if t.dtype.kind in "iu":
-                        idx = np.clip(t, 0, n - 1).astype(int)
-                    else:
-                        # (+-inf, a norm's values past either end (TwoSlopeNorm's), the last or the first color)
-                        idx = np.clip(np.floor(np.where(np.isnan(t), 0.0, t) * n), 0, n - 1).astype(int)
-                    idx = np.where(bad, n, idx)
-                    px = lut[idx]
+                px = _normed_px(F, t, cmap or _default_cmap())
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
@@ -6561,24 +6716,18 @@ class Axes:
             # (aspect='auto': the data fills the Axes box, an earlier aspect dropped, as matplotlib's)
             self._opts.pop("aspect_ratio", None)
             self._opts.pop("fit_aspect", None)
-        art = _Artist(prim, "image.AxesImage")
-        art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
-        if A.ndim == 3 and lo is None:
-            # (an RGB image's norm is scaled to its numbers too, as matplotlib's, though it isn't drawn through it)
-            seen = A[np.isfinite(A)] if A.dtype.kind == "f" else A
-            if seen.size:
-                art._clim = (float(seen.min()), float(seen.max()))
-        # (its alpha, a number, as a colorbar's extensions take it)
-        art._alpha = alpha if isinstance(alpha, (int, float)) else None
-        # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
-        if live is not None:
-            # (its norm, im.norm, the one get_clim reads: a norm assigned later, its bounds)
-            art.norm = live
-        art.get_clim = (lambda: (art.norm.vmin, art.norm.vmax)) if live is not None else (lambda: art._clim)
-        art.get_cmap = lambda: _cmap_object(art.cmap)
-        # (the extent as given, its integers exact (2**54 + 1), as matplotlib's get_extent; the default one as floats)
-        art.get_extent = lambda: list(given_extent) if given_extent is not None else [left, right, bottom, top]
-        art.get_array = lambda: A
+        if live is None:
+            # (no norm object given: the image's own, im.norm, of the limits it was drawn with; an RGB image's scaled to
+            # its numbers too, as matplotlib's, though it isn't drawn through it)
+            from matplotlib.colors import Normalize as _Normalize
+            if A.ndim == 3 and lo is None:
+                seen = A[np.isfinite(A)] if A.dtype.kind == "f" else A
+                if seen.size:
+                    lo, hi = float(seen.min()), float(seen.max())
+            live = _Normalize(lo, hi)
+        art = _AxesImage(prim, A, live, cmap, alpha if isinstance(alpha, (int, float)) else None,
+                         given_extent if given_extent is not None else [left, right, bottom, top])
+        art._stale = A.ndim == 2 and A.size > 0 and lo is not None and hi is not None and lo > hi
         art._ax = self
         return art
 
@@ -6952,15 +7101,23 @@ class Axes:
         idx[np.isnan(Zs)] = len(cs._lut)
         if logscale:
             idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
-        palette = cs._lut + [(0, 0, 0, 0)]
-        if len(palette) <= 256:
-            # (a palette picture: one byte, the band, per sample; its first row is y1's)
-            url = _png_url(idx.astype(np.uint8)[::-1], palette)
-        else:
+        idx = (idx.astype(np.uint8) if len(cs._lut) < 256 else idx)[::-1]
+
+        def url():
+            palette = cs._lut + [(0, 0, 0, 0)]
+            if len(palette) <= 256:
+                # (a palette picture: one byte, the band, per sample; its first row is y1's)
+                return _png_url(idx, palette)
             # (more colors than a palette holds: each sample's color)
-            url = _png_url(np.array(palette, dtype=np.uint8)[idx[::-1]])
-        self._add(Image(url, x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
+            return _png_url(np.array(palette, dtype=np.uint8)[idx])
+
+        prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))))
+
+        def recolored():
+            if cs._stale:
+                prim.href, cs._stale = url(), False
+        prim._refresh = recolored
         self._opts.setdefault("xmin", x0)
         self._opts.setdefault("xmax", x1)
         self._opts.setdefault("ymin", y0)
@@ -10407,7 +10564,7 @@ def _contour_color(v, cmap):
     return colormap(min(max(v, 0.0), 1.0), cmap or _default_cmap())
 
 
-class ContourSet:
+class ContourSet(_Mappable):
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
     def __init__(self, levels, cmap, colors, extend, alpha, norm=None, log=None):
@@ -10418,14 +10575,12 @@ class ContourSet:
         from matplotlib.colors import LogNorm
         log = isinstance(norm, LogNorm) if log is None else log
         if norm is not None:
-            self.norm = norm
             if hasattr(norm, "autoscale_None"):
                 # (a log norm scaled to the levels it can take, positive and finite, as matplotlib's)
                 norm.autoscale_None(np.array([v for v in levels if 0 < v < math.inf] or levels)
                                     if isinstance(norm, LogNorm) else self.levels)
             if extend not in (None, "neither") and getattr(norm, "clip", False):
                 norm.clip = False  # (extensions need the values past the ends, as matplotlib's)
-        self.cmap = cmap
         if colors is not None and not isinstance(colors, str):
             colors = list(colors)  # (an iterator read once)
         # (its extend, as matplotlib's ContourSet.extend; its colors given, or its colormap's (as it was when made);
@@ -10434,13 +10589,36 @@ class ContourSet:
         self._explicit = colors is not None
         self._colors = ([colors] if isinstance(colors, str) else list(colors)) if colors is not None else None
         self._tip_cmap = cmap or _default_cmap()
-        self._alpha = alpha
+        self._alpha, self._stale = alpha, False
+        self._log = log
+        self._colored(norm, cmap)
+        # (its norm: the one given, else one of its levels' ends; the colors above made without it)
+        from matplotlib.colors import Normalize
+        if norm is not None and not hasattr(norm, "autoscale_None"):
+            self._the_norm = norm  # (an object of vmin and vmax only)
+        else:
+            self.norm = Normalize(levels[0], levels[-1]) if norm is None else norm
+        self.cmap = cmap
+
+    def changed(self):
+        """The bands colored again for the norm and colormap as they are now, then the colorbar told"""
+        if self._the_cmap is not None and hasattr(self.norm, "autoscale_None"):
+            import numpy as np
+            self.norm.autoscale_None(np.array([v for v in self._L if 0 < v < math.inf] or self._L)
+                                     if self._log else self.levels)
+            if not self._explicit:
+                self._tip_cmap = self.cmap
+                self._colored(self.norm, self.cmap)
+                self._stale = True
+        _Mappable.changed(self)
+
+    def _colored(self, norm, cmap):
+        levels, colors, extend, alpha, log = self._L, self._colors, self.extend, self._alpha, self._log
         n = len(levels) - 1
         lo, hi = levels[0], levels[-1]
         mids = [(levels[i] + levels[i + 1]) / 2 for i in builtin_range(n)]
         if colors is not None:
-            cl = [colors] if isinstance(colors, str) else list(colors)
-            band = [to_color(cl[i % len(cl)]) for i in builtin_range(n)]
+            band = [to_color(colors[i % len(colors)]) for i in builtin_range(n)]
         else:
             if norm is not None:
                 # (each band at its norm's value of its middle, as matplotlib's to_rgba of the layers: for a log norm
@@ -10461,6 +10639,11 @@ class ContourSet:
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
         clear = (0, 0, 0, 0)
         rgba = [clear if c == "none" else _rgb(c) + (a,) for c in band]
+        if colors is not None:
+            # (colors given, by any name, each with its own alpha unless one is given for them all, as matplotlib's)
+            own = [_to_rgba(colors[i % len(colors)]) for i in builtin_range(n)]
+            rgba = [clear if c == "none" else tuple(int(round(v * 255)) for v in o[:3])
+                    + (a if alpha is not None else int(round(o[3] * 255)),) for c, o in zip(band, own)]
         if colors is None and norm is not None and (log or hasattr(norm, "autoscale_None")):
             # (an extension's color: its norm's value of the layer past the levels (+-1e250, or 1e-250 and 1e250
             # under a log norm, as matplotlib's), the colormap's under or over color past its ends)
@@ -10477,9 +10660,6 @@ class ContourSet:
         above = hi_c if extend in ("max", "both") else clear
         # digitize: 0 below the first level, 1..n the bands, n+1 above
         self._lut = [below] + rgba + [above]
-
-    def get_cmap(self):
-        return self.cmap
 
     def get_clim(self):
         # (its norm's limits (given, or scaled to the levels), as matplotlib's)
@@ -10543,10 +10723,96 @@ class Colorbar:
 
     def __init__(self, mappable, cax, orientation="vertical", plain=False, spacing="uniform"):
         self.mappable, self.ax, self.orientation = mappable, cax, orientation
-        across = orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
+        self._plain, self._spacing, self._own, self._busy, self.norm = plain, spacing, [], False, None
+        self.extend, self._extendfrac = "neither", (0.05, 0.05)
+        cax._prims = []
+        self._draw_all()
+
+    def _solids(self, prims):
+        # (the bar's own drawing in place of its last, before what was drawn in its axes since)
+        cax = self.ax
+        cax._prims = prims + [p for p in cax._prims if not any(p is q for q in self._own)]
+        self._own = list(prims)
+
+    def update_normal(self, mappable=None):
+        """The bar drawn again for its mappable's norm, limits and colormap as they are now; its ticks kept, unless the
+        norm is another one, as matplotlib's"""
+        cax = self.ax
+        if self._busy or not any(p is q for p in cax._prims for q in self._own):
+            return  # (its own change of the limits, or its axes cleared since)
+        if mappable is not None:
+            self.mappable = mappable
+        other = getattr(self.mappable, "norm", None) is not self.norm
+        self._draw_all(other, False)
+        self._add_extends()
+        if other:
+            self._reset_ticks()
+            self._boundary_ticks()
+
+    def _reset_ticks(self):
+        # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
+        # sets its locator and formatter)
+        cax, a = self.ax, self._long()
+        for k in ("ticks", "ticklabels", "ticklabels_pos"):
+            cax._opts.pop(a + k, None)
+        for k in ("ticks_given", "fmt"):
+            cax._opts.pop("_" + a + k, None)
+        for shared in cax._group(a):
+            shared._opts.pop(a + "tick_strfmt", None)
+
+    def _boundary_ticks(self):
+        if self._bounds is None:
+            return
+        # (a BoundaryNorm's boundaries, every k-th so that there are at most ten, those with the value nearest 0, as
+        # matplotlib's FixedLocator(boundaries, nbins=10))
+        L = self._bounds
+        step = max(1, -(-len(L) // 10))
+        ticks = L[::step]
+        for i in builtin_range(1, step):
+            if min(abs(v) for v in L[i::step]) < min(abs(v) for v in ticks):
+                ticks = L[i::step]
+        self._ticks_within(ticks)
+
+    def _ticks_within(self, ticks):
+        # (the long axis's ticks, as matplotlib's FixedLocator; its limits the norm's, as the constructor resets them
+        # after: ticks outside them aren't drawn)
+        a, opts = self._long(), self.ax._opts
+        keep = {k: opts.get(k) for k in (a + "min", a + "max")}
+        self.set_ticks(ticks)
+        opts.update(keep)
+
+    def _limits(self, lo, hi, log):
+        """the norm's limits as matplotlib's colorbar takes them, the norm's own changed with them: 0 to 1 when they aren't
+        set, the smaller first, equal ones a tenth of their value apart either way (-0.1 to 0.1 for 0)"""
+        norm = self.norm
+        if lo is None or hi is None:
+            lo, hi = 0.0, 1.0
+        lo, hi = float(lo), float(hi)
+        big = max(abs(lo), abs(hi))
+        if not (math.isfinite(lo) and math.isfinite(hi)) or big < 1e21 * _sys.float_info.min:
+            lo, hi = -0.1, 0.1
+        else:
+            lo, hi = min(lo, hi), max(lo, hi)
+            if hi - lo <= big * 1e-15:
+                lo, hi = lo - 0.1 * abs(lo), hi + 0.1 * abs(hi)
+        if norm is not None and (norm.vmin != lo or norm.vmax != hi):
+            self._busy = True
+            try:
+                if hasattr(self.mappable, "set_clim"):
+                    self.mappable.set_clim(lo, hi)
+                else:
+                    norm.vmin, norm.vmax = lo, hi
+            finally:
+                self._busy = False
+        return lo, hi
+
+    def _draw_all(self, scale=True, first=True):
+        mappable, cax, plain, spacing = self.mappable, self.ax, self._plain, self._spacing
+        across = self.orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
         from matplotlib.colors import BoundaryNorm, LogNorm
         # (a BoundaryNorm's boundaries, one band between each two: of equal lengths unless spacing='proportional')
         norm, self._bounds = getattr(mappable, "norm", None), None
+        self.norm, self.cmap = norm, mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
         if not plain and isinstance(norm, BoundaryNorm):
             self._bounds = sorted(float(v) for v in norm.boundaries)
         for a in "xy":
@@ -10558,7 +10824,7 @@ class Colorbar:
             L = getattr(mappable, "_L", mappable.levels)
             rects = [(L[i], 0.0, L[i + 1] - L[i], 1.0) if across else (0.0, L[i], 1.0, L[i + 1] - L[i])
                      for i in builtin_range(len(L) - 1)]
-            cax._prims = [Rects(rects, colors=list(mappable._band))]
+            self._solids([Rects(rects, colors=list(mappable._band))])
             lo, hi = L[0], L[-1]
         elif self._bounds is not None:
             L = self._bounds
@@ -10566,7 +10832,7 @@ class Colorbar:
             alpha = getattr(mappable, "_alpha", None)
             bands = [cmap(int(norm((p + q) / 2))) for p, q in zip(L, L[1:])]
             rects = [(p, 0.0, q - p, 1.0) if across else (0.0, p, 1.0, q - p) for p, q in zip(L, L[1:])]
-            cax._prims = [Rects(rects, colors=[to_color(tuple(c[:3]) + (c[3] if alpha is None else alpha,)) for c in bands])]
+            self._solids([Rects(rects, colors=[to_color(tuple(c[:3]) + (c[3] if alpha is None else alpha,)) for c in bands])])
             lo, hi = L[0], L[-1]
             if spacing != "proportional" and len(set(L)) == len(L):
                 cax._opts["%swarp" % self._long()] = L
@@ -10577,15 +10843,7 @@ class Colorbar:
                 # (bounds a log scale can't take, as an autoscaled LogNorm of no positive value leaves them:
                 # matplotlib's error)
                 raise ValueError("Invalid vmin or vmax")
-            if lo is None or hi is None:
-                # (an unscaled norm, as a ScalarMappable's without set_array: matplotlib's colorbar makes it 0 to 1)
-                lo, hi = 0.0, 1.0
-                if hasattr(mappable, "set_clim"):
-                    mappable.set_clim(lo, hi)
-            lo, hi = float(lo), float(hi)
-            if not hi > lo:
-                # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
-                lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
+            lo, hi = self._limits(lo, hi, log)
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
@@ -10618,10 +10876,12 @@ class Colorbar:
                 else:
                     px[i, 0] = c
             what = "colorbar from %s to %s" % (_short(lo), _short(hi))
-            cax._prims = [Image(_png_url(px), lo, hi, 0.0, 1.0, first_col_x=lo, what=what) if across else
-                          Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]
+            self._solids([Image(_png_url(px), lo, hi, 0.0, 1.0, first_col_x=lo, what=what) if across else
+                          Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)])
         self.vmin, self.vmax = lo, hi
-        if across:
+        if not first:
+            cax._opts.update({self._long() + "min": lo, self._long() + "max": hi})
+        elif across:
             # (its label where matplotlib's is: below the strip 2 px further than an Axes' x label is drawn here, above
             # it where an x label above is drawn, #4881)
             self._label_shift = 0 if cax._opts.get("xaxis_side") == "top" else _CB_XLABEL_SHIFT
@@ -10630,6 +10890,8 @@ class Colorbar:
         else:
             cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
                               "yaxis_side": "right", "_colorbar": True})
+        if not scale:
+            return
         # (the long axis's scale: log for a log norm; a colorbar axes reused, its earlier bar's log scale not kept)
         get_scale, set_scale = getattr(cax, "get_%sscale" % self._long()), getattr(cax, "set_%sscale" % self._long())
         if log:
@@ -10669,8 +10931,8 @@ class Colorbar:
         if alpha is not None:
             # (an artist's alpha replaces the colors' own, as matplotlib's to_rgba(..., alpha))
             under, over = tuple(under[:3]) + (1.0,), tuple(over[:3]) + (1.0,)
-        self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha, self._extendfrac))
-
+        self._own.append(_ExtendTips(self._long(), self.extend, under, over, alpha, self._extendfrac))
+        self.ax._prims.append(self._own[-1])
 
     def set_label(self, label, *, loc=None, labelpad=None, **kw):
         # (the label required, loc one along the long axis, checked before the label changes, as matplotlib's)
@@ -10847,40 +11109,29 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         g["extend"] = extend
         g["extendfrac"] = frac
     cb._add_extends()
-    # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
-    # sets its locator and formatter)
-    for k in ("ticks", "ticklabels", "ticklabels_pos"):
-        cax._opts.pop(cb._long() + k, None)
-    for k in ("ticks_given", "fmt"):
-        cax._opts.pop("_" + cb._long() + k, None)
+    cb._reset_ticks()
     # (format=, a string: its labels for the long axis's ticks, the locator's or those set, as matplotlib's
     # FormatStrFormatter or StrMethodFormatter; none, an explicit cax's earlier one dropped; on every Axes sharing the
     # axis, as matplotlib's shared formatter)
     if kw.get("format") is not None and not isinstance(kw["format"], str):
         raise NotImplementedError("colorbar(format=%r): only a format string is supported by Sagebrush's matplotlib"
                                   % (kw["format"],))
-    for shared in cax._group(cb._long()):
-        if kw.get("format") is None:
-            shared._opts.pop(cb._long() + "tick_strfmt", None)
-        else:
+    if kw.get("format") is not None:
+        for shared in cax._group(cb._long()):
             shared._opts[cb._long() + "tick_strfmt"] = kw["format"]
     ticks = kw.get("ticks")
-    if ticks is None and cb._bounds is not None:
-        # (a BoundaryNorm's boundaries, every k-th so that there are at most ten, those with the value nearest 0, as
-        # matplotlib's FixedLocator(boundaries, nbins=10))
-        L = cb._bounds
-        step = max(1, -(-len(L) // 10))
-        ticks = L[::step]
-        for i in builtin_range(1, step):
-            if min(abs(v) for v in L[i::step]) < min(abs(v) for v in ticks):
-                ticks = L[i::step]
-    if ticks is not None:
-        # (ticks=: the long axis's ticks, as matplotlib's FixedLocator; its limits the norm's, as the constructor
-        # resets them after: ticks outside them aren't drawn)
-        a = cb._long()
-        keep = {k: cax._opts.get(k) for k in (a + "min", a + "max")}
-        cb.set_ticks(ticks)
-        cax._opts.update(keep)
+    if ticks is None:
+        cb._boundary_ticks()
+    else:
+        cb._ticks_within(ticks)
+    # (its mappable's changes followed from now on, as matplotlib's; an explicit cax's earlier bar follows no more)
+    old = cax.__dict__.get("_colorbar_of")
+    if old is not None:
+        old[0].callbacks.disconnect(old[2])
+        cax._colorbar_of = None
+    if isinstance(mappable, _Mappable):
+        mappable.colorbar = cb
+        cax._colorbar_of = (mappable, cb, mappable.callbacks.connect("changed", cb.update_normal))
     if current is not None:
         fig._ca = (current, len(fig.axes))
     return cb

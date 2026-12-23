@@ -1801,6 +1801,8 @@ class Image(Primitive):
     contourf's and imshow's large grids, one <image> rather than a rectangle
     per cell."""
     kind = "image"
+    # (a callable run before the image is drawn, or None: matplotlib's image, to make its pixels again after a change)
+    _refresh = None
 
     def __init__(self, href, x0, x1, y0, y1, **options):
         super().__init__(**options)
@@ -1813,6 +1815,8 @@ class Image(Primitive):
         return None
 
     def svg(self, P):
+        if self._refresh is not None:
+            self._refresh()
         o = self.options
         # (axes_frac: the extent in the Axes' fractions (transform=ax.transAxes), not data)
         pm = (lambda x, y, clamp=False: P.frac(x, y)) if o.get("axes_frac") else P.map

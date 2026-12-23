@@ -8,7 +8,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
         return AttributeError(msg)
 from collections.abc import Mapping as _Mapping
 from _cmap_data import NAMES_ALL as _NAMES_ALL, KNOWN as _KNOWN
-from matplotlib.colors import Colormap, Normalize
+from matplotlib.colors import Colormap, Normalize, _Mappable
 
 _SEE = ("\nSee `matplotlib.bivar_colormaps()` and `matplotlib.multivar_colormaps()` for bivariate and"
         " multivariate colormaps")
@@ -72,56 +72,17 @@ class ColormapRegistry(_Mapping):
 _colormaps = ColormapRegistry()
 
 
-class ScalarMappable:
+class ScalarMappable(_Mappable):
     """A colormap over [vmin, vmax] (norm's, or the array's range after set_array)."""
 
     def __init__(self, norm=None, cmap=None):
-        self.norm = norm if norm is not None else Normalize()
-        self.set_cmap(cmap)
-        self._A = None
+        self.norm = norm
+        self.cmap = cmap
 
     def set_array(self, A):
-        import numpy as np
         self._A = A
         if A is not None and (self.norm.vmin is None or self.norm.vmax is None):
-            # (the norm's own autoscaling, from the finite values: a LogNorm's from the positive ones)
-            full = np.asarray(A)
-            fin = np.isfinite(full) if full.dtype.kind == "f" else None
-            if fin is None or fin.all():
-                # (every value finite, or none at all: the array as it is, its shape kept for a custom norm)
-                self.norm.autoscale_None(full)
-            elif fin.any():
-                # (the finite values; sagebrush has no masked arrays, so they come flattened)
-                self.norm.autoscale_None(full[fin])
-            else:
-                # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape
-                # and dtype (float32 kept), through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a
-                # subclass's own))
-                self.norm.autoscale_None(np.zeros(full.shape, dtype=full.dtype))
-
-    def get_array(self):
-        return self._A
-
-    def get_clim(self):
-        return (self.norm.vmin, self.norm.vmax)
-
-    def set_clim(self, vmin=None, vmax=None):
-        if isinstance(vmin, (tuple, list)):
-            vmin, vmax = vmin
-        if vmin is not None:
-            self.norm.vmin = vmin
-        if vmax is not None:
-            self.norm.vmax = vmax
-
-    def get_cmap(self):
-        return self.cmap
-
-    def set_cmap(self, cmap):
-        cmap = _cmap(cmap)
-        if cmap is None:
-            from matplotlib import rcParams
-            cmap = rcParams["image.cmap"]
-        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
+            self.autoscale_None()
 
     def to_rgba(self, x, alpha=None):
         # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's

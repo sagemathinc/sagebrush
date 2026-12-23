@@ -511,6 +511,182 @@ def _iterable(v):
     return True
 
 
+class _Callbacks:
+    """matplotlib's CallbackRegistry of the one signal "changed": a method kept by a weak reference to its object, any
+    other function itself; a copy or a pickle has none"""
+
+    def __init__(self):
+        self._fns, self._n, self._off = {}, 0, 0
+
+    def __reduce__(self):
+        return (_Callbacks, ())
+
+    @staticmethod
+    def _check(signal):
+        if signal != "changed":
+            raise ValueError("%r is not a valid value for signal. Supported values are 'changed'" % (signal,))
+
+    def connect(self, signal, func):
+        self._check(signal)
+        owner = getattr(func, "__self__", None)
+        cid, self._n = self._n, self._n + 1
+        if owner is None or not hasattr(func, "__func__"):
+            self._fns[cid] = (None, func)
+        else:
+            import weakref
+            self._fns[cid] = (weakref.ref(owner), func.__func__)
+        return cid
+
+    def disconnect(self, cid):
+        self._fns.pop(cid, None)
+
+    def process(self, signal, *args):
+        self._check(signal)
+        if self._off:
+            return
+        for cid, (ref, func) in list(self._fns.items()):
+            if ref is None:
+                func(*args)
+                continue
+            owner = ref()
+            if owner is None:
+                self._fns.pop(cid, None)
+            else:
+                func(owner, *args)
+
+    def blocked(self, *, signal=None):
+        if signal is not None:
+            self._check(signal)
+        return _Blocked(self)
+
+
+class _Blocked:
+    def __init__(self, callbacks):
+        self._cb = callbacks
+
+    def __enter__(self):
+        self._cb._off += 1
+
+    def __exit__(self, *exc):
+        self._cb._off -= 1
+
+
+class _Mappable:
+    """What a norm and a colormap color (matplotlib's ScalarMappable, and the images and scatters that are one): each
+    set later, or the norm's own bounds, is told to the mappable (changed) and by it to its colorbar"""
+
+    _the_norm = _the_cmap = _norm_cid = _A = colorbar = None
+
+    @property
+    def callbacks(self):
+        cb = self.__dict__.get("_cb")
+        if cb is None:
+            cb = self.__dict__["_cb"] = _Callbacks()
+        return cb
+
+    @property
+    def norm(self):
+        return self._the_norm
+
+    @norm.setter
+    def norm(self, norm):
+        if norm is None:
+            norm = Normalize()
+        elif isinstance(norm, str):
+            if norm not in ("linear", "log"):
+                raise NotImplementedError("norm=%r: only 'linear' and 'log' are supported by Sagebrush's matplotlib" % norm)
+            norm = Normalize() if norm == "linear" else LogNorm()
+        elif not hasattr(norm, "autoscale_None"):
+            raise TypeError("'norm' must be an instance of matplotlib.colors.Norm, str or None, not a %s"
+                            % type(norm).__name__)
+        old = self._the_norm
+        if norm is old:
+            return
+        if self._norm_cid is not None:
+            old.callbacks.disconnect(self._norm_cid)
+        self._the_norm = norm
+        cb = getattr(norm, "callbacks", None)  # (a norm of one's own that is no Normalize may have none)
+        self._norm_cid = None if cb is None else cb.connect("changed", self.changed)
+        if old is not None:
+            self.changed()
+
+    def set_norm(self, norm):
+        self.norm = norm
+
+    @property
+    def cmap(self):
+        return self._the_cmap
+
+    @cmap.setter
+    def cmap(self, cmap):
+        from matplotlib.cm import _cmap, _colormaps
+        cmap = _cmap(cmap)
+        old = self._the_cmap
+        self._the_cmap = cmap if isinstance(cmap, Colormap) else _colormaps.get_cmap(cmap)
+        if old is not None:
+            self.changed()
+
+    def set_cmap(self, cmap):
+        self.cmap = cmap
+
+    def get_cmap(self):
+        return self.cmap
+
+    def get_clim(self):
+        return (self.norm.vmin, self.norm.vmax)
+
+    def set_clim(self, vmin=None, vmax=None):
+        if vmax is None:
+            try:
+                vmin, vmax = vmin
+            except (TypeError, ValueError):
+                pass
+        norm = self.norm
+        cb, old = getattr(norm, "callbacks", None), (norm.vmin, norm.vmax)
+        with (_Callbacks() if cb is None else cb).blocked():
+            if vmin is not None:
+                norm.vmin = vmin
+            if vmax is not None:
+                norm.vmax = vmax
+        if old != (norm.vmin, norm.vmax):
+            if cb is None:
+                self.changed()
+            else:
+                cb.process("changed")
+
+    def get_array(self):
+        return self._A
+
+    def _scaling(self):
+        """the values the norm's limits are taken from"""
+        import numpy as np
+        if self.get_array() is None:
+            raise TypeError("You must first set_array for mappable")
+        full = np.asarray(self.get_array())
+        fin = np.isfinite(full) if full.dtype.kind == "f" else None
+        if fin is None or fin.all():
+            # (every value finite, or none at all: the array as it is, its shape kept for a custom norm)
+            return full
+        if fin.any():
+            # (the finite values; sagebrush has no masked arrays, so they come flattened)
+            return full[fin]
+        # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape and dtype
+        # (float32 kept), through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a subclass's own))
+        return np.zeros(full.shape, dtype=full.dtype)
+
+    def autoscale(self):
+        """The norm's limits set to the array's smallest and largest value"""
+        self.norm.autoscale(self._scaling())
+
+    def autoscale_None(self):
+        """The norm's limits not set yet set from the array"""
+        self.norm.autoscale_None(self._scaling())
+
+    def changed(self):
+        """Tell the callbacks, a colorbar's among them, that the mappable has changed"""
+        self.callbacks.process("changed", self)
+
+
 class Normalize:
     """matplotlib's linear map of [vmin, vmax] onto [0, 1]: bounds autoscaled from the first data they are missing
     for, equal bounds mapping everything to 0, clip (the instance's or the call's) clipping to [vmin, vmax] first.
@@ -522,8 +698,25 @@ class Normalize:
         self.clip = clip
 
     def __setattr__(self, name, value):
-        # (a bound kept as matplotlib's setters keep it)
-        object.__setattr__(self, name, _sanitize_extrema(value) if name in ("vmin", "vmax") else value)
+        # (a bound kept as matplotlib's setters keep it; a new one told to the callbacks)
+        if name in ("vmin", "vmax"):
+            value = _sanitize_extrema(value)
+        told = "_cb" in self.__dict__ and name in ("vmin", "vmax", "clip", "_vcenter")
+        old = self.__dict__.get(name) if told else None
+        object.__setattr__(self, name, value)
+        if told and (value is not old if value is None or old is None else value != old):
+            self._changed()
+
+    @property
+    def callbacks(self):
+        """what is told of a change of the norm (signal 'changed'), as matplotlib's Norm.callbacks"""
+        cb = self.__dict__.get("_cb")
+        if cb is None:
+            cb = self.__dict__["_cb"] = _Callbacks()
+        return cb
+
+    def _changed(self):
+        self.callbacks.process("changed")
 
     @staticmethod
     def process_value(value):
@@ -572,8 +765,10 @@ class Normalize:
 
     def autoscale(self, A):
         """vmin and vmax set to A's minimum and maximum"""
-        self.vmin = self.vmax = None
-        self.autoscale_None(A)
+        with self.callbacks.blocked():
+            self.vmin = self.vmax = None
+            self.autoscale_None(A)
+        self._changed()
 
     def autoscale_None(self, A):
         """vmin and vmax, where not set, set to A's minimum and maximum (an empty A sets neither)"""

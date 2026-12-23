@@ -1,0 +1,143 @@
+== image_set_clim
+#440154 #404387 #29788e #22a784 #79d151 #fde724
+(0.0, 10.0) #440154 #482374 #404387 #345e8d #29788e #20908c
+(2.0, 4.0) #440154 #440154 #440154 #20908c #fde724 #fde724
+(2.0, 20.0) #440154 #440154 #440154 #471567 #472777 #443982
+== image_norm_bounds
+(-10.0, 10.0) #20908c #1e9b89 #22a784 #2fb37b #44be70 #5ec961
+== image_given_norm
+(0.0, 50.0) True #440154 #45085b #470f62 #471669 #481d6f #482374
+== image_colormap
+magma magma #000003 #3b0f6f #8c2980 #dd4968 #fd9f6c #fbfcbf
+#ff0000 #ff0000 #00ff00 #00ff00 #0000ff #0000ff
+plasma #0c0786 #6a00a7 #b02a8f #e06461 #fca635 #eff821
+viridis
+ValueError: 'nosuch' is not a valid value for cmap.
+== image_set_norm
+#440154 #30678d #35b778 #fde724 1 1000
+None None #440154 #440357 #482374 #fde724 1 1000
+(1.0, 1000000.0) #440154 #443982 #30678d #20908c
+Normalize #440154 #440357 #482374 #fde724
+TypeError: 'norm' must be an instance of matplotlib.colors.Norm, str or None, not a int
+== image_set_data
+(0.0, 5.0) #fde724 #79d151 #22a784 #29788e #404387 #440154 [[5, 4, 3], [2, 1, 0]]
+(0.0, 5.0) #fde724 #fde724 #fde724 #fde724 #fde724 #440154
+(0, 50) #fde724 #79d151 #22a784 #29788e #404387 #440154
+(0, 50) #45085b #000000/0.00 #471669 [-0.5, 2.5, 1.5, -0.5]
+(np.float64(-0.5), np.float64(2.5)) (np.float64(1.5), np.float64(-0.5))
+== image_set_data_refused
+TypeError: Invalid shape (3,) for image data
+== image_set_data_strings
+TypeError: Image data of dtype <U1 cannot be converted to float
+== image_data_copied
+#440154 #404387 #29788e #22a784 #79d151 #fde724
+#440154 #440154 #440154 #440154 #440154 #440154
+== image_rgb
+#ff0000 #00ff00
+#0000ff #ffff00
+#440154 #fde724 (0.0, 1.0)
+== image_alpha
+0.5
+None #440154 #fde724
+== image_reversed_limits
+ValueError: minvalue must be less than or equal to maxvalue
+== image_nothing_to_scale
+TypeError: You must first set_array for mappable
+== bar_follows_limits
+lim 0 5  range 0 5  scale linear  ticks 0 1 2 3 4 5
+lim 0 20  range 0 20  scale linear  ticks 0 2.5 5 7.5 10 12.5 15 17.5 20
+lim -20 20  range -20 20  scale linear  ticks -15 -10 -5 0 5 10 15 20
+== bar_follows_log
+lim 1 100  range 1 100  scale log  ticks 1 10 100
+lim 1 10000  range 1 10000  scale log  ticks 1 10 100 1000 10000
+== bar_follows_mappable
+lim 0 20  range 0 20  scale linear  ticks 0 2.5 5 7.5 10 12.5 15 17.5 20 mm
+== bar_keeps_given_ticks
+lim 1 8  range 1 8  scale linear  ticks 2 4
+lim 0 100  range 0 100  scale linear  ticks 0 20 40 60 80 100
+== bar_new_norm
+lim 1 1000  range 1 1000  scale log  ticks 1 10 100 1000
+0 1000 0 10 100 1000
+lim 0 1000  range 0 1000  scale linear  ticks 0 200 400 600 800 1000
+== bar_autoscaled
+lim 0 5  range 0 5  scale linear  ticks 0 1 2 3 4 5
+lim 0 200  range 0 200  scale linear  ticks 0 25 50 75 100 125 150 175 200
+== bar_of_one_value
+(5.0, 5.0) #440154 #440154
+4.5 5.5 #20908c #20908c lim 4.5 5.5  range 4.5 5.5  scale linear  ticks 4.6 4.8 5 5.2 5.4
+== bar_of_zero
+-0.1 0.1 #20908c #20908c lim -0.1 0.1  range -0.1 0.1  scale linear  ticks -0.1 -0.075 -0.05 -0.025 0 0.025 0.05 0.075 0.1
+== bar_unscaled
+(0.0, 1.0) lim 0 1  range 0 1  scale linear  ticks 0 0.2 0.4 0.6 0.8 1
+(0.0, 1.0)
+(3, 7) lim 3 7  range 3 7  scale linear  ticks 3 3.5 4 4.5 5 5.5 6 6.5 7
+== bar_after_line
+1 1 lim 0 9  range 0 9  scale linear  ticks 0 1 2 3 4 5 6 7 8 9
+== two_images_one_norm
+(0.0, 10.0) (0.0, 10.0) lim 0 10  range 0 10  scale linear  ticks 0 2 4 6 8 10
+== scatter_limits
+#440154 #21918c #fde725
+(0.0, 20.0) #440154 #3b528b #21918c
+#21918c #28ae80 #5ec962
+magma #b73779 #e75263 #fc8961
+#000004 #b73779 #fcfdbf (0.0, 10.0)
+== scatter_bar
+lim 0 50  range 0 50  scale linear  ticks 0 10 20 30 40 50 #440154 #482475 #414487
+== scatter_new_values
+#fde725/0.50 #21918c/0.50 #440154/0.50 [10, 5, 0] (0.0, 10.0)
+#440154/0.50 #fde725/0.50 #fde725/0.50
+#440154/0.50 #21918c/0.50 #fde725/0.50 (0, 100)
+== scatter_more_points
+#440154 #414487 #7ad151 #fde725
+== scatter_colors_then_values
+(None, None) None
+(0.0, 2.0) #0d0887 #cc4778 #f0f921
+== scatter_alphas
+#440154/0.20 #3b528b/0.60 #21918c
+== scatter_one_left_out
+(0.0, 20.0) #440154 #21918c
+== callbacks
+[(-1.0, 1.0), (3, 4)]
+[True, True, True] 5
+== scatter_hollow_and_edges
+#440154 #3b528b #21918c
+#440154 #3b528b #21918c #440154 #3b528b #21918c
+== scatter_values_with_nan
+(0.0, 10.0) #440154 #000000/0.00 #21918c
+== scatter_more_offsets
+[[1.0, 1.0], [1.2, 1.5], [1.7, 1.2]]
+== explicit_cax_used_twice
+lim 0 40  range 0 40  scale linear  ticks 0 5 10 15 20 25 30 35 40 False True
+== norm_copies
+(1.0, 10.0) 1.0 100.0 LogNorm
+== bar_updated_by_hand
+lim -3 3  range -3 3  scale linear  ticks -2 -1 0 1 2 3 True gray True
+== bar_extended
+lim 1 4  range 1 4  scale linear  ticks 1 1.5 2 2.5 3 3.5 4 both
+== image_beyond_the_ends
+#000000 #ff0000 #00ff00 #0000ff #0000ff #ffffff
+== image_empty_then_full
+(1, 2) (0.0, 4.0)
+== image_float32
+#472777 #3e4989 #6dce58
+== contour_norm
+#472d7b #2c728e #28ae80 #addc30
+#48186a #424086 #33638d #26828e (0.0, 8.0)
+#0a0822 #36106b #6a1c81 #9c2e7f magma 0 4
+== contour_without_norm
+(0.0, 4.0) #472d7b #2c728e #28ae80 #addc30
+(-4.0, 4.0) #1fa088 #3fbc73 #84d44b #d8e219
+#440154 #3b528b #5ec962 #fde725
+== contour_given_colors
+#ff0000 #0000ff
+== contour_named_colors
+['red', 'blue'] #ff0000 #0000ff
+['C1', '0.5'] #ff7f0e #808080
+[(1, 0, 0), (0, 0, 1, 0.6)] #ff0000 #0000ff/0.60
+green #008000
+['red', 'none'] #ff0000
+#ff0000/0.40 #0000ff/0.40
+== image_made_with_reversed_limits
+(5.0, 0.0)
+minvalue must be less than or equal to maxvalue
+#440154 #404387 #29788e #22a784 #79d151 #fde724
