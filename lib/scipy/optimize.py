@@ -74,67 +74,17 @@ class HessianUpdateStrategy:
     pass
 
 
-class _Signature:
-    def __init__(self, parameters):
-        self.parameters = parameters
-
-
-def _parameters(callback):
-    """a callable's parameters, name to kind ("p" positional-only, "a" positional or keyword, "k" keyword-only, "*" and
-    "**"), as inspect.signature has them for functions, methods, callable objects, functools.wraps and functools.partial
-    (there is no inspect module here); none for a built-in function or a class"""
-    if isinstance(callback, staticmethod):
-        return _parameters(callback.__func__)
-    if hasattr(callback, "__func__"):
-        return _without_self(_parameters(callback.__func__))
-    if hasattr(callback, "__wrapped__"):
-        return _parameters(callback.__wrapped__)
-    if isinstance(callback, functools.partial):
-        return _parameters_left(callback, _parameters(callback.func))
-    c = getattr(callback, "__code__", None)
-    if c is None:
-        if not hasattr(getattr(type(callback), "__call__", None), "__code__"):
-            return {}
-        # (the type's own, as Python calls it, not one set on the object)
-        call = next(vars(t)["__call__"] for t in type(callback).__mro__ if "__call__" in vars(t))
-        return _parameters(call) if hasattr(call, "__func__") else _without_self(_parameters(call))
-    kinds = ["p"] * c.co_posonlyargcount + ["a"] * (c.co_argcount - c.co_posonlyargcount) + ["k"] * c.co_kwonlyargcount
-    kinds += ["*"] * bool(c.co_flags & 4) + ["**"] * bool(c.co_flags & 8)
-    return dict(zip(c.co_varnames, kinds))
-
-
-def _without_self(parameters):
-    first = next(iter(parameters), None)
-    return {k: kind for k, kind in parameters.items() if k != first or kind not in ("p", "a")}
-
-
-def _parameters_left(partial, parameters):
-    # what a functools.partial has not bound of its function's parameters
-    if not parameters:
-        return parameters
-    bad = ValueError("partial object %r has incorrect arguments" % (partial,))
-    left = dict(parameters)
-    positional = [k for k, kind in left.items() if kind in ("p", "a")]
-    if len(partial.args) > len(positional) and "*" not in left.values():
-        raise bad
-    for name in positional[:len(partial.args)]:
-        if left.pop(name) == "a" and name in partial.keywords:
-            raise bad
-    if "**" not in left.values() and any(left.get(k) not in ("a", "k") for k in partial.keywords):
-        raise bad
-    after = False  # (what follows a parameter given by keyword can only be given by keyword)
-    for name, kind in list(left.items()):
-        if kind == "a":
-            after = after or name in partial.keywords
-            left[name] = "k" if after else "a"
-        elif kind == "*" and after:
-            del left[name]
-    return left
-
-
 def wrapped_inspect_signature(callback):
-    # (only _wrap_callback asks, for the intermediate_result form)
-    return _Signature(_parameters(callback))
+    import inspect  # (only _wrap_callback and fixed variables ask, for the intermediate_result form)
+    try:
+        return inspect.signature(callback)
+    except ValueError as e:
+        # (a built-in function or type: Sagebrush has no signature for many that CPython has one for, and none of them
+        # has a parameter intermediate_result)
+        if "no signature found for builtin" not in str(e) and not (
+                isinstance(callback, type) and callback.__module__ in ("builtins", "numpy")):
+            raise
+        return inspect.Signature()
 
 
 def issymmetric(a):

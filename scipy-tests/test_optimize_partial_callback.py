@@ -1,6 +1,7 @@
 """minimize's callback given as a functools.partial, against SciPy (scipy-tests/run.py): called by keyword with the
 OptimizeResult when intermediate_result is the only parameter left, and with x otherwise."""
 import functools
+import inspect
 import numpy as np
 from scipy.optimize import minimize
 
@@ -88,6 +89,42 @@ own_other.__call__ = lambda intermediate_result: None
 def rest(intermediate_result, *args): said("rest")(intermediate_result, *args)
 
 
+class Unprintable:
+    def __repr__(self): return self.label
+
+
+@functools.wraps(lambda intermediate_result: None)
+def declared(x): said("declared")(x)
+
+
+declared.__signature__ = inspect.signature(lambda x: None)
+
+
+class Record:
+    def __init__(self, tag, intermediate_result): said("Record")(tag, intermediate_result)
+
+
+class RecordKeyword:
+    def __init__(self, tag, *, intermediate_result): said("RecordKeyword")(tag, intermediate_result)
+
+
+class StaticPartial:
+    __call__ = staticmethod(P(lambda tag, intermediate_result: said("StaticPartial")(tag, intermediate_result), 1))
+
+
+class PartialMethod:
+    __call__ = functools.partialmethod(lambda self, tag, intermediate_result: said("PartialMethod")(tag, intermediate_result), 1)
+
+
+class Log:
+    def f(self, *, intermediate_result): said("Log")(intermediate_result)
+
+
+class WrapsBound:
+    @functools.wraps(Log().f)
+    def __call__(self, *args, **kwargs): Log().f(*args, **kwargs)
+
+
 CASES = {
     "keyword-only": P(keyword_only, 1), "last": P(last, 1), "plain": P(plain, 1), "tag by keyword": P(first, tag=2),
     "tag of a keyword-only one by keyword": P(keyword_only, tag=1), "bound itself": P(last, intermediate_result=5),
@@ -96,9 +133,12 @@ CASES = {
     "static method": P(C.static, 1), "variadic": P(anything, 1), "subclass": Q(keyword_only, 1), "too many": P(keyword_only, 1, 2),
     "no such keyword": P(keyword_only, 1, nope=2), "all bound": P(plain, 1, 2), "not a partial": first, "variadic function": anything,
     "decorated method": P(D().hidden, 1), "method with functools.wraps": P(D().shown, 1), "wraps": wrapped(first), "wraps itself": wrapped(P(last, 1)),
-    "variadic object": P(D(), 1), "static call": P(Static(), 1), "class call": P(Class(), 1), "metaclass": Made, "in a partial": P(Made), "its own __call__": own,
+    "placeholder": P(lambda x, tag, intermediate_result=None: said("placeholder")(x, tag), functools.Placeholder, 1),
+    "unprintable": P(lambda state, x: said("unprintable")(x), Unprintable()), "its own signature": declared, "class": P(Record, 1),
+    "class, keyword-only": P(RecordKeyword, 1), "static partial": StaticPartial(), "partial method": PartialMethod(), "no parameters": P(lambda: None, 1),
+    "wraps a bound method": WrapsBound(), "variadic object": P(D(), 1), "static call": P(Static(), 1), "class call": P(Class(), 1), "metaclass": Made, "in a partial": P(Made), "its own __call__": own,
     "another __call__": own_other, "static method object": staticmethod(first),
-    "bound before *args": P(rest, intermediate_result=5), "built in": [].append, "built in, in a partial": P([].append),
+    "bound before *args": P(rest, intermediate_result=5), "built in": [].append, "list": list, "tuple": tuple, "len": len, "built in, in a partial": P([].append),
     "positional-only and ** of one name": P(lambda a, /, intermediate_result, **k: said("both")(a, intermediate_result, **k), 1, a=2),
 }
 for name, callback in CASES.items():
