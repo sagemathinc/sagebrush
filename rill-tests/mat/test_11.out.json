@@ -65,6 +65,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n$r\nNULL\n\n$c\nNULL\n\n$r\nNULL\n\n$c\nNULL\n\nNULL\nNULL\n"
+  },
+  {
+   "id": "mdn-no-rows-heading-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      \n      \n     \n     \n       \n     <NA>\n     <NA>\n     <NA>\n     <NA>\n     <NA>\n     a\n     a\n     a\n     a\n      a\n     value\n     value\n     value\n     value\n     value\n     a  \n     a  \n     a \n     a \n      a   \n       a\n       a\n      a\n      a\n         a\n       <NA>\n       <NA>\n      <NA>\n      <NA>\n        <NA>\n     <NA>  \n     <NA>  \n     <NA> \n     <NA> \n     <NA>   \n        \n        \n      \n      \n          \n     a b é\n     a b é\n     a b é\n     a b é\n     a b  é\n     [,1] [,2]\n      C\nR        x\n      C\n       <NA>  \n     [,1] [,2]\n      C\nR        x\n      C\n       <NA>  \n     [,1] [,2]\n      C\nR       x\n      C\n       <NA> \n     [,1] [,2]\n      C\nR       x\n      C\n       <NA> \n     [,1] [,2]\n      C\nR          x\n      C\n       <NA>   \n"
+  },
+  {
+   "id": "mdn-rows-empty-heading-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a\n[1,] 1 2\n  <NA>  \nr    1 2\n           a\n[1,] TRUE NA\n  <NA>   \nr TRUE NA\n         a\n[1,] 1.5 2\n  <NA>  \nr  1.5 2\n         a  \n[1,] \"a\" \"b\"\n  <NA>    \nr \"a\"  \"b\"\n             a\n[1,] 0+1i 2+0i\n  <NA>     \nr 0+1i 2+0i\n"
   }
  ],
  "file": "rill-tests/mat/test_11.R",

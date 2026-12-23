@@ -71,6 +71,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn grepl(\"(\\\\w+\\\\s?)+$\", c(paste0(strrep(\"word \", 40), \"! ab\"),  :\n  PCRE error\n\t'match limit exceeded'\n\tfor element 1\n",
    "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "follow-first-start-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b-\"\n[1] 2\nattr(,\"match.length\")\n[1] 3\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\n"
+  },
+  {
+   "id": "follow-first-start-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-cc\"\n[1] \"-\"\n[1] \"-cc\"\n"
   }
  ],
  "file": "rill-tests/str/test_805.R",

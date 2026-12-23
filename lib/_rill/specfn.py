@@ -243,7 +243,10 @@ def zapsmall(sess, call, args):
     for name in ("mFUN", "min.d"):
         if _arg(args, name) is not None:
             raise NotSupported("zapsmall() with %s" % name)
-    if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
+    if x is NULL or (isinstance(x, (RList, RVector)) and not x.data and not x.attrs):
+        # (R 4.5.3: nothing to round, zapsmall(NULL) is NULL)
+        return x
+    if isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
         err = RError(NONNUM, PLAIN)
         err.frames = ["zapsmall", "mFUN"]
         raise err

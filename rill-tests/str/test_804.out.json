@@ -119,6 +119,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[[1]]\n[1] \"ab\" \"a\"  \"b\" \n\n[[2]]\n[1] \"b\" \"\"  \"b\"\n\n[[3]]\n[1] \"b\" \"\"  \"b\"\n\n"
+  },
+  {
+   "id": "match-data-empty-headings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\nattr(,\"match.length\")\ninteger(0)\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\nattr(,\"capture.start\")\n      \nattr(,\"capture.length\")\n      \nattr(,\"capture.names\")\n[1] \"\"\ninteger(0)\nattr(,\"match.length\")\ninteger(0)\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\nattr(,\"capture.start\")\n        \nattr(,\"capture.length\")\n        \nattr(,\"capture.names\")\n[1] \"\" \"\"\n      \n     \n     \n      \n     a  \n     a \n     a \n     a  \n       a\n      a\n      a\n       a\n       <NA>\n      <NA>\n      <NA>\n       <NA>\n"
   }
  ],
  "file": "rill-tests/str/test_804.R",

@@ -434,6 +434,10 @@ def type_sum(col):
         return "ord" if has_class(col, "ordered") else "fct"
     if has_class(col, "Date"):
         return "date"
+    if has_class(col, "difftime"):
+        # (pillar's drtn column, its unit in each cell: not fitted)
+        from .eval import NotSupported
+        raise NotSupported("showing a time difference in a tibble or glimpse()")
     return {"double": "dbl", "integer": "int", "character": "chr", "logical": "lgl", "complex": "cpl"}.get(col.type)
 
 

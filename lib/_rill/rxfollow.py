@@ -150,7 +150,10 @@ class Follower:
     def count(self, n):
         self.left -= n
         if self.left < 0:
-            raise NotSupported("%s with a regular expression that reads this much text over again" % self.what)
+            self.over()
+
+    def over(self):
+        raise NotSupported("%s with a regular expression that reads this much text over again" % self.what)
 
     def mark(self, s):
         """Every place where a match can start."""
@@ -179,8 +182,9 @@ class Follower:
         t, n, best, j = self.ends, len(s), b, b
         row = t.begin(t.kind(s[b - 1]) if b else _EDGE)
         # (perl's "$" sees the "\n" that ends the text: that character is stepped over on its own)
-        stop = n - 1 if self.perl and t.ats and s.endswith("\n") else n
-        while j < stop:
+        stop, far = n - 1 if self.perl and t.ats and s.endswith("\n") else n, b + self.left
+        # (it reads no further than what is left of MAX_READ)
+        while j < (stop if stop < far else far):
             got = row.get(s[j])
             if got is None:
                 got = t.step(row, s[j], t.kind(s[j]))
@@ -190,6 +194,8 @@ class Follower:
             if row is None:
                 break
             j += 1
+        if row is not None and j < stop:
+            self.over()
         if row is not None and j < n:
             last = row.get("\n$")
             if last is None:
@@ -213,7 +219,9 @@ class Follower:
             self.mark(s)
         if self.marks.find(1, b + 1, e + 1) < 0:
             return
-        t, n, j = self.more, len(s), b + 1
+        t, n, j, far = self.more, len(s), b + 1, b + self.left
+        if e > far:
+            self.over()
         row = t.begin(t.kind(s[b]))
         while j < e:
             row = (row.get(s[j]) or t.step(row, s[j], t.kind(s[j])))[1]
@@ -221,6 +229,8 @@ class Follower:
         t = self.ends
         row = t.row(row.kernel, row.beside)
         while row is not None and j <= n:
+            if j > far:
+                self.over()
             c = s[j] if j < n else ""
             matched, row = row.get(c) or t.step(row, c, t.kind(c) if c else _EDGE)
             if matched and j > e:

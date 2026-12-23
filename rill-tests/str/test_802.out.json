@@ -46,7 +46,7 @@
    "id": "regex-brackets",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"--b\"\n[1] \"]a-\"\n[1] \"--b\"\n[1] \"-1-\"\n[1] \"d-\\\\\"\n[1] \"--b\"\n[1] \"-a-\"\n[1] \"a--b\"\n[1] \"a_b-c\"\n[1] \"abc\"\n[1] \"a(1]\"\n[1] \"ab\"\n"
+   "stdout": "[1] \"--b\"\n[1] \"]a-\"\n[1] \"--b\"\n[1] \"-1-\"\n[1] \"d-\\\\\"\n[1] \"--b\"\n[1] \"-a-\"\n[1] \"a--b\"\n[1] \"a_b-c\"\n[1] \"abc\"\n[1] \"a<1]\"\n[1] \"ab\"\n"
   },
   {
    "id": "regex-literal-repeats",
@@ -269,6 +269,78 @@
    "status": 0,
    "stderr": "",
    "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\n[1] \"a\" \"b\"\n\n"
+  },
+  {
+   "id": "unclassed-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[[1]]\n[1] \"1\" \"2\"\n\n[1]  TRUE FALSE\n[1] \"x\" \"x\"\n"
+  },
+  {
+   "id": "factor-pattern",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1] TRUE\n[[1]]\n[1] \"b\" \"b\"\n\n"
+  },
+  {
+   "id": "regex-on-empty-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n[1] \"x\" \"a\"\n[1] TRUE\n[1] \"-\"    \"-\"    \"aac-\"\n"
+  },
+  {
+   "id": "regex-replacement-not-ascii",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ébx\"\n[1] \"é é\"\n[1] \"éé cc\"\n[1] \"aéé\"\n[1] \"abéc\"\n"
+  },
+  {
+   "id": "regex-factor-unused-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE\n[1] \"x\" \"x\" \"x\"\n[1] TRUE TRUE TRUE\n[1] 1 1 1\nattr(,\"match.length\")\n[1] 1 1 1\n[1] 1 1\nattr(,\"match.length\")\n[1] 1 1\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\n"
+  },
+  {
+   "id": "regex-negated-bracket-ignoring-case",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE FALSE  TRUE  TRUE  TRUE  TRUE\n[1] FALSE FALSE FALSE FALSE  TRUE  TRUE  TRUE  TRUE\n[1]  TRUE  TRUE  TRUE  TRUE FALSE FALSE FALSE  TRUE\n[1]  TRUE  TRUE  TRUE  TRUE FALSE  TRUE  TRUE  TRUE\n[1] FALSE FALSE FALSE FALSE FALSE  TRUE  TRUE FALSE\n[1]  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE FALSE\n[1] FALSE FALSE FALSE FALSE FALSE FALSE FALSE  TRUE\n"
+  },
+  {
+   "id": "regex-perl-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid regular expression '{2}'\"\n[1] \"invalid regular expression 'a|{2,}'\"\n[1] \"invalid regular expression '({,2})'\"\n[1] \"invalid regular expression '{ 2 }'\"\n[1] \"invalid regular expression 'a{2}{3}'\"\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] \"invalid regular expression 'a{3,2}'\"\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "regex-perl-leading-brace-error",
+   "status": 1,
+   "stderr": "Error in grepl(\"a|{2}x\", \"a\", perl = TRUE) : \n  invalid regular expression 'a|{2}x'\nIn addition: Warning message:\nIn grepl(\"a|{2}x\", \"a\", perl = TRUE) : PCRE pattern compilation error\n\t'quantifier does not follow a repeatable item'\n\tat 'x'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-perl-lookbehind-longest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "regex-invalid-back-reference",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid regular expression '\\\\1', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '(a)\\\\2', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '\\\\2(a)', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '(\\\\2)', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '\\\\1[', reason 'Missing ']''\"\n[1] \"invalid regular expression '\\\\1(', reason 'Missing ')''\"\n[1] \"invalid regular expression '\\\\2(a)[', reason 'Missing ']''\"\n[1] \"invalid regular expression '\\\\1a**', reason 'Invalid use of repetition operators'\"\n[1] \"invalid regular expression '\\\\1{3,2}', reason 'Invalid contents of {}'\"\n"
+  },
+  {
+   "id": "regex-nested-lookaheads",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE FALSE\n[1] TRUE TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "regex-long-patterns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] FALSE\n[1] \"x-by\"\n[1] FALSE  TRUE\n[1] FALSE\n[1] FALSE  TRUE\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",

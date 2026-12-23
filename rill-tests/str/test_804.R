@@ -46,3 +46,5 @@ x <- c("a1", "b2"); regmatches(x, gregexpr("[0-9]", x)) <- list(c("a", NA), 3L);
 #-- regexec-group-not-used
 x <- c("ab", "b", "cb")
 regmatches(x, regexec("(a)?(b)", x))
+#-- match-data-empty-headings
+regexpr("(a)", character(0), perl = TRUE); regexpr("(a)(b)?", NULL, perl = TRUE); g <- function(v, nm) matrix(v, 0, length(nm), dimnames = list(NULL, nm)); for (nm in list("", c("a", ""), c("", "a"), c("", NA))) { print(g(integer(0), nm)); print(g(double(0), nm)); print(g(character(0), nm)); print(g(logical(0), nm)) }
