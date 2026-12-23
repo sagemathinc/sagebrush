@@ -313,7 +313,7 @@
       }
     ],
     "status": "full",
-    "differs": "",
+    "differs": [],
     "upstream_version": "NumPy 2.5.1"
   },
   {
