@@ -195,6 +195,9 @@ class NumberField_absolute(_ParentMethods):
     _element_class = None  # NumberFieldElement (set below; subclasses override)
     # matrices over K by exact Gaussian elimination, as over QQbar
     _is_generic_field = True
+    # whether NumberField was given an embedding: another field than without one, as in Sage, though
+    # its value is used nowhere (characters over the two differ: _sage_dirichlet)
+    _embedding_given = False
 
     def __init__(self, f, name, embedding_repr=None, irreducible=False):
         # (irreducible: known to be, not factored again, a cyclotomic
@@ -428,6 +431,7 @@ class NumberField_absolute(_ParentMethods):
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
+                and other._embedding_given == self._embedding_given
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
@@ -2413,7 +2417,10 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
-    return _unique(NumberField_absolute(polynomial, str(name)))
+    K = NumberField_absolute(polynomial, str(name))
+    if kwds.get("embedding") is not None:
+        K._embedding_given = True
+    return _unique(K)
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -2423,7 +2430,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None), K._embedding_given)
     old = _FIELDS.get(key)
     if old is not None:
         return old

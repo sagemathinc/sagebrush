@@ -335,6 +335,8 @@ class DirichletCharacter:
         for a, b in ((self, other), (other, self)):
             if a._G._has_coercion_from(b._G):
                 if not a._G._finite and not b._G._finite:
+                    if self.order() > 2 and G._base != H._base and (G._embedding_given() or H._embedding_given()):
+                        return False  # (which root of unity is which is not known)
                     return a._embedded_phases() == b._embedded_phases()
                 try:
                     return a._e == a._G(b)._e
@@ -614,6 +616,21 @@ class DirichletGroup:
         K = self._base
         return int(K.discriminant()) if self._custom_field() and _nf_embedded(K) and K.degree() == 2 else None
 
+    def _embedding_given(self):
+        """Whether the values are in a NumberField made with an embedding."""
+        return self._custom_field() and self._base._embedding_given
+
+    def _embedded_field(self):
+        """For an embedded number field of the values that is no CyclotomicField: its degree with its
+        discriminant if it is quadratic, with n if it is Q(zeta_n), n even, else with 0; None without
+        an embedding."""
+        from _sage_nf import _nf_embedded
+        K = self._base
+        if not self._custom_field() or not (K._embedding_given or _nf_embedded(K)):
+            return None
+        n, w = K.degree(), self._roots()
+        return n, int(K.discriminant()) if n == 2 else w if _phi(w) == n else 0
+
     def _conjugate_root(self):
         """Whether the root of unity taken for e^(2 pi i/n) in a quadratic field is its conjugate."""
         n = self._roots() if self._custom_field() else 2
@@ -750,19 +767,18 @@ class DirichletGroup:
         if self._custom_field() or other._custom_field():
             if self._base == other._base:
                 return True
-            # (a quadratic field with its embedding: from Q(zeta_n) if that is the same field, and
+            # (an embedded quadratic field, or one that is some Q(zeta_n): from Q(zeta_n) if that is the same field, and
             # into each Q(zeta_m) that has it, those with the discriminant's absolute value dividing m)
-            c, d = self._quadratic(), other._quadratic()
-            if d is None:
-                n = other._lam if other._base is None else getattr(other._base, "_cyclotomic_order", 0)
-                if n in (1, 2):
-                    from _sage_nf import _nf_embedded
-                    return _nf_embedded(self._base)
-                return c is not None and c == {3: -3, 4: -4, 6: -3}.get(n)
+            c, d = self._embedded_field(), other._embedded_field()
+            if not other._custom_field():
+                n = other._lam if other._base is None else other._base._cyclotomic_order
+                return c is not None and (n <= 2 or c == (_phi(n), {3: -3, 4: -4, 6: -3}.get(n) or _lcm(2, n)))
+            if d is None or not d[1]:
+                return False
             if self._custom_field():
                 return c == d
             m = self._lam if self._base is None else self._base._cyclotomic_order
-            return _lcm(2, m) % abs(d) == 0
+            return _lcm(2, m) % abs(d[1]) == 0
         m = self._lam if self._base is None else self._base._cyclotomic_order
         n = other._lam if other._base is None else getattr(other._base, "_cyclotomic_order", None)
         return _lcm(2, m) % n == 0
