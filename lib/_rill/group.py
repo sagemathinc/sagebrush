@@ -504,7 +504,7 @@ def _unsplit_frames(run, parts, groups, n):
         rn.put(rows, chr_([str(r) for r in p.attrs["row.names"].data]))
     if len(set(rn.data)) != n:
         raise NotSupported("unsplit() of data frames with repeated row names")
-    return make_df(cols, names, chr_(rn.data))
+    return class_last(make_df(cols, names, chr_(rn.data)))
 
 
 # ---------------------------------------------------------------- tapply
@@ -1028,7 +1028,7 @@ def _rowsum(run, args):
         n, width = shape if shape is not None else (len(x.data), 1)
         cols = [RVector(x.type, x.data[j * n:(j + 1) * n]) for j in range(width)] if shape is not None else [x]
         names = dimnames(x)[1] if shape is not None else None
-    if group is not NULL and not isinstance(group, (RVector, RList)):
+    if group is not NULL and not isinstance(group, (RVector, RList)) or is_df(group):
         raise NotSupported("rowsum() by this kind of value")
     if (0 if group is NULL else len(group.data)) != n:
         raise run.error("incorrect length for 'group'", head, method)
@@ -1269,7 +1269,10 @@ def combine_factors(sess, call, args):
                                                     else None)))
         ordered = all(has_class(v, "ordered") for _, v in vals) and \
             all(list(levels_of(v)) == levels for _, v in vals)
-        return make(codes, levels, ordered, chr_(names) if named and n else None)
+        out = make(codes, levels, ordered, chr_(names) if named and n else None)
+        # (the names come after the levels, R 4.5.3)
+        out.attrs = {k: out.attrs[k] for k in ("levels", "names", "class") if k in out.attrs}
+        return out
 
 
 

@@ -376,6 +376,9 @@ def rbind(sess, call, args):
         for k, p in enumerate(rows):
             if columns[k] is None and not p.atom:
                 if len(p.cols) < nc:
+                    if any(is_factor(c) for q in leads for c in q.cols):
+                        # (R warns first of a value that isn't a level)
+                        raise NotSupported("rbind() of a data frame with a factor and a shorter list")
                     raise error("subscript out of bounds")
                 columns[k] = list(p.cols[:nc])
         # (the vector's place among the arguments other than NULL and the options, R 4.5.3)

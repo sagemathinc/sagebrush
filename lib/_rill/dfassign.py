@@ -287,6 +287,8 @@ def _assign(sess, x, i, j, value):
         raise NotSupported("[<- of a data frame's column with a matrix")
     if len(set(rows)) != n:
         raise NotSupported("[<- of a row of a data frame twice")
+    if whole and not nr and at:
+        return _empty_columns(x, at, new, names, value, rn)
     if not n or not at:
         if added or new:
             raise NotSupported("[<- of no rows of a data frame")
@@ -309,7 +311,10 @@ def _assign(sess, x, i, j, value):
         else:
             cols[k] = _put(sess, cols[k], rows, part, total)
     if added:
-        rn = _more_rows(rn, added, total)
+        own = None
+        if None in added and is_df(value) and sum(r >= nr for r in rows) == len(added) <= nrow_of(value):
+            own = value.attrs["row.names"].data[:len(added)]
+        rn = _more_rows(rn, added, total, own)
     out = renewed(x, cols, names, rn)
     if new:
         out.attrs["names"] = RVector("character", unique_columns(names))
@@ -324,17 +329,37 @@ def _recycled(v, n):
     return RVector(v.type, [v.data[i % m] for i in range(n)], dict(v.attrs) if v.attrs else None)
 
 
-def _more_rows(rn, added, total):
+def _empty_columns(x, at, new, names, value, rn):
+    """Whole columns of a data frame without rows: a list's values without elements take their place (R 4.5.3)."""
+    if isinstance(value, RVector) and len(at) == 1 and not new:
+        m = len(value.data)
+        raise error("replacement has %d row%s, data has 0" % (m, "" if m == 1 else "s"))
+    if new or not isinstance(value, RList) or len(value.data) != len(at) or \
+            not all(isinstance(v, RVector) and not v.data and "dim" not in (v.attrs or ()) for v in value.data):
+        raise NotSupported("[<- of columns of a data frame without rows with this value")
+    cols = list(x.data)
+    for k, v in zip(at, value.data):
+        cols[k] = _unnamed(v)
+    return renewed(x, cols, names, rn)
+
+
+def _more_rows(rn, added, total, value_names=None):
     """The row names after rows were added: new names, or positions, which stay numbers while all of them are.  They
-    are given names from then on, also where they are 1..n (as.matrix(x) shows them, R 4.5.3)."""
+    are given names from then on, also where they are 1..n (as.matrix(x) shows them, R 4.5.3).  A data frame as the
+    value gives its first row names, value_names, to rows added by position; one x has already is the position instead
+    (rill-tests/df/test_87.R)."""
     n = len(rn.data)
     if None in added:
         added = list(range(n + 1, total + 1))
+        if value_names is not None:
+            taken = {str(r) for r in rn.data}
+            added = [k if str(v) in taken else v for k, v in zip(added, value_names)]
     own = list(rn.data)
     out = [str(r) for r in own + list(added)]
     if len(set(out)) != len(out):
         raise NotSupported("[<- past the rows of a data frame whose row names have the new position")
-    if all(isinstance(r, int) for r in own + list(added)):
+    # (row names that are text make them all text, also one that wasn't taken)
+    if rn.type != "character" and all(isinstance(r, int) for r in own + list(added) + (value_names or [])):
         return RVector("integer", own + list(added))
     return RVector("character", out)
 

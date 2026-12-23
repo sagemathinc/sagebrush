@@ -97,11 +97,10 @@ def _fix_by(by, df, which):
         where = {}
         for j, n in enumerate(names):
             where[n] = j if n not in where else None
-        at = []
-        for s in by.data:
-            if s is None or where.get(s) is None:
-                raise _error("'by' must specify a uniquely valid column", call, frames)
-            at.append(where[s])
+        at = [None if s is None else where.get(s) for s in by.data]
+        if None in at:
+            raise _error("'by' must specify a uniquely valid column" if at.count(None) == 1 else
+                         "'by' must specify uniquely valid columns", call, frames)
     elif by.type in ("integer", "double"):
         if 0 in by.data:
             raise NotSupported("merge(by = 0), by the row names")

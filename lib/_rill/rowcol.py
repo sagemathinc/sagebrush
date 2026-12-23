@@ -251,8 +251,10 @@ def _set_row_names(sess, x, value):
                 seen.add(s)
             if not again:
                 raise NotSupported("row names missing more than once")
+            from . import collate
+            # (sorted, R 4.5.3)
             sess.warn("non-unique value%s when setting 'row.names': %s" % (
-                "" if len(again) == 1 else "s", ", ".join("\u2018%s\u2019" % s for s in again)), None, caller=False)
+                "" if len(again) == 1 else "s", ", ".join("\u2018%s\u2019" % s for s in sorted(again, key=collate.key))), None, caller=False)
             raise plain_error("duplicate 'row.names' are not allowed")
         if None in names.data:
             raise plain_error("missing values in 'row.names' are not allowed")
@@ -267,6 +269,9 @@ def dimnames_assign(sess, call, args):
     x, value = _assign_args(args, "dimnames<-")
     if is_df(x):
         parts = value.data if type(value) is RList else ()
+        if len(parts) == 2 and parts[0] is NULL and not nrow_of(x):
+            # (no rows: NULL names them, R 4.5.3)
+            parts = [RVector("character", []), parts[1]]
         if len(parts) != 2 or any(p is NULL or not isinstance(p, RVector) for p in parts) or \
                 len(parts[0].data) != nrow_of(x) or len(parts[1].data) != len(x.data):
             raise _tmp_error("invalid 'dimnames' given for data frame", call, "dimnames<-.data.frame", value,

@@ -205,7 +205,7 @@ def data_frame(sess, call, args, plain=False):
         if not _column_ok(v) and not _is_time_column(v):
             raise NotSupported("data.frame() of this kind of value")
         own = v.attrs.get("names") if v.attrs else None
-        if first_names is None and own is not None and None not in own.data and len(set(own.data)) == len(own.data):
+        if first_names is None and own is not None and len(set(own.data)) == len(own.data):
             first_names = own
         cols.append(v)
         framed.append(False)
@@ -262,15 +262,21 @@ def data_frame(sess, call, args, plain=False):
             rn = _auto_rows(n)
         elif row_names is not None:
             rn = _row_names_arg(row_names, n, bool(lengths), call)
-        elif first_names is not None and len(first_names.data) == n:
+        elif first_names is not None and len(first_names.data) == n and (n or not any(framed)):
+            if None in first_names.data:
+                message = "row names contain missing values"
+                if plain:
+                    from .dfbind import error
+                    raise error(message)
+                raise RError(message, call)
             # (shared, and of their own type: a frame's integer row names stay integer, so a later filter() renumbers
             # them, #14728; a vector's names are strings, R 4.5.3)
             rn = first_names
         else:
             rn = _auto_rows(n)
         df = make_df(out, names, rn)
-        # (data.frame() of no columns has its class last, R 4.5.3)
-        return df if out else class_last(df)
+        # (data.frame() without arguments has its class last, R 4.5.3)
+        return df if out or items else class_last(df)
 
 
 def _row_names_arg(v, n, has_args, call):

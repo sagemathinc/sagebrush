@@ -2302,7 +2302,8 @@ def _array_checked(sess, f, e, v):
     name = e.fn.name if isinstance(e.fn, Sym) else None
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
-        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
+        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs and not (name == "which" and len(e.args) > 1):
+            # (as a named vector; which(x, arr.ind = TRUE) gives a matrix, R 4.5.3)
             return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 

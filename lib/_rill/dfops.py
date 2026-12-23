@@ -299,8 +299,12 @@ def na_omit(sess, call, args):
     # R 4.5.3)
     others = {k: v for k, v in x.attrs.items() if k not in ("names", "row.names", "class")} if frame else {}
     if True not in gone:
-        return RList(x.data, {"names": x.attrs["names"], **others, "row.names": x.attrs["row.names"],
-                              "class": x.attrs["class"]}) if frame else x
+        if not frame:
+            return x
+        # (automatic row names are given ones from then on: as.matrix() shows them, R 4.5.3)
+        rn = x.attrs["row.names"]
+        return RList(x.data, {"names": x.attrs["names"], **others, "row.names": RVector(rn.type, rn.data),
+                              "class": x.attrs["class"]})
     names = x.attrs["row.names"] if frame else x.attrs.get("names") if x.attrs else None
     with mem.reserve(len(gone), "integer", (len(gone), "character"), (len(gone), "double")):
         omitted = [i for i, g in enumerate(gone) if g]
@@ -473,6 +477,9 @@ def _not(sess, name, f, e, args):
     with mem.reserve(nrow_of(df) * len(df.data), "character"), _plainly(sess):
         if not nrow_of(df) or not df.data:
             raise NotSupported("! of an empty data frame")
+        if any(c.attrs and "class" in c.attrs for c in df.data):
+            # (R gives a factor's column as NA, with a warning)
+            raise NotSupported("! of a data frame with a column of this kind")
         return f(sess, Lang(sym("!"), [(None, sym("x"))]), [(None, as_matrix(sess, df))])
 
 
@@ -533,7 +540,8 @@ def as_data_frame(sess, call, args):
         if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
             return _matrix_frame(sess, x, given, options, unchecked, inner, data_frame)
         if type(x) is RList:
-            return data_frame(sess, inner, [(None, x)] + given + options)
+            out = data_frame(sess, inner, [(None, x)] + given + options)
+            return out if x.data else class_last(out)
         if not isinstance(x, RVector):
             raise NotSupported("as.data.frame() of this kind of value")
         if nm is not None:
@@ -543,6 +551,13 @@ def as_data_frame(sess, call, args):
         if given and given[0][1] is NULL:
             # (as if not given: the vector's names are the row names, R 4.5.3)
             given = []
+        own = x.attrs.get("names") if x.attrs else None
+        if own is not None and None in own.data and not given:
+            # (R's row name for it is a missing one)
+            raise NotSupported("as.data.frame() of a vector with a missing name")
+        if not x.data and not given:
+            # (no elements: text row names, none of them, R 4.5.3)
+            given = [("row.names", RVector("character", []))]
         return class_last(data_frame(sess, inner, [(name, x)] + given + options + unchecked))
 
 
