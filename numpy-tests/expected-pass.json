@@ -82,6 +82,7 @@
   "test_quantile_dtype.py",
   "test_quantile_out.py",
   "test_quantile_shapes.py",
+  "test_randint_empty.py",
   "test_random.py",
   "test_random_audit_b1833.py",
   "test_random_gamma.py",
