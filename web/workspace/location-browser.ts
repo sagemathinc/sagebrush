@@ -4,7 +4,7 @@
 // is that JSON's.
 import { WorkspaceError, type Entry, type Workspace } from "./api";
 import { kindOf, TRASH } from "./paths";
-import type { FileLocation, LocationEntry, WriteResult } from "./locations";
+import type { ChangeBy, FileLocation, LocationEntry, WriteResult } from "./locations";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -51,7 +51,12 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     id: "browser",
     label,
     kind: "browser",
-    caps: { restore: true },
+    // (its place in agents' addresses: browser:/…, address.ts)
+    place: { name: "browser" },
+    // (history: an agent's change (`by` given) keeps the version before it and its result, credited to it: a data
+    //  file's in its write's own transaction, a notebook's in its TimeTravel (api.ts write, S6))
+    caps: { restore: true, history: true },
+    trashDir: TRASH,
     // (a workspace in quarantine takes no writes)
     writable: () => !ws.quarantined,
     status: () => "online",
@@ -68,8 +73,10 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     async versions(paths) {
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: versionOf(e) } : { path, missing: true as const }; }));
     },
-    async writeIfUnchanged(path, bytes, baseSha): Promise<WriteResult> {
+    async writeIfUnchanged(path, bytes, baseSha, by?: ChangeBy): Promise<WriteResult> {
       path = norm(path);
+      // (an agent's change: made as that agent, its versions kept with its author)
+      const w = by ? ws.asAgent(by.author) : ws;
       // (the bytes as given at the call: a caller's change to them afterwards is never written, nor hashed)
       const mine = bytes.slice(), mineSha = await sha256Hex(mine), content = asContent(path, mine);
       // (the base the caller saw, checked, then the workspace's own conditional write at the revision just read: a
@@ -81,14 +88,14 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
         // (only that entry, at that revision: a document has no fid, so its identity (kind, ref, creation) is checked
         //  too; one trashed and made again at the path meanwhile is refused, never written over)
         const e0 = now.r.entry;
-        const { entry, rev } = await ws.write(path, content, { base: now.r.rev, fid: e0.fid, expect: { kind: e0.kind, ref: e0.ref, fid: e0.fid, created: e0.created } });
+        const { entry, rev, late } = await w.write(path, content, { base: now.r.rev, fid: e0.fid, expect: { kind: e0.kind, ref: e0.ref, fid: e0.fid, created: e0.created } });
         // (the digest of what's stored now, as `read` gives it: a document is stored as the workspace has it, which
         //  can differ from the JSON given; the next save from this answer then matches. Read back as this write left
         //  it (the same entry, at this write's revision); if another write came after it already, the digest given)
         const after = await readNow(path);
         const same = after && after.r.rev === rev && (after.r.entry.fid ?? after.r.entry.ref) === (e0.fid ?? e0.ref);
         // (the version and digest as read gives them, so a later read of the unchanged file matches this answer)
-        return { ok: true, version: same ? after.version : versionOf({ ...entry, rev }), sha256: same ? after.sha256 : mineSha };
+        return { ok: true, version: same ? after.version : versionOf({ ...entry, rev }), sha256: same ? after.sha256 : mineSha, ...(late ? { late } : {}) };
       } catch (e) {
         if (!(e instanceof WorkspaceError) || (e.code !== "conflict" && e.code !== "missing")) throw e;
         // (what's there now; gone meanwhile: missing)
@@ -97,7 +104,8 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       }
     },
     // (the workspace's own create: one name, one file, whoever asks at once (the other is refused, exists))
-    async create(path, bytes) { path = norm(path); const mine = bytes.slice(); return sized(await ws.create(path, { content: asContent(path, mine) })); },
+    // (an agent's new file: made as that agent (the operation log credits it); nothing is replaced, so no version)
+    async create(path, bytes, by?: ChangeBy) { path = norm(path); const mine = bytes.slice(); return sized(await (by ? ws.asAgent(by.author) : ws).create(path, { content: asContent(path, mine) })); },
     async rename(from, to) { return sized((await ws.rename(from, to))!); },
     async trash(path) { return sized(await ws.remove(path)); },
     async restore(path) { return sized(await ws.restore(path)); },

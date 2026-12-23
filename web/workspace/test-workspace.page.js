@@ -2641,9 +2641,11 @@ async function durabilityAuthority() {
       const id = await rawGet(a.ws, "meta", "identity");
       await rawPut(a.ws, "meta", { ...id, workspace: "b".repeat(16) }, "identity");
       const save = await tryIt(st, doc, "OTHER IDENTITY");
-      const hdb = await S.openHistoryDb(), h = new S.IdbPatchStore(hdb, "auth-" + e.ref); await h.loadInitial(); h.append({ time: "h-time", id: "h" }); await new Promise((r) => setTimeout(r, 80));
+      const hdb = await S.openHistoryDb(), h = new S.IdbPatchStore(hdb, "auth-" + e.ref); await h.loadInitial();
+      const queued = h.append({ time: "h-time", id: "h" }), outcome = await h.appended("h-time");
       const rows = (await rawKeys(hdb, "history")).filter((k) => k[0] === "auth-" + e.ref);
       check(!save?.saved && rows.length === 0, "the workspace's meta naming another identity than the fence: a save and a history append refused: " + JSON.stringify({ save, rows }));
+      check(queued === true && typeof outcome?.refused === "string" && !outcome.kept, "…the append, queued, is told refused by its outcome (appended): " + JSON.stringify({ queued, outcome }));
       await rawPut(a.ws, "meta", id, "identity"); hdb.close(); a.close();
     }
     {
@@ -2712,6 +2714,36 @@ async function historyOrder(mode){
  const S=await import('./stores.js'),o=await named(),a=await openAs(o),e=await a.create('/n.ipynb'),db=await S.openHistoryDb(),h=new S.IdbPatchStore(db,e.ref);await h.loadInitial();
  h.append({time:'one',id:'one'});h.append({time:'two',id:'two'});await h[mode]();await h.appending;
  const rows=(await rawKeys(db,'history')).filter(k=>k[0]===e.ref);check(rows.length===0,'history-order-'+mode+': '+JSON.stringify({rows}));a.close();db.close();
+}
+// a classic (not the journal's) history append's outcome (appended): kept once written, refused when the fence or the
+// workspace's word refuses it after it was queued, refused at once when the append returned false; and heldFor: an append
+// made by a caller holding the workspace's lock, with another tab's exclusive request (Empty Trash) waiting behind it,
+// written without asking for the lock again (which would wait behind that request: a deadlock)
+async function historyOutcomes(){
+ const S=await import('./stores.js'),o=await named(),a=await openAs(o),e=await a.create('/o.ipynb'),db=await S.openHistoryDb(),h=new S.IdbPatchStore(db,e.ref);await h.loadInitial();
+ const kept=h.append({time:'k1',id:'k1'})&&await h.appended('k1'),rows=(await rawKeys(db,'history')).filter(k=>k[0]===e.ref);
+ check(kept?.kept===true&&rows.length===1,'history-outcome: an append written is {kept: true}, its row there: '+JSON.stringify({kept,rows}));
+ check((await h.appended('k1')).refused!==undefined&&(await h.appended('never')).refused!==undefined,'history-outcome: an outcome already had, or of no append, is refused (asked once, right after the append)');
+ S.setSaveGate(()=>'quarantined (test)');let early;try{early=h.append({time:'k2',id:'k2'})}finally{S.setSaveGate(null)}
+ check(early===false&&(await h.appended('k2')).refused!==undefined,'history-outcome: an append refused at once (false) is refused');
+ const tx=IDBDatabase.prototype.transaction;let gone;
+ IDBDatabase.prototype.transaction=function(names,...rest){if(this.name===o.name&&names==='meta')throw new Error('denied (test)');return tx.call(this,names,...rest)};
+ try{h.append({time:'k3',id:'k3'});gone=await h.appended('k3')}finally{IDBDatabase.prototype.transaction=tx}
+ check(typeof gone?.refused==='string'&&!(await rawKeys(db,'history')).some(k=>k[0]===e.ref&&k[1]==='k3'),'history-outcome: the workspace\'s word unreadable at the write: refused, nothing written: '+JSON.stringify(gone));
+ const LOCK='sagebrush-workspace',race=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r('timeout'),ms))]);
+ let held,plain;
+ await navigator.locks.request(LOCK,{mode:'shared'},async()=>{
+  const ex=navigator.locks.request(LOCK,{mode:'exclusive'},()=>{});
+  await new Promise(r=>setTimeout(r,20));
+  held=await race(S.heldFor([h],async()=>{h.append({time:'k4',id:'k4'});return h.appended('k4')}),3000);
+  h.append({time:'k5',id:'k5'});plain=await race(h.appended('k5'),300);
+  void ex;
+ });
+ check(held?.kept===true,'heldFor: an append inside the caller\'s hold of the workspace lock, an exclusive request waiting, is written: '+JSON.stringify(held));
+ check(plain==='timeout','…and without heldFor the same append waits for the lock (behind the exclusive request) until the hold ends');
+ await h.appending;
+ check((await rawKeys(db,'history')).some(k=>k[0]===e.ref&&k[1]==='k5'),'…and is written once the hold has ended');
+ a.close();db.close();
 }
 async function purgeMarks(){
  const o=await named(),a=await openAs(o),key=Storage.prototype.key;Storage.prototype.key=function(){throw Error('enumeration denied')};try{await a.reset('new')}finally{Storage.prototype.key=key}
@@ -2993,7 +3025,7 @@ async function syncLineOff() {
 }
 
 export async function run() {
-  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), purgeMarks, durabilityLockOrder]) {
+  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder]) {
     console.log(`test: ${t.name || t}`);
     try { await t(); } catch (e) { results.push([false, `${t.name} threw: ${e?.stack ?? e}`]); }
   }

@@ -10,21 +10,26 @@
 //   2. signed in, the code typed and Continue pressed: the confirmation, not "cross-site request";
 //   3. Approve pressed: "Approved", the remote enrolled to the account.
 //   node web/cloud/remote/test-remote-browser.mjs
-import { spawn, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { webcrypto } from "node:crypto";
 import { migrations } from "../share/migrations.mjs";
-import { devtoolsPort } from "../../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../site/package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 const A = "11111111-1111-4111-8111-111111111111";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The command lines of the processes that name `profile` (a zombie's is empty; none where there is no /proc). */
+const processesOf = (profile) => {
+  let pids = [];
+  try { pids = readdirSync("/proc").filter((d) => /^\d+$/.test(d)); } catch {}
+  return pids.map((d) => { try { return readFileSync(`/proc/${d}/cmdline`, "utf8").replaceAll("\0", " ").trim(); } catch { return ""; } }).filter((c) => c.includes(profile));
+};
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 
@@ -34,8 +39,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port: 0,
   workers: [{ name: "remote", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings }],
 }));
-const profile = mkdtempSync(join(tmpdir(), "sb-remote-browser-"));
-let chrome = null;
+let browser = null;
 try {
   // (localhost, not 127.0.0.1: the session cookie is __Host- and Secure, which Chromium keeps over plain HTTP for
   // localhost)
@@ -57,8 +61,8 @@ try {
   };
   const remotesOf = async (name) => (await db.prepare("SELECT account FROM remotes WHERE name = ?1").bind(name).all()).results.map((x) => x.account);
   const stateOf = async (code) => (await db.prepare("SELECT state FROM remote_devices WHERE user_code = ?1").bind(code.replace("-", "")).first())?.state;
-  chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  const cdpPort = await devtoolsPort(profile, 60_000, { child: chrome });
+  browser = launchChrome("sb-remote-browser-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const cdpPort = await devtoolsPort(browser.profile, 60_000, { child: browser.chrome });
   let targets;
   for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json(); break; } catch { await sleep(100); } }
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
@@ -112,18 +116,19 @@ try {
 } catch (e) {
   ok(false, "threw: " + (e?.stack ?? e));
 } finally {
-  // (the profile is removed only once Chrome has exited: it writes there on its way out, and a profile removed under it
-  // fails ENOTEMPTY; SIGKILL if SIGTERM hasn't ended it in 5 s)
-  if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
-    const gone = new Promise((r) => chrome.once("exit", r));
-    chrome.kill();
-    if (!(await Promise.race([gone.then(() => true), sleep(5000).then(() => false)]))) { chrome.kill("SIGKILL"); await gone; }
+  // (close() ends Chrome with all its processes and waits for them, then removes the profile: a renderer or a helper
+  // that outlives the main process for a moment still writes there, which would put the profile back)
+  if (browser) {
+    const { profile, close } = browser;
+    try { await close(); } catch (e) { ok(false, "the browser's teardown threw: " + (e?.stack ?? e)); }
+    let left = processesOf(profile);
+    for (const t = Date.now(); left.length && Date.now() - t < 5000; left = processesOf(profile)) await sleep(50);
+    ok(!left.length, `no process of the browser is left after teardown${left.map((c) => `\n       ${c.slice(0, 200)}`).join("")}`);
+    // (looked at again a second later: a process missed above would have written the profile again by then)
+    await sleep(1000);
+    ok(!existsSync(profile), "the browser profile is gone after teardown (nothing wrote to it after Chrome exited)");
   }
   await mf.dispose();
-  rmSync(profile, { recursive: true, force: true });
-  // (checked a second after the removal: a Chrome still exiting would write the profile again by then)
-  await sleep(1000);
-  ok(!existsSync(profile), "the browser profile is gone after teardown (nothing wrote to it after Chrome exited)");
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

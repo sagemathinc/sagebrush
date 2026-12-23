@@ -7,9 +7,10 @@
 // page, a4paper and geometry were dropped, and the preview's page was always Letter at one width.
 //   bun web/latex/test-latex-geometry.mjs
 import katex from "katex";
-import { setKatex } from "./engine/render.mjs";
-import { Engine } from "./engine/pipeline.mjs";
+import { setKatex, installGeometry } from "./engine/render.mjs";
+import { Engine, declaresGeometry } from "./engine/pipeline.mjs";
 import { pageOf } from "./engine/page.mjs";
+import * as geometryCode from "./engine/geometry.mjs";
 import { previewResult } from "./preview-result.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -22,6 +23,29 @@ const near = (a, b, e = 0.02) => typeof a === "number" && Math.abs(a - b) <= e;
 const tex = (p, { pw, ph, tw, left, top, th }) => p && near(p.paper[0], pw / MM) && near(p.paper[1], ph / MM) && near(p.textwidth, tw, 0.005) &&
   near(p.margins[0], left / MM) && near(p.margins[1], (pw - left - tw) / MM) && (top == null || (near(p.margins[2], top / MM) && near(p.margins[3], (ph - top - th) / MM)));
 const LETTER = [614.295, 794.96999], A4 = [597.50787, 845.04684];
+
+// ---- before geometry's chunk is installed (engine/geometry.mjs, lazy): the class's page, and the render asks for it;
+//  the preload sees geometry loaded in the text's first 4 KiB, not in a comment
+{
+  const before = new Engine().update("\\documentclass[a4paper]{article}\n\\usepackage[margin=2cm]{geometry}\n\\begin{document}x\\end{document}");
+  check("before install: a document loading geometry has its class's page (TeX's a4 article: 345pt) and asks for the chunk", near(before.page.textwidth, 345) && near(before.page.paper[0], 210) && before.needGeometry === true, before.page);
+  const plain = new Engine().update("\\documentclass[a4paper]{article}\n\\begin{document}x\\end{document}");
+  check("before install: a document without geometry doesn't ask for it", !plain.needGeometry && near(plain.page.textwidth, 345), null);
+  // (the review's cases: a comment's package name, \\verb's text and another package's name don't fetch it; an escaped
+  //  \\% before it and a declaration whose comment carries it over a line do)
+  const PRELOAD = [
+    ["\\usepackage{geometry}", true], ["\\usepackage{amsmath,geometry}", true], ["\\usepackage[\n  margin=2cm,\n  a4paper]{geometry}", true],
+    ["\\RequirePackage{ geometry }", true], ["\\newcommand{\\tax}{20\\%}\\usepackage[margin=2cm]{geometry}", true],
+    ["\\usepackage% layout\n[margin=2cm]{geometry}", true], ["a\\\\% c\n\\usepackage{geometry}", true], ["%x\n%y\n\\usepackage{geometry}", true],
+    ["% \\usepackage{geometry}", false], ["\\usepackage{amsmath}", false], ["\\usepackage{amsmath,% geometry\ngraphicx}", false],
+    ["\\verb|\\usepackage{geometry}|", false], ["\\usepackage{geometry-tools}", false], ["a%b\n%c \\usepackage{geometry}", false],
+    ["%".repeat(5000) + "\n\\usepackage{geometry}", false],
+  ];
+  const wrong = PRELOAD.filter(([t, w]) => declaresGeometry(t) !== w);
+  check("the preload: geometry declared in the first 4,096 characters as TeX reads them (comments, \\verb, exact names)", !wrong.length, wrong);
+  check("pageOf without the chunk: geometry's options not read", near(pageOf("article", "", ["margin=1in"]).textwidth, 345), null);
+}
+installGeometry(geometryCode);
 
 {
   const p = page("");

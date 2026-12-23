@@ -4683,12 +4683,6 @@
 "area": "other"
 },
 {
-"issue": 38262,
-"id": "i38262_1",
-"key": "c69f7ae923f08fd3",
-"area": "symbolic"
-},
-{
 "issue": 38295,
 "id": "i38295_1",
 "key": "0001aecac6d0d0d2",
@@ -7765,6 +7759,12 @@
 "id": "i23380_1",
 "key": "c6fc974115fc449c",
 "area": "plotting"
+},
+{
+"issue": 43408,
+"id": "i43408_1",
+"key": "66918155342235b3",
+"area": "numtheory"
 }
 ],
 "triaged_not_wrong": [

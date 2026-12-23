@@ -1,0 +1,8 @@
+list(R(0).add_bigoh(0)) [0]
+list(R(0).add_bigoh(2)) [0]
+list(O(t^3)) [0]
+list(S(0).add_bigoh(0)) [0]
+[c for c in O(u^2)] [0]
+list(O(w^3)) []
+list(R(0).add_bigoh(0)) == R(0).add_bigoh(0).list() True
+list(1 + t + O(t^3)) [1 + O(3^5), 1 + O(3^5)]

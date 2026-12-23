@@ -118,10 +118,14 @@ try {
     { id: "frac", kind: "math", body: "\\\\frac{1}{3} + \\\\sqrt{x^2+1}" },
     { id: "nolinks", kind: "math", body: "\\\\href{javascript:alert(1)}{hrefTxt} \\\\url{https://example.com/u} \\\\htmlClass{evil}{classTxt} \\\\includegraphics{pic.png}" },
     { id: "bomb", kind: "math", body: "\\\\def\\\\a{\\\\a\\\\a}\\\\a" },
+    { id: "defines", kind: "math", body: "\\\\renewcommand{\\\\Re}{\\\\mathbb{R}}\\\\newcommand{\\\\foo}{q}\\\\foo" },
+    { id: "uses", kind: "math", body: "\\\\Re\\\\foo" },
+    { id: "again", kind: "math", body: "\\\\newcommand{\\\\foo}{r}\\\\foo" },
+    { id: "label", kind: "math", body: "\\\\begin{align}\\\\label{a_{1}}x&=1\\\\\\\\y&=2\\\\tag{7}\\\\end{align}" },
     { id: "tall", kind: "math", body: ${JSON.stringify(String.raw`\begin{gathered}FIRST\\` + Array.from({ length: 2000 }, (_, k) => "r" + k).join(String.raw`\\`) + String.raw`\\LAST\end{gathered}`)} },
   ])`);
   const committed = await ev(`until(() => events.find((e) => e.type === "committed" || e.type === "error"))`);
-  ok(shown === "shown" && committed?.type === "committed", "the math frame commits its four outputs (the macro bomb ends at maxExpand, the frame doesn't hang): " + JSON.stringify(committed));
+  ok(shown === "shown" && committed?.type === "committed", "the math frame commits its eight outputs (the macro bomb ends at maxExpand, the frame doesn't hang): " + JSON.stringify(committed));
   await sleep(300);
   const f = frames.at(-1);
   ok(!!f, "the math frame's own context is reachable: " + frames.length);
@@ -139,6 +143,8 @@ try {
         nlText: nl?.textContent ?? "",
         bombText: bomb?.textContent?.slice(0, 120) ?? null,
         bombError: !!bomb?.querySelector(".katex-error") || /maximum|expand/i.test(bomb?.textContent ?? ""),
+        macros: ["defines", "uses", "again"].map((id) => sec(id)?.querySelector(".katex-html")?.textContent ?? "?"),
+        label: { text: sec("label")?.querySelector(".katex-html")?.textContent ?? "?", numbers: [...(sec("label")?.querySelectorAll("*") ?? [])].filter((e) => /counter/.test(getComputedStyle(e, "::before").content)).length },
         tall: (() => { const m = sec("tall")?.querySelector(".math"); if (!m) return null; m.scrollTop = m.scrollHeight;
           return { overflowY: getComputedStyle(m).overflowY, client: m.clientHeight, scroll: m.scrollHeight, scrolled: m.scrollTop > 0, lastText: /LAST/.test(m.textContent) }; })(),
       };
@@ -146,6 +152,8 @@ try {
     ok(inside.katex === "function" && inside.frac, "inside the frame KaTeX typesets the TeX into the DOM (a fraction and a root): " + JSON.stringify({ katex: inside.katex, frac: inside.frac }));
     ok(inside.fontsLoaded > 0, `the stylesheet's fonts (data: URLs) load under the shell's font-src: ${inside.fontsLoaded} KaTeX faces`);
     ok(inside.links === 0 && inside.pics === 0 && !inside.evilClass, "\\href, \\url, \\htmlClass and \\includegraphics draw no link, picture or class (trust: false): " + JSON.stringify({ links: inside.links, pics: inside.pics, evilClass: inside.evilClass, text: inside.nlText.slice(0, 120) }));
+    ok(JSON.stringify(inside.macros) === '["q","Rq","r"]', "what one equation of a render defines the later ones know, and may define anew: " + JSON.stringify(inside.macros));
+    ok(inside.label.numbers === 0 && !/label|a.?1/.test(inside.label.text) && /7/.test(inside.label.text), "no equation numbered by itself, no label shown, a tag shown: " + JSON.stringify(inside.label));
     ok(inside.bombError, "the macro bomb is drawn as an error at maxExpand: " + JSON.stringify(inside.bombText));
     ok(inside.tall && inside.tall.overflowY === "auto" && inside.tall.scroll > inside.tall.client && inside.tall.client <= 30000 && inside.tall.scrolled && inside.tall.lastText,
       "an equation taller than the frame's cap (2,000 rows) scrolls inside its frame, its last row reachable: " + JSON.stringify(inside.tall));

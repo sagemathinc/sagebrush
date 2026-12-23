@@ -132,8 +132,9 @@ for ai in [[0,1,1,-2,0], [0,0,1,-7,6], [0,-1,1,-929,-10595]]:
     print(E.two_descent(), E.selmer_rank(), E.rank_bounds())
 `);
   // 389a1 rank 2, 5077a1 rank 3; 571a1 has Sha = (Z/2)^2, so descent cannot
-  // decide, but analytic rank 0 proves rank 0
-  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 0)"]);
+  // decide: rank_bounds() is the descent's (0, 2), as Sage 10.10's (rank()
+  // is 0, from analytic rank 0)
+  assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 2)"]);
 });
 
 test("elliptic curves: generators in rank >= 2 (saturation)", () => {
@@ -167,7 +168,7 @@ print(E.rank_bounds(), E.descent_assumptions())
 `);
   // Selmer ranks: Sha(571a1)[2] = (Z/2)^2; 234446a1 has rank 4.
   assert.deepEqual(out.trim().split("\n"), [
-    "11a1 0 (0, 0)", "37a1 1 (1, 1)", "389a1 2 (2, 2)", "5077a1 3 (3, 3)", "571a1 2 (0, 0)", "4",
+    "11a1 0 (0, 0)", "37a1 1 (1, 1)", "389a1 2 (2, 2)", "5077a1 3 (3, 3)", "571a1 2 (0, 2)", "4",
     "(0, 2) []",
   ]);
 });
@@ -198,7 +199,12 @@ for lab, model in [('11a1', '11a1'), ('37a1', '37a1'), ('389a1', '389a1'),
 test("elliptic curves: extra descent assumptions still block proof", () => {
   // Inject failures at the relation boundary on 5077a1 (Sage 10.10
   // rank and Selmer rank 3), leaving the actual point search intact.
+  // 5077a1 is also a bundled Cremona row, whose rank rank() returns
+  // directly; drop that row so the 2-descent path is the one tested.
   const out = cli("--sage", "-c", `
+import _sage_modular
+_sage_modular._EXTRA_CURVES = ""
+_sage_modular._CREMONA = None
 import _sagebrush_lib._engine as engine
 original = engine.call
 def relations(op, **kw):
@@ -246,7 +252,7 @@ print(E.rank(), round(float(E.regulator_of_points(E.gens())), 10))
   assert.deepEqual(out.trim().split("\n"), ["2.8775 0.164", "0.3949075868", "2 0.3949075868"]);
 });
 
-test("elliptic curves: analytic rank (numerical beyond 1; proof=True only for 0 and 1)", () => {
+test("elliptic curves: analytic rank (numerical; proof=True the certified rank, equal to it)", () => {
   const out = cli("--sage", "-c", `
 for ai in [[0,0,1,-1,0], [0,1,1,-2,0], [0,0,1,-7,6]]:
     E = EllipticCurve(ai)
@@ -258,5 +264,5 @@ for ai in [[0,0,1,-1,0], [0,1,1,-2,0], [0,0,1,-7,6]]:
     print(r, round(float(lc), 5), p, E.rank(proof=False))
 `);
   // L'(37a,1), L''(389a,1), L'''(5077a,1), as Sage's analytic_rank(leading_coefficient=True)
-  assert.deepEqual(out.trim().split("\n"), ["1 0.306 1 1", "2 1.51863 - 2", "3 10.3911 - 3"]);
+  assert.deepEqual(out.trim().split("\n"), ["1 0.306 1 1", "2 1.51863 2 2", "3 10.3911 3 3"]);
 });

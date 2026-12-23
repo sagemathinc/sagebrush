@@ -1,0 +1,30 @@
+{
+ "src/exact-json.ts :: plain :: const PATHS_MAX = 10_000; #0": {
+  "class": "none",
+  "owner": "notebook"
+ },
+ "src/exact-json.ts :: plain :: export const NOTES_MAX = 100; #0": {
+  "class": "none",
+  "owner": "notebook"
+ },
+ "src/exact-json.ts :: putNumbers :: for (const path of Object.keys(numbers ?? {}).slice(0, NOTES_MAX + 1)) try { #0": {
+  "class": "none",
+  "owner": "notebook"
+ },
+ "src/exact-json.ts :: takeNumbers :: for (const f of found.slice(0, NOTES_MAX)) { #0": {
+  "class": "none",
+  "owner": "notebook"
+ },
+ "src/exact-json.ts :: takeNumbers :: if (room <= 0 || found.length > NOTES_MAX) { #0": {
+  "class": "none",
+  "owner": "notebook"
+ },
+ "src/exact-json.ts :: takeNumbers :: if (tops.size > NOTES_MAX) tops = new Set(found.map((f) => f.top!.up!)); #0": {
+  "class": "none",
+  "owner": "notebook"
+ },
+ "src/exact-json.ts :: takeNumbers :: let numbers: Record<string, string> = {}, room = PATHS_MAX; #0": {
+  "class": "none",
+  "owner": "notebook"
+ }
+}

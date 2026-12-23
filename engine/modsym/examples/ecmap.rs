@@ -6,7 +6,7 @@ fn main() {
     let n: u64 = args[0].parse().unwrap();
     let a: Vec<i64> = args[1].split(',').map(|c| c.parse().unwrap()).collect();
     let e = sagebrush_ap::EllipticCurve::new([a[0], a[1], a[2], a[3], a[4]]).unwrap();
-    let aps: Vec<(u64, i64)> = sagebrush_ap::primes_up_to(400).into_iter().filter(|q| n % q != 0).map(|q| (q, e.ap(q).unwrap())).collect();
+    let aps: Vec<(u64, i64)> = sagebrush_ap::primes_up_to(900).into_iter().filter(|q| n % q != 0).map(|q| (q, e.ap(q).unwrap())).collect();
     let t = std::time::Instant::now();
     let m = sagebrush_modsym::ec_map::ec_map(n, &aps).unwrap();
     eprintln!("N {} map in {:.1} ms, {} symbols, q used {:?}", n, t.elapsed().as_secs_f64() * 1e3, m.x.len(), m.hecke_primes);

@@ -116,6 +116,10 @@ export const CLOUD_WORD_AS_DATA = [
   { path: "host/src/address.ts", text: 'export const CLOUD_PLACE = "cloud";' },
   // (its test pins the reserved name on its own, not only through the constant)
   { path: "host/test/test-address.mjs", text: 'const RESERVED_PLACE = "cloud";' },
+  // (the same parameter's DEV value ?cloud=mock: the mock Cloud's volumes in the Files section; no module of web/cloud/)
+  { path: "web/workspace/cloud-boot.ts", text: 'URLSearchParams(o.search).get("cloud") === "mock"' },
+  // (a Files location's kind, FileLocation.kind "cloud": a word shown and compared, written once; no module of web/cloud/)
+  { path: "web/cloud-volume/location.ts", text: 'export const CLOUD_KIND = "cloud";' },
 ];
 const SEGMENT = /(^|["'`\/])cloud($|["'`\/])/m;
 const CONFIG = /(^|\/)(package\.json|tsconfig[^/]*\.json|jsconfig[^/]*\.json|pnpm-workspace\.yaml)$/;
