@@ -1155,13 +1155,21 @@ def _sr_exact(v, S):
     return S.SR(QQ(q[0].numerator) / QQ(q[0].denominator)) + S.SR(QQ(q[1].numerator) / QQ(q[1].denominator)) * S.I
 
 
+def _exact_rational(v, QQ):
+    """QQ(v) of an exact v: a TypeError for a rounded value (a float in SR), which QQ converts too."""
+    p = v.pyobject() if hasattr(v, "pyobject") else v
+    if isinstance(p, (float, complex)) or callable(getattr(p, "exact_rational", None)):
+        raise TypeError("not exact")
+    return QQ(v)
+
+
 def _exact_gauss(expr, at, QQ):
     """expr at the point, as exact rational (real, imaginary) parts, or None if it isn't one."""
     try:
         # (a point where a side isn't defined, a pole, gives None: skipped, as _exact's callers skip it)
         v = expr.subs(at) if at else expr
         re_, im = v.real_part().simplify_full(), v.imag_part().simplify_full()
-        return (QQ(re_), QQ(im))
+        return (_exact_rational(re_, QQ), _exact_rational(im, QQ))
     except Exception:
         return None
 
@@ -1174,7 +1182,7 @@ def _exact(expr, at, QQ):
     except Exception:
         pass
     try:
-        q = QQ(v)
+        q = _exact_rational(v, QQ)
     except Exception:
         return None
     return q
