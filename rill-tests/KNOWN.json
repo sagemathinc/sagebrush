@@ -1632,12 +1632,12 @@
   },
   "rill-tests/dplyr/test_14.R#a-function-assigns-a-column-refused": {
    "class": "not-implemented",
-   "reason": "assigning to a column inside a dplyr verb is refused (B) (B)",
+   "reason": "assigning to a column inside a dplyr verb is refused (B)",
    "sha256": "a73063a59524143e13e857d2c15acc831127b4f023e20a9126571a381841cb6c"
   },
   "rill-tests/table/test_14.R#a-flat-table-without-a-subscript-refused": {
    "class": "not-implemented",
-   "reason": "`[` of a flat table without a subscript is refused (B) (B)",
+   "reason": "`[` of a flat table without a subscript is refused (B)",
    "sha256": "24f392b9507a032ca3e7052c4b6b3b301cbe07009ba8c4feeac5459c6b213791"
   }
  },
