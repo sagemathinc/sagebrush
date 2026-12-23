@@ -44,6 +44,8 @@ class Mask:
         # (for a group's part: the whole columns by name, and the grouping variables, which across() reads)
         self.full, self.keys = full, keys
         self.expr = self.verb = None
+        # (the columns each pick() of the running argument selects, by its arguments' identity: across.py)
+        self.picks = {}
 
     def set(self, name, col):
         if name not in self.cols:
@@ -392,16 +394,28 @@ def argument_text(name, e):
 
 
 def _walk(e, f):
-    """e with f applied to each call in it, outermost first (f returns a replacement, or None to go inside); not
-    inside a function's definition, a formula or quote(), which keep their own code."""
+    """e with f applied to each call in it, outermost first (f returns a replacement, or None to go inside).  A
+    function's definition, a formula and quote() keep their own code, but for what f.in_definitions replaces in it."""
     if not isinstance(e, Lang):
         return e
     r = f(e)
     if r is not None:
         return r
     if isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
-        return e
+        inner = getattr(f, "in_definitions", None)
+        return e if inner is None else _rewritten(e, inner)
     return Lang(_walk(e.fn, f), [(n, _walk(a, f)) for n, a in e.args])
+
+
+def _rewritten(e, f):
+    """e with f's replacements everywhere in it, e itself where there are none (its identity is a definition's)."""
+    if not isinstance(e, Lang):
+        return e
+    r = f(e)
+    if r is not None:
+        return r
+    fn, args = _rewritten(e.fn, f), [(n, _rewritten(a, f)) for n, a in e.args]
+    return e if fn is e.fn and all(a is b for (_, a), (_, b) in zip(args, e.args)) else Lang(fn, args)
 
 
 # (calls that keep an argument's code, where rlang would put a quosure in it: refused rather than read as blocks)
@@ -446,10 +460,16 @@ def _injected(sess, expr, verb):
             kept = [(n, a) for n, a in kept if a is not MISSING and a is not EMPTY_DOT]
             if len(kept) != len(e.args) or any(a is not b for (_, a), (_, b) in zip(kept, e.args)):
                 return _walk(Lang(e.fn, kept), f)
+        return pronoun(e)
+
+    def pronoun(e):
         i = _pronoun_index(e)
-        if i is None or fn != "[[" or isinstance(i, RVector):
+        if i is None or e.fn.name != "[[" or isinstance(i, RVector):
             return None
         return Lang(e.fn, [e.args[0], (None, sess.evaluate(i))])
+    # (in a function's body too, where i is still the caller's: sapply(1, function(k) .data[[k]]) looks for a
+    # variable k of the caller's, dplyr 1.2.1)
+    f.in_definitions = pronoun
     return _walk(expr, f)
 
 
@@ -539,18 +559,68 @@ def failing_call(sess, err, expr):
 SIZES = []
 # (and that mask itself, None where across() and pick() can't be used)
 ACTIVE = []
+# (across.py's plan of each running grouped verb's argument, innermost last, None for one without)
+PLANS = []
 
 
 class ColumnFrame(EnvFrame):
-    """An environment of a mask's columns, over the caller's: what a function written in a verb's argument is made in,
-    and what an argument that calls or makes the program's functions is evaluated in."""
+    """An environment of a mask's columns, over the caller's; mask: whose."""
+    __slots__ = ("mask",)
 
 
 def column_frame(sess, mask):
-    frame = ColumnFrame(sess.frame, None)
-    frame.bindings.update(mask.scope())
-    sess.note_bindings(frame.bindings)
-    return frame
+    """What a function written in a verb's argument is made in, and an argument that calls or makes the program's
+    functions is evaluated in: an environment for what it assigns, over the columns' (dplyr 1.2.1: a function it
+    calls finds x from its parent.frame(), not in it)."""
+    outer = sess.frame
+    for bindings in mask.scope(), {}:
+        outer = ColumnFrame(outer, None)
+        outer.mask = mask
+        outer.bindings.update(bindings)
+    sess.note_bindings(outer.parent.bindings)
+    return outer
+
+
+@contextlib.contextmanager
+def outside(sess, every=False):
+    """The session where a selection, or a function given by a value, in the running verb's own argument is evaluated:
+    without the columns of that verb, or with `every` of any verb around it (dplyr 1.2.1: cols <- "y";
+    mutate(d, cols = "x", z = pick(all_of(cols))[[1]]) picks y).  A function's own frame keeps all it sees."""
+    saved = sess.frame, sess.scopes
+    drop = [m for m in MASKS if m is not None] if every else MASKS[-1:]
+    while isinstance(sess.frame, ColumnFrame) and (every or sess.frame.mask is ACTIVE[-1]):
+        sess.frame = sess.frame.parent
+    sess.scopes = [s for s in sess.scopes if not any(s is m for m in drop)]
+    try:
+        yield
+    finally:
+        sess.frame, sess.scopes = saved
+
+
+def _outer_assignment(e, cols):
+    """The column a <<- in e, or in a function e defines, would assign, or None."""
+    if isinstance(e, Quosure):
+        return _outer_assignment(e.expr, cols)
+    if not isinstance(e, Lang):
+        return None
+    if isinstance(e.fn, Sym) and e.fn.name == "<<-" and e.args:
+        to = e.args[0][1]
+        while isinstance(to, Lang) and to.args:
+            to = to.args[0][1]
+        name = to.name if isinstance(to, Sym) else to.data[0] if isinstance(to, RVector) and to.data else None
+        if name in cols or name == ".data":
+            return name
+    return next((k for k in (_outer_assignment(a, cols) for a in [e.fn] + [a for _, a in e.args]) if k), None)
+
+
+def mentions(e, name):
+    """Whether e, but for the functions and formulas it defines, names `name`."""
+    if isinstance(e, Quosure):
+        return mentions(e.expr, name)
+    if isinstance(e, Sym):
+        return e.name == name
+    return isinstance(e, Lang) and not (isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote")) and \
+        (mentions(e.fn, name) or any(mentions(a, name) for _, a in e.args))
 
 
 def _calls_functions(sess, e):
@@ -594,6 +664,15 @@ def jumps(sess, expr, known=True):
         raise RError("no loop for break/next, jumping to top level")
 
 
+def inner_group(err, group):
+    """The group an outer verb's error names, given its own, when another verb's error err is its cause."""
+    lines = err.message.split("\n")
+    if lines[0].startswith("\u2139 In argument: ") and err.fn not in SELECTING:
+        inner = re.match("\u2139 In group (.*)\\.$", lines[1]) if len(lines) > 1 else None
+        return inner and inner.group(1)
+    return group
+
+
 def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     """expr's value with the mask's columns as variables.  An error in it is dplyr's: "ℹ In argument: `expr`.",
     for a group "ℹ In group i: `g = key`.", then "Caused by error in `call`:" (or "Caused by error:" without one)
@@ -610,6 +689,14 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         SIZES.append(mask.size)
         ACTIVE.append(mask if verb is not None else None)
         try:
+            if verb is not None:
+                if _outer_assignment(expr, mask.cols):
+                    # (R's error: a column's binding is active, and takes no value)
+                    raise NotSupported("<<- of a column in a dplyr verb's argument")
+                mask.picks = {}
+                if mentions(expr, "pick"):
+                    from .across import select_picks
+                    select_picks(sess, mask, expr)
             return _in_mask(sess, mask, expr, verb)
         finally:
             SIZES.pop()
@@ -622,10 +709,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         # (its group line is the one of the innermost verb whose argument failed, none when that one has no groups,
         # dplyr 1.2.1: mutate(group_by(d, g), z = nrow(filter(e, nope))) names no group; a
         # selection has no groups to name and leaves this verb's)
-        lines = err.message.split("\n")
-        if lines[0].startswith("\u2139 In argument: ") and err.fn not in SELECTING:
-            inner = re.match("\u2139 In group (.*)\\.$", lines[1]) if len(lines) > 1 else None
-            group = inner and inner.group(1)
+        group = inner_group(err, group)
         raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s" % (
             argument_text(argname, expr), "" if group is None else "\u2139 In group %s.\n" % group,
             err.top_level()[len("Error"):]), call, verb)
@@ -634,10 +718,14 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
             if isinstance(err, _NoColumn):
                 raise NotSupported("the .data pronoun outside a dplyr verb")
             raise
+        if "object '.env' not found" in err.message:
+            raise NotSupported("the .env pronoun")
         if "<object>" in err.message and _has_quosure(expr):
             raise NotSupported("an error's message that shows {{ }} as R keeps it")
         arg = argument_text(argname, expr)
         where = failing_call(sess, err, expr)
-        within = "" if group is None or getattr(err, "ungrouped", False) else "\u2139 In group %s.\n" % group
-        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
-                         call, verb)
+        # (across.py's in_group: a function from the group of this argument to the one the message names)
+        group = err.in_group(group) if hasattr(err, "in_group") else group
+        within = "" if group is None else "\u2139 In group %s.\n" % group
+        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n%s%s" % (
+            arg, within, where, "" if err.message.startswith("\u2139") else "! ", err.message), call, verb)

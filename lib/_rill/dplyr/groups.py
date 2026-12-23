@@ -18,10 +18,10 @@ from ..eval import NotSupported, RError
 from ..factors import is_factor
 from ..fmt import deparse
 from ..frames import is_df, nrow_of
-from ..values import NULL, RList, RVector, lgl
+from ..values import NULL, Lang, RList, RVector, lgl
 from .across import in_groups, planned
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import SIZES, Mask, Quosure, argument_text, column_name, evaluate, pronoun_name
+from .mask import SIZES, Mask, Quosure, _symbols, argument_text, column_name, evaluate, pronoun_name
 from .rlang import OUTSIDE, RlangError
 
 GROUPED_CLASS = ["grouped_df"] + TBL_CLASS
@@ -154,6 +154,7 @@ def combine(parts, rows_of, n):
         raise NotSupported("group results of different types")
     t = max(kinds, key=lambda k: _RANK.get(k, 0)) if len(kinds) > 1 else first.type
     attrs = {k: a for k, a in (first.attrs or {}).items() if k != "names"} or None
+    named = None
     for p in parts[1:]:
         if (p.attrs or {}).get("class") is not None or attrs and "class" in attrs:
             if not (attrs and p.attrs and _same_class(attrs, p.attrs)):
@@ -161,6 +162,14 @@ def combine(parts, rows_of, n):
     data = [None] * n
     for p, rows in zip(parts, rows_of):
         vals = p.data
+        own = p.attrs.get("names") if p.attrs else None
+        if own is not None and p.type == t and not is_factor(p):
+            # (the elements' names, "" for a part without them, lost by a part converted to the common type and by
+            # factors: dplyr 1.2.1)
+            if named is None:
+                named = [""] * n
+            for r, k in zip(rows, own.data * len(rows) if len(vals) == 1 else own.data):
+                named[r] = k
         if t == "double" and p.type != "double":
             vals = [None if v is None else float(v) for v in vals]
         elif t == "integer" and p.type == "logical":
@@ -169,6 +178,8 @@ def combine(parts, rows_of, n):
             vals = list(vals) * len(rows)
         for r, v in zip(rows, vals):
             data[r] = v
+    if named is not None:
+        attrs = {"names": RVector("character", named), **(attrs or {})}
     return RVector(t, data, attrs)
 
 
@@ -185,8 +196,8 @@ def _same_class(a, b):
 
 
 def _empty_of(v):
-    """A zero-length vector of v's type and class (a value computed on no rows)."""
-    return RVector(v.type, [], {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None)
+    """A zero-length vector of v's type and class (a value computed on no rows), named when v is."""
+    return RVector(v.type, [], {k: RVector("character", []) if k == "names" else a for k, a in (v.attrs or {}).items()} or None)
 
 
 def _plain(v, what):
@@ -194,8 +205,6 @@ def _plain(v, what):
         raise NotSupported("a %s value of NULL" % what)
     if isinstance(v, RList) or not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
         raise NotSupported("a %s value that isn't a vector" % what)
-    if v.attrs and "names" in v.attrs:
-        v = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"} or None)
     return v
 
 
@@ -218,14 +227,27 @@ def _put(out, col, v):
 
 # ---------------------------------------------------------------- the verbs, grouped
 
+def check_conditions(cols, dots):
+    """Refuse a condition that reads the columns after a whole one that is if_any() or if_all(): dplyr 1.2.1 has their
+    parts as lists there, and most operations on them are its error (filter(d, if_any(y, ~ .x > 3), x < 3))."""
+    seen = False
+    for _, e in dots:
+        if seen and _symbols(e) & ({k for k, _ in cols} | {".data", "if_any", "if_all", "across", "pick"}):
+            raise NotSupported("a filter() condition after if_any() or if_all()")
+        while isinstance(e, Quosure) or isinstance(e, Lang) and getattr(e.fn, "name", None) == "(" and len(e.args) == 1:
+            e = e.expr if isinstance(e, Quosure) else e.args[0][1]
+        seen = seen or isinstance(e, Lang) and getattr(e.fn, "name", None) in ("if_any", "if_all")
+
+
 def grouped_filter(sess, call, data, dots):
     """filter() of a grouped tibble: each condition in each group; the kept rows regrouped."""
     names = group_vars_of(data)
     cols = columns(data)
+    check_conditions(cols, dots)
     keep = []
     if not groups_of(data):
         # (no groups, no rows: each condition still runs once, on no rows, so an unknown column is an error)
-        empty = Mask([(k, take(c, [])) for k, c in cols], 0)
+        empty = Mask([(k, take(c, [])) for k, c in cols], 0, dict(cols), names)
         for name, e in dots:
             if name is not None:
                 raise NotSupported("a named argument to filter()")
@@ -268,7 +290,13 @@ def grouped_mutate(sess, call, data, dots):
         parts = []
         if not groups:
             # (no groups, no rows: the value on no rows gives the column's type, as dplyr evaluates it)
-            v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0), e, "mutate", call, name)
+            v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0, full, names), e, "mutate", call, name)
+            if name is None and is_df(v):
+                for k, c in spliced(v, 0, "mutate"):
+                    full[k] = _empty_of(c)
+                    if k not in order:
+                        order.append(k)
+                continue
             if v is NULL:
                 parts = None
             else:
@@ -458,7 +486,8 @@ def _distinct_parts(v):
 
 
 def n_distinct_(sess, call, args):
-    vecs = []
+    # (vecs: each argument's vectors, with its number)
+    vecs, numbers, given = [], [], 0
     na_rm = False
     for name, v in args:
         if name == "na.rm":
@@ -467,11 +496,15 @@ def n_distinct_(sess, call, args):
             na_rm = v.data[0]
         elif name is None and is_df(v) and all(isinstance(c, RVector) for c in v.data) and v.data:
             # (a data frame's rows: pick()'s)
+            given += 1
             vecs += v.data
+            numbers += [given] * len(v.data)
         elif name is not None or not isinstance(v, RVector) or is_df(v):
             raise NotSupported("n_distinct() of these arguments")
         else:
+            given += 1
             vecs.append(v)
+            numbers.append(given)
     if not vecs:
         raise RlangError("`...` is absent, but must be supplied.", call, "n_distinct")
     # (the sizes recycle as vctrs recycles them: one, or the first other size, else vctrs' error)
@@ -484,7 +517,7 @@ def n_distinct_(sess, call, args):
             common = i
         elif sz != sizes[common]:
             raise RlangError("Can't recycle `..%d` (size %d) to match `..%d` (size %d)."
-                             % (common + 1, sizes[common], i + 1, sz), call, "n_distinct")
+                             % (numbers[common], sizes[common], numbers[i], sz), call, "n_distinct")
     size = 1 if common is None else sizes[common]
     width = sum(1 if not (v.attrs and "dim" in v.attrs) else v.attrs["dim"].data[1] for v in vecs)
     with mem.reserve(size, "integer", (size * width, "double"), extra_bytes=size * GROUP_BYTES):
@@ -571,12 +604,18 @@ def summarise_steps(sess, call, args):
     out = []
     if not groups:
         # (no groups: each value on no rows gives its column's type)
-        empty = Mask([(k, take(c, [])) for k, c in cols], 0)
+        empty = Mask([(k, take(c, [])) for k, c in cols], 0, full, names)
     for name, e in exprs:
         col = column_name(name, e)
         parts, frames = [], []
         if not groups:
-            v = _plain(evaluate(sess, empty, e, "summarise", call, name), "summarise()")
+            v = evaluate(sess, empty, e, "summarise", call, name)
+            if name is None and is_df(v) and nrow_of(v) <= 1:
+                for k, c in columns(v):
+                    empty.set(k, _plain(c, "summarise()"))
+                    out = _put(out, k, _empty_of(c))
+                continue
+            v = _plain(v, "summarise()")
             if len(v.data) > 1:
                 raise RlangError("Can't recycle `%s` (size %d) to size 0." % (col, len(v.data)), call, "summarise")
             empty.set(col, v)
@@ -618,7 +657,11 @@ def summarise_steps(sess, call, args):
     result = keys + [(k, c) for k, c in out if k not in names]
     n = len(groups)
     if not names:
-        # (one summary row has an automatic row name, even from a one-row frame named "p")
+        # (one summary row has an automatic row name, even from a one-row frame named "p"; a data frame's values lose
+        # their names, a tibble's keep them)
+        if not classed(data, "tbl_df"):
+            result = [(k, RVector(c.type, c.data, {a: b for a, b in c.attrs.items() if a != "names"} or None)
+                       if c.attrs and "names" in c.attrs else c) for k, c in result]
         return like(data, result, n, auto=True) if not classed(data, "tbl_df") else tibble_of(result, n)
     if how is None:
         how = "drop_last"

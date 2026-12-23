@@ -1389,6 +1389,76 @@
    "class": "not-implemented",
    "reason": "across(.cols, .fns, ...) is deprecated in dplyr 1.2.1 and warns in the verb's own wording, which Rill doesn't have yet; refused (phase D)",
    "sha256": "9ada931fad0ec9f92b6223188014bdd2707528cffc99672e5fdb4d268d121a6e"
+  },
+  "rill-tests/dplyr/test_10.R#condition-after-if-any-refused": {
+   "class": "not-implemented",
+   "reason": "filter(): a condition after if_any() or if_all() sees the columns as lists in dplyr 1.2.1, mostly an error; refused (phase D)",
+   "sha256": "dc0f085f0f9d04eb06cbda49cf57767e8fda67daa029c6f0c9d63b46e165c467"
+  },
+  "rill-tests/dplyr/test_10.R#condition-after-if-any-grouped-refused": {
+   "class": "not-implemented",
+   "reason": "filter(): a condition after if_any() or if_all() sees the columns as lists in dplyr 1.2.1, mostly an error; refused (phase D)",
+   "sha256": "dc0f085f0f9d04eb06cbda49cf57767e8fda67daa029c6f0c9d63b46e165c467"
+  },
+  "rill-tests/dplyr/test_10.R#assigns-and-reads-refused": {
+   "class": "not-implemented",
+   "reason": "across(): a function written in the call that assigns its argument, which is the column itself in R, and reads a column by name; refused (phase D)",
+   "sha256": "5158c8476772178b00cf14a420f83197ec0c3e40174cae4d13d2869cb2894963"
+  },
+  "rill-tests/dplyr/test_10.R#assigns-and-reads-formula-refused": {
+   "class": "not-implemented",
+   "reason": "across(): a formula that assigns .x, which is the column itself in R, and reads a column by name; refused (phase D)",
+   "sha256": "5158c8476772178b00cf14a420f83197ec0c3e40174cae4d13d2869cb2894963"
+  },
+  "rill-tests/dplyr/test_10.R#outer-assignment-refused": {
+   "class": "not-implemented",
+   "reason": "<<- of a column in a verb's argument is an error in R, whose text shows its own code; refused (phase D)",
+   "sha256": "f2ae6ac76d650c6df50b67ca6cf4c80474312c7f01b6088567bb5412880a901c"
+  },
+  "rill-tests/dplyr/test_10.R#outer-assignment-here-refused": {
+   "class": "not-implemented",
+   "reason": "<<- of a column in a verb's argument is an error in R, whose text shows its own code; refused (phase D)",
+   "sha256": "f2ae6ac76d650c6df50b67ca6cf4c80474312c7f01b6088567bb5412880a901c"
+  },
+  "rill-tests/dplyr/test_10.R#group-modify-kinds-refused": {
+   "class": "not-implemented",
+   "reason": "group_modify() whose parts have columns of different kinds: vctrs' error or its common type; refused (phase D)",
+   "sha256": "d9684d0d85099ad23a06ca0d0efb1a95668eaa8d506906996e26de787c1d8aa8"
+  },
+  "rill-tests/dplyr/test_10.R#group-map-tbl-refused": {
+   "class": "not-implemented",
+   "reason": "group_map(.tbl =) goes to the function's own arguments in R; refused (phase D)",
+   "sha256": "76b381d080257321a4045a8aedb9b3049d52f4185448f8d69e582fdd3a1029f5"
+  },
+  "rill-tests/dplyr/test_10.R#where-alone-refused": {
+   "class": "not-implemented",
+   "reason": "where() outside a selection gives a function; refused (phase D)",
+   "sha256": "3edaca945950d0f05279cecfb83cb2c76c1eee874633f2e7a5bb80242893d044"
+  },
+  "rill-tests/dplyr/test_10.R#names-from-a-column-refused": {
+   "class": "not-implemented",
+   "reason": "across(.names =) that reads a column; refused (phase D)",
+   "sha256": "8c0adaddcfb80651ff2f34c7017ff052a0d7cac29b24244b2591337457179953"
+  },
+  "rill-tests/dplyr/test_10.R#nested-pick-refused": {
+   "class": "not-implemented",
+   "reason": "pick() inside a verb in a verb's argument selects from the outer data in dplyr 1.2.1; refused (phase D)",
+   "sha256": "c467692aaa1f8e35729ce0ff0718b037b8439e7f00264d9e9baede2e233dff3e"
+  },
+  "rill-tests/dplyr/test_10.R#empty-list-inside-refused": {
+   "class": "not-implemented",
+   "reason": "if_any() with an empty list of functions inside an argument is an error of dplyr's own code; refused (phase D)",
+   "sha256": "e95629e84bd76a550e5fd20b571f6e27a23f7498b280632ed1417fa8d1ada76f"
+  },
+  "rill-tests/dplyr/test_10.R#mask-listed-refused": {
+   "class": "not-implemented",
+   "reason": "ls() of a verb's environment; refused (phase D)",
+   "sha256": "4176245e06ff8d5ea81df2df8fee555539974598102dc1efdafbdbc0d6048142"
+  },
+  "rill-tests/dplyr/test_10.R#env-pronoun-refused": {
+   "class": "not-implemented",
+   "reason": "the .env pronoun; refused (phase D)",
+   "sha256": "f255f9fd6b251061e0eb114db062f6d79d94f71e3ae7e2c54420ecc2441b35e7"
   }
  },
  "format": 1

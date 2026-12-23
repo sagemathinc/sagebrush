@@ -319,6 +319,7 @@
   "rill-tests/everyday/test_3.R",
   "rill-tests/everyday/test_4.R",
   "rill-tests/dplyr/test_9.R",
+  "rill-tests/dplyr/test_10.R",
   "rill-tests/dplyr/test_8.R"
  ],
  "format": 1,

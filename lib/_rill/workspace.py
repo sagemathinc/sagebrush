@@ -129,6 +129,9 @@ def _ls(sess, call, args):
     a = _arg(args, "sorted")
     srt = True if a is None else _flag(a, "sorted")
     env, frame = _target(sess, call, args, "ls()")
+    if ".data" in env or getattr(frame, "mask", None) is not None:
+        # (dplyr's masks: what R lists for one isn't its columns)
+        raise NotSupported("ls() of a dplyr verb's environment")
     env = envs.names_of(frame, env)
     if not srt and frame is False:
         raise NotSupported("ls(sorted = FALSE) of a with() environment")

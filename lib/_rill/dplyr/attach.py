@@ -102,8 +102,9 @@ def _recycled(v, n, hold=None):
     if _length(v) == n:
         return v
     if _length(v) == 1:
-        attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
-        r = mem.reserve(n, "list" if isinstance(v, RList) else v.type)
+        attrs = dict(v.attrs or {}) or None
+        named = attrs is not None and "names" in attrs
+        r = mem.reserve(n, "list" if isinstance(v, RList) else v.type, *([(n, "character")] if named else []))
         if hold is None:
             with r:
                 return _repeated(v, n, attrs)
@@ -120,6 +121,9 @@ def _recycled(v, n, hold=None):
 
 
 def _repeated(v, n, attrs):
+    if attrs and "names" in attrs:
+        # (the one element's name with it: names(mutate(d, z = c(a = 1))$z) is "a", "a", ..., dplyr 1.2.1)
+        attrs = {**attrs, "names": RVector("character", list(attrs["names"].data) * n)}
     if isinstance(v, RList):
         return RList(v.data * n, attrs)
     # (list(): a packed value's data has no list operators, packed.py)
@@ -133,6 +137,7 @@ def filter_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "filter")
     if classed(data, "grouped_df"):
         return groups.grouped_filter(sess, call, data, dots)
+    groups.check_conditions(columns(data), dots)
     n = nrow_of(data)
     # (the whole peak, admitted before anything is built, as d[rows, , drop = FALSE] admits it: the copy of up to
     # n rows, the row mask and the row positions; each condition's own value is its expression's)
@@ -157,7 +162,7 @@ def filter_(sess, call, args):
 def select_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "select")
     cols = columns(data)
-    names = Names([k for k, _ in cols], [c for _, c in cols], sess.frame)
+    names = Names([k for k, _ in cols], [c for _, c in cols])
     try:
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
@@ -188,13 +193,11 @@ def mutate_(sess, call, args):
 
 def spliced(v, n, verb):
     """The columns of an unnamed argument that gave a data frame (across()'s), which join the verb's own, each a
-    vector without names of n elements or one."""
+    vector of n elements or one."""
     out = []
     for k, c in columns(v):
         if not isinstance(c, RVector) or c.attrs and "dim" in c.attrs or len(c.data) not in (1, n):
             raise NotSupported("%s() of a data frame with these columns" % verb)
-        if c.attrs and "names" in c.attrs:
-            c = RVector(c.type, c.data, {a: b for a, b in c.attrs.items() if a != "names"} or None)
         out.append((k, c))
     return out
 
@@ -231,10 +234,8 @@ def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
             continue
         if isinstance(v, RList) or not isinstance(v, RVector):
             raise NotSupported("a mutate() value that isn't a vector")
-        if v.attrs and ("dim" in v.attrs or "names" in v.attrs and len(v.attrs) > 1):
+        if v.attrs and "dim" in v.attrs:
             raise NotSupported("a mutate() value with these attributes")
-        if v.attrs and set(v.attrs) == {"names"}:
-            v = RVector(v.type, v.data)
         mask.set(col, _recycled(v, n, hold))
         if hold is not None:
             # (after the set: a replaced buffer stays reserved while its replacement is built)
@@ -405,8 +406,6 @@ def _tibbled(sess, call, args, names, hold):
         v = evaluate(sess, mask, e)
         if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
             raise NotSupported("a tibble() column that isn't a vector")
-        if v.attrs and set(v.attrs) == {"names"}:
-            v = RVector(v.type, v.data)
         n = len(v.data)
         if size is None or n == size:
             size = n

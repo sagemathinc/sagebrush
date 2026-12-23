@@ -22,19 +22,15 @@ from .rlang import RlangError
 
 
 class Names(list):
-    """The columns' names, with the columns and the caller's frame for where()."""
+    """The columns' names, with the columns for where()."""
 
-    def __init__(self, names, cols, frame):
+    def __init__(self, names, cols):
         list.__init__(self, names)
-        self.cols, self.frame = cols, frame
+        self.cols = cols
 
 
 class SelectError(RError):
     """tidyselect's error: its lines after the first are rlang's bullets."""
-
-
-def _bound(sess, name, frame):
-    return sess._binding(name, frame)[0] is not None
 
 
 def _missing_column(name):
@@ -218,11 +214,17 @@ def positions(sess, e, names):
             if s in names:
                 out.append(names.index(s))
             elif name == "all_of":
-                raise SelectError("Can't subset elements that don't exist.\n✖ Element `%s` doesn't exist." % s)
+                from .groups import _and_list
+                gone = ["`%s`" % k for k in v.data if k not in names]
+                if len(gone) > 5 or None in v.data:
+                    raise NotSupported("all_of() of many columns the data lacks, or of NA")
+                raise SelectError("\u2139 In argument: `%s`.\nCaused by error in `all_of()`:\n! Can't subset elements that "
+                                  "don't exist.\n\u2716 %s." % (argument_text(None, e), "Element %s doesn't exist" % gone[0]
+                                                               if len(gone) == 1 else "Elements %s don't exist" % _and_list(gone)))
         return out
     if name == "where" and len(e.args) == 1 and isinstance(names, Names):
         from .across import function_of, predicate
-        f = function_of(sess, e.args[0][1], names.frame)
+        f = function_of(sess, e.args[0][1], sess.frame)
         out = []
         for i, c in enumerate(names.cols):
             v = predicate(sess, f, c)
