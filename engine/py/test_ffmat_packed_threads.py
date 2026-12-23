@@ -4,6 +4,8 @@
   whichever thread makes them (they are made once, under a lock, and the
   words are never written);
 - two threads reading the rows at once get the same rows object;
+- a GF(2) product running during a write doesn't leave the old entries
+  packed for later products;
 - a matrix built from ints over a huge composite modulus is made without
   testing the modulus for primality (well under a second);
 - the rows made from the words are refused past the one-matrix budget,
@@ -45,6 +47,25 @@ for t in ts:
 for t in ts:
     t.join()
 assert all(r is seen[0] for r in seen), "the rows were made more than once"
+
+# products in one thread while another writes a column: afterwards the
+# products use the final entries, not a copy packed halfway
+G = S.GF(2)
+one = S.identity_matrix(G, 16)
+for trial in range(5):
+    M = S.matrix(G, 20000, 16, [(i * i // 3 + trial) % 3 % 2 for i in range(320000)])
+    done = []
+
+    def multiply():
+        while not done:
+            M * one
+    t = threading.Thread(target=multiply)
+    t.start()
+    time.sleep(0.02)
+    M.add_multiple_of_column(0, 8, 1)
+    done.append(1)
+    t.join()
+    assert (M * one).list() == M.list(), "a product used entries from before a write"
 
 R = S.Zmod(2 ** 16384 + 1)
 t0 = time.perf_counter()
