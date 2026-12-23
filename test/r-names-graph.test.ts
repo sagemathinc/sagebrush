@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { NotebookGraph } from "../src/notebook-graph";
 import { analyzeCell } from "../src/dataflow";
 
-// (which R cells count as opaque: those the analysis says are, and the graph's own three rules (src/notebook-graph.ts),
+// (which R cells count as opaque: those the analysis says are, and the graph's own four rules (src/notebook-graph.ts),
 // each written out over every pair of cells, repeated until nothing changes)
 function referenceOpaque(cells: { analysis: any }[]): boolean[] {
   const at = cells.map((c) => c.analysis), opaque: boolean[] = at.map((a) => !!a.opaque);
@@ -112,6 +112,10 @@ test("R names on: the graph's own opacity rules, on pages with R and Python cell
   assert.deepEqual(reruns(["d <- 1", "c[1] <- 0"], 0), ["c0", "c1"]);
   // (a removal binds the name again: b's cell reads x's old value, so the cell that made x is opaque)
   assert.deepEqual(reruns(["a <- 1", "x <- 2", "b <- x + a", "rm(x)", "b"], 0), ["c0", "c1", "c2", "c3", "c4"]);
+  // (a cell opaque only for the session's state changes no name it mentions: x's cell stays precise)
+  assert.deepEqual(reruns(["a <- 1", "x <- 5", "set.seed(x)"], 0), ["c0", "c2"]);
+  // (a removed name no longer holds a plain value: the change in place below it is opaque)
+  assert.deepEqual(reruns(["x <- 1", "rm(x)", "d <- 2", "x[1] <- 0"], 2), ["c2", "c3"]);
 });
 
 test("R names on: opaque cells, no edge up the page: a Python cell between R cells keeps its own descendants, and the R cells reach every cell below", () => {
