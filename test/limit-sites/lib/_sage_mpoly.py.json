@@ -31,6 +31,22 @@
   "class": "coverage",
   "owner": "affine plane curves"
  },
+ "lib/_sage_mpoly.py :: MPolynomial._generic_content :: raise NotImplementedError(\"the content over %s is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._over_larger :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.quo_rem :: raise NotImplementedError(\"Division of multivariate polynomials over non fields by non-monomials not implemented.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.resultant :: raise NotImplementedError(\"Resultants require base fields or integer base ring.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
@@ -38,6 +54,14 @@
  "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (its points could not be compared) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (the generators of its points could not be isolated) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
@@ -94,6 +118,14 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: NotImplementedError: groebner_fan is not implemented in sagebrush #0": {
+  "class": "none",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: raise NotImplementedError(\"groebner_fan is not implemented in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -109,10 +141,19 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety order for tied number field factors is not implemented #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Expected output of the tied factor example."
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety with nonrational algebraic coefficients is not implemented #0": {
   "class": "none",
   "owner": "ideals/varieties",
   "reason": "Expected output of the example for nonrational coefficients."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety over %s from %s is not available\" % (target, L._base)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonrational algebraic coefficients is not implemented\") #0": {
   "class": "coverage",
@@ -123,6 +164,10 @@
   "class": "coverage",
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
  },
  "lib/_sage_mpoly.py :: QuotientRingElement._pair :: raise NotImplementedError(\"polynomials over a quotient ring are not available in sagebrush yet\") #0": {
   "class": "coverage",
@@ -162,10 +207,23 @@
   "class": "none",
   "owner": "affine plane curves"
  },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"factorization over %r in several variables is not implemented\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"the factorization of %s over %r is not available in sagebrush yet\" % (f, R._base)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: _into_quotient :: raise NotImplementedError(\"numbers of %r in a quotient over %r are not available in sagebrush yet\" % (k, R._base)) from None #0": {
   "class": "coverage",
   "owner": "multivariate polynomials",
   "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
+ },
+ "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
@@ -176,6 +234,11 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "lib/_sage_mpoly.py :: _roots_in :: raise NotImplementedError(\"variety order for tied number field factors is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "Tied number field factors require a factorization order the solver cannot reproduce."
  },
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",

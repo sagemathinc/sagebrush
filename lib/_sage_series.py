@@ -566,6 +566,20 @@ def _inexact_parent(o):
     return P if type(P).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_") else None
 
 
+def _inexact_meet(K, o):
+    """The real or complex field where the number field K and the inexact number o meet: that of a*o for a
+    generator a of K, which is refused so far (and is a TypeError when K has no embedding, as Sage).
+
+    EXAMPLES::
+
+        sage: QuadraticField(2)[['x']].gen() * RDF(0.1)  # sagebrush only (Sage: over RDF)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: arithmetic with Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? and Real Double Field is not available in sagebrush yet
+    """
+    return _inexact_parent(K.gen() * (_sa().RDF(o) if isinstance(o, float) else o)) or K
+
+
 def _names(R):
     """A ring's variable names as a tuple."""
     return tuple(R.variable_names()) if hasattr(R, "variable_names") else (R.variable_name(),)
@@ -1648,6 +1662,9 @@ class Series:
         I = None if isinstance(o, Series) else _inexact_parent(o)
         if I is not None and (B is _sa().ZZ or B is _sa().QQ):
             return I
+        if _number_field(B) and (I is not None or isinstance(o, float)):
+            # (B(o) is the simplest fraction that rounds to o, an exact number)
+            return _inexact_meet(B, o)
         if I is not None and _poly_base(B) and B.base_ring() in (_sa().ZZ, _sa().QQ):
             return B.change_ring(I)
         if _poly_base(B) and not isinstance(o, Series):
@@ -1973,7 +1990,7 @@ class Series:
                 return (self._lift_base(o, "/") if isinstance(o, Series) else self._over(T)).__truediv__(o)
         # (a polynomial in the series variable divides as a series, not as a scalar)
         scalar = not isinstance(o, Series) and not self._R._var_poly(o)
-        if scalar and _inexact_parent(o) is not None:
+        if scalar and (_inexact_parent(o) is not None or isinstance(o, float) and _number_field(B)):
             # by an inexact number: in its field first (Sage: (1 + x)/RR(1.5) over ZZ is over RR)
             T = self._target_base(o, "/")
             if T is not B:
@@ -2328,10 +2345,20 @@ class Series:
             sage: ZZ[['t']].gen() == GF(5)['t'].gen()
             True
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if o is None or isinstance(o, str):
             return False
         if isinstance(o, Series) and o._R._name != self._R._name:
             return False
+        if _inexact_parent(o) is not None or isinstance(o, float) and _number_field(self._R._base):
+            # (in the field of o, where several fractions round to it)
+            if _number_field(self._R._base):
+                es = [self._v + i for i, c in enumerate(self._c) if not _is_zero(c)]
+                try:
+                    return not any(es) and bool((self._coef(0) if es else self._R._base(0)) == o or self._prec is not None and self._prec <= 0)
+                except TypeError:
+                    return False  # (a field without an embedding has no map to the reals)
         try:
             s = self._as_series(o)
             if s is not o:
@@ -2407,7 +2434,8 @@ class Series:
         return PowerSeriesRing(T, self._R._name, self._R._dp)(cs)
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # equality is at the common precision, so u + O(u^2) equals u + u^2

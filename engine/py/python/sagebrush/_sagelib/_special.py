@@ -277,6 +277,18 @@ def _loggamma_c(z):
     return _lgamma_stirling(w) - shift
 
 
+# MATLAB's fdlibm kernel expands about 1 and 2, avoiding the cancellation
+# in Python's Lanczos formula near either zero. Keep math.lgamma elsewhere
+# (and for standalone probes under CPython).
+_lgamma_near = getattr(_math, "_libm_lgamma", _math.lgamma)
+
+
+def _lgamma(x):
+    if 0.875 <= x <= 1.125 or 1.875 <= x <= 2.125:
+        return _lgamma_near(x)
+    return _math.lgamma(x)
+
+
 def loggamma(z):
     """log Gamma(z), the principal branch (continuous in the plane cut along
     the negative real axis, as scipy.special.loggamma and mpmath.loggamma),
@@ -304,7 +316,7 @@ def lgamma_pos(x):
         return _loggamma_near_2(x - 1).real - _math.log1p(x - 1)
     if 1.5 < x <= 2.5:
         return _loggamma_near_2(x - 2).real
-    return _math.lgamma(x)
+    return _lgamma(x)
 
 
 def _loggamma1(z):
@@ -974,9 +986,12 @@ def _betaln_pos(a, b):
         m = max(0, int(_math.ceil(_STIRLING_R - b)))
         shift = _math.fsum(_math.log1p(a / (b + j)) for j in range(m))
         b += m
-        return (_math.lgamma(a) + shift - (b - 0.5) * _math.log1p(a / b) - a * _math.log(a + b) + a
+        return (_lgamma(a) + shift - (b - 0.5) * _math.log1p(a / b) - a * _math.log(a + b) + a
                 + _stirling_mu(b) - _stirling_mu(a + b))
-    return _math.lgamma(a) + _math.lgamma(b) - _math.lgamma(a + b)
+    # Near (1, 1) even the rounding of a + b can be as large as log B.
+    if 0.875 <= a <= b <= 1.125:
+        return _lgamma(a) + _lgamma(b) - _lgamma_sum(*_two_sum(a, b))[0]
+    return _lgamma(a) + _lgamma(b) - _lgamma(a + b)
 
 
 def _is_nonpos_int(x):
@@ -1032,10 +1047,10 @@ def _lgamma_sum(s, e):
     pole psi is as large as 1/|s + n| and e alone moved B(-0.0037, -8.9968)
     by 1.3e-13"""
     if s > 0:
-        return _math.lgamma(s) + (e * _psi1(s) if e else 0.0), 1.0
+        return _lgamma(s) + (e * _psi1(s) if e else 0.0), 1.0
     ss = _sinpi_sum(s, e)
     q, eq = _two_sum(1.0, -s)
-    lq = _math.lgamma(q) + ((eq - e) * _psi1(q) if eq != e else 0.0)
+    lq = _lgamma(q) + ((eq - e) * _psi1(q) if eq != e else 0.0)
     return _math.log(_PI) - _math.log(abs(ss)) - lq, (1.0 if ss > 0 else -1.0)
 
 
@@ -1084,7 +1099,7 @@ def _betaln_signed(a, b):
         for v in (a, b):
             if v < 0 and int(_math.floor(v)) % 2:
                 sign = -sign
-        return _math.lgamma(a) + _math.lgamma(b) - ls, sign
+        return _lgamma(a) + _lgamma(b) - ls, sign
     sa = _sinpi(a)
     p, ep = _two_sum(1.0, -a)  # (1 - a = p + ep)
     if b > 0:
@@ -1093,9 +1108,9 @@ def _betaln_signed(a, b):
             # log Gamma(b) - log Gamma(b + a) by Stirling with the exact offset)
             sign = -1.0 if int(_math.floor(a)) % 2 else 1.0
             if b >= R and s >= R:
-                return _math.lgamma(a) + _lgamma_diff(b, a), sign
+                return _lgamma(a) + _lgamma_diff(b, a), sign
             ls, ssign = _lgamma_sum(s, e)
-            return _math.lgamma(a) + _math.lgamma(b) - ls, sign * ssign
+            return _lgamma(a) + _lgamma(b) - ls, sign * ssign
         if s > 0:
             lb = _betaln_pos_off(p, ep, s, e)
             return _math.log(_PI) - _math.log(abs(sa)) - _math.log(b) - lb, (1.0 if sa > 0 else -1.0)
@@ -1262,37 +1277,44 @@ def _gammainc_series(a, x):
 
 
 def _gammainc_cf(a, x):
-    """F with Gamma(a, x) = x^a e^-x F, so that Q(a, x) = a D F: Legendre's
-    continued fraction (DLMF 8.9.2) in its even contraction, F =
-    1/(x + 1 - a - 1 (1 - a)/(x + 3 - a - 2 (2 - a)/(x + 5 - a - ...))), by
-    the modified Lentz algorithm (Thompson and Barnett, J. Comput. Phys. 64,
-    1986)"""
-    tiny = 1e-300
-    b = x + 1 - a
-    c = 1 / tiny
-    d = 1 / b if b != 0 else 1 / tiny
-    h = d
-    n = 0
-    while True:
-        n += 1
-        an = -n * (n - a)
-        b += 2
-        d = an * d + b
-        if abs(d) < tiny:
-            d = tiny
-        c = b + an / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1 / d
-        delta = d * c
-        h *= delta
-        if not _math.isfinite(h):
-            # (n (n - a) overflows for a near the largest doubles: refused at once)
-            raise NotCovered("gammainc: the continued fraction overflowed at a = %r, x = %r" % (a, x))
-        if abs(delta - 1) <= 1e-16:
-            return h
-        if n > 100000:
+    """F(a, x) = x^-a e^x Gamma(a, x) for a > 0, x > 1.5, x >= a - 1, by Legendre's continued fraction
+    F = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),  b_n = x + 2n + 1 - a,  c_n = n (n - a)   (DLMF 8.9.2, A&S 6.5.31)."""
+    w = x - a
+    # Pass 1, forward: how many terms.  With A_n = b_n A_(n-1) - c_n A_(n-2), A_(-1) = 0, A_0 = 1 (DLMF 3.10.5) and
+    # r = A_n/A_(n-1), the change of 1/F at step n is d = |c_1 ... c_n/(A_(n-1) A_n)| in modulus (determinant formula).
+    # What follows step n is d |T/(r - T)|, T = c_(n+1)/(b_(n+1) - ...): at most d while n + 1 <= a, where T <= 0,
+    # and at most d v/(r - v), v = n + 1 - a, afterwards, where 0 <= T <= v < r.
+    b = r = w + 3.0
+    d = abs(1.0 - a) / r
+    # 1/F >= b_0 for a >= 1, 1/F > 0.7 b_0 for a < 1 and x > 1.5 (what is taken from b_0 is at most (1 - a)/(x + 1)), and
+    # 1/F > sqrt(x)/2; the factor is 2^-57
+    tol = 6.9e-18 * max(w + 1.0, 0.5 * _math.sqrt(x))
+    n = 1.0
+    if d > tol or d * (2.0 - a) > tol * (r - 2.0 + a):
+        while n < 100000.0:
+            n += 1.0
+            b += 2.0
+            u = n * (n - a) / r
+            r = b - u
+            if not r < _math.inf:
+                # (n (n - a) overflows for a near the largest doubles: refused at once)
+                raise NotCovered("gammainc: the continued fraction overflowed at a = %r, x = %r" % (a, x))
+            d *= abs(u) / r
+            if d <= tol:
+                v = n + 1.0 - a
+                if v <= 0.0 or d * v <= tol * (r - v):
+                    break
+        else:
             raise NotCovered("gammainc: the continued fraction did not converge at a = %r, x = %r" % (a, x))
+    # Pass 2, backward: R_N = b_N,  R_(n-1) = b_(n-1) - c_n/R_n,  down to R_1.  Nothing cancels: c_n < 0 for n < a,
+    # and R_n >= x + n for n > a - 1.
+    r = w + (2.0 * n + 1.0)
+    w -= 1.0
+    while n > 1.0:
+        r = w + (n + n) - n * (n - a) / r
+        n -= 1.0
+    # 1/F = b_0 - c_1/R_1
+    return 1.0 / (x - a + (1.0 - (1.0 - a) / r))
 
 
 def _gammainc_q_small(a, x):

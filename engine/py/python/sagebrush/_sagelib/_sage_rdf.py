@@ -348,6 +348,9 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
+        if type(o).__name__ == "MPolynomial":
+            # (the polynomials' quotient, 0: self / o is a fraction)
+            return NotImplemented
         return self / o
 
     def __rfloordiv__(self, o):
@@ -1074,12 +1077,16 @@ class ComplexDoubleElement:
         return CDF(b) ** self
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Series":
             return NotImplemented  # (the series compares: c == s as s == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
         v = self._c(o)
