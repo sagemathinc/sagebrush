@@ -128,20 +128,20 @@ print(events)''')
             add(f'{name}-{label}',f'probe(lambda:m._B[{name!r}].f(0,{value}))')
     for label,value in shape_values.items():
         for opt in ('','m.Str("allow-all-empties")','1.'):
-            add(f'vector-{label}-{opt}',f'probe(lambda:m.mustBeVector_(0,{value}{","+opt if opt else ""}))')
+            add(f'vector-{label}-{opt}',f'probe(lambda:m._B["mustBeVector"].f(0,{value}{","+opt if opt else ""}))')
     for name in ('mustBeGreaterThan','mustBeGreaterThanOrEqual','mustBeLessThan','mustBeLessThanOrEqual'):
         for label,value in {'empty':'np.zeros((0,0))','one':'1.','row':'np.array([[1.],[3.]])','nan':'float("nan")'}.items():
             for bound in ('2.','np.array([[0.,4.]])'):
                 add(f'compare-{name}-{label}-{bound}',f'probe(lambda:m._B[{name!r}].f(0,{value},{bound}))')
     for label,value in {'empty':'np.zeros((0,0))','low':'0.','high':'1.','middle':'.5','nan':'float("nan")'}.items():
         for opt in ('','m.Str("EXCLUSIVE")','m.Char("exclude-lower")','m.Str("exclude-upper")','m.Str("unused")','42.'):
-            add(f'range-{label}-{opt}',f'probe(lambda:m.mustBeInRange_(0,{value},0.,1.{","+opt if opt else ""}))')
+            add(f'range-{label}-{opt}',f'probe(lambda:m._B["mustBeInRange"].f(0,{value},0.,1.{","+opt if opt else ""}))')
     for name in ('mustBeA','mustBeUnderlyingType'):
         for label,value in class_values.items():
             for types in ('m.Char("double")','m.Cell([m.Char("double"),m.Char("logical")],(1,2))','m.StrArr(["double","char"],(1,2))'):
                 add(f'type-{name}-{label}-{types}',f'probe(lambda:m._B[{name!r}].f(0,{value},{types}))')
     for value, members in [('1.','np.array([[1.],[2.]])'),('3.','np.array([[1.],[2.]])'),('np.zeros((0,0))','np.array([[1.]])'),('m.Str("x")','m.StrArr(["a","b"],(1,2))'),('m.Char("x")','m.Cell([m.Char("a"),m.Char("b")],(1,2))')]:
-        add(f'member-{value}-{members}',f'probe(lambda:m.mustBeMember_(0,{value},{members}))')
+        add(f'member-{value}-{members}',f'probe(lambda:m._B["mustBeMember"].f(0,{value},{members}))')
     # Files/folders are checked only against a fixed repository fixture and a
     # deliberately absent relative path. No external environment is inspected.
     for kind in ('File','Folder'):

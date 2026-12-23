@@ -73,6 +73,8 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
     matlab-numeric): the matrix factorizations, and the polynomial, interpolation
     and counting functions
+  - **lib/_matlab_validate.py** (lazy, in the chunk matlab-more): the validation
+    functions, mustBeNumeric to mustBeFolder
   - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
     imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
