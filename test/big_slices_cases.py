@@ -91,3 +91,29 @@ class I:
     def __index__(s): del s.a[2:]; return 1
 a=list(range(6)); t("index",lambda: asg(a,S(I(a),4),[7,8,9]))
 data=iter(range(150000)); t("big",lambda: asg([7],S(None),H(data,ValueError("bad hint"))))
+
+
+class NoIter:
+    def __next__(s): raise StopIteration
+
+
+class Twice:
+    def __init__(s, n): s.n = n
+    def __iter__(s): print("iter", s.n); return Twice(s.n + 1)
+    def __next__(s): raise StopIteration
+    def __length_hint__(s): print("hint", s.n); return 1
+
+
+class Gives:
+    def __init__(s, it): s.it = it
+    def __iter__(s): return s.it
+
+
+class Z(zip):
+    def __length_hint__(s): raise ValueError("zip hint")
+
+
+for k in (S(None), S(None, None, 2)):
+    t("noiter", lambda: asg([], k, Gives(NoIter())))
+    t("twice", lambda: asg([], k, Twice(0)))
+    t("zip", lambda: asg([1], k, Z([1, 2])))
