@@ -733,6 +733,27 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   check(!!cr && R.readerItems(C.x("R")).every((it) => R.isRead(it, cr)) && [...(cr.s ?? [])].sort().join() === "u:a,u:b", "a tab gone before its write: the next page has its Mark all read (its journal), the stars kept", cr);
 }
 
+{
+  // The same turn opened in two tabs, in one as it still ran, in the other once it had ended, an earlier one unread (so
+  // the watermark can't cover it): read in both, whichever writes last
+  const R = await import("./reader-model.ts");
+  for (const endFirst of [true, false]) {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, A = await tab(env), B = await tab(env);
+    const run = turn("t2", ["working"], { started: 100_000 });
+    A.state.threads.push(thread("O", [user("a", "one", { time: 10 }), turn("t1", ["r1"], { started: 11, finished: 12, outcome: "completed" }), user("b", "two", { time: 100_000 }), run], { reader: { v: "turns", w: 0 } }));
+    await A.store.flush();
+    await sleep(80);
+    const open = (T) => { const x = T.x("O"), items = R.readerItems(x); x.reader = R.markRead(items, items[1], x.reader); };
+    open(B);
+    Object.assign(A.x("O").entries[3], { outcome: "completed", state: "completed", finished: 100_005 });
+    open(A);
+    for (const T of endFirst ? [A, B] : [B, A]) await T.store.flush();
+    await sleep(120);
+    const read = (t) => R.isRead(R.readerItems(t)[1], t.reader) && !R.isRead(R.readerItems(t)[0], t.reader);
+    check(read(await storedThread(env, "O")) && read(A.x("O")) && read(B.x("O")), `a turn opened in one tab while it ran and in the other at its end (${endFirst ? "the ended" : "the running"} copy written first): read`, [(await storedThread(env, "O")).reader, A.x("O").reader, B.x("O").reader]);
+  }
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

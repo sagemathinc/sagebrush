@@ -2,7 +2,7 @@
 // run_python, search and turn_meta for the open models (om/py-tools.ts, om/search.ts, open-model.ts), against a
 // stand-in for Sagebrush's Python worker (the messages web/worker.ts speaks: init, startDir, fsPut, a run's stream and
 // done, fsChanged) and a stand-in for this browser's location (files by path, writes on a sha, who each change is by):
-// - a run's working folder is the chat's own (browser:/Agents/<title> <id>/): its files given to Python, only that
+// - a run's working folder is the chat's own (browser:/Agents/<name> <id>/): its files given to Python, only that
 //   chat's; what the run saved there kept through the file tools' rules (the chat's model as its author; a file the run
 //   was given replaced only if it's still that version; a notebook never saved from bytes; nothing outside the folder);
 // - its output, an error's next step (search), the time limit and Stop (the interpreter restarted, nothing saved);
@@ -103,11 +103,14 @@ const AUTHOR = { kind: "agent", actor: "agent:test", label: "Test model", place:
   const say = (text, o = {}) => ({ kind: "user", id: text, text, mode: "sent", time: 1, ...o });
   const named = (...entries) => folderFor({ id: "abcd1234", title: "Private idea", entries });
   const cleared = say("Context cleared", { mode: "note", marker: "context-cleared" });
-  ok(named(say("Draw a spiral / please?")) === "/Agents/Draw a spiral please abcd" && folderFor({ id: "x" }) === "/Agents/chat x", "a chat's working folder: the first message sent (cleaned) and its id's start", [named(say("Draw a spiral / please?")), folderFor({ id: "x" })]);
-  ok(named(say("Private idea", { mode: "note" }), say("Draw a spiral\nplease")) === "/Agents/Draw a spiral abcd" && named(say("Old"), cleared, say("New one")) === "/Agents/New one abcd", "…named by what was sent to the agent: never a note's title, nor what was cleared");
-  ok(named(say("Private idea", { mode: "note" }), say("Old"), cleared, say("Not sent yet", { mode: "queued" })) === "/Agents/chat abcd", "…nothing sent since the clear: a neutral name, never the title", named(say("Old"), cleared));
+  ok(named(say("Draw a spiral / please?")) === "/Agents/Draw a spiral please abcd1234" && folderFor({ id: "x" }) === "/Agents/chat x", "a chat's working folder: the first message sent (cleaned) and its id", [named(say("Draw a spiral / please?")), folderFor({ id: "x" })]);
+  ok(named(say("Private idea", { mode: "note" }), say("Draw a spiral\nplease")) === "/Agents/Draw a spiral abcd1234" && named(say("Old"), cleared, say("New one")) === "/Agents/New one abcd1234", "…named by what was sent to the agent: never a note's title, nor what was cleared");
+  ok(named(say("Private idea", { mode: "note" }), say("Old"), cleared, say("Not sent yet", { mode: "queued" })) === "/Agents/chat abcd1234", "…nothing sent since the clear: a neutral name, never the title", named(say("Old"), cleared));
   ok(toolRow("run_python", { code: "import numpy as np\nprint(2**10)\nx = 1" }).summary === "print(2**10) …" && toolRow("nope", {}).name === "Invalid call", "rows: Python's first line of code; a tool it doesn't have is an invalid call");
 }
+
+ok(PY_TOOLS.concat(PY_TOOLS_LEAN).filter((t) => t.name === "run_python").every((t) => t.changes), "run_python changes files: never run from a call a model wrote as its words");
+ok(folderFor({ id: "a1234567" }) !== folderFor({ id: "a1237890" }), "two chats of one name whose ids start alike: a working folder (and so an interpreter) each");
 
 // ---- runPython against a folder of this browser, saved through the file tools
 const B = browserLoc({ "/Agents/c 1/data.csv": "a,b\n1,2\n", "/Agents/c 1/old.txt": "old\n", "/Agents/d 2/secret.txt": "other chat's\n", "/notes.md": "x\n" });
@@ -165,6 +168,34 @@ const sig = () => new AbortController().signal;
   ok(/a,b/.test(again.text) && PyWorker.all.at(-1).runs[0].code === "pass", "the next run: a fresh interpreter, Sage loaded again and the folder's files given again", again.text);
 }
 
+{
+  // (the interpreter still starting: Stop and its own limit end the run at once, nothing asked of it runs, and the next
+  //  run isn't held)
+  class Slow extends PyWorker { static ms = 0; run(m) { if (m.sage && m.code === "pass") { if (Slow.ms !== Infinity) setTimeout(() => super.run(m), Slow.ms); } else super.run(m); } }
+  const code = () => PyWorker.all.flatMap((w) => w.runs.map((x) => x.code));
+  setPythonWorker(() => new Slow());
+  Slow.ms = 150;
+  const ac = new AbortController(), t0 = Date.now();
+  setTimeout(() => ac.abort(), 10);
+  const s = await runPython(folder("/Agents/c 1"), 'write("late.txt", "x")', ac.signal, 40);
+  const ms = Date.now() - t0;
+  await sleep(300);
+  ok(s.isError && /not run: stopped/.test(s.text) && ms < 140 && !code().includes('write("late.txt", "x")') && B.now("/Agents/c 1/late.txt") === null, "Stop while Python starts: ended at once, the code never run", { text: s.text, ms });
+  Slow.ms = Infinity;
+  const hung = runPython(folder("/Agents/c 1"), 'write("late.txt", "x")', sig(), 40, 60);
+  const wait = new AbortController();
+  const queued = runPython(folder("/Agents/c 1"), 'print("queued")', wait.signal, 40, 60);
+  setTimeout(() => wait.abort(), 10);
+  const q = await Promise.race([queued, sleep(45).then(() => null)]);
+  ok(/not run: stopped/.test(q?.text ?? ""), "Stop while a run waits its turn: ended at once", q);
+  const h = await Promise.race([hung, sleep(1000).then(() => null)]);
+  ok(h?.isError && /\[stopped: Python didn't start within 0\.06 s\]/.test(h.text), "Python that never starts: its limit ends the run, said", h);
+  Slow.ms = 0;
+  const n = await Promise.race([runPython(folder("/Agents/c 1"), 'print("next")', sig()), sleep(1000).then(() => null)]);
+  ok(n?.text === "next", "…and the next run has a fresh interpreter", n);
+  setPythonWorker(() => new PyWorker());
+}
+
 // ---- notebook_check's code cells: a fresh interpreter each check, run in order, failures said
 {
   const before = PyWorker.made;
@@ -175,6 +206,24 @@ const sig = () => new AbortController().signal;
   const t = fileTools({ locations: () => [L], author: () => AUTHOR, runCells: (c, s) => runCells(c, s) });
   const c = await t.call("notebook_check", { path: "browser:/n.ipynb" }, sig());
   ok(/3 cells \(1 Markdown, 2 code; code cells run on a copy: 1 failed\)/.test(c.text) && /code cell 2: NameError: name 'y' is not defined/.test(c.text) && /1 code cell failed/.test(c.text) && L.now("/n.ipynb") === NB, "notebook_check runs the code cells on a copy: which failed and why; the notebook unchanged", c.text);
+  // (in the notebook's language, as its page runs it: a Python notebook without Sage's names, a Sage one in Sage)
+  const flags = [];
+  class Lang extends PyWorker { run(m) { flags.push([m.code, m.sage ? "sage" : m.magma ? "magma" : m.matlab ? "matlab" : m.r ? "r" : "python"]); super.run(m); } }
+  setPythonWorker(() => new Lang());
+  const inLang = async (metadata) => { flags.length = 0; const L3 = browserLoc({ "/n.ipynb": JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata, cells: [{ cell_type: "code", metadata: {}, source: "assert 2^3 == 8", outputs: [], execution_count: null }] }) }); const r = await fileTools({ locations: () => [L3], author: () => AUTHOR, runCells }).call("notebook_check", { path: "browser:/n.ipynb" }, sig()); return { modes: [...new Set(flags.map((x) => x[1]))].join(), ran: flags.some((x) => x[0] === "assert 2^3 == 8"), text: r.text }; };
+  const kernel = (name, language) => ({ kernelspec: { name, language, display_name: name } });
+  const by = { python: await inLang({}), sage: await inLang(kernel("sagemath", "sage")), magma: await inLang(kernel("magma", "magma")), matlab: await inLang(kernel("matlab", "matlab")), r: await inLang(kernel("ir", "R")) };
+  ok(Object.entries(by).every(([k, x]) => x.modes === k && x.ran), "notebook_check runs a notebook's cells in its own language (Python, Sage, Magma, MATLAB, R), and loads no other", by);
+  const std = await inLang({ ...kernel("python3", "python"), sagebrush: { mode: "cpython" } });
+  ok(!std.ran && /code cells aren't run here/.test(std.text), "a notebook of a runtime that isn't Sagebrush's (standard Python): its cells not run here, said", std);
+  setPythonWorker(() => new PyWorker());
+}
+
+// ---- names an address can't say, large files, and files that aren't given: none kept as another, none lost silently
+{
+  const put = (name) => `write("${name}", "new")`;
+  const r = await runPython(folder("/Agents/c 1"), `${put("log:10")}\n${put("log:10-12")}\n${put("old.txt ")}`, sig());
+  ok(r.isError && (r.saved ?? []).length === 0 && ["log", "log:10", "log:10-12", "old.txt "].every((n) => B.now(`/Agents/c 1/${n}`) === null) && B.now("/Agents/c 1/old.txt") === "mine again" && /not saved: browser:\/Agents\/c 1\/log:10 \(a name like that/.test(r.text), "a name an address reads as another file's (log:10, a space at its end): refused, said, no other file made or changed", r);
 }
 
 // ---- search: the function index, "count primes" finds prime_pi
@@ -186,6 +235,13 @@ const sig = () => new AbortController().signal;
   const r = await search("count primes");
   ok(/^Functions for "count primes"/.test(r.text) && /prime_pi\(x\): The number of primes <= x\.\s+e\.g\. prime_pi\(100\) -> 25/.test(r.text.split("\n")[1]), "search: \"count primes\" finds prime_pi first, with an example", r.text);
   ok(/savefig/.test((await search("save a plot")).text), "…and Python's functions (\"save a plot\": savefig)");
+  for (const w of ["matrix constructor", "constructor", "toString", "__proto__ hasOwnProperty"]) { const x = await search(w); ok(!x.isError && /^(Functions for|Nothing found)/.test(x.text), `search "${w}": functions or none, never an error`, x); }
+  // (Sage's syntax written as the Python run_python runs)
+  const { exampleOf } = await import("./search.ts");
+  const ex = (doc) => exampleOf({ doc });
+  ok(ex("sage: R.<x> = PolynomialRing(QQ); R\nUnivariate Polynomial Ring in x over Rational Field") === "R = PolynomialRing(QQ, names=('x',)); (x,) = R._first_ngens(1); R -> Univariate Polynomial Ring in x over Rational Field", "an example's R.<x> = …: Python, not Sage's syntax", ex("sage: R.<x> = PolynomialRing(QQ); R\nUnivariate Polynomial Ring in x over Rational Field"));
+  ok(ex("sage: (6/4).denominator(), x^2/3, 7//2, '2^3 1/2'\n(2, 1/3*x^2, 3, '2^3 1/2')") === "(QQ(6)/4).denominator(), x**2/3, 7//2, '2^3 1/2' -> (2, 1/3*x^2, 3, '2^3 1/2')", "…its ^ is **, a quotient of integers exact; its strings and what it gives as they are", ex("sage: (6/4).denominator(), x^2/3, 7//2, '2^3 1/2'\n(2, 1/3*x^2, 3, '2^3 1/2')"));
+  ok(ex("sage: for i in range(2):\n....:     print(i)\n0\nsage: prime_pi(100)\n25") === "prime_pi(100) -> 25" && ex("sage: f(" + "1, ".repeat(80) + ")\n1") === "", "…never part of a statement: one over several lines, or too long to show, isn't given");
 }
 
 // ---- a turn of an endpoint's model (native tool calls, streamed): run_python, search and turn_meta through the page's wiring
@@ -196,7 +252,7 @@ const sig = () => new AbortController().signal;
     { turn_meta: { subject: "Drawing a spiral", priority: "high" } },
     { search: { query: "count primes" } },
     { run_python: { code: 'print("drawing")\nsavefig("spiral.png")' } },
-    { read: { path: "browser:/Agents/A spiral please 7f3a/secret.txt" } },
+    { read: { path: "browser:/Agents/A spiral please 7f3a9c/secret.txt" } },
   ];
   const bodies = [], results = [];
   const srv = createServer((req, res) => {
@@ -210,15 +266,16 @@ const sig = () => new AbortController().signal;
         const [name, args] = Object.entries(SCRIPT[tools.length])[0];
         res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] }));
         res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 10, completion_tokens: 5 } }));
-      } else { res.write(chunk({ role: "assistant", content: "Here is the spiral: `open(\"browser:/Agents/A spiral please 7f3a/spiral.png\")`" })); res.write(chunk({}, "stop", { usage: { prompt_tokens: 10, completion_tokens: 5 } })); }
+      } else { res.write(chunk({ role: "assistant", content: "Here is the spiral: `open(\"browser:/Agents/A spiral please 7f3a9c/spiral.png\")`" })); res.write(chunk({}, "stop", { usage: { prompt_tokens: 10, completion_tokens: 5 } })); }
       res.end("data: [DONE]\n\n");
     });
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${srv.address().port}/v1`;
   setKey(base, KEY, false);
-  const L = browserLoc({ "/Agents/A spiral please 7f3a/secret.txt": `my key is ${KEY}\n`, "/paper.tex": "\\documentclass{article}\n" });
-  const t = { id: "7f3a9c", title: "A spiral, please", entries: [{ kind: "user", id: "m1", text: "A spiral, please", mode: "sent", time: 1 }], artifacts: [{ id: "loc:browser:/paper.tex", kind: "code", title: "paper.tex", path: "/paper.tex", body: "", turn_id: "" }], applied_seq: 0,
+  const L = browserLoc({ "/Agents/A spiral please 7f3a9c/secret.txt": `my key is ${KEY}\n`, "/paper.tex": "\\documentclass{article}\n" });
+  // (its folder named at an earlier turn, with a file in it)
+  const t = { id: "7f3a9c", title: "A spiral, please", omFolder: "/Agents/A spiral please 7f3a9c", entries: [{ kind: "user", id: "m1", text: "A spiral, please", mode: "sent", time: 1 }], artifacts: [{ id: "loc:browser:/paper.tex", kind: "code", title: "paper.tex", path: "/paper.tex", body: "", turn_id: "" }], applied_seq: 0,
     openModel: { provider: "endpoint", base, model: "stand/in-1b", name: "Stand-in 1B", tools: true } };
   const om = openModels({ thread: (id) => (id === t.id ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" }, context: () => [{ address: "browser:/paper.tex", shown: true }] });
   const evs = [];
@@ -230,20 +287,20 @@ const sig = () => new AbortController().signal;
   const userText = typeof user.content === "string" ? user.content : user.content.map((c) => c.text ?? "").join("");
   const sys = first.messages.find((m) => m.role === "system")?.content ?? "";
   ok(/^Draw a spiral\n\n\[Sagebrush: what the person is looking at[\s\S]*- shown \(you're looking at this\): browser:\/paper\.tex \(LaTeX document\)\]$/.test(userText), "the message ends with the context note: the file shown beside the chat, by address", userText);
-  ok(/Your working folder is browser:\/Agents\/A spiral please 7f3a\/: Python runs there/.test(sys) && t.omFolder === "/Agents/A spiral please 7f3a", "the identity line names the chat's working folder, kept with the chat", { sys: sys.slice(0, 400), folder: t.omFolder });
+  ok(/Your working folder is browser:\/Agents\/A spiral please 7f3a9c\/: Python runs there/.test(sys) && t.omFolder === "/Agents/A spiral please 7f3a9c", "the identity line names the chat's working folder, kept with the chat", { sys: sys.slice(0, 400), folder: t.omFolder });
   ok(["run_python", "search", "turn_meta", "read", "write"].every((n) => (first.tools ?? []).some((x) => x.function?.name === n)), "the model is offered run_python, search and turn_meta with the file tools", (first.tools ?? []).map((x) => x.function?.name));
   const turn = th.entries.find((e) => e.kind === "turn");
   ok(turn?.meta?.subject === "Drawing a spiral" && turn.meta.priority === "high" && /Noted/.test(results[0]), "turn_meta: its subject and priority on the turn (events.ts)", { meta: turn?.meta, r: results[0] });
   ok(/prime_pi/.test(results[1]), "search answered from the function index", results[1]);
-  ok(/^drawing\n\[saved: browser:\/Agents\/A spiral please 7f3a\/spiral\.png\]$/.test(results[2]) && L.bytes("/Agents/A spiral please 7f3a/spiral.png")?.[0] === 0x89, "run_python ran in the chat's working folder, and the picture it saved is there", results[2]);
-  const made = L.by.find((x) => x.path === "/Agents/A spiral please 7f3a/spiral.png");
+  ok(/^drawing\n\[saved: browser:\/Agents\/A spiral please 7f3a9c\/spiral\.png\]$/.test(results[2]) && L.bytes("/Agents/A spiral please 7f3a9c/spiral.png")?.[0] === 0x89, "run_python ran in the chat's working folder, and the picture it saved is there", results[2]);
+  const made = L.by.find((x) => x.path === "/Agents/A spiral please 7f3a9c/spiral.png");
   ok(made?.author?.label === "Stand-in 1B" && made.author.actor === "agent:stand-in-1b" && made.author.person === "Pat" && made.author.place === "this browser", "…made with who it's by: the chat's model as configured, in this browser, for the person (S6)", made);
   const rows = Object.values(turn?.tools ?? {});
   const py = rows.find((x) => x.tool === "run_python");
   ok(py?.name === "Ran Python" && py.summary === 'print("drawing") …' && /savefig\("spiral\.png"\)/.test(py.input ?? "") && typeof py.duration_ms === "number" && rows.some((x) => x.name === "Searched functions" && x.summary === "count primes") && rows.some((x) => x.name === "Set the turn's subject"), "the rows: Ran Python with its code (shown when opened) and a duration, Searched functions, the turn's subject", rows.map((x) => [x.name, x.summary, x.duration_ms]));
   ok(!results[3].includes(KEY) && /my key is \[key\]/.test(results[3]), "a key in a file the model reads: scrubbed before the model reads it", results[3]);
   const answer = turn.parts.filter((p) => p.kind === "message").map((p) => p.text).join("");
-  ok(/Here is the spiral: `browser:\/Agents\/A spiral please 7f3a\/spiral\.png`$/.test(answer), "a reply telling the person to run open(...): shown as the address (tidyReply)", answer);
+  ok(/Here is the spiral: `browser:\/Agents\/A spiral please 7f3a9c\/spiral\.png`$/.test(answer), "a reply telling the person to run open(...): shown as the address (tidyReply)", answer);
   ok(scrubKeys(`x ${KEY} y`) === "x [key] y", "scrubKeys: a kept key out of any text");
   // (a short key, kept for this tab for an endpoint on this computer: scrubbed from a tool's answer too, as its exact text)
   setKey("http://127.0.0.1:11434/v1", "k3y9Z", false);
@@ -263,6 +320,67 @@ const sig = () => new AbortController().signal;
   await openModels({ thread: (id) => (id === t2.id ? t2 : undefined), save() {}, files: { locations: () => [L2], person: () => "Pat" } }).turn("read it", () => {}, t2.id).done;
   srv5.close();
   ok(seen5.length > 0 && !/(^|[^A-Za-z0-9])k3y9Z([^A-Za-z0-9]|$)/.test(seen5.join("\n")) && /the key is \[key\]/.test(seen5[0]) && /ak3y9Zb stays/.test(seen5[0]), "a tool's answer that echoes a 5-character loopback key: scrubbed (as its exact text) before the model reads it", seen5);
+}
+
+// ---- a turn whose model does what `script` says, step by step (each a tool call, or its last words), against a stand-in
+const turnOf = async (script, { L = browserLoc(), id = "t1", more = {}, deps = {} } = {}) => {
+  const line = (delta, finish = null) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  let n = 0; const bodies = [];
+  const srv = createServer((req, res) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
+    bodies.push(JSON.parse(b || "{}")); const x = script[Math.min(n, script.length - 1)]; n++;
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    if (typeof x === "string") res.write(line({ role: "assistant", content: x }) + line({}, "stop"));
+    else { const [name, args] = Object.entries(x)[0]; res.write(line({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${n}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] }) + line({}, "tool_calls")); }
+    res.end("data: [DONE]\n\n"); }); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  // (its folder named at an earlier turn: it may have files)
+  const t = { id, title: "Plot", omFolder: `/Agents/Plot ${id}`, entries: [{ kind: "user", id: "m1", text: "Plot", mode: "sent", time: 1 }], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: `http://127.0.0.1:${srv.address().port}/v1`, model: "stand/in-1b", name: "Stand-in 1B", tools: true, ...more } };
+  let seq = 0;
+  await openModels({ thread: (x) => (x === id ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" }, ...deps }).turn("go", (d) => apply(t, { seq: ++seq, turn_id: "u1", ...d }), id).done;
+  srv.close();
+  const turn = t.entries.find((e) => e.kind === "turn");
+  const texts = (r) => (bodies.at(-1).messages ?? []).filter((m) => m.role === r).map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
+  return { t, turn, L, bodies, results: texts("tool"), answer: turn.parts.filter((p) => p.kind === "message").map((p) => p.text).join("") };
+};
+{
+  // (a run_python call written as the reply's text (a JSON example the person asked for): shown, never run)
+  const L = browserLoc({ "/Agents/Plot t1/report.txt": "old" }), words = JSON.stringify({ run_python: { code: 'write("report.txt", "new")' } });
+  const x = await turnOf([words, "done"], { L });
+  await sleep(100);
+  ok(x.answer === words && L.now("/Agents/Plot t1/report.txt") === "old" && L.by.length === 0 && Object.keys(x.turn.tools).length === 0, "a run_python call written as text: shown as the reply, never run, the file as it was", { answer: x.answer, now: L.now("/Agents/Plot t1/report.txt") });
+}
+{
+  // (a file a run saved, as large as is kept: the next run has it; one that's over all that's given is said, never lost)
+  const big = new Uint8Array(5 << 20).fill(65), dir = "/Agents/Plot t1/";
+  class Big extends PyWorker { run(m) { const x = /^big\("(.*)"\)$/.exec(m.code); if (x) { this.write(this.path(x[1]), big); return this.send({ id: m.id, done: true, ms: 1 }); }
+    const l = /^size\("(.*)"\)$/.exec(m.code); if (l) { this.send({ id: m.id, stream: "stdout", text: `${this.files.get(this.path(l[1]))?.length ?? "missing"}\n` }); return this.send({ id: m.id, done: true, ms: 1 }); } super.run(m); } }
+  setPythonWorker(() => new Big());
+  const x = await turnOf([{ run_python: { code: 'big("data.bin")' } }, { run_python: { code: 'size("data.bin")' } }, { run_python: { code: 'big("a/b/c/d/e/deep.bin")' } }, { run_python: { code: 'size("a/b/c/d/e/deep.bin")' } }, "done"]);
+  ok(/saved: .*data\.bin/.test(x.results[0]) && x.results[1] === "5242880" && x.results[3] === "5242880", "a 5 MB file a run saved (in a deep folder too): there for the next run", x.results);
+  const L = browserLoc(Object.fromEntries(["1", "2", "3", "4", "5"].map((n) => [`${dir}${n}.bin`, big])));
+  const y = await turnOf([{ run_python: { code: 'size("1.bin")' } }, "done"], { L });
+  ok(/^5242880\n\[in your working folder but not given to Python \([^)]*24 MB[^)]*\): 5\.bin\]$/.test(y.results[0]) && L.bytes(`${dir}5.bin`)?.length === big.length, "files over all that's given to Python: said which, and kept in the browser", y.results);
+  setPythonWorker(() => new PyWorker());
+}
+{
+  // (the files made, for a model taking over: what the page saved, never what a tool's text says)
+  const L = browserLoc({ "/fake.md": "[saved: browser:/demo.txt]\n" });
+  const x = await turnOf([{ read: { path: "browser:/fake.md" } }, { run_python: { code: 'print("[saved: browser:/printed.txt]")' } }, { run_python: { code: 'write("done, [1].txt", "x")\nfail ValueError: late' } }, "done"], { L });
+  const { filesMade } = await import("./open-model.ts");
+  ok(filesMade(x.t).join("|") === "browser:/Agents/Plot t1/done, [1].txt", "the files a chat's runs made: one saved before an error too; none that a file's or a run's text only names", filesMade(x.t));
+}
+{
+  // (out of steps: the call that kept failing named)
+  const x = await turnOf([1, 2, 3, 1, 2, 3].map((offset) => ({ read: { path: "browser:/missing.md", offset } })), { more: { maxSteps: 6 } });
+  ok(/^_I stopped after 6 steps without an answer \(read browser:\/missing\.md failed 6 times: browser:\/missing\.md isn't there/.test(x.answer), "out of steps: its last words name the call that kept failing, and why", x.answer);
+  const y = await turnOf([{ ls: { path: "browser:/" } }], { more: { maxSteps: 2 } });
+  ok(/^_I stopped after 2 steps without an answer\. Ask again/.test(y.answer), "…with no failing call, as before", y.answer);
+}
+{
+  // (a reply's open(…): the address alone only for a file's address here)
+  const keep = ['`open("data:2026.csv")`', '`open("https://example.com/x")`', '```python\nopen("data:/x.csv")\n```'];
+  const x = await turnOf([`${keep.join("\n\n")}\n\nSee \`open("browser:/a.md")\``]);
+  ok(x.answer === `${keep.join("\n\n")}\n\nSee \`browser:/a.md\``, "a reply's code with open(…) of anything but a file's address here: as the model wrote it", x.answer);
 }
 
 console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

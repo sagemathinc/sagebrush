@@ -8,6 +8,7 @@
 // the first time a chat needs them; the page's bundle carries only the chat's model's name (om/label.ts).
 import type { Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
+import { leftOut, openedAgain } from "../om/folder";
 import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -41,18 +42,20 @@ const fileDeps = {
 };
 /** Whether a chat is answered by an open model in this browser (the next UI only): its composer takes any file. */
 export const hasOpenModel = (chat: string) => uiNext() && !!modelOf(chat);
-/** The files open beside a chat (its tabs of files: this browser's, or another location's), by address, the one shown
- *  marked when the chat is the one shown: its open model's context note (om/context-note.ts). */
+/** The files open beside a chat (its tabs of files: this browser's, or another location's; not one whose tab the person
+ *  closed, unless it's shown again; nor one of a working folder from before the last "Context cleared" line, until the
+ *  person opens it again), by address, the one shown marked when the chat is the one shown: its open model's
+ *  context note (om/context-note.ts). */
 function openFiles(chat: string): { address: string; shown?: boolean }[] {
   const t = thread(chat);
   if (!t) return [];
-  const locs = locations(), shownHere = current().id === chat;
+  const locs = locations(), shownHere = current().id === chat, closed = new Set(Array.isArray(t.closed) ? t.closed : []);
   const out: { address: string; shown?: boolean }[] = [];
   for (const a of t.artifacts ?? []) {
-    if (!a.path) continue;
+    if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (address) out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    if (address && !leftOut(t, address)) out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
   }
   return out;
 }
@@ -60,6 +63,8 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
  *  as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal), () => null);
+/** The person opened a file beside a chat (its tab, its card, the Files tree). */
+hooks.fileOpened.push((t, id) => { if (openedAgain(t as OMThread, t.artifacts.find((a) => a.id === id)?.path)) save(); });
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
@@ -71,15 +76,16 @@ function load() {
 }
 
 /** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
- *  before the chunk is here (Stop, a steer) is kept and given to it. */
-function turn(prompt: string, emit: (d: Draft) => void, chat: string): LocalTurn {
+ *  before the chunk is here (Stop, a steer) is kept and given to it. `opened`: the files open beside the chat as the
+ *  person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
+function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat)): LocalTurn {
   let inner: LocalTurn | null = null, stopped = false;
   const steers: string[] = [];
   let doneR!: () => void;
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) { emit({ type: "turn_started" }); emit({ type: "turn_finished", outcome: "interrupted" }); return doneR(); }
-    inner = om.turn(prompt, emit, chat);
+    inner = om.turn(prompt, emit, chat, opened);
     for (const s of steers.splice(0)) inner.steer?.(s);
     void inner.done.then(doneR);
   }, (e) => {
@@ -156,6 +162,7 @@ if (uiNext()) {
     name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },
     label: (chat) => { const m = modelOf(chat); return m ? labelOf(m) : null; },
     turn,
+    opened: openFiles,
   });
   hooks.headerRender.push(drawForChat);
 }

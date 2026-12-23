@@ -208,6 +208,67 @@ try {
     await send("Fetch.disable");
     const m = await ev(`(() => { const b = document.querySelector('#acctslot .sbacct-btn'); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), mr = menu.getBoundingClientRect(), br = b.getBoundingClientRect(); return { initial: b.querySelector('.sbacct-av')?.textContent, name: b.querySelector('.sbacct-nm')?.textContent, open: !menu.hidden, above: mr.bottom <= br.top + 0.5, inside: mr.top >= 0 && mr.left >= 0 && mr.right <= innerWidth && mr.bottom <= innerHeight }; })()`);
     ok("S-acct-in-menu", m.initial === "A" && m.name === "Ada Lovelace" && m.open && m.above && m.inside, "signed in: the initial and the name, and its menu opens upward, inside the window", m);
+    await ev(`document.querySelector('#acctslot .sbacct-btn').click()`);
+    await ev(`(() => {
+      const stamp = document.getElementById('sbversion');
+      stamp.hidden = false;
+      stamp.textContent = 'Sagebrush v1.2.3';
+      const split = document.getElementById('side-split');
+      for (let i = 0; i < 40; i++) split.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    })()`);
+    await size(1600, 800);
+    const files = await ev(`(() => {
+      const section = document.getElementById('side-files');
+      const h = section.querySelector('.sec-h').getBoundingClientRect();
+      const r = section.getBoundingClientRect();
+      return { height: r.height, heading: h.height, gap: document.getElementById('sbversion').getBoundingClientRect().top - h.bottom,
+        x: h.left + 15, y: h.top + h.height / 2 };
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: files.x, y: files.y, button: "left", clickCount: 1 });
+    ok("S-files-foot", files.height >= files.heading && files.gap >= 0 && await ev(`!document.querySelector('#side-files.open')`), "after shortening the window at maximum split, Files stays clear of the footer and folds on click", files);
+
+    // Sign out and Sign in while the text editor's debounce is pending. Read the file anew after leaving.
+    for (const action of ["out", "in"]) {
+      if (action === "in") await account({ responseCode: 401, body: "" });
+      const name = `sign-${action}.txt`;
+      const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === '/${name}') ?? null`;
+      await ev(`(() => {
+        if (!document.querySelector('#side-files.open')) document.querySelector('#side-files .sec-h').click();
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['old'], '${name}', { type: 'text/plain' }));
+        const place = [...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === 'browser');
+        for (const type of ['dragenter', 'dragover', 'drop']) place.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+      })()`);
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
+      await until(`!!document.querySelector('#artifacts .mode-toggle:not([hidden])')`);
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
+      fetchAnswer = { responseCode: 200, body: "{}" };
+      fetchAsked = 0;
+      const saving = await ev(`(() => {
+        [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.textContent.includes('Edit')).click();
+        const field = document.querySelector('#artifacts .code-edit');
+        field.value = 'edited';
+        field.dispatchEvent(new Event('input'));
+        window.leaving = true;
+        const pending = document.getElementById('artifacts').innerText.includes('Saving…');
+        if ('${action}' === 'in') document.querySelector('#acctslot a').click();
+        else {
+          document.querySelector('#acctslot .sbacct-btn').click();
+          [...document.querySelectorAll('#acctslot [role=menuitem]')].find(b => b.textContent === 'Sign out').click();
+        }
+        return pending;
+      })()`);
+      await until(`!window.leaving && document.readyState === 'complete'`);
+      await send("Fetch.disable");
+      fetchAnswer = null;
+      await fresh(1600, { query: "&ui=next" });
+      await until(`(${row}) !== null`);
+      await ev(`(${row}).click()`);
+      await until(`!!document.querySelector('#artifacts .code-view')`);
+      const text = await ev(`document.querySelector('#artifacts .code-view').textContent`);
+      ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
+    }
   }
 
   // ---- the next UI is behind a flag (page/ui-flag.ts): off by default, the classic page exactly as it was; ?ui=next turns

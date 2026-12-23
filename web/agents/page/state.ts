@@ -33,8 +33,11 @@ export type PageAgent = {
   name(chat: string): string | null;
   /** its short name, for the header, the composer's placeholder and Stop ("Qwen3.5-9B · OpenRouter") */
   label(chat: string): string | null;
-  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[]): import("../../workspace/agent-chat/session").LocalTurn;
+  /** the files open beside a chat now, by address: taken as the person sends a message, given to its turn */
+  opened(chat: string): OpenFile[];
 };
+type OpenFile = { address: string; shown?: boolean };
 export let pageAgent: PageAgent | null = null;
 /** The chat's in-browser agent, if it has one. */
 export const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;

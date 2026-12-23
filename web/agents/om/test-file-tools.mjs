@@ -946,6 +946,8 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(fresh.ok && L.now("/Agents/c/old.txt") === "mine", "N2 save: the version it was given: replaced");
   const nb = await t.save("browser:/Agents/c/x.ipynb", enc.encode("{}"), null);
   ok(!nb.ok && /notebook is made with write/.test(nb.why) && L.now("/Agents/c/x.ipynb") === null, "N2 save: a notebook isn't saved from bytes", nb);
+  const line = await t.save("browser:/Agents/c/log:10", enc.encode("x"), null), written = await t.call("write", { path: "browser:/Agents/c/log:10", content: "x" });
+  ok(!line.ok && line.shown === "browser:/Agents/c/log:10" && written.isError && /lines of a file/.test(written.text) && L.now("/Agents/c/log") === null, "N2 save and write: an address with a line reference (log:10) never makes or changes the file before it (log)", { line, written });
   const host = await t.save("lite:/x.txt", enc.encode("x"), null);
   ok(!host.ok && /only in this browser/.test(host.why) && H.now("/x.txt") === null, "N2 save: outside this browser, nothing without the person's leave", host);
   const anon = await fileTools({ locations: () => [L] }).save("browser:/Agents/c/anon.txt", enc.encode("x"), null);

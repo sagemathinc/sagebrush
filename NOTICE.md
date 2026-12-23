@@ -356,6 +356,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The filters, filter design, windows, splines, linear systems, waveforms
+and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
+`scipy/signal` Python modules, identified at the top of each file.
+The array operations use NumPy, including its FFTs. The compiled signal
+kernels are replaced by Python and NumPy implementations.
+
+`lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
+`_constants.py` for its generated tables, lookups and conversions, and
+its public namespaces and examples follow SciPy's `scipy.constants`.
+
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
 validation, pairwise kernels, k-d tree construction and queries, Procrustes
 analysis and spherical interpolation (scipy/spatial/distance.py, src/,
@@ -527,10 +537,45 @@ dqk21, dqk15i, dqpsrt and dqelg (R. Piessens, E. de Doncker-Kapenga,
 C. Ueberhuber and D. Kahaner, 1983), keeping their routine structure,
 1-based work arrays, control flow, constants and error counters, so that
 values, error estimates and evaluation counts are SciPy's. QUADPACK is in
-the public domain. SciPy 1.18's `scipy/integrate/__quadpack.c` is a C
-translation of the same Fortran code, under SciPy's BSD license below;
-Sagebrush's translation was checked against it, and its argument handling
-and messages follow SciPy's `_quadpack_py.py`.
+the public domain. The breakpoint and oscillatory extensions of `_qags`
+and the weighted routines in `lib/scipy/_quadpack.py` port dqagpe,
+dqawoe, dqawfe, dqawse, dqawce and their auxiliary rules from SciPy
+1.18.1's C translation, `scipy/integrate/__quadpack.c`. The argument
+handling and messages follow SciPy's `_quadpack_py.py`.
+
+The following license covers the C translation and the AMOS routines
+used for half-integer `jv` in `lib/scipy/special.py` (besj, seri, mlri
+and gamln from SciPy 1.18.1's `xsf/amos/amos.h`).
+
+```
+Copyright (C) 2024 SciPy developers
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+a. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+b. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+c. Names of the SciPy Developers may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The SciPy wrapper license follows.
 
 ```
 Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.

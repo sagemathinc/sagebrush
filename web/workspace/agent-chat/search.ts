@@ -14,10 +14,15 @@ export interface SearchOptions {
   wholeWord?: boolean;
   /** at most this many hits (default 10,000); `capped` says there were more */
   max?: number;
+  /** a field whose hits are in the result even past `max` (the one a result of Search chats opens; the hit shown) */
+  reach?: FieldRef;
 }
 
 /** Where a field's text is: the person's or the agent's words, a tool row's line (name and summary) or its body. */
 export type Field = "text" | "summary" | "body";
+
+/** A field by its place: a turn's part too, as one message's text is several parts where a steer split it. */
+export type FieldRef = { entry: string; part?: number; field?: Field; key?: string };
 
 /** One searchable text of the chat, in the order the chat shows them. */
 export interface SearchField {
@@ -47,9 +52,12 @@ export interface Hit {
   end: number;
   /** this hit's place among the hits of its field (0 first) */
   nth: number;
+  /** its place among all the matches of the chat (0 first): past `max`, not its index in the result */
+  ord: number;
 }
 
-export interface SearchResult { hits: Hit[]; capped: boolean }
+/** `total`: the matches counted, all of them unless `capped` (then there are at least that many). */
+export interface SearchResult { hits: Hit[]; capped: boolean; total: number }
 
 /** A tool row's line, as the chat shows it: a terminal's command, else the tool's name and what it worked on. */
 export const toolLine = (t: { tool: string; name?: string; summary?: string }) => (t.tool === "terminal" ? t.summary ?? t.name ?? "" : `${t.name ?? t.tool} ${t.summary ?? ""}`);
@@ -92,59 +100,50 @@ function* turnFields(t: Turn, users: Map<string, UserEntry>): Generator<SearchFi
 
 const WORD = /[\p{L}\p{N}_]/u;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// (the lower-case copy of a long text, kept: a chat's 8 MB of tool output isn't lower-cased again at every keystroke)
-const lowered = new Map<string, string>();
-let loweredChars = 0;
-function lower(s: string): string {
-  if (s.length < 4096) return s.toLowerCase();
-  let l = lowered.get(s);
-  if (l === undefined) {
-    if (loweredChars > 64e6) { lowered.clear(); loweredChars = 0; }
-    l = s.toLowerCase();
-    lowered.set(s, l);
-    loweredChars += s.length;
-  }
-  return l;
-}
+/** Whether a word's letter ends just before `i`, or begins at `i` (whole letters: 𝑥 is two code units). */
+const wordBefore = (s: string, i: number) => i > 0 && WORD.test(/[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(s.slice(Math.max(0, i - 2), i)) ? s.slice(i - 2, i) : s[i - 1]);
+const wordAt = (s: string, i: number) => i < s.length && WORD.test(String.fromCodePoint(s.codePointAt(i)!));
 
 export type Matcher = (text: string, each: (start: number, end: number) => boolean | void) => void;
 
 /** A query's matcher: calls `each` with every match's offsets in a text, in order, until `each` returns false. */
 export function matcher(query: string, o: SearchOptions = {}): Matcher | null {
   if (!query) return null;
-  const q = o.matchCase ? query : query.toLowerCase();
-  const word = (text: string, a: number, b: number) => !o.wholeWord || ((a === 0 || !WORD.test(text[a - 1])) && (b >= text.length || !WORD.test(text[b])));
+  // (case as Unicode folds it, the regular expression's own: σ, ς and Σ are one letter, which lower-casing the two texts
+  //  misses; and as fast over megabytes)
   const re = new RegExp(escapeRe(query), o.matchCase ? "gu" : "giu");
   return (text, each) => {
-    if (!text) return;
-    const hay = o.matchCase ? text : lower(text);
-    // (a text whose lower case is of another length (a few letters lower-case to two): offsets from the text itself)
-    if (hay.length !== text.length) {
-      re.lastIndex = 0;
-      for (let m; (m = re.exec(text)); ) {
-        if (!m[0].length) { re.lastIndex++; continue; }
-        if (word(text, m.index, m.index + m[0].length) && each(m.index, m.index + m[0].length) === false) return;
-      }
-      return;
+    re.lastIndex = 0;
+    for (let m; (m = re.exec(text)); ) {
+      const a = m.index, b = a + m[0].length;
+      if (o.wholeWord && (wordBefore(text, a) || wordAt(text, b))) continue;
+      if (each(a, b) === false) return;
     }
-    for (let i = hay.indexOf(q); i >= 0; i = hay.indexOf(q, i + q.length)) if (word(text, i, i + q.length) && each(i, i + q.length) === false) return;
   };
 }
 
 /** The hits of `query` in the thread, in the order the chat shows them. */
 export function searchThread(thread: Thread, query: string, o: SearchOptions = {}): SearchResult {
-  const m = matcher(query, o), max = o.max ?? 10_000, hits: Hit[] = [];
-  if (!m) return { hits, capped: false };
-  let capped = false;
+  const m = matcher(query, o), max = o.max ?? 10_000, hits: Hit[] = [], to = o.reach;
+  if (!m) return { hits, capped: false, total: 0 };
+  let capped = false, total = 0, reached = !to;
   for (const f of fieldsOf(thread)) {
+    const want = !reached && f.entry === to!.entry && (to!.part === undefined || f.part === to!.part) && (to!.field === undefined || f.field === to!.field) && (to!.key === undefined || f.key === to!.key);
     let nth = 0;
     m(f.text, (start, end) => {
-      if (hits.length >= max) { capped = true; return false; }
-      hits.push({ entry: f.entry, kind: f.kind, part: f.part, field: f.field, key: f.key, ...(f.turn ? { turn: f.turn } : {}), start, end, nth: nth++ });
+      if (want ? nth >= max : hits.length >= max) {
+        capped = true;
+        // (past the cap, only counted, on to the field asked for)
+        if (want || reached) return false;
+        total++;
+        return;
+      }
+      hits.push({ entry: f.entry, kind: f.kind, part: f.part, field: f.field, key: f.key, ...(f.turn ? { turn: f.turn } : {}), start, end, nth: nth++, ord: total++ });
     });
-    if (capped) break;
+    if (want) reached = true;
+    if (capped && reached) break;
   }
-  return { hits, capped };
+  return { hits, capped, total };
 }
 
 /** The ids of the entries (messages and turns) with a hit; a steer's hit also counts for the turn it went into. */

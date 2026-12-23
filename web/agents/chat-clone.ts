@@ -6,7 +6,7 @@
 // waiting for the person's approval again), questions waiting. "Start with a summary of this chat" (off by default):
 // the chat's last few exchanges, given to the clone with its first message (the preamble a switch of agents uses).
 // A host's chat is cloned by its host (chat.clone, autohost src/main.ts cloneChat); a browser's here. Plain DOM.
-import type { Artifact, Thread, Turn, UserEntry } from "../workspace/agent-chat/events";
+import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
@@ -62,19 +62,20 @@ export function openFilesOf(t: Thread): Artifact[] {
   return t.artifacts.filter((a) => !closed.has(a.id)).map((a) => ({ ...JSON.parse(JSON.stringify(a)), turn_id: "" }));
 }
 
-/** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words. */
+/** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words; never a note, nor a message
+ *  still waiting in the queue (neither was sent), nor anything from before the last "Context cleared" line. */
 export function lastExchanges(t: Thread, n: number): string {
   const ex: string[][] = [];
-  for (const e of t.entries) {
-    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.text.trim()) ex.push([`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`]); continue; }
+  for (const e of sinceClear(t.entries)) {
+    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) ex.push([`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`]); continue; }
     const text = (e as Turn).parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
     if (text) (ex.at(-1) ?? (ex[0] = [])).push(`**Agent:** ${text}`);
   }
   const s = ex.slice(-Math.max(1, n)).map((x) => x.join("\n\n")).join("\n\n");
   return s.length > 24_000 ? "(earlier parts left out)\n\n" + s.slice(-24_000) : s;
 }
-/** The clone's preamble, from its source's last exchanges. */
-export const clonePreamble = (t: Thread, n: number) => { const x = lastExchanges(t, n); return x.trim() ? `You are a clone of the agent in the chat "${t.title}": a new chat with the same settings, which starts fresh. Its last ${n === 1 ? "exchange" : `${n} exchanges`}, as Markdown, so you know where it was:\n\n${x}` : ""; };
+/** The clone's preamble, from its source's last exchanges (never its title, which can be a note's first line). */
+export const clonePreamble = (t: Thread, n: number) => { const x = lastExchanges(t, n); return x.trim() ? `You are a clone of another chat's agent: a new chat with the same settings, which starts fresh. That chat's last ${n === 1 ? "exchange" : `${n} exchanges`}, as Markdown, so you know where it was:\n\n${x}` : ""; };
 
 /** The Clone… dialog for chat `t`: what the clone gets, its options; resolves with the new chat's id, or null. */
 export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
@@ -108,11 +109,11 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     if (au) rows.push(["Authority", el("span", { className: "cl-auth" }, `Same authority as ${tt.handle ? `@${tt.handle}` : `"${t.title}"`}: tags `, ...(tagTicks.length ? tagTicks.flatMap((c, i) => [...(i ? [", "] : []), el("label", { className: "cl-tick" }, c, document.createTextNode(c.dataset.tag!))]) : ["none"]), scopesLine, ...(coordTick ? [" · ", el("label", { className: "cl-tick" }, coordTick, "coordinator")] : []))]);
     const dl = el("dl");
     for (const [k, v] of rows) dl.append(el("dt", { textContent: k }), el("dd", {}, v));
-    const turns = t.entries.filter((e) => e.kind === "turn").length;
+    const turns = sinceClear(t.entries).filter((e) => e.kind === "turn").length;
     const sum = el("input", { type: "checkbox", className: "cl-summary" }), n = el("input", { type: "number", min: "1", max: "20", value: "3", className: "cl-n" });
     n.setAttribute("aria-label", "How many exchanges");
     const sumRow = el("label", { className: "cl-opt" }, sum, el("span", {}, "Start with a summary of this chat: its last ", n, " exchanges, given to the clone with its first message. Off: it starts fresh, knowing nothing of this chat."));
-    if (!turns) { sum.disabled = true; sumRow.title = "This chat has no exchanges yet"; }
+    if (!turns) { sum.disabled = true; sumRow.title = t.entries.some((e) => e.kind === "turn") ? "This chat has no exchanges since its context was cleared" : "This chat has no exchanges yet"; }
     else if (d.summarizes && !d.summarizes(t)) { sum.disabled = true; sumRow.title = "This chat's agent can't be given a summary from here: the clone starts fresh"; }
     const nSensors = d.sensorsOf(t);
     const sens = el("input", { type: "checkbox", className: "cl-sensors" });

@@ -11,6 +11,7 @@ import { hooks } from "./hooks";
 import { mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
+import { fileOpened } from "./hooks";
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
@@ -158,15 +159,15 @@ export async function mayLeaveThread(): Promise<boolean> {
   if (!(await mayClosePane(from)) || current().id !== from) return false;
   // (its hosts close first: one that can't keep its content keeps the thread; meanwhile the thread is being left, so
   //  an agent's run its pane let go knows it was a switch, not a close (paneRun's `left`))
-  leavingThread = from;
-  try {
-    return (await releaseHosts(from)) && current().id === from;
-  } finally {
-    leavingThread = null;
-  }
+  return (await leaveHosts(from)) && current().id === from;
 }
-/** The thread being left while its hosts are let go (mayLeaveThread), else null. */
+/** The thread (or Home, its files as one) being left while its hosts are let go (leaveHosts), else null. */
 export let leavingThread: string | null = null;
+/** A thread's or Home's hosts let go as it's left, its tabs kept: whether it may be left. */
+export async function leaveHosts(id: string): Promise<boolean> {
+  leavingThread = id;
+  try { return await releaseHosts(id); } finally { leavingThread = null; }
+}
 
 /** Before a pane or thread closes: a running cell is stopped only if the person says so. */
 export async function mayClosePane(threadId: string | null): Promise<boolean> {
@@ -287,7 +288,7 @@ export function artifactBrowser() {
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
       Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === openArtifact ? "shown" : ""].filter(Boolean).join(" · ") }),
     );
-    b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); renderArtifacts(); };
+    b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); fileOpened(t, x.id); renderArtifacts(); };
     list.append(b);
   }
   if (!t.artifacts.length) list.append(Object.assign(document.createElement("p"), { textContent: "Nothing yet: what the agent makes, and the files it opens, show here." }));
@@ -370,7 +371,7 @@ export function renderArtifacts() {
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
     for (const t of head.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
-      t.onclick = () => ((setOpenArtifact(t.dataset.tab!)), renderArtifacts());
+      t.onclick = () => (setOpenArtifact(t.dataset.tab!), fileOpened(thread, t.dataset.tab!), renderArtifacts());
       // (a double click on a preview's tab keeps it)
       if (uiNext()) t.ondblclick = () => pinTab(thread, t.dataset.tab!);
       // (a middle click closes it, as a browser's tab; its mousedown doesn't start the page's autoscroll)

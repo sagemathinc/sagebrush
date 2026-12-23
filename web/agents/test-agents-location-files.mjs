@@ -20,7 +20,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
-const STORE = "sagebrush-agents-preview-v1";
+const STORE = "sagebrush-agents-preview-v1"; // (the classic UI's chats)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
@@ -364,8 +364,44 @@ try {
   const listening = await ev(watchers);
   await tap(closeX);
   await settle(`!${closeX}`);
+  // (the chat's other tab, shown now, is of a place that isn't connected here either: closed too)
+  const other = `[...document.querySelectorAll('#artifacts [data-close^="loc:cloud:"]')].find((x) => x.offsetParent !== null)`;
+  await settle(`!!${other}`);
+  await tap(other);
+  await settle(`!${other}`);
   ok("LF-no-leak-away", (await ev(watchers)) === listening - 1 && !(await ev(`!!${closeX}`)), "a tab whose place isn't connected, closed: gone, its listener with it", { listening, now: await ev(watchers) });
   ok("LF-review-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // ---- Home's files, as a chat's: its place gone with text unsaved, a chat is still a click away, and the text is there
+  //      when Home and the place are back
+  const inHome = `document.body.classList.contains("file-main")`;
+  await tap(`document.getElementById("brand")`);
+  await settle(inHome);
+  await register("home");
+  await until(`!!${row("notes.txt", "machine:test")}`, 10000);
+  await tap(row("notes.txt", "machine:test"));
+  await settle(`!!${toggle}`);
+  await tap(toggle);
+  await settle(`!!${TA}`);
+  await typeEnd(" unsaved");
+  await ev(`(window.__testLoc.theirs("/notes.txt", "home, changed there"), true)`);
+  await settle(`/changed elsewhere/.test(${bar})`);
+  const homeText = await ev(`${TA}?.value ?? ""`), wasHome = await ev(inHome);
+  await unregister();
+  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`);
+  await tap(`document.querySelector("#threads [data-thread]")`);
+  await settle(`!${inHome}`);
+  ok("LF-home-gone-place-leave", wasHome && homeText === "home unsaved" && !(await ev(inHome)) && (await asksToLeave()), "Home's file with unsaved text, its place gone: a chat's click leaves Home, and leaving the page still asks", { wasHome, homeText, bar: await ev(bar) });
+  await tap(`document.getElementById("brand")`);
+  await settle(inHome);
+  await register("home, changed there");
+  await settle(`${TA}?.value === "home unsaved"`);
+  ok("LF-home-gone-place-back", (await ev(`${TA}?.value`)) === "home unsaved" && (await ev(`${NOTES}.t`)) === "home, changed there", "…Home and the place back: the text put back, theirs untouched", await ev(`({ ta: ${TA}?.value, now: ${NOTES}.t })`));
+  await tap(barBtn("/Reload theirs/"));
+  await settle(`${TA}?.value === "home, changed there"`);
+  await tap(closeX);
+  await settle(`!${closeX}`);
+  await tap(`document.querySelector("#threads [data-thread]")`);
+  await settle(`!${inHome}`);
   // (a tab of it again, for the classic UI's case)
   await register("# Notes\n\nthere now");
   await until(`!!${row("notes.txt", "machine:test")}`, 10000);
@@ -374,6 +410,9 @@ try {
   await sleep(300);
 
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
+  // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier
+  //  build's next UI, which shared them, opened it)
+  ok("LF-classic-record", (await ev(`(async () => { await window.__sbChatStore.flush(); const s = await window.__sbChatStore.read(); localStorage.setItem(${JSON.stringify(STORE)}, JSON.stringify({ threads: s.threads, current: s.current })); return s.threads.find((t) => t.id === s.current)?.artifacts.at(-1)?.location; })()`)) === "machine:test", "(the chat, with another place's file as its last tab, put in the classic UI's own record)");
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);

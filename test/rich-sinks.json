@@ -960,10 +960,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_TEST_HOOKS__: String(TEST_HOOKS), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } }); #0": {
-   "kind": "renderer",
-   "owner": "renderer"
-  },
   "web/docsearch-ui.ts :: makeDocDialog :: dlg.innerHTML = `<div class=\"dhead\"><h2 id=\"${id}\"></h2><button type=\"button\" data-d=\"close\">Close</button></div> #0": {
    "kind": "host",
    "owner": "host"
@@ -995,6 +991,14 @@
    "readers": []
   },
   "web/workspace/file-show.ts :: text :: if (f.size < 512 << 10) pre.innerHTML = colorBlock(text(), ext); else pre.textContent = text(); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/chips.ts :: chipHtml :: t.innerHTML = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/chips.ts :: markAddresses :: t.innerHTML = escaped; #0": {
    "kind": "host",
    "owner": "host"
   }

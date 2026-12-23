@@ -23,16 +23,18 @@ import { NEW_MESSAGE, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
-import { PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
+import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
+import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
-import { locations as allLocations } from "../../workspace/locations";
+import { locations as allLocations, type FileLocation } from "../../workspace/locations";
 import type { ToolOut, ToolSpec, Tools } from "./harness";
 import { authorOf, type Author } from "../../workspace/author";
-import { BROWSER_PLACE } from "../../workspace/address";
+import { BROWSER_PLACE, resolve as resolveAddress } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { filesMade, folderFor, folderOf, leftOut, nameFolder } from "./folder";
 import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
-import type { Draft, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -206,22 +208,12 @@ export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type:
 export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META];
 export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
-/** What a chat's working folder is named by, as the model is told the name: the first message sent since the context was
- *  last cleared, its first line (a new chat's title), never the title itself, which may be a note's, or the name of the
- *  chat it was cloned from. Nothing sent since (Retry of a message from before the clear): no name, so "chat". */
-const sentName = (t: { entries?: Thread["entries"] }): string => {
-  const es = t.entries ?? [], cut = es.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
-  const first = es.slice(cut + 1).find((e) => e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && !e.marker);
-  return first?.kind === "user" ? first.text.split("\n")[0].slice(0, 48) : "";
-};
-/** A chat's working folder in this browser (a path): /Agents/<its name, then its id's start>, named once and kept. */
-export const folderFor = (t: { id: string; entries?: Thread["entries"] }) => `/Agents/${(sentName(t) || "chat").replace(/[^\w .()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim().replace(/^\.+/, "") || "chat"} ${t.id.replace(/[^\w-]/g, "").slice(0, 4) || "0000"}`;
-
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
  *  margin. fitMsgs counts the system prompt in it (with the tools' list, which jsonStepStreamFn adds to it, and which it
  *  never cuts): the history gets what the tools leave. */
 export const localBudget = (ctxTokens: number, maxTokens: number) => Math.max(1000, (ctxTokens - maxTokens - 300) * 3);
 
+export { filesMade, folderFor };
 /** Keys by their providers' formats (OpenRouter's, Anthropic's, OpenAI's, GitHub's). */
 const KEYLIKE = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}/g;
 /** The keys this browser keeps (of any length: a short one for an endpoint on this computer as its exact text, as an
@@ -229,32 +221,17 @@ const KEYLIKE = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:pro
 export function scrubKeys(s: string): string {
   return scrubSecrets(s, allKeys()).replace(KEYLIKE, "[key]");
 }
+/** Whether `a` is a file's address here: a place of the page's locations (never "data:2026.csv" or "https://…"). */
+const isAddress = (locs: FileLocation[]) => (a: string) => { try { resolveAddress(a, locs); return true; } catch { return false; } };
 /** A reply's code telling the person to run open(<address>): the address itself, since a file appears beside the chat
- *  by itself (the prototype's tidyReply). */
-export function tidyReply(t: string): string {
+ *  by itself (the prototype's tidyReply); any other open(…) is the person's code, left as it is. */
+export function tidyReply(t: string, address: (a: string) => boolean = isAddress(allLocations())): string {
+  const said = (m: string, rest: unknown[], lead = "") => { const { a } = rest.at(-1) as { a: string }; return address(a) ? `${lead}\`${a}\`` : m; };
   const A = `["'](?<a>[a-z][\\w-]*:[^"'\\n]+)["']`;
   return t
-    .replace(new RegExp(`(^|\\n)(\`{3,}|~{3,})[\\w-]*[ \\t]*\\n[ \\t]*open\\(\\s*${A}\\s*\\)[ \\t;]*\\n\\2[ \\t]*(?=\\n|$)`, "g"), (_m, lead, _f, ...rest) => `${lead}\`${(rest.at(-1) as { a: string }).a}\``)
-    .replace(new RegExp(`\`open\\(\\s*${A}\\s*\\)\``, "g"), (_m, ...rest) => `\`${(rest.at(-1) as { a: string }).a}\``);
+    .replace(new RegExp(`(^|\\n)(\`{3,}|~{3,})[\\w-]*[ \\t]*\\n[ \\t]*open\\(\\s*${A}\\s*\\)[ \\t;]*\\n\\2[ \\t]*(?=\\n|$)`, "g"), (m, lead, _f, ...rest) => said(m, rest, lead))
+    .replace(new RegExp(`\`open\\(\\s*${A}\\s*\\)\``, "g"), (m, ...rest) => said(m, rest));
 }
-/** The files this chat's agents created or changed (since its last "Context cleared"), from their tool rows' results:
- *  a write or an edit that succeeded, and what run_python saved. For a model taking over the chat. */
-export function filesMade(t: Thread): string[] {
-  let es = t.entries;
-  const cut = es.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
-  if (cut >= 0) es = es.slice(cut + 1);
-  const out = new Set<string>();
-  for (const e of es) {
-    if (e.kind !== "turn") continue;
-    for (const c of Object.values(e.tools ?? {})) {
-      if (c.status !== "ok") continue;
-      if ((c.tool === "write" || c.tool === "edit") && c.summary) out.add(c.summary);
-      for (const m of String(c.output ?? "").matchAll(/\[saved: ([^\]]+)\]/g)) for (const a of m[1].split(", ")) out.add(a.trim());
-    }
-  }
-  return [...out].slice(-40);
-}
-
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
 const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
@@ -302,14 +279,14 @@ export function earlierOf(t: Thread): string {
 }
 /** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
 export function historyOf(t: Thread): Msg[] {
-  let es = t.entries;
-  const cut = es.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
-  if (cut >= 0) es = es.slice(cut + 1);
+  const es = sinceClear(t.entries);
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
+  // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
+  const now = es.findLast((e): e is Turn => e.kind === "turn" && !e.outcome)?.answers;
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
-    if (e.kind === "user") { if (e.mode !== "note" && !e.marker && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
+    if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && e.id !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
     // (a completed turn's answer only: a failed or interrupted one, and our own "_I stopped …_" notes, aren't history)
     if (e.outcome !== "completed") continue;
     const text = textOf(e).split("\n\n").filter((x) => !/^_.*_$/s.test(x.trim())).join("\n\n").trim();
@@ -333,7 +310,8 @@ export function openModels(d: OMDeps) {
   const seenBy = new Map<string, Set<string>>();
   const seenOf = (k: string) => { let s = seenBy.get(k); if (!s) seenBy.set(k, (s = new Set())); return s; };
 
-  function turn(prompt: string, emit: (d: Draft) => void, chat: string): LocalTurn {
+  /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's). */
+  function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat)): LocalTurn {
     const ac = new AbortController();
     const steers: string[] = [];
     // (the turn's open questions (the repeat pause's, the paid version's), answered by the card's buttons)
@@ -355,7 +333,8 @@ export function openModels(d: OMDeps) {
       emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
       if (m.provider === "openrouter" && !keyFor(keySlot(m))) return finish("error", { code: "no_key", message: "OpenRouter needs your key: choose the model again (its name in the header) and enter it. It stays in this browser." });
       let mid = 0;
-      const say = (text: string) => { const id = `m${++mid}`; emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: tidyReply(text) }); };
+      const tidy = (x: string) => tidyReply(x, isAddress((d.files?.locations ?? allLocations)()));
+      const say = (text: string) => { const id = `m${++mid}`; emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: tidy(text) }); };
       // (a model on this browser's GPU: its download and load said on a card in the turn (model_prep), never in Thinking;
       //  its time not counted as the turn's own)
       const local = m.provider === "webllm";
@@ -384,7 +363,8 @@ export function openModels(d: OMDeps) {
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
-      const asked = withTools && d.context ? `${prompt}\n\n${contextNote(d.context(chat))}` : prompt;
+      // (never one in a folder from before the last clear, taken with a message queued before it)
+      const asked = withTools && opened ? `${prompt}\n\n${contextNote(opened.filter((o) => !leftOut(t, o.address)))}` : prompt;
       let text = asked;
       if (!own) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
@@ -394,11 +374,17 @@ export function openModels(d: OMDeps) {
         const before = [earlier, madeWords].filter(Boolean).join("\n\n");
         if (before) text = `${before}\n\n${NEW_MESSAGE}${asked}`;
       }
-      // (its working folder in this browser: named once, at its first turn with the tools, and kept with the chat)
-      if (withTools && !t.omFolder) { t.omFolder = folderFor(t); d.save(); }
-      const folder = t.omFolder ?? folderFor(t), folderAddr = `${BROWSER_PLACE}:${folder}/`;
-      // (a clone's summary of the chat it came from (chat-clone.ts): with its first message (and its context note), once)
+      // (a clone's summary of the chat it came from (chat-clone.ts): with its first message, once)
       if (m.preamble) { text = `${m.preamble}\n\n---\n\n${NEW_MESSAGE}\n${asked}`; delete m.preamble; d.save(); }
+      // (its working folder in this browser: named at its first turn with the tools, and at the first one after a clear,
+      //  and kept with the chat; never the name of a folder there is)
+      if (withTools && !folderOf(t)) {
+        const loc = (d.files?.locations ?? allLocations)().find((l) => l.kind === "browser" && l.place?.name === BROWSER_PLACE);
+        const there = new Set((await loc?.list("/Agents").catch(() => []) ?? []).map((e) => e.path.toLowerCase()));
+        nameFolder(t, (p) => there.has(p.toLowerCase()));
+        d.save();
+      }
+      const folder = folderOf(t) ?? folderFor(t), folderAddr = `${BROWSER_PLACE}:${folder}/`;
       let spec: PiSpec;
       // (this browser's model: its step under the engine's lock, reloaded and tried again once if the GPU drops it; its
       //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the
@@ -422,11 +408,11 @@ export function openModels(d: OMDeps) {
       const streamed = new Set<string>();
       const texts = new Map<string, string>();
       const stream = (turn: number, delta: string) => { const id = `p${runs}-${turn}`; if (!streamed.has(id)) { streamed.add(id); emit({ type: "message_revised", message: id, revision: 1 }); } texts.set(id, (texts.get(id) ?? "") + delta); emit({ type: "text_delta", message: id, revision: 1, text: delta }); };
-      // (a streamed reply that tells the person to run open(<address>): shown again with the address alone (tidyReply))
-      const tidyStreamed = () => { for (const [id, t0] of texts) { const t1 = tidyReply(t0); if (t1 !== t0) { texts.set(id, t1); emit({ type: "message_revised", message: id, revision: 3 }); emit({ type: "text_delta", message: id, revision: 3, text: t1 }); } } };
+      // (a streamed reply that tells the person to run open(<address>): shown again with the address alone (tidy))
+      const tidyStreamed = () => { for (const [id, t0] of texts) { const t1 = tidy(t0); if (t1 !== t0) { texts.set(id, t1); emit({ type: "message_revised", message: id, revision: 3 }); emit({ type: "text_delta", message: id, revision: 3, text: t1 }); } } };
       // (a question in the turn, Continue or Stop: an attention card the person answers; Stop (or the Stop button) ends it)
-      // (its buttons' words, and what the card says once answered: a question, not a permission)
-      const ask = (id: string, title: string, summary: string, words = { buttons: "two" as const, allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" }) => new Promise<boolean>((resolve) => {
+      // (`words`: its buttons', and what the card says once answered; Allow and Deny without them)
+      const ask = (id: string, title: string, summary: string, words: { buttons?: "two"; allow?: string; deny?: string; allowed?: string; denied?: string } = {}) => new Promise<boolean>((resolve) => {
         if (ac.signal.aborted) return resolve(false);
         emit({ type: "attention", id, kind: "question", state: "open", title, summary, ...words });
         const onAbort = () => answerIt(false);
@@ -436,7 +422,7 @@ export function openModels(d: OMDeps) {
       });
       // (no step cap: the same call REPEAT_PAUSE times in a row pauses the turn (William, Dec 20): Continue or Stop)
       const askRepeat = async (tool: string, times: number) => {
-        const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row.`);
+        const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row.`, { buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
         if (!go) { repeatStop = tool; ac.abort(); }
         return go;
       };
@@ -455,7 +441,7 @@ export function openModels(d: OMDeps) {
         missed: (shown: string) => say(missedNotice(shown)),
         ...(d.files.open ? { open: (loc, e, shown) => d.files!.open!(loc, e, shown, chat) } : {}),
         // (notebook_check's code cells: run on a copy, in this browser's Python)
-        runCells: d.files.runCells ?? ((cells, signal) => runCells(cells, signal)),
+        runCells: d.files.runCells ?? runCells,
       } : null;
       const ft = files ? fileTools(files) : null;
       // (Python's working folder: the chat's own in this browser; its files given to the run, what it saved kept by the
@@ -466,16 +452,17 @@ export function openModels(d: OMDeps) {
         async files() {
           const loc = browserLoc();
           if (!loc) return [];
-          const out: { path: string; bytes: Uint8Array; sha256: string }[] = [];
-          let total = 0;
+          // (each one's most is what save keeps, so what a run saved is there for the next; what isn't given is said)
+          const out: Awaited<ReturnType<PyFolder["files"]>> = [];
+          let total = 0, given = 0;
           const walk = async (dir: string, depth: number) => {
             const es = await loc.list(dir).catch(() => []);
             for (const e of es) {
-              if (out.length >= 200 || total > 24 << 20) return;
-              if (e.kind === "folder") { if (depth < 3) await walk(e.path, depth + 1); continue; }
-              if (e.size > 4 << 20 || /\.ipynb$|\.board\.json$/i.test(e.path)) continue;
-              const got = await loc.read(e.path).catch(() => null);
-              if (got) { out.push({ path: e.path, bytes: got.bytes, sha256: got.sha256 }); total += got.bytes.length; }
+              if (e.kind === "folder") { if (depth < FOLDER_DEPTH) await walk(e.path, depth + 1); else out.push({ path: e.path, bytes: null, sha256: "" }); continue; }
+              if (/\.ipynb$|\.board\.json$/i.test(e.path)) continue;
+              const got = given < FOLDER_FILES && e.size <= PAGE_READ_MAX && total + e.size <= FOLDER_MAX ? await loc.read(e.path).catch(() => null) : null;
+              out.push(got ? { path: e.path, bytes: got.bytes, sha256: got.sha256 } : { path: e.path, bytes: null, sha256: "" });
+              if (got) { given++; total += got.bytes.length; }
             }
           };
           await walk(folder, 0);
@@ -531,7 +518,7 @@ export function openModels(d: OMDeps) {
             if (rid && s.result) {
               rowOf.delete(s);
               const body = s.result.text;
-              emit({ type: "tool_call_finished", call: rid, status: s.result.isError ? "error" : "ok", duration_ms: s.toolMs ?? Date.now() - (startOf.get(s) ?? Date.now()), body: body.slice(0, 8000), ...(body.length > 8000 ? { body_cut: true as const } : {}) });
+              emit({ type: "tool_call_finished", call: rid, status: s.result.isError ? "error" : "ok", duration_ms: s.toolMs ?? Date.now() - (startOf.get(s) ?? Date.now()), body: body.slice(0, 8000), ...(body.length > 8000 ? { body_cut: true as const } : {}), ...(s.tool === "run_python" ? { saved: s.result.saved ?? [] } : {}) });
               if (s.result.isError && s.tool) { const k = callWords(s.tool, s.args ?? {}), f = fails.get(k) ?? { n: 0, err: "", what: k }; f.n++; f.err = body.replace(/^Error: /, "").split("\n")[0].slice(0, 300); fails.set(k, f); }
             }
             if (s.tool !== "final") return;
@@ -586,7 +573,8 @@ export function openModels(d: OMDeps) {
           return finish("error", credit ? { code: "credit_limit", message: credit } : m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: "model", message: m0 });
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
-        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}_` : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
+        const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
+        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${why}_` : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
         finish("completed");
       } catch (e) {
         finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) });

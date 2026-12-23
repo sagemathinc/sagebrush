@@ -3,10 +3,11 @@
 // person's message boxed with the copy button over it, Retry on an interrupted turn, the chat's ⋯ menu (by right-click
 // and keys too) with Clone… and Clear context… (and "/clear"), and Escape, which stops a running turn only from the
 // composer with nothing open (William, Dec 17: a turn "Interrupted" he never stopped). The classic UI (the default)
-// shows none of it, as before. The scripted agent answers; an open model's chat is one kept in the chats' store (its
-// model is never asked: nothing here runs a turn on it).
+// shows none of it, as before. The scripted agent answers; an open model's chat is one kept in the chats' store, its
+// model a stand-in for OpenRouter on this computer, which keeps what each request held.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-chat-polish.mjs
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -25,14 +26,47 @@ const ok = (id, cond, msg, detail) => {
 
 // ---- smart paste's guess, apart from the page (smart-paste.ts's pure part)
 {
-  const { guessLanguage, pasteChoices, fenced, isBlockPaste } = await import("../workspace/agent-chat/smart-paste.ts");
+  const { guessLanguage, pasteChoices, fenced, isBlockPaste, inOpenBlock } = await import("../workspace/agent-chat/smart-paste.ts");
   const py = "import numpy as np\n\ndef f(x):\n    return np.sin(x)\n";
   ok("SP-guess", guessLanguage(py)?.id === "python" && guessLanguage("\\begin{align}\n  x &= \\frac{1}{2}\n\\end{align}")?.id === "latex" && guessLanguage('{"a": [1, 2]}')?.id === "json" && guessLanguage("R.<x> = PolynomialRing(QQ)\nf = x^2 + 1\nf.factor()")?.id === "sage", "the language guessed: Python, LaTeX, JSON, Sage");
   const prose = pasteChoices("Dear William,\nthe proof works.\nBest");
   ok("SP-choices", pasteChoices(py).default === "lang" && pasteChoices(py).choices.join() === "markdown,code,lang" && prose.default === "markdown" && !prose.lang, "code: its language first; prose: Markdown", { py: pasteChoices(py), prose });
   ok("SP-fence", fenced("a ``` b\nc", "text") === "````text\na ``` b\nc\n````" && fenced("x", "", "before", "after") === "\n```\nx\n```\n", "a fence longer than any run of backticks in it, on lines of its own");
+  const fence = "```py\nx = 1\n";
+  ok("SP-open-block", !inOpenBlock("") && !inOpenBlock("Look at this:\n") && inOpenBlock("Look at this:\n```py\n") && inOpenBlock(fence) && !inOpenBlock(fence + "```\n") && !inOpenBlock(fence + "```\nand then\n") && inOpenBlock(fence + "```\n~~~\n") && inOpenBlock("so\n$$\nx") && !inOpenBlock("$$\nx\n$$\n"), "a block still open where the paste goes, not one the field starts with");
   ok("SP-threshold", !isBlockPaste("one short line") && isBlockPaste("two\nlines") && isBlockPaste("x".repeat(400)), "the bar for two lines or a long one only");
 }
+
+// ---- a clone's summary: what was sent and answered; never a note, a message still queued, or the chat's title
+{
+  const { clonePreamble } = await import("./chat-clone.ts");
+  const u = (id, text, mode = "sent") => ({ kind: "user", id, text, mode, time: 1 });
+  const t = { id: "t", title: "NOTE-ONLY", artifacts: [], applied_seq: 0, entries: [u("n", "NOTE-ONLY", "note"), u("a", "PUBLIC"), { kind: "turn", turn_id: "T", parts: [{ kind: "message", id: "m", revision: 1, text: "ANSWER" }], tools: {}, attention: {} }, u("q", "UNSENT", "queued")] };
+  const pre = clonePreamble(t, 3);
+  const since = clonePreamble({ ...t, entries: [...t.entries.slice(0, 3), { ...u("c", "Context cleared", "note"), marker: "context-cleared" }, u("b", "SINCE")] }, 3);
+  ok("CL-summary-cleared", /SINCE/.test(since) && !/PUBLIC|ANSWER/.test(since), "…nor anything from before the last \"Context cleared\" line", since);
+  ok("CL-summary", /PUBLIC/.test(pre) && /ANSWER/.test(pre) && !/NOTE-ONLY|UNSENT/.test(pre), "a clone's summary: no note, no title made of one, no message still queued", pre);
+}
+
+// ---- a stand-in for OpenRouter: each chat request kept; a message with SLOW in it is answered after 15 s
+const asked = [];
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization", "access-control-allow-methods": "GET, POST, OPTIONS" };
+const stub = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", async () => {
+    if (req.method !== "POST") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: req.url.endsWith("/key") ? { limit: 2, limit_remaining: 1 } : [] })); }
+    asked.push(body);
+    res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
+    const say = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
+    const said = JSON.parse(body).messages.at(-1).content;
+    if (/SLOW/.test(JSON.stringify(said))) { say({ role: "assistant", content: "slowly" }); await sleep(15_000); }
+    say({ role: "assistant", content: "STAND-IN ANSWER" });
+    say({}, "stop");
+    res.end("data: [DONE]\n\n");
+  });
+});
+await new Promise((r) => stub.listen(0, "127.0.0.1", r));
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -68,7 +102,8 @@ try {
     const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (a turn left running, ended as this load found it: that write done first, or it would come back after the clearing)
+    await ev(`(async () => { await window.__sbChatStore?.flush(); localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -97,6 +132,10 @@ try {
     await key("Enter", 8, "Enter", 13);
     if (wait) await until(wait, 30000);
   };
+  /** Emptied, as if typed over. */
+  const empty = () => ev(`(() => { const ta = document.querySelector('#editor textarea'); ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  /** A message queued (Alt+Enter), a note (Ctrl+Enter). */
+  const queue = async (text, mods = 1) => { await field(); await send("Input.insertText", { text }); await key("Enter", mods, "Enter", 13); };
   /** A paste into the composer's field, as the browser dispatches one (its text in the clipboard data). */
   const paste = (text) => ev(`(() => { const ta = document.querySelector('#editor textarea'); const dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(text)}); ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
   const fieldText = () => ev(`document.querySelector('#editor textarea')?.value ?? null`);
@@ -137,6 +176,16 @@ try {
   await sleep(100);
   ok("SP-plain", short && (await ev(`document.querySelector('.sp-bar').hidden`)), "a short line, and a paste after Ctrl+Shift+V: no bar");
   await sleep(1100); // (Ctrl+Shift+V's plain paste is the one within a second of it)
+  // (into a fence opened below some prose: code already, no bar; below a fence that's closed: the bar)
+  await empty();
+  await send("Input.insertText", { text: "Look at this:\n```python\n" });
+  await paste(py);
+  await sleep(200);
+  const inFence = await ev(`document.querySelector('.sp-bar').hidden`);
+  await empty();
+  await send("Input.insertText", { text: "```python\nx = 1\n```\n" });
+  await paste(py);
+  ok("SP-where", inFence && (await maybe(`!document.querySelector('.sp-bar').hidden`, 3000)), "pasted into a fence opened under some prose: no bar; under a closed one: the bar", { inFence });
 
   // ---- the person's code block, boxed in their bubble, and the copy button over it
   await ev(`(() => { const ta = document.querySelector('#editor textarea'); ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
@@ -189,6 +238,44 @@ try {
   const after = await ev(`({ turns: document.querySelectorAll('#log .turn').length, users: document.querySelectorAll('#log .user').length, retried: document.querySelector('#log .turn .status.retried')?.textContent ?? null, buttons: document.querySelectorAll('#log button.retry').length, running: !document.querySelector('#stop').hidden })`);
   ok("RT-retried", after.turns === 2 && after.users === 1 && after.retried === "Retried below" && after.buttons === 0 && after.running, "Retry: a new turn below, the same message once, the old turn \"Retried below\"", after);
 
+  // (messages queued while another turn ran: a retry is of the message its turn answered, never the last one queued; and
+  //  none is offered once a later message was answered)
+  await fresh();
+  await say("fix the failing tests", `!document.querySelector('#stop').hidden`);
+  await queue("fix another bug");
+  await queue("hello there");
+  await click("#stop");
+  await until(`document.querySelectorAll('#log .turn').length === 2 && !document.querySelector('#stop').hidden`, 10000);
+  await click("#stop");
+  await until(`document.querySelectorAll('#log .turn').length === 3 && document.querySelector('#stop').hidden`, 30000);
+  ok("RT-moved-on", (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "a stopped turn whose queue went on: no Retry, the conversation has moved on");
+  const said = (id, text, mode = "sent") => ({ kind: "user", id, text, mode, time: 1 });
+  const ended = (id, answers, outcome = "interrupted") => ({ kind: "turn", turn_id: id, state: outcome, outcome, parts: [], tools: {}, attention: {}, started: 2, finished: 3, ...(answers ? { answers } : {}) });
+  await fresh({ speed: 0.1, threads: { current: "q", threads: [{ id: "q", title: "Q", applied_seq: 9, artifacts: [], entries: [said("u1", "fix the failing tests"), ended("T1", "u1"), said("u2", "fix another bug"), said("u3", "hello there", "queued"), ended("T2", "u2")] }] } });
+  await until(`!!document.querySelector('#log button.retry')`, 10000);
+  await click("#log button.retry");
+  await maybe(`document.querySelectorAll('#log .turn').length === 3`, 5000);
+  const again = (await chats()).threads[0].entries.at(-1);
+  ok("RT-its-own", again.kind === "turn" && again.answers === "u2", "Retry sends the message its turn answered, not the last one before it", again);
+  await fresh({ threads: { current: "q", threads: [{ id: "q", title: "Q", applied_seq: 9, artifacts: [], entries: [said("u1", "one"), ended("T1"), said("u2", "two"), said("u3", "three"), ended("T2")] }] } });
+  await until(`document.querySelectorAll('#log .turn').length === 2`, 10000);
+  ok("RT-unknown", (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "a turn kept from before turns said which message they answer, with two before it: no Retry");
+  // (a chat the page kept before turns said it: three messages queued behind the first, the last while the second ran, and
+  //  the page closed in the third's turn. The only message between that turn and the one before is the fourth, still
+  //  queued, never sent)
+  const old = [said("u1", "Review the introduction"), ended("T1", null, "completed"), said("u2", "Check the references"), said("u3", "Suggest a title"), ended("T2", null, "completed")];
+  await fresh({ speed: 0.1, threads: { current: "q", threads: [{ id: "q", title: "Q", applied_seq: 9, artifacts: [], entries: [...old, said("u4", "Write a cover letter", "queued"), ended("T3")] }] } });
+  await until(`document.querySelectorAll('#log .turn').length === 3`, 10000);
+  const wrong = await ev(`document.querySelectorAll('#log button.retry').length`);
+  if (wrong) { await click("#log button.retry"); await maybe(`document.querySelectorAll('#log .turn').length === 4`, 5000); }
+  ok("RT-still-queued", wrong === 0, "…or with only one before it that was never sent (still queued): no Retry", { retries: wrong, sent: (await chats()).threads[0].entries.at(-1).answers });
+  // (and a message a steer's turn came before: the agent queued the steer, and ran it first)
+  await fresh({ speed: 0.1, threads: { current: "q", threads: [{ id: "q", title: "Q", applied_seq: 9, artifacts: [], entries: [said("u1", "one"), ended("T1", null, "completed"), { ...said("s1", "steered", "steer"), receipt: "queued" }, said("u2", "two"), ended("T2")] }] } });
+  await until(`document.querySelectorAll('#log .turn').length === 2`, 10000);
+  ok("RT-steer-queued", (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "…or after a steer the agent queued and a message: no Retry");
+  await fresh({ speed: 0.1 });
+  await say("plot a Fourier series", `!document.querySelector('#stop').hidden`);
+
   // ---- Escape, while that turn runs: a menu or a dialog closes and the turn goes on; Escape elsewhere stops nothing;
   //      in the composer, with nothing open, it stops the turn
   await click("#threads .thread-more");
@@ -219,6 +306,14 @@ try {
   await ESC();
   await sleep(300);
   ok("ESC-paste-bar", (await ev(`document.querySelector('.sp-bar').hidden`)) && (await running()) && !(await interrupted2()), "Escape in the composer with a paste's choices open: they close; the turn goes on");
+  // (Escape held: its first press closes the choices, its repeats stop nothing)
+  await empty();
+  await paste("four\nfive\nsix");
+  await maybe(`!document.querySelector('.sp-bar').hidden`, 3000);
+  const held = await ev(`!document.querySelector('.sp-bar').hidden`);
+  for (const [type, autoRepeat] of [["keyDown", false], ["keyDown", true], ["keyDown", true], ["keyUp", false]]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, autoRepeat });
+  await sleep(300);
+  ok("ESC-held", held && (await ev(`document.querySelector('.sp-bar').hidden`)) && (await running()) && !(await interrupted2()), "Escape held with a paste's choices open: they close; the turn goes on");
   await click("#log");
   await ev(`(document.activeElement?.blur?.(), true)`);
   const where = await ev(`document.activeElement?.tagName`);
@@ -305,11 +400,19 @@ try {
   const st = await chats();
   const omt = st.threads.find((t) => t.id === "omchat");
   ok("CLR-slash", (await markers()).length === 2 && omt.entries.filter((e) => e.marker === "context-cleared").length === 2 && !omt.entries.some((e) => e.kind === "user" && e.text === "/clear"), "/clear, confirmed: a second line; nothing sent", omt.entries.map((e) => e.marker ?? e.kind));
+  // (Clone… of it: nothing said since the clear, so no summary to start with)
+  const cloneDlg = async () => {
+    await click("#threads .thread-more");
+    await until(`!!document.querySelector('.tmenu')`, 3000);
+    await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clone…'))`);
+    await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  };
+  await cloneDlg();
+  const none = await ev(`({ off: document.querySelector('.cl-dlg .cl-summary').disabled, why: document.querySelector('.cl-dlg .cl-summary').closest('label').title })`);
+  ok("CL-cleared", none.off && /since its context was cleared/.test(none.why), "a cleared chat's clone: no summary of what was said before the clear", none);
   // (Clone… with a summary: the model and its settings, not its transcript; the summary for its first message)
-  await click("#threads .thread-more");
-  await until(`!!document.querySelector('.tmenu')`, 3000);
-  await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clone…'))`);
-  await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  await fresh({ threads: kept });
+  await cloneDlg();
   const od = await ev(`({ agent: [...document.querySelectorAll('.cl-dlg dd')][1]?.textContent, summary: document.querySelector('.cl-dlg .cl-summary').disabled })`);
   await click(".cl-dlg .cl-summary");
   await click(".cl-dlg .cl-go");
@@ -317,8 +420,102 @@ try {
   await sleep(500);
   const st2 = await chats();
   const oc = st2.threads.find((t) => t.id === st2.current);
-  ok("CL-open-model", od.agent === "Agent 1B · OpenRouter · temperature 0.3" && !od.summary && oc.id !== "omchat" && oc.openModel?.model === "tiny/agent-1b" && oc.openModel.temperature === 0.3 && !oc.omSession && /You are a clone of the agent in the chat "Open model chat"/.test(oc.openModel.preamble ?? "") && /It is 4\./.test(oc.openModel.preamble ?? ""), "an open model's clone: its model and settings, never its transcript; ticked, the summary for its first message", { od, oc: { openModel: oc.openModel, omSession: !!oc.omSession } });
+  ok("CL-open-model", od.agent === "Agent 1B · OpenRouter · temperature 0.3" && !od.summary && oc.id !== "omchat" && oc.openModel?.model === "tiny/agent-1b" && oc.openModel.temperature === 0.3 && !oc.omSession && /You are a clone of another chat's agent/.test(oc.openModel.preamble ?? "") && !/Open model chat/.test(oc.openModel.preamble) && /It is 4\./.test(oc.openModel.preamble ?? ""), "an open model's clone: its model and settings, never its transcript; ticked, the summary for its first message", { od, oc: { openModel: oc.openModel, omSession: !!oc.omSession } });
+  // (a clone cleared before its first message: its summary goes too)
+  const requests = (word) => asked.filter((b) => b.includes(word));
+  const heard = async (word) => { for (let i = 0; i < 200 && !requests(word).length; i++) await sleep(50); return requests(word).at(-1) ?? ""; };
+  const chatKept = (over) => ({ current: "omchat", threads: [{ id: "omchat", title: "New chat", applied_seq: 4, artifacts: [], openModel: om, entries: [], ...over }] });
+  await fresh({ threads: chatKept({ openModel: { ...om, preamble: "You are a clone. OLD-SUMMARY" } }) });
+  await say("/clear");
+  await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  await click(".cl-dlg .cl-clear-go");
+  await until(`!document.querySelector('.cl-dlg')`, 3000);
+  await say("FRESH-QUESTION");
+  const cleared = await heard("FRESH-QUESTION");
+  ok("CLR-summary", !!cleared && !/OLD-SUMMARY/.test(cleared), "a clone cleared before its first message: the model gets only the new question", cleared.slice(-300));
+  // (Stop and clear with a message queued: the line, then the queued message, which the model gets with nothing before it)
+  await fresh({ threads: chatKept({ entries: kept.threads[0].entries.slice(0, 2) }) });
+  await say("SLOW-ONE", `!document.querySelector('#stop').hidden`);
+  await heard("SLOW-ONE");
+  await queue("QUEUED-NEXT");
+  await say("/clear");
+  await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  await click(".cl-dlg .cl-clear-go");
+  // (the whole request: its working folder is a new one too, not named by what was said before)
+  const next = await heard("QUEUED-NEXT");
+  await until(`document.querySelector('#stop').hidden`, 10000).catch(() => {});
+  const line = (await chats()).threads[0].entries.map((e) => e.marker ?? e.text ?? e.outcome);
+  ok("CLR-queue", !!next && !/SLOW-ONE|2\+2|What is 2|It is 4/.test(next) && line.slice(-4).join() === "interrupted,context-cleared,QUEUED-NEXT,completed", "Stop and clear with a message queued: cleared first, then the message, with nothing of before", { line, next: next.slice(-400) });
+  // (two messages queued, and Stop and clear in the first one's turn: the second is above the line, its answer below it.
+  //  Another model, which has only the chat's words, is given that exchange, and nothing else of before)
+  await fresh({ threads: chatKept({ entries: kept.threads[0].entries.slice(0, 2) }) });
+  await say("SLOW-FIRST", `!document.querySelector('#stop').hidden`);
+  await heard("SLOW-FIRST");
+  await queue("SLOW-REFERENCES");
+  await queue("SUGGEST-A-TITLE");
+  await click("#stop");
+  await heard("SLOW-REFERENCES");
+  await say("/clear");
+  await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  await click(".cl-dlg .cl-clear-go");
+  await heard("SUGGEST-A-TITLE");
+  await until(`document.querySelector('#stop').hidden`, 10000).catch(() => {});
+  const split = (await chats()).threads[0], order = split.entries.map((e) => e.marker ?? e.text ?? e.outcome);
+  await fresh({ threads: { current: "omchat", threads: [{ ...split, openModel: { ...om, model: "tiny/agent-2b", name: "Agent 2B" } }] } });
+  await say("What did I just ask you?");
+  const sentTo = JSON.parse(await heard("What did I just ask you?") || "{}").messages?.at(-1)?.content, other = Array.isArray(sentTo) ? sentTo.map((c) => c.text ?? "").join("") : String(sentTo);
+  ok("CLR-split", order.slice(-3).join() === "interrupted,context-cleared,completed" && /Person: SUGGEST-A-TITLE\n\nAgent: STAND-IN ANSWER/.test(other) && !/SLOW-|2\+2|It is 4/.test(other), "Stop and clear with two messages queued: another model is given the one answered since, with its answer", { order, other: other.slice(-600) });
+  // (a clone's first request: nothing of a note (nor of the title made of one) or of a message still queued)
+  await fresh({ threads: chatKept({}) });
+  await queue("NOTE-ONLY", 2);
+  await say("PUBLIC-QUESTION", `/STAND-IN ANSWER/.test(document.querySelector('#log').innerText) && document.querySelector('#stop').hidden`);
+  await say("SLOW-TWO", `!document.querySelector('#stop').hidden`);
+  await queue("UNSENT");
+  await click("#threads .thread-more");
+  await until(`!!document.querySelector('.tmenu')`, 3000);
+  await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clone…'))`);
+  await until(`!!document.querySelector('.cl-dlg')`, 3000);
+  await click(".cl-dlg .cl-summary");
+  await click(".cl-dlg .cl-go");
+  await until(`!document.querySelector('.cl-dlg')`, 3000);
+  await say("FOLLOW-UP");
+  const first = await heard("FOLLOW-UP");
+  ok("CL-unsent", /PUBLIC-QUESTION/.test(first) && !/NOTE-ONLY|UNSENT/.test(first), "a clone's first request: the exchange, no note, nothing still queued", first.slice(-600));
   ok("OM-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  // ---- Clone with a cell of the shown chat's notebook running: asked first, as New chat asks; kept running, the chat
+  //      stays, the clone in the list
+  const nb = { id: "/slow.ipynb", kind: "notebook", title: "slow.ipynb", path: "/slow.ipynb", body: "notebook", turn_id: "" };
+  await fresh({ threads: { current: "nb", threads: [{ id: "nb", title: "Slow", applied_seq: 0, artifacts: [], entries: [] }] } });
+  await until(`!!globalThis[Symbol.for('sagebrush.file-locations.v1')]?.registered.get('browser')`, 20000);
+  await ev(`globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser').create('/slow.ipynb', new TextEncoder().encode(${JSON.stringify(JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, outputs: [], source: "import time\nfor i in range(1200):\n    time.sleep(0.05)" }], metadata: { kernelspec: { name: "python3", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 }))})).then(() => true)`);
+  await ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)})); s.threads[0].id = s.current = "nb2"; s.threads[0].artifacts = [${JSON.stringify(nb)}]; localStorage.setItem(${JSON.stringify(STORE)}, JSON.stringify(s)); return true; })()`);
+  await ev(`window.__sbChatStore.flush()`);
+  await send("Page.navigate", { url: `${origin}/agents/?ui=next&chat=nb2` });
+  await sleep(300);
+  await until(`!!document.querySelector('#artifacts .runb')`, 60000);
+  await click("#artifacts .runb");
+  await until(`/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`, 120000);
+  const cloneIt = async () => {
+    await click("#threads .thread.on + .thread-more");
+    await until(`!!document.querySelector('.tmenu')`, 3000);
+    await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clone…'))`);
+    await until(`!!document.querySelector('.cl-dlg')`, 3000);
+    await click(".cl-dlg .cl-go");
+    await until(`!document.querySelector('.cl-dlg')`, 5000);
+  };
+  const busy = () => ev(`/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`);
+  await cloneIt();
+  const asks = await maybe(`document.querySelector('#close-running').open`, 3000);
+  await ev(`(document.querySelector('#close-running').close(''), true)`);
+  await sleep(500);
+  const stayed = { chat: (await chats()).current, busy: await busy(), list: await ev(`[...document.querySelectorAll('#threads .thread')].map((x) => x.textContent)`) };
+  ok("CL-running-asks", asks && stayed.chat === "nb2" && stayed.busy && stayed.list.some((x) => /\(clone\)/.test(x)), "Clone with a cell running: asked first; kept running, this chat stays shown and the clone is in the list", { asks, stayed });
+  await cloneIt();
+  await maybe(`document.querySelector('#close-running').open`, 3000);
+  await ev(`(document.querySelector('#close-running').close('stop'), true)`);
+  await maybe(`/\\(clone\\)/.test(document.querySelector('#threads .thread.on')?.textContent ?? '')`, 10000);
+  ok("CL-running-stopped", (await chats()).current !== "nb2", "…stopped by the person: the clone shown");
 
   // ==== the classic UI: none of it
   await fresh({ query: "&ui=classic", speed: 0.1 });
@@ -338,12 +535,16 @@ try {
   await until(`document.querySelector('#stop').hidden`, 10000);
   await sleep(300);
   ok("CL-classic-menu", cm.join() === "Rename,Pin,Delete" && (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "classic: the menu as before; no Retry", cm);
+  await fresh({ query: "&ui=classic", threads: { current: "e", threads: [{ id: "e", title: "E", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), { ...ended("T1", "u1", "error"), error: { code: "no_provider", message: "No provider" } }] }] } });
+  await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(() => {});
+  ok("CL-classic-error", (await ev(`document.querySelector('#log .turn-error')?.textContent`)) === "Error: No provider", "classic: an open model's error said as before", await ev(`document.querySelector('#log .turn-error')?.textContent`));
   ok("CL-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } finally {
   chrome.kill("SIGKILL");
+  stub.closeAllConnections?.(); stub.close();
   server?.kill("SIGKILL");
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });

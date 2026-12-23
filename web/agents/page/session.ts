@@ -35,8 +35,9 @@ function liveTurns(threads: Thread[]): string[] {
 function chatsChanged(ids: string[], removed: string[]) {
   // (a chat deleted in another tab: gone here too, and said, never silently, even if this tab had just written in it)
   if (removed.length) toast(removed.length === 1 ? "A chat was deleted in another tab." : `${removed.length} chats were deleted in another tab.`, 6000);
-  if (!state.threads.length) { session.newThread(); setOpenArtifact(null); renderAll(); return; }
-  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; setOpenArtifact(null); session.save(); renderAll(); return; }
+  // (Home shown keeps its own file open: only a chat's pane closes with its chat)
+  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
+  if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();
 }
@@ -73,8 +74,9 @@ export const session = new ChatSession({
   pairing: () => pairing,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
-  demo: (prompt, emit, chat) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
+  opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,

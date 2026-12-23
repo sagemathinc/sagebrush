@@ -19,7 +19,7 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolSpec, type Tools, type Usage } from "./harness";
+import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
@@ -251,9 +251,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         if (!go || o.signal.aborted) { repeatStopped = true; agent.abort(); return { content: [{ type: "text", text: "Not run: the person stopped the run." }], details: { images: [] }, isError: true }; }
         streak = 0;
       }
-      const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e) => ({ text: errText(e), isError: true as boolean, images: undefined as string[] | undefined }));
+      const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e): ToolOut => ({ text: errText(e), isError: true }));
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
-      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: { images: r.images ?? [] }, ...(r.isError ? { isError: true } : {}) };
+      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
     },
   }));
   const msgOf = (role: "user" | "assistant", text: string): AgentMessage => role === "user" ? { role: "user", content: text, timestamp: Date.now() } as AgentMessage
@@ -289,7 +289,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       // (the step cap: as our harness, a model turn is a step; one turn before it, the same note ours gives)
       if (calls >= o.maxSteps) return { action: "end" };
       if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: ONE_LEFT, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: `The person adds, while you work: ${t}`, timestamp: Date.now() });
+      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER + t, timestamp: Date.now() });
       return undefined;
     },
   });
@@ -345,10 +345,10 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     if (e.type === "tool_execution_end") {
       const s = byId.get(e.toolCallId);
       if (s) {
-        const r = e.result as { content?: { type: string; text?: string }[]; details?: { images?: string[] } };
+        const r = e.result as { content?: { type: string; text?: string }[]; details?: { images?: string[]; saved?: string[] } };
         const text = (r?.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n");
         s.toolMs = Math.round(performance.now() - ((s as any)._t ?? performance.now())); delete (s as any)._t;
-        s.result = { text, ...(e.isError ? { isError: true } : {}), ...(r?.details?.images?.length ? { images: r.details.images } : {}) };
+        s.result = { text, ...(e.isError ? { isError: true } : {}), ...(r?.details?.images?.length ? { images: r.details.images } : {}), ...(r?.details?.saved ? { saved: r.details.saved } : {}) };
         if (e.isError) {
           errors.push(`turn ${s.turn}: ${s.tool} failed`);
           const k = callKey(s.tool!, s.args), n = (failing.get(k) ?? 0) + 1;
@@ -359,7 +359,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
     }
   });
-  try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
+  // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
+  if (!o.signal.aborted) try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
   if (o.signal.aborted || repeatStopped) stop = "aborted";
   else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
@@ -378,10 +379,12 @@ const userTextOf = (m: AgentMessage): string | null => {
   return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
 };
 const NOT_A_START = new Set([EMPTY_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
+/** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
+const STEER = "The person adds, while you work: ";
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
   while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith("The person adds") && !NOT_A_START.has(t); });
+    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); });
     if (next <= 0) return [];
     out = out.slice(next);
   }
@@ -413,6 +416,7 @@ export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity, current
   const out = msgs.map((m) => ({ ...m }));
   const results = out.map((m, i) => (m.role === "user" && /^Result of /m.test(m.content) ? i : -1)).filter((i) => i >= 0);
   for (const i of results.slice(0, Math.max(0, results.length - keep))) {
+    if (i === current) continue;
     out[i].content = out[i].content.replace(/(Result of [^\n]*:\n)([\s\S]*)/g, (_x, head: string, body: string) => body.length > 300 ? `${head}${body.slice(0, 300)}… [older result cut]` : head + body);
   }
   const size = () => out.reduce((a, m) => a + m.content.length, 0);
@@ -465,10 +469,16 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
       const system = `${getCurrentSystemPrompt(ctx.messages)}\n\nEvery reply is ONE JSON object, one tool call or the final answer:\n{"thought": "<one short sentence>", "tool": "<tool name>", "args": {...}}\nTools:\n${specs.map((t) => `- ${sig(t)}: ${t.doc}.`).join("\n")}`;
       const msgs: Msg[] = [{ role: "system", content: system }];
       const say = (role: Msg["role"], content: string) => { const last = msgs.at(-1)!; if (last.role === role && role === "user") last.content += "\n\n" + content; else msgs.push({ role, content }); };
-      // (the person's latest message: its index, kept whole when the history is fitted to a small context)
+      // (the person's latest message: its index, kept whole when the history is fitted to a small context; what they add
+      //  while the turn runs goes with it, so both are kept; our own notes ("one reply left") are never it)
       let current = -1;
       for (const m of ctx.messages) {
-        if (m.role === "user") { say("user", typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n")); current = msgs.length - 1; }
+        if (m.role === "user") {
+          const words = typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n");
+          if (words.startsWith(STEER) && current > 0) { msgs[current].content += "\n\n" + words; continue; }
+          say("user", words);
+          if (!NOT_A_START.has(words)) current = msgs.length - 1;
+        }
         else if (m.role === "assistant") {
           const tc = m.content.find((c): c is ToolCall => c.type === "toolCall");
           const text = m.content.filter((c) => c.type === "text").map((c) => (c as { text: string }).text).join("");

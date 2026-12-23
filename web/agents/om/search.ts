@@ -5,9 +5,10 @@
 // matching ranks first, as the box ranks; then what matches the most words (a plural matching its singular, "count"
 // matching "number"), so a query in the model's own words still finds something.
 import { docHead, docStatus, docWords, prepareIndex, type DocEntry } from "../../docsearch";
+import { preparse, restore, stripLiterals } from "../../../src/sagepre";
 
 const SYN: Record<string, string[]> = { count: ["number of"], number: ["count"], how: [], many: ["number of"], graph: ["plot"], plot: ["graph"], draw: ["plot"], list: ["range"], picture: ["figure"], image: ["figure"], save: ["savefig"], solve: ["solve", "roots"], root: ["roots"] };
-const stems = (w: string) => [...new Set([w, w.replace(/(ies)$/, "y"), w.replace(/(es|s)$/, ""), ...(SYN[w] ?? [])].filter((x) => x.length >= 2))];
+const stems = (w: string) => [...new Set([w, w.replace(/(ies)$/, "y"), w.replace(/(es|s)$/, ""), ...(Object.hasOwn(SYN, w) ? SYN[w] : [])].filter((x) => x.length >= 2))];
 
 /** Where the indexes come from: this site's root in the page; a test gives its own (from disk). */
 export type IndexSource = (file: "docs-index.json" | "docs-index-python.json") => Promise<unknown[]>;
@@ -49,25 +50,33 @@ function score(e: DocEntry, words: string[], query: string): [number, number] {
   return [n, exact + total + (10 * inSummary) / words.length + (e.name.includes(".") && e.lang === "sage" ? 0 : 4)];
 }
 
-/** A Sage example as run_python runs it (plain Python): its powers ^ written ** (outside strings, roughly). */
-const py = (prompt: string, s: string) => (prompt === "sage:" ? s.replace(/\^/g, "**") : s);
+/** A Sage example as run_python runs it (plain Python): Sage's own syntax written as the Python it stands for, outside
+ *  strings: ^ is **, 1/2 exact, and what Sage's preparser rewrites (R.<x> = QQ[], 1.5, [1..5], f(x) = x^2). */
+export function pyExample(code: string): string {
+  const [c, lits] = stripLiterals(code);
+  const t = c.replace(/\^\^|\^/g, (m) => (m === "^^" ? "^" : "**")).replace(/(?<![\w.]|\*\*\s*)(\d+)(?=\s*\/(?!\/)\s*\d)/g, "QQ($1)");
+  return preparse(restore(t, lits));
+}
+/** An example's code at most this long is shown (never cut: half a statement doesn't run); what it gives is cut. */
+const CODE_MAX = 160, EXAMPLE_MAX = 200;
 /** The first example of an entry, with what it gives: "prime_pi(100) -> 25". */
 export function exampleOf(e: DocEntry): string {
   const lines = (e.doc ?? "").split("\n");
   let firstAny = "";
   for (let i = 0; i < lines.length; i++) {
-    const t = lines[i].trim();
-    const m = /^(sage:|>>>)\s+(.*)$/.exec(t);
+    const m = /^(sage:|>>>)\s+(.*)$/.exec(lines[i].trim());
     if (!m) continue;
-    // (an example that shows what it gives, before one that only sets something up)
-    if (!firstAny) firstAny = m[2];
     const out = (lines[i + 1] ?? "").trim();
-    const shown = out && !/^(sage:|>>>|\.\.\.)/.test(out) ? ` -> ${out}` : "";
-    if (!shown) continue;
-    return py(m[1], m[2] + shown).slice(0, 140);
+    // (one that goes on over more lines isn't whole here)
+    if (/^\.{3,}:?/.test(out)) continue;
+    const code = m[1] === "sage:" ? pyExample(m[2]) : m[2];
+    if (code.length > CODE_MAX) continue;
+    // (an example that shows what it gives, before one that only sets something up)
+    if (!firstAny) firstAny = code;
+    if (out && !/^(sage:|>>>)/.test(out)) return `${code} -> ${out}`.slice(0, EXAMPLE_MAX);
   }
-  if (firstAny) return py("sage:", firstAny).slice(0, 140);
-  if (Array.isArray(e.examples) && e.examples[0]) { const x = e.examples[0] as { code: string; expected?: string }; return (x.code.split("\n").find((l) => !/^import |^from /.test(l)) ?? x.code).slice(0, 140); }
+  if (firstAny) return firstAny;
+  if (Array.isArray(e.examples) && e.examples[0]) { const x = e.examples[0] as { code: string; expected?: string }; const code = x.code.split("\n").find((l) => !/^import |^from /.test(l)) ?? x.code; return code.length > CODE_MAX ? "" : code; }
   return "";
 }
 

@@ -39,6 +39,7 @@ import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
+import { FALLBACK_BASE, modeOf } from "../../notebook/nbformat.js";
 import { hasRawAttachments } from "../../workspace/notebook-form";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
@@ -66,9 +67,10 @@ export type FileToolsDeps = {
   /** the revisions this chat's reads gave (and its own writes made), by location and path: a change is made only on one
    *  of them (kept by the page per chat, so a revision read in one turn serves the next; none given: this instance's) */
   seen?: Set<string>;
-  /** notebook_check's code cells run on a copy, in order (Python in this browser, a fresh interpreter): each cell's
-   *  result, or null if they can't be run here; none: code cells aren't run */
-  runCells?(cells: string[], signal?: AbortSignal): Promise<CellRun[] | null>;
+  /** notebook_check's code cells run on a copy, in order, in the notebook's language (`mode`, as nbformat.js modeOf has
+   *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
+   *  aren't run */
+  runCells?(cells: string[], signal?: AbortSignal, mode?: string): Promise<CellRun[] | null>;
 };
 /** A code cell's run on notebook_check's copy: ok, or its error's last line. */
 export type CellRun = { ok: boolean; error?: string };
@@ -140,6 +142,8 @@ function arg(a: Record<string, unknown>, k: string): string {
 // (what the file's history missed of a change that was written (S6): said, so the agent can tell the person)
 const lateNote = (w: { late?: string }) => (w.late ? ` Note: ${w.late}.` : "");
 const said = (e: unknown) => (e instanceof AddressError || e instanceof EditError || e instanceof NotebookTextError ? e.message : e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300));
+/** Why an address with a line reference isn't one to write a whole file at: "log:10" would be made as "log". */
+const notALine = (r: Resolved) => `${r.shown}: an address's ":10" or ":10-20" is lines of a file, so it can't name the file to write. Nothing was written: give the file's own address, or another name.`;
 /** A turn stopped (the person's Stop) before a change is made: nothing is. */
 const live = (signal: AbortSignal | undefined, r: Resolved) => { if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was changed. Nothing was written.`); };
 
@@ -292,6 +296,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     async write(a, signal) {
       const r = where(arg(a, "path"));
       if (typeof a.content !== "string") throw new EditError("give content");
+      if (r.a.lines) throw new EditError(notALine(r));
       const by = mustWrite(r);
       const now = await current(r);
       checkRevision(r.shown, now?.rev ?? null, a.expected_revision, { mayOverwrite: false });
@@ -368,14 +373,15 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (!isNotebook(r.path)) throw new EditError(`${r.shown} isn't a notebook (.ipynb)`);
       const now = await current(r);
       if (!now) throw new EditError(`${r.shown} isn't there`);
-      const cells: any[] = JSON.parse(ipynbOf(r, now.bytes)).cells ?? [];
+      const nb = JSON.parse(ipynbOf(r, now.bytes)), cells: any[] = nb.cells ?? [], mode: string = modeOf(nb.metadata);
       const md = cells.map((c, index) => ({ index, c })).filter((x) => x.c?.cell_type === "markdown").map((x) => ({ index: x.index, code: Array.isArray(x.c.source) ? x.c.source.join("") : String(x.c.source ?? "") }));
       const k = md.length ? ((await d.katex?.().catch(() => null)) ?? null) : null;
       const { lines: mdLines, bad } = markdownLines(md, k);
       const codeCells = cells.filter((c) => c?.cell_type === "code").map((c) => (Array.isArray(c.source) ? c.source.join("") : String(c.source ?? "")));
       const code = codeCells.length;
-      // (its code cells run in order on a copy, where the page can: the failures said, a line each)
-      const ran = code && d.runCells ? await d.runCells(codeCells, signal).catch(() => null) : null;
+      // (its code cells run in order on a copy, where the page can: the failures said, a line each; a notebook of a
+      //  runtime that isn't Sagebrush's (standard Python, R or Octave) isn't run in Sagebrush's: it may differ there)
+      const ran = code && d.runCells && !Object.hasOwn(FALLBACK_BASE, mode) ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
       const failed = ran ? ran.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => !x.ok) : [];
       const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : "; code cells aren't run here";
       const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/\s+/g, " ").slice(0, 300)}`);
@@ -401,6 +407,8 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     let shown = String(path);
     try {
       const r = where(path);
+      // (a name an address can't say as it is ("log:10" reads as line 10 of "log", "x " as "x"): never kept as another)
+      if (r.a.lines || r.a.path !== shown.slice(shown.indexOf(":") + 1)) throw new EditError("a name like that can't be kept as it is (an address would read it as another file's): save it under another name");
       shown = r.shown;
       const by = mustWrite(r);
       if (r.loc.kind === "browser" && kindOf(r.path) !== "file") throw new EditError(`a ${kindOf(r.path)} is made with write (as Markdown), not saved from Python`);

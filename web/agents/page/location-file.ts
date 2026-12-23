@@ -19,7 +19,7 @@ import { blockLang } from "../code-color";
 import { mountPlaceNotebook } from "../place-notebook";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast } from "./dom";
-import { hooks } from "./hooks";
+import { fileOpened, hooks } from "./hooks";
 import { type Host, saveDownload, renderArtifacts, renderBar, shownHost, leavingThread } from "./pane";
 import { md, typeset } from "./render";
 import { save, state } from "./session";
@@ -90,6 +90,8 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
   if (!thread) return;
   const shown = thread === paneOf();
   const art = placeArtifact(loc.id, e.path);
+  // (an agent's open isn't the person's)
+  if (threadId === undefined) fileOpened(thread, art.id);
   if (!shown) {
     if (!thread.artifacts.some((a) => a.id === art.id)) { thread.artifacts.push(art); thread === FILES ? saveHome() : save(); }
     return;

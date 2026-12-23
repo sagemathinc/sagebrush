@@ -94,8 +94,9 @@ export async function cloudLocation(src: CloudSource, vol: { vid: string; name: 
       throw e;
     }
   };
-  // (each file as last listed or read: offline, one that was all on this device then is read from the source as it
-  //  has it, under the version seen then; the source itself refuses it if it's no longer all here)
+  // (each file as last listed, read or versioned: offline, one that was all on this device then is read from the source
+  //  at the generation seen then, so its bytes are that version's and never a later file's under an older version; the
+  //  source itself refuses it if that generation isn't all here)
   const seen = new Map<string, CloudEntry>();
   const saw = (e: CloudEntry) => { seen.set(e.path, e); return e; };
   const offlineCopy = (p: string, e: unknown): CloudEntry => {
@@ -129,6 +130,8 @@ export async function cloudLocation(src: CloudSource, vol: { vid: string; name: 
       };
     },
     async list(dir) {
+      // (a path inside Trash isn't a folder of the volume: never listed as one)
+      if (dir !== CLOUD_TRASH_DIR && inTrash(dir)) throw new CloudNotFound(dir);
       if (dir === CLOUD_TRASH_DIR) {
         // (Trash: each entry under the Trash's own path, named by when it went and where it was, so two of one name
         //  from different folders stay apart and neither is ever taken for a live file)
@@ -141,30 +144,31 @@ export async function cloudLocation(src: CloudSource, vol: { vid: string; name: 
       const p = norm(path);
       // (one generation for all of it: the entry and its bytes as of the same HEAD, so the version given is the
       //  version read, even when HEAD moves meanwhile)
-      let e: CloudEntry | null, at: number | undefined;
+      let e: CloudEntry | null, at: number;
       try {
         const { generation } = await noted(src.head(vid));
         e = await noted(src.stat(vid, p, generation));
         at = generation;
-      } catch (err) { e = offlineCopy(p, err); }
+      } catch (err) { e = offlineCopy(p, err); at = e.version; }
       if (!e || e.kind !== "file") throw new CloudNotFound(p);
       saw(e);
-      const bytes = await noted(whole(src.read(vid, p, at === undefined ? {} : { at })));
+      const bytes = await noted(whole(src.read(vid, p, { at })));
       return { bytes, version: String(e.version), sha256: await sha256Hex(bytes) };
     },
     async readRange(path, start, end) {
       if (inTrash(path)) throw new CloudNotFound(path);
       const p = norm(path);
-      let e: CloudEntry | null, offline = false;
-      try { e = await noted(src.stat(vid, p)); } catch (err) { e = offlineCopy(p, err); offline = true; }
+      let e: CloudEntry | null;
+      try { e = await noted(src.stat(vid, p)); } catch (err) { e = offlineCopy(p, err); }
       if (!e || e.kind !== "file") throw new CloudNotFound(p);
       saw(e);
-      return noted(whole(src.read(vid, p, offline ? { start, end } : { at: e.version, start, end })));
+      return noted(whole(src.read(vid, p, { at: e.version, start, end })));
     },
     async versions(paths) {
       const { generation } = await noted(src.head(vid));
       return Promise.all(paths.map(async (path) => {
         const e = inTrash(path) ? null : await noted(src.stat(vid, norm(path), generation));
+        if (e) saw(e);
         return e ? { path, version: String(e.version) } : { path, missing: true as const };
       }));
     },

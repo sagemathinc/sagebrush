@@ -226,6 +226,33 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
     ok(evs.some((d) => d.type === "text_delta" && /drew it/.test(d.text)) && evs.at(-1).type === "turn_finished" && evs.at(-1).outcome === "completed", "then its answer");
     setPythonWorker(null);
   }
+  // (the current request and its note kept to the last step, where our "one reply left" note comes last; the files open as
+  //  the person sent it, whatever they open while the model gets ready; and what they add while it runs kept with it)
+  {
+    const enc = new TextEncoder(), body = enc.encode("line of the file\n".repeat(75));
+    const L = { id: "browser", label: "This browser", kind: "browser", caps: { history: true }, place: { name: "browser" }, writable: () => true, status: () => "online", onChange: () => () => {},
+      async list() { return []; }, async versions(ps) { return ps.map((p) => ({ path: p, version: "1" })); }, async read() { return { bytes: body, version: "1", sha256: "0".repeat(64) }; } };
+    const read = (offset) => JSON.stringify({ thought: "", tool: "read", args: { path: "browser:/old.md", offset } });
+    let shown = "browser:/old.md";
+    const t = { id: "w3", title: "File", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "webllm", model: m.model, name: m.name, context: 2048, maxSteps: 6 } };
+    const om = openModels({ thread: (id) => (id === "w3" ? t : undefined), save() {}, files: { locations: () => [L] }, context: () => [{ address: shown, shown: true }] });
+    const req = "What is in this file? " + "Say it in plain words. ".repeat(31).slice(0, 704);
+    FakeWorker.script = { cached: true, chats: [], steps: [1, 2, 3, 4, 5].map(read) };
+    const lt = om.turn(req, () => {}, "w3");
+    shown = "browser:/next.md";
+    await lt.done;
+    const last = FakeWorker.script.chats.at(-1).messages, first = FakeWorker.script.chats[0].messages.at(-1).content;
+    ok(FakeWorker.script.chats.length === 6 && last[1].content.includes(req) && /shown \(you're looking at this\): browser:\/old\.md \(Markdown\)\]$/.test(last[1].content) && /You have one reply left/.test(last.at(-1).content), "the sixth of six requests at 2,048 tokens: the question whole, with its note, and the last-reply note", last.map((x) => x.content.slice(0, 90)));
+    ok(/browser:\/old\.md/.test(first) && !/next\.md/.test(first), "the note: the file shown as the message was sent, not one opened while the model got ready", first.slice(-300));
+    // (a steer after the first step, then more steps than its results are kept for)
+    FakeWorker.script = { cached: true, chats: [], steps: [1, 2, 3, 4].map(read) };
+    delete t.omSession;
+    let told = false;
+    const lt2 = om.turn("Summarize this file.", (d) => { if (d.type === "tool_call_started" && !told) { told = true; lt2.steer("In French, please."); } }, "w3");
+    await lt2.done;
+    const end = FakeWorker.script.chats.at(-1).messages.map((x) => x.content).join("\n");
+    ok(FakeWorker.script.chats.length === 5 && end.includes("Summarize this file.") && end.includes("In French, please."), "what the person adds while the turn runs is kept with their question, to the last step", FakeWorker.script.chats.at(-1).messages.map((x) => x.content.slice(0, 120)));
+  }
   // (WebGPU missing: said plainly before anything loads)
   Object.defineProperty(globalThis.navigator, "gpu", { value: undefined, configurable: true });
   const made = FakeWorker.made;

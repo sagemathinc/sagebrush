@@ -31,6 +31,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       body?: string;
       body_cut?: true;
       diff?: { path: string; before: string; after: string };
+      saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
@@ -91,6 +92,8 @@ export interface ToolCall {
   body_cut?: boolean;
   duration_ms?: number;
   diff?: { path: string; before: string; after: string };
+  /** the addresses of the files the call kept (an open model's Python run), as the page knows them */
+  saved?: string[];
 }
 
 export interface Attention {
@@ -165,6 +168,9 @@ export interface Turn {
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
   agent?: string;
+  /** the person's message it answers (its id), as the page sent it (session.ts); absent in a chat kept from before, and
+   *  in a turn the agent began on its own */
+  answers?: string;
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this
   away?: true;
@@ -191,6 +197,29 @@ export interface Thread {
   /** the Turns view's state for this chat (reader-model.ts): its view, what's read, starred; merged across tabs by its
    *  own rules (thread-merge.ts) */
   reader?: import("./reader-model").ReaderState;
+}
+
+/** A line put in a chat's log ("Context cleared"): above the messages still `waiting` in the queue, which are answered
+ *  after it; never above a turn. */
+export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
+  const ids = new Set(waiting.map((e) => e.id));
+  let at = entries.length;
+  for (let i = at - 1; i >= 0; i--) { const e = entries[i]; if (e.kind === "turn" || !(ids.has(e.id) || e.mode === "note")) break; if (ids.has(e.id)) at = i; }
+  entries.splice(at, 0, { kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+}
+
+/** What came since the last "Context cleared" line, in order (everything, without one). A message queued before the line
+ *  and answered after it (Stop and clear) stands above the line, its turn below: it came since too, and is put with the
+ *  (last) turn that answered it. */
+export function sinceClear(entries: (UserEntry | Turn)[]): (UserEntry | Turn)[] {
+  const cut = entries.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
+  if (cut < 0) return entries;
+  const before = entries.slice(0, cut), since = entries.slice(cut + 1), last = new Map<string, Turn>();
+  for (const e of since) if (e.kind === "turn" && e.answers) last.set(e.answers, e);
+  return since.flatMap((e) => {
+    const u = e.kind === "turn" && e.answers && last.get(e.answers) === e ? before.find((x) => x.kind === "user" && x.id === e.answers) : undefined;
+    return u ? [u, e] : [e];
+  });
 }
 
 export function newThread(id: string, title: string): Thread {
@@ -263,10 +292,10 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_login_expired: "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.",
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
-/** A turn's error as the page says it: a sign-in reason in the page's words alone; a key's credit used up or no
- *  provider allowed by the account's settings (an open model's: its own plain sentence, which says what to do); any
- *  other as "Error: " and its text. */
-export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? (code === "credit_limit" || code === "no_provider" ? message : `Error: ${message}`);
+/** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
+ *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
+ *  what to do); any other as "Error: " and its text. */
+export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider") ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
@@ -344,6 +373,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);
       tool.diff = e.diff;
+      if (Array.isArray(e.saved)) tool.saved = e.saved.filter((x) => typeof x === "string").slice(0, 200);
       break;
     }
     case "attention":

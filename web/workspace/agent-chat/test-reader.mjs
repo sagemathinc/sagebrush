@@ -33,6 +33,18 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   check(JSON.stringify(shape(M.readerItems(t))) === JSON.stringify(["a+t1", "b+t2", "c+t3"]), "queued messages: each with its own turn, oldest first", shape(M.readerItems(t)));
 }
 {
+  // (Send now goes before what was queued earlier: B queued, then C sent now, ran as C, B; each turn says which it answers)
+  const t = thread([user("a", "A"), done("tA", ["to A"], 101, { answers: "a" }), user("b", "B"), user("c", "C"), done("tC", ["to C"], 110, { answers: "c" }), done("tB", ["to B"], 120, { answers: "b" })]);
+  check(JSON.stringify(shape(M.readerItems(t))) === JSON.stringify(["a+tA", "b+tB", "c+tC"]), "each turn with the message it says it answers, whatever order they ran in", shape(M.readerItems(t)));
+  // (while C runs, B still waits: C's turn isn't B's. And without the turn's word, one still queued here hasn't gone out)
+  const mid = [user("b", "B", { mode: "queued" }), user("c", "C")];
+  check(JSON.stringify(shape(M.readerItems(thread([...mid, turn("tC", ["to C"], { answers: "c" })])))) === JSON.stringify(["b", "c+tC"]) && JSON.stringify(shape(M.readerItems(thread([...mid, turn("tC", ["to C"])])))) === JSON.stringify(["b", "c+tC"]), "…the queued one waits meanwhile", shape(M.readerItems(thread([...mid, turn("tC", ["to C"])]))));
+  // (an unmarked turn never takes a message another turn answers; one answered twice (tried again) is one item; a mark
+  //  naming a message not in this chat is as none)
+  const odd = thread([user("a", "A"), done("t0", ["on my own"], 101), done("t1", ["failed"], 102, { answers: "a" }), done("t2", ["to A"], 103, { answers: "a" }), user("b", "B"), done("t3", ["to B"], 110, { answers: "gone" })]);
+  check(JSON.stringify(shape(M.readerItems(odd))) === JSON.stringify(["a+t1+t2", "t0", "b+t3"]), "…a message is only its own turns'", shape(M.readerItems(odd)));
+}
+{
   // (a steer: inside the turn it went into; one still on its way: with the running turn)
   const t1 = turn("t1", ["working"]);
   t1.parts.push({ kind: "steer", id: "s1" });
@@ -111,6 +123,16 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   const many = Array.from({ length: 1100 }, (_, i) => ({ id: "u:" + i, stamp: "1", last: i, entries: [] }));
   for (const it of many) big = M.markUnread(it, big);
   check(big.u.length === M.READER_LIMITS.unread && big.u.at(-1) === "u:1099", "the unread marks bounded, newest kept", big.u.length);
+}
+
+// ---- a row's second line: the reply, else how it stands
+{
+  const { replyOrState } = await import("./reader.ts");
+  const row = (extra, texts = []) => replyOrState(M.readerItems(thread([user("a", "q"), turn("t1", texts, extra)]))[0]);
+  const failed = (code) => row({ outcome: "error", finished: 110, error: { code, message: "RAW ERROR SAMPLE" } });
+  check(/sign-in expired/.test(failed("claude_login_expired")) && !/RAW/.test(failed("claude_login_expired")) && /claude auth login/.test(failed("claude_not_signed_in")), "a sign-in error: the page's own words, as the chat says it, never the agent's text", failed("claude_login_expired"));
+  check(failed("other") === "Error: RAW ERROR SAMPLE", "…another error: as the chat says it", failed("other"));
+  check(row({}) === "Working…" && row({ outcome: "interrupted" }) === "Interrupted" && row({ outcome: "error", error: { code: "x", message: "y" } }, ["Half done. More."]) === "Half done.", "…running, interrupted; a reply before the error: the reply");
 }
 
 // ---- needs you, and stars (no archive)
@@ -216,6 +238,13 @@ check(M.findItem([1, 2, 3, 4].map((n) => ({ n })), 0, 1, (x) => x.n % 2 === 0) =
   const reread = M.mergeReader(b2, { w: 10, o: { "u:a": "2.1.d.t:t1" } }, { w: 10, o: { "u:a": "1.0.m.u:a", "u:b": "2.1.d.t:t2" } });
   const back = M.mergeReader(b2, { w: 10, o: { "u:a": "1.0.m.u:a", "u:b": "2.1.d.t:t2" } }, { w: 10, o: { "u:a": "2.1.d.t:t1" } });
   check(reread.o["u:a"] === "2.1.d.t:t1" && reread.o["u:b"] && back.o["u:a"] === "2.1.d.t:t1" && back.o["u:b"], "read marks: each tab's kept, either way round; an item read again, at its newer stamp", { reread, back });
+  // (both opened the same item, one as it still ran, one at its end: read at its end, whichever wrote last, with a base
+  //  or without; a stamp that isn't one never wins)
+  const run1 = { w: 10, o: { "u:a": "2.1.r.t:t1" } }, end1 = { w: 10, o: { "u:a": "2.1.d.t:t1" } };
+  const ways = [[{ w: 10 }, run1, end1], [{ w: 10 }, end1, run1], [undefined, run1, end1], [undefined, end1, run1]].map((x) => M.mergeReader(...x).o["u:a"]);
+  check(ways.every((x) => x === "2.1.d.t:t1"), "an item opened in one tab while running and in the other at its end: read at its end, in either order", ways);
+  const steps = ["1.0.m.u:a", "2.1.r.t:t1", "2.1.d.t:t1", "3.1.r.u:s", "10.2.r.t:t2"];
+  check(steps.every((x, i) => steps.every((y, j) => M.mergeReader({}, { o: { k: x } }, { o: { k: y } }).o.k === steps[Math.max(i, j)])) && M.mergeReader({}, { o: { k: "junk" } }, { o: { k: steps[0] } }).o.k === steps[0], "…the stamp further on of any two (10 entries are more than 3)");
   // (one tab marks all read while the other opens an item: everything read)
   const items = M.readerItems(thread([user("a", "one", { time: 1 }), done("t1", ["r"], 2), user("b", "two", { time: 3 }), done("t2", ["r"], 4)]));
   const b3 = {};

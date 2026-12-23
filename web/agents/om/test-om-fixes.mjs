@@ -13,7 +13,7 @@ import { createServer } from "node:http";
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
 globalThis.__sbRetryMs = 1;
-const { catalogue, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
+const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
 const { contextNote } = await import("./context-note.ts");
 const { fitMsgs, NEW_MESSAGE } = await import("./pi-harness.ts");
 const { scrubSecrets } = await import("./core-backends.ts");
@@ -109,6 +109,14 @@ for (const [raw, want, why] of [
   ok(ownTranscript({ model: "k", clears: 0, messages: long }, "other", 0) === undefined && ownTranscript({ model: "k", clears: 0, messages: long }, "k", 1) === undefined, "another model's, or one from before a Context cleared: not used");
 }
 
+// ---- a message from before a Context cleared, tried again after it: not given a second time, as something said earlier
+{
+  const turn = (id, outcome, text = "") => ({ kind: "turn", turn_id: id, answers: "u1", state: outcome ?? "running", ...(outcome ? { outcome } : {}), parts: text ? [{ kind: "message", id: `m${id}`, revision: 1, text }] : [], tools: {}, attention: {}, started: 1 });
+  const entries = [{ kind: "user", id: "u1", text: "List four colors", mode: "sent", time: 1 }, turn("T1", "error"), { kind: "user", id: "c", text: "Context cleared", mode: "note", marker: "context-cleared", time: 2 }, turn("T2", "error")];
+  const now = earlierOf({ id: "x", entries: [...entries, turn("T3")] }), next = earlierOf({ id: "x", entries: [...entries, turn("T3", "completed", "Red."), { kind: "user", id: "u2", text: "And one more", mode: "sent", time: 3 }, { ...turn("T4"), answers: "u2" }] });
+  ok(now === "" && /\nPerson: List four colors\n\nAgent: Red\.\]$/.test(next), "a message of before the clear, retried since: nothing earlier in its own request, once with its answer in the next", { now, next });
+}
+
 // ---- a long transcript: its newest whole exchanges kept, as Pi records them (a prompt's content is a list of parts)
 {
   const part = "y".repeat(4800);
@@ -176,6 +184,25 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   await lt.done;
   const ms = Date.now() - t0, end = evs.find((d) => d.type === "turn_finished");
   ok(modelsAsked === 1 && ms < 500 && end?.outcome === "interrupted", "Stop during the paid version's lookup: stopped at once, interrupted", { modelsAsked, ms, end });
+  s.close();
+}
+
+// ---- the paid version offered: a permission (Allow and Deny, as its words say), never the repeat pause's Continue and Stop
+{
+  const s = await stand((_n, req) => (req.url.endsWith("/models")
+    ? { status: 200, body: { data: [{ id: "a/b", name: "A: B", pricing: { prompt: "0.000001", completion: "0.000001" }, supported_parameters: ["tools"] }] } }
+    : { status: 429, headers: { "retry-after": "60" }, body: { error: { code: 429, message: "rate limited" } } }));
+  mem.clear(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
+  const t = { id: "p", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "openrouter", model: "a/b:free", name: "B", web: false } };
+  const om = openModels({ thread: (id) => (id === "p" ? t : undefined), save() {} });
+  const evs = [];
+  const lt = om.turn("hi", (d) => evs.push(d), "p");
+  const card = (state) => evs.find((d) => d.type === "attention" && d.state === state);
+  for (let i = 0; i < 500 && !card("open"); i++) await new Promise((r) => setTimeout(r, 10));
+  lt.answer(card("open")?.id, false);
+  await lt.done;
+  const own = [card("open"), card("denied")].map((c) => c && [c.buttons, c.allow, c.deny, c.allowed, c.denied].filter(Boolean).join());
+  ok(/Allow: use it/.test(card("open")?.summary ?? "") && own[0] === "" && own[1] === "", "the paid version's card: Allow and Deny, as it says, not Continue and Stop", { own, card: card("open") });
   s.close();
 }
 

@@ -7,9 +7,10 @@
 // rewritten for this page's thread (events.ts: the person's messages and the agent's turns as entries in order).
 //
 // An ITEM is one agent turn: the message that started it, what came into it while it ran (the person's steers) and its
-// reply. A message no turn answers (a note, one still waiting) is an item of its own. A turn takes the oldest message
-// still waiting for one (the page sends queued messages in order, each its own turn); a turn with none waiting is an
-// item alone (the agent on its own).
+// reply. A message no turn answers (a note, one still waiting) is an item of its own. A turn goes with the message it
+// says it answers (turn.answers: Send now goes out before what was queued earlier, so their order in the chat isn't the
+// order they ran in); one that doesn't say (a chat kept from before) takes the oldest message still waiting for one; a
+// turn with none waiting is an item alone (the agent on its own).
 //
 // Each item has a STAMP, which changes whenever something new comes into it (a message, its turn, the turn's end): read
 // is pinned to it, so it needs no clock, and two tabs (each applying the agent's events at its own moment) agree on it.
@@ -90,8 +91,18 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   const of = new Map<string, ReaderItem>(); // a turn's item, by turn id
   const steerTurn = new Map<string, string>(); // a steer drawn inside a turn: its turn id
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") steerTurn.set(p.id, e.turn_id);
+  // (the messages a turn says it answers: no other turn takes them. One that isn't in this chat: as if it said none)
+  const users = new Set<string>(), answered = new Set<string>();
+  for (const e of thread.entries) if (e.kind === "user") users.add(e.id);
+  for (const e of thread.entries) if (e.kind === "turn" && e.answers && users.has(e.answers)) answered.add(e.answers);
+  const byMessage = new Map<string, ReaderItem>();
   // (the messages waiting for a turn, oldest first)
   const waiting: ReaderItem[] = [];
+  /** The oldest message waiting: one that went out before one still queued here. */
+  const takeWaiting = (): ReaderItem | undefined => {
+    const k = waiting.findIndex((it) => it.start!.mode !== "queued");
+    return waiting.splice(Math.max(0, k), 1)[0];
+  };
   let lastTurn: ReaderItem | null = null;
   const add = (e: Entry): ReaderItem => {
     const it: ReaderItem = { id: entryKey(e), entries: [e], turns: [], index: items.length, last: 0, time: 0, stamp: "" };
@@ -100,7 +111,7 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   };
   for (const e of thread.entries) {
     if (e.kind === "turn") {
-      const it = waiting.shift() ?? add(e);
+      const it = (e.answers && users.has(e.answers) ? byMessage.get(e.answers) : takeWaiting()) ?? add(e);
       if (it.entries[0] !== e) it.entries.push(e);
       it.turns.push(e);
       of.set(e.turn_id, it);
@@ -117,7 +128,8 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
     }
     const it = add(e);
     it.start = e;
-    if (!noTurn(e)) waiting.push(it);
+    byMessage.set(e.id, it);
+    if (!noTurn(e) && !answered.has(e.id)) waiting.push(it);
   }
   for (const it of items) {
     let last = 0, time = Infinity, n = 0, lastKey = it.id;
@@ -340,14 +352,23 @@ function list3(base: string[] | undefined, mine: string[], theirs: string[]): st
   for (const x of mine) if (!t.has(x) && !b.has(x)) out.push(x);
   return out;
 }
-/** A record three ways by key: the side that changed a key since `base` wins it (a value over a removal when both
- *  changed it, else mine); without a base, the union (theirs where both have one). */
+/** How far on an item was at a stamp: its entries, its turns, whether the last of them had ended. */
+const stampRank = (s: string): number[] => { const m = /^(\d+)\.(\d+)\.([mrd])\./.exec(s); return m ? [Number(m[1]), Number(m[2]), "mrd".indexOf(m[3])] : [-1]; };
+/** The stamp further on (as far on: `a`): an item read at its end is read, whatever a tab still showing it running says. */
+function furtherStamp(a: string, b: string): string {
+  const x = stampRank(a), y = stampRank(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return (x[i] ?? -1) > (y[i] ?? -1) ? a : b;
+  return a;
+}
+/** The stamps opened at, three ways by key: the side that changed a key since `base` wins it; both changed it: a value
+ *  over a removal, and of two the further on (as far on: mine); without a base, the union (of two likewise, theirs). */
 function rec3(base: Record<string, string> | undefined, mine: Record<string, string>, theirs: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
     const mv = Object.hasOwn(mine, k) ? mine[k] : undefined, tv = Object.hasOwn(theirs, k) ? theirs[k] : undefined;
     const bv = base && Object.hasOwn(base, k) ? base[k] : undefined;
-    const v = !base ? tv ?? mv : mv === tv ? mv : mv === bv ? tv : tv === bv ? mv : mv ?? tv;
+    const v = mv === undefined || tv === undefined ? (!base || (mv !== bv && tv !== bv) ? mv ?? tv : mv === bv ? tv : mv)
+      : !base ? furtherStamp(tv, mv) : mv === tv ? mv : mv === bv ? tv : tv === bv ? mv : furtherStamp(mv, tv);
     if (v !== undefined) out[k] = v;
   }
   return out;

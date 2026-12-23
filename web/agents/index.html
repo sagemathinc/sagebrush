@@ -184,6 +184,12 @@
   #empty .tries { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
   #empty .tries button { border: 1px solid var(--line); background: var(--card); border-radius: 18px; padding: 7px 14px; cursor: pointer; }
   #empty .tries button:hover { border-color: #c9c5b8; background: #fffdf8; }
+  /* (the empty chat's example prompts are the classic page's only: the next UI has none, as the prototype. They stay
+     hidden until ui-flag.ts has said which UI this is, so they never flash in the next UI) */
+  #empty .tries, #empty .try-lead { visibility: hidden; }
+  body.ui-classic #empty .tries, body.ui-classic #empty .try-lead { visibility: visible; }
+  body.ui-next #empty .tries, body.ui-next #empty .try-lead { display: none; }
+  #empty .try-end { display: none; } body.ui-next #empty .try-end { display: inline; }
 
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
   .turn .inline-steer { margin: 12px 0; }
@@ -293,6 +299,12 @@
   #send-menu button.cur { background: var(--side); }
   #send-menu button:hover { background: var(--side); }
   #send-menu .hint { font-size: 12px; color: var(--muted); padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+  /* (Stop's question on a touch screen, composer.ts: just above the composer, so it stays with it when the
+     window turns or narrows, and never covers the Stop that opened it, however many lines the row of buttons takes; it
+     wraps rather than leave the composer. Under the pane and the chat list where those cover the page) */
+  .stop-confirm { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 14; box-sizing: border-box; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 14px; }
+  .stop-confirm button { min-height: 36px; }
+  .stop-confirm button.danger { color: #fff; background: var(--bad); border-color: var(--bad); }
   #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
   #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
   #agent-opts select:hover { color: var(--ink); }
@@ -504,6 +516,11 @@
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
      heading's height, the two headings drawn into each other (William, Dec 20)) */
+  /* On a shorter window the chat list yields to the Files heading and footer. Only the heading sets
+     the minimum space for Files, regardless of the length of the tree. */
+  body.ui-next nav.side #side-agents.open { flex-shrink: 1; }
+  body.ui-next nav.side #side-files.open { flex: 1 0 auto; }
+  body.ui-next nav.side #side-files .sec-b { contain: size; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */
@@ -539,8 +556,9 @@
   body.ui-next nav.side .brand #brand { display: inline-block; border: 0; background: none; padding: 2px 4px; margin: 0; border-radius: 6px; cursor: pointer; color: #4a6b49; font: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
   body.ui-next nav.side .brand #brand:hover { background: rgba(0,0,0,.05); }
   body.ui-next.file-main nav.side .brand #brand { background: rgba(74,107,73,.12); }
-  /* (the header: no wordmark (the brand is the sidebar's), no Tasks; the chat's own ✕ while no pane is open beside it) */
-  body.ui-next .top .wordmark, body.ui-next #tasks, body.ui-next #delegate-switch, body.ui-next #delegate { display: none !important; }
+  /* (the header: no wordmark (the brand is the sidebar's); the chat's own ✕ while no pane is open beside it. The tasks
+     under the chats without their heading, and nothing there while there are none) */
+  body.ui-next .top .wordmark, body.ui-next #tasks[hidden], body.ui-next #tasks .tasks-h { display: none !important; }
   .top #chat-close { display: none; }
   body.ui-next:not(.has-artifact) .top #chat-close { display: inline-block; flex: none; margin-left: 4px; }
   /* (Home with no file open: where to start) */
@@ -569,6 +587,8 @@
   #home-side { display: none; position: fixed; top: 8px; left: 8px; z-index: 12; }
   body.file-main.home-empty.side-hidden #home-side, body.file-main.home-empty.side-collapsed #home-side { display: inline-grid; }
   @media (max-width: 900px) { body.file-main #pane-side, body.file-main.home-empty #home-side { display: inline-grid; } }
+  /* (a narrow window's chat list, asked for in Home: over the file, which fills the window) */
+  @media (max-width: 900px) { body.file-main.nav-open nav.side { z-index: 21; } }
   /* (the tab shown: its background and a line under it, never bolder text, so no tab changes width (A4)) */
   body.ui-next .tab.on { font-weight: inherit; }
   body.ui-next .tab-wrap.on { box-shadow: 0 0 0 1px var(--line), inset 0 -2px 0 #4a6b49; }
@@ -577,7 +597,6 @@
   .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex !important; align-items: center; justify-content: center; font-size: 26px; height: 30px; }
   .lp-opt.om-open-opt .om-on-pi { display: block; font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   .om-where-note { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
-  .pi-mark { vertical-align: -0.12em; }
   #who-info .who-connect { margin: 8px 0 0; }
   /* ==== end of the next UI's Home and places ==== */
   /* ==== the next UI's Files tree (page landing N3: web/workspace/files-tree.ts, mounted only under ?ui=next; its
@@ -781,7 +800,7 @@
       <div id="log-tools" hidden><button id="all-arts-chat" type="button" hidden title="Everything this chat has made or opened">☰ Artifacts</button><button id="copychat" type="button" title="This chat as Markdown: what you wrote, the agent's answers, a line for each thing it did, and links to its files">⧉ Copy chat</button></div>
       <div id="empty">
         <h1>What should we work on?</h1>
-        <div>Ask anything, or try one of these:</div>
+        <div>Ask anything<span class="try-lead">, or try one of these:</span><span class="try-end">.</span></div>
         <div class="tries">
           <button data-try="Please fix the failing tests in src/stats.py">Fix the failing tests</button>
           <button data-try="Plot the first partial sums of a Fourier series">Plot a Fourier series</button>

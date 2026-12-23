@@ -1,5 +1,5 @@
 // The Agents page (web/agents/page.ts): the chat list.
-import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
+import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
@@ -12,8 +12,8 @@ import { uiNext } from "./ui-flag";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
-export function addMarker(t: Thread, marker: NonNullable<UserEntry["marker"]>, text: string) {
-  t.entries.push({ kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+export function addMarker(t: Thread, marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
+  putMarker(t.entries, marker, text, waiting);
   save();
   if (t.id === current().id) renderAll();
 }
@@ -84,12 +84,13 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
   if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
-  if (t.id === state.current && !(await mayLeaveThread())) return;
+  // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
+  if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   state.threads = state.threads.filter((x) => x.id !== t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
-  if (!state.threads.length) { session.newThread(); setOpenArtifact(null); save(); renderAll(); return; }
-  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; setOpenArtifact(lastOpen(current())); }
+  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); save(); renderAll(); return; }
+  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); }
   save();
   renderAll();
 }

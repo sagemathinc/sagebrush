@@ -117,6 +117,8 @@ wireConnBar();
 const editor: ReturnType<typeof mountComposer> = mountComposer({
   submit,
   stop: () => interrupt(current()),
+  // (the chat shown, and how many of its turns have ended: the same from a turn's sending to its end)
+  turn: () => { const t = current(); return `${t.id} ${t.entries.filter((e) => e.kind === "turn" && e.outcome).length}`; },
   // (the next UI: an address in what's written is a chip, as in the chat, and marked as it's typed: page/addresses.ts)
   render: uiNext() ? composerRender : md,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
@@ -207,6 +209,8 @@ const delegateUi = mountDelegate({
   shown: (on) => {
     document.body.classList.toggle("task-shown", on);
     if (!on) renderAll();
+    // (the next UI: a task's view is in the chat's place: Home is left for it, or, if the person stays there, it closes)
+    else if (fileMode) void leaveFiles().then((ok) => { if (ok) renderAll(); else delegateUi.close(); });
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
@@ -246,7 +250,7 @@ $("#new").onclick = async () => {
   document.body.classList.remove("nav-open");
 };
 mountSideToggle();
-if (uiNext()) mountSideAccount();
+if (uiNext()) mountSideAccount(mayLeaveThread);
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
@@ -266,8 +270,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && fullscreen) {
     setFullscreen(false);
     renderArtifacts();
-  } else if (e.key === "Escape" && isRunning(current()) && (uiNext() ? escapeStops(e) : !editor.field)) {
-    // (the next UI: only from the composer, with nothing open to close first; page/chat-polish.ts)
+  } else if (e.key === "Escape" && !e.repeat && isRunning(current()) && (uiNext() ? escapeStops(e) : !editor.field)) {
+    // (the next UI: only from the composer, with nothing open to close first; page/chat-polish.ts. A press of its own: the
+    //  repeats of one held down, whose first press closed something, stop nothing)
     interrupt(current());
   }
 });
@@ -414,7 +419,7 @@ renderHeader();
     save();
     renderAll();
   }
-  if (q.has("new")) newFromFiles();
+  if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   if (!uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }

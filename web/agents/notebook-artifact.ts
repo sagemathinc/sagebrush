@@ -162,7 +162,15 @@ const GONE = Symbol("gone");
 // the document's metadata (seed, autorun, ...) and each cell whole (its metadata, attachments, outputs, counts and
 // times), compared in the form the notebook keeps it (docValue: its key order and a cell's stored form don't matter).
 const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k]) => !ENVELOPE.includes(k)));
-const sameContent = (a: any, b: any) => docValue(a) === docValue(b);
+// (what the editor shows of a record isn't always the record, with nothing changed: a document with no cells is shown
+// with one blank cell it doesn't have (web/notebook/notebook.js load), and a cell's text is held in a textarea, which
+// has "\n" for every "\r\n" and "\r". Neither is a change to keep a copy of, #21857)
+const BLANK = canonical(cellForm({}));
+const lineEnds = (rec: any) => ({ ...rec, cells: rec.cells.map((c: any) => (typeof c?.code === "string" ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) });
+const shownFor = (rec: any, snap: any) =>
+  rec.cells.length === 0 && snap.cells.length === 1 && canonical(cellForm({ ...snap.cells[0], id: undefined })) === BLANK ? { ...snap, cells: [] } : snap;
+const sameContent = (rec: any, snap: any) => docValue(rec) === docValue(snap) ||
+  (Array.isArray(rec?.cells) && Array.isArray(snap?.cells) && docValue(lineEnds(rec)) === docValue(shownFor(rec, snap)));
 
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */

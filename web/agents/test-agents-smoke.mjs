@@ -212,6 +212,13 @@ try {
     await sleep(100);
   };
 
+  // A hidden pane can still contain the previous chat's tab nodes.
+  const visibleFile = () => ev(`(() => {
+    const pane = document.getElementById('artifacts');
+    const tab = pane.querySelector('.tab.on[data-tab]');
+    return pane.getBoundingClientRect().width >= 320 && tab?.checkVisibility({ visibilityProperty: true }) &&
+      tab.offsetWidth && tab.offsetHeight ? tab.dataset.tab : null;
+  })()`);
   // One pass per UI: the next (?ui=next) and the classic (the default). In each: a chat with the in-tab scripted agent
   // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
   // (the next UI opens on Home (N1, page/home.ts): ?chat, the current chat, is where these cases chat)
@@ -222,7 +229,8 @@ try {
     await say("plot a Fourier series", `!!document.querySelector('#artifacts [data-tab]') && document.querySelector('#stop').hidden`);
     const a = await stored();
     const first = a?.threads.find((t) => t.id === a.current);
-    ok(`SM-${ui}-file-tab`, !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
+    const file = await visibleFile();
+    ok(`SM-${ui}-file-tab`, !!file && !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
     // (S2: the person opens the turn's first tool row)
     const rows = await ev(`document.querySelectorAll('#log details.tool').length`);
     ok(`SM-${ui}-tool-rows`, rows >= 1, "the turn has its tool rows", rows);
@@ -240,7 +248,7 @@ try {
     await until(`!!document.querySelector('#artifacts [data-tab]') && !!document.querySelector('#threads [data-thread="${first.id}"].on')`, 5000);
     await sleep(500); // (the chats' save)
     const back = await stored();
-    ok(`SM-${ui}-switch-back`, back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
+    ok(`SM-${ui}-switch-back`, !!file && await visibleFile() === file && back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
     // (S2: the chat drawn again from scratch: the row the person opened is as they left it in the next UI; as before, its
     //  default (closed), in the classic page)
     const reopened = await ev(`!!document.querySelector('#log details.tool')?.open`);
@@ -248,11 +256,11 @@ try {
     // (a reload: the chats, their replies and files, and the UI chosen, all kept; the next UI without its query, remembered)
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
     await sleep(500);
-    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
-    await sleep(500);
+    // Workspace opening can finish after the editor appears. The layout mounts just before renderAll().
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.getElementById('sep-side').hasAttribute('aria-valuenow')`);
     const r = await stored();
     const same = JSON.stringify(r.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort()) === JSON.stringify(back.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort());
-    ok(`SM-${ui}-reload`, same && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
+    ok(`SM-${ui}-reload`, same && !!file && await visibleFile() === file && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
     // (S2: a macro defined in the chat, and a built-in one: rendered in the next UI; the classic page as before, unknown:
     //  KaTeX draws an unknown command in its error colour)
     await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden`);
@@ -398,6 +406,9 @@ try {
     // (N1b: "☰ Artifacts (n)" follows the file just opened from the tree, without the chat being drawn again)
     const at = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, tabs: document.querySelectorAll('#artifacts [data-tab]').length }; })()`);
     ok("N1b-arts-top-tree", at.shown && at.text === `☰ Artifacts (${at.tabs})` && at.tabs >= 1, "a file opened from the Files tree beside a chat: ☰ Artifacts (n) shows it at once", at);
+    const as = await ev(`({ shown: ${vis("#arts-top")}, text: document.getElementById('arts-top').textContent, dialog: (document.getElementById('arts-top').click(), document.querySelectorAll('dialog.arts-dlg[open] .arts-item').length) })`);
+    await ev(`(document.querySelector('dialog.arts-dlg[open]')?.close(), true)`);
+    ok("N1-arts-side", as.shown && as.text === "☰ Artifacts (1)" && as.dialog === 1, "a file opened from the sidebar beside an empty chat is counted in ☰ Artifacts (n) at once, and listed there", as);
     // (Home's tab closed: Home's start again; the sidebar hidden there: Home's own corner button)
     await click("#brand");
     await until(`document.body.classList.contains('file-main') && !!document.querySelector('#artifacts #close')`, 5000);
@@ -409,6 +420,104 @@ try {
     await click("#home-side");
     await sleep(200);
     ok("N1-home-side", hs.empty && hs.btn && /^\?home(&|$)/.test(hs.search) && !(await ev(`document.body.classList.contains('side-hidden')`)), "Home's file closed: Home's start, the address ?home; the sidebar hidden there, Home's corner button shows it", hs);
+    // (Home left with no file open: Back to it, and a reload, show it so, its closed file not opened again)
+    await click("#home [data-home=chat]");
+    await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search)`, 5000);
+    await ev(`(history.back(), true)`);
+    await until(`document.body.classList.contains('file-main')`, 5000).catch(() => {});
+    await sleep(500);
+    const eb = await place();
+    ok("N1-empty-back", eb.home && eb.empty && /^\?home(&|$)/.test(eb.search) && !eb.search.includes("file="), "Back to Home left with its pane closed: no file open, the address ?home", eb);
+    const row = `#side-files-body [data-path=${JSON.stringify(f.tabs[0])}]`;
+    await send("Page.reload");
+    await sleep(500);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector(${JSON.stringify(row)})`, 20000);
+    await sleep(500);
+    const er = await place();
+    ok("N1-empty-reload", er.home && er.empty && !er.search.includes("file="), "and after a reload: still no file open", er);
+    // (a narrow window: the chat list asked for from a file's head opens over the file)
+    await click(row);
+    await until(`!!document.querySelector('#artifacts #pane-side')`, 10000);
+    await size(700);
+    await sleep(400);
+    await click("#pane-side");
+    await sleep(500);
+    const nw = await ev(`(() => { const e = document.getElementById('new'), r = e.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { open: document.body.classList.contains('nav-open'), hit: !!at && e.contains(at), at: at?.id || at?.className }; })()`);
+    ok("N1-narrow-side", nw.open && nw.hit, "at 700 px, Home with a file: its corner button shows the chat list over the file, where New chat can be clicked", nw);
+    await ev(`(document.body.classList.remove('nav-open'), true)`);
+    await size(1600);
+    await sleep(300);
+    // (two chats, then Home. The first deleted: Back to its entry, the address says the place shown, never that chat. The
+    //  second, the chat last shown, deleted from Home: Home stays, with its file)
+    const newChat = async () => {
+      const was = await ev(`location.search`);
+      await click("#new");
+      await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search) && location.search !== ${JSON.stringify(was)}`, 5000);
+      return ev(`new URLSearchParams(location.search).get('chat')`);
+    };
+    const older = await newChat(), gone = await newChat();
+    await click("#brand");
+    await until(`document.body.classList.contains('file-main') && !!document.querySelector('#artifacts [data-tab]')`, 5000);
+    const home = () => ev(`({ home: document.body.classList.contains('file-main'), pane: document.body.classList.contains('has-artifact'), file: new URLSearchParams(location.search).get('file'), chat: new URLSearchParams(location.search).get('chat'), chats: [...document.querySelectorAll('#threads .thread')].map((b) => b.dataset.thread) })`);
+    const del = `(window.confirm = () => true, document.querySelector('#threads .trow:has([data-thread="ID"]) .thread-more').click(), [...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Delete').click(), true)`;
+    await ev(del.replace("ID", older));
+    await until(`!document.querySelector('#threads [data-thread="${older}"]')`, 5000);
+    await ev(`(history.go(-2), true)`);
+    await sleep(1000);
+    const bd = await home();
+    ok("N1-back-deleted", bd.home && bd.pane && bd.chat === null && bd.file === f.tabs[0], "Back to a chat deleted since: the place shown stays, and the address says that one", bd);
+    await ev(del.replace("ID", gone));
+    await until(`!document.querySelector('#threads [data-thread="${gone}"]')`, 5000);
+    await sleep(500);
+    const dh = await home();
+    ok("N1-delete-home", dh.home && dh.pane && dh.file === f.tabs[0] && dh.chats.length > 0, "a chat deleted from Home: Home still shown, with its file and its address", dh);
+    // (and one deleted in another tab, the chat this tab last showed)
+    const other = await newChat();
+    await click("#brand");
+    await until(`document.body.classList.contains('file-main') && !!document.querySelector('#artifacts [data-tab]')`, 5000);
+    await ev(`window.__sbChatStore.flush().then(() => true)`);
+    {
+      const t2 = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json());
+      const b = new WebSocket(t2.webSocketDebuggerUrl);
+      await new Promise((r) => (b.onopen = r));
+      let bn = 0; const bw = new Map();
+      b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
+      const bsend = (method, params = {}) => new Promise((r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
+      const bev = async (expression) => (await bsend("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+      await bsend("Page.enable");
+      await bsend("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&home` });
+      for (let i = 0; i < 200 && !(await bev(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${other}"]')`)); i++) await sleep(100);
+      await sleep(300);
+      await bev(del.replace("ID", other));
+      await sleep(300);
+      await bev(`window.__sbChatStore.flush().then(() => true)`);
+      await send("Page.bringToFront");
+      await until(`!document.querySelector('#threads [data-thread="${other}"]')`, 10000).catch(() => {});
+      await sleep(500);
+      b.close();
+      await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t2.id}`).catch(() => {});
+    }
+    const od = await home();
+    ok("N1-delete-other-tab", !od.chats.includes(other) && od.home && od.pane && od.file === f.tabs[0], "a chat deleted in another tab while Home is shown here: Home still shown, with its file and its address", od);
+    // (?new, from Home, with a chat that has something in it: one step of the history, so Back is Home again)
+    await click("#threads .thread");
+    await until(`!document.body.classList.contains('file-main')`, 5000);
+    await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length >= 1`);
+    const said = await ev(`new URLSearchParams(location.search).get('chat')`);
+    await click("#brand");
+    await until(`document.body.classList.contains('file-main')`, 5000);
+    await ev(`window.__sbChatStore.flush().then(() => true)`);
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&new` });
+    await sleep(500);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && /[?&]chat=/.test(location.search)`, 20000).catch(() => {});
+    await sleep(500);
+    const nn = await home();
+    ok("N1-new-fresh", !nn.home && nn.chat && nn.chat !== said && (await ev(`!document.querySelector('#log .turn')`)), "?new: a new, empty chat, the address its own", nn);
+    await ev(`(history.back(), true)`);
+    await sleep(500);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.body.classList.contains('file-main')`, 8000).catch(() => {});
+    const nb = await home();
+    ok("N1-new-back", nb.home && nb.chat === null, "Back from ?new: Home, where the person came from, not the chat before", nb);
     ok("N1-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
   // ---- N1: "☰ Artifacts (n)" in the chat's header (in place of the chat's ☰ row and the pane's ☰), folding with the

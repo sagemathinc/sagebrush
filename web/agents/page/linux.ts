@@ -176,7 +176,11 @@ async function chooseOpenModelIn(t: Thread, sendAfter = false) {
     // (from the agent in the browser: that agent's settings for this chat go, so it's never two agents at once)
     if (linuxClaude?.agentOf(t.id)) { try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {} }
     const now = pageAgent?.label(t.id) ?? null;
-    if (before && now && before !== now && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}, which was given the conversation so far`);
+    // (another model, whatever it is called: two of an endpoint's can have one name (a/small, b/small), told apart by
+    //  their ids, or by the endpoint's address)
+    const other = !was || was.provider !== m.provider || was.model !== m.model || was.base !== m.base;
+    const which = before !== now ? "" : ` (${was && was.model !== m.model ? m.model : m.base ?? m.model})`;
+    if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, which was given the conversation so far`);
   }
   renderComposer(); renderHeader();
   if (picked && sendAfter && current().id === t.id && pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
