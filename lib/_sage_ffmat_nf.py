@@ -129,18 +129,18 @@ def _matrix_times_vector(M, v, left):
     raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
 
 
-def _solve_right(M, v):
+def _solve_right(M, v, check=True):
     """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector v,
     over the ring where they meet."""
     M = _nf_view(M)
     if isinstance(M, FFMatrix):
-        return M.solve_right(v)
+        return M.solve_right(v, check)
     P = _vector_pushout(M._base, v._base)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), v.parent()))
     if P is _sa().SR:
-        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]))
-    return FFMatrix(P, M._rows, M.ncols()).solve_right(v)
+        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]), check)
+    return FFMatrix(P, M._rows, M.ncols()).solve_right(v, check)
 
 
 def _nf_unrelated(R, S):

@@ -243,9 +243,7 @@ def _monomial_components(R, G):
 def _factors(f):
     """Coprime primary powers, with coordinate factors last."""
     factors = list(f.factor())
-
-    def key(t):
-        return _by_terms(t[0]), t[1]
+    key = lambda t: (t[0]._cmp_key(), t[1])  # (by the leading monomials, whatever the signs of the coefficients)
     return (sorted((t for t in factors if not t[0].is_term()), key=key, reverse=True)
             + sorted((t for t in factors if t[0].is_term()), key=key))
 
