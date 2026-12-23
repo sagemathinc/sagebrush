@@ -324,7 +324,53 @@ state("equal without data", view_of(lambda a: a.axis("equal")))
 def trans_data():
     a = one()
     a.plot([2, 4], [1, 3])
-    return r(a.transData.transform((0, 0)))
+    return [r(a.transData.transform((0, 0)))]
 
 
 state("transData, the view not read", trans_data)
+
+# A table reads the view (an autoscale asked for is made), transData does not; neither applies an aspect. The data limits
+# take in each artist as it is added: one changed later leaves them.
+cells = lambda a: a.table(cellText=[["1", "2"]], loc="bottom")
+where = lambda a: r(a.transData.transform((3, 4)))
+datalim = lambda a: a.set_aspect("equal", adjustable="datalim")
+
+
+def after(*steps):
+    a = one()
+    return [v for v in [f(a) for f in steps] if type(v) is tuple and type(v[0]) is float] + [r(a.axis())]
+
+
+data = lambda a: a.plot([1, 9], [1, 7])
+held = lambda a: a.autoscale(False)
+limits_set = lambda a: a.axis([0, 9, 1, 7]) and None
+for name, steps in (
+        ("table, autoscale(False)", (data, cells, held)), ("transData, autoscale(False)", (data, where, held)),
+        ("table, transData", (data, cells, where)),
+        ("table, unscaled data", (data, cells, lambda a: a.plot([50], [50], scalex=False, scaley=False))),
+        ("datalim, transData", (limits_set, datalim, where)), ("datalim, table", (datalim, cells)),
+        ("datalim, table, limits set", (limits_set, datalim, cells)),
+        ("axis('equal'), transData", (lambda a: (a.set_xlim(0, 9), a.set_ylim(1, 7), a.axis("equal")) and None, where)),
+        ("datalim, data, transData", (data, datalim, where)),
+        ("box, transData", (data, lambda a: a.set_aspect("equal"), where)),
+        ("box, drawn, transData", (data, lambda a: a.set_aspect("equal"), lambda a: a.figure.canvas.draw(), where))):
+    state(name, lambda: after(*steps))
+
+
+def offsets(a):
+    a.scatter([1, 2], [3, 4]).set_offsets([[50, 60], [70, 80]])
+
+
+def rectangle(a):
+    from matplotlib.patches import Rectangle
+    a.add_patch(Rectangle((1, 2), 3, 4)).set_width(50)
+    a.autoscale_view()
+
+
+state("points moved", lambda: after(offsets))
+state("a line's data set", lambda: after(lambda a: a.plot([1, 2], [3, 4])[0].set_data([50, 60], [70, 80]), lambda a: a.autoscale_view()))
+state("a patch widened", lambda: after(rectangle))
+state("many update_datalim, log", lambda: after(lambda a: [a.update_datalim([(x, -x)]) for x in (-3, 2, 5, 80)] and None,
+                                               lambda a: a.set_xscale("log"), lambda a: a.autoscale_view()))
+state("update_datalim, none positive", lambda: after(lambda a: a.update_datalim([(-1, 0)]), lambda a: a.update_datalim([(0, -2)]),
+                                                    lambda a: a.autoscale_view()))

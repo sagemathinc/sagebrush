@@ -305,9 +305,7 @@ def apply_aspect(ax):
     the axes' scales (a log axis in decades), and kept, as its set_ybound
     keeps it; fixed limits move with its warning."""
     from _graphics import Panel
-    # (the data limits: an image's extent too when it has no pixels (hidden for that), as matplotlib's dataLim)
-    bb = Panel([p for p in ax._lim_prims() if not p.options.get("hidden") or p.kind == "image"
-                or hasattr(p, "_lim_values")]).data_bbox()
+    bb = Panel(ax._lim_prims()).data_bbox()  # (hidden artists' too, as matplotlib's dataLim)
     (fx, ix), (fy, iy) = _scale(ax, "x"), _scale(ax, "y")
     try:
         (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]

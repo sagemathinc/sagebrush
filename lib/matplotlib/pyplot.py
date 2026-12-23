@@ -2045,6 +2045,47 @@ class _DataLim(Line):
         return self._lim
 
 
+def _ends(values):
+    """the least, greatest and smallest positive of values: all the data limits keep of them"""
+    positive = [v for v in values if v > 0]
+    return [min(values), max(values)] + ([min(positive)] if positive else []) if values else []
+
+
+class _DataSum(_DataLim):
+    """The data limits of the artists in a list, taken in as they come: each artist's once, as matplotlib's dataLim
+    (one changed later, or hidden, leaves them), so that a read of the view doesn't go over them all again.  The
+    values a log axis reads are taken in when one first asks."""
+
+    def __init__(self, prims):
+        super().__init__([], [])
+        self._of, self._n, self._nlog, self._lim_had = prims, 0, 0, [False, False]
+
+    def bbox(self):
+        return None if self._lim == (None,) * 4 else self._lim
+
+    def _take(self, log):
+        prims, n = self._of, len(self._of)
+        if self._n < n:
+            b = Panel([_DataBox(self._lim)] + prims[self._n:]).data_bbox()
+            self._lim, self._n = b, n
+        if log and self._nlog < n:
+            new = Panel(prims[self._nlog:], xscale="log", yscale="log")._data_prims()
+            *values, had = Panel()._log_values(new, [p.bbox() for p in new], True, True, True)
+            self._lim_values = tuple(_ends(old + v) for old, v in zip(self._lim_values, values))
+            self._lim_had, self._nlog = [a or b for a, b in zip(self._lim_had, had)], n
+
+
+class _DataBox:
+    """data limits as an artist a Panel reads"""
+    options = {}
+
+    def __init__(self, box):
+        self._box = box
+
+    def bbox(self):
+        return self._box
+
+
 def _claim(artist, ax):
     """An artist added to ax: matplotlib's ValueError when it is already in another Axes."""
     if getattr(artist, "axes", None) is not None and artist.axes is not ax:
@@ -2316,6 +2357,8 @@ class _Artist:
 
     def set_offsets(self, xy):
         pts = [tuple(p) for p in (xy.tolist() if hasattr(xy, "tolist") else xy)]
+        if getattr(self._prim, "_limits_of", None) is not None:
+            self._prim._limits_of._lim_prims(True)  # (the data limits: the points it was added with, as matplotlib's)
         self._prim.xs = [float(p[0]) for p in pts]
         self._prim.ys = [float(p[1]) for p in pts]
         self._prim.options.pop("count", None)  # (the points given now, all counted)
@@ -3538,7 +3581,7 @@ class Axes:
         if self._opts.get("log_autoscale") == "domain":
             # (a point out of either log domain left out: the other axis's scale counts)
             o[b + "scale"] = self._opts.get(b + "scale", "linear")
-        return Panel([p for ax in group for p in ax._lim_prims()], **o)
+        return Panel([p for ax in group for p in ax._lim_prims(o[a + "scale"] == "log")], **o)
 
     def _autoscaled(self, a):
         """the a axis's autoscaled limits, in increasing order: over the data limits and sticky edges of every Axes
@@ -3625,11 +3668,18 @@ class Axes:
         for a, (lo, hi) in lims.items():
             self._opts.update({"_" + a + "view": (float(lo), float(hi)), "_" + a + "auto": False, "_" + a + "stale": False})
 
-    def _lim_prims(self):
-        """what the Axes' data limits are of: its artists, the points update_datalim gave, and, until the next data, the
-        limits it had when cleared (matplotlib's cla only marks its dataLim to be replaced)"""
-        more = self.__dict__.get("_datalims")
-        return self._prims + more if more else self._prims
+    def _lim_prims(self, log=False):
+        """what the Axes' data limits are of: its artists (their limits kept as they come, _DataSum), the points
+        update_datalim gave, and, until the next data, the limits it had when cleared (matplotlib's cla only marks its
+        dataLim to be replaced); log: with the values a log axis reads"""
+        more = self.__dict__.get("_datalims") or []
+        if self._opts.get("log_autoscale") == "domain":
+            return self._prims + more  # (its log axes read each point's two coordinates)
+        kept = self.__dict__.get("_data_sum")
+        if kept is None or kept._of is not self._prims or kept._n > len(self._prims):
+            kept = self._data_sum = _DataSum(self._prims)
+        kept._take(log)
+        return [kept] + more
 
     def _new_data(self, p):
         """data comes: the data limits of before cla go, on the axes the data is for (one, a reference line's)"""
@@ -3656,6 +3706,8 @@ class Axes:
         self._prims.append(p)
         if p.kind in ("text", "arrow", "table"):
             return p
+        if p.kind == "points":
+            p._limits_of = self
         self._new_data(p)
         if request:
             self._request(*[a for a, on in (("x", scalex), ("y", scaley)) if on])
@@ -5061,6 +5113,7 @@ class Axes:
             return p._added(self)
         p._prim = self._add(_patch_prim(p, p._face_default), request=False)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
+        self._lim_prims(True)  # (the data limits: the patch as it is now, as matplotlib's)
         p.axes = self
         if hasattr(p, "_live"):
             p._live()
@@ -5124,7 +5177,10 @@ class Axes:
             return
         lim = _DataLim([x for x, _ in pts] if updatex else [], [y for _, y in pts] if updatey else [])
         self._new_data(lim)
-        self.__dict__.setdefault("_datalims", []).append(lim)
+        lims = self.__dict__.setdefault("_datalims", [])
+        if lims and lims[-1] is not self.__dict__.get("_cla_lim"):  # (with those before: their ends)
+            lim = _DataLim(*[_ends(a + b) for a, b in zip(lims.pop()._lim_values, lim._lim_values)])
+        lims.append(lim)
 
     @property
     def axison(self):
@@ -6358,12 +6414,29 @@ class Axes:
         # limits moved as the figure is drawn)
         if getattr(self, "_cb_of", None) is not None:
             self._cb_drawn = True
+        self.__dict__.pop("_applied", None)
         if self._opts.get("aspect_ratio") is None:
             return
         self._unstale()  # (an aspect's box or limits come from the view)
         if self.get_adjustable() == "datalim":
             from matplotlib._axes_geometry import apply_aspect
             apply_aspect(self)
+        elif getattr(self, "_cb_of", None) is None:
+            from matplotlib._axes_geometry import position
+            self._applied = position(self, original=True).get_points().tolist(), position(self)
+
+    def _active_position(self):
+        """Where the Axes is now, as matplotlib's bbox and transAxes read it: neither the view read nor the aspect
+        applied, but as the aspect was last applied (a draw, get_position)"""
+        from matplotlib._axes_geometry import position, root
+        ax = root(self)
+        if getattr(self, "_cb_of", None) is not None:
+            return position(self)
+        applied = ax.__dict__.get("_applied")
+        if applied is not None and applied[0] == position(self, original=True).get_points().tolist():
+            return applied[1]
+        boxed = ax._opts.get("aspect_ratio") is not None and ax.get_adjustable() == "box"
+        return position(self, original=boxed)
 
     def set_position(self, pos, which="both"):
         from matplotlib._axes_geometry import set_position
@@ -7036,7 +7109,7 @@ class Axes:
     def cla(self):
         # (the adjustable and the aspect kept, as matplotlib's)
         # (the data limits stay until other data replaces them; each view and whether it autoscales until set below)
-        panel = Panel(self._lim_prims(), autoscale="matplotlib", xscale="log", yscale="log")
+        panel = Panel(self._lim_prims(True), autoscale="matplotlib", xscale="log", yscale="log")
         box, least = panel.data_bbox(), panel.log_values()
         self._datalims, self._cla_lim = [], None
         if box is not None:

@@ -909,7 +909,13 @@ class Points(Primitive):
 
 def _edge_css(edge):
     """a markers' edge color as drawn: one, or a list of one per point"""
-    return [to_color(e) for e in edge] if isinstance(edge, list) else to_color(edge)
+    if not isinstance(edge, list):
+        return to_color(edge)
+    seen = {}  # (each color converted once)
+    try:
+        return [seen[e] if e in seen else seen.setdefault(e, to_color(e)) for e in edge]
+    except TypeError:  # (one that isn't hashable)
+        return [to_color(e) for e in edge]
 
 
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
@@ -917,6 +923,10 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
     # every list (colors, sizes, edges, widths) read at the point's own index, cycled, a point left out (no position)
     # keeping its place, as matplotlib draws a collection's masked points)
     # (a marker of lines alone is stroked in that width too, once given)
+    # (colors, edges or widths one per point but all the same: that one, so that the loops below can share its text)
+    if marker != ",":
+        color, edge, ew = [v[0] if isinstance(v, list) and v and v[0] is not None and v.count(v[0]) == len(v) else v
+                           for v in (color, edge, ew)]
     widths = isinstance(ew, list)
     given = ew is not None
     ew = [abs(w) for w in ew] if widths else 0.8 if ew is None else abs(ew)
@@ -2665,7 +2675,7 @@ class Panel:
                 given = getattr(p, "_lim_values", None)
                 for i, vals, log in ((0, xs, xlog), (2, ys, ylog)):
                     if b is not None and b[i] is not None:
-                        had[i // 2] = True
+                        had[i // 2] = had[i // 2] or getattr(p, "_lim_had", (True, True))[i // 2]
                         vals.extend(v for v in (given[i // 2] if given else (b[i], b[i + 1])) if log and v > 0)
                 continue
             else:

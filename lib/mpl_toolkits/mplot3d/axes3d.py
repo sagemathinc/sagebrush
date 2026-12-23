@@ -772,6 +772,9 @@ class Axes3D(Axes):
             return self._place()
         return self._square
 
+    def _active_position(self):
+        return self.get_position()
+
     def _square_box(self):
         from matplotlib._axes_geometry import _anchored, _shrunk_to_aspect
         pb = self._place()

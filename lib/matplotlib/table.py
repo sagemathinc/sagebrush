@@ -238,6 +238,7 @@ class Table:
                 raise ValueError("Unrecognized location %r. Valid locations are\n\t%s" % (loc, "\n\t".join(self.codes)))
             loc = self.codes[loc]
         self._axes, self._loc, self._bbox = ax, loc, bbox
+        ax._unstale()  # (an autoscale asked for is made, as matplotlib's Table reads the view)
         self._cells, self._edges, self._autoColumns, self._autoFontsize = {}, None, [], True
         self._label, self._visible = "", True
         self.set(**kwargs)
@@ -332,7 +333,7 @@ class Table:
         # (transAxes and its inverse, in display pixels, as matplotlib computes them for the figure's dpi)
         f = self._axes.figure
         fw, fh = f._size[0] * f.dpi, f._size[1] * f.dpi
-        p = self._axes.get_position()
+        p = self._axes._active_position()
         x0, y0 = float(p.x0) * fw, float(p.y0) * fh
         w, h = float(p.x1) * fw - x0, float(p.y1) * fh - y0
         iw, ih = 1 / w, 1 / h
