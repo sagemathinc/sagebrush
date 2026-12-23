@@ -530,19 +530,12 @@ const THREAD_KEYS = new Set(["id", "created", "anchor", "resolved", "deleted", "
 //  strings; then ids)
 const tcmp = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return Number.isFinite(x) && Number.isFinite(y) && x !== y ? x - y : a < b ? -1 : a > b ? 1 : 0; };
 const byTime = (p, q) => tcmp(p.time, q.time) || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0);
-const DOC_KEYS = new Set(["format", "version", "file", "threads"]), FILE_KEYS = new Set(["fid", "path"]), REG_KEYS = new Set(["value", "rev", "time", "by", "op"]);
-// (a register: the later write's; of one write in both copies, its unknown fields too. An earlier write's go with it)
-const mergeReg = (a, b) => {
-  const out = clone(pick(a, b));
-  if (a && b && !later(a, b) && !later(b, a)) { keepUnknown(out, a, REG_KEYS); keepUnknown(out, b, REG_KEYS); }
-  return out;
-};
 function mergeMessages(mine, theirs) {
   const ms = new Map(), list = [];
   for (const m of [...mine, ...theirs]) {
     const x = ms.get(m.id);
     if (x) {
-      x.text = mergeReg(x.text, m.text); x.deleted = mergeReg(x.deleted, m.deleted); keepUnknown(x, m, MESSAGE_KEYS);
+      x.text = clone(pick(x.text, m.text)); x.deleted = clone(pick(x.deleted, m.deleted)); keepUnknown(x, m, MESSAGE_KEYS);
       // (one record's author and time, whichever order the duplicates come in: the greater pair)
       if (JSON.stringify([m.time, m.author]) > JSON.stringify([x.time, x.author])) { x.time = m.time; x.author = m.author; }
       continue;
@@ -553,15 +546,13 @@ function mergeMessages(mine, theirs) {
 }
 export function merge(a, b) {
   const out = clone(a);
-  keepUnknown(out, b, DOC_KEYS);
-  if (out.file && typeof out.file === "object" && b.file && typeof b.file === "object") keepUnknown(out.file, b.file, FILE_KEYS);
   for (const t of out.threads) t.messages = mergeMessages(t.messages, []);
   const byId = new Map(out.threads.map((t) => [t.id, t]));
   for (const t of b.threads) {
     const mine = byId.get(t.id);
     if (!mine) { const c = clone(t); c.messages = mergeMessages(c.messages, []); out.threads.push(c); byId.set(c.id, c); continue; }
     if (t.created < mine.created) mine.created = t.created;
-    for (const k of ["anchor", "resolved", "deleted"]) mine[k] = mergeReg(mine[k], t[k]);
+    for (const k of ["anchor", "resolved", "deleted"]) mine[k] = clone(pick(mine[k], t[k]));
     keepUnknown(mine, t, THREAD_KEYS);
     mine.messages = mergeMessages(mine.messages, t.messages);
   }

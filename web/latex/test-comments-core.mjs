@@ -175,13 +175,6 @@ const at = (s) => [TEX.indexOf(s), TEX.indexOf(s) + s.length];
   const id = d.id; d = d.doc;
   // LC-T1: merge is idempotent; the same op id with different values (a collision) still merges one way
   const r = C.reply(d, id, { text: "two", ...A }).doc, m = C.merge(d, r);
-  // (#10876: fields the format doesn't know, in one copy only, on the document, its file record and a register: kept in
-  //  either order; a register written again since has none of the old write's)
-  { const x = structuredClone(d); x.extra = { a: 1 }; x.file.extra = "f"; x.threads[0].anchor.extra = 7; x.threads[0].messages[0].text.extra = [1];
-    const p = C.merge(d, x), q = C.merge(x, d);
-    check("LC-T1-unknown-fields-kept-in-either-order", canon(p) === canon(q) && p.extra.a === 1 && p.file.extra === "f" && p.threads[0].anchor.extra === 7 && p.threads[0].messages[0].text.extra[0] === 1, p);
-    const e = C.editMessage(d, id, d.threads[0].messages[0].id, { text: "new", ...A }).doc, pe = C.merge(x, e);
-    check("LC-T1-an-old-writes-fields-go-with-it", canon(pe) === canon(C.merge(e, x)) && pe.threads[0].messages[0].text.value === "new" && !("extra" in pe.threads[0].messages[0].text), pe.threads[0].messages[0]); }
   check("LC-T1-merge-idempotent", canon(C.merge(m, m)) === canon(m) && canon(C.merge(m, r)) === canon(m));
   const t = "2026-10-29T20:00:00.000Z", same = (v) => { const x = C.setResolved(d, id, v, { author: "agent:a", time: t }).doc; x.threads[0].resolved.op = "o_samesamesamesame"; return x; };
   const cx = same(true), cy = same(false);
