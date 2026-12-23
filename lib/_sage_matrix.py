@@ -189,6 +189,8 @@ class Vector(list):
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
     def __add__(self, other):
+        if getattr(type(other), "_milp_vector", False):
+            return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
@@ -196,6 +198,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
 
     def __sub__(self, other):
+        if getattr(type(other), "_milp_vector", False):
+            return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
         if len(other) != len(self):
@@ -206,13 +210,27 @@ class Vector(list):
         return _over_qq(Vector(-a for a in self), self)
 
     def _inexact_lift(self, other):
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
+        """self over other's field when other is an inexact number or in a number field and self is
+        over ZZ or QQ.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2)
+            sage: w = a*vector([1, 2]); w, w.base_ring() is K, w.parent() == vector(K, [a, 2*a]).parent()
+            ((a, 2*a), True, True)
+            sage: (vector(QQ, [1/2, 2])/a).base_ring() is K
+            True
+        """
+        F = _inexact_parent(other) or _number_field_of(other)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
         return _sa().vector(F, list(self))
 
     def __mul__(self, other):
+        # A vector times a linear function gives a componentwise MILP
+        # expression. Keep its comparison operators for vector constraints.
+        if hasattr(type(other), "_milp_vector_product"):
+            return other._milp_vector_product(self)
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
@@ -254,7 +272,7 @@ class Vector(list):
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
-            return L * (_inexact_parent(other)(1) / other)
+            return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:
@@ -614,6 +632,12 @@ def _qq_engine_product(M, rows, work, threshold, other_base):
         return None
     import _capacity
     return linalg.matmul_qq(M._rows, rows, _capacity.heap_figure() // 4)
+
+
+def _number_field_of(x):
+    """The number field of the element x; None for anything else."""
+    m = _sys.modules.get("_sage_nf")
+    return x._K if m is not None and isinstance(x, m.NumberFieldElement) else None
 
 
 def _over_qq(r, *operands):
@@ -1818,8 +1842,19 @@ class Matrix:
         return None
 
     def _inexact_lift(self, other):
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
+        """self over other's field when other is an inexact number or in a number field and self is
+        over ZZ or QQ.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2)
+            sage: M = a*matrix([[1, 2], [3, 4]]); M, M.base_ring() is K, M.det()
+            (
+            [  a 2*a]
+            [3*a 4*a], True, -4
+            )
+        """
+        F = _inexact_parent(other) or _number_field_of(other)
         if F is None or self._base not in (_sa().ZZ, _sa().QQ):
             return None
         return self.change_ring(F)
@@ -1848,7 +1883,7 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
-            return L * (_inexact_parent(other)(1) / other)
+            return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
         if isinstance(other, bool):
             return NotImplemented
         if (type(other) is float or type(other) is complex):
