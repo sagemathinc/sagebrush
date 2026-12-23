@@ -33,12 +33,13 @@ async function graph(entry) {
 const prod = await graph("prod.ts");
 const dev = await graph("dev.ts");
 const reached = (g, f) => g.inputs.some((p) => p.endsWith(f));
-for (const f of ["web/cloud/sync/dev-probe.ts", "web/cloud/sync/size-fixture.mts"]) {
+for (const f of ["web/cloud/sync/dev-probe.ts", "web/cloud/sync/size-fixture.mts", "web/cloud/sync/dev-delete-probe.ts"]) {
   ok(!reached(prod, f), `production's import graph doesn't reach ${f}`);
 }
+ok(reached(dev, "web/cloud/sync/dev-delete-probe.ts"), "(control) the dev entry's graph reaches dev-delete-probe.ts");
 ok(reached(dev, "web/cloud/sync/dev-probe.ts") && reached(dev, "web/cloud/sync/doc.ts"), "(control) the dev entry's graph reaches dev-probe.ts and doc.ts");
 ok(reached(prod, "web/cloud/sync/doc.ts") && reached(prod, "web/cloud/sync/account.ts"), "production's graph reaches sync's doc.ts and account.ts (PROD sync)");
-for (const s of ["size-probe", "SyncDocProbe", "probeRun"]) {
+for (const s of ["size-probe", "SyncDocProbe", "probeRun", "delete-probe"]) {
   ok(!prod.text.includes(s), `production's bundle has no ${JSON.stringify(s)}`);
   ok(dev.text.includes(s), `(control) the dev bundle has ${JSON.stringify(s)}`);
 }

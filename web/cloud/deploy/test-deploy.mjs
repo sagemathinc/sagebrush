@@ -529,7 +529,7 @@ test("gates: a new, changed or removed migration stops", () => {
   assert.match(go({ migrations: [] }).reason, /D1/);
 });
 test("gates: drift in doc.ts, charge.ts, the probe, migrations, config, manifests or the credentialed surface stops", () => {
-  for (const f of ["web/cloud/sync/doc.ts", "web/cloud/sync/charge.ts", "web/cloud/sync/dev-probe.ts", "web/cloud/sync/dev-purge-canary.mjs", "web/share/migrations/0006.sql", "web/cloud/site/cloudflare.config.ts", "web/cloud/site/package-lock.json", "package-lock.json", "pnpm-lock.yaml", ".github/workflows/cloud-dev.yml", ".github/workflows/cloud-prod.yml", ".github/CODEOWNERS", "web/cloud/deploy/s3.mjs", "web/cloud/deploy/auto-dev.config.json", "web/cloud/auto-dev/plan.mjs"]) {
+  for (const f of ["web/cloud/sync/doc.ts", "web/cloud/sync/charge.ts", "web/cloud/sync/dev-probe.ts", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/dev-delete-probe.ts", "web/cloud/sync/dev-delete-probe.mjs", "web/share/migrations/0006.sql", "web/cloud/site/cloudflare.config.ts", "web/cloud/site/package-lock.json", "package-lock.json", "pnpm-lock.yaml", ".github/workflows/cloud-dev.yml", ".github/workflows/cloud-prod.yml", ".github/CODEOWNERS", "web/cloud/deploy/s3.mjs", "web/cloud/deploy/auto-dev.config.json", "web/cloud/auto-dev/plan.mjs"]) {
     assert.equal(go({ drift: [f] }).action, "stop", f);
   }
   assert.equal(go({ drift: ["web/share/server.ts", "README.md", "web/cloud/sync/server.ts", ".github/workflows/ci.yml"] }).action, "deploy");

@@ -254,7 +254,7 @@ export interface ProbeEnv {
 }
 
 /** At most `max` bytes of the body, or null if there are more. */
-async function boundedText(req: Request, max: number): Promise<string | null> {
+export async function boundedText(req: Request, max: number): Promise<string | null> {
   if (!req.body) return "";
   const reader = req.body.getReader();
   const buf = new Uint8Array(max);

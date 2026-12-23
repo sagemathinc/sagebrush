@@ -97,7 +97,7 @@ export async function readCredential(c, vid, now = Date.now(), ttlMs = R2_AUTH.r
 
 /**
  * The credential that deletes volume `vid`'s objects (./r2-delete.mjs, inside the Worker only: no route answers it):
- * DeleteObjects and nothing else, under v/<vid>/ and up/<vid>/ only, for `R2_AUTH.deleteMs`.  One per batch.
+ * DeleteObjects and nothing else, under v/<vid>/ and up/<vid>/ only, for `R2_AUTH.deleteMs`.  deleteBatch makes one per batch.
  */
 export async function deleteCredential(c, vid, now = Date.now()) {
   if (!VID.test(vid)) throw new RangeError("a volume id");

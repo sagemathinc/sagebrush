@@ -126,6 +126,7 @@ export class SyncDoc extends BaseDoc {
   }
 }
 import { SyncDocProbe as Probe, handleSizeProbe, PROBE_PATH, type ProbeEnv } from "./dev-probe.ts";
+import { handleDeleteProbe, DELETE_PROBE_PATH, type DeleteProbeEnv } from "./dev-delete-probe.ts";
 import { DEVICE, OWNER } from "./size-fixture.mts";
 import { FINALIZE_SQL, RAISE_SQL, floorStats, setTestRegistry, setTestServed, testAdvance, testLateNext, testSlowNext, testStaleChecks } from "./floors.ts";
 import { wireStats } from "./wire.ts";
@@ -182,6 +183,7 @@ export default {
     const url = new URL(req.url);
     // (the DEV probe's route, as dev.ts mounts it: before sync's)
     if (url.pathname === PROBE_PATH) return (await handleSizeProbe(req, env as unknown as ProbeEnv))!;
+    if (url.pathname === DELETE_PROBE_PATH) return (await handleDeleteProbe(req, env as unknown as DeleteProbeEnv))!;
     // (tests only: run the inventory and answer its stats)
     if (url.pathname === "/__test/inventory") {
       const d = url.searchParams.get("deadline_ms");
