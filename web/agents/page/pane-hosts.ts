@@ -9,7 +9,8 @@ import { mountFile, mountTexFrame } from "./files";
 import { hooks } from "./hooks";
 import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
-import { agentName, current } from "./session";
+import { agentName } from "./session";
+import { paneOf } from "./home";
 import { agentCellsByPath, hosts, setHeadKey, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -47,7 +48,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       running: (on) => {
         h.running = on;
         setHeadKey("");
-        if (current().id === threadId) renderArtifacts();
+        if (paneOf().id === threadId) renderArtifacts();
       },
       notice: (text) => toast(text, 8000),
     };

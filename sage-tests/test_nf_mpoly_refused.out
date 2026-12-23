@@ -1,0 +1,106 @@
+factor(u^2 + K(-2)) | TypeError
+factor(u^2 + K(-2)*v^2) | TypeError
+irreducible | TypeError
+u: b + 2 | TypeError
+u: 2 + b | TypeError
+u: b - 2 | TypeError
+u: 2 - b | TypeError
+u: b*2 | TypeError
+u: 2*b | TypeError
+u: b/2 | TypeError
+u: 2/b | TypeError
+p: b + 2 | TypeError
+p: 2 + b | TypeError
+p: b - 2 | TypeError
+p: 2 - b | TypeError
+p: b*2 | TypeError
+p: 2*b | TypeError
+p: b/2 | TypeError
+p: 2/b | TypeError
+w: b + 2 | TypeError
+w: 2 + b | TypeError
+w: b - 2 | TypeError
+w: 2 - b | TypeError
+w: b*2 | TypeError
+w: 2*b | TypeError
+w: b/2 | TypeError
+w: 2/b | TypeError
+1/w: b + 2 | TypeError
+1/w: 2 + b | TypeError
+1/w: b - 2 | TypeError
+1/w: 2 - b | TypeError
+1/w: b*2 | TypeError
+1/w: 2*b | TypeError
+1/w: b/2 | TypeError
+1/w: 2/b | TypeError
+factor(u^2 + K(-2)) | TypeError
+factor(u^2 + K(-2)*v^2) | TypeError
+irreducible | TypeError
+u: b + 2 | TypeError
+u: 2 + b | TypeError
+u: b - 2 | TypeError
+u: 2 - b | TypeError
+u: b*2 | TypeError
+u: 2*b | TypeError
+u: b/2 | TypeError
+u: 2/b | TypeError
+p: b + 2 | TypeError
+p: 2 + b | TypeError
+p: b - 2 | TypeError
+p: 2 - b | TypeError
+p: b*2 | TypeError
+p: 2*b | TypeError
+p: b/2 | TypeError
+p: 2/b | TypeError
+w: b + 2 | TypeError
+w: 2 + b | TypeError
+w: b - 2 | TypeError
+w: 2 - b | TypeError
+w: b*2 | TypeError
+w: 2*b | TypeError
+w: b/2 | TypeError
+w: 2/b | TypeError
+1/w: b + 2 | TypeError
+1/w: 2 + b | TypeError
+1/w: b - 2 | TypeError
+1/w: 2 - b | TypeError
+1/w: b*2 | TypeError
+1/w: 2*b | TypeError
+1/w: b/2 | TypeError
+1/w: 2/b | TypeError
+factor(u^2 + K(-2)) | TypeError
+factor(u^2 + K(-2)*v^2) | TypeError
+irreducible | TypeError
+u: b + 2 | TypeError
+u: 2 + b | TypeError
+u: b - 2 | TypeError
+u: 2 - b | TypeError
+u: b*2 | TypeError
+u: 2*b | TypeError
+u: b/2 | TypeError
+u: 2/b | TypeError
+p: b + 2 | TypeError
+p: 2 + b | TypeError
+p: b - 2 | TypeError
+p: 2 - b | TypeError
+p: b*2 | TypeError
+p: 2*b | TypeError
+p: b/2 | TypeError
+p: 2/b | TypeError
+w: b + 2 | TypeError
+w: 2 + b | TypeError
+w: b - 2 | TypeError
+w: 2 - b | TypeError
+w: b*2 | TypeError
+w: 2*b | TypeError
+w: b/2 | TypeError
+w: 2/b | TypeError
+1/w: b + 2 | TypeError
+1/w: 2 + b | TypeError
+1/w: b - 2 | TypeError
+1/w: 2 - b | TypeError
+1/w: b*2 | TypeError
+1/w: 2*b | TypeError
+1/w: b/2 | TypeError
+1/w: 2/b | TypeError
+2/x (u - 2*v)/v u^2 - 2*v^2
