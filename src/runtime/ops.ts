@@ -3339,13 +3339,26 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
   }
   const [start, step, n] = sliceIndices(k, o.n);
   if (step === 1) {
-    if (src.length !== n) checkResizable(o);
-    const r = new Uint8Array(o.n - n + src.length);
+    if (src.length === n) {
+      // (the same length: in place, so a loop of small writes into a large buffer is linear)
+      o.a.set(src, start);
+      return;
+    }
+    checkResizable(o);
+    if (start === o.n && o.n + src.length <= o.a.length) {
+      // (at the end, where there is room: as extend)
+      o.a.set(src, start);
+      o.n += src.length;
+      return;
+    }
+    // (at the end, room to grow into, as extend's: a loop of appends is linear)
+    const m = o.n - n + src.length;
+    const r = new Uint8Array(start + n === o.n && src.length > n ? Math.max(16, m * 2) : m);
     r.set(o.a.subarray(0, start), 0);
     r.set(src, start);
     r.set(o.a.subarray(start + n, o.n), start + src.length);
     o.a = r;
-    o.n = r.length;
+    o.n = m;
     return;
   }
   if (src.length !== n) raise(T.ValueError, `attempt to assign bytes of size ${src.length} to extended slice of size ${n}`);

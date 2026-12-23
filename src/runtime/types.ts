@@ -4452,6 +4452,21 @@ const grow = (b: PyByteArray, extra: number) => {
     b.a = a;
   }
 };
+// (b += x is in place, as CPython's bytearray_iconcat: every name of b sees it, and a loop of them is linear)
+method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
+  const add = O.bufferOf(x);
+  // (x's own __radd__ is asked before the concatenation is refused, as CPython's +=)
+  if (add === undefined) return NotImplemented;
+  const n = add.length;
+  if (n === 0) return b;
+  checkResizable(b);
+  // (CPython holds x's buffer while it re-sizes b: b += b is refused)
+  if (x === b) raise(T.BufferError, "Existing exports of data: object cannot be re-sized");
+  grow(b, n);
+  b.a.set(add, b.n);
+  b.n += n;
+  return b;
+});
 method(bytearray, "append", (b: PyByteArray, x: any) => {
   if (!O.isPyInt(x)) raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
   if (x < 0 || x > 255) raise(T.ValueError, "byte must be in range(0, 256)");

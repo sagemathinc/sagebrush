@@ -26,9 +26,7 @@ test("file_append_cases.out is what CPython 3.14.10 prints", (t) => {
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), readFileSync(OUT, "utf8"));
 });
 
-// (not an oracle row: CPython's appender writes the renamed file through its descriptor, rn.new 'xabcZ'. Sagebrush
-// writes by name (#14541), as master does, so 'rn' is made again; this pins that none of the appended bytes are lost,
-// which master's 'Zbc' does: the identity check keeps a seek from reading the renamed name's absence as an empty file)
+// (the appender follows its file through os.rename, #14444, as CPython's descriptor does)
 test("an appender whose file is renamed after a write keeps every appended byte", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "append-rename-"));
@@ -38,14 +36,12 @@ test("an appender whose file is renamed after a write keeps every appended byte"
     'h = open("rn", "ab+"); h.write(b"abc"); os.rename("rn", "rn.new"); h.seek(0); h.write(b"Z"); h.close()',
     'print(sorted((n, open(n, "rb").read()) for n in os.listdir(".")))',
   ].join("\n");
-  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "[('rn', b'abcZ'), ('rn.new', b'x')]");
+  assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "[('rn.new', b'xabcZ')]");
 });
 
-// (a binary appender read line by line copies about the file's size in all, not the buffer once per line: the
-// runtime's BytesIO.getvalue() copies its buffer, so a line's end is looked for in the bytes ahead only (_has_nl).
-// Counted, not timed: the bytes the module copies through getvalue() and bytes() over two passes, against 16 times
-// the file's size; f11d1b4c copied it whole for each line, 5,000 times its size)
-test("an a+b file read line by line copies a bounded number of bytes", () => {
+// (a binary appender read line by line reads the file in buffer-sized blocks, not once per line. Counted, not timed:
+// the bytes read from the file over two passes)
+test("an a+b file read line by line reads a bounded number of bytes", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "append-lines-"));
   const src = [
@@ -53,20 +49,17 @@ test("an a+b file read line by line copies a bounded number of bytes", () => {
     `os.chdir(${JSON.stringify(d)})`,
     "N = 262144",
     'open("big", "wb").write((b"x" * 99 + b"\\n") * (N // 100))',
-    "copied = [0]",
-    "gv = io.BytesIO.getvalue",
-    "def getvalue(self):",
-    "    v = gv(self); copied[0] += len(v); return v",
-    "io.BytesIO.getvalue = getvalue",
-    "def counted(*a):",
-    "    v = bytes(*a); copied[0] += len(v); return v",
-    "_pyjs_open.bytes = counted",
+    "copied = [0]; fs = _pyjs_open._fs",
+    "class F:",
+    "    def __getattr__(self, k): return getattr(fs, k)",
+    "    def hread(self, h, n): v = fs.hread(h, n); copied[0] += len(v); return v",
+    "_pyjs_open._fs = F()",
     "for mode in ('a+b', 'ab+'):",
     "    copied[0] = 0",
     "    f = open('big', mode); f.seek(0); n = 0",
     "    while f.readline(): n += 1",
     "    f.seek(0); m = sum(1 for _ in f); f.close()",
-    "    print(mode, n, m, copied[0] <= 16 * N)",
+    "    print(mode, n, m, 0 < copied[0] <= 3 * N)",
   ].join("\n");
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "a+b 2621 2621 True\nab+ 2621 2621 True");
 });

@@ -51,6 +51,7 @@ const PROBE = [
   "t('read', lambda: open('keep.txt').read())",
   "t('write', lambda: open('nm-w.txt', 'w').write('x'))",
   "t('append', lambda: open('keep.txt', 'a').write('y'))",
+  "t('update', lambda: open('keep.txt', 'r+').write('z'))",
   "t('mkdir', lambda: os.mkdir('nm-dir'))",
   "t('remove', lambda: os.remove('keep.txt'))",
   "t('rename', lambda: os.rename('keep.txt', 'keep2.txt'))",
@@ -299,7 +300,7 @@ try {
   await runAll();
   check(await until("/NM:/.test(document.querySelector('#cells .cell .out')?.textContent ?? '')", 60000), "Run all runs it");
   const res = (await out()).trim();
-  check(res === "NM:read:ok,write:refused,append:refused,mkdir:refused,remove:refused,rename:refused,move:refused,tmp:ok", "…it reads the person's files; its write, append, mkdir, remove, rename and replace are each refused with PermissionError; /tmp's write isn't: " + res);
+  check(res === "NM:read:ok,write:refused,append:refused,update:refused,mkdir:refused,remove:refused,rename:refused,move:refused,tmp:ok", "…it reads the person's files; its write, append, mkdir, remove, rename and replace are each refused with PermissionError; /tmp's write isn't: " + res);
   await sleep(1500);
   check((await stat("/keep.txt")) && !(await stat("/nm-w.txt")) && !(await stat("/nm-dir")) && !(await stat("/keep2.txt")) && !(await stat("/moved.txt")) && !(await stat("/tmp/nm-t.txt")), "…and the workspace is unchanged (/tmp kept nowhere)");
   check(await ev("!document.querySelector('#filesbar').hidden && /is trying to save nm-w\\.txt at the top of your Sagebrush workspace\\. To allow that, use File > Permissions/.test(document.querySelector('#filesbar').textContent) && document.querySelector('#filesbar').matches(':modal') && !document.querySelector('#fbperms').hidden && document.querySelector('#fballow').hidden"), "…the page asks about its first refused change, at the top of the files: no Allow there, only File > Permissions… (confinement phase 2: anywhere is never a prompt's default)");
