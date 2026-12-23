@@ -5138,6 +5138,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(b2.outbox === 3 * M && b2.outbox_rows.every((r) => r.bytes === null), "2b-6: with R2's delete and HEAD failing, the rows stay unknown and still count MAX_PUT each: never under: " + JSON.stringify(b2.outbox_rows));
   // ---- a restart mid-backfill; then HEAD works (delete still failing): sizes learned, absent objects' rows gone
   await acct().crash().catch(() => {});
+  // (its first alarm comes while R2 still fails, as before it: nothing deleted, nothing learned)
+  await until(async () => (await acct().budget().catch(() => null)) !== null, 8_000);
+  await acct().wakeNow();
+  await new Promise((r) => setTimeout(r, 1_500));
+  const br = await acct().budget();
+  ok(br.outbox === 3 * M && br.outbox_rows.length === 3 && br.outbox_rows.every((r) => r.bytes === null) && (await bucket.head("s/test/0")) !== null, "2b-6: after a restart, with R2 still failing, the rows and the object stay: " + JSON.stringify({ outbox: br.outbox, rows: br.outbox_rows }));
   await acct().testFailR2({ delete: true, head: false });
   await acct().wakeNow();
   // (rows listed again and all sized: an empty list, before the backfill has relisted them, isn't done)
