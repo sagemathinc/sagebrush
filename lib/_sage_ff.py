@@ -5057,7 +5057,10 @@ class Polynomial_ff:
         if getattr(R._base, "_use_generic_polynomials", False) and _has_coefficients(b):
             if not hasattr(b, "variable_name") or b.variable_name() != R._name:
                 return None
-            return R(b)
+            try:
+                return R(b)
+            except (TypeError, ValueError):
+                return None  # (no coefficient of b's is in R's base: the pair is refused, a TypeError)
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
