@@ -1606,6 +1606,30 @@ exc("SystemExit", BaseException, (c) => {
   code.key = "$code";
   code.noneUnset = code.field = true;
   c.$dict.set("code", code);
+  // (copied and pickled with its code: an entry "code" of the state, as where it was kept in the instance dict, or
+  // "$code" where that name is an entry of the instance dict or the class's own)
+  const own = (self: any) => lookupType(typeOf(self), "code") !== code;
+  method(c, "__getstate__", (self: any) => {
+    const state = object.$dict.get("__getstate__")(self);
+    if (self.$code === undefined) return state;
+    const slotted = Array.isArray(state), base = slotted ? state[0] : state, d = new PyDict();
+    if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
+    dictSet(d, own(self) || dictGet(d, "code") !== undefined ? "$code" : "code", self.$code);
+    return slotted ? tuple([d, state[1]]) : d;
+  });
+  method(c, "__setstate__", (self: any, state: any) => {
+    if (state === null) return null;
+    const [dict, slots] = Array.isArray(state) && state.length === 2 ? state : [state, null];
+    if (!(dict === null || dict instanceof PyDict) || !(slots === null || slots instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    const rest = new PyDict(), key = dict !== null && dictGet(dict, "$code") !== undefined ? "$code" : own(self) ? null : "code";
+    if (dict !== null) for (const k of O.toArray(dict)) {
+      if (k === key) self.$code = dictGet(dict, k);
+      else dictSet(rest, k, dictGet(dict, k));
+    }
+    if (rest.$m.size > 0) callObj(getattr(instanceDict(self), "update"), [rest]);
+    if (slots !== null) for (const k of O.toArray(slots)) setattr(self, k, dictGet(slots, k));
+    return null;
+  });
 });
 exc("KeyboardInterrupt", BaseException);
 exc("GeneratorExit", BaseException);

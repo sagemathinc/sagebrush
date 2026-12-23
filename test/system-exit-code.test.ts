@@ -122,3 +122,35 @@ test("the kernel worker: a status whose __str__ raises is reported, and the next
     await w.terminate();
   }
 });
+
+test("a copied or unpickled SystemExit has its code, and ends the program with it", () => {
+  const src = `
+import copy, pickle
+WAYS = (copy.copy, copy.deepcopy, *(lambda e, p=p: pickle.loads(pickle.dumps(e, p)) for p in range(2, 6)))
+class S(SystemExit): pass
+class Two(SystemExit):
+    def __init__(self, a, b): super().__init__(a); self.b = b
+class Zero(SystemExit): code = 0
+class Slot(SystemExit): __slots__ = ("x",)
+def field(e): return SystemExit.code.__get__(e)
+changed = SystemExit(1); changed.code = 9; changed.note = [1]
+named = S(4); vars(named)["code"] = 5
+slot = Slot(6); slot.x = 1; slot.y = 2
+for e in (SystemExit(7), SystemExit("bad"), SystemExit(), SystemExit(None), SystemExit(1, 2), S(3), Two(7, 8), Zero(3), changed, named, slot):
+    for f in WAYS:
+        g = f(e)
+        assert type(g) is type(e) and (g.code, field(g), g.args, vars(g), getattr(g, "x", 0)) == (e.code, field(e), e.args, vars(e), getattr(e, "x", 0)), (g, g.code, field(g), vars(g))
+    print(type(e).__name__, e.code, field(e), e.args)
+assert copy.copy(changed).note is changed.note and copy.deepcopy(changed).note is not changed.note
+try: SystemExit().__setstate__(3)
+except TypeError as x: print(x)
+raise copy.copy(SystemExit(7))
+`;
+  const r = spawnSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", src], { encoding: "utf8" });
+  assert.equal(r.stderr, "");
+  assert.equal(
+    r.stdout,
+    "SystemExit 7 7 (7,)\nSystemExit bad bad ('bad',)\nSystemExit None None ()\nSystemExit None None (None,)\nSystemExit (1, 2) (1, 2) (1, 2)\nS 3 3 (3,)\nTwo 7 7 (7,)\nZero 0 3 (3,)\nSystemExit 9 9 (1,)\nS 4 4 (4,)\nSlot 6 6 (6,)\nstate is not a dictionary\n",
+  );
+  assert.equal(r.status, 7);
+});
