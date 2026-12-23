@@ -23,7 +23,8 @@ import { TRASH, nameOf, parentOf, within } from "./paths";
 import { wireOf } from "./sync-outbox";
 import { pendingOf, pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
 import { withBase, type JournalRecord } from "./sync-view";
-import { keepPicked, keptIn, pickKept } from "./sync-kept";
+import { keepPicked, pickKept } from "./sync-kept";
+import { keptIn } from "./sync-kept-list";
 
 export const ADOPT = {
   /** entries a walk transaction takes at most */

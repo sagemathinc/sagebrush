@@ -37,7 +37,7 @@ import { isBoard } from "../board/doc";
 import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
 import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
-import { keptIn, putKept } from "./sync-kept";
+import { keptIn, putKept } from "./sync-kept-list";
 import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";

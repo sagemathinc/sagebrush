@@ -6,7 +6,7 @@
 //   from a flag: the record is exactly what Sagebrush made (its texts by their digest, MADE; no output, no other field),
 //   its history is that one version, and nothing was done to it in the op log but making it.  Any doubt (another text, a
 //   run, a read that fails) and it is the person's: adopted as every other entry is.
-// - The list of them is `meta`'s KEPT; the capture leaves them out, the view places one beside a confirmed entry of its
+// - The list of them is `meta`'s KEPT (sync-kept-list.ts); the capture leaves them out, the view places one beside a confirmed entry of its
 //   name as if its create were waiting (sync-view.ts), and DocSync neither pulls nor sends their contents (doc-sync.ts).
 // - The first change ends it: a save (any tab's: every tab's owner watches, watchKept, and looks at the stored content
 //   after each and when it starts, which covers those made while none ran), or any op of this browser's on it
@@ -22,11 +22,11 @@ import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
 import { genKey, genPrefix } from "./sync-confirmed";
+import { keptIn, putKept } from "./sync-kept-list";
 import { TRASH, nameOf, parentOf, splitExt, within } from "./paths";
 import { IdbStore, bytesHash, openHistoryDb } from "../notebook/stores.js";
 import { readCursor, readSync } from "../notebook/journal-rows.js";
 
-const KEPT = "firstVisit:kept";
 /** What a first visit makes, by its name: its language, and the SHA-256 of its cells' types and texts (madeDigest;
  * web/examples/test-examples-welcome.mjs holds them to the corpus). */
 export const MADE: Readonly<Record<string, { mode: string; sha256: string }>> = {
@@ -36,8 +36,6 @@ export const MADE: Readonly<Record<string, { mode: string; sha256: string }>> = 
 type Cell = { type?: string; code?: string };
 export const madeDigest = (cells: Cell[]): Promise<string> => bytesHash(new TextEncoder().encode(JSON.stringify(cells.map((c) => [c.type ?? "code", c.code ?? ""]))));
 
-/** The notebooks kept off sync, in a transaction with `meta`. */
-export const keptIn = async (meta: IDBObjectStore): Promise<string[]> => ((await req(meta.get(KEPT))) as string[] | undefined) ?? [];
 export const keptNow = (w: Workspace): Promise<string[]> => inTx(w.ws, "meta", "readonly", (tx) => keptIn(tx.objectStore("meta")));
 /** Those of them namespace `ns`'s account hasn't been told of, in a transaction with KEPT_OUT: what its captures leave out,
  * and whose contents aren't sent.  A tab of an older build, which knows no such list, may have captured one that it
@@ -58,7 +56,6 @@ export async function keptOut(tx: IDBTransaction, ns: string): Promise<Set<strin
   }
   return out;
 }
-export const putKept = (meta: IDBObjectStore, refs: string[]) => { if (refs.length) meta.put(refs, KEPT); else meta.delete(KEPT); };
 
 // (the fields a notebook's record, and a cell of it, have before anyone does anything: another one is a change)
 const RECORD = new Set(["id", "name", "mode", "cells", "rev", "updated", "historyAutosaveId", "j", "hash", "unjournaled", "at", "from", "proof"]);

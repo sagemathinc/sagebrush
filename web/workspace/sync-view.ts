@@ -22,7 +22,8 @@ import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
-import { keptAt, keptIn } from "./sync-kept";
+import { keptAt } from "./sync-kept";
+import { keptIn } from "./sync-kept-list";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const nkeyOf = (p: string) => parentOf(p) + "\u0000" + nameOf(p).normalize("NFC");
