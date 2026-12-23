@@ -39,8 +39,8 @@ const META = "meta";
 
 /** Whether `e`, in Trash here, is there for the person's own removal here (of it, or, since the capture, of the folder it is
  * in), not for another device's that this one applied (#22868).  `taken`: ops of the page being applied, whose records are
- * gone already.  A folder that was in Trash as the tree was captured doesn't count: what was in it isn't sent at all, so `e`
- * is there because another device moved it. */
+ * gone already.  A folder that was in Trash as the tree was captured doesn't count: what was in it then is known by
+ * `fromTrash` (#22984), so any other `e` is there because another device moved it. */
 export async function trashedHere(tx: IDBTransaction, ns: string, device: string, e: Entry, taken: readonly { device: string; op: string; fid?: string }[] = []): Promise<boolean> {
   const id = e.fid!, out = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as { op: { op: string } }[];
   if (out.some((r) => r.op.op === "remove") || taken.some((o) => o.device === device && o.op === "remove" && o.fid === id)) return true;
