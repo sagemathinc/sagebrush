@@ -14,6 +14,16 @@ twice in the mask IndexError Inconsistent shape between the condition and the in
 twice in the data IndexError Inconsistent shape between the condition and the input (got (2, 3) and (2, 2))
 twice, one in the mask [('3', 0.5, 1.5), ('4', 1.5, 1.5)]
 nan reordered [('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+nan moved [('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+nan moved, annot [('30', 0.5, 1.5), ('40', 1.5, 1.5)]
+columns not in the mask [('2', 1.5, 0.5)]
+columns not in the mask, nan [('2', 1.5, 0.5), ('4', 1.5, 1.5)]
+rows not in the mask [('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+rows and columns not in the mask [('2', 1.5, 0.5), ('6', 1.5, 2.5)]
+mixed labels [('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+mixed labels, one in the mask [('3', 0.5, 1.5)]
+mixed labels, twice [('3', 2.5, 0.5), ('4', 0.5, 1.5), ('5', 1.5, 1.5), ('6', 2.5, 1.5)]
+mixed rows [('1', 0.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
 array [0, 1] [0, 1] [('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
 array [1, 0] [0, 1] ValueError Mask must have the same index and columns as data.
 array [0, 1] [1, 0] [('1', 0.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
