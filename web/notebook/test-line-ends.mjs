@@ -1,13 +1,18 @@
 // ci: web-runner order=610 runner=bun chrome
-// A notebook's line ends (\r\n, \r) in headless Chromium through the real notebook component and journal store: opened,
-// saved, merged with another copy's changes and edited by an agent, a cell nobody changed keeps its text exactly (#2891);
-// a textarea turns them into \n, which was saved.
+// A notebook file's line ends (\r\n, \r): read as \n, which everything here has, and noted, so that a cell nobody changed is
+// written back exactly (#2891). First the reader and the writers; then, in headless Chromium, the real notebook component
+// over the workspace's own store and the journal's: opened, saved, merged with another copy's changes (written into the same
+// store), edited by an agent. A textarea turns them into \n, which was saved.
 //   CHROME=google-chrome bun web/notebook/test-line-ends.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHROME_START_MS, devtoolsPort } from "../test-port.mjs";
+import { fromFile, toIpynb } from "./ipynb.js";
+import { fromNbformat } from "./nbformat.js";
+import { notebookSlices } from "../workspace/export/stream";
+import { ipynbObject } from "../workspace/file-bytes";
 
 const here = new URL(".", import.meta.url).pathname, web = join(here, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,12 +21,37 @@ const site = mkdtempSync(join(tmpdir(), "sb-lines-site-")), profile = mkdtempSyn
 let server, chrome, ws, checks = 0;
 const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
+// the reader and the writers
+{
+  const nb = (metadata, source, more = {}) => ({ cells: [{ cell_type: "code", id: "a", metadata, source, execution_count: null, outputs: [], ...more }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" }, language_info: { name: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  const open = (o) => fromFile("a.ipynb", J(o)), write = (d) => JSON.parse(toIpynb(d));
+  const pace = () => ({ signal: new AbortController().signal, breathe: async () => {}, stopped: () => { throw new Error("cancelled"); } });
+  const exported = async (d) => { let s = ""; const dec = new TextDecoder(); for await (const b of notebookSlices(d, ipynbObject, pace())) s += dec.decode(b, { stream: true }); return s; };
+  // (whatever the metadata is, and beside a run time: kept, with no note left in the file)
+  for (const md of [{}, { tags: ["x"] }, { sagebrush: {} }, { sagebrush: { ms: 5 } }, { z: 1, sagebrush: { x: 1, ms: 5 } }, { sagebrush: "x" }, { sagebrush: null }, { sagebrush: [1] }, { sagebrush: { source: 5, x: 1 } }]) {
+    const o = nb(md, ["a\r\n", "b\rc"]), d = open(o), want = J(md).includes("source") ? nb({ sagebrush: { x: 1 } }, o.cells[0].source) : o;
+    check(d.cells[0].code === "a\nb\nc" && J(write(d)) === J(want), `metadata ${J(md)}: read with \\n, written as it was`, write(d).cells[0]);
+    check((await exported(d)) === toIpynb(d), `metadata ${J(md)}: the workspace's export the same`);
+    check(J(write(open(write(d)))) === J(want), `metadata ${J(md)}: ...twice`);
+    d.cells[0].code = "a\nb\nc2";
+    check(J(write(d).cells[0]) === J({ ...want.cells[0], source: ["a\n", "b\n", "c2"] }), `metadata ${J(md)}: changed: \\n, and no note`, write(d).cells[0]);
+  }
+  check(!/sagebrush/.test(J(open(nb({}, ["a\n", "b"])))), "a file with \\n only: no note");
+  const own = write(open(nb({ sagebrush: { source: ["a\r\nb"] } }, ["a\n", "b"]))).cells[0];
+  check(J(own) === J(nb({}, ["a\n", "b"]).cells[0]), "a note that came in a file isn't one", own);
+  check(J(write(open(nb([1], ["a\r\n", "b"]))).cells[0].source) === J(["a\n", "b"]), "metadata that can't hold a note: \\n");
+  // (nbformat 3; and the workspace's writes, an agent's say)
+  const v3 = open({ nbformat: 3, nbformat_minor: 0, metadata: {}, worksheets: [{ cells: [{ cell_type: "code", input: ["a\r\n", "b"], metadata: {}, outputs: [] }, { cell_type: "heading", level: 2, source: ["t"], metadata: {} }] }] });
+  check(v3.cells[0].code === "a\nb" && J(write(v3).cells[0].source) === J(["a\r\n", "b"]) && v3.cells[1].code === "## t", "nbformat 3", write(v3).cells);
+  check(J(write({ mode: "python", ...fromNbformat(nb({}, "a\r\nb")) }).cells[0].source) === J(["a\r\n", "b"]), "written as nbformat into the workspace");
+}
 try {
   writeFileSync(join(site, "entry.js"), [
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
+    `export * as M from ${J(join(web, "notebook/marimo.js"))};`,
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
     // (the reactive notebook's analyzer, src/dataflow.ts, in the page: web/analyze-worker.ts's answer)
@@ -57,7 +87,7 @@ try {
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 60000);
   for (const [name, { want, got }] of Object.entries(r ?? {})) check(J(got) === J(want), name, { got, want });
-  check(Object.keys(r ?? {}).length === 13, "every case run", Object.keys(r ?? {}));
+  check(Object.keys(r ?? {}).length === 22, "every case run", Object.keys(r ?? {}));
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

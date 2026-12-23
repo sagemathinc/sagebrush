@@ -113,10 +113,37 @@ export function upgradeV3Output(o) {
   return o;
 }
 
+// A cell's text is read with "\n" for each line end, as an editor has it, and everything reads that.  A file's own text, when
+// it has others ("\r\n", "\r"), is noted beside it, in metadata.sagebrush.source: [the text] (or [the text, the file's own
+// `sagebrush`], when that is {} or no object, so can't hold a note), and is written back by sourceOf while the cell's text
+// is still the one it was read as (#2891).  Never in a written file; one that came with it isn't a note.
+const LF = (t) => t.replace(/\r\n?/g, "\n");
+const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function noteSource(md, src) {
+  let sb = md?.sagebrush;
+  if (isObject(sb) && Object.hasOwn(sb, "source")) {
+    const { source: _s, ...others } = sb;
+    md = { ...md, sagebrush: others };
+    if (!Object.keys(others).length) delete md.sagebrush;
+    sb = md.sagebrush;
+  }
+  if (!src.includes("\r") || !(md == null || isObject(md))) return md;
+  const fits = isObject(sb) && Object.keys(sb).length > 0;
+  return { ...md, sagebrush: { ...(fits ? sb : {}), source: fits || sb === undefined ? [src] : [src, sb] } };
+}
+/** A cell's text and metadata as its file has them. */
+export function sourceOf(c) {
+  const metadata = c.metadata ?? {}, note = metadata.sagebrush?.source;
+  if (!Array.isArray(note)) return { source: c.code, metadata };
+  const { source: _s, ...sb } = metadata.sagebrush, md = { ...metadata, sagebrush: note.length > 1 ? note[1] : sb };
+  if (note.length < 2 && !Object.keys(sb).length) delete md.sagebrush;
+  return { source: typeof note[0] === "string" && LF(note[0]) === c.code ? note[0] : c.code, metadata: md };
+}
+
 /** One nbformat cell (4, or 3's input/prompt_number/heading, its outputs upgraded when `v3`) as Sagebrush's; an Error for
  * a heading level not 1 to 6. */
 export function cellOf(c, v3 = false) {
-  const t = joinText(c.source ?? c.input), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
+  const t = joinText(c.source ?? c.input), given = typeof t === "string" ? t : String(t), src = LF(given), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
   if (c.cell_type === "code" && typeof md?.sagebrush?.ms === "number" && md.sagebrush.ms >= 0) {
@@ -125,6 +152,8 @@ export function cellOf(c, v3 = false) {
     const { sagebrush: _sb, ...others } = md;
     md = Object.keys(sb).length ? { ...others, sagebrush: sb } : others;
   }
+  // (a heading's text is made here, on one line)
+  md = noteSource(md, c.cell_type === "heading" ? "" : given);
   const metadata = md && typeof md === "object" && Object.keys(md).length ? { metadata: md } : {};
   if (c.cell_type === "code") {
     const outputs = Array.isArray(c.outputs) ? (v3 ? c.outputs.map(upgradeV3Output) : c.outputs) : [];
@@ -138,7 +167,7 @@ export function cellOf(c, v3 = false) {
     if (!Number.isInteger(level) || level < 1 || level > 6) throw new Error(`a heading cell's level is 1 to 6, not ${String(JSON.stringify(level)).slice(0, 40)}`);
     return { id, type: "markdown", code: "#".repeat(level) + " " + src, ...metadata };
   }
-  return { id, type: "raw", code: src, ...metadata };
+  return { id, type: "raw", code: src, ...(c.attachments ? { attachments: c.attachments } : {}), ...metadata };
 }
 
 // (an nbformat cell: its text in source (or 3's input), its kind in cell_type, and no Sagebrush code)
