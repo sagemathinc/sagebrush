@@ -1871,10 +1871,10 @@ class Expression:
     def __int__(self):
         v = _py_number(self._s)
         if v is None:
-            from _sage_constants import _truncated
+            from _sage_constants import _by_float, _truncated
             v = _truncated(self)
             if v is None:
-                v = float(self)
+                v = _by_float(self, "trunc")
         return int(v)
 
     def __floor__(self):
@@ -1903,7 +1903,7 @@ class Expression:
 
     def _whole_number(self, which):
         import math
-        from _sage_constants import _rounded, _whole
+        from _sage_constants import _by_float, _rounded, _whole
         from sage_all import Integer
         v = _py_number(self._s)
         if self._names():
@@ -1911,7 +1911,7 @@ class Expression:
         if not isinstance(v, (int, _Fraction, float)):
             v = _rounded(self) if which == "round" else _whole(self, which)
             if v is None:
-                v = float(self)
+                v = _by_float(self, which)
         return Integer(round(v) if which == "round" else getattr(math, which)(v))
 
     def _integer_(self, ZZ=None):

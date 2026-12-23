@@ -34,6 +34,9 @@ _ONE = {(): Fraction(1)}
 _HALF = Fraction(1, 2)
 _NOT_NUMBERS = ("c+", "c-", "cu", "c?")
 _TINY = Fraction(1, 1 << 20)
+_FAR = Fraction(1, 1 << 320)
+_EPS = 2.0 ** -50
+_GOOD_DOUBLES = frozenset(("polylog", "dilog", "elliptic_kc", "elliptic_ec", "lambert_w"))
 _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError)
 
 
@@ -93,6 +96,19 @@ def _whole(x, which):
         return reader.whole(reader.readable(x), _floor_of if which == "floor" else _ceil_of)
     except (_Stop,) + _ERRORS:
         return None
+
+
+def _by_float(x, which):
+    """trunc, floor, ceil or round of x from its double, for a constant with
+    inexact parts or one far from the numbers where the result changes."""
+    v = float(x)
+    if not math.isfinite(v):
+        raise ValueError("cannot convert %s to an integer" % x)
+    q = Fraction(v) + (_HALF if which == "round" else 0)
+    from _sage_expr import _has_float
+    if not _has_float(x._s) and (abs(q - round(q)) <= max(1, abs(q)) / (1 << 40) or _Reader().enclosure(x, 128) == "base"):
+        raise ValueError("cannot decide %s of %s: its distance from an integer is 0 or too small" % (which, x))
+    return round(v) if which == "round" else getattr(math, which)(v)
 
 
 def _rounded(x):
@@ -320,9 +336,19 @@ def _root(n, k):
         x = y
 
 
+def _mono_sum(terms):
+    # sum of c*z^k for (k, c) in terms
+    r = {}
+    for k, c in terms:
+        m, c = _mono({("z",): k}, Fraction(c))
+        r[m] = r.get(m, 0) + c
+    return {m: c for m, c in r.items() if c}
+
+
 _ZERO_FORM = ({}, _ONE)
 _ONE_FORM = (_ONE, _ONE)
 _I = (((("z",), _HALF),))
+_I_SUM = {_I: Fraction(1)}
 
 
 def _const(c):
@@ -337,15 +363,6 @@ def _atom(a, k=1, c=1):
 _POSITIVE = ("p", "e", "pi", "l", "lp")
 
 
-def _is_positive(m):
-    # (log(n) > 0 for n > 1, and log(pi) > 0)
-    return all(a[0] in _POSITIVE or a[0] == "x" and _is_real(a[1]) for a, k in m)
-
-
-def _is_real(m):
-    return _is_positive(m)
-
-
 class _Reader:
     def __init__(self):
         self.work = 0
@@ -353,6 +370,7 @@ class _Reader:
         self.memo = {}
         self.forms = {}   # key: form, for the atoms "r" and "f"
         self.signs = {}
+        self.atoms = {}   # atom "f": an expression with its value
         self.doubt = False   # a denominator not proved to be nonzero was cancelled
 
     def integer(self, x):
@@ -378,8 +396,10 @@ class _Reader:
             d = self.sub((form[0], _ONE), self.mul((form[1], _ONE), _const(n)))
             if d[1] is _ONE:
                 self.spend(4000)
-                if _roots_reduced(d[0]) == {}:
+                if _roots_reduced(d[0]) == {} or _roots_reduced(self.square_roots(d[0])) == {}:
                     return n if not self.doubt or self.near(x) == n else None
+        if form is not None and form[1] is _ONE and self.is_period(self.sub(form, _const(n))[0]):
+            return n if not self.doubt or self.near(x) == n else None
         d = y - Expression(_rat_s(n))
         self.spend(_field_cost(d))
         z = _log_form(d)
@@ -390,6 +410,48 @@ class _Reader:
         if z is None and _small(d):
             z = _call("is_zero", d._s)[0] == "1"
         return n if z else None
+
+    def square_roots(self, part):
+        """A sum with the square roots of small primes written by roots of
+        unity: Gauss's sums (Ireland and Rosen, chapter 6)."""
+        for p in (2, 3, 5, 7, 11, 13, 17, 19, 23):
+            a = (("p", p), _HALF)
+            if not any(a in m for m in part):
+                continue
+            if p == 2:
+                g = _mono_sum([(Fraction(1, 4), 1), (Fraction(-1, 4), 1)])
+            else:
+                turn = Fraction(0 if p % 4 == 1 else -1, 2)
+                g = _mono_sum([(Fraction(2 * k, p) + turn, 1 if pow(k, (p - 1) // 2, p) == 1 else -1) for k in range(1, p)])
+            r = {}
+            for m, c in part.items():
+                t = {tuple(v for v in m if v != a): c}
+                r = self.add_sums(r, self.mul_sums(t, g)[0] if a in m else t)
+            part = r
+        return part
+
+    def is_period(self, part):
+        """Whether a sum t with |t| < 2^-20 is 0, by exp(k*t/g) = 1 for
+        g = 1, 1/pi, I, I/pi and an integer k < 2^15: then k*t/g is a
+        multiple of 2*pi*I smaller than 2*pi."""
+        logs = [m for m in part if any(a[:2] == ("f", "log") for a, k in m)]
+        if not logs:
+            return False
+        k = math.lcm(*(c.denominator for c in part.values()))
+        if k * sum(map(abs, part.values())) > 256:
+            return False
+        over_pi = {((("pi",), Fraction(1)),): Fraction(1)}
+        for g in ({(): Fraction(k)}, self.scale((over_pi, _ONE), k)[0]):
+            t = self.mul_sums(part, g)[0]
+            if all(len(m) == 1 or m[-1] == (("z",), _HALF) and len(m) == 2 for m in t):
+                for u in (t, self.mul_sums(t, _I_SUM)[0]):
+                    try:
+                        if _rational(self.sub(self.exp((u, _ONE)), _ONE_FORM)) == 0:
+                            return True
+                    except _Stop:
+                        if self.work > _WORK:
+                            raise
+        return False
 
     def near(self, x):
         """The only integer the constant x can be, or None."""
@@ -547,6 +609,18 @@ class _Reader:
     def sub(self, f, g):
         return self.add(f, g, -1)
 
+    def is_positive(self, m):
+        # (log(n) > 0 for n > 1, and log(pi) > 0)
+        return all(a[0] in _POSITIVE or a[0] == "x" and self.is_positive(a[1]) or a[0] == "f" and self.positive_value(a)
+                   for a, k in m)
+
+    def positive_value(self, a):
+        if a[1] == "gamma" and len(a) == 3:
+            c = _rational(self.forms[a[2]])
+            if c is not None:
+                return c > 0
+        return a in self.atoms and self.sign(self.atoms[a]) == 1
+
     def scale(self, f, c):
         return ({m: v * c for m, v in f[0].items()}, f[1]) if c else _ZERO_FORM
 
@@ -575,7 +649,7 @@ class _Reader:
                     raise _Stop("work")
                 t, c = _mono({a: k * q for a, k in m}, c ** q.numerator)
                 return {t: c}, _ONE
-            if _is_positive(m):
+            if self.is_positive(m):
                 d = {a: k * q for a, k in m}
                 for n, sign in ((abs(c.numerator), 1), (c.denominator, -1)):
                     for p, k in _factor(n).items():
@@ -636,7 +710,7 @@ class _Reader:
                     angle += k
                 else:
                     rest.append((a, k))
-            if _is_positive(rest):
+            if self.is_positive(rest):
                 terms = {}
                 for n, sign in ((abs(c.numerator), 1), (c.denominator, -1)):
                     for p, k in _factor(n).items() if n > 1 else ():
@@ -682,7 +756,7 @@ class _Reader:
                 for a, k in m:
                     if a[0] in ("z", "ei"):
                         k = -k
-                    elif not _is_positive(((a, k),)):
+                    elif not self.is_positive(((a, k),)):
                         return None
                     d[a] = k
                 t, c = _mono(d, c)
@@ -731,15 +805,102 @@ class _Reader:
         """((lo, open), (hi, open)) for a real constant, or None.  The
         functions that come within 2^-prec of a limit without reaching it are
         bounded by their limit, as an open end."""
-        r = self.enclosure(e, prec)
+        r, t = self.enclosure(e, prec), None
+        saturating = any(f in e._s for f in _SATURATING)
         if r == "base":
-            r = None
-        if r is not None:
+            # (erf and erfc have their own bounds, too slow for a long sum)
+            if 0 < e._s.count("F3:erf1") + e._s.count("F4:erfc1") <= 20:
+                t = self.limits(e, prec)
+            r = self.two_values(e) if t is None else None
+        elif r is not None:
             r = None if r[2] != (0, 0) else r[:2]
-        t = self.limits(e, prec) if any(f in e._s for f in _SATURATING) else None
+        if r is not None and math.floor(r[0][0]) == math.ceil(r[1][0]) - 1 and r[0][0].denominator > 1 < r[1][0].denominator:
+            return r   # (strictly between two integers)
+        if saturating and t is None:
+            t = self.limits(e, prec)
         if r is None or t is None:
             return r or t
         return max(r[0], t[0]), min(r[1], t[1], key=lambda h: (h[0], not h[1]))
+
+    def two_values(self, e):
+        """Bounds of a real constant with a function that has no enclosure:
+        its values with 384 and 768 bits must agree to 320, and only what is
+        true within that distance is used.  Where only doubles exist, see
+        double().  No integer is proved by this."""
+        key = e._s, "values"
+        if key not in self.signs:
+            self.signs[key] = v = w = None
+            cost = 3000 * (e._s.count("F") + 1)
+            if 2 * cost < _WORK - self.work:
+                self.spend(cost)
+                try:
+                    v, w = _parts(e.n(384)), _parts(e.n(768))
+                except _ERRORS:
+                    v = w = None
+            if v is None or w is None:
+                z = self.double(e)
+                if z is None or z[0].imag:
+                    return None
+                w, d = Fraction(z[0].real), Fraction(z[1])
+            else:
+                w, d = w[0] if not v[1] and not w[1] and abs(v[0] - w[0]) <= max(1, abs(w[0])) * _FAR else None, max(1, abs(w[0])) * _FAR
+            if w is not None:
+                self.signs[key] = (w - d, False), (w + d, False)
+        return self.signs[key]
+
+    def double(self, e):
+        """(z, d): a double near the constant e and a distance, for functions
+        with double values only, whose relative error is taken as 2^-46 or 2^-38
+        (measured: under 2^-48 and 2^-44).  The
+        distance grows through sums, products and arguments, so cancellation
+        shows.  None when there is no value."""
+        key = e._s, "double"
+        if key not in self.signs:
+            self.spend(200)
+            self.signs[key] = None
+            try:
+                r = self._double(e)
+            except _ERRORS:
+                r = None
+            if r is not None and math.isfinite(abs(r[0])) and math.isfinite(r[1]):
+                self.signs[key] = r
+        return self.signs[key]
+
+    def _double(self, e):
+        v = self.enclosure(e, 128)
+        if v is None:
+            return None
+        if v != "base":
+            z = complex((v[0][0] + v[1][0]) / 2, (v[2][0] + v[2][1]) / 2)
+            return z, float(v[1][0] - v[0][0] + v[2][1] - v[2][0]) + abs(z) * _EPS
+        tag = e._op()[0]
+        ops = e.operands()
+        parts = [self.double(o) for o in ops]
+        if any(p is None for p in parts):
+            return None
+        if tag == "add":
+            return sum(p[0] for p in parts), sum(p[1] + abs(p[0]) * _EPS for p in parts)
+        if tag == "mul":
+            z, d = parts[0]
+            for w, c in parts[1:]:
+                z, d = z * w, abs(z) * c + abs(w) * d + c * d
+                d += abs(z) * _EPS
+            return z, d
+        if tag in ("fun:real_part", "fun:imag_part", "fun:abs"):
+            z, d = parts[0]
+            return complex(z.real if tag == "fun:real_part" else z.imag if tag == "fun:imag_part" else abs(z)), d
+        z = complex(e)
+        d = abs(z) * 2.0 ** (-46 if tag[4:] in _GOOD_DOUBLES else -38)
+        for i, (w, c) in enumerate(parts):
+            if self.enclosure(ops[i], 128) != "base":
+                continue
+            # (an argument that is a double itself: what its error does)
+            if w.imag:
+                return None
+            for t in (w.real - c, w.real + c):
+                xs = [Expression(_rat_s(*t.as_integer_ratio())) if j == i else o for j, o in enumerate(ops)]
+                d += 4 * abs(complex(_build(e, tag, xs)) - z)
+        return z, d
 
     def limits(self, e, prec):
         key = e._s, prec, "limits"
@@ -805,6 +966,9 @@ class _Reader:
             if u[1][0] <= 0 and u[0][0] > -1 and u[0][0] < 0:
                 return (one + u[0][0], True), (one, u[1][1] or u[1][0] < 0)
             return None
+        if name == "zeta":
+            # (the sum of n^-s for n > 1 is between 2^-s and 2^-s*(1 + 2/(s - 1)))
+            return ((one, True), (one + 3 * _power_of_half(u[0][0]), True)) if u[0][0] >= 2 else None
         if name not in ("tanh", "coth", "sech", "csch", "erf", "erfc"):
             return None
         negative = u[1][0] < 0
@@ -978,7 +1142,10 @@ class _Reader:
             r = self.trigonometric(name, forms[0], ops[0])
         if r is None and name in _INVERSE and len(forms) == 1:
             r = self.inverse(name, forms[0], xs[0])
-        return (r if r is not None else self.function(name, *forms)), y
+        if r is None:
+            r = self.function(name, *forms)
+            self.atoms.setdefault(next(iter(r[0]))[0][0], y)
+        return r, y
 
     def _log(self, forms, xs):
         r = self.log_of_power(xs[0]) or self.log(forms[0])
@@ -1123,6 +1290,24 @@ class _Reader:
         g = self.mul(s, self.function("gamma", _const(1 - x)))
         return self.scale(self.mul(_atom(("pi",)), self.invert(g)), r)
 
+    def _beta(self, forms, xs):
+        """gamma(a)*gamma(b)/gamma(a + b)."""
+        a, b = forms
+        s = self.add(a, b)
+        if any(c is not None and c.denominator == 1 and c <= 0 for c in map(_rational, (a, b, s))):
+            return None
+        self.chosen = _fun("gamma", xs[0]) * _fun("gamma", xs[1]) / _fun("gamma", xs[0] + xs[1])
+        g = [r if r is not None else self.function("gamma", f) for f, r in ((f, self.gamma_of(f)) for f in (a, b, s))]
+        return self.mul(self.mul(g[0], g[1]), self.invert(g[2]))
+
+    def _log_gamma(self, forms, xs):
+        c = _rational(forms[0])
+        if c is None or not 0 < c <= 1000:
+            return None
+        g = self.gamma_of(forms[0])
+        self.chosen = _fun("log", _fun("gamma", xs[0]))
+        return self.log(g if g is not None else self.function("gamma", forms[0]))
+
     def _erf(self, forms, xs):
         f = forms[0]
         if f[0] and f[0][max(f[0])] < 0:
@@ -1248,12 +1433,12 @@ class _Reader:
 
 
 _FUNCTIONS = frozenset(("log", "exp", "sqrt", "floor", "ceil", "abs", "sgn", "sign", "heaviside", "max", "min", "conjugate",
-                        "real_part", "imag_part", "factorial", "gamma", "binomial", "erf", "erfc", "arg", "arctan2"))
+                        "real_part", "imag_part", "factorial", "gamma", "binomial", "beta", "log_gamma", "erf", "erfc", "arg", "arctan2"))
 _TRIGONOMETRIC = frozenset(t + h for t in ("sin", "cos", "tan", "cot", "sec", "csc") for h in ("", "h"))
 _INVERSE = frozenset("arc" + t + h for t in ("sin", "cos", "tan") for h in ("", "h"))
 
 
-_SATURATING = ("P{ce}", "F4:tanh1", "F4:coth1", "F4:sech1", "F4:csch1", "F4:cosh1", "F4:sinh1", "F3:erf1", "F4:erfc1")
+_SATURATING = ("P{ce}", "F4:tanh1", "F4:coth1", "F4:sech1", "F4:csch1", "F4:cosh1", "F4:sinh1", "F3:erf1", "F4:erfc1", "F4:zeta1")
 _HUGE = 40000
 
 
