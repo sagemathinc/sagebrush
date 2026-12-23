@@ -37,4 +37,17 @@ s = setup([75, 3]);
 r = run(s);
 ok(r.exitCode === 3 && readFileSync(join(s.h, "starts.log"), "utf8").trim().split("\n").length === 2, "any other exit code ends the container with that code");
 ok(/restarting \(upgrade\)/.test(r.stderr.toString()), "a restart says why");
+// (docker exec CONTAINER sagebrush-host ...: the image's executable until the folder has one, then the folder's)
+{
+  const cli = new URL("../docker/cli.sh", import.meta.url).pathname, h = tempHome("sbdock-"), dir = join(h, "host"), img = join(h, "img");
+  const say = (f, who) => writeFileSync(f, `#!/bin/sh\necho "${who} $*"\n`, { mode: 0o755 });
+  const go = (env) => Bun.spawnSync(["sh", cli, "pair", "--dir", "/a b"], { env: { HOME: h, PATH: process.env.PATH, SB_IMAGE_HOST: img, ...env }, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
+  say(img, "image");
+  const early = go({ SB_HOST_DIR: dir });
+  mkdirSync(join(dir, "bin"), { recursive: true }); mkdirSync(join(h, ".sagebrush-host", "bin"), { recursive: true });
+  say(join(dir, "bin", "current"), "folder"); say(join(h, ".sagebrush-host", "bin", "current"), "usual");
+  ok(early === "image pair --dir /a b" && go({ SB_HOST_DIR: dir }) === "folder pair --dir /a b" && go({}) === "usual pair --dir /a b", "sagebrush-host in the container: the image's executable before the entrypoint has put one in the folder, then the folder's", early);
+  const df = readFileSync(new URL("../docker/Dockerfile", import.meta.url), "utf8");
+  ok(/^COPY cli\.sh \/usr\/local\/bin\/sagebrush-host$/m.test(df) && /^RUN chmod 755 .*\/usr\/local\/bin\/sagebrush-host$/m.test(df), "…and the image has it on its PATH, executable");
+}
 done();

@@ -20,6 +20,9 @@ export type ToolSpec = {
    *  program). [] says it reaches nothing beyond its conversation (ask_person and the like). Absent: never
    *  offered to an open model (a forgotten tag fails closed). Claude Code and Codex get every tool, whatever it says. */
   uses?: readonly string[];
+  /** what an open model is told of the tool in one conversation, when that depends on what it may reach there (absent:
+   *  the description and schema above) */
+  told?: (chat: string) => { description: string; inputSchema: Record<string, unknown> };
 };
 export const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
 export const MAX_RESULT = 64_000;
@@ -64,8 +67,11 @@ export class ToolTable {
   names() { return [...this.tools.keys()]; }
   /** what a tool uses (its tags); undefined: it says nothing (a strict allowlist never offers it) */
   uses(name: string): readonly string[] | undefined { return this.tools.get(name)?.uses; }
-  /** Each tool with what it reaches (`uses`), for an agent whose tools are filtered by it. */
-  withUses() { return [...this.tools.values()].map(({ name, description, inputSchema, uses }) => ({ name, description, inputSchema, uses: Array.isArray(uses) ? [...uses] : null })); }
+  /** The tools tagged with one use, e.g. "gh": for a driver that must leave them out. */
+  using(what: string) { return [...this.tools.values()].filter((t) => t.uses?.includes(what)).map((t) => t.name); }
+  /** Each tool with what it reaches (`uses`), for an agent whose tools are filtered by it; as `chat`'s agent is told of
+   *  it, if one is given. */
+  withUses(chat?: string) { return [...this.tools.values()].map(({ name, description, inputSchema, uses, told }) => ({ name, ...(told && chat !== undefined ? told(chat) : { description, inputSchema }), uses: Array.isArray(uses) ? [...uses] : null })); }
   /** What the agent is told (MCP tools/list). */
   list() { return [...this.tools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })); }
 

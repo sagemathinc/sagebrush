@@ -558,6 +558,137 @@ const tokB = (await newToken(cb, "host B")).body;
   h2.L.close();
 }
 
+// ---- a client's own token revoked: the pipe it opened ends, though it isn't the host's token
+{
+  const T1 = (await newToken(ca, "the host")).body, T2 = (await newToken(ca, "a laptop")).body, T3 = (await newToken(ca, "another laptop")).body;
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await register(s, T1.token);
+  const pipe = async (o) => { const c = await connect(id, o); const a = await accept(s, id, (await h.L.json())?.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
+  const p2 = await pipe({ token: T2.token }), p3 = await pipe({ token: T3.token }), ps = await pipe({ cookie: ca });
+  ok(p2.open && p3.open && ps.open, "(three pipes to one host: by two client tokens and by a session)");
+  const list = (await (await site("/api/relay/v1/tokens", { headers: { cookie: ca } })).json()).tokens.find((t) => t.id === T2.id);
+  const rows = await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(T2.id).first();
+  ok(rows.n === 0 && list.last_host === null, "a client's token isn't listed as any host's", { rows, list });
+  ok((await dispatch(mf, `${SITE}/__sids?host=${id}`).then((r) => r.text())) === "0", "a hosted relay's sockets don't keep which session admitted them");
+  ok((await post("/api/relay/v1/tokens/revoke", { id: T2.id }, { cookie: ca })).status === 200 && (await p2.c.closedWith()) === 4403 && (await p2.a.closedWith()) === 4403, "a client's token revoked: its pipe ends, both sides, 4403", [p2.c.closed, p2.a.closed]);
+  await sleep(100);
+  ps.c.send("still"); p3.c.send("still");
+  ok(await ps.a.next() === "still" && await p3.a.next() === "still" && h.L.closed === null, "…the other token's pipe, the session's and the host's registration stay");
+  ok((await (await connect(id, { token: T2.token })).leg.closedWith()) === 4403, "…and it opens no other");
+  // (the host's control socket gone, its pipes not: a client's token is still reached)
+  h.L.close(); await sleep(100);
+  await post("/api/relay/v1/tokens/revoke", { id: T3.id }, { cookie: ca });
+  ok((await p3.c.closedWith()) === 4403, "a client's token revoked after the host's control socket closed: its pipe ends too", p3.c.closed);
+  ps.c.close();
+}
+for (const when of ["first", "second"]) {
+  const T1 = (await newToken(ca, "the host")).body, T2 = (await newToken(ca, "a laptop")).body;
+  const s = newSigner(), h = await register(s, T1.token);
+  const c = await connect(idOf(s.pub), { token: T2.token, headers: { "x-test-revoke-client": `${when} ${T2.id}` } });
+  ok((await c.leg.closedWith()) === 4403 && (await h.L.json(300)) === null, `a client's token revoked while the relay's ${when} look at it is on its way: no pipe, 4403`, c.leg.closed);
+  h.L.close();
+}
+
+// ---- a token's hosts: at most 16 at once, and those long gone make room
+{
+  const t = (await newToken(ca, "many hosts")).body;
+  const rows = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
+  const hs = [];
+  for (let i = 0; i < 16; i++) { const s = newSigner(); hs.push({ s, r: await register(s, t.token) }); }
+  ok(hs.every((h) => h.r.okMsg?.t === "ok") && await rows() === 16, "16 hosts registered with one token");
+  const s17 = newSigner(), over = await register(s17, t.token);
+  ok(over.okMsg === null && (await over.L.closedWith()) === 4429 && await rows() === 16, "a 17th: refused, 4429", over.L.closed);
+  ok(hs.every((h) => h.r.L.closed === null), "…and none of the 16 is let go for it");
+  const back = await register(hs[3].s, t.token);
+  ok(back.okMsg?.t === "ok" && (await hs[3].r.L.closedWith()) === 4409, "one of the 16 registers again, the list full");
+  // (a host gone, its pipe still open: it keeps its place, so a revoke still reaches the pipe)
+  const c = await connect(idOf(hs[0].s.pub), { cookie: ca }); const a = await accept(hs[0].s, idOf(hs[0].s.pub), (await hs[0].r.L.json())?.pipe);
+  c.leg.send("x"); await a.leg.next();
+  hs[0].r.L.close(); await sleep(100);
+  const o2 = await register(s17, t.token);
+  ok(o2.okMsg === null && (await o2.L.closedWith()) === 4429, "a host's control socket gone, its pipe open: it still counts");
+  c.leg.close(); await a.leg.closedWith(); await sleep(100);
+  const r17 = await register(s17, t.token);
+  ok(r17.okMsg?.t === "ok" && await rows() === 16, "a host gone with nothing left open: its place is taken by the next", { code: r17.L.closed, n: await rows() });
+  const both = await Promise.all([register(newSigner(), t.token), register(newSigner(), t.token)]);
+  ok(both.every((x) => x.okMsg === null), "(two more at once, the list full of live hosts: both refused)");
+  hs[1].r.L.close(); await sleep(100);
+  const two = await Promise.all([register(newSigner(), t.token), register(newSigner(), t.token)]);
+  ok(two.filter((x) => x.okMsg?.t === "ok").length === 1 && await rows() === 16, "two at once for one free place: one gets it", two.map((x) => x.okMsg));
+  await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca });
+  const live = [...hs.slice(2).filter((_, i) => i !== 1).map((h) => h.r), back, r17, ...two.filter((x) => x.okMsg)];
+  ok((await Promise.all(live.map((r) => r.L.closedWith()))).every((x) => x === 4403), "the token revoked: every host it has registered now ends", live.map((r) => r.L.closed));
+}
+
+// ---- a token with more hosts than that from before the limit: the first 16 register, the others wait for a place
+{
+  const t = (await newToken(ca, "from before the limit")).body;
+  const ss = Array.from({ length: 18 }, () => newSigner());
+  for (const s of ss) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, idOf(s.pub), A).run();
+  const first = await register(ss[17], t.token);
+  ok(first.okMsg?.t === "ok", "a token with 18 hosts' rows from before the limit, none connected: the last of them registers", first.L.closed);
+  await db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).run();
+  first.L.close(); await sleep(100);
+  for (const s of ss) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, idOf(s.pub), A).run();
+  const hs = [];
+  for (const s of ss.slice(0, 16)) hs.push(await register(s, t.token));
+  ok(hs.every((h) => h.okMsg?.t === "ok"), "…the first 16 of 18 register again");
+  const o17 = await register(ss[16], t.token), o18 = await register(ss[17], t.token);
+  ok(o17.okMsg === null && o18.okMsg === null && (await o17.L.closedWith()) === 4429 && (await o18.L.closedWith()) === 4429, "…the 17th and the 18th, with rows of their own: refused, 4429", [o17.L.closed, o18.L.closed]);
+  ok(hs.every((h) => h.L.closed === null), "…and none of the 16 is let go for them");
+  hs[2].L.close(); await sleep(100);
+  const next = await register(ss[17], t.token), more = await register(ss[16], t.token);
+  ok(next.okMsg?.t === "ok" && more.okMsg === null, "…one of the 16 gone: one of them takes its place, and only one", { next: next.L.closed, more: more.L.closed });
+  await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca });
+  ok((await Promise.all([...hs.filter((_, i) => i !== 2), next].map((r) => r.L.closedWith()))).every((x) => x === 4403), "…and a revoke ends all 16");
+}
+
+// ---- many more than 50 rows from before the limit, all their hosts gone: the first to come back is let in at once
+{
+  const t = (await newToken(ca, "far past the limit")).body;
+  const old = Array.from({ length: 130 }, () => idOf(newSigner().pub)), count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
+  const fill = async (hosts) => { for (const h of hosts) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A).run(); };
+  await fill(old);
+  const s = newSigner();
+  await fill([idOf(s.pub)]);
+  const r = await register(s, t.token);
+  ok(r.okMsg?.t === "ok" && await count() <= 31, "a token with 131 rows from before the limit, none connected: the last of its hosts registers at its first try", { closed: r.L.closed, n: await count() });
+  // (16 live among them: all the rest are asked, and it's still refused)
+  const live = [r];
+  await db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND host <> ?2").bind(t.id, idOf(s.pub)).run();
+  for (let i = 0; i < 15; i++) live.push(await register(newSigner(), t.token));
+  await fill(old);
+  const last = newSigner();
+  await fill([idOf(last.pub)]);
+  const no = await register(last, t.token);
+  ok(live.every((x) => x.okMsg && x.L.closed === null) && no.okMsg === null && (await no.L.closedWith()) === 4429 && await count() === 17, "…with 16 of them live: refused, 4429, once every gone one is out of the list", { closed: no.L.closed, n: await count() });
+  live[3].L.close(); await sleep(100);
+  ok((await register(last, t.token)).okMsg?.t === "ok" && await count() === 16, "…and let in when one of the 16 goes");
+  await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca });
+}
+
+// ---- a client's token is used by the pipe it opens (last_used, "not used yet" in the lists)
+{
+  const T1 = (await newToken(ca, "the host")).body, T2 = (await newToken(ca, "a client")).body;
+  const used = async () => (await db.prepare("SELECT last_used FROM relay_tokens WHERE id = ?1").bind(T2.id).first()).last_used;
+  const s = newSigner(), h = await register(s, T1.token), id = idOf(s.pub);
+  const none = await connect(idOf(newSigner().pub), { token: T2.token });
+  ok((await none.leg.closedWith()) === 4404 && await used() === null, "a client's token that opened nothing: not used yet");
+  const t0 = Math.floor(Date.now() / 1000), c = await connect(id, { token: T2.token });
+  ok(!!(await h.L.json())?.pipe, "(a pipe opened with it)");
+  await sleep(150);
+  const u = await used();
+  ok(u >= t0 && u <= t0 + 5, "a client's token that opened a pipe: its last use is now", { u, t0 });
+  const set = (v) => db.prepare("UPDATE relay_tokens SET last_used = ?1 WHERE id = ?2").bind(v, T2.id).run();
+  for (const [ago, again] of [[30, false], [120, true]]) {
+    await set(t0 - ago);
+    const c2 = await connect(id, { token: T2.token }); await h.L.json(); await sleep(150);
+    ok((await used() !== t0 - ago) === again, `…used ${ago} s before: ${again ? "written again" : "not written again within the minute"}`, await used());
+    c2.leg.close();
+  }
+  c.leg.close(); h.L.close();
+}
+
 // ---- a registration whose host row would be written after its account's deletion completed: none is, and it ends
 for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["self", "77777777-7777-4777-8777-777777777777"]]) {
   const cf = await session(F);

@@ -46,16 +46,21 @@ function realOf(abs: string): string {
 }
 const inside = (root: string, p: string) => { const rel = relative(root, p); return rel === "" || !(rel.startsWith("..") || isAbsolute(rel)); };
 
+/** A path as the model gave it, as an absolute one: no link followed, nothing refused yet (pathFor does). */
+export function absOf(raw: unknown, cwd: string): string {
+  if (typeof raw !== "string" || !raw.trim() || raw.length > 4096 || raw.includes("\0")) throw new Error("path: a file's path");
+  let p = raw.trim();
+  if (p === "~" || p.startsWith("~/")) p = join(homedir(), p.slice(1));
+  return isAbsolute(p) ? resolve(p) : resolve(cwd, p);
+}
+
 /** A path as the model gave it, resolved: "~/x" in the user's home, a relative one in the working folder. The host's
  *  own folder (its keys, devices and conversations) is refused to these file tools in every mode (run, on a shared
  *  host, is not bound by this: see the top of this file). In strict mode: only inside the working
  *  folder (its real path: a link out of it is refused), and nothing in it whose name starts with "." (a .bashrc,
  *  .git/hooks, .ssh: what other programs run or trust). */
 export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: string): string {
-  if (typeof raw !== "string" || !raw.trim() || raw.length > 4096 || raw.includes("\0")) throw new Error("path: a file's path");
-  let p = raw.trim();
-  if (p === "~" || p.startsWith("~/")) p = join(homedir(), p.slice(1));
-  const abs = isAbsolute(p) ? resolve(p) : resolve(cwd, p);
+  const abs = absOf(raw, cwd);
   const real = realOf(abs);
   if (hostDir && (inside(resolve(hostDir), abs) || (existsSync(hostDir) && inside(realpathSync(hostDir), real)))) throw new Error("that is the agent host's own folder: not for its agents' tools");
   if (!strict) return abs;
@@ -68,6 +73,8 @@ export function pathFor(raw: unknown, cwd: string, strict: boolean, hostDir?: st
 export type OpenToolsOptions = {
   cwd: string;
   strict: () => boolean;
+  /** the conversation (what it's told of a host tool can depend on it) */
+  chat?: string;
   /** the host's tools for agents, called for this conversation */
   table?: ToolTable;
   /** the reaches this model is allowed (the tags of tools/table.ts `uses` it may get: "gh", "chats", "run"); a host tool
@@ -84,7 +91,7 @@ export type OpenToolsOptions = {
 export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
   const allow = o.allow ?? new Set<string>();
   // (a tool that doesn't say what it reaches (no `uses`) is never offered: a forgotten tag fails closed)
-  const host = (o.table?.withUses() ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
+  const host = (o.table?.withUses(o.chat) ?? []).filter((t) => t.uses !== null && t.uses.every((u) => allow.has(u))).map((t) => {
     const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });
@@ -228,8 +235,9 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   let text = next;
   // (an edit changes only the cells it touches: one that would merge or drop another (an unclosed ``` fence in
   //  Markdown takes in the cells after it) is refused, so no cell or output is lost to it)
-  if (nb !== null && !editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next)) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
-  if (nb !== null) text = notebookFromText(nameOf(p), next, raw);
+  const kept = nb === null ? null : editKeepsCells(nameOf(p), nb, at, at + a.old_string.length, next);
+  if (nb !== null && !kept) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
+  if (nb !== null) text = notebookFromText(nameOf(p), next, raw, kept!);
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   put(p, text);
   return { text: `Edited ${p} (revision ${revOf(text)})` };

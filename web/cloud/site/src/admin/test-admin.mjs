@@ -39,10 +39,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (G, C: the grant and class routes (sagebrush#2345, #4142), which cloud/share/server.ts imports)
 // (V, B: the signer origin's share pieces, which cloud/share/server.ts imports (its cookies, kind sets and sign-in
 // context), and the route table they read (web/cloud/keys/allow.ts))
-// (T, U, W: the hosted relay, which cloud/share/server.ts imports for the purge, its tokens, and the host's wire.ts)
-const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", O: "cloud/linux/src/ticket.ts", T: "cloud/hostrelay/server.ts", U: "cloud/hostrelay/tokens.ts", W: "../host/src/relay/wire.ts" };
+// (T, U, W: the relay for agent hosts, which cloud/share/server.ts imports for the purge, with its tokens and its wire format)
+// (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", T: "cloud/hostrelay/server.ts", U: "cloud/hostrelay/tokens.ts", W: "../host/src/relay/wire.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", O: "cloud/linux/src/ticket.ts" };
 function build(subs = []) {
-  const root = mkdtempSync(join(tmpdir(), "sb-admin-")), dir = join(root, "web"); // (the paths above are web/'s; one is beside it)
+  const root = mkdtempSync(join(tmpdir(), "sb-admin-")), dir = join(root, "web");
   for (const f of Object.values(FILES)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
   // (every relative import of a copied file is copied too, so the list can't go stale silently: a module that starts
   // importing another file fails here, by name, not as bun's unresolved import (the review's F1, CI 41300928357))

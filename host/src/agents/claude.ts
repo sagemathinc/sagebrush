@@ -13,6 +13,7 @@ import { spawn, type Subprocess } from "bun";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
+import { claudeModel } from "./claude-models.ts";
 import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
@@ -88,6 +89,8 @@ const safely = (f: () => void): string | null => { try { f(); return null; } cat
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; account: Account; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
+  /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
+  switched: boolean;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -111,7 +114,7 @@ export type ClaudeOptions = {
   /** the conversation's session id, and whether Claude Code has started it; started() is called when it has */
   session: (chat: string) => { id: string; started: boolean };
   started: (chat: string) => void;
-  /** the conversation's chosen model and thinking level (--model, --effort) */
+  /** the conversation's chosen model and thinking level (--model: always its exact ID, claude-models.ts; --effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
   /** the session's transcript after each result (the host keeps a copy), and the host's copy to put back */
   onTranscript?: (chat: string, file: string) => void;
@@ -139,6 +142,10 @@ export class ClaudeDriver {
   /** The process stops being the conversation's (the next turn starts a new one), and ends. */
   private retire(chat: string, me: Proc) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); }
 
+  /** A model was chosen for the conversation (chat.set): a process that Claude Code's own /model switched ends (now if
+   *  idle, else when its turn ends), so the next turn runs the chosen one, even the one it was started with. Comparing
+   *  the chosen model with the one it was started with alone wouldn't see that switch. */
+  modelChosen(chat: string) { if (this.procs.get(chat)?.switched) this.drop(chat); }
   /** The conversation's process ends (Clear, a switch): now if idle, else when its turn ends. */
   drop(chat: string) {
     const me = this.procs.get(chat);
@@ -180,7 +187,9 @@ export class ClaudeDriver {
     // (the standing instructions are per conversation and rarely change; a change, like another model or thinking level,
     //  restarts the process on the same session)
     const system = typeof this.o.system === "function" ? this.o.system(chat) : this.o.system;
-    const o = this.o.opts?.(chat) ?? {}, opts = `${o.model ?? ""}/${o.effort ?? ""}/${system.length}:${Bun.hash(system)}`;
+    // (always an exact model ID: the saved one's line's current model, or the default (claude-models.ts), never an alias
+    //  Claude Code resolves on its own, so the model the person sees is the one that runs)
+    const o = this.o.opts?.(chat) ?? {}, model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${system.length}:${Bun.hash(system)}`;
     if (have && have.account.id === account.id && have.opts === opts) return have;
     if (have) this.drop(chat);
     const s = this.o.session(chat), cwd = this.o.cwd;
@@ -192,7 +201,7 @@ export class ClaudeDriver {
       "--append-system-prompt-file", this.privateFile(chat, "system.txt", system),
       ...(this.o.dirs ?? []).flatMap((d) => ["--add-dir", d]),
       ...(s.started ? ["--resume", s.id] : ["--session-id", s.id]),
-      ...(o.model ? ["--model", o.model] : []), ...(o.effort ? ["--effort", o.effort] : []),
+      "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
     ];
     mkdirSync(cwd, { recursive: true });
     const dirs = this.o.pathDirs?.() ?? [];
@@ -202,7 +211,7 @@ export class ClaudeDriver {
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };
     const p = spawn([this.o.bin(), ...args], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
-    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, live: null };
+    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null };
     this.procs.set(chat, me);
     this.all.add(me);
     let errTail = "";
@@ -349,6 +358,7 @@ export class ClaudeDriver {
   }
 
   private write(me: Proc, text: string) {
+    if (/^\s*\/model(\s|$)/.test(text)) me.switched = true;
     me.p.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: text } }) + "\n");
     me.p.stdin.flush();
   }

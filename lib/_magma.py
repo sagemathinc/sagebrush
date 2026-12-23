@@ -2395,17 +2395,17 @@ def _writable_in(v):
     return seen
 
 
-def _loop_iter(s):
+def _loop_iter(s, line=None, col=None):
     """A for statement sees the collection's value at loop entry: the collection is held until the loop ends (by
     its end, a break or an error), and a write into a container in it copies that container first (_cow). Nothing
     is looked at or copied until a write."""
     if not _is_copied(s):
-        yield from _iter(s)
+        yield from _iter(s, line, col)
         return
     entry = [s, None]
     _ACTIVE.append(entry)
     try:
-        yield from _iter(s)
+        yield from _iter(s, line, col)
     finally:
         for k in range(len(_ACTIVE) - 1, -1, -1):
             if _ACTIVE[k] is entry:
@@ -2472,20 +2472,23 @@ def _cow(obj):
     return obj
 
 
-def _iter(s):
+def _iter(s, line=None, col=None):
+    # A source loop supplies its binder's position, as two arguments: a tuple would take one more of the bracket
+    # levels the generated Python is allowed. Magma 2.18-5 adds no trailing blank line to this error there. Keep
+    # the usual spacing for internal calls without a binder.
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
     if isinstance(s, MSet):
         return iter(list(s))
     if isinstance(s, str):
-        raise MagmaError("Iteration is not possible over this object", "for")
+        raise MagmaError("Iteration is not possible over this object", "for", line is None, None if line is None else (line, col))
     t = _type_name(s)
     if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
                        RealField_, _snf.NumberField_absolute, _MFunRat))
-            or (t and t.endswith("Elt")) or t in _NO_ITERATION):
-        # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
-        # words, as Magma 2.18-5 says them)
-        raise MagmaError("Iteration is not possible over this object", "for")
+            or (t and t.endswith("Elt")) or t in _NO_ITERATION or isinstance(s, MMap) or _program_type(s)):
+        # (an element (a number, a polynomial, a finite field's or a residue ring's), an infinite structure, a map or a
+        # function: Magma's words, as Magma 2.18-5 says them)
+        raise MagmaError("Iteration is not possible over this object", "for", line is None, None if line is None else (line, col))
     if hasattr(s, "__iter__"):
         return iter(s)
     # (a group and other structures Magma enumerates, in an order not modelled)
@@ -5353,8 +5356,8 @@ def _in(x, s, pos=None, op="in"):
             raise
     if isinstance(s, str):
         return x in s
-    if isinstance(s, (MTuple, MList)):
-        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in a tuple or a list)
+    if type(s) is int or isinstance(s, (MTuple, MList)):
+        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in an integer, tuple or list)
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
@@ -6289,6 +6292,21 @@ def _gen_word(R, word, pos=None):
     """S.[i, j, ...]: the word (monomial) in S's generators, as Magma's free
     algebras and Lie algebras have it: not modelled."""
     raise MagmaError("a word in the generators, S.[i, j, ...], is not supported yet", "'.'", True, pos)
+
+
+def _gen_sequence(R, name, pos):
+    """R<[t]> binds t to the generators in index order, named t[1], t[2], ..."""
+    if isinstance(R, (_MVectorSpace, _MFFVecSpace, _MSubspace)):
+        return Basis(R)  # includes admission of all the entries of a full basis
+    if _is_perm_group(R):
+        n = _ngens(R)
+        if n > _COLLECT_MAX:
+            raise _collect_refusal()
+        return MSeq([_gen(R, i, pos) for i in range(1, n + 1)], R)
+    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _sp.PolynomialRing_, _MPolyVariable, _MFunRat)):
+        _assign_gen_names(R, [name + "[1]"], pos)
+        return MSeq([_gen(R, 1, pos)], R)
+    raise MagmaError("a generator sequence for this structure is not supported yet", "'AssignNames'", True, pos)
 
 
 def _gen_name(R, k, pos):
@@ -7905,7 +7923,7 @@ def _type_name(x):
 def _type_of(x):
     """x's type, for messages; Python's name for a type Magma mode doesn't
     name yet."""
-    return _Cat(_type_name(x) or _type(x))
+    return _Cat(_type_name(x) or _program_type(x) or _type(x))
 
 
 def Type(x):
@@ -7944,9 +7962,6 @@ def _type(x):
     return type(x).__name__
 
 
-_IN_MAP_TYPE = [0]
-
-
 def _map_name(x):
     """The map x's type name, Map[domain, codomain], a map that is its domain
     or codomain named in full too, as Magma's (Map[Map[SeqEnum[RngIntElt],
@@ -7979,11 +7994,7 @@ def _map_name(x):
         def part(y):
             if isinstance(y, MMap):
                 return named.get(id(y), "Map")
-            _IN_MAP_TYPE[0] += 1
-            try:
-                return _ext_type(y)
-            finally:
-                _IN_MAP_TYPE[0] -= 1
+            return _ext_type(y)
         t = "Map[%s, %s]" % (part(m.dom), part(m.cod))
         named[id(m)] = t if len(t) <= 4096 else "Map"
         for y in (m.dom, m.cod):
@@ -8002,8 +8013,8 @@ def _ext_type(x):
     set with the type of its elements (SeqEnum[RngIntElt], SeqEnum[Any]
     when empty), a polynomial with its coefficient ring."""
     if isinstance(x, (MSeq, MRange, MSet)):
-        # (while one value is typed for a message, _TYPE_MEMO: a collection held many times, at any depth, is typed
-        # once, by its identity; the value keeps every one alive meanwhile)
+        # (while one message is made, _TYPE_MEMO: a collection held many times, at any depth and in any of its
+        # arguments, is typed once, by its identity; the arguments keep every one alive meanwhile)
         memo = _TYPE_MEMO[-1] if _TYPE_MEMO else None
         if memo is not None and id(x) in memo:
             return memo[id(x)]
@@ -8054,9 +8065,7 @@ def _ext_type(x):
     if isinstance(x, _sp.PolynomialRing_):
         return "RngUPol[%s]" % _ring_cat(x.base_ring())
     if isinstance(x, MMap):
-        # (a map in a collection that is a map's domain or codomain is plain Map, as Magma names it,
-        # Map[SeqEnum[Map], RngInt]; a map that is the domain or codomain itself is named in full, _map_name)
-        return "Map" if _IN_MAP_TYPE[0] else _map_name(x)
+        return _map_name(x)
     if isinstance(x, MRec):
         return "Rec"
     if getattr(type(x), "_lazy_magma_type", None) is not None:
@@ -8064,6 +8073,15 @@ def _ext_type(x):
     if isinstance(x, _smod.EllipticCurve_rational_field):
         return "CrvEll[FldRat]"
     return str(_type_of(x))
+
+
+def _program_type(x):
+    """Magma's type of a function, None for another value: Intrinsic for one of Magma mode's own, UserProgram for the
+    program's. (_m._func's wrapper of a func< > is defined here but is the program's: _fninfo marks it with _mparams)"""
+    if not isinstance(x, (type(lambda: 0), type(len))):
+        return None
+    own = str(getattr(x, "__module__", "")).startswith("_magma") and getattr(x, "_mparams", None) is None
+    return "Intrinsic" if own else "UserProgram"
 
 
 def _ring_cat(b):
@@ -8090,7 +8108,8 @@ def _elt_type(s):
             seen.add(id(y))
         # (a category in a sequence is Cat, its own type Cat[RngIntElt]:
         # SeqEnum[Cat], as Magma's)
-        t = "Cat" if isinstance(y, _Cat) else _ext_type(y)
+        # (a map too, wherever the collection is: [m] is SeqEnum[Map], m itself Map[RngInt, RngInt])
+        t = "Cat" if isinstance(y, _Cat) else "Map" if isinstance(y, MMap) else _ext_type(y)
         if t not in types:
             types.append(t)
     if not types:
@@ -8117,9 +8136,15 @@ def _bad_types(name, args, pos=None):
     # the procedure call being made is that intrinsic's, _refcall)
     rc = _REFCALL[0]
     refs = rc[1] if rc is not None and rc[0] is globals().get(name) else ()
+    # (one memo for the whole message: a collection held many times is scanned once)
+    _TYPE_MEMO.append({})
+    try:
+        types = [_ext_type(a) + (" ~" if i in refs else "") for i, a in enumerate(args)]
+    finally:
+        _TYPE_MEMO.pop()
     # (no arguments: "Argument types given:" ends the line, as Magma's)
     return MagmaError("Bad argument types\nArgument types given:" + "".join(
-        (", " if i else " ") + _ext_type(a) + (" ~" if i in refs else "") for i, a in enumerate(args)), "'%s'" % name, True, pos)
+        (", " if i else " ") + t for i, t in enumerate(types)), "'%s'" % name, True, pos)
 
 
 # ------------------------------------------------------------------ signatures
@@ -9024,12 +9049,7 @@ def _assign_gen_names(R, names, pos=None):
         t = _ext_type(R)
     finally:
         _TYPE_MEMO.pop()
-    if t == type(R).__name__ and isinstance(R, (type(lambda: 0), type(len))):
-        # (a function, which Magma mode has no type name for: an intrinsic, or one of the program's own; another
-        # value without a Magma type, a rational function over Q, keeps the refusal below)
-        # (_m._func's wrapper of a func< > is defined here but is the program's: _fninfo marks it with _mparams)
-        t = "Intrinsic" if str(getattr(R, "__module__", "")).startswith("_magma") and getattr(R, "_mparams", None) is None \
-            else "UserProgram"
+    # (a value without a Magma type, a rational function over Q, keeps the refusal below)
     head = t.split("[")[0]
     if (head.endswith("Elt") and head not in _NAMES_TAKEN) or head in _NOT_NAMEABLE:
         raise MagmaError("Bad argument types\nArgument types given: %s ~, SeqEnum[MonStgElt]" % t, "'AssignNames'",
@@ -12789,6 +12809,18 @@ def _declared(s):
     return u if u is not None and (_is_struct(u) or isinstance(u, (_MFinField, _MResRing, _MFFPolyRing, _MVectorSpace))) else None
 
 
+def Explode(s):
+    """The entries of a dense sequence as separate return values."""
+    if not isinstance(s, (MSeq, MRange)):
+        raise MagmaError("Explode of this object is not supported yet", "'Explode'")
+    n = s.size() if isinstance(s, MRange) else len(s)
+    if n > _COLLECT_MAX:
+        raise _collect_refusal()
+    if not n or isinstance(s, MSeq) and any(x is _UNDEF for x in s):
+        raise MagmaError("Explode of an empty or incomplete sequence is not supported yet", "'Explode'")
+    return _multi(s)
+
+
 def Eltseq(x):
     if isinstance(x, (_sp.Polynomial, _MCoeffPoly)):
         return Coefficients(x)
@@ -15773,7 +15805,7 @@ for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Rever
 # Intrinsics that take any values, whatever they hold, and those that only
 # move a collection's elements: the guard looks at their own arguments, not
 # inside them (an Append in a loop doesn't walk the sequence each time).
-_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Index Position Reverse".split())
+_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Index Position Reverse Explode".split())
 
 
 # the named parameters of an intrinsic over finite fields whose call the

@@ -14,6 +14,7 @@
 import { relayUrl } from "../../../host/src/relay/address.ts";
 import type { DeviceKey } from "./device-key";
 import { linkEpoch, trackLink } from "./sign-out";
+import { onThisDevice } from "./loopback";
 
 export type Way = { relay: string } | { port: number };
 export type HostAddress = { host: string; key: string; way: Way };
@@ -28,8 +29,16 @@ export type ConnectOptions = {
   /** how long the way in may take to open (the relay's sign-in, the socket and the handshake): then it fails, and the
    *  next way is tried; a relay that takes the socket but never answers can't hold anything up */
   handshakeMs?: number;
+  /** how long a socket to this device may take to open: the browser may hold it while it asks the person (loopback.ts) */
+  askMs?: number;
+  /** stops it while the way in isn't open yet: its socket is closed, and none is made after */
+  signal?: AbortSignal;
 };
+/** Why a way in failed. `unopened`: its socket never opened; `silent`: and the browser closed it without an event, as
+ *  WebKit does with a socket to this device from an https: page (loopback.ts). */
+export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
 export const HANDSHAKE_MS = 10_000;
+export const ASK_MS = 60_000;
 export type HostClient = {
   call(method: string, params?: unknown, ms?: number): Promise<Reply>;
   close(code?: number, reason?: string): void;
@@ -48,7 +57,7 @@ export function socketUrl(a: HostAddress): string {
 
 /** Open the channel to `a`: resolves once it's up, or with {failed} when the socket closes (or the handshake fails)
  *  first. */
-export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ client: HostClient } | { failed: { code: number; reason: string } }> {
+export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ client: HostClient } | { failed: Failed }> {
   // (a sign-out while this was getting ready (sign-out.ts): no socket is opened)
   const epoch = linkEpoch();
   const [{ makeNoise }, { nobleCrypto }, { initiate }] = await Promise.all([
@@ -71,15 +80,17 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     }
   }
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
+  if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
   const ws = new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";
 
   type Chan = { seal(text: string): Uint8Array[]; open(m: Uint8Array): string | null };
-  let ch: Chan | null = null, n = 0, ended: { code: number; reason: string } | null = null;
+  let ch: Chan | null = null, n = 0, opened = false, silent = false, ended: { code: number; reason: string } | null = null;
   const waiting = new Map<number, (r: Reply) => void>();
-  let resolveUp!: (v: { client: HostClient } | { failed: { code: number; reason: string } }) => void;
-  const up = new Promise<{ client: HostClient } | { failed: { code: number; reason: string } }>((r) => { resolveUp = r; });
+  type Up = Awaited<ReturnType<typeof connectHost>>;
+  let resolveUp!: (v: Up) => void;
+  const up = new Promise<Up>((r) => { resolveUp = r; });
   let resolveClosed!: (c: { code: number; reason: string }) => void;
   const closed = new Promise<{ code: number; reason: string }>((r) => { resolveClosed = r; });
   let untrack = () => {};
@@ -89,7 +100,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     untrack();
     for (const f of waiting.values()) f({ closed: ended });
     waiting.clear();
-    resolveUp({ failed: ended });
+    resolveUp({ failed: opened ? ended : { ...ended, unopened: true, ...(silent ? { silent } : {}) } });
     resolveClosed(ended);
     try { o.onClose?.(ended); } catch {}
   };
@@ -97,12 +108,22 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   // (open or opening, it's closed by a sign-out, in this tab or another)
   untrack = trackLink(() => kill(1000, "signed out"));
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
-  const shake = setTimeout(() => { if (!ch) kill(4408, "the host didn't answer in time"); }, limit);
-  void up.then(() => clearTimeout(shake));
+  const late = () => { if (!ch) kill(4408, "the host didn't answer in time"); };
+  // (to this device, `limit` starts once the socket is open: until then the browser may be asking the person)
+  const asks = onThisDevice(a.way);
+  let shake = setTimeout(late, asks ? o.askMs ?? ASK_MS : limit);
+  // (…or have closed the socket and sent no event, which only its state tells; seen twice, so an event had its turn)
+  let shut = 0;
+  const look = asks ? setInterval(() => { if (!opened && ws.readyState === 3 && ++shut > 1) { silent = true; end(1006, ""); } }, 50) : undefined;
+  const stop = () => kill(4499, "stopped");
+  o.signal?.addEventListener("abort", stop);
+  void up.then(() => { clearTimeout(shake); clearInterval(look); o.signal?.removeEventListener("abort", stop); });
 
   // (the messages in, one at a time: message 2 needs one more WebCrypto step before the core may read it)
   let queue: Promise<void> = Promise.resolve();
   ws.onopen = () => {
+    opened = true;
+    if (asks) { clearTimeout(shake); shake = setTimeout(late, limit); }
     if (viaRelay) ws.send(JSON.stringify(token ? { t: "connect", token } : { t: "connect" }));
     ws.send(hs.message as Uint8Array<ArrayBuffer>);
   };

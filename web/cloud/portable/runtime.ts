@@ -22,6 +22,12 @@ import { openDatabase } from "./disk-gate";
 export interface ClassDef {
   /** Construct the server class for one object, given its state (and its object, for gated bindings). */
   construct: (state: PortableState, actor: PortableActor) => object;
+  /**
+   * Its objects live in memory only: no file, no alarm in the index, and each is let go once nothing is connected to it.
+   * For a class whose state is about its sockets (the relay's HostRelay): they end with the process, and so does it.
+   * Whoever asks for such an object by a name of their own choosing costs the site no file and no disk write.
+   */
+  memory?: boolean;
 }
 
 export interface RuntimeOptions {
@@ -72,14 +78,17 @@ export class PortableRuntime {
       if (!def) throw new Error(`no class ${cls}`);
       const options: ActorOptions = {
         name,
-        file: this.file(cls, name),
+        file: def.memory ? null : this.file(cls, name),
         stateDir: this.opts.stateDir,
         hooks: this.opts.hooks,
         busyTimeoutMs: this.opts.busyTimeoutMs,
         groupCommit: this.opts.groupCommit,
         countWrites: this.opts.countWrites,
         construct: (state) => def.construct(state, actor),
-        onAlarm: (at, phase) => (phase === "widen" ? this.widenAlarm(cls, name, at) : this.indexAlarm(cls, name, at)),
+        onAlarm: def.memory
+          ? (at, phase) => (phase === "exact" ? this.memoryAlarm(actor, at) : undefined)
+          : (at, phase) => (phase === "widen" ? this.widenAlarm(cls, name, at) : this.indexAlarm(cls, name, at)),
+        onSocketsGone: def.memory ? () => this.letGo(key, actor) : undefined,
       };
       const actor = new PortableActor(options);
       this.opened.add(actor);
@@ -87,6 +96,39 @@ export class PortableRuntime {
       this.actors.set(key, p);
     }
     return p;
+  }
+
+  /** The timers of the memory classes' alarms (none is in the index: it's for what a restart must still run) */
+  private timers = new Map<PortableActor, ReturnType<typeof setTimeout>>();
+  private memoryAlarm(actor: PortableActor, at: number | null, minDelay = 0): void {
+    clearTimeout(this.timers.get(actor));
+    this.timers.delete(actor);
+    if (at === null || actor.state === "closed" || actor.state === "refused") return;
+    this.timers.set(actor, setTimeout(async () => {
+      this.timers.delete(actor);
+      const outcome = await actor.runAlarm();
+      // (run, or failed: its commit has set the next one; early, or an alarm running already: looked at again)
+      if ((outcome === "later" || outcome === "busy") && !this.timers.has(actor)) this.memoryAlarm(actor, actor.alarmRow()?.at ?? null, outcome === "busy" ? 1000 : 0);
+    }, Math.min(MAX_TIMER_MS, Math.max(minDelay, at - Date.now()))));
+  }
+  /** A memory class's object with nothing connected goes, a moment later (what is still running finishes first). */
+  private letGo(key: string, actor: PortableActor): void {
+    setTimeout(() => {
+      if (actor.sockets.size > 0 || !this.opened.has(actor)) return;
+      if (actor.state === "opening" || (actor.state === "ready" && !actor.idle)) return this.letGo(key, actor);
+      this.actors.delete(key);
+      this.opened.delete(actor);
+      this.memoryAlarm(actor, null);
+      actor.close();
+    }, 100);
+  }
+
+  /** Run `f` on every open object of a class, one event each. */
+  async each(cls: string, f: (instance: object) => unknown): Promise<void> {
+    await Promise.all([...this.actors].filter(([k]) => k.startsWith(`${cls}\u0000`)).map(async ([, p]) => {
+      const actor = await p;
+      if (actor.state === "ready") await actor.submit("rpc", () => f(actor.instance!));
+    }));
   }
 
   /** Before a COMMIT: the index gains `at`, or keeps an earlier entry; nothing is deleted or moved later. */
@@ -203,6 +245,8 @@ export class PortableRuntime {
         return (f as (...a: unknown[]) => unknown).apply(inst, input);
       });
       caller?.afterOutbound(what);
+      // (asked something without a socket, as a revoke is)
+      if (this.opts.classes[cls].memory && actor.sockets.size === 0) this.letGo(`${cls}\u0000${name}`, actor);
       return isFetch ? out : structuredClone(out);
     };
     const id = portableId(name);
@@ -223,6 +267,7 @@ export class PortableRuntime {
 
   close(): void {
     if (this.timer) clearTimeout(this.timer);
+    for (const t of this.timers.values()) clearTimeout(t);
     this.index.close();
   }
 

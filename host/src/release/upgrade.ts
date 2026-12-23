@@ -18,10 +18,11 @@
 // - An upgrade (admin.ts) drains (no new turns; the running ones end, or with "now" are interrupted), switches current,
 //   writes <dir>/upgrade-pending.json {from, to, attempts, at} and exits with RESTART_CODE for the service to start the
 //   new one. At each start (startupCheck, before the host loads) the pending upgrade's attempts go up; the host being up
-//   (its pairing link printed: markHealthy) ends it. A start past MAX_ATTEMPTS switches back to `from`, with a note.
+//   (listening, its verbs ready: markHealthy) ends it. A start past MAX_ATTEMPTS switches back to `from`, with a note.
 import { createHash, createPublicKey, randomBytes, sign, verify, type KeyObject } from "node:crypto";
-import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { CHANNELS, isKey, type Channel } from "./key.ts";
 
@@ -33,6 +34,8 @@ export const EXE = "sagebrush-host";
 /** No executable bigger than this is accepted. */
 export const MAX_BYTES = 400 << 20;
 export const MANIFEST_MAX = 64 << 10, SIG_MAX = 1 << 10;
+/** Whether `text` has a signature's form (kept as it came, with its newline). */
+export const isSignature = (text: string) => SIG_RE.test(text.trim());
 /** A manifest may claim to be valid at most this long (a bound on what one signing can promise). */
 export const MAX_VALIDITY_MS = 400 * 86_400_000;
 export const VERSION_RE = /^(\d{1,6})\.(\d{1,6})\.(\d{1,15})(?:-([A-Za-z0-9.]{1,30}))?$/;
@@ -191,12 +194,27 @@ export const layout = (dir: string) => ({
 });
 export const exeOf = (dir: string, v: string) => join(dir, "versions", v, EXE);
 const LINK_RE = new RegExp(`(?:^|/)versions/([^/]+)/${EXE}$`);
-/** The version a link (bin/current, bin/previous) points at, or null. */
+/** The version a link (bin/current, bin/previous) points at, or null: also for a link into another folder's versions. */
 export function linkVersion(link: string): string | null {
-  try { const m = LINK_RE.exec(readlinkSync(link)); return m && VERSION_RE.test(m[1]) ? m[1] : null; } catch { return null; }
+  try {
+    const to = resolve(dirname(link), readlinkSync(link)), m = LINK_RE.exec(to), dir = dirname(dirname(resolve(link)));
+    if (!m || !VERSION_RE.test(m[1])) return null;
+    if (to === exeOf(dir, m[1])) return m[1];
+    // (written with the folder's other name: a symlink to it, say)
+    return realpathSync(dirname(dirname(dirname(to)))) === realpathSync(dir) ? m[1] : null;
+  } catch { return null; }
 }
 export const isInstalled = (dir: string) => linkVersion(layout(dir).current) !== null;
 export const isLink = (f: string) => { try { return lstatSync(f).isSymbolicLink(); } catch { return false; } };
+/** The host's folder when none is named: the one this executable is installed in (<dir>/versions/<v>/sagebrush-host, which
+ *  bin/current is a link to), so a second host's own commands act on that host; else $SB_HOST_DIR, else the usual one. */
+export function defaultDir(exe: string = process.execPath): string {
+  let real = exe;
+  try { real = realpathSync(exe); } catch {}
+  const v = dirname(real), versions = dirname(v);
+  if (basename(real) === EXE && VERSION_RE.test(basename(v)) && basename(versions) === "versions") return dirname(versions);
+  return process.env.SB_HOST_DIR || join(homedir(), ".sagebrush-host");
+}
 /** The versions there's an executable of in <dir>/versions, newest first. */
 export function installedVersions(dir: string): string[] {
   let names: string[] = [];
@@ -214,6 +232,7 @@ export function switchTo(dir: string, v: string): { from: string | null; to: str
   const L = layout(dir);
   if (!existsSync(exeOf(dir, v)) || !statSync(exeOf(dir, v)).isFile()) throw new Error(`there's no version ${v} in ${L.versions}`);
   mkdirSync(L.bin, { recursive: true, mode: 0o700 });
+  for (const l of [L.current, L.previous]) if (linkVersion(l) === null && (isLink(l) || existsSync(l))) throw new Error(`${l} isn't a link sagebrush-host made: left as it is (move it away first)`);
   const from = linkVersion(L.current);
   if (from && from !== v) relink(`../versions/${from}/${EXE}`, L.previous);
   relink(`../versions/${v}/${EXE}`, L.current);
@@ -221,7 +240,11 @@ export function switchTo(dir: string, v: string): { from: string | null; to: str
 }
 
 // ---- a pending upgrade, its health, and the note the person sees
-export type Pending = { from: string; to: string; attempts: number; at: number };
+export type Pending = {
+  from: string; to: string; attempts: number; at: number;
+  /** why the last start failed, when the host could say (startFailed) */
+  why?: string;
+};
 export type Note = { kind: "upgraded" | "rolled-back" | "failed"; from: string; to: string; at: number; text: string };
 const readJson = <T>(f: string): T | null => { try { return JSON.parse(readFileSync(f, "utf8")) as T; } catch { return null; } };
 const writeJson = (f: string, v: unknown) => {
@@ -274,10 +297,20 @@ export function startupCheck(dir: string, running: string): Startup {
   let unrecorded = "";
   try { addFailed(dir, p.to); } catch (e: any) { unrecorded = ` (not recorded as failed: ${e?.message ?? e})`; }
   switchTo(dir, p.from);
-  writeNote(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed; rolled back to ${p.from}${unrecorded}` });
+  const why = typeof p.why === "string" && p.why ? `: ${p.why}` : ` (it started ${MAX_ATTEMPTS} times without coming up; its log says more)`;
+  writeNote(dir, { kind: "rolled-back", from: p.from, to: p.to, at: Date.now(), text: `the upgrade to ${p.to} failed${why}; rolled back to ${p.from}${unrecorded}. ${p.to} isn't offered again by itself; running install.sh again installs it anyway` });
   return { action: "rolled-back", from: p.from, to: p.to };
 }
-/** The host is up (its link printed): a pending upgrade to this version succeeded. */
+const onPending = (dir: string, running: string, f: (p: Pending) => Pending) => {
+  // (a record that can't be written, on a full disk say, is left as it was: never a reason of its own not to start)
+  try { const p = readPending(dir); if (p?.to === running) writePending(dir, f(p)); } catch {}
+};
+/** Why a start of a version on trial failed, for the note if it's rolled back. */
+export const startFailed = (dir: string, running: string, why: string) => onPending(dir, running, (p) => ({ ...p, why: why.replace(/\s+/g, " ").trim().slice(0, 300) }));
+/** The host waits for something outside its version (its port, say: main.ts): this start isn't counted while it does, and
+ *  is again (`waiting` false) once it goes on. */
+export const trialWaits = (dir: string, running: string, waiting: boolean) => onPending(dir, running, (p) => ({ ...p, attempts: Math.max(0, p.attempts + (waiting ? -1 : 1)) }));
+/** The host is up: a pending upgrade to this version succeeded. */
 export function markHealthy(dir: string, running: string): boolean {
   const p = readPending(dir);
   if (!p || p.to !== running) return false;
@@ -372,8 +405,9 @@ export type UpdaterOpts = {
   timeoutMs?: number; idleMs?: number;
   log?: (s: string) => void; onStatus?: (s: UpdateStatus) => void;
 };
+const NO_URL = "no update URL";
 export class Updater {
-  status = "idle";
+  status: string;
   ready?: string;
   checked?: number;
   private timers: ReturnType<typeof setTimeout>[] = [];
@@ -384,6 +418,7 @@ export class Updater {
   private isFailed(v: string) { const f = this.o.failed?.(); return typeof f === "string" ? f === v : !!f?.includes(v); }
   private busy: Promise<UpdateStatus> | null = null;
   constructor(private o: UpdaterOpts) {
+    this.status = o.url() ? "idle" : NO_URL;
     // (a newer version downloaded before: ready only if its kept manifest still checks out: recheck)
     this.recheck();
   }
@@ -426,7 +461,7 @@ export class Updater {
   check(): Promise<UpdateStatus> { return (this.busy ??= this.run().finally(() => { this.busy = null; })); }
   private async run(): Promise<UpdateStatus> {
     const base = this.o.url()?.replace(/\/+$/, "");
-    if (!base) { this.set("no update URL"); return this.snapshot(); }
+    if (!base) { if (this.status !== NO_URL) this.set(NO_URL); return this.snapshot(); }
     this.set("checking");
     try {
       const get = async (name: string, max: number) => {
@@ -448,7 +483,7 @@ export class Updater {
       const v = verifyManifest(bytes, new TextDecoder().decode(sig), acceptedKeys(this.o.dir, this.o.keys, this.o.log), this.o.version, { channel: this.o.channel, maxBytes });
       if (!v.ok) { this.set(v.upToDate ? (this.ready ? `ready ${this.ready}` : "up to date") : `error ${v.why}`); return this.snapshot(); }
       const m = v.manifest, plat = this.o.platform ?? platformKey(), e = m.files[plat];
-      if (this.isFailed(m.version)) { this.set(`up to date (${m.version} was rolled back here; waiting for a newer one)`); return this.snapshot(); }
+      if (this.isFailed(m.version)) { this.set(`up to date (${m.version} was rolled back here; waiting for a newer one, or for install.sh to be run again)`); return this.snapshot(); }
       if (!e) { this.set(`error ${m.version} has no build for ${plat}`); return this.snapshot(); }
       if (this.ready && compareVersions(this.ready, m.version) > 0) { this.set(`ready ${this.ready}`); return this.snapshot(); }
       const dest = exeOf(this.o.dir, m.version), L = layout(this.o.dir);

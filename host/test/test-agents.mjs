@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentPrograms, atLeast, readStatus } from "../src/agents/programs.ts";
+import { agentPrograms, atLeast, MIN_VERSION, readStatus } from "../src/agents/programs.ts";
 import PINS from "../src/agents/pins.json";
 import { toolOutcome, toolWords } from "../src/agents/tools.ts";
 import { check, tempHome } from "./kit.mjs";
@@ -23,10 +23,18 @@ const log = () => {};
   const plats = ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"];
   for (const k of ["claude", "codex"]) {
     const p = PINS[k];
-    ok(/^\d+\.\d+\.\d+$/.test(p.version) && atLeast(p.version, { claude: "2.1.300", codex: "0.170.0" }[k]), `${k}: pinned at a version at least the oldest the host works with (${p.version})`);
+    ok(/^\d+\.\d+\.\d+$/.test(p.version) && atLeast(p.version, { claude: "2.1.354", codex: "0.170.0" }[k]), `${k}: pinned at a version at least the oldest the host works with (${p.version})`);
     ok(plats.every((pl) => p.platforms[pl] && /^https:\/\/registry\.npmjs\.org\//.test(p.platforms[pl].tarball) && /^sha512-[A-Za-z0-9+/]{86}==$/.test(p.platforms[pl].integrity) && p.platforms[pl].size > 0 && !p.platforms[pl].bin.startsWith("/") && !p.platforms[pl].bin.includes("..")),
       `${k}: each platform's pin is an npm registry tarball, an sha512, a size and a relative program path`);
   }
+  // (Claude Code 2.1.354: the first with Opus 5.6 and Sonnet 5.6, which the host's model table names (claude-models.ts));
+  //  each of the six platforms' own package at that version, its sha512 and sizes as the registry gave them)
+  const c = PINS.claude, six = [...plats, "win32-x64", "win32-arm64"];
+  ok(c.version === "2.1.354", "Claude Code pinned at 2.1.354", c.version);
+  ok(Object.keys(c.platforms).sort().join() === [...six].sort().join() && six.every((pl) => c.platforms[pl].tarball === `https://registry.npmjs.org/@anthropic-ai/claude-code-${pl}/-/claude-code-${pl}-2.1.354.tgz`
+    && c.platforms[pl].bin === (pl.startsWith("win32") ? "package/claude.exe" : "package/claude")), "…for six platforms, each its own package's 2.1.354 tarball, with its program's path");
+  ok(c.platforms["linux-x64"].integrity === "sha512-+e00FMo3DM/JLED7xUdhsT7DGKgzGuCuFQ4TsRxb0OqI2YJUKj2t6T4xUln5WAm3LEb9EMXOGCgA2hiUfhMDzQ==" && c.platforms["linux-x64"].size === 165696364 && c.platforms["linux-x64"].unpacked === 326362362,
+    "…linux-x64's sha512, size and unpacked size as the registry gives them for 2.1.354");
 }
 ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1.299", "2.1.300") && atLeast("10.0.0", "9.9.9"), "versions compare by number, part by part");
 
@@ -42,10 +50,19 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
   copyFileSync(join(STUBS, "claude"), join(pathDir, "claude")); chmodSync(join(pathDir, "claude"), 0o755);
   const onPath = agentPrograms({ dir, log, which: (n) => (n === "claude" ? join(pathDir, "claude") : null) });
   const f = onPath.find("claude");
-  ok(f?.how === "path" && f.version === "2.1.347", "one on the PATH, new enough: used, with its version", f);
+  ok(f?.how === "path" && f.version === "2.1.354", "one on the PATH, new enough: used, with its version", f);
   const old = join(pathDir, "old-claude");
   writeFileSync(old, "#!/bin/sh\necho '2.0.1 (Claude Code)'\n", { mode: 0o755 });
   ok(agentPrograms({ dir, log, which: () => old }).find("claude") === null, "one on the PATH older than the oldest the host works with: not used");
+  // (2.1.354 the oldest: the first that knows Opus 5.6 and Sonnet 5.6, and asks for their whole output budget; an older one
+  //  asks for less)
+  ok(MIN_VERSION.claude === "2.1.354", "the oldest Claude Code on the PATH the host works with: 2.1.354", MIN_VERSION.claude);
+  for (const [v, used] of [["2.1.300", false], ["2.1.347", false], ["2.1.353", false], ["2.1.354", true], ["2.1.360", true], ["2.2.0", true]]) {
+    const b = join(pathDir, `claude-${v}`);
+    writeFileSync(b, `#!/bin/sh\necho '${v} (Claude Code)'\n`, { mode: 0o755 });
+    const got = agentPrograms({ dir, log, which: (n) => (n === "claude" ? b : null) }).find("claude");
+    ok(used ? got?.how === "path" && got.version === v : got === null, `Claude Code ${v} on the PATH: ${used ? "used" : "not used (older than 2.1.354)"}`, got);
+  }
   ok(agentPrograms({ dir, log, which: () => join(pathDir, "nonexistent") }).find("claude") === null, "one that doesn't run: not used");
 }
 
@@ -115,7 +132,7 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
   ok(!readStatus("codex", "Not logged in", "").signedIn, "Codex: 'Not logged in' is not signed in");
   const dir = join(home, "h7");
   const bin = join(home, "toggle-claude");
-  writeFileSync(bin, `#!/bin/sh\n[ "$1" = "--version" ] && { echo "2.1.347 (Claude Code)"; exit 0; }\n[ -f "${join(home, "in")}" ] && echo '{"loggedIn":true}' || echo '{"loggedIn":false}'\n`, { mode: 0o755 });
+  writeFileSync(bin, `#!/bin/sh\n[ "$1" = "--version" ] && { echo "2.1.354 (Claude Code)"; exit 0; }\n[ -f "${join(home, "in")}" ] && echo '{"loggedIn":true}' || echo '{"loggedIn":false}'\n`, { mode: 0o755 });
   const P = agentPrograms({ dir, log, which: () => bin });
   ok(P.isSignedIn("claude") === false, "not signed in yet");
   writeFileSync(join(home, "in"), "");

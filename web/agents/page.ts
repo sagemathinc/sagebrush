@@ -102,6 +102,8 @@ wireConnBar();
 const editor: ReturnType<typeof mountComposer> = mountComposer({
   submit,
   stop: () => interrupt(current()),
+  // (the chat shown, and how many of its turns have ended: the same from a turn's sending to its end)
+  turn: () => { const t = current(); return `${t.id} ${t.entries.filter((e) => e.kind === "turn" && e.outcome).length}`; },
   render: md,
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
@@ -229,7 +231,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && fullscreen) {
     setFullscreen(false);
     renderArtifacts();
-  } else if (e.key === "Escape" && isRunning(current()) && !editor.field) {
+  } else if (e.key === "Escape" && !e.repeat && isRunning(current()) && !editor.field) {
+    // (a press of its own: the repeats of one held down, whose first press closed something, stop nothing)
     interrupt(current());
   }
 });
