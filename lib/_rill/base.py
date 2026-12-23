@@ -16,7 +16,7 @@ from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, is_factor_, is_ordered, levels, nlevels
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
-from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
+from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
@@ -936,7 +936,8 @@ def print_(sess, call, args):
     # FALSE, R 4.5.3)
     v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
     method = Lang(sym("print.default"), call.args)
-    if any(name == "x" and frames.is_df(a) for name, a in args):
+    # (print(df) alone has nothing to check, and loads nothing)
+    if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
@@ -1711,6 +1712,8 @@ def _lazy(module, name):
             from .tables import ENTRIES
         elif module == "merge":
             from .merge import ENTRIES
+        elif module == "rare":
+            from .rare import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "coefmat":
@@ -1783,6 +1786,7 @@ factor_ = _lazy("mkfactor", "factor")
 ordered_ = _lazy("mkfactor", "ordered")
 formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
+complex_ = _lazy("rare", "complex")
 warnings_ = _lazy("warnings", "warnings")
 suppress_warnings_ = _lazy("warnings", "suppressWarnings")
 apply_ = _lazy("apply", "apply")
@@ -2113,7 +2117,7 @@ FORMALS = {
     "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
     "seq_len": Primitive("length.out"),
     "seq_along": Primitive("along.with"),
-    "rep": Closure("x", "times", "length.out", "each"),
+    "rep": Closure("x", "times", "length.out", "each", DOTS),
     "rep_len": Closure("x", "length.out", required=("x", "length.out")),
     "rev": Closure("x", required=("x",)),
     "sum": Closure(DOTS, "na.rm"),
@@ -2822,6 +2826,7 @@ FORMALS["conditionMessage"] = Closure("c", required=("c",))
 BUILTINS["conditionMessage"] = condition_message
 BUILTINS["stop"] = stop
 FORMALS["warning"] = Closure(DOTS, "call.", "immediate.", "noBreaks.", "domain")
+FORMALS["stop"] = Closure(DOTS, "call.", "domain")
 FORMALS["suppressWarnings"] = Closure("expr", "classes", required=("expr",))
 FORMALS["warnings"] = Closure(DOTS)
 BUILTINS["warning"] = warning_

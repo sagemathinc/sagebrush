@@ -1474,6 +1474,12 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
             sess._apply(f, as_call, actual))
     except RError as err:
+        if name == "stop":
+            # (its error is under outer's own call, or none: R 4.5.3)
+            if not err.callless:
+                err.call, err.frames = call, ["FUN"]
+                raise _in_outer(err)
+            raise
         if err.call is as_call or err.call is None:
             err.call = fun_call
         # (a builtin may set its frames as a tuple)
