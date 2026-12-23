@@ -213,8 +213,15 @@ def _no_map(o, R):
         P = o._num.parent() if fraction else o.parent()
         if P is R:
             return False
-        if P.variable_name() != R.variable_name():
-            return o.parent() != R.base_ring()
+        while P.variable_name() != R.variable_name():
+            # (1/x of Frac(ZZ[x]) or Frac(QQ[x]) maps into Frac(QQ[x][y]): by the
+            # coefficient ring, or the ring that is the fraction field of)
+            if o.parent() == R.base_ring():
+                return False
+            R = R.base_ring()
+            R = R.ring() if type(R).__name__ == "_FractionField" else R
+            if not type(R).__name__.startswith(("PolynomialRing", "_TowerRing")):
+                return True
         k = P.base_ring()
         p, q = k.characteristic(), R.base_ring().characteristic()
     except (AttributeError, TypeError, ValueError):
@@ -239,17 +246,20 @@ def _times_vector(f, v):
     B, R = v.base_ring(), f._num.parent()
     if B is _sa().SR or _sage_ffmat._inexact_parent_of(B):
         return NotImplemented
-    k = R.base_ring()
+    k, lift = R.base_ring(), None
     if B is _sa().ZZ or B is k:
         pass
     elif B.is_field() and (k is _sa().ZZ or k is _sa().QQ and B.characteristic() == 0):
         # (1/x over ZZ or QQ, and v over a larger field: over that field)
-        S = sage_all.PolynomialRing(B, R.variable_name())
+        S = lift = sage_all.PolynomialRing(B, R.variable_name())
         f = FractionFieldElement(S(f._num), S(f._den))
     elif not isinstance(f*B.one(), type(f)):
         return NotImplemented
     from _sage_vectors import ring_vector
     z = f - f
+    if lift is not None:
+        # (as constant polynomials: an element of a relative extension meets no fraction itself)
+        return ring_vector([f*lift(a) for a in v], z.parent())
     return ring_vector([f*a for a in v], (z + B(0) if B is not _sa().ZZ and B is not _sa().QQ else z).parent())
 
 
@@ -296,6 +306,11 @@ def _pair(a, b, op, reverse=False):
     return S(a._p.change_ring(B)), S(b)
 
 
+def _relative_base(k):
+    """The field a relative extension k is over, else None."""
+    return k.base_field() if type(k).__name__ == "NumberField_relative" else None
+
+
 def _foreign_nf_operand(o, R):
     """Whether o is another number field's element, or something nonzero over
     one (a zero series or polynomial converts, as on master), while R is over
@@ -312,7 +327,9 @@ def _foreign_nf_operand(o, R):
         return False
     import _sage_nf
     if isinstance(o, _sage_nf.NumberFieldElement):
-        return o._K is not k
+        return o._K is not k and o._K is not _relative_base(k)
+    if type(o).__name__ == "_RelativeElement":
+        return o.parent() is not k
     try:
         kb = o.parent().base_ring()
     except Exception:
@@ -492,6 +509,8 @@ class FractionFieldElement:
         if _no_map(o, R):
             # (Frac(QQ[t]) and QQ[u] have no common parent, as Sage: u was
             # renamed to t)
+            if isinstance(o, FractionFieldElement) and not _no_map(self, o._num.parent()):
+                return o  # (self is the one that maps: 1/x + 1/y in Frac(QQ[x][y]))
             return None
         if isinstance(o, FractionFieldElement):
             return o
@@ -575,7 +594,7 @@ class FractionFieldElement:
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
 
     def __eq__(self, o):
-        if isinstance(o, QuotientElement):
+        if isinstance(o, QuotientElement) and type(o).__name__ != "_RelativeElement":
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
@@ -1611,6 +1630,8 @@ class QuotientElement:
         return self._divide(o, True)
 
     def __eq__(self, o):
+        if isinstance(o, FractionFieldElement) and type(self).__name__ == "_RelativeElement":
+            return o == self  # (an element r of a relative extension L is one of Frac(L[t]): r/1 == r)
         self, o = _pair(self, o, "==")
         if o is None:
             return False

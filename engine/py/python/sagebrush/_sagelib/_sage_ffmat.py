@@ -1690,6 +1690,8 @@ class FFVector:
             if self._beside(o):
                 # (in the entries' and o's common ring, K[x] or its fraction
                 # field, where Sage has the vector over that)
+                if type(o).__name__ == "FractionFieldElement":
+                    return o * self
                 return _nf()._plain([a * o for a in self._e])
             return NotImplemented
         return FFVector(self._base, [a * c for a in self._e])

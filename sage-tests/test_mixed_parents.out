@@ -1,7 +1,7 @@
 field, QQ[t] | [t + a, t + a, -t + a, t - a, a*t, a*t, 1/2*a*t]
 field, ZZ[t] | [t + a, a*t, a*t^2 - 2*a]
 the ring | True
-field, a fraction | ERR TypeError
+field, a fraction | [a/(t + 1), (a*t - 1)/t, a/t, a*t]
 the generator's name | a*a
 cyclotomic | zeta5*t
 equality | [False, False, False, True, False, True]
@@ -110,3 +110,10 @@ matrix / 0 | ERR ZeroDivisionError
 powermod | [3, 3, 1, 1]
 True True True True 1 True False False False
 q + q q*q False 2*q q^2 True False
+K (a/(t + 1), 1/(t + 1)) True True Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? True
+L (r/(t + 1), 2*r/(t + 1)) True True Fraction Field of Univariate Polynomial Ring in t over Number Field in r with defining polynomial y^2 - 3 over its base field True
+towers | [True, True, 2/x, 2/x, 1/x^2, (y + x)/(x*y), (y + x)/(x*y), (1/x*y + 1)/y, (y + x)/(x*y)]
+towers, z | ERR TypeError
+towers, GF(5) | ERR TypeError
+towers, y, x | ERR TypeError
+relative | [True, True, False, False, 0, 3, 3, 1, 1, r + b, 1/3*b*r, True, (r*t + 1)/t, True]
