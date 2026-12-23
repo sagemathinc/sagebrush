@@ -30,6 +30,22 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   check(JSON.stringify(shape(m1)) === JSON.stringify(["u:one", "t:t1(1,completed)", "u:two", "t:t2(1,completed)"]), "a stale copy merged with the full one: every entry, in order, each turn its further copy", shape(m1));
   check(JSON.stringify(shape(m2)) === JSON.stringify(shape(m1)), "…the same either way round", shape(m2));
   check(m1.agent_seq === 9 && m2.agent_seq === 9 && m1.agent_instance === "I", "…the agent's log cursor the further one", [m1.agent_seq, m2.agent_seq]);
+  {
+    // (an open model's working folder: its name, the clear it was named at, the folders before it and the files opened
+    //  again are one copy's, never some of each)
+    const line = (id) => user(id, "Context cleared", { mode: "note", marker: "context-cleared" }), es = [user("u1", "one"), line("c1"), line("c2")];
+    const F = (omFolder, omFolderAt, omOld, omBack) => ({ ...(omFolder ? { omFolder } : {}), ...(omFolderAt === undefined ? {} : { omFolderAt }), ...(omOld ? { omOld } : {}), ...(omBack ? { omBack } : {}) });
+    const f0 = F("/A/one", "", []), f1 = F("/A/two", "c1", ["/A/one"]), f2 = F("/A/three", "c2", ["/A/one", "/A/two"]), f1b = F("/A/two", "c1", ["/A/one"], { at: "c1", paths: ["/A/one/x"] }), other = F("/A/four", "c1", ["/A/one", "/A/0"]);
+    const folderOf = (t) => F(t.omFolder, t.omFolderAt, t.omOld, t.omBack), T = (f) => thread("x", es, f), fm = (b, m, t) => folderOf(mergeThread(b && T(b), T(m), T(t)));
+    const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1b, f2], ["both: the later clear's, theirs", f0, f1b, f2, f2], ["both at one clear: mine", f0, other, f1b, other], ["no base: the later clear's", null, f2, f1b, f2], ["no base, one clear: theirs", null, other, f1b, f1b], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, {}]];
+    const off = want.filter(([, b, m, t, w]) => JSON.stringify(fm(b, m, t)) !== JSON.stringify(w)).map(([n, b, m, t]) => [n, fm(b, m, t)]);
+    check(off.length === 0, "an open model's working folder and what goes with it: from one copy", off);
+    // (but the files opened again since the last clear: both copies', whichever's folder it is, each once)
+    const b = (at, ...paths) => ({ at, paths }), g = F("/A/three", "c2", ["/A/one", "/A/two"], b("c2", "/A/one/x")), h = F("/A/two", "c1", ["/A/one"], b("c2", "/A/two/y", "/A/one/x")), k = F("/A/two", "c1", ["/A/one"]);
+    const backs = [[k, g, h, ["/A/two/y", "/A/one/x"]], [k, h, g, ["/A/one/x", "/A/two/y"]], [k, f2, h, h.omBack.paths], [k, h, f2, h.omBack.paths], [null, f2, h, h.omBack.paths], [k, F("/A/three", "c2", ["/A/one"], b("c1", "/A/one/z")), h, h.omBack.paths]];
+    const bad = backs.map(([o, m, t, w]) => [fm(o, m, t), w]).filter(([r, w]) => r.omFolder !== "/A/three" && r.omFolderAt !== "c1" || JSON.stringify(r.omBack) !== JSON.stringify(b("c2", ...w)));
+    check(bad.length === 0, "…the files opened again since the last clear: both copies'", bad);
+  }
   // (each copy has messages the other lacks: all of them, each after what it followed)
   const a = thread("x", [user("u1", "one"), user("a2", "from A"), turn("t1", ["x"])]);
   const b = thread("x", [user("u1", "one"), turn("t1", ["x", "y"]), user("b3", "from B")]);
@@ -950,6 +966,60 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     clock.t += 1000; A.hold(); A.set((c) => { c.artifacts = [...c.artifacts, art("new", "later")]; }); A.store.cached(); await sleep(5);
     const c = await next();
     check(bodies(c) === "report=print(1),other=o1,new=later", "an artifact of one name made in two tabs: the later one", bodies(c));
+  }
+  // (an open model's working folder: its name, the clear it was named at and the folders before it from one tab, with
+  //  the files opened again in both)
+  const NAMED = { omFolder: "/A/one", omFolderAt: "", omOld: [] }, line = (id) => user(id, "Context cleared", { mode: "note", marker: "context-cleared" });
+  const folderOf = (t) => [t.omFolder, t.omFolderAt, (t.omOld ?? []).join(), t.omBack?.at ?? null, [...(t.omBack?.paths ?? [])].sort().join()].join(" ");
+  const withFolder = async (n) => {
+    const E = await held1(n + 1), S = E.tabs.pop();
+    S.set((c) => { Object.assign(c, clone(NAMED)); c.entries.push(line("k1")); }); await S.store.flush();
+    for (const T of E.tabs) { T.store.remote.add("C"); await T.store.takeRemote(); }
+    E.clock.t += 1000;
+    return E;
+  };
+  const back = (...paths) => ({ at: "k1", paths });
+  {
+    const { clock, tabs: [A, B], next } = await withFolder(2);
+    A.hold(); A.set((c) => Object.assign(c, { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"], omBack: back("/A/one/x") })); A.store.cached(); await sleep(5);
+    clock.t += 60_000; B.set((c) => { c.pinned = true; }); await B.store.flush();
+    const c = await next();
+    check(c.pinned === true && folderOf(c) === "/A/two k1 /A/one k1 /A/one/x", "a working folder named as the page left, then a pin in another tab: the folder with all that goes with it, and the pin", { pinned: c.pinned, f: folderOf(c) });
+  }
+  for (const [what, first, later, want] of [
+    ["at one clear", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"], omBack: back("/A/one/x") }, { omFolder: "/A/three", omFolderAt: "k1", omOld: ["/A/one", "/A/0"], omBack: back("/A/one/y") }, "/A/three k1 /A/one,/A/0 k1 /A/one/x,/A/one/y"],
+    ["the later one at an earlier clear", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"] }, { omFolder: "/A/three", omFolderAt: "", omOld: ["/A/0"], omBack: back("/A/one/y") }, "/A/two k1 /A/one k1 /A/one/y"],
+    ["the later only opening a file again", { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"] }, { omBack: back("/A/one/y") }, "/A/two k1 /A/one k1 /A/one/y"],
+    ["a new name at one clear, then only a file opened again", { omFolder: "/A/two" }, { omBack: back("/A/one/y") }, "/A/two   k1 /A/one/y"],
+    ["the earlier only opening a file again", { omBack: back("/A/one/x") }, { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"] }, "/A/two k1 /A/one k1 /A/one/x"],
+  ]) for (const order of [[0, 1], [1, 0]]) {
+    // (`order`: which tab leaves first, so whose journal is read first)
+    const { clock, tabs, next } = await withFolder(2);
+    for (const T of tabs) T.hold();
+    tabs[0].set((c) => Object.assign(c, clone(first))); void tabs[0].store.flush(); await sleep(5);
+    clock.t += 1000; tabs[1].set((c) => Object.assign(c, clone(later))); void tabs[1].store.flush(); await sleep(5);
+    clock.t += 1000;
+    for (const i of order) { tabs[i].store.cached(); await sleep(5); clock.t += 100; }
+    const c = await next();
+    check(folderOf(c) === want, `two journals with different working folders, ${what} (${order.join()}): one tab's, the files opened again in both`, { got: folderOf(c), want });
+  }
+  {
+    // (the other tab's stored, not a journal: named after this one's, which is a journal)
+    const { clock, tabs: [A, B], next } = await withFolder(2);
+    A.hold(); A.set((c) => Object.assign(c, { omFolder: "/A/two", omFolderAt: "k1", omOld: ["/A/one"], omBack: back("/A/one/x") })); A.store.cached(); await sleep(5);
+    clock.t += 1000; B.set((c) => Object.assign(c, { omFolder: "/A/three", omFolderAt: "k1", omOld: ["/A/one", "/A/0"] })); await B.store.flush();
+    const c = await next();
+    check(folderOf(c) === "/A/three k1 /A/one,/A/0 k1 /A/one/x", "a journal's working folder, and one named and stored since: the later, with the file opened again in the first", folderOf(c));
+  }
+  {
+    // (a clone's summary gone as another tab cleared the context, after a change of model here: no change of model there)
+    const { clock, tabs: [A, B, S], next } = await held1(3), M = (model, preamble) => ({ provider: "p", model, ...(preamble ? { preamble } : {}) });
+    S.set((c) => { c.openModel = M("one", "sum"); }); await S.store.flush();
+    for (const T of [A, B]) { T.store.remote.add("C"); await T.store.takeRemote(); }
+    clock.t += 1000; A.hold(); A.set((c) => { c.openModel = M("two", "sum"); }); A.store.cached(); await sleep(5);
+    clock.t += 1000; B.set((c) => { c.openModel = M("one"); c.entries.push(line("k9")); }); await B.store.flush();
+    const c = await next();
+    check(c.openModel.model === "two" && c.openModel.preamble === undefined, "a model changed as the page left, then the context cleared in another tab: that model, without the summary", c.openModel);
   }
   {
     // (a record of a page that keeps no times: as if all of it changed when it was written)

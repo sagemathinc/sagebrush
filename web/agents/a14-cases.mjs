@@ -1705,6 +1705,43 @@ export async function runA14({ site, ok, want = () => true }) {
     } finally { model.stop(true); }
   });
 
+  // A14-11u.load: the same with the open models' code still on its way: a message sent and one waiting behind it are
+  // kept, and neither goes to the model, though the code comes while the page is cached
+  await run("A14-11u.load", async (B) => {
+    let asked = 0, held = [];
+    const model = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) { if (req.url.endsWith("/chat/completions") && req.method === "POST") asked++; return Response.json({ data: [] }, { headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } }); } });
+    try {
+      const P = await B.tab({ retry: true }), chats = structuredClone(THREE);
+      chats[0].openModel = { provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", tools: false };
+      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" }));`);
+      const Q = await B.tab({ retry: true });
+      await openNext(Q, "ui=next&chat=two");
+      B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });
+      await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/open-models.js*" }] });
+      await openNext(P, "ui=next&chat=one");
+      await P.send("Page.bringToFront");
+      await P.draft("go on");
+      await P.ev(`(document.querySelector("#send").click(), true)`);
+      await until2(async () => held.length > 0, 5000);
+      await P.draft("and then this");
+      await P.ev(`((document.querySelector("#queue") ?? document.querySelector("#send")).click(), true)`);
+      await markDoc(P);
+      const n = held.length;
+      await P.ev(`(${HIDE}, setTimeout(() => ${WATCH_WRITES}, 500), true)`);
+      await sleep(700);
+      await P.send("Fetch.disable"); // (what was held goes on)
+      await sleep(3000);
+      const writes = await P.ev(`window.__writes`), one = byId(await storedNext(Q), "one");
+      ok(n > 0 && asked === 0 && writes.length === 0 && one.texts.includes("go on") && one.texts.includes("and then this"), "A14-11u.load: cached while the models' code loads: both messages stored, none sent when the code comes, nothing written", { n, asked, writes: [...new Set(writes)], one });
+      await P.ev(`(${SHOW}, true)`).catch(() => {});
+      await freshDoc(P);
+      await P.until(`!!window.__sbChatStore`);
+      await sleep(1500);
+      const now = byId(await storedNext(P), "one"), running = await P.ev(`window.__sbChatStore.read().then((s) => s.threads.find((t) => t.id === "one").entries.filter((e) => e.kind === "turn" && !e.outcome).length)`);
+      ok(now.texts.filter((x) => x === "go on").length === 1 && now.texts.filter((x) => x === "and then this").length === 1 && running === 0 && asked === 0, "A14-11u.load: Back: both messages once, no turn running, nothing sent by itself", { now, running, asked });
+    } finally { model.stop(true); }
+  });
+
   // A14-11v: storage full as the page goes: the change is neither stored nor in the journal, so the page stays when it's
   // shown again and says so, a reload by hand is asked about, and once there is room it is kept
   await run("A14-11v", async (B) => {

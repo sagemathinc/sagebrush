@@ -25,7 +25,7 @@
 // A small index (the chats' ids, titles and pins, in order, and the chat shown last) is kept in localStorage, for the
 // order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
 // localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
-import { entryKey, mergeSeq, mergeThread, OWN } from "./thread-merge";
+import { entryKey, FOLDER, mergeSeq, mergeThread, OWN } from "./thread-merge";
 import type { Thread, Turn, UserEntry } from "./events";
 import type { Saved } from "./session";
 
@@ -336,30 +336,36 @@ const brief = (j: string): string => {
   return `${j.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
 };
 /** The pieces of a chat that a merge takes from one copy or the other as a whole: its own fields (its title, its pin),
- *  and each artifact ("a:" and its id). */
+ *  and each artifact ("a:" and its id). An open model's working folder is one piece (GROUP): its name, the clear it was
+ *  named at and the folders before it; the files opened again (omBack) are put together by the merge, whichever is later.
+ *  A clone's summary is no piece of its model's: its going, as the context is cleared, is no change of model. */
+const GROUP = "omFolder";
 function piecesOf(t: Partial<Thread>): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const [k, v] of Object.entries(t)) if (!OWN.has(k) && v !== undefined) m.set(k, brief(JSON.stringify(v)));
+  const m = new Map<string, string>(), x = t as Record<string, unknown>;
+  for (const [k, v] of Object.entries(x)) if (!OWN.has(k) && !FOLDER.includes(k) && v !== undefined) m.set(k, brief(JSON.stringify(k === "openModel" && v ? { ...v, preamble: undefined } : v)));
+  const f = FOLDER.filter((k) => k !== "omBack").map((k) => x[k] ?? null);
+  if (f.some((v) => v !== null)) m.set(GROUP, brief(JSON.stringify(f)));
   for (const a of t.artifacts ?? []) m.set("a:" + a.id, brief(JSON.stringify(a)));
   return m;
 }
 const timesOf = (r: Rec): Times => (r.times && r.times.at === r.at ? r.times : { all: r.at, by: {} });
 const timeOf = (t: Times, k: string): number => { const v = Object.hasOwn(t.by, k) ? t.by[k] : undefined; return typeof v === "number" ? v : t.all; };
-/** The base and `mine` to give mergeThread, which keeps mine's of a piece both changed: so that of each such piece the
- *  later change is kept (`mt` and `tt`: when mine's and theirs' changed). */
-function byTime(base: Thread | undefined, mine: Thread, theirs: Thread, mt: Times, tt: Times): [Thread | undefined, Thread] {
-  if (!base) return [base, mine];
+/** mergeThread, which keeps mine's of a piece both changed, given them so that of each such piece the later change is kept
+ *  (`mt` and `tt`: when mine's and theirs' changed). The working folder's fields stay each copy's: mergeThread takes them
+ *  from one, told which is the later. */
+function byTime(base: Thread | undefined, mine: Thread, theirs: Thread, mt: Times, tt: Times): Thread {
+  if (!base) return mergeThread(base, mine, theirs);
   const B = piecesOf(base), M = piecesOf(mine), T = piecesOf(theirs), from = theirs as unknown as Record<string, unknown>;
   const yields = (k: string) => T.get(k) !== B.get(k) && (M.get(k) === B.get(k) || timeOf(tt, k) > timeOf(mt, k));
   const out = { ...mine } as unknown as Record<string, unknown>;
-  for (const k of new Set([...B.keys(), ...T.keys()])) if (!k.startsWith("a:") && yields(k)) { if (from[k] === undefined) delete out[k]; else out[k] = from[k]; }
+  for (const k of new Set([...B.keys(), ...T.keys()])) if (k !== GROUP && !k.startsWith("a:") && yields(k)) { if (from[k] === undefined) delete out[k]; else out[k] = from[k]; }
   // (without the base's artifacts (an older page's journal), theirs of each both have)
-  if (!base.artifacts) return [base, out as unknown as Thread];
+  if (!base.artifacts) return mergeThread(base, out as unknown as Thread, theirs, yields(GROUP));
   const has = new Map((theirs.artifacts ?? []).map((a) => [a.id, a])), arts = mine.artifacts ?? [];
   out.artifacts = arts.map((a) => (has.has(a.id) && yields("a:" + a.id) ? has.get(a.id)! : a));
   // (one made in both since: changed in both, as the merge sees it)
   const both = arts.filter((a) => has.has(a.id) && !B.has("a:" + a.id)).map((a) => ({ id: a.id }) as Thread["artifacts"][number]);
-  return [both.length ? { ...base, artifacts: [...base.artifacts, ...both] } : base, out as unknown as Thread];
+  return mergeThread(both.length ? { ...base, artifacts: [...base.artifacts, ...both] } : base, out as unknown as Thread, theirs, yields(GROUP));
 }
 
 // ---- the store
@@ -479,9 +485,8 @@ export class ChatStore {
       //  save lacks the ones made since, and has older copies of the ones updated since)
       // (a journal's: of a piece changed in both, the later change)
       const tt = times.get(t.id) ?? { all: 0, by: {} };
-      const [b, mine] = seen && had ? [base, { ...t, artifacts: legacyArtifacts(t, had) }] : had && mt ? byTime(base, t, had, mt, tt) : [base, t];
       let out = t;
-      try { if (had) out = mergeThread(b, mine, had); } catch { return; }
+      try { if (had) out = !seen && mt ? byTime(base, t, had, mt, tt) : mergeThread(base, seen ? { ...t, artifacts: legacyArtifacts(t, had) } : t, had); } catch { return; }
       threads.set(t.id, out);
       // (and when: for the next journal, and for the record this is written in)
       if (had && base && mt) {
@@ -687,7 +692,7 @@ export class ChatStore {
           const theirs = parse(c.json);
           const base = b ? (JSON.parse(b.json) as Thread) : undefined, mine = JSON.parse(j) as Thread;
           // (a cached page's, written only now: of a piece another tab changed too, the later change)
-          if (valid(theirs)) json = JSON.stringify(mergeThread(...(this.over ? byTime(base, mine, theirs, { all: this.over.at, by }, tt) : [base, mine] as const), theirs));
+          if (valid(theirs)) json = JSON.stringify(this.over ? byTime(base, mine, theirs, { all: this.over.at, by }, tt) : mergeThread(base, mine, theirs));
           // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
           if (json === c.json) { res.set(id, { rec: c }); continue; }
         }
