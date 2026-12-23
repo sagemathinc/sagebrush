@@ -6184,7 +6184,7 @@ class ComplexNumber(complex):
             r = self._coarse_op(o, lambda x, y: -(x - y))
             if r is NotImplemented or r.real() and r.imag():
                 return r
-            re, im = [abs(t) if t == 0 else t for t in (r.real(), r.imag())]
+            re, im = r.real() or abs(r.real()), r.imag() or abs(r.imag())
             if o == 0 and (1 / o) < 0 and re == 0 and _math.copysign(1, complex(self).real) > 0:
                 re = -re
             return r.parent()(re, im)
