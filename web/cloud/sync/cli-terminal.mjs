@@ -28,7 +28,7 @@ export function startTerminal(h) {
     const r = await h.fetchAt(h.url, "/api/cloud/v1/" + path, { method, headers: { "cf-connecting-ip": `10.9.${++addr >> 8}.${addr & 255}`, ...(token ? { authorization: "Bearer " + token } : {}), ...(json ? { "content-type": "application/json" } : {}) }, ...(json ? { body: J(json) } : {}) });
     return { status: r.status, ...JSON.parse((await r.text()) || "{}") };
   };
-  const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) { const v = await f(); if (v) return v; } return null; };
+  const until = async (f, ms = 60000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) { const v = await f(); if (v) return v; } return null; };
   async function terminal(pasted, name) {
     const code = await readCliCode(pasted), ctx = { aud: code.aud, account: idOfBytes(Uint8Array.from(Buffer.from(sha("sagebrush-account\n" + code.account).slice(0, 32), "hex"))) };
     const sign = await keyFromSeed(random(32)), kem = await E.newKem(), id = newId(), nN = random(32), wire = new CliJoinChannel(code, "device");

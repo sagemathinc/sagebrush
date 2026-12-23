@@ -143,6 +143,7 @@ try {
     await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     const v = await look();
     ok(v && v.inside && v.buttons.every((b) => b.endsWith("(off)")), "while the sign-out is asked, the dialog stays and keeps the keys", v);
+    for (let i = 0; !go && i < 400; i++) await sleep(50);
     go();
     await P.until(`window.ready === true && !!document.querySelector("a.sbacct-in")`, 20000);
     ok(J(await both(s)) === J([false, false]), "and it goes through once the server can");
@@ -300,6 +301,7 @@ try {
     lie.chainGet = () => new Promise((r) => { go = () => r(null); });
     const c = await dialog(false).then(look);
     ok(c.text.includes(W.CHECKING) && J(c.buttons) === J(["Cancel", EVERY]), "while it checks, it already says so, and signing out needn't wait", c);
+    for (let i = 0; !go && i < 400; i++) await sleep(50);
     lie.chainGet = null;
     go();
     await P.until(`idle()`, 15000);
