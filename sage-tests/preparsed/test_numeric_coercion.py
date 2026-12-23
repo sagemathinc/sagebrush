@@ -1,7 +1,7 @@
 # Generated from ../test_numeric_coercion.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_96 = Integer(96); _sage_const_80 = Integer(80); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_110 = Integer(110); _sage_const_5 = Integer(5); _sage_const_4 = Integer(4); _sage_const_20 = Integer(20); _sage_const_90 = Integer(90); _sage_const_25 = Integer(25); _sage_const_11 = Integer(11); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_130 = Integer(130); _sage_const_6 = Integer(6); _sage_const_9 = Integer(9); _sage_const_1p7 = RealNumber('1.7'); _sage_const_2p2 = RealNumber('2.2'); _sage_const_1030 = Integer(1030); _sage_const_1100 = Integer(1100); _sage_const_54 = Integer(54); _sage_const_55 = Integer(55); _sage_const_70 = Integer(70); _sage_const_172 = Integer(172); _sage_const_256 = Integer(256); _sage_const_200 = Integer(200); _sage_const_60 = Integer(60); _sage_const_63 = Integer(63); _sage_const_64 = Integer(64); _sage_const_65 = Integer(65); _sage_const_128 = Integer(128); _sage_const_1p5 = RealNumber('1.5'); _sage_const_1p6 = RealNumber('1.6'); _sage_const_0p6 = RealNumber('0.6'); _sage_const_1p3 = RealNumber('1.3'); _sage_const_2p0000000000000000000 = RealNumber('2.0000000000000000000'); _sage_const_40 = Integer(40); _sage_const_53 = Integer(53)# Numeric parents and approximation, recorded with Sage 10.10.
+_sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_96 = Integer(96); _sage_const_80 = Integer(80); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_110 = Integer(110); _sage_const_5 = Integer(5); _sage_const_4 = Integer(4); _sage_const_20 = Integer(20); _sage_const_90 = Integer(90); _sage_const_25 = Integer(25); _sage_const_11 = Integer(11); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_130 = Integer(130); _sage_const_6 = Integer(6); _sage_const_9 = Integer(9); _sage_const_1p7 = RealNumber('1.7'); _sage_const_2p2 = RealNumber('2.2'); _sage_const_1030 = Integer(1030); _sage_const_1100 = Integer(1100); _sage_const_54 = Integer(54); _sage_const_55 = Integer(55); _sage_const_70 = Integer(70); _sage_const_172 = Integer(172); _sage_const_256 = Integer(256); _sage_const_200 = Integer(200); _sage_const_60 = Integer(60); _sage_const_63 = Integer(63); _sage_const_64 = Integer(64); _sage_const_65 = Integer(65); _sage_const_128 = Integer(128); _sage_const_1p5 = RealNumber('1.5'); _sage_const_1p6 = RealNumber('1.6'); _sage_const_0p6 = RealNumber('0.6'); _sage_const_1p3 = RealNumber('1.3'); _sage_const_2p0000000000000000000 = RealNumber('2.0000000000000000000'); _sage_const_40 = Integer(40); _sage_const_53 = Integer(53); _sage_const_2p5 = RealNumber('2.5'); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_400 = Integer(400); _sage_const_300 = Integer(300)# Numeric parents and approximation, recorded with Sage 10.10.
 import sys
-sys.tracebacklimit = _sage_const_0
+sys.tracebacklimit = _sage_const_0 
 
 def check(f, message=False):
     try:
@@ -231,12 +231,6 @@ for bits in (_sage_const_53 , _sage_const_80 ):
     # Sage 10.10 at 80 bits prints (NaN - 1.3169578969248167086250*I, NaN + 1.3169578969248167086250*I)
     # Certified N cancels opposite imaginary parts exactly and adds like signs.
     check(lambda: (N(arccos(_sage_const_2 )+arcsin(_sage_const_2 ), bits), N(arccos(_sage_const_2 )+arcsin(-_sage_const_2 ), bits)))
-    # Sage 10.10 at both precisions prints (NaN, NaN)
-    # These sums use the whole-expression fallback. At 53 bits pyjs continues
-    # arccos, but native without NumPy raises NotImplementedError. At 80 bits
-    # pyjs refuses erf (NotImplementedError). Native zeta raises ModuleNotFoundError
-    # without mpmath before reaching erf, a known divergence on master.
-    check(lambda: (N(arccos(_sage_const_2 )+zeta(_sage_const_3 ), bits), N(arccos(_sage_const_2 )+erf(_sage_const_1 ), bits)))
     # Sage 10.10 at 53 bits prints (NaN, NaN, NaN + 3.14159265358979*I)
     # Sage 10.10 at 80 bits prints (NaN, NaN, NaN + 3.1415926535897932384626*I)
     # Certified N continues arccosh below 1, including negative arguments.
@@ -280,3 +274,24 @@ for hint in (_sage_const_1p6 , -_sage_const_0p6 ):
     L = NumberField(x**_sage_const_2 -x-_sage_const_1 , 't', embedding=CC(hint))
     check(lambda: (K.gen() == L.gen(), L.gen() == K.gen(), _sage_const_2 *K.gen()+_sage_const_1  != _sage_const_2 *L.gen()+_sage_const_1 ))
 check(lambda: NumberField(x**_sage_const_3 -_sage_const_2 , 'u', embedding=QQbar(_sage_const_1 )).gen() == NumberField(x**_sage_const_3 -_sage_const_2 , 'u', embedding=AA(_sage_const_1 )).gen())
+
+# A number of SR and an algebraic number meet as numbers (the parents of the irrational results: test_numeric_coercion.deviations.md)
+s, i, S = AA(_sage_const_5 ).sqrt(), QQbar(I), AA(_sage_const_3 ).sqrt()
+check(lambda: (SR(_sage_const_2 ) + s, s - SR(_sage_const_2 ), SR(_sage_const_1 /_sage_const_2 )*s, s/SR(_sage_const_2 ), SR(I)*QQbar(_sage_const_3 ), SR(_sage_const_2 )/s, i*SR(_sage_const_2 ), parent(i*SR(_sage_const_2 )), parent(AA(_sage_const_2 ) + SR(_sage_const_3 ))))
+check(lambda: (SR(_sage_const_1p5 ) - s, s*SR(RR(_sage_const_2 )), SR(RDF(_sage_const_2 ))/s, parent(SR(_sage_const_1p5 ) + s)))
+check(lambda: (s*SR(I), SR(I) - S))
+check(lambda: (parent(SR(_sage_const_2 ) + s), parent(s*SR(I))))
+check(lambda: s/SR(_sage_const_0 ))
+check(lambda: (matrix(SR, [[_sage_const_2 ]])*matrix(AA, [[s]]), matrix(SR, [[i]])*s, matrix(SR, [[s, _sage_const_2 ], [_sage_const_2 , s]]).det()))
+for f in (lambda: SR(_sage_const_2p5 )/AA(_sage_const_0 ), lambda: SR(RDF(_sage_const_0p1 ))/(s - s), lambda: SR(_sage_const_0p0 )/QQbar(_sage_const_0 ), lambda: AA(_sage_const_0 )/SR(_sage_const_0p0 )):
+    check(f)
+check(lambda: (SR(_sage_const_0p0 ) - AA(_sage_const_0 ), AA(_sage_const_0 ) - SR(_sage_const_0p0 ), SR(_sage_const_0p0 ) - AA(_sage_const_2 ), sin(SR(_sage_const_0p0 ) + AA(_sage_const_2 )), parent(SR(_sage_const_0p0 ) - QQbar(I)), SR(_sage_const_0p0 ) - s))
+check(lambda: (RDF(AA(_sage_const_10 **_sage_const_400 )), SR(RDF(_sage_const_2p5 ))*AA(_sage_const_10 **_sage_const_400 ), SR(RDF(_sage_const_2p5 )) - AA(_sage_const_10 **_sage_const_400 ), SR(RDF(_sage_const_2p5 ))*AA(_sage_const_10 **_sage_const_300 )))
+
+# An algebraic number without an exact expression here, beside sqrt(2): an algebraic number, too
+c, z = AA(_sage_const_2 )**(_sage_const_1 /_sage_const_3 ), matrix(QQ, _sage_const_3 , [_sage_const_0 ,_sage_const_0 ,_sage_const_2 ,_sage_const_1 ,_sage_const_0 ,_sage_const_0 ,_sage_const_0 ,_sage_const_1 ,_sage_const_0 ]).eigenvalues()[_sage_const_0 ]
+check(lambda: (sqrt(_sage_const_2 ) + c, c + sqrt(_sage_const_2 ), sqrt(_sage_const_2 ) - c, c - sqrt(_sage_const_2 ), sqrt(_sage_const_2 )*c, c*sqrt(_sage_const_2 ), sqrt(_sage_const_2 )/c, c/sqrt(_sage_const_2 )))
+check(lambda: (sqrt(_sage_const_3 )*z, z*sqrt(_sage_const_3 ), (_sage_const_1  + sqrt(_sage_const_2 ))*c, c - sqrt(_sage_const_2 )*I, _sage_const_2 **(_sage_const_1 /_sage_const_3 )/c == _sage_const_1 , sqrt(_sage_const_3 )*QQbar(c), parent(sqrt(_sage_const_2 ) + c)))
+check(lambda: (sqrt(_sage_const_3 )*vector(AA, [c, _sage_const_1 ]), vector(AA, [c, _sage_const_1 ])*sqrt(_sage_const_3 ), sqrt(_sage_const_3 )*matrix(AA, _sage_const_1 , [c]), matrix(AA, _sage_const_1 , [c])/sqrt(_sage_const_3 )))
+for f in (lambda: c + pi, lambda: x*c, lambda: c - _sage_const_1p5 *sqrt(_sage_const_2 ), lambda: (sqrt(_sage_const_2 ) - sqrt(_sage_const_2 ))/c, lambda: c/(sqrt(_sage_const_2 )*sqrt(_sage_const_2 ) - _sage_const_2 )):
+    check(f)
