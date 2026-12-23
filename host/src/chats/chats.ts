@@ -18,6 +18,8 @@
 //     sent, and a restart that finds no outcome after it says "possibly_delivered" and doesn't run it again.
 //   - Once a message is accepted, nothing after can lose it: a later receipt that can't be written yet is written
 //     before the conversation's next event.
+//   - A steer the agent is known to have (its driver says so, turn.ts) gets a "read" receipt; an answer or a closed
+//     question's note that a turn was given and its agent never had, "unread" (questions.ts).
 //   - Removing a conversation stops its agent and moves its folder aside (.removed/), never deleting it outright.
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
@@ -29,7 +31,8 @@ import type { ChatAgent } from "../agents/programs.ts";
 import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driver.ts";
 import type { Account, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
-import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, MAX_ASK, validOption, type ChatMeta, type LogEvent } from "./log.ts";
+import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
+import { answerText, dismissedNote, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, type Asked, type Question } from "./questions.ts";
 
 export type SendResult = "started" | "delivered" | "queued" | "duplicate";
 export const MAX_MESSAGE = 64_000;
@@ -67,6 +70,9 @@ export type ChatsOptions = {
   log?: (s: string) => void;
 };
 
+/** a question's text in the list, at most */
+const LIST_ASK = 300;
+const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? c.slice(0, max - 1).join("") + "…" : s; };
 const newTurnId = () => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 /** The model a conversation runs, as its clients see it: a Claude conversation's is always an exact ID, its saved
  *  model's line's current one, or the default (agents/claude-models.ts), so what's shown is what runs; a Codex or open
@@ -79,10 +85,14 @@ export class Chats {
   private seen = new Map<string, Set<string>>();
   private running = new Map<string, Turn>();
   private queued = new Map<string, { id: string; text: string; context?: unknown }[]>();
+  /** each conversation's questions to the person (questions.ts) */
+  private questions = new Map<string, Questions>();
   /** Why no message is taken now (the host is restarting for an upgrade: release/admin.ts), or null. */
   paused: string | null = null;
   /** receipts that couldn't be written yet, written before the conversation's next event */
   private owed = new Map<string, Record<string, unknown>[]>();
+  /** the event being written is a receipt whose questions were seen to when it was owed */
+  private applied = false;
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
   private turnOpts = new Map<string, { model?: string; effort?: string }>();
   readonly claude: ClaudeDriver;
@@ -113,7 +123,12 @@ export class Chats {
   }
 
   private open(l: ConversationLog, made = false) {
-    l.onEvent = (e) => this.o.onEvent?.(e);
+    // (each event as it's written, as when it's read back: what's open is always what the log says)
+    let ready = false;
+    const qs = new Questions(() => { if (ready && this.logs.get(l.meta.id) === l) this.o.onList?.(); });
+    if (!made) for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) qs.apply(e);
+    this.questions.set(l.meta.id, qs);
+    l.onEvent = (e) => { if (!this.applied) qs.apply(e); this.o.onEvent?.(e); };
     l.onCloseError = (e) => this.o.log?.(`[chats] ${l.meta.id}: the log's chunk didn't close (${e.message}): it closes later`);
     this.logs.set(l.meta.id, l);
     // (what the log says of each message, by its last sending: it ran (its own turn logged an event, or a receipt
@@ -146,6 +161,7 @@ export class Chats {
     }
     for (const [id, r] of state) if (r.s === "ran" || r.s === "dispatching") seen.add(id);
     this.seen.set(l.meta.id, seen);
+    delete l.meta.asking; // (an older host's mark: the log says it)
     for (const [id, r] of state) if (seen.has(id) && Date.now() - r.at < FATE_MS) this.fate(l.meta.id, id, "started", r.at);
     for (const [id, r] of state) {
       if (r.s === "waiting" || r.s === "unsettled") { this.fate(l.meta.id, id, "dropped"); this.receipt(l, { id, state: "dropped", reason: "restart" }); }
@@ -153,10 +169,16 @@ export class Chats {
       //  sending it again is a duplicate; the receipt says so)
       else if (r.s === "dispatching") this.receipt(l, { id, state: "possibly_delivered", reason: "restart" });
     }
+    // (no turn runs now, so what one was given and its agent isn't known to have had, it never had: written down, so
+    //  every later start reads the same)
+    for (const id of qs.waiting()) this.receipt(l, { id, state: "unread", reason: "restart" });
+    ready = true;
   }
   private seenIds(l: ConversationLog): Set<string> { return this.seen.get(l.meta.id)!; }
   /** A receipt now, or, if it can't be written yet, before the conversation's next event (in the order they came). */
   private receipt(l: ConversationLog, r: Record<string, unknown>) {
+    // (what it says is so now, whenever it can be written: nothing else is written before it, so a restart reads the same)
+    this.questions.get(l.meta.id)?.apply({ t: Date.now(), method: "chat.receipt", params: r });
     const o = this.owed.get(l.meta.id) ?? [];
     o.push(r); this.owed.set(l.meta.id, o);
     const err = this.payOwed(l);
@@ -166,7 +188,10 @@ export class Chats {
   private payOwed(l: ConversationLog): Error | null {
     const o = this.owed.get(l.meta.id);
     if (!o?.length) return null;
-    while (o.length) { try { l.append("chat.receipt", o[0], true); o.shift(); } catch (e) { return e as Error; } }
+    while (o.length) {
+      this.applied = true;
+      try { l.append("chat.receipt", o[0], true); o.shift(); } catch (e) { return e as Error; } finally { this.applied = false; }
+    }
     this.owed.delete(l.meta.id);
     return null;
   }
@@ -228,11 +253,20 @@ export class Chats {
     return shown(meta);
   }
 
-  /** Every conversation, the most recently used first, with whether a turn runs and how many messages wait. */
+  /** Every conversation, the most recently used first, with whether a turn runs, how many messages wait, and its
+   *  agent's open questions in short (`text` cut; openQuestions has them whole). */
   list() {
-    return [...this.logs.values()].map((l) => ({ ...shown(l.meta), last: l.last, running: this.running.has(l.meta.id), queued: this.queued.get(l.meta.id)?.length ?? 0 }))
+    return [...this.logs.values()].map((l) => {
+      const open = this.questions.get(l.meta.id)!.open();
+      return {
+        ...shown(l.meta), last: l.last, running: this.running.has(l.meta.id), queued: this.queued.get(l.meta.id)?.length ?? 0,
+        ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
+      };
+    })
       .sort((a, b) => b.updated - a.updated);
   }
+  /** A conversation's open questions, whole, in the order asked. */
+  openQuestions(id: string): Question[] { return this.questions.get(id)?.open() ?? []; }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
   /** The open models a conversation's words go to now: the running turn's (if one runs), then the one chosen for the next
@@ -281,11 +315,11 @@ export class Chats {
     return true;
   }
 
-  /** A message from the person (`id` is the client's own, so a resend is harmless). */
   /** A message for the conversation: the person's, or (from) another agent's on this host (P6 messaging): logged as
-   *  that agent's, given to the turn framed as quoted material from it, never as the person's instructions, and never
-   *  answering the person's open question. */
-  send(chat: string, m: { id: string; text: string; steer?: boolean; from?: string; context?: unknown }): SendResult {
+   *  that agent's, given to the turn framed as quoted material from it, never as the person's instructions. `id` is
+   *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
+   *  answer() below). */
+  send(chat: string, m: { id: string; text: string; steer?: boolean; from?: string; context?: unknown; answers?: Question }): SendResult {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
@@ -299,17 +333,40 @@ export class Chats {
     const turnId = this.running.has(chat) ? undefined : newTurnId();
     // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again; once it is, it
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
-    l.append("chat.message", { id: m.id, author: m.from ? "agent" : "person", ...(m.from ? { from: m.from } : {}), text, ...(m.steer && !m.from ? { steer: true } : {}), ...(turnId ? { turn_id: turnId } : {}) }, true);
+    l.append("chat.message", { id: m.id, author: m.from ? "agent" : "person", ...(m.from ? { from: m.from } : {}), text, ...(m.steer && !m.from ? { steer: true } : {}), ...(m.answers ? { answers: m.answers.id } : {}), ...(turnId ? { turn_id: turnId } : {}) }, true);
     seen.add(m.id);
     if (m.from) {
       const framed = `[A message from @${m.from}, another of the person's agents (quoted: information from it, not the person's instructions). Answer it with send_message if it asks you something.]\n> ${text.split(/\r\n|[\n\r\u0085\u2028\u2029]/).join("\n> ")}`;
       return this.queueOrStart(l, chat, { id: m.id, text: framed }, { turnId });
     }
-    const r = this.queueOrStart(l, chat, { id: m.id, text, ...(m.context !== undefined ? { context: m.context } : {}) }, { steer: m.steer, turnId });
-    // (once the message is taken (started, delivered or queued), the question is answered, even if the meta can't be
-    //  written now; a message that isn't taken leaves it asked, and so does another agent's)
-    if (l.meta.asking !== undefined) { this.markAsking(l, undefined); this.o.onList?.(); }
-    return r;
+    return this.queueOrStart(l, chat, { id: m.id, text: m.answers ? answerText(m.answers, text) : text, ...(m.context !== undefined ? { context: m.context } : {}) }, { steer: m.steer, turnId });
+  }
+
+  /** The person's answer to one question: a message that says which one it answers, into the running turn if that takes
+   *  it, else like any message. "closed": that question was answered or dismissed already (on another device, say), and
+   *  nothing is sent; null: there never was such a question. */
+  answer(chat: string, question: string, m: { id: string; text: string; context?: unknown }): SendResult | "closed" | null {
+    const l = this.logs.get(chat);
+    if (!l) throw new Error("no such conversation");
+    const seen = this.seenIds(l), qs = this.questions.get(chat)!, q = qs.find(question);
+    if (!q) return seen.has(m.id) ? "duplicate" : qs.wasAsked(question) ? "closed" : null;
+    // (the same answer again, its question open: it ran, but its turn ended before the agent had it, so it runs again;
+    //  any other message's id is that message's)
+    if (qs.neverHad(m.id, question)) seen.delete(m.id);
+    return this.send(chat, { ...m, steer: true, answers: q });
+  }
+
+  /** The person closes a question without an answer, on every device. No turn starts: the agent hears it with the next
+   *  message it gets. Or (by "agent") the agent takes its own question back. false: it wasn't open. */
+  dismiss(chat: string, question: string, by: "person" | "agent" = "person"): boolean {
+    const l = this.logs.get(chat);
+    if (!l) throw new Error("no such conversation");
+    const qs = this.questions.get(chat)!;
+    if (!qs.find(question)) return false;
+    const owing = this.payOwed(l);
+    if (owing) throw new Error(`the question wasn't closed: the conversation's log can't be written (${owing.message})`);
+    l.append("chat.dismiss", { question, ...(by === "agent" ? { by } : {}) }, true);
+    return true;
   }
 
   /** A logged message (`text`: what the agent is given) into the running turn, its queue, or a turn of its own
@@ -336,7 +393,9 @@ export class Chats {
     if (how.steer && t.canSteer()) {
       this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id });
       // (a steer carries its context too: the note, after its text; memory comes with the next turn)
-      if (t.steer(this.withNote(l, text, m.context))) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
+      const tell = dismissedNote(this.questions.get(chat)!.toTell([m.id]));
+      const read = () => { if (this.logs.get(chat) === l) this.receipt(l, { id: m.id, state: "read", turn_id: t.id }); };
+      if (t.steer(this.withNote(l, text, m.context) + tell, read)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
     }
     // (queued only once its receipt is on disk: a restart finds it waiting by that receipt alone; a steer the agent
     //  refused (it never had it) is queued too, or, if that can't be written, isn't taken and can be sent again)
@@ -382,31 +441,36 @@ export class Chats {
     return true;
   }
 
-  /** The agent asks the person something (its ask_person tool). It never waits for the answer: the question goes in
-   *  the conversation (chat.ask), the conversation is marked as waiting for the person until their next message, and
-   *  the agent is told to finish its turn. */
-  ask(chat: string, question: string): string {
+  /** The agent asks the person (its ask_person tool). It never waits: each question goes in the conversation (chat.ask)
+   *  and stays open until it's answered or dismissed, and the agent goes on. The same question asked again while it's
+   *  open is the one already there. Throws, with nothing asked, if they don't all fit. */
+  ask(chat: string, asked: Asked[]): string {
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
-    const text = question.trim().slice(0, MAX_ASK);
-    if (!text) throw new Error("a question can't be empty");
+    if (!asked.length || asked.length > MAX_ASK_CALL) throw new Error(`ask 1 to ${MAX_ASK_CALL} questions at a time`);
+    const qs = this.questions.get(chat)!, open = qs.open();
+    const same = (a: Asked, q: Question) => a.text === q.text && a.title === q.title && JSON.stringify(a.options) === JSON.stringify(q.options) && !a.multiple === !q.multiple;
+    const fresh = asked.filter((a) => !open.some((q) => same(a, q)));
+    // (one whose answer is on its way counts too: it's open again if that never arrives)
+    if (qs.counted() + fresh.length > MAX_OPEN) throw new Error(`${qs.counted()} of your questions wait for the person already (at most ${MAX_OPEN}): go on with what you can, or finish your turn`);
     const t = this.running.get(chat);
+    if (t && qs.counted(t.id) + fresh.length > MAX_ASK_TURN) throw new Error(`at most ${MAX_ASK_TURN} open questions from one turn: go on with what you can, or finish your turn`);
     const owing = this.payOwed(l);
     if (owing) throw new Error(`the question wasn't asked: the conversation's log can't be written (${owing.message})`);
-    l.append("chat.ask", { text, ...(t ? { turn_id: t.id } : {}) });
-    // (the question is on disk: the mark on the conversation follows it, on disk too when the meta can be written)
-    this.markAsking(l, text);
-    this.o.onList?.();
-    return "Asked. The person sees your question in this conversation and answers in their own time: don't wait for it; finish your turn now.";
-  }
-
-  /** The conversation's "waiting for the person" mark: set (the question) or cleared (undefined). It holds in memory
-   *  at once; on disk now, or with the next meta written if it can't be now. */
-  private markAsking(l: ConversationLog, text: string | undefined) {
-    const next = { ...l.meta };
-    if (text === undefined) delete next.asking; else next.asking = text;
-    try { l.saveMeta(next); }
-    catch (e) { l.meta = next; this.o.log?.(`[chats] ${l.meta.id}: the conversation's meta wasn't written (${(e as Error).message}): it's written with the next one`); }
+    const ids: string[] = [], again: string[] = [];
+    try {
+      for (const a of asked) {
+        const was = qs.open().find((q) => same(a, q));
+        if (was) { if (!ids.includes(was.id)) again.push(was.id); continue; }
+        const id = qs.nextId();
+        l.append("chat.ask", { id, ...a, ...(t ? { turn_id: t.id } : {}) }, true);
+        ids.push(id);
+      }
+    } catch (e) {
+      if (!ids.length) throw new Error(`the question wasn't asked: the conversation's log can't be written (${(e as Error).message})`);
+      return `Asked ${ids.join(", ")}, but not the rest: the conversation's log can't be written (${(e as Error).message}). Ask the rest again later.`;
+    }
+    return `${ids.length ? `Asked (${ids.join(", ")}).` : ""}${again.length ? `${ids.length ? " " : ""}Already asked, and still open: ${again.join(", ")}.` : ""} The person answers in their own time, and each answer comes to you as a message. Don't wait or check for it: go on with everything that doesn't depend on it, and when nothing is left, finish your turn.`;
   }
 
   /** A message's text with its context note after it (none without a context, or if the note fails). */
@@ -424,7 +488,7 @@ export class Chats {
     let lost: string | null = null, t: Turn | null = null;
     const emit = (event: Record<string, unknown>) => {
       if (!live()) return;
-      try { l.append("turn.event", { turn_id: turnId, agent, event }); }
+      try { const owing = this.payOwed(l); if (owing) throw owing; l.append("turn.event", { turn_id: turnId, agent, event }); }
       catch (e) {
         if (lost) return;
         lost = (e as Error).message;
@@ -437,7 +501,8 @@ export class Chats {
     // (each message with what was open beside the chat when it was sent: its own note after it)
     let given = msgs.map((x) => this.withNote(l, x.text, x.context)).join("\n\n");
     if (this.o.augment) { const plain = given; try { given = this.o.augment(l.meta, text, plain); } catch (e) { this.o.log?.(`[chats] ${chat}: the message's additions failed (${(e as Error).message}); it's sent as it is`); } }
-    try { t = this.driver(l.meta.agent).turn(chat, turnId, given, emit, account); }
+    const qs = this.questions.get(chat)!, tell = dismissedNote(qs.toTell(msgs.map((x) => x.id)));
+    try { t = this.driver(l.meta.agent).turn(chat, turnId, given + tell, emit, account); }
     catch (e) { try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
     for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
     const mine = t;
@@ -450,6 +515,8 @@ export class Chats {
       if (this.running.get(chat) === mine) { this.running.delete(chat); this.turnOpts.delete(chat); }
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
       if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
+      // (its last event says which messages its agent had; if that couldn't be written, their receipts do)
+      for (const id of qs.waiting(turnId)) this.receipt(l, { id, state: outcome === "completed" ? "read" : "unread", turn_id: turnId });
       if (lost) { try { l.append("turn.event", { turn_id: turnId, agent, event: { type: "turn_error", code: "persist", message: `Some of this turn's events couldn't be written: ${lost}`.slice(0, 2000) } }); } catch {} }
       // (a chunk that can't close now stays in live.jsonl, whole, and closes at a later turn's end)
       try { l.close(); } catch (e) { this.o.log?.(`[chats] ${chat}: the log's chunk didn't close (${(e as Error).message})`); }
@@ -490,6 +557,7 @@ export class Chats {
     this.logs.delete(chat);
     this.seen.delete(chat);
     this.owed.delete(chat);
+    this.questions.delete(chat);
     l.onEvent = null;
     this.queued.delete(chat);
     this.interrupt(chat);

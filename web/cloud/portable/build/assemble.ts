@@ -6,7 +6,7 @@
 //     share/site-manifest.json        each asset's sha256, size and content type (assets.ts serves from it)
 //     share/engines/                  the release's engine as the disk bucket the ENGINES binding reads (r2-disk.ts,
 //                                     keys engine/<id>/<file>), filled through its own put and sealed, opened read-only
-//     LICENSE.md, RUNBOOK.md
+//     LICENSE.md, RUNBOOK.md, install-site.sh (RUNBOOK's short way: the steps by one command)
 //     MANIFEST.json                   every other file's sha256 and size; the assets' release and commits; the server's
 //                                     own commits and compile options; Bun's version; how it was packed
 // then sagebrush-server-n<N>-linux-x64.tar.zst (a fixed order, owner and mtime) and its .sha256.
@@ -14,7 +14,7 @@
 // artifact doesn't hold is found by the offline closure test (test/artifact-offline.ts), which fails the build.
 //   bun web/cloud/portable/build/assemble.ts --release DIR --binary FILE --runbook FILE --license FILE --out DIR
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildAssetManifest } from "../asset-manifest.ts";
@@ -64,6 +64,8 @@ writeFileSync(join(root, "share", "site-manifest.json"), JSON.stringify(await bu
 }
 copyFileSync(arg("license"), join(root, "LICENSE.md"));
 copyFileSync(arg("runbook"), join(root, "RUNBOOK.md"));
+copyFileSync(join(import.meta.dir, "..", "install-site.sh"), join(root, "install-site.sh"));
+chmodSync(join(root, "install-site.sh"), 0o755);
 
 // ---- MANIFEST.json: every file (no symlink, nothing but files and directories)
 const files: Record<string, { sha256: string; size: number }> = {};

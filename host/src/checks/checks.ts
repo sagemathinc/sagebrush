@@ -132,9 +132,10 @@ export function compare(c: Check, r: CheckResult): { matches: boolean; diffs: st
 
 const utc = (t: number) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 /** A check and its result, for an agent to read: the command, when, the outcome; the result quoted as untrusted data. */
-export function renderCheck(c: Check, r: CheckResult | undefined, indent = "  "): string {
-  if (!r) return `${indent}check \`${commandOf(c)}\`: not run yet`;
-  const head = `${indent}check \`${r.command}\` at ${utc(r.at)}: `;
+export function renderCheck(c: Check, r: CheckResult | undefined, indent = "  ", show?: (path: string) => string): string {
+  const command = c.kind === "file-exists" && show ? `file-exists ${show(c.path)}` : commandOf(c);
+  if (!r) return `${indent}check \`${command}\`: not run yet`;
+  const head = `${indent}check \`${r.command === commandOf(c) ? command : r.command}\` at ${utc(r.at)}: `;
   if (r.status === "unavailable") return head + `unavailable: ${r.error}`;
   if (r.status === "failed") return head + `FAILED: ${quote(r.error, 200)}`;
   const src = c.kind === "file-exists" ? "this host's files" : "GitHub";

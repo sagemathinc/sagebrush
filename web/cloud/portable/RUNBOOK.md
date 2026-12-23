@@ -2,7 +2,8 @@
 
 > **Status: draft.** The fresh-VM end-to-end script (`vm/e2e.sh`) runs these steps on a fresh Ubuntu 24.04 VM, adapted:
 > scripted, with a local CA trusted by the test's browser in place of public DNS and TLS. It passed 18 of 18 phases with
-> the scripts in cloud main ce3fa8eb. Public DNS, ACME certificates and a real S3 provider weren't covered. Downloads
+> the scripts in cloud main ce3fa8eb. Public DNS, ACME certificates and a real S3 provider weren't covered there; the
+> short way below was also run by hand with public names and Let's Encrypt certificates. Downloads
 > aren't published yet: `EXAMPLE` and `nN` below are placeholders for the release's real URL and number.
 >
 > To try Sagebrush on your own computer first, use the Docker image and its QUICKSTART.md. That setup is for
@@ -26,26 +27,61 @@ Everything runs as one program, `sagebrush-server`, with its data in one directo
   - The two must be different hostnames. Different ports of one hostname are not enough, because browsers share cookies across ports.
 - **Ports 80 and 443 open,** for Caddy and its certificates.
 
+## The short way: one command
+
+On Ubuntu 24.04 or Debian 12, `install-site.sh` does sections 1 to 6, and section 11 when you run it again with a newer download. It is in the download itself. Replace `EXAMPLE` and `nN` as in section 1:
+
+```sh
+d=$(mktemp -d) && cd "$d" &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sudo apt-get install -y zstd &&
+tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst --strip-components=1 sagebrush-server-nN-linux-x64/install-site.sh &&
+sudo bash install-site.sh --download sagebrush-server-nN-linux-x64.tar.zst \
+  --site math.example.edu --files math-files.example.net --admin-email you@example.edu
+```
+
+Copy it whole. It works in a new folder only you can write to, and the `&&` at the end of each line stops it at the first step that fails. You can delete the folder afterwards.
+
+It prints the admin's one-time password (once), and what to do next: sign in, and copy the backup key off the machine.
+
+- **It checks first.** A hostname that isn't in DNS, a port that's taken, a download that isn't what its `.sha256` says, a certificate for another name, a Caddyfile it would break: it stops before it changes the site. It may have installed missing packages by then (zstd, curl, openssl, python3, caddy), and says which.
+- **If a first install stops half way,** put right what it names, then run the same command again. It goes on where it stopped.
+- **Accounts:** only an admin makes them.
+- **The relay (section 14)** is on for the admin's account only. `--relay-for a@example.edu,b@example.edu` names others, `--relay-for everyone` opens it to every account, and `--no-relay` turns it off.
+- **Your own certificate:** `--cert FILE --key FILE`, valid for both names. Otherwise Caddy gets one from Let's Encrypt, which needs both names in public DNS and ports 80 and 443 open to the internet.
+- **Agent hosts installed from your site:** `--agent-host DIR`, a folder with an agent host release. Your site then serves it at `/agent-host/`, and the script prints the commands for connecting a host.
+- **If Caddy already runs here,** the script adds one `import` line to its Caddyfile and leaves the rest as it is. If you set the site up by hand and both its names are in the Caddyfile (section 6), the script leaves Caddy alone.
+- **To upgrade:**
+  - Take a backup first (section 12). A new release may change the databases when it starts, and only a backup takes that back.
+  - Run the same commands with the newer release's number, leaving out `--site`, `--files` and `--admin-email`.
+  - If the new release doesn't start, or the site doesn't answer with it, the script puts the one before back.
+  - It keeps the release before it for tabs still open (`--previous`). Older ones stay in `/opt/sagebrush/releases` until you delete them.
+
+The sections below are the same steps by hand, and explain each one.
+
 ## 1. Download and check
 
 Replace `EXAMPLE` with the release's download location and `nN` with its release number.
 
 ```sh
-cd /tmp
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst
-curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256
+d=$(mktemp -d) && cd "$d" &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst &&
+curl -fLO https://EXAMPLE/sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
 sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256
 ```
 
-The last command must print `OK`. If it doesn't, stop.
+It downloads into a new folder only you can write to: in a shared one such as `/tmp`, another user of the machine could put files of their own in place first. The last command must print `OK`. If it doesn't, stop. Stay in this folder for the next step.
 
 ## 2. Unpack
 
 ```sh
-sudo apt-get install -y zstd
-sudo mkdir -p /opt/sagebrush/releases
-sudo tar --zstd -xf sagebrush-server-nN-linux-x64.tar.zst -C /opt/sagebrush/releases
-sudo ln -sfn /opt/sagebrush/releases/sagebrush-server-nN-linux-x64 /opt/sagebrush/current
+sha256sum -c sagebrush-server-nN-linux-x64.tar.zst.sha256 &&
+sudo apt-get install -y zstd &&
+sudo install -d -m 0755 /opt/sagebrush /opt/sagebrush/releases &&
+sudo tar --zstd --no-same-owner -xf sagebrush-server-nN-linux-x64.tar.zst -C /opt/sagebrush/releases &&
+sudo ln -sfn /opt/sagebrush/releases/sagebrush-server-nN-linux-x64 /opt/sagebrush/current &&
 /opt/sagebrush/current/bin/sagebrush-server --version
 ```
 
@@ -195,15 +231,17 @@ Run it after any change, and after every upgrade.
 
 ## 11. Upgrading
 
-1. Download and check the new release as in step 1, and unpack it beside the old one:
+1. Take a backup (section 12). The new release may change the databases when it starts, and only a backup takes that back.
+2. Download and check the new release as in section 1, in a new folder. Then unpack it beside the old one:
 
    ```sh
-   sudo tar --zstd -xf sagebrush-server-nM-linux-x64.tar.zst -C /opt/sagebrush/releases
+   sha256sum -c sagebrush-server-nM-linux-x64.tar.zst.sha256 &&
+   sudo tar --zstd --no-same-owner -xf sagebrush-server-nM-linux-x64.tar.zst -C /opt/sagebrush/releases
    ```
 
-2. Run `check` with the new binary. Any `FAIL` line is a real problem: fix it before going on. (`INFO` lines are information, such as the migrations `serve` will apply.)
-3. Point `current` at the new release.
-4. Add `--previous /opt/sagebrush/releases/sagebrush-server-nN-linux-x64` to the `ExecStart` line, then:
+3. Run `check` with the new binary. Any `FAIL` line is a real problem: fix it before going on. (`INFO` lines are information, such as the migrations `serve` will apply.)
+4. Point `current` at the new release.
+5. Add `--previous /opt/sagebrush/releases/sagebrush-server-nN-linux-x64` to the `ExecStart` line, then:
 
    ```sh
    sudo systemctl daemon-reload
@@ -313,6 +351,18 @@ sudo systemctl start sagebrush
 
 A new server works the same way: install as in steps 1 to 3 (skip `init`), restore into `/var/lib/sagebrush/site`, and start the service.
 
+### After a restore: people who use sync
+
+Their browsers may hold changes that are newer than the backup. Sagebrush can't bring the two together by itself yet, and there is no way to do it by hand that is safe without downloads:
+
+- A browser that changed something after the backup stops syncing, and says so.
+- A browser that only received changes after the backup doesn't stop. It can say "Synced" and still not get what others change from now on. Reloading the page doesn't help.
+
+So ask everyone who syncs to do this, before they go on working:
+
+1. In every browser they use, download the files that were changed since the backup.
+2. In one of them, use "Delete my synced data", then turn on sync again. The other browsers then start again too. Where two browsers hold different versions of a file, one version can be lost without notice: compare with the downloads.
+
 ### Recovering the data without Sagebrush
 
 If you have a backup and its key file but no working `sagebrush-server`, you can still get at the files with the standard [age](https://age-encryption.org) and `tar` tools. The key file has one line `age` doesn't know (the MAC key), so make a plain identity file first:
@@ -346,13 +396,25 @@ The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site
 
 A server stopped with `systemctl stop` (or `docker stop`) records "clean".
 
-**When it won't start.** If the record isn't "clean" when the server starts, then a write's outcome on disk is unknown. This happens after a disk error, or after the server was killed while armed (`kill -9`, running out of memory, a crash, a power cut). The operating system may still hold data the disk never received, or have lost some. So:
-- **In the same boot,** `serve` refuses to start and says to reboot.
-- **After a reboot,** `serve` first runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size. All good: the record becomes "clean" and the site serves. Anything wrong: it refuses, naming what failed. Restore from a backup (section 12).
+**After the server was killed** (`kill -9`, running out of memory, a crash), it starts again by itself, checked first. If it was killed while the record was "armed", `serve`:
+1. tries a write in each data directory, writes out what the operating system still holds, and compares every database, and every recently changed file in the bucket (every file, if the clock was set back meanwhile, even if it is right again), with what the disk itself has;
+2. runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size;
+3. makes the record "clean" and serves.
+
+This takes about a second on a small site and minutes on a large one: it reads every database from the disk two or three times. `journalctl -u sagebrush` shows its progress. Don't reboot meanwhile: that only starts it over.
+
+**When it won't start.** It refuses, and says why:
+- **After a disk error,** seen while it ran or found by the comparison ("the disk lost a write"): fix the cause first (below), then reboot. After a reboot, `serve` runs step 2 and serves if all is well.
+- **When the comparison can't be made here** ("couldn't be compared without a reboot"): reboot. It needs a file system known to let a program read past the operating system's cache:
+  - **ext4 and XFS** work, with their usual options (ext4 with its own journal, as it is made by default), on a local or cloud disk. ext4 is what we test every time.
+  - **Docker** works when the data is in a volume, as in QUICKSTART.md, and the host's own file system is one of these.
+  - **Everything else can't,** and is refused as before: ZFS, btrfs, ext4 mounted with `data=journal`, `tmpfs`, network file systems, and a Docker container's own layer. There a kill while the record is "armed" still needs a reboot, or a restart of the container's host.
+  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see.
+- **When a check finds a problem,** it names it. Restore from a backup (section 12).
 
 Before rebooting after a disk error, fix its cause: free space, raise a quota, or replace a failing disk. `journalctl -u sagebrush` and `check` show the reason recorded.
 
-**Don't delete the record to get going again.** A missing or unreadable record counts as unclean. If a database changed since this boot began, it is refused the same way. A record is only a record: whether the disk holds what the server last wrote is decided by the reboot and the check, not by the file.
+**Don't delete the record to get going again.** A missing or unreadable record counts as unclean. If a database changed since this boot began, it is refused the same way. A record is only a record: whether the disk holds what the server last wrote is decided by the comparison or the reboot, and the check, not by the file.
 
 `check`, offline `admin` and `backup` all read the record:
 - `check` reports it;
@@ -362,7 +424,7 @@ Before rebooting after a disk error, fix its cause: free space, raise a quota, o
 
 - **A disk that hangs.** If a write never returns, the server hangs with it rather than stopping with a disk error: there is no watchdog yet. Restart the machine.
 - **Checkpoints.** SQLite folds each database's write-ahead log back into it automatically, inside a commit. SQLite normally retains the WAL until a checkpoint completes; checkpoint failures are not explicitly checked here. A later operation that reports a classified disk error poisons the site.
-- **Same-boot recovery.** There is none yet: after a disk error, or a kill while armed, the machine has to restart.
+- **After a disk error** the machine has to restart, even when the cause is gone: only then does the operating system read everything from the disk again.
 
 ## 14. The relay
 
@@ -433,3 +495,42 @@ Connections that haven't yet said who they are are also few: at most 64 in all a
 ### Plain HTTP
 
 Outside this computer the relay needs HTTPS. The Agents page uses it over plain HTTP only at `localhost`, `127.0.0.1`, `[::1]` or a name ending in `.localhost`, and a host refuses to send its token over plain HTTP to any other computer. On a LAN address, or for a host in a container, set up HTTPS (section 6). Pairing over plain HTTP in Safari isn't tested.
+
+## 15. Removing the site
+
+Two steps: the program first, then the data. After the first step you can still bring the site back.
+
+People's notebooks and boards are kept in their own browsers, under the site's address. Once the site is gone, a browser may still open them from what it has saved of the site, but nobody should count on that. Ask people to download theirs first. If you may want the site again, take a backup (section 12), and keep it and the backup key on another machine.
+
+### The program
+
+```sh
+sudo systemctl disable --now sagebrush
+sudo rm /etc/systemd/system/sagebrush.service
+sudo systemctl daemon-reload
+sudo sed -i --follow-symlinks '\|^import /etc/caddy/sagebrush\.caddy$|d' /etc/caddy/Caddyfile
+sudo rm -f /etc/caddy/sagebrush.caddy /etc/caddy/sagebrush.crt /etc/caddy/sagebrush.key
+[ -s /etc/caddy/Caddyfile ] || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+sudo rm -r /opt/sagebrush
+```
+
+- If you wrote the site's two names into the Caddyfile yourself (section 6), take them out first, before these commands.
+- Caddy doesn't accept an empty Caddyfile and would go on with the old one: that's why a comment is written into it if nothing is left.
+- Other sites of this Caddy go on. If there are none, `sudo apt-get remove caddy` removes it.
+- Agent hosts on people's computers aren't touched. They can't connect through this site any more.
+
+**To bring the site back:** follow sections 1, 2 and 5 with the release it ran, or a newer one. Then run `install-site.sh` as for an upgrade, for HTTPS. If you gave it `--cert` and `--key`, `--local-ca` or `--agent-host` before, give them again.
+
+### The data
+
+**This deletes every account and every file on the site.** Backups you keep in `/var/lib/sagebrush` go too, and so does the backup key, without which no backup can be restored.
+
+```sh
+sudo rm -r /var/lib/sagebrush
+sudo userdel sagebrush
+```
+
+If you made `/etc/sagebrush/backup.env` (section 12), delete it as well: it holds the bucket's credentials. Backups in a bucket stay there until you delete them.
+
+Then delete the DNS records of the site's two names, and don't give the names to anyone else: browsers still hold people's notebooks under them.
