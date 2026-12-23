@@ -109,6 +109,24 @@ ok(/\.dispatchFetch\(/.test(texts.get(HELPER) ?? ""), `${HELPER} itself calls di
   ok(r.status === 0 && r.left === "1", "a folder made anew after its deletion stays" + said(r));
   r = after(() => "tmp", `void remove().catch(() => {}); process.chdir("other"); mark(dir); process.exit(0);`, [MINE, "other/" + MINE]);
   ok(r.status === 0 && r.left === "0,1", "after a change of the working directory, the folder whose deletion ran is finished, not the one of the same relative name" + said(r));
+  // (a path the file system looks up otherwise than resolve() writes it: refused there, or nothing is at it)
+  for (const [what, path] of [["through a folder that isn't there", '"/missing/../"'], ["through a file", '"/file/../"'], ["through a link to elsewhere", '"/link/../"']]) {
+    r = after((d) => join(d, "tmp"), `const t = require("os").tmpdir(); fs.writeFileSync(t + "/file", "x"); fs.mkdirSync("other/in"); fs.symlinkSync(path.resolve("other/in"), t + "/link");
+      void fs.promises.rm(t + ${path} + "${NAME32}", { recursive: true, force: true }).catch(() => {}); process.exit(3);`, [MINE]);
+    ok(r.status === 3 && r.left === "300", `a path ${what} doesn't have the folder of its tidied name deleted` + said(r));
+  }
+  r = after((d) => join(d, "tmp"), `fs.rmSync(dir, { recursive: true }); fs.writeFileSync(dir, "x"); process.on("exit", () => process.exitCode = fs.existsSync(dir) ? 3 : 4);
+    void fs.promises.rm(dir + "/", { recursive: true, force: true }).catch(() => {}); process.exit();`, []);
+  ok(r.status === 3, "a file isn't deleted for a path ending in /" + said(r));
+  r = after((d) => join(d, "tmp"), "void remove({ recursive: true, maxRetries: -1 }).catch(() => {}); process.exit(7);", [MINE]);
+  ok(r.status === 7 && r.left === "300", "a deletion with an option Node refuses isn't made at the end either" + said(r));
+  r = after((d) => join(d, "tmp"), "fs.rmSync(dir, { recursive: true }); void remove({ recursive: true });", [MINE]);
+  ok(r.status === 1 && /ENOENT/.test(r.stderr), "a failure nobody handles still ends the process with an error" + (r.status === 1 ? "" : said(r)));
+  // (root may delete in any folder, so there the failure can't be made this way)
+  if (process.getuid?.() !== 0) {
+    r = after((d) => join(d, "tmp"), `fs.chmodSync(path.join(dir, "r2"), 0); const e = await remove().then(() => null, (e) => e); fs.chmodSync(path.join(dir, "r2"), 0o700); process.exitCode = e ? 5 : 1;`, [MINE]);
+    ok(r.status === 5 && r.left === "300" && r.stderr.includes(`${NAME32} is left behind: `), "a deletion that failed says which folder it left" + said(r));
+  }
 }
 
 // ---- dispatch() on a fake Miniflare (`m.dispatchFetch` answering what it is given)
