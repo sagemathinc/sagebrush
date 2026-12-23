@@ -177,22 +177,32 @@ class TtestResult(tuple):
         if confidence_level < 0 or confidence_level > 1:
             raise ValueError("`confidence_level` must be a number between 0 and 1.")
         est, se, df = self._estimate, self._se, self._df
-        inf = np.float64(_math.inf)
-        if self._alternative == "less":
-            q_lo, q_hi = -inf, st.t.ppf(confidence_level, df)
-        elif self._alternative == "greater":
-            q_lo, q_hi = st.t.ppf(1 - confidence_level, df), inf
-        else:
-            tail = (1 - confidence_level) / 2
-            q_lo, q_hi = st.t.ppf(tail, df), st.t.ppf(1 - tail, df)
+        # (in the statistic's type: the level, the tails, the quantiles and the ends)
+        dt = np.asarray(self[0]).dtype
+        single = dt == np.float32
+        if not single:
+            dt = np.dtype(np.float64)
+        level = dt.type(confidence_level)
+
+        def quantile(p):
+            return np.asarray(st.t.ppf(float(p), df), dtype=dt)
+
+        inf = dt.type(_math.inf)
         with np.errstate(invalid="ignore", over="ignore"):
-            lo = np.asarray(q_lo, dtype=float) * se + est
-            hi = np.asarray(q_hi, dtype=float) * se + est
+            if self._alternative == "less":
+                q_lo, q_hi = -inf, quantile(level)
+            elif self._alternative == "greater":
+                q_lo, q_hi = quantile(1 - level), inf
+            else:
+                tail = (1 - level) / 2
+                q_lo, q_hi = quantile(tail), quantile(1 - tail)
+            lo = np.asarray(np.asarray(q_lo, dtype=dt) * se + est, dtype=dt)
+            hi = np.asarray(np.asarray(q_hi, dtype=dt) * se + est, dtype=dt)
         # (n-d tests: both bounds arrays of the tests' shape, a one-sided interval's infinite end too)
         if np.ndim(lo) or np.ndim(hi):
             shape = np.shape(lo) if np.ndim(lo) else np.shape(hi)
-            return ConfidenceInterval(np.asarray(lo, dtype=float) + np.zeros(shape), np.asarray(hi, dtype=float) + np.zeros(shape))
-        return ConfidenceInterval(np.float64(float(lo)), np.float64(float(hi)))
+            return ConfidenceInterval(np.broadcast_to(lo, shape).copy(), np.broadcast_to(hi, shape).copy())
+        return ConfidenceInterval(dt.type(float(lo)), dt.type(float(hi)))
 
 
 # (SciPy's LeveneResult, BartlettResult and FlignerResult are named tuples: _asdict, _replace, _make)
@@ -272,6 +282,50 @@ def _promote_float(*arrays):
     return [a if a.dtype == dt else _lay(a.astype(dt), a) for a in arrs]
 
 
+def _sample(s):
+    """a sample as an array. Integers beyond 2**53, which Sagebrush's int64 and uint64 arrays don't hold, as float64:
+    what SciPy's statistics compute with. SciPy's functions take no object array (its errors come from the first
+    operation that meets one, an AttributeError or a TypeError): a TypeError here"""
+    if s is None:
+        raise TypeError("a sample must be an array of numbers, not None")
+    try:
+        a = np.asarray(s)
+    except NotImplementedError:
+        if not _big_ints(s):
+            raise
+        a = np.asarray(s, dtype=float)
+    return a
+
+
+def _big_ints(s):
+    """whether s is a (nested) sequence of integers that NumPy would hold in int64 or uint64 (or, of both kinds, in
+    float64)"""
+    if isinstance(s, (list, tuple)):
+        return all(_big_ints(v) for v in s)
+    return isinstance(s, (int, np.integer)) and -2 ** 63 <= int(s) < 2 ** 64
+
+
+def _no_objects(a):
+    if a.dtype.kind == "O":
+        raise TypeError("a sample must be an array of numbers, not of objects (dtype object)")
+
+
+def _parse_strings(samples):
+    """the samples of a function that SciPy lets take strings: when one is of strings, SciPy promotes all of them to
+    strings, then converts those to float64 (a float32 0.1 by way of '0.1'); None when none is"""
+    arrs = [_sample(s) for s in samples]
+    if not any(a.dtype.kind == "U" for a in arrs):
+        return None
+    out = []
+    for a in arrs:
+        _no_objects(a)
+        # (a float64's shortest string gives it back; a number's string that isn't a float's is a ValueError)
+        vals = [float(str(v)) for v in a.reshape(-1).tolist()] if a.dtype != np.float32 else \
+            [float(str(v)) for v in a.reshape(-1)]
+        out.append(np.array(vals, dtype=float).reshape(a.shape))
+    return out
+
+
 def _count(x, axis):
     # (SciPy's _count_nonmasked for NumPy arrays: the size of the reduced axes, a tuple's too)
     if axis is None:
@@ -320,7 +374,7 @@ def _skew(a, axis=-1, bias=True):
     m3 = _moment(a, 3, mean)
     with np.errstate(all="ignore"):
         eps = np.finfo(m2.dtype).eps
-        zero = m2 <= (eps * mean_reduced) ** 2
+        zero = _le(m2, (eps * mean_reduced) ** 2)
         vals = np.where(zero, np.nan, m3 / m2 ** 1.5)
     if not bias:
         can_correct = ~zero & (n > 2)
@@ -339,7 +393,7 @@ def _kurtosis(a, axis=-1, fisher=True, bias=True):
     m2 = _moment(a, 2, mean)
     m4 = _moment(a, 4, mean)
     with np.errstate(all="ignore"):
-        zero = m2 <= (np.finfo(m2.dtype).eps * mean_reduced) ** 2
+        zero = _le(m2, (np.finfo(m2.dtype).eps * mean_reduced) ** 2)
         vals = np.where(zero, np.nan, m4 / m2 ** 2.0)
     if not bias:
         can_correct = ~zero & (n > 3)
@@ -922,7 +976,8 @@ def _spearmanr_omit(x, alternative):
     dof = n_obs - 2
     if dof < 0:
         raise ValueError("The input must have at least 3 entries!")
-    xr = np.column_stack((rankdata(x[:, 0]), rankdata(x[:, 1])))
+    # (scipy.stats.mstats' ranks are float64, a complex sample's too, unlike rankdata's)
+    xr = np.column_stack((np.real(rankdata(x[:, 0])), np.real(rankdata(x[:, 1]))))
     xc = xr - np.mean(xr, axis=0)[None, :]
     with np.errstate(divide="ignore", invalid="ignore"):
         c = np.dot(xc.T, xc) / float(np.float32(n_obs - 1))
@@ -1319,11 +1374,18 @@ def ttest_ind(a, b, axis=0, equal_var=True, nan_policy="propagate", permutations
     freedom; axis an int, a tuple or None (the samples flattened), nan_policy, keepdims"""
     if permutations is not None or method is not None:
         raise NotImplementedError("scipy.stats.ttest_ind: permutations and method are not supported in Sagebrush")
+    parsed = _parse_strings([a, b])
+    policy = {}
+    if parsed is not None:
+        # (SciPy looks for no NaN in strings)
+        a, b = parsed
+        _check_nan_policy(nan_policy)
+        nan_policy, policy = "propagate", {"nan_propagation": False}
     # (the sixth output, SciPy's integer code of the alternative, makes the results of samples taken slice by slice
     # float64, float32 samples' too)
     return _axis_nan_policy(_ttest_ind, lambda *r: TtestResult(*r[:5], alternative), [a, b],
                             {"equal_var": equal_var, "alternative": alternative, "trim": trim}, axis, nan_policy,
-                            keepdims, n_out=6)
+                            keepdims, n_out=6, **policy)
 
 
 def _ttest_ind(a, b, equal_var=True, alternative="two-sided", trim=0, axis=-1):
@@ -1370,10 +1432,11 @@ def _ttest_moments(a, trim):
     if g == 0:
         v = _central_var(a, 1)
     else:
-        w = _lay(a.copy(), a)
-        w[..., :g] = w[..., g:g + 1]
-        w[..., -g:] = w[..., -g - 1:-g]
-        v = _central_var(w, 2 * g + 1)
+        # (Winsorized in place: SciPy's trimmed mean is of these values too, so its rounding is of their order)
+        nan = np.any(np.isnan(a), axis=-1)  # (NaNs sort last, so they'd be Winsorized away)
+        a[..., :g] = a[..., g:g + 1]
+        a[..., -g:] = a[..., -g - 1:-g]
+        v = np.where(nan, np.asarray(np.nan, dtype=a.dtype), _central_var(a, 2 * g + 1))
     return np.asarray(v), _trim_mean(a, trim), n - 2 * g
 
 
@@ -1493,7 +1556,7 @@ def _axis_nan_policy(fn, result, samples, kwds, axis, nan_policy, keepdims, n_ou
     if unpack is None:
         def unpack(res, _):
             return res
-    args = [np.asarray(s) if np.iterable(s) else s for s in samples]
+    args = [_sample(s) if s is None or np.iterable(s) else s for s in samples]
     if args:
         dtype = np.result_type(*args)
         samples = [np.atleast_1d(np.asarray(s, dtype=dtype)) for s in args]
@@ -1514,6 +1577,10 @@ def _axis_nan_policy(fn, result, samples, kwds, axis, nan_policy, keepdims, n_ou
         samples = [np.moveaxis(s, ax, tuple(range(-n, 0))) for s in samples]
         # (one axis: the moved view itself, its layout kept, as NumPy's reshape to the same shape)
         samples = [s if n == 1 else s.reshape(s.shape[:-n] + (int(np.prod(s.shape[-n:])),)) for s in samples]
+    if samples and samples[0].dtype.kind == "O":
+        for s in samples:
+            _anp_contains_nan(s, nan_policy)  # (nan_policy 'raise': a NaN's ValueError first, as SciPy's)
+        _no_objects(samples[0])
     nan_dtype = np.result_type(*samples, 1.0) if samples else np.dtype(np.float64)
     check_nan = nan_policy != "propagate" or nan_propagation
 
@@ -1936,8 +2003,15 @@ def fligner(*samples, center="median", proportiontocut=0.05, axis=0, nan_policy=
     """the Fligner-Killeen test for equal variances, as SciPy's: the normal scores of the ranks of |x_ij - center_i|
     over all samples, the statistic sum n_i (mean_i - mean)^2 / their variance, the p-value chi-squared's upper tail on
     k - 1 degrees of freedom; along axis (an int, a tuple or None), one test a slice"""
+    parsed = _parse_strings(samples)
+    policy = {}
+    if parsed is not None:
+        # (as ttest_ind: SciPy looks for no NaN in strings)
+        samples = parsed
+        _check_nan_policy(nan_policy)
+        nan_policy, policy = "propagate", {"nan_propagation": False}
     return _axis_nan_policy(_fligner, FlignerResult, samples, {"center": center, "proportiontocut": proportiontocut},
-                            axis, nan_policy, keepdims)
+                            axis, nan_policy, keepdims, **policy)
 
 
 # ------------------------------------------------------------------ Fisher's exact test
@@ -2191,7 +2265,11 @@ def _jarque_bera(x, axis=-1):
 def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     """(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's: the smallest and largest
     in the sample's own type, the rest in its arithmetic (float64 for integers)"""
-    a = np.asarray(a).reshape(-1) if axis is None else np.asarray(a)
+    given, a = a, _sample(a)
+    # (the extrema of integers that only float64 holds here: from the integers themselves, below)
+    big = a.dtype.kind == "f" and isinstance(given, (list, tuple)) and _big_ints(given)
+    if axis is None:
+        a = a.reshape(-1)
     ax = 0 if axis is None else axis
     if a.ndim == 0:
         a = a.reshape(1)
@@ -2204,13 +2282,38 @@ def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
         if nan and nan_policy == "omit":
             raise AxisError("axis %d is out of bounds for array of dimension %d" % (ax, a.ndim))
         raise IndexError("index %d is out of bounds for axis 0 with size %d" % (ax, a.ndim))
+    _no_objects(a)
     if nan and nan_policy == "omit":
+        if a.dtype.kind == "c":
+            raise NotImplementedError("scipy.stats.describe: nan_policy='omit' for complex samples with NaNs is not supported in Sagebrush")
         return _describe_masked(*_array(a, ax), ddof, bias)
     a = np.moveaxis(a, ax, -1)
-    mm = np.min(a, axis=-1), np.max(a, axis=-1)
+    mm = _big_extrema(given, a) if big else (np.min(a, axis=-1), np.max(a, axis=-1))
     a, = _promote_float(a)
     n = np.int64(a.shape[-1])
     return DescribeResult(n, mm, np.mean(a, axis=-1), _sq(_central_var(a, ddof)), skew(a, -1, bias), kurtosis(a, -1, bias=bias))
+
+
+def _big_extrema(given, a):
+    """the smallest and largest of (nested) sequences of integers beyond 2**53, exact in NumPy's type for them; those
+    of a's slices only when a is flat: Sagebrush's integer arrays don't hold them"""
+    ints = []
+
+    def walk(v):
+        if isinstance(v, (list, tuple)):
+            for u in v:
+                walk(u)
+        else:
+            ints.append(int(v))
+
+    walk(given)
+    lo, hi = min(ints), max(ints)
+    if hi >= 2 ** 63 and lo < 0:
+        return np.min(a, axis=-1), np.max(a, axis=-1)  # (int64 and uint64: float64 in NumPy too)
+    if a.ndim > 1:
+        np.asarray(given)  # (NumPy's integer array: refused by name)
+    t = np.uint64 if hi >= 2 ** 63 else np.int64
+    return t(lo), t(hi)
 
 
 def _central_var(a, ddof):
@@ -2269,11 +2372,11 @@ def _describe_masked(arr, shape, ddof, bias):
 
 
 def _le(a, b):
-    """a <= b, NumPy's order for complex a too (lexicographic: the real parts, then the imaginary ones; b real)"""
-    a = np.asarray(a)
-    if a.dtype.kind != "c":
+    """a <= b, NumPy's order for complex values too (lexicographic: the real parts, then the imaginary ones)"""
+    a, b = np.asarray(a), np.asarray(b)
+    if a.dtype.kind != "c" and b.dtype.kind != "c":
         return a <= b
-    return (a.real < b) | ((a.real == b) & (a.imag <= 0))
+    return (a.real < b.real) | ((a.real == b.real) & (a.imag <= b.imag))
 
 
 def _gt0(a):

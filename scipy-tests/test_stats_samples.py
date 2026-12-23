@@ -70,8 +70,6 @@ for name, x in SAMPLES.items():
     for k in ({}, {"axis": 0}, {"axis": -1}, *(() if "string" in name else ({"axis": 1},)), {"axis": 0, "keepdims": True}, {"keepdims": True}, {"nan_policy": "omit"}, {"axis": 0, "nan_policy": "omit"},
               {"nan_policy": "raise"}):
         out("jarque_bera(%s, %r)" % (name, k), lambda: stats.jarque_bera(x, **k), P)
-    if "string" in name:
-        continue  # (refused; SciPy promotes them to the other sample's floats)
     y = Y[:len(x)] if np.ndim(x) == 1 else Y if np.ndim(x) == 0 else np.flip(np.asarray(x), 0) * 2
     for k in ({}, {"equal_var": False}, {"axis": None}, {"axis": -1}, {"alternative": "less"}, {"alternative": "greater", "equal_var": False}, {"trim": 0.2},
               {"trim": 0.3, "equal_var": False}, {"trim": 0.01}, {"keepdims": True}, {"nan_policy": "omit"}, {"nan_policy": "raise"}):
@@ -102,3 +100,110 @@ for d in (None, "1", 1.5, np.float32(1), np.int64(2)):
     out("describe(float32, ddof=%r)" % d, lambda: stats.describe(np.float32([1, 2, 4, 7]), ddof=d), D)
 for x, y in (([1j, 2], [1.0, 2]), ([1.0, 2, 3], [1j, 2, 4])):
     out("ttest_ind complex", lambda: stats.ttest_ind(x, y), T)
+
+# Samples of strings: ttest_ind and fligner convert them (each number by way of its string), looking for no NaN.
+S = {"strings": ["1", "2.5", " 4 ", "1e1"], "nan strings": ["1", "nan", "4", "9"], "2-d strings": [["1", "2"], ["3", "5"], ["4", "4"]],
+     "not numbers": ["1", "x"], "complex strings": ["1j", "2"], "float32": np.array([0.1, 0.2, 0.7], np.float32), "bools": [True, False], "floats": [1.5, 2.0, 9.25],
+     "objects": np.array(["1", 2], object), "one": ["3"]}
+
+
+def out_value(label, f, fields, rtol=1e-10):
+    """out, a ValueError (a string that isn't a number's) by name"""
+    try:
+        f()
+    except ValueError as e:
+        print(label, "ValueError", str(e).startswith("could not convert string to float"))
+        return
+    except Exception:
+        pass
+    out(label, f, fields, rtol)
+
+
+for name, x in S.items():
+    for other in ("strings", "2-d strings", "nan strings"):
+        for k in ({}, {"axis": None}, {"nan_policy": "omit"}, {"nan_policy": "raise"}, {"equal_var": False}, {"trim": 0.25}):
+            out_value("ttest_ind(%s, %s, %r)" % (name, other, k), lambda: stats.ttest_ind(x, S[other], **k), T)
+            out_value("ttest_ind(%s, %s, %r)" % (other, name, k), lambda: stats.ttest_ind(S[other], x, **k), T)
+        out_value("fligner(%s, %s)" % (name, other), lambda: stats.fligner(x, S[other]), P)
+
+# Integers beyond 2**53: float64 arithmetic, the smallest and largest exact.
+BIG = {"big": [2 ** 53 + 1, 2 ** 53 + 2, 2 ** 53 + 3], "uint64": [2 ** 63 + 1, 2 ** 63 + 5000, 2 ** 63 + 90000], "int64": [-2 ** 63, 5, 2 ** 63 - 1],
+       "both": [2 ** 63, -1, 3], "beyond": [2 ** 64, 1, 2], "below": [-2 ** 63 - 1, 1, 2]}
+for name, x in BIG.items():
+    try:
+        print("describe", name, *("%s %d" % (np.asarray(v).dtype if isinstance(v, np.float64) else "int64" if isinstance(v, np.int64) else "uint64", int(v))
+                                  for v in stats.describe(x).minmax))
+    except TypeError:
+        print("describe", name, "raises")
+    except AttributeError:
+        print("describe", name, "raises")
+    out("describe(%s)" % name, lambda: stats.describe(x), ("nobs", "mean", "variance", "skewness", "kurtosis"))
+    out("jarque_bera(%s)" % name, lambda: stats.jarque_bera(x), P)
+    out("ttest_ind(%s, itself)" % name, lambda: stats.ttest_ind(x, x), T)
+    out("ttest_ind(%s, y)" % name, lambda: stats.ttest_ind(x, Y), T)
+    out("levene(%s, y)" % name, lambda: stats.levene(x, Y), P)
+for axis in (0, 1, None):
+    out("jarque_bera(2-d big, %r)" % axis, lambda: stats.jarque_bera([BIG["big"], [1, 2, 7]], axis=axis), P)
+
+
+# Complex samples: describe, skew and kurtosis in complex arithmetic (NumPy's order); jarque_bera has no p-value.
+def parts(label, f):
+    try:
+        v = np.asarray(f())
+    except Exception as e:
+        print(label, "raises", isinstance(e, (TypeError, AttributeError)))
+        return
+    print(label, v.dtype, list(v.shape), np.isnan(v).tolist())
+    tol = 1e-5 if v.dtype in (np.float32, np.complex64) else 1e-12
+    if not np.isnan(v).any():
+        check(label, [float(q) for z in v.ravel().tolist() for q in (complex(z).real, complex(z).imag)], tol, tol)
+
+
+C = {"ordered": np.array([1, 2, 3], complex), "complex": np.array([1 + 2j, 3, 4 - 1j, 2j]), "complex64": np.array([1 + 2j, 3, 4 - 1j, 2j], np.complex64),
+     "2-d complex": np.array([[1, 2], [3j, 4], [2, 2]]), "constant": np.array([1j, 1j, 1j]), "nan": np.array([1, nan, 3, 2j])}
+for name, x in C.items():
+    for k in ({}, {"bias": False}, {"ddof": 0}, {"axis": None}):
+        for i in range(1, 6):
+            for j in (0, 1) if i == 1 else (None,):
+                parts("describe(%s, %r) %d %r" % (name, k, i, j), lambda: stats.describe(x, **k)[i] if j is None else stats.describe(x, **k)[i][j])
+    parts("skew " + name, lambda: stats.skew(x))
+    parts("kurtosis " + name, lambda: stats.kurtosis(x))
+    if name != "nan":
+        parts("jarque_bera " + name, lambda: stats.jarque_bera(x)[1])
+for alt in ("less", "greater", "two-sided"):
+    for x, y in (([1j, 2, 4, nan], [2, 4, 3, 7]), ([1 + 1j, 1 + 2j, 3, nan, 4, 2], [1 + 5j, 2 - 1j, 3j, 5, nan, 1]), ([1, 2, 4, nan], [2, 4, 3, 7])):
+        parts("spearmanr omit %s" % alt, lambda: stats.spearmanr(x, y, nan_policy="omit", alternative=alt)[0])
+        parts("spearmanr omit p %s" % alt, lambda: stats.spearmanr(x, y, nan_policy="omit", alternative=alt)[1])
+
+# Samples of objects, and None: errors, a NaN among them too, whatever the policy and the function.
+for name, x in {"objects": np.array([1.0, 2.0, 4.0], object), "a nan": np.array([1.0, nan, 3.0], object), "empty": np.array([], object), "2-d": np.array([[1.0, nan], [3.0, 4.0]], object),
+                "None": None}.items():
+    for k in ({}, {"nan_policy": "omit"}, {"nan_policy": "raise"}, {"axis": None}):
+        for f in (stats.describe, stats.jarque_bera, stats.skew, stats.kurtosis, lambda v, **kw: stats.ttest_ind(v, Y, **kw), lambda v, **kw: stats.ttest_ind(Y, v, **kw),
+                  lambda v, **kw: stats.levene(v, Y, **kw), lambda v, **kw: stats.bartlett(Y, v, **kw), lambda v, **kw: stats.fligner(v, Y, **kw)):
+            try:
+                print(name, k, f(x, **k))
+            except Exception as e:
+                print(name, k, "raises", isinstance(e, (TypeError, AttributeError, ValueError)))
+
+# The trimmed mean is summed in the Winsorized sample's order: float32 samples far from zero show it.
+z = np.arange(15, dtype=np.float32) + 1e7
+a = np.arange(135).reshape(45, 3)
+u, v = np.float32(1e7 + (a * 71) % 17), np.float32(1e7 + (a * 37) % 19)
+for label, x, y, axis in (("1-d", z.astype(np.float32), (z + 1).astype(np.float32), 0), ("2-d", u, v, 0), ("2-d transposed", u.T, v.T, 1)):
+    for trim in (0.1, 0.2):
+        for ev in (True, False):
+            r = stats.ttest_ind(x, y, axis=axis, trim=trim, equal_var=ev)
+            print(label, trim, ev, np.asarray(r.statistic).dtype)
+            check("trimmed %s" % label, np.asarray(r.statistic, dtype=float).ravel().tolist() + np.asarray(r.df, dtype=float).ravel().tolist(), 1e-6)
+            check("trimmed %s p" % label, np.asarray(r.pvalue, dtype=float).ravel().tolist(), 1e-6)
+
+# Confidence intervals in the statistic's type.
+f, g = np.array([1, 2, 4, 8, 3], np.float32), np.array([3, 5, 1, 9, 7, 7], np.float32)
+for x, y in ((f, g), (f, g.astype(float)), (np.stack([f, f * 2]).T, np.stack([g, g + 1]).T)):
+    for alt in ("less", "greater", "two-sided"):
+        for level in (0.95, 0.1, 0.999):
+            ci = stats.ttest_ind(x, y, alternative=alt, equal_var=False).confidence_interval(level)
+            print(alt, level, ci.low.dtype, ci.high.dtype, np.shape(ci.low), np.shape(ci.high))
+            single = ci.low.dtype == np.float32
+            check("interval %s %r" % (alt, level), [q for q in np.ravel(ci).tolist() if math.isfinite(q)], 1e-5 if single else 1e-10, 1e-5 if single else 0.0)
