@@ -1,4 +1,4 @@
-// The PROD promotion's checks (cloud-prod.yml): William's own deploy of a commit DEV already runs, the very artifact
+// The PROD promotion's checks (cloud-prod.yml): William's own deploy of a commit DEV has deployed, the very artifact
 // DEV's deploy built and verified (dev-evidence.mjs), never a new build.  Each step fails closed.
 //   order(records, release, commit) -> { ok, reason }: the release n is above PROD's last deployed n (equal only for
 //     the same commit, a retry): PROD never goes back; a rollback is a revert on master, deployed forward

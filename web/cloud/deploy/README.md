@@ -118,7 +118,14 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **A secret set by hand** (`cf workers secrets`, `wrangler secret put`) makes a new Worker version, so the next
   cycle's prior-state check stops: don't.  The workflow writes DEV's four secrets on every deploy.
 - **PROD.** cloud-prod.yml promotes the very artifact DEV's deploy built and verified.  `dev-evidence.mjs` checks it
-  from GitHub itself, never from a payload.  Then come the order rule, the compat gate against PROD's floors, and the
+  from GitHub itself, never from a payload.  DEV may have moved on since: the commit needs a cloud-dev run that deployed
+  it and succeeded, not to be the one DEV runs now.  GitHub marks a record "inactive" once a newer deploy succeeds, and
+  that counts only over that same record's own success; a deploy that failed, was rolled back or halted is refused.
+  The commit may be behind the run's own, on its first-parent line, and the run's decision and MANIFEST must both name
+  it.  The run's `deploy` job must have succeeded: a build-only run deployed nothing.  **A commit found bad after its deploy
+  isn't refused**: not when master reverted it, nor when a person rolled DEV back by hand (cloud-dev-rollback.yml writes
+  no record).  The run's summary names what DEV deployed since and master's commits since with "revert" in the subject;
+  read it before approving.  Then come the order rule, the compat gate against PROD's floors, and the
   engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
