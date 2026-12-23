@@ -123,6 +123,11 @@ most 2^-20 (or 2^-40 of its size, if that is more) above an integer:
 `Integer(imag_part(exp(SR(7)+7*I*pi)))` is 0, as in Sage, from 9.4e-13.
 `Integer(SR(2.5))` is a TypeError, as in Sage.
 
+The square of a zero double is the exact 0, in Sage too (`SR(0.0)^2`). So for
+v = `imag_part(sinh(log(-(SR(5)/3))))-1`, which is -1 with a double just above
+it, `ceil(v)^2` is 0 (Sage 1), `ZZ(ceil(v)^2)` is 0, and
+`power_mod(3, ceil(v)^2, 11)` is 1 (Sage 3).
+
 `bool(real_part(gamma(1+I)) > 0)` is True (the value is 0.498...); Sage 10.10
 answers False to `>`, `<`, `>=` and `<=` of this part and any number, so its
 rows are in `test/sage-logforms.test.ts` and not in the fixture.
