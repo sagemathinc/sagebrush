@@ -24,6 +24,16 @@ W, w, v = quo(ZZ), quo(GF(7)), quo(GF(49, 'c'))
 for e in (5*W + 3*w, 3*w + 5*W, 5*W + 2*w - 7*w): print(e, e.parent() is w.parent())
 e = w + GF(49, 'c').gen()*v; print(e, e.parent() is v.parent())
 x = ZZ['x,y'].gen(); e = (x + 3)/Zmod(6)(5); print(e, e.base_ring(), 5*e == x + 3)
+def quo(B, f): return B['x'].quotient(B['x'](f), 'w').gen()
+z = polygen(ZZ, 'x'); a, b = quo(GF(7), z^3 + 2), quo(ZZ, z^2 + 1)
+print(a == b, b == a, a in b.parent(), b in a.parent())
+for f in (lambda: a + b, lambda: b + a):
+    try: print(f())
+    except TypeError as e: print("TypeError")
+a, b = quo(Zmod(6), z^3 + 2), quo(Zmod(14), z^3 + 2)
+for e in (a + b, b + a): print(e, e.parent().base_ring())
+a, b = quo(GF(7), (z + 1)*(z^2 + 2)), quo(Zmod(14), (z + 1)*(z^3 + 2)); print(a == b, b == a, a - b)
+x, y = QQ['x,y'].gens(); I = ideal(x/y); print(x in I, 1 in I, x/y in I, 0 in ideal(x/y - x/y), x in ideal(x/y - x/y))
 `], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
     "1/3*s -1/3*s + 1 True",
@@ -38,5 +48,12 @@ x = ZZ['x,y'].gen(); e = (x + 3)/Zmod(6)(5); print(e, e.base_ring(), 5*e == x + 
     "0 True",
     "(c + 1)*w True",
     "5*x + 3 Ring of integers modulo 6 True",
+    "False False False False",
+    "TypeError",
+    "TypeError",
+    "0 Ring of integers modulo 2",
+    "0 Ring of integers modulo 2",
+    "True True 0",
+    "True True True True False",
   ]);
 });

@@ -5,11 +5,12 @@ multivariate fraction (MFraction.__hash__) and its normal form (MFraction's
 reduction), as Sage; and what the polynomial rings ask for rarely: inverses
 modulo a polynomial over Z/n, a modulus given by a constant or a list, and the
 common ring of an evaluation's values and of two lists of variables, and the
-order of polynomials in several variables."""
+order of polynomials in several variables; the ring where the elements of two
+quotients of R[x] meet, and the ideals of a field."""
 
 from fractions import Fraction as _F
 
-from _sage_frac import FractionFieldElement, _over_zz, _inverse_mod
+from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod
 
 
 def partial_fraction_decomposition(self):
@@ -337,3 +338,125 @@ def _compare(f, g):
     if len(a) == len(b):
         return 0
     return sign(a[len(b)][1]) if len(a) > len(b) else -sign(b[len(a)][1])
+
+
+def _meet_quotients(a, b):
+    """(a, b) in a quotient ring that both of theirs map to, x to x; (a, None)
+    if there is none.  A[x]/(f) and B[x]/(g) meet over the common ring C of A
+    and B: modulo the one of f and g that divides the other, whatever the
+    generators' names; else, for one name and a field C, modulo
+    gcd(f, g), unless that is 1 (in the zero ring all elements are equal).
+
+    EXAMPLES::
+
+        sage: Q = lambda B, f, n: B['x'].quotient(B['x'](f), n).gen(); z = polygen(ZZ, 'x'); f = z^3 + 2
+        sage: w = Q(ZZ, f*(z + 1), 'w'); t = Q(GF(7), f, 't'); w == t, w in t.parent(), w + t
+        (True, True, 2*t)
+        sage: g = z^3 + z + 1; Q(GF(4), g, 'w') == Q(GF(8), g, 'w'), Q(ZZ, f, 'w') == Q(ZZ, z^2 + 1, 'w')
+        (False, False)
+    """
+    from _sage_frac import _exact_meet, _over
+    from _sage_poly import PolynomialRing
+    c = a._coerce(b) if b._S == a._S else None
+    if c is not None:
+        return a, c
+    P, Q = a._S, b._S
+    if type(P) is not QuotientRing_ or type(Q) is not QuotientRing_ or str(P._R.variable_name()) != str(Q._R.variable_name()):
+        return a, None
+    A, B = P._R.base_ring(), Q._R.base_ring()
+    C = _exact_meet(A, B)
+    if C is None or C.characteristic() == 1 or C != A and C != B and type(C).__name__ != "IntegerModRing_":
+        return a, None  # (Z/6 and Z/14 meet in Z/2, GF(4) and GF(8) in no quotient that both map to by themselves)
+    T = P._R if C == A else Q._R if C == B else PolynomialRing(C, str(P._R.variable_name()))
+    f, g = _over(P._f, T), _over(Q._f, T)
+    try:
+        ends = [(S, m) for S, m, n in ((P, f, g), (Q, g, f)) if m == n or not n % m]
+    except ArithmeticError:
+        ends = []
+    if not ends and C.is_field() and P._name == Q._name:
+        ends = [(P, f.gcd(g))]
+    if not ends or not ends[0][1].degree():
+        return a, None
+    U = next((S for S, m in ends if S._R.base_ring() == C and S._f == m), None) or QuotientRing_(T, ends[0][1], ends[0][0]._name)
+    return tuple(e if e._S is U else U(_over(e._p, U._R)) for e in (a, b))
+
+
+def _field_ideal(K, gens):
+    """The ideal of the field K that the gens make: (1), or (0)."""
+    return FieldIdeal(K, K(1) if any(gens) else K(0))
+
+
+class FieldIdeal(PrincipalIdeal):
+    """An ideal of a field, (0) or (1).  Another ideal, or an element, is
+    compared by the ideal that each makes in the ring where the two meet: in
+    Frac(QQ[x, y]) every ideal of QQ[x, y] but (0) makes (1).
+
+    EXAMPLES::
+
+        sage: R.<x,y> = QQ[]; I = ideal(x, x/y); I == ideal(x/y, x), I == R.ideal(x), R.ideal(0) == I, I == 1
+        (True, True, False, True)
+        sage: R.ideal(x) <= I, I < I, x in I, ideal(1/2) == R.ideal(x), ideal(1/2) >= R.ideal(x)
+        (True, False, True, False, True)
+    """
+
+    def _against(self, o):
+        """(whether o's ideal is the unit ideal, whether it is zero), in the
+        ring where o meets this field; None if there is none."""
+        from _sage_mpoly import MPolynomial, MPolynomialIdeal, _is_fraction, _number_parent, _univariate_ring
+        if isinstance(o, (PrincipalIdeal, MPolynomialIdeal)):
+            gens = list(o.gens())
+        elif _is_fraction(o) or isinstance(o, MPolynomial) or _univariate_ring(o) is not None or _number_parent(o) is not None:
+            gens = [o]
+        else:
+            return None
+        try:
+            z = self._g - self._g
+            for g in gens:
+                z = z + (g - g)
+            gens = [z + g for g in gens]
+        except TypeError:
+            return None
+        zero = not any(gens)
+        R = z._ring if isinstance(z, MPolynomial) else None if _is_fraction(z) else _univariate_ring(z)
+        return not zero if R is None else z + 1 in R.ideal(*gens), zero
+
+    def _compared(self, o, test):
+        t = self._against(o)
+        if t is None:
+            raise TypeError("no common canonical parent for the ideals %s and %s" % (self, o))
+        return test(*t)
+
+    def __eq__(self, o):
+        t = self._against(o)
+        return t is not None and t[0 if self._g else 1]
+
+    def __ne__(self, o):
+        return not self == o
+
+    __hash__ = PrincipalIdeal.__hash__
+
+    def __le__(self, o):
+        return self._compared(o, lambda one, zero: one or not self._g)
+
+    def __ge__(self, o):
+        return self._compared(o, lambda one, zero: zero or bool(self._g))
+
+    def __lt__(self, o):
+        return self._compared(o, lambda one, zero: not (zero or self._g))
+
+    def __gt__(self, o):
+        return self._compared(o, lambda one, zero: bool(self._g) and not one)
+
+    def __contains__(self, f):
+        return f in self._R and (bool(self._g) or not self._R(f))
+
+    def reduce(self, f):
+        """The remainder of f: 0 modulo (1), f modulo (0).
+
+        EXAMPLES::
+
+            sage: x, y = QQ['x,y'].gens(); ideal(x/y).reduce(1/x)
+            0
+        """
+        f = self._R(f)
+        return f - f if self._g else f

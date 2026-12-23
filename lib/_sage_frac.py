@@ -355,22 +355,8 @@ def _meet_quotient(a, b):
     R = Q._R
     B = R.base_ring()
     if isinstance(b, QuotientElement):
-        S = b._S
-        c = a._coerce(b)
-        if c is not None or S._name != Q._name or str(S._R.variable_name()) != str(R.variable_name()) or S._f.degree() != Q._f.degree():
-            return a, c
-        # (one modulus over two rings: over the ring where the coefficients meet, GF(7) for ZZ and GF(7))
-        C = _exact_meet(B, S._R.base_ring())
-        if C is None or C.characteristic() == 1:
-            return a, None
-        U = Q if C == B else S if C == S._R.base_ring() else None
-        T = U._R if U is not None else PolynomialRing(C, str(R.variable_name()))
-        f = _over(Q._f, T)
-        if f != _over(S._f, T) or f.degree() != Q._f.degree():
-            return a, None
-        if U is None:
-            U = QuotientRing_(T, f, Q._name)
-        return tuple(e if e._S is U else U(_over(e._p, T)) for e in (a, b))
+        from _sage_frac_more import _meet_quotients
+        return _meet_quotients(a, b)
     if isinstance(b, (FractionFieldElement, MFraction)):
         return False
     if isinstance(b, MPolynomial):
@@ -1478,22 +1464,12 @@ class QuotientRing_:
         if isinstance(x, QuotientElement):
             if x._S is self or x._S == self:
                 return QuotientElement(self, x._p)
-            # the natural map R/(g) -> R/(f) exists when f divides g; the
-            # representative is then reduced modulo f
-            if x._S._R == self._R and not (x._S._f % self._f):
-                return QuotientElement(self, x._p % self._f)
-            # (one modulus over a ring that maps to this one's: ZZ to GF(7))
-            C, B = x._S._R.base_ring(), self._R.base_ring()
-            if C != B and x._S._name == self._name and str(x._S._R.variable_name()) == str(self._R.variable_name()) and (
-                    _exact_meet(B, C) == B and _over(x._S._f, self._R) == self._f):
-                return QuotientElement(self, _over(x._p, self._R))
-            # (a conversion asked for lifts: the coefficients converted, if they and the modulus's are in this ring)
-            if C != B and str(x._S._R.variable_name()) == str(self._R.variable_name()):
-                try:
-                    p, f = self._R(x._p), self._R(x._S._f)
-                except (TypeError, ValueError, ArithmeticError):
-                    p = None
-                if p is not None and p.parent() == self._R and f.parent() == self._R and f and not (f % self._f):
+            # (a conversion lifts the representative, as Sage's; arithmetic
+            # and == ask for a natural map, _meet_quotients)
+            B, C = self._R.base_ring(), x._S._R.base_ring()
+            if type(x._S) is QuotientRing_ and str(x._S._R.variable_name()) == str(self._R.variable_name()) and _exact_meet(B, C) is not None:
+                p = self._R(x._p)
+                if p.parent() == self._R:
                     return QuotientElement(self, p % self._f)
             raise TypeError("no natural map from %r to %r" % (x._S, self))
         p = self._R(x)
