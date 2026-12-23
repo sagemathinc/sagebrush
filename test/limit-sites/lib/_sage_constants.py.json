@@ -1,10 +1,55 @@
 {
+ "lib/_sage_constants.py ::  :: \"arctan\", \"arccot\", \"arcsinh\", \"arccsch\", \"erf\", \"erfc\", \"floor\", \"ceil\", \"max\", \"min\", #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
  "lib/_sage_constants.py ::  :: _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError) #0": {
   "class": "none",
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
  },
  "lib/_sage_constants.py ::  :: _FUNCTIONS = frozenset((\"log\", \"exp\", \"sqrt\", \"floor\", \"ceil\", \"abs\", \"sgn\", \"sign\", \"heaviside\", \"max\", \"min\", \"conjugate\", #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader._limits :: b, k = self._limits(_fun(\"sech\" if t == \"fun:cosh\" else \"csch\", ops[0].operands()[0]), prec), -k #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader._limits :: def _limits(self, e, prec): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: bounded by their limit, as an open end.\"\"\" #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: functions that come within 2^-prec of a limit without reaching it are #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.bounds :: t = self.limits(e, prec) if any(f in e._s for f in _SATURATING) else None #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.limits :: def limits(self, e, prec): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.limits :: key = e._s, prec, \"limits\" #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _Reader.limits :: self.signs[key] = self._limits(e, prec) #0": {
   "class": "none",
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"

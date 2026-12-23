@@ -50,3 +50,42 @@ Two inputs have a value in Sage and not here:
 
 `GF` and `Zmod` of a constant polynomial, an `RIF` or a p-adic integer are a
 TypeError here (a finite field or ring in Sage), as before.
+
+## erf, gamma, arg and the parts of a constant
+
+Each value below is an identity of the functions named; Sage refuses the
+input, or returns a rounded value.
+
+| identities | inputs and values |
+|---|---|
+| erfc(x) = 1 - erf(x), erf(-x) = -erf(x) | `Integer(erf(SR(1))+erfc(SR(1)))` = 1, `Integer(erfc(-pi)+erfc(pi))` = 2, `ceil(erf(sqrt(2))+erfc(sqrt(2)))` = 1 (Sage 2), `ceil(erfc(SR(2)/3)+erf(SR(2)/3)-1)` = 0 (Sage 1) |
+| gamma(x+1) = x*gamma(x) | `Integer(gamma(SR(1)/3+1)/gamma(SR(1)/3)*3)` = 1, `Integer(gamma(SR(5)/6-2)/gamma(SR(5)/6)*7)` = 36 |
+| gamma(x)*gamma(1-x) = pi/sin(pi*x) | `Integer(floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi))` = 2, `Integer(ceil(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2))))` = 1 |
+| the argument of a number on an axis or a multiple of pi/60, z*conjugate(z) = abs(z)^2 | `Integer(arg(1+I*sqrt(3))*3/pi)` = 1, `Integer(imag_part(log(-I*pi))/arg(-I*pi))` = 1, `Integer(conjugate(sqrt(2)+I)*(sqrt(2)+I))` = 3 |
+
+## Functions that never reach their limit
+
+For real x > 0: 0 < exp(-x), 1/cosh(x), 1/sinh(x), erfc(x); tanh(x) < 1,
+erf(x) < 1 and coth(x) > 1, all strictly. The floor, ceiling and truncation
+follow from the strict inequality however close the value is. Sage refuses
+most of these (it stops at 256 bits, or cannot compute them), and rounds:
+
+| input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `floor(erf(SR(100)))`, `int(erf(SR(100)))`; the same at 10^6, 10^20 and 10^30 | 1 | 0 |
+| `floor(erfc(-SR(100)))`; the same at 10^6, 10^20 and 10^30 | 2 | 1 |
+| `floor(erf(SR(12))+exp(SR(-200)))` | 1 | 0, since erfc(12) > exp(-200) |
+| `ceil(1/cosh(SR(10^30)))`, `ceil(sech(SR(10^30)))` | 0 | 1 |
+| `floor(5*tanh(SR(10^30)))` | 0 | 4 |
+| `int(erfc(-pi)+erfc(pi)-2)` | 1 | 0 |
+
+`real_part` and `imag_part` of a constant are exact. Where Sage leaves
+`real_part(erf(1))` and `imag_part(erf(1))` they are `erf(1)` and 0, since erf
+is real on the real line; the order of the terms of a sum can differ.
+
+`floor`, `ceil`, `round` and `int` of a constant such as `zeta(3)`, for which
+no enclosure is known here, are not decided by proof: `floor(zeta(SR(3)))`
+stays symbolic and `Integer(floor(zeta(SR(3))))` is a TypeError (1 in Sage).
+
+`Zmod(mpmath.mpf(7))` and `Integers(mpmath.mpf(7))` are the ring modulo 7,
+where Sage has a TypeError; an mpf that is not an integer is a TypeError.

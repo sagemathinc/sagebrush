@@ -26,11 +26,14 @@ import math
 
 from _sage_expr import Expression, _call, _expr, _log_form, _py_number, _rat_s
 
-# Bounds: work units of one conversion, nodes and characters of the
-# expression, bits of a power and of an evaluation.
-_WORK, _NODES, _CHARS, _POWER_BITS, _EVAL_BITS = 100000, 3000, 4000, 1 << 24, 8192
+# Bounds: work units of one conversion (about 15 microseconds each, counted
+# and never timed), nodes and characters of the expression, bits of a power
+# and of an evaluation.
+_WORK, _NODES, _CHARS, _POWER_BITS, _EVAL_BITS = 60000, 3000, 4000, 1 << 24, 8192
 _ONE = {(): Fraction(1)}
 _HALF = Fraction(1, 2)
+_NOT_NUMBERS = ("c+", "c-", "cu", "c?")
+_TINY = Fraction(1, 1 << 20)
 _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError)
 
 
@@ -57,34 +60,72 @@ def _exact_integer(x):
         return _log_ratio_integer(*r)
     if len(x._s) > _CHARS:
         return None
-    reader = _Reader()
     try:
-        form, y = reader.read(x)
-        c = _rational(form)
-        if c is not None:
-            if c.denominator != 1 or reader.doubt and _near_integer(x) != c:
-                return None
-            return c.numerator
-        if _settled(form):
-            return None
-    except _Stop as e:
-        if e.args[0] == "inexact":
-            return None
-        y = x
-    except _ERRORS:
-        y = x
-    n = _near_integer(y)
-    if n is None:
+        return _Reader().integer(x)
+    except _Stop:
         return None
-    d = y - Expression(_rat_s(n))
-    z = _log_form(d)
-    if z is None:
-        from _sage_expr_more import _exact_sign
-        s = _exact_sign(d)
-        z = None if s is None else s == 0
-    if z is None and _small(d):
-        z = _call("is_zero", d._s)[0] == "1"
-    return n if z else None
+
+
+def _truncated(x):
+    """int(x) for a real constant x, or None when it is not decided."""
+    n = _exact_integer(x)
+    if n is not None:
+        return n
+    if x.is_relational() or x.variables() or len(x._s) > _CHARS:
+        return None
+    try:
+        reader = _Reader()
+        x = reader.readable(x)
+        s = reader.sign(x)
+        n = reader.floor(x if s != -1 else -x)
+        return None if s is None or n is None else n * (s or 1)
+    except (_Stop,) + _ERRORS:
+        return None
+
+
+def _whole(x, which):
+    """floor(x) or ceil(x) of a real constant x, or None when it is not decided."""
+    n = _exact_integer(x)
+    if n is not None or len(x._s) > _CHARS:
+        return n
+    try:
+        reader = _Reader()
+        return reader.whole(reader.readable(x), _floor_of if which == "floor" else _ceil_of)
+    except (_Stop,) + _ERRORS:
+        return None
+
+
+def _rounded(x):
+    """The nearest integer to a real constant x (the even one of two), or None."""
+    n = _exact_integer(2 * x)
+    if n is not None:
+        return round(Fraction(n, 2))
+    return _whole(x + Expression("n1/2;"), "floor")
+
+
+def _field_cost(e):
+    """Work units of a zero test in the number field of the radicals of e,
+    from the field's degree (measured)."""
+    degree, not_real, seen, todo = 1, False, set(), [e]
+    while todo:
+        v = todo.pop()
+        if v._s in seen:
+            continue
+        seen.add(v._s)
+        ops = v.operands()
+        todo.extend(ops)
+        if v._s.startswith("z"):
+            not_real = True
+        elif v._op()[0] == "pow":
+            q = _py_number(ops[1]._s)
+            if isinstance(q, Fraction) and q.denominator > 1:
+                degree *= q.denominator
+                b = _py_number(ops[0]._s)
+                if isinstance(b, (int, Fraction)) and b < 0:
+                    not_real = True
+                    degree *= max(1, q.denominator // 2)
+    degree *= 2 if not_real else 1
+    return degree * degree * (300 if not_real else 60)
 
 
 def _small(d):
@@ -152,6 +193,72 @@ def _settled(form):
                 if a[0] in ("p", "l") and a[1] >= _PRIME_PROVED:
                     return False
     return True
+
+
+def _is_product(part):
+    """Whether a sum is one monomial in atoms that are never 0."""
+    return len(part) == 1 and all(a[0] not in ("r", "f") or a[:2] == ("f", "gamma") for m in part for a, k in m)
+
+
+def _roots_reduced(part):
+    """A sum with its roots of unity written in the power basis of their
+    cyclotomic field, so that it is 0 exactly when it is empty (for sums whose
+    other atoms are independent of the roots); None for a large field."""
+    order = 1
+    for m in part:
+        for a, k in m:
+            if a[0] == "z":
+                order = math.lcm(order, 2 * k.denominator)
+    if order > 1200:
+        return None
+    rows = {}
+    for m, c in part.items():
+        k = sum(k for a, k in m if a[0] == "z")
+        rest = tuple(t for t in m if t[0][0] != "z")
+        row = rows.setdefault(rest, [Fraction(0)] * order)
+        row[int(k * order / 2)] += c
+    phi = _cyclotomic(order)
+    n, r = len(phi) - 1, {}
+    for rest, row in rows.items():
+        for i in range(order - 1, n - 1, -1):
+            c = row[i]
+            if c:
+                for j, t in enumerate(phi):
+                    if t:
+                        row[i - n + j] -= c * t
+        for i in range(n):
+            if row[i]:
+                r[rest, i] = row[i]
+    return r
+
+
+def _cyclotomic(n):
+    # prod (x^d - 1)^mu(n/d), as lists from the constant term
+    top, bottom, primes = [], [], [p for p in _factor(n)]
+    for bits in range(1 << len(primes)):
+        d = n
+        for i, p in enumerate(primes):
+            if bits >> i & 1:
+                d //= p
+        (bottom if bin(bits).count("1") & 1 else top).append(d)
+    f = [1]
+    for d in top:
+        g = [0] * d + f
+        for i, c in enumerate(f):
+            g[i] -= c
+        f = g
+    for d in bottom:
+        q = [0] * (len(f) - d)
+        for i in range(len(f) - 1, d - 1, -1):
+            q[i - d] = f[i]
+            f[i - d] += f[i]
+        f = q
+    return f
+
+
+def _bits(c):
+    # (a power of 1 or -1 is as small)
+    return 0 if abs(c) == 1 else max(c.numerator.bit_length(), c.denominator.bit_length())
 
 
 def _key(form):
@@ -248,6 +355,84 @@ class _Reader:
         self.signs = {}
         self.doubt = False   # a denominator not proved to be nonzero was cancelled
 
+    def integer(self, x):
+        try:
+            form, y = self.read(x)
+            c = _rational(form)
+            if c is not None:
+                if c.denominator != 1 or self.doubt and self.near(x) != c:
+                    return None
+                return c.numerator
+            if _settled(form):
+                return None
+        except _Stop as e:
+            if e.args[0] in ("inexact", "work"):
+                return None
+            form, y = None, x
+        except _ERRORS:
+            form, y = None, x
+        n = self.near(y)
+        if n is None:
+            return None
+        if form is not None and any(a[0] == "z" and k != _HALF for part in form for m in part for a, k in m):
+            d = self.sub((form[0], _ONE), self.mul((form[1], _ONE), _const(n)))
+            if d[1] is _ONE:
+                self.spend(4000)
+                if _roots_reduced(d[0]) == {}:
+                    return n if not self.doubt or self.near(x) == n else None
+        d = y - Expression(_rat_s(n))
+        self.spend(_field_cost(d))
+        z = _log_form(d)
+        if z is None:
+            from _sage_expr_more import _exact_sign
+            s = _exact_sign(d)
+            z = None if s is None else s == 0
+        if z is None and _small(d):
+            z = _call("is_zero", d._s)[0] == "1"
+        return n if z else None
+
+    def near(self, x):
+        """The only integer the constant x can be, or None."""
+        n, prec = None, 128
+        while prec <= _EVAL_BITS:
+            v = self.enclosure(x, prec)
+            if v == "base":
+                b = self.bounds(x, prec)
+                if b is not None and _floor_of(b) is not None and _floor_of(b) != _ceil_of(b):
+                    return None   # strictly between two integers
+                return self.near_uncertified(x)
+            if v is not None:
+                lo, hi, im = v
+                if not im[0] <= 0 <= im[1]:
+                    return None
+                n = round((lo[0] + hi[0]) / 2)
+                if not lo[0] <= n <= hi[0] or n == lo[0] and lo[1] or n == hi[0] and hi[1]:
+                    return None
+                # (a second look, at 512 bits, before any algebra)
+                if hi[0] - lo[0] < _TINY and prec >= 512:
+                    return n
+            prec = 512 if prec == 128 else 2 * prec
+        return n if n is not None and hi[0] - lo[0] < _TINY else None
+
+    def near_uncertified(self, x):
+        # (a function without an enclosure: a value that only proposes n)
+        self.spend(25000)
+        try:
+            v = _parts(x.n(128))
+            if v is None or abs(v[1]) > _TINY:
+                return None
+            v = v[0]
+        except _ERRORS:
+            try:
+                v = float(x)
+            except _ERRORS:
+                return None
+            if not math.isfinite(v):
+                return None
+            v = Fraction(v)
+        n = round(v)
+        return n if abs(v) < 1 << 40 and abs(v - n) <= _TINY else None
+
     def spend(self, n):
         self.work += n
         if self.work > _WORK:
@@ -275,7 +460,7 @@ class _Reader:
         r, extra = {}, None
         for m, v in a.items():
             for n, w in b.items():
-                self.spend(1 + len(m) + len(n) + (v.numerator.bit_length() + w.numerator.bit_length()
+                self.spend(4 + len(m) + len(n) + (v.numerator.bit_length() + w.numerator.bit_length()
                                                  + v.denominator.bit_length() + w.denominator.bit_length()) // 256)
                 if not m or not n:
                     t, c = m or n, v * w
@@ -306,7 +491,7 @@ class _Reader:
         """num/den, with a monomial moved into the numerator."""
         if not den:
             raise _Stop("a zero denominator")
-        if den is not _ONE and not _settled((den,)):
+        if den is not _ONE and not _settled((den,)) and not _is_product(den):
             self.doubt = True
         if not num:
             return _ZERO_FORM
@@ -376,7 +561,7 @@ class _Reader:
                     if q <= 0:
                         raise _Stop("a power of zero")
                     return _ZERO_FORM
-                if abs(q) * max(c.numerator.bit_length(), c.denominator.bit_length()) > 1 << 17:
+                if abs(q) * _bits(c) > 1 << 17:
                     raise _Stop("work")
                 return _const(c ** q.numerator)
             if c == 0:
@@ -386,7 +571,7 @@ class _Reader:
         if f[1] is _ONE and len(f[0]) == 1:
             (m, c), = f[0].items()
             if q.denominator == 1 and not any(a[0] == "r" for a, k in m):
-                if abs(q) * max(c.numerator.bit_length(), c.denominator.bit_length()) > 1 << 17:
+                if abs(q) * _bits(c) > 1 << 17:
                     raise _Stop("work")
                 t, c = _mono({a: k * q for a, k in m}, c ** q.numerator)
                 return {t: c}, _ONE
@@ -507,38 +692,224 @@ class _Reader:
 
     # -- certified values
 
-    def value(self, e, prec=64):
-        """(real part, imaginary part) of e, each within a unit in its last
-        place of prec bits, or None."""
-        k = e._s, prec
-        if k not in self.signs:
-            self.spend(4000)
+    def enclosure(self, e, prec):
+        """((lo, open), (hi, open), (im lo, im hi)) from one evaluation with
+        prec bits; "base" when a function in e has no enclosure, None when
+        this precision is not enough.  N() is not used here: it repeats an
+        evaluation with up to 64 times the bits to round it."""
+        key = e._s, prec
+        if key in self.signs:
+            return self.signs[key]
+        s = e._s
+        count = s.count("F") + s.count("P{") + 8 * s.count("cg")
+        self.spend(30 + count * (10 + prec * prec // 6000))
+        r = None
+        for proof in ("", "proof"):
             try:
-                from _sage_real import _certified_n
-                self.signs[k] = _parts(_certified_n(e, prec))
+                box = _call("enclose_ball", s, str(prec), proof)
             except _ERRORS:
-                self.signs[k] = None
-        return self.signs[k]
+                box = ["base"]
+            if box[0] in ("base", "complex_nan", "inf", "-inf", "nan"):
+                r = "base" if box[0] == "base" else None
+                break
+            if box[0] == "retry":
+                r = None
+                break
+            ends = [(int(box[i], 16), int(box[i + 1])) for i in range(0, 8, 2)]
+            if any(m and k + abs(m).bit_length() > _HUGE for m, k in ends):
+                r = None
+                break
+            lo, hi = _end(ends[0], 0), _end(ends[1], 1)
+            r = lo, hi, (_end(ends[2], 0)[0], _end(ends[3], 1)[0])
+            if not r[2][0] < 0 < r[2][1]:
+                break
+            self.spend(count * (prec * prec // 6000))
+        self.signs[key] = r
+        return r
+
+    def bounds(self, e, prec):
+        """((lo, open), (hi, open)) for a real constant, or None.  The
+        functions that come within 2^-prec of a limit without reaching it are
+        bounded by their limit, as an open end."""
+        r = self.enclosure(e, prec)
+        if r == "base":
+            r = None
+        if r is not None:
+            r = None if r[2] != (0, 0) else r[:2]
+        t = self.limits(e, prec) if any(f in e._s for f in _SATURATING) else None
+        if r is None or t is None:
+            return r or t
+        return max(r[0], t[0]), min(r[1], t[1], key=lambda h: (h[0], not h[1]))
+
+    def limits(self, e, prec):
+        key = e._s, prec, "limits"
+        if key not in self.signs:
+            self.spend(20)
+            self.signs[key] = None
+            self.signs[key] = self._limits(e, prec)
+        return self.signs[key]
+
+    def _limits(self, e, prec):
+        tag = e._op()[0]
+        ops = e.operands()
+        if not ops:
+            return None
+        if tag in ("add", "mul"):
+            r = None
+            for v in ops:
+                b = self.bounds(v, prec)
+                if b is None:
+                    return None
+                r = b if r is None else (_add_bounds if tag == "add" else _mul_bounds)(r, b)
+            return r
+        if tag == "pow" and ops[0]._s != "ce":
+            k = _py_number(ops[1]._s)
+            t = ops[0]._op()[0]
+            if t in ("fun:cosh", "fun:sinh") and isinstance(k, int) and k < 0:
+                b, k = self._limits(_fun("sech" if t == "fun:cosh" else "csch", ops[0].operands()[0]), prec), -k
+            else:
+                b = self.bounds(ops[0], prec)
+            if b is None or not isinstance(k, (int, Fraction)) or abs(k) > 64:
+                return None
+            if Fraction(k).denominator != 1:
+                # (monotone: the integer below or above bounds x^k near 1)
+                if b[0][0] < 1 or b[1][0] > 2:
+                    return None
+                n = math.ceil(abs(k))
+                b = (Fraction(1), b[0][1] or b[0][0] > 1), (b[1][0] ** n, b[1][1])
+                return b if k > 0 else _inverse_bounds(b)
+            r = (Fraction(1), False), (Fraction(1), False)
+            for i in range(abs(int(k))):
+                r = _mul_bounds(r, b)
+            return r if k >= 0 else _inverse_bounds(r)
+        if len(ops) > 1 and tag != "pow":
+            return None
+        name = "exp" if tag == "pow" else tag[4:]
+        u = self.bounds(ops[-1], prec)
+        if u is None:
+            return None
+        if name in ("floor", "ceil"):
+            a, b = _floor_of(u), _ceil_of(u)
+            c = a if name == "floor" else b
+            return None if c is None else ((Fraction(c), False), (Fraction(c), False))
+        zero, one = Fraction(0), Fraction(1)
+        if name == "log":
+            # (log(1 + t) is between 0 and t)
+            return ((zero, u[0][1] or u[0][0] > 1), (u[1][0] - 1, True)) if 1 <= u[0][0] and u[1][0] < 2 and u[1][0] > 1 else None
+        if name == "exp":
+            # (e^-u < 2^-u, and 1 + u < e^u < 1 + 2*u for 0 < u < 1)
+            if u[1][0] <= -1:
+                return (zero, True), (_power_of_half(-u[1][0]), True)
+            if u[0][0] >= 0 and u[1][0] < 1 and u[1][0] > 0:
+                return (one + u[0][0], u[0][1] or u[0][0] > 0), (one + 2 * u[1][0], True)
+            if u[1][0] <= 0 and u[0][0] > -1 and u[0][0] < 0:
+                return (one + u[0][0], True), (one, u[1][1] or u[1][0] < 0)
+            return None
+        if name not in ("tanh", "coth", "sech", "csch", "erf", "erfc"):
+            return None
+        negative = u[1][0] < 0
+        if negative:
+            u = (-u[1][0], u[1][1]), (-u[0][0], u[0][1])
+        a = u[0][0]
+        if a < 1:
+            return self.erf_bounds(name, u, negative, prec) if name.startswith("erf") else None
+        if name.startswith("erf"):
+            # (0 < erfc(a) < e^(-a^2) < 2^(-a^2) for a > 0)
+            t = _power_of_half(a * a)
+            if t > Fraction(1, 1 << 40) or prec >= 256 and u[1][0] < 30:
+                return self.erf_bounds(name, u, negative, prec)
+            r = ((zero, True), (t, True)) if name == "erfc" else ((one - t, True), (one, True))
+            if negative:
+                r = ((2 - t, True), (Fraction(2), True)) if name == "erfc" else _negated(r)
+            return r
+        # (t = e^(-2*a) < 2^(-2*a): tanh = (1 - t)/(1 + t), sech and csch < 4*2^-a)
+        if name in ("sech", "csch"):
+            r = (zero, True), (4 * _power_of_half(a), True)
+        else:
+            t = 2 * _power_of_half(2 * a)
+            r = ((one - t, True), (one, True)) if name == "tanh" else ((one, True), (one + 2 * t, True))
+        return _negated(r) if negative and name != "sech" else r
+
+    def erf_bounds(self, name, u, negative, prec):
+        """erf or erfc on [a, b], 0 <= a <= b < 30, by erf's series with
+        positive terms: 2/sqrt(pi)*e^(-x^2)*sum of 2^n*x^(2n+1)/(2n+1)!!."""
+        ends = []
+        for i, (x, _) in enumerate(u):
+            if not 0 <= x < 30:
+                return None
+            if x.denominator.bit_length() > prec:
+                # (outward to a point with prec bits)
+                x = Fraction(math.floor(x * 2 ** prec) + i, 2 ** prec)
+            bits = prec + 64 + 2 * math.ceil(x * x)
+            self.spend(200 + bits * bits // 200)
+            scale = 1 << bits
+            p, q = (2 * x * x).as_integer_ratio()
+            # (each term rounded down in one sum and up in the other)
+            t = low = math.floor(x * scale)
+            u = high = math.ceil(x * scale)
+            n = 1
+            while u > 1 << 40 or p > n * q:
+                t = t * p // (q * (2 * n + 1))
+                u = -(-u * p // (q * (2 * n + 1)))
+                low += t
+                high += u
+                n += 1
+            # (from here each term is under half the one before)
+            low, high = Fraction(low, scale), Fraction(high + u, scale)
+            f = 2 * _expr(1) / Expression("P{cp}{n1/2;}") * Expression("P{ce}{%s}" % _rat_s(*(-x * x).as_integer_ratio()))
+            c = self.enclosure(f, bits)
+            if c is None or c == "base":
+                return None
+            ends.append((low * c[0][0], high * c[1][0]))
+        lo, hi = ends[0][0], ends[1][1]
+        if negative:
+            lo, hi = -hi, -lo
+        if name == "erfc":
+            lo, hi = 1 - hi, 1 - lo
+        return (lo, False), (hi, False)
 
     def sign(self, e):
-        v = self.value(e)
-        return None if v is None or v[1] else (v[0] > 0) - (v[0] < 0)
-
-    def floor(self, e):
-        """The floor of a constant that is no integer, or None."""
-        prec = 128
-        while prec <= _EVAL_BITS:
-            v = self.value(e, prec)
-            if v is None or v[1]:
-                return None
-            v = v[0]
-            size = max(v.numerator.bit_length() - v.denominator.bit_length(), 0) + 1
-            if size + 32 <= prec and abs(v - round(v)) > Fraction(4 << size, 1 << prec):
-                return math.floor(v)
-            prec = max(2 * prec, size + 64)
+        for prec in (64, 256, 1024):
+            b = self.bounds(e, prec)
+            if b is not None:
+                (lo, lo_open), (hi, hi_open) = b
+                if lo > 0 or lo == 0 and lo_open:
+                    return 1
+                if hi < 0 or hi == 0 and hi_open:
+                    return -1
+                if lo == hi == 0:
+                    return 0
         return None
 
+    def whole(self, e, f):
+        """f (_floor_of or _ceil_of) of a real constant, or None."""
+        prec = 128
+        while prec <= _EVAL_BITS:
+            b = self.bounds(e, prec)
+            if b is not None:
+                n = f(b)
+                if n is not None:
+                    return n
+            else:
+                v = self.signs.get((e._s, prec))
+                if v == "base" or v is not None and not v[2][0] <= 0 <= v[2][1]:
+                    return None
+            prec *= 2
+        return None
+
+    def floor(self, e):
+        return self.whole(e, _floor_of)
+
     # -- expressions
+
+    def readable(self, e):
+        """e with its decided parts as numbers, and without arg and parts."""
+        try:
+            return self.read(e)[1]
+        except _Stop as stop:
+            if stop.args[0] == "work" and self.work > _WORK:
+                raise
+            return e
 
     def read(self, e):
         """(form, e with its decided parts written as numbers)."""
@@ -568,9 +939,11 @@ class _Reader:
             return _atom(("e",)), e
         ops = e.operands()
         if not ops:
-            if tag == "constant":
+            if tag == "constant" and s not in _NOT_NUMBERS:
                 return self.function(s), e
             raise _Stop("inexact")
+        if tag == "pow" and ops[0]._s == "ce" and ops[1]._s == "c-":
+            return _ZERO_FORM, e
         parts = [self.read(v) for v in ops]
         forms = [p[0] for p in parts]
         xs = [p[1] for p in parts]
@@ -608,8 +981,28 @@ class _Reader:
         return (r if r is not None else self.function(name, *forms)), y
 
     def _log(self, forms, xs):
-        r = self.log(forms[0])
+        r = self.log_of_power(xs[0]) or self.log(forms[0])
         return r if len(forms) == 1 else self.mul(r, self.invert(self.log(forms[1])))
+
+    def log_of_power(self, e):
+        """log(u^n) = n*log(u) - 2*k*pi*I, the integer k by an enclosure of
+        the angle of u; None for another constant."""
+        ops = e.operands()
+        n = _py_number(ops[1]._s) if e._op()[0] == "pow" else None
+        if not isinstance(n, int) or not 1 < abs(n) <= 64:
+            return None
+        f = self.read(ops[0])[0]
+        if f[1] is _ONE and len(f[0]) == 1:
+            return None
+        r = self.log(f)
+        v = self.enclosure(_fun("log", ops[0]), 64)
+        if v is None or v == "base":
+            return None
+        ends = {math.ceil((n * a / p - 1) / 2) for a in v[2] for p in _PI}
+        if len(ends) != 1:
+            return None
+        k = ends.pop()
+        return self.sub(self.scale(r, Fraction(n)), ({((("pi",), 1), (("z",), _HALF)): Fraction(2 * k)}, _ONE) if k else _ZERO_FORM)
 
     def _exp(self, forms, xs):
         return self.exp(forms[0])
@@ -626,8 +1019,8 @@ class _Reader:
         c = _rational(forms[0])
         if c is not None:
             return _const(math.ceil(c))
-        c = self.floor(xs[0])
-        return None if c is None else _const(c + 1)
+        c = self.whole(xs[0], _ceil_of)
+        return None if c is None else _const(c)
 
     def _abs(self, forms, xs):
         f = forms[0]
@@ -674,31 +1067,98 @@ class _Reader:
     def _conjugate(self, forms, xs):
         return self.conjugate(forms[0])
 
+    def split(self, x, k):
+        # (the parts of x as expressions, for the enclosures)
+        parts = _split(x, self)
+        if parts is not None:
+            self.chosen = parts[k]
+
     def _real_part(self, forms, xs):
+        self.split(xs[0], 0)
         g = self.conjugate(forms[0])
         return None if g is None else self.scale(self.add(forms[0], g), _HALF)
 
     def _imag_part(self, forms, xs):
+        self.split(xs[0], 1)
         g = self.conjugate(forms[0])
         return None if g is None else self.mul(self.sub(forms[0], g), _atom(("z",), _HALF, -_HALF))
 
     def _factorial(self, forms, xs):
-        return self._gamma([self.add(forms[0], _ONE_FORM)], xs)
+        return self.gamma_of(self.add(forms[0], _ONE_FORM))
 
     def _gamma(self, forms, xs):
-        c = _rational(forms[0]) if len(forms) == 1 else None
-        if c is None or c.denominator > 2 or not abs(c) <= 1000 or c.denominator == 1 and c <= 0:
+        return self.gamma_of(forms[0]) if len(forms) == 1 else None
+
+    def gamma_of(self, f):
+        """gamma(x + n) = x*(x + 1)*...*(x + n - 1)*gamma(x), and
+        gamma(x)*gamma(1 - x) = pi/sin(pi*x)."""
+        c = _rational(f)
+        if c is None:
+            if f[1] is not _ONE:
+                return None
+            n = math.floor(f[0].get((), 0))
+            if not 0 < abs(n) <= 20:
+                return None
+            g = self.sub(f, _const(n))
+            r = self.function("gamma", g)
+            for i in range(abs(n)):
+                r = self.mul(r, self.add(g, _const(i))) if n > 0 else self.mul(r, self.invert(self.sub(g, _const(i + 1))))
+            return r
+        if not abs(c) <= 1000 or c.denominator == 1 and c <= 0:
             return None
         if c.denominator == 1:
             return _const(math.factorial(int(c) - 1))
+        if c.numerator.bit_length() > 200:
+            return None
+        n = math.floor(c)
+        x = c - n
         r = Fraction(1)
-        while c > 1:
-            c -= 1
-            r *= c
-        while c < 0:
-            r /= c
-            c += 1
-        return _atom(("pi",), _HALF, r)
+        for i in range(abs(n)):
+            r = r * (x + i) if n > 0 else r / (x - i - 1)
+        if x == _HALF:
+            return _atom(("pi",), _HALF, r)
+        if x < _HALF:
+            return self.scale(self.function("gamma", _const(x)), r)
+        s = self.read(_sin_pi(x))[0]
+        g = self.mul(s, self.function("gamma", _const(1 - x)))
+        return self.scale(self.mul(_atom(("pi",)), self.invert(g)), r)
+
+    def _erf(self, forms, xs):
+        f = forms[0]
+        if f[0] and f[0][max(f[0])] < 0:
+            return self.scale(self.function("erf", self.scale(f, Fraction(-1))), Fraction(-1))
+        return None if f[0] else _ZERO_FORM
+
+    def _erfc(self, forms, xs):
+        r = self._erf(forms, xs)
+        return self.sub(_ONE_FORM, r if r is not None else self.function("erf", forms[0]))
+
+    def _arg(self, forms, xs):
+        s = self.sign(xs[0])
+        if s:
+            return _ZERO_FORM if s > 0 else _atom(("pi",))
+        parts = _split(xs[0], self)
+        if parts is not None:
+            self.chosen = _angle(*parts, self)
+        f = self.log(forms[0])
+        g = self.conjugate(f)
+        if g is None or any(a[0] == "f" for m in f[0] for a, k in m):
+            return None
+        return self.mul(self.sub(f, g), _atom(("z",), _HALF, -_HALF))
+
+    def _arctan2(self, forms, xs):
+        """The angle of (x, y), when it is a multiple of pi/60 (proved:
+        y*cos(t) = x*sin(t), and the value is near t)."""
+        y, x = (self.bounds(e, 64) for e in xs)
+        if x is None or y is None:
+            return None
+        t = math.atan2(float(y[0][0]), float(x[0][0])) / math.pi
+        q = Fraction(round(60 * t), 60)
+        if abs(t - q) > 1e-9:
+            return None
+        s, c = self.read(_sin_pi(q))[0], self.read(_sin_pi(q + _HALF))[0]
+        d = self.sub(self.mul(forms[0], c), self.mul(forms[1], s))
+        return _atom(("pi",), 1, q) if q and q > -1 and not d[0] else None
 
     def _binomial(self, forms, xs):
         n, k = _rational(forms[0]), _rational(forms[1])
@@ -713,10 +1173,10 @@ class _Reader:
         """Whether e is real, where the real inverse function is defined."""
         c = _py_number(e._s)
         if not isinstance(c, (int, Fraction)):
-            c = self.value(e)
-            if c is None or c[1]:
+            c = self.bounds(e, 64)
+            if c is None:
                 return False
-            c = c[0]
+            c = (c[0][0] + c[1][0]) / 2 if c[1][0] - c[0][0] < Fraction(1, 1 << 42) else c[0][0]
             if name.startswith("arct") or name == "arcsinh":
                 return name != "arctanh" or abs(c) < 1 - Fraction(1, 1 << 40)
             return c > 1 + Fraction(1, 1 << 40) if name == "arccosh" else abs(c) < 1 - Fraction(1, 1 << 40)
@@ -788,9 +1248,65 @@ class _Reader:
 
 
 _FUNCTIONS = frozenset(("log", "exp", "sqrt", "floor", "ceil", "abs", "sgn", "sign", "heaviside", "max", "min", "conjugate",
-                        "real_part", "imag_part", "factorial", "gamma", "binomial"))
+                        "real_part", "imag_part", "factorial", "gamma", "binomial", "erf", "erfc", "arg", "arctan2"))
 _TRIGONOMETRIC = frozenset(t + h for t in ("sin", "cos", "tan", "cot", "sec", "csc") for h in ("", "h"))
 _INVERSE = frozenset("arc" + t + h for t in ("sin", "cos", "tan") for h in ("", "h"))
+
+
+_SATURATING = ("P{ce}", "F4:tanh1", "F4:coth1", "F4:sech1", "F4:csch1", "F4:cosh1", "F4:sinh1", "F3:erf1", "F4:erfc1")
+_HUGE = 40000
+
+
+def _end(end, upper):
+    # A dyadic end of an enclosure; one nearer 0 than 2^-_HUGE is moved out.
+    m, k = end
+    if not m:
+        return Fraction(0), False
+    if k + abs(m).bit_length() < -_HUGE:
+        if upper == (m > 0):
+            return Fraction(1 if m > 0 else -1, 1 << _HUGE), True
+        return Fraction(0), True
+    return Fraction(m) * Fraction(2) ** k, False
+
+
+def _power_of_half(u):
+    # at least 2^-u, for u > 0
+    return Fraction(1, 1 << min(math.floor(u), _HUGE))
+
+
+def _negated(b):
+    return (-b[1][0], b[1][1]), (-b[0][0], b[0][1])
+
+
+def _add_bounds(a, b):
+    return tuple((x + y, p or q) for (x, p), (y, q) in zip(a, b))
+
+
+def _mul_bounds(a, b):
+    ends = [(x * y, p and (y != 0 or q) or q and (x != 0 or p)) for x, p in a for y, q in b]
+    lo, hi = min(t[0] for t in ends), max(t[0] for t in ends)
+    return (lo, all(t[1] for t in ends if t[0] == lo)), (hi, all(t[1] for t in ends if t[0] == hi))
+
+
+def _inverse_bounds(b):
+    (lo, p), (hi, q) = b
+    if not (lo > 0 or hi < 0):
+        return None
+    return (1 / hi, q), (1 / lo, p)
+
+
+def _floor_of(b):
+    (lo, _), (hi, is_open) = b
+    n = math.floor(lo)
+    return n if hi < n + 1 or hi == n + 1 and is_open else None
+
+
+def _ceil_of(b):
+    n = _floor_of(_negated(b))
+    return None if n is None else -n
+
+
+_PI = tuple(Fraction(3141592653589793238462643383279502884197 + i, 10 ** 39) for i in (0, 1))
 
 
 def _turns(turn, angle):
@@ -800,11 +1316,16 @@ def _turns(turn, angle):
     if angle.numerator.bit_length() + angle.denominator.bit_length() > 60:
         raise _Stop("work")
     # (angle/pi is irrational; these bounds of pi decide unless t is a boundary)
-    low = Fraction(3141592653589793238462643383279502884197, 10 ** 39)
-    ends = {math.ceil((turn + angle / p - 1) / 2) for p in (low, low + Fraction(1, 10 ** 39))}
+    ends = {math.ceil((turn + angle / p - 1) / 2) for p in _PI}
     if len(ends) != 1:
         raise _Stop("work")
     return ends.pop()
+
+
+def _sin_pi(q):
+    # sin(q*pi), as the symbolic ring writes it: with radicals where it can
+    from sage_all import pi, sin
+    return _expr(sin(Expression(_rat_s(q.numerator, q.denominator)) * pi))
 
 
 def _build(e, tag, xs):
@@ -819,6 +1340,175 @@ def _build(e, tag, xs):
     if tag == "pow":
         return xs[0] ** xs[1]
     return _expr(e.operator()(*xs))
+
+
+_REAL_ON_REALS = frozenset(("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch",
+                            "arctan", "arccot", "arcsinh", "arccsch", "erf", "erfc", "floor", "ceil", "max", "min",
+                            "gamma", "factorial", "zeta", "sgn", "sign", "heaviside", "arctan2"))
+_ZERO, _ONE_E = Expression("n0/1;"), Expression("n1/1;")
+
+
+def _real_imaginary(e):
+    """Exact real and imaginary parts of a constant, or None."""
+    if len(e._s) > _CHARS:
+        return None
+    try:
+        return _split(e, _Reader())
+    except (_Stop,) + _ERRORS:
+        return None
+
+
+def _is_zero_s(e):
+    return e._s == "n0/1;"
+
+
+def _split(e, reader):
+    reader.spend(20)
+    tag = e._op()[0]
+    if tag == "rational":
+        return e, _ZERO
+    if tag == "complex":
+        re, im = (Fraction(t) for t in e._s[1:].split(";")[:2])
+        return tuple(Expression(_rat_s(*c.as_integer_ratio())) for c in (re, im))
+    ops = e.operands()
+    if not ops:
+        return (e, _ZERO) if tag == "constant" else None
+    if tag in ("fun:abs", "fun:real_part", "fun:imag_part", "fun:arg"):
+        return e, _ZERO
+    parts = [_split(v, reader) for v in ops]
+    if any(p is None for p in parts):
+        return None
+    real = all(_is_zero_s(p[1]) for p in parts)
+    if tag == "add":
+        return (e, _ZERO) if real else (sum((p[0] for p in parts), _ZERO), sum((p[1] for p in parts), _ZERO))
+    if tag == "mul":
+        if real:
+            return e, _ZERO
+        r = _ONE_E, _ZERO
+        for p in parts:
+            r = _times(r, p)
+        return r
+    if tag == "pow":
+        return _split_power(e, parts[0], parts[1], reader)
+    name = tag[4:]
+    if name == "conjugate":
+        return parts[0][0], -parts[0][1]
+    if real and name in _REAL_ON_REALS:
+        return e, _ZERO
+    if len(parts) != 1:
+        return None
+    a, b = parts[0]
+    if name == "exp":
+        return _polar(a, b)
+    if name == "sqrt":
+        return _split_power(e, parts[0], (_ONE_E / 2, _ZERO), reader)
+    if name == "log":
+        if real and reader.sign(a) == 1:
+            return e, _ZERO
+        t = _angle(a, b, reader)
+        return None if t is None else (_modulus(a, b, reader).log(), t)
+    if real and name in ("arcsin", "arccos", "arccosh", "arctanh") and reader.within(name, a):
+        return e, _ZERO
+    if real or name not in _TRIGONOMETRIC:
+        return None
+    return _split_trigonometric(name, a, b)
+
+
+def _times(p, q):
+    (a, b), (c, d) = p, q
+    if _is_zero_s(b) and _is_zero_s(d):
+        return a * c, _ZERO
+    return a * c - b * d, a * d + b * c
+
+
+def _polar(a, b):
+    # e^(a + b*I)
+    r = a.exp()
+    return (r, _ZERO) if _is_zero_s(b) else (r * _fun("cos", b), r * _fun("sin", b))
+
+
+def _fun(name, *xs):
+    return Expression(_call("fun", name, *[x._s for x in xs])[0])
+
+
+def _modulus(a, b, reader):
+    if _is_zero_s(b):
+        return a if reader.sign(a) == 1 else -a
+    if _is_zero_s(a):
+        return b if reader.sign(b) == 1 else -b
+    return (a * a + b * b).sqrt()
+
+
+def _angle(a, b, reader):
+    """The argument of a + b*I in (-pi, pi], or None when a sign is not known."""
+    pi = Expression("cp")
+    s = 0 if _is_zero_s(b) else reader.sign(b)
+    t = 0 if _is_zero_s(a) else reader.sign(a)
+    if s is None or t is None or s == t == 0:
+        return None
+    if s == 0:
+        return _ZERO if t > 0 else pi
+    if t == 0:
+        return s * pi / 2
+    r = _fun("arctan", b / a)
+    return r if t > 0 else r + s * pi
+
+
+def _split_power(e, base, exponent, reader):
+    (a, b), (c, d) = base, exponent
+    n = _py_number(c._s) if _is_zero_s(d) else None
+    if isinstance(n, (int, Fraction)) and Fraction(n).denominator == 1:
+        n = int(n)
+        if _is_zero_s(b):
+            return e, _ZERO
+        if abs(n) > 64:
+            return None
+        re = im = _ZERO
+        for k in range(abs(n) + 1):
+            t = math.comb(abs(n), k) * a ** (abs(n) - k) * b ** k * (-1) ** (k // 2)
+            if k & 1:
+                im = im + t
+            else:
+                re = re + t
+        if n < 0:
+            m = (a * a + b * b) ** abs(n)
+            re, im = re / m, -im / m
+        return re, im
+    if _is_zero_s(b) and reader.sign(a) == 1:
+        if _is_zero_s(d):
+            return e, _ZERO
+        t = d * a.log()
+        r = a ** c
+        return r * _fun("cos", t), r * _fun("sin", t)
+    t = _angle(a, b, reader)
+    if t is None:
+        return None
+    m = _modulus(a, b, reader)
+    if _is_zero_s(d):
+        r, t = m ** c, c * t
+        return r * _fun("cos", t), r * _fun("sin", t)
+    return _polar(c * m.log() - d * t, c * t + d * m.log())
+
+
+def _split_trigonometric(name, a, b):
+    if name.endswith("h"):
+        # (sinh(z) = -I*sin(I*z), cosh(z) = cos(I*z), and so the others)
+        p, q = _split_trigonometric(name[:-1], -b, a)
+        if name in ("cosh", "sech"):
+            return p, q
+        return (q, -p) if name in ("sinh", "tanh") else (-q, p)
+    if name in ("sin", "csc"):
+        re, im = _fun("sin", a) * _fun("cosh", b), _fun("cos", a) * _fun("sinh", b)
+    elif name in ("cos", "sec"):
+        re, im = _fun("cos", a) * _fun("cosh", b), -_fun("sin", a) * _fun("sinh", b)
+    else:
+        s, t = _fun("sin", 2 * a), _fun("sinh", 2 * b)
+        m = _fun("cosh", 2 * b) + _fun("cos", 2 * a) if name == "tan" else _fun("cosh", 2 * b) - _fun("cos", 2 * a)
+        return s / m, (t if name == "tan" else -t) / m
+    if name in ("sin", "cos"):
+        return re, im
+    m = re * re + im * im
+    return re / m, -im / m
 
 
 def _parts(v):
@@ -836,34 +1526,6 @@ def _parts(v):
         q = p.exact_rational()
         r.append(Fraction(int(q.numerator()), int(q.denominator())))
     return r[0], r[1] if len(r) > 1 else Fraction(0)
-
-
-def _near_integer(x):
-    """The integer within 2^-20 of the constant x's numerical value, or None."""
-    prec, tiny = 128, Fraction(1, 1 << 20)
-    try:
-        while True:
-            v = _parts(x.n(prec))
-            if v is None or abs(v[1]) > tiny:
-                return None
-            v = v[0]
-            need = v.numerator.bit_length() - v.denominator.bit_length() + 64
-            if need <= prec:
-                break
-            if need > _EVAL_BITS:
-                return None
-            prec = need
-    except _ERRORS:
-        # (an exact zero has no certified digits)
-        try:
-            v = float(x)
-        except _ERRORS:
-            return None
-        if not math.isfinite(v) or abs(v) > 2.0 ** 40:
-            return None
-        v = Fraction(v)
-    n = round(v)
-    return n if abs(v - n) <= tiny else None
 
 
 def _log_ratio(x):
