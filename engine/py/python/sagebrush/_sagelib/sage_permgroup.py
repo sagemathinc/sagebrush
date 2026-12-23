@@ -17,7 +17,7 @@ from _sagebrush_lib._engine import call as _call
 
 __all__ = ["PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
            "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "AGL1",
-           "KleinFourGroup", "TransitiveGroup", "TransitiveGroups"]
+           "QuaternionGroup", "DiCyclicGroup", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups"]
 
 
 def _Int(x):
@@ -122,6 +122,17 @@ def _cycles_of(g):
     raise TypeError("cannot make a permutation from %r" % (g,))
 
 
+def _is_combinatorial_permutation(g):
+    combinat = _sys.modules.get("_sage_combinat")
+    return combinat is not None and isinstance(g, combinat.Permutation)
+
+
+def _membership_input(g):
+    if not g or isinstance(g, int) and g == 1:
+        return ()
+    return list(g) if _is_combinatorial_permutation(g) else g
+
+
 def _images(g, n=None, exact_domain=False):
     """0-based images, padded to n when given."""
     if isinstance(g, PermutationGroupElement):
@@ -187,6 +198,10 @@ class PermutationGroupElement:
         e._im = tuple(im)
         e._parent = parent
         return e
+
+    def __reduce_ex__(self, protocol):
+        # (protocols 0 and 1 cannot save __slots__ by themselves)
+        return object.__reduce_ex__(self, max(protocol, 2))
 
     def parent(self):
         """The group the permutation belongs to.
@@ -485,6 +500,8 @@ class PermutationGroup:
     """
 
     def __init__(self, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
+        if type(self) is PermutationGroup:
+            self.__class__ = _Generated
         if gens is None:
             gens = []
         if isinstance(gens, PermutationGroup):
@@ -501,6 +518,126 @@ class PermutationGroup:
         self._n = n
         self._gens = [tuple(i + list(range(len(i), n))) for i in ims]
         self._cache = {}
+
+    def _natural_action(self):
+        return isinstance(self, (SymmetricGroup, AlternatingGroup))
+
+    def _classes(self):
+        if "classes" not in self._cache:
+            if isinstance(self, SymmetricGroup):
+                # Character columns follow the public cycle-type order.
+                data = [(c.representative(), c.cardinality()) for c in self.conjugacy_classes()]
+            else:
+                data = [(self._elt(im), _Int(size)) for im, size in self._q("classes", natural=self._natural_action())]
+            self._cache["classes"] = data
+        return self._cache["classes"]
+
+    def _class_index(self, g):
+        x = self(g)
+        data = self._classes()
+        if isinstance(self, SymmetricGroup):
+            t = x.cycle_type()
+            return next(i for i, (y, _) in enumerate(data) if y.cycle_type() == t)
+        if "class_indices" not in self._cache:
+            self._cache["class_indices"] = {y._im: i for i, (y, _) in enumerate(data)}
+        indices = self._cache["class_indices"]
+        if x._im not in indices:
+            indices[x._im] = self._q("class_index", g=list(x._im), natural=self._natural_action())
+        return indices[x._im]
+
+    def conjugacy_classes_representatives(self):
+        """One representative of each conjugacy class, in character column order."""
+        return [x for x, size in self._classes()]
+
+    def conjugacy_classes(self):
+        return [_ConjugacyClass(self, x, i) for i, (x, size) in enumerate(self._classes())]
+
+    def conjugacy_class(self, g):
+        if isinstance(self, SymmetricGroup):
+            if isinstance(g, PermutationGroupElement):
+                if not isinstance(g.parent(), SymmetricGroup) or len(g._im) != self._n:
+                    if g.is_one() and self._n:
+                        raise ValueError("empty cycle type")
+                    raise TypeError("expected an element of this symmetric group")
+                rep = self(g)
+                partition = rep.cycle_type()
+            else:
+                if isinstance(g, str):
+                    raise TypeError("expected a partition or permutation")
+                rep = None
+                partition = [operator.index(x) for x in g]
+                while partition and not partition[-1]:
+                    partition.pop()
+                if (sum(partition) != self._n or any(m <= 0 for m in partition)
+                        or sorted(partition, reverse=True) != partition):
+                    raise ValueError("invalid cycle type")
+            return _SymmetricClass(self, partition, rep)
+        if not isinstance(g, PermutationGroupElement):
+            if isinstance(g, int) or _is_combinatorial_permutation(g):
+                from sage_all import GAPError
+                raise GAPError("expected a permutation group element")
+            raise TypeError("expected a permutation group element")
+        # The conjugation action extends to permutations outside the
+        # group. Such orbits have no column in the character table.
+        if g not in self:
+            return _ConjugacyClass(self, g, None)
+        return _ConjugacyClass(self, self(g), self._class_index(g))
+
+    def center(self):
+        if self.is_abelian():
+            return _Subgroup(self, self.gens())
+        if self._natural_action() or getattr(self, "_simple", False):
+            return _Subgroup(self, [])
+        return self.centralizer(self)
+
+    def _stabilizing(self, other, name):
+        if isinstance(other, PermutationGroup):
+            gens = other.gens()
+        elif isinstance(other, PermutationGroupElement):
+            gens = [other]
+        else:
+            from sage_all import GAPError
+            raise GAPError("expected a permutation group or an element")
+        if all(g.is_one() for g in gens):
+            return _Subgroup(self, self.gens())
+        # Work on the union of the two domains, fixing added points.
+        # Only the ambient group's elements can occur in the result.
+        n = max(self._n, max(len(g._im) for g in gens))
+        ambient = self if n == self._n else PermutationGroup(self.gens(), domain=range(1, n+1))
+        result = ambient._q(name, sub=[_images(g, n) for g in gens])
+        return _Subgroup(self, [self._elt(g[:self._n]) for g in result])
+
+    def centralizer(self, other):
+        return self._stabilizing(other, "centralizer")
+
+    def normalizer(self, other):
+        return self._stabilizing(other, "normalizer")
+
+    def _character_data(self):
+        if "characters" not in self._cache:
+            from _sage_characters import character_data
+            self._cache["characters"] = character_data(self)
+        return self._cache["characters"]
+
+    def character_table(self):
+        """Irreducible character rows in a common cyclotomic field."""
+        from sage_all import matrix
+        K, rows, _ = self._character_data()
+        return matrix(K, [list(row) for row in rows])
+
+    def irreducible_characters(self):
+        from _sage_characters import ClassFunction
+        chars = [ClassFunction(self, row) for row in self._character_data()[2]]
+        for chi, det in zip(chars, self._cache.get("determinants", ())):
+            chi._det = det
+        return chars
+
+    def character(self, values):
+        from _sage_characters import ClassFunction
+        return ClassFunction(self, values)
+
+    def trivial_character(self):
+        return self.character([1] * len(self._classes()))
 
     # --- the engine
     def _q(self, *what, **args):
@@ -561,7 +698,7 @@ class PermutationGroup:
         # (the trivial group's generators are [()], as Sage lists them)
         return [self._elt(g) for g in self._gens] or [self._elt(range(self._n))]
 
-    def gen(self, i=0):
+    def gen(self, i=None):
         """The i-th generator.
 
         EXAMPLES::
@@ -569,7 +706,12 @@ class PermutationGroup:
             sage: DihedralGroup(4).gen(1)
             (2,4)
         """
-        return self.gens()[i]
+        gens = self.gens()
+        if i is None:
+            if len(gens) != 1:
+                raise ValueError("specify a generator index")
+            return gens[0]
+        return gens[i]
 
     def ngens(self):
         """The number of generators.
@@ -684,7 +826,7 @@ class PermutationGroup:
             if isinstance(self, SymmetricGroup):
                 d = list(self.domain())
                 pairs = [(i + 1, self([(d[i], d[i + 1])])) for i in range(len(d) - 1)]
-            elif type(self) is PermutationGroup:
+            elif type(self) in (_Generated, _Subgroup):
                 pairs = [(i, g) for i, g in enumerate(bounded(self.gens()))]
             else:
                 raise NotImplementedError("the default generators of %s's Cayley graph are not Sage's in Sagebrush: give generators=" % type(self).__name__)
@@ -714,8 +856,12 @@ class PermutationGroup:
         return G
 
     def __contains__(self, g):
+        # A combinatorial permutation keeps its degree even when its
+        # last points are fixed. Group elements can drop fixed points.
+        if _is_combinatorial_permutation(g) and len(g) > self._n:
+            return False
         try:
-            im = _images(g, self._n)
+            im = _images(_membership_input(g), self._n)
         except (TypeError, ValueError):
             return False
         if len(im) > self._n:
@@ -724,12 +870,43 @@ class PermutationGroup:
             im = im[:self._n]
         return self._contains_images(im)
 
+    def __reduce_ex__(self, protocol):
+        # A subgroup refers to its ambient group, and the named groups'
+        # __new__ takes a degree: copies are made from the state alone.
+        # The character table is left out: its numbers cannot be pickled with
+        # protocols 0 and 1, and a copy computes it again when asked.
+        r = object.__reduce_ex__(self, protocol)
+        if not isinstance(r, tuple) or len(r) < 3:
+            return r  # (a subclass with its own __reduce__)
+        pair = isinstance(r[2], tuple) and len(r[2]) == 2  # (a subclass with __slots__)
+        state = r[2][0] if pair else r[2]
+        if isinstance(state, dict) and isinstance(state.get("_cache"), dict) and "characters" in state["_cache"]:
+            state = dict(state, _cache={k: v for k, v in state["_cache"].items() if k not in ("characters", "determinants")})
+            r = tuple(r[:2]) + ((state, r[2][1]) if pair else state,) + tuple(r[3:])
+        if type(self).__module__ == __name__ and getattr(r[0], "__name__", "") == "__newobj__":
+            return (_bare, (type(self),)) + tuple(r[2:])
+        return r
+
+    def __setstate__(self, state):
+        # (pickles made before generated groups had their own class)
+        if type(self) is PermutationGroup:
+            self.__class__ = _Generated
+        # (a subclass with __slots__ has a pair as its state)
+        state, slots = state if isinstance(state, tuple) else (state, None)
+        self.__dict__.update(state or {})
+        for name, value in (slots or {}).items():
+            setattr(self, name, value)
+
     def __eq__(self, other):
         # (the same permutations, whatever the degrees: SymmetricGroup(1) ==
         # AlternatingGroup(2), as in Sage, B71-F11)
         if not isinstance(other, PermutationGroup):
             return False
-        return self is other or (self.order() == other.order() and other.is_subgroup(self))
+        if self is other:
+            return True
+        if hasattr(self, "_ambient") and self._ambient != getattr(other, "_ambient", other):
+            return False
+        return self.order() == other.order() and other.is_subgroup(self)
 
     def __ne__(self, other):
         return not self == other
@@ -856,8 +1033,7 @@ class PermutationGroup:
             sage: H = G.subgroup([G('(1,2,3,4)')]); H.order()
             4
         """
-        H = PermutationGroup([PermutationGroupElement(g, self) for g in gens], domain=range(1, self._n + 1))
-        return H
+        return _Subgroup(self, [PermutationGroupElement(g, self) for g in gens])
 
     def random_element(self):
         """A random element.
@@ -991,7 +1167,7 @@ class PermutationGroup:
             6
         """
         r = self._q("stabilizer", point=int(point) - 1)
-        H = self._sub(r["gens"])
+        H = _Subgroup(self, [self._elt(g) for g in r["gens"]])
         H._cache["order"] = r["order"]
         return H
 
@@ -1004,6 +1180,7 @@ class PermutationGroup:
             (12, 12)
         """
         r = self._q("derived_subgroup")
+        # (without an ambient group, as Sage's commutator())
         H = self._sub(r["gens"])
         H._cache["order"] = r["order"]
         return H
@@ -1020,7 +1197,7 @@ class PermutationGroup:
         """
         out = []
         for r in self._q("derived_series"):
-            H = self._sub(r["gens"])
+            H = _Subgroup(self, [self._elt(g) for g in r["gens"]])
             H._cache["order"] = r["order"]
             out.append(H)
         return out
@@ -1112,6 +1289,118 @@ class PermutationGroup:
         if r.get("exact", True):
             return d
         return CycleTypeSample(d, int(samples))
+
+
+def _bare(cls):
+    return object.__new__(cls)
+
+
+class _Generated(PermutationGroup):
+    # Generated groups and named groups must be sibling types: Python
+    # otherwise tries the named subclass first even on the right of ==,
+    # bypassing a left subgroup's ambient comparison.
+    pass
+
+
+class _Subgroup(PermutationGroup):
+    def __init__(self, ambient, gens):
+        super().__init__(gens, domain=ambient.domain(), canonicalize=False)
+        self._ambient = ambient
+
+    def __repr__(self):
+        if not hasattr(self, "_ambient"):  # (an older pickle of a stabilizer in PSL or PGL)
+            return super().__repr__()
+        return "Subgroup generated by %s of (%s)" % (list(self.gens()), self._ambient)
+
+    def ambient_group(self):
+        return self._ambient
+
+
+class _ClassOrbit:
+    def __init__(self, group, rep, index):
+        self._group, self._rep, self._index = group, rep, index
+        self._size = None if index is None else group._classes()[index][1]
+        self._orbit = None
+
+    def __len__(self):
+        return int(self.cardinality())
+
+    def __contains__(self, x):
+        x = self._group(_membership_input(x))
+        if isinstance(self._group, SymmetricGroup):
+            return x.cycle_type() == self._partition
+        return self._index is not None and self._group._class_index(x) == self._index
+
+    def _generate_orbit(self):
+        # Enumerate only the orbit, even for a very large acting group.
+        # The size of an external orbit is unknown until it closes.
+        from _sage_characters import admit
+        rep = self.representative()
+        n = max(self._group._n, len(rep._im))
+        gens = self._group.gens()
+        cost = 320 + 40*n
+        admit("Conjugacy class", cost*(len(gens) + (self._size or 1)))
+        steps = [(h.inverse(), h) if isinstance(self._group, SymmetricGroup)
+                 else (h, h.inverse()) for h in gens]
+        xs, seen = [rep], {rep}
+        for x in xs:
+            for h, inv in steps:
+                y = h * x * inv
+                if y not in seen:
+                    if self._size is None:
+                        admit("Conjugacy class", cost*(len(gens)+len(xs)+1))
+                    seen.add(y)
+                    xs.append(y)
+        return xs
+
+    def list(self):
+        g = self._group
+        from _sage_characters import admit
+        if self._size is None:
+            self.cardinality()
+        if self._orbit is not None:
+            return list(self._orbit)
+        if isinstance(g, SymmetricGroup):
+            return self._generate_orbit()
+        admit("Conjugacy class", int(self.cardinality())*(320+40*g._n))
+        xs = [g._elt(x) for x in g._q("class_members", g=list(self._rep._im))]
+        xs.remove(self._rep)
+        return [self._rep] + xs
+
+    def __iter__(self):
+        return iter(self.list())
+
+
+# Keep these classes as siblings. Sage compares a symmetric class by
+# cycle type and a generic class by its members. A subclass would get
+# priority even on the right side of a mixed comparison.
+class _ConjugacyClass(_ClassOrbit):
+    def __repr__(self):
+        return "Conjugacy class of %s in %s" % (self._rep, self._group)
+
+    def representative(self):
+        return self._rep
+
+    an_element = representative
+
+    def cardinality(self):
+        if self._size is None:
+            self._orbit = self._generate_orbit()
+            self._size = _Int(len(self._orbit))
+        return self._size
+
+    def __eq__(self, other):
+        if not isinstance(other, _ClassOrbit):
+            return False
+        # Generic equality compares sets of elements coerced into
+        # their own groups. An external orbit cannot be so coerced.
+        if self._index is None or (other._index is None and not isinstance(other._group, SymmetricGroup)):
+            raise ValueError("representative outside its acting group")
+        if self._group == other._group:
+            return other.representative() in self
+        if self.cardinality() != other.cardinality():
+            return False
+        return set(self) == set(other)
 
 
 class CycleTypeSample(dict):
@@ -1212,15 +1501,19 @@ class SymmetricGroup(_Named):
 
     def conjugacy_classes(self):
         """Classes in ascending order of cycle type, without enumerating the group."""
+        from _sage_characters import _admit_partitions
         from _sage_combinat import Partitions, _admit_depth
+        _admit_partitions(self._n, False)
         types = Partitions(self._n)
         _admit_depth(int(types.cardinality()) & ~1023, "The conjugacy classes of %s" % self)
         return [_SymmetricClass(self, p) for p in types][::-1]
 
 
-class _SymmetricClass:
-    def __init__(self, group, partition):
-        self._group = group
+class _SymmetricClass(_ClassOrbit):
+    # No engine index or stored orbit. Keep classes cheap when only a
+    # few representatives of a large symmetric group will be requested.
+    def __init__(self, group, partition, rep=None):
+        super().__init__(group, rep, None)
         self._partition = partition
 
     def __repr__(self):
@@ -1228,18 +1521,25 @@ class _SymmetricClass:
 
     def __eq__(self, other):
         if not isinstance(other, _SymmetricClass):
-            return NotImplemented
+            return False
         return self._partition == other._partition and self._group == other._group
 
     def representative(self):
+        if self._rep is not None:
+            return self._rep
         images = []
         for size in self._partition:
             start = len(images)
             images.extend(range(start + 1, start + int(size)))
             images.append(start)
-        return self._group._elt(images)
+        self._rep = self._group._elt(images)
+        return self._rep
+
+    an_element = representative
 
     def cardinality(self):
+        if self._size is not None:
+            return self._size
         # Divide n! by rotations within cycles and permutations of
         # cycles of equal length.
         from math import factorial
@@ -1249,7 +1549,8 @@ class _SymmetricClass:
             k = int(size)
             seen[k] = seen.get(k, 0) + 1
             count //= k * seen[k]
-        return _Int(count)
+        self._size = _Int(count)
+        return self._size
 
 
 class AlternatingGroup(_Named):
@@ -1265,6 +1566,12 @@ class AlternatingGroup(_Named):
 
     def __init__(self, n):
         pass
+
+    def gens(self):
+        n = self._n
+        if n < 4:
+            return super().gens()[:1]
+        return [self(tuple(range(1, n + n%2))), self((n-2, n-1, n))]
 
 
 class CyclicPermutationGroup(_Named):
@@ -1407,6 +1714,10 @@ class _ProjectiveDomain:
 
     def __init__(self, n):
         self._points = range(1, n + 1)
+
+    def __reduce__(self):
+        # (a range cannot be pickled here)
+        return (_ProjectiveDomain, (len(self),))
 
     def __len__(self):
         return len(self._points)
@@ -1720,14 +2031,13 @@ class _Projective(_Named):
         if point != 1:
             # The engine supplies generators for other base points.
             h = super().stabilizer(point)
-            group = _ProjectiveStabilizer(h.gens(), domain=self.domain(), canonicalize=False)
+            group = _ProjectiveStabilizer(self, h.gens())
             group._cache["order"] = h.order()
             self._change_base(point - 1)
             return group
         _, gens, trans = self._chain()[1]
         self._change_base(0)
-        group = _ProjectiveStabilizer([self._elt(g) for g in gens],
-                                      domain=range(1, self._n + 1), canonicalize=False)
+        group = _ProjectiveStabilizer(self, [self._elt(g) for g in gens])
         group._orbit = tuple(_Int(i + 1) for i in trans)
         return group
 
@@ -1777,7 +2087,7 @@ class _Projective(_Named):
             yield self._elt(g)
 
 
-class _ProjectiveStabilizer(PermutationGroup):
+class _ProjectiveStabilizer(_Subgroup):
     _orbit = None
 
     def domain(self):
@@ -1889,6 +2199,34 @@ def AGL1(p):
         20
     """
     return _named("agl1", p, _Named, "The affine group AGL(1, %d) as a permutation group" % int(p))
+
+
+def DiCyclicGroup(n):
+    """The dicyclic group of order 4n, acting on two 2-power cycles
+    and one cycle for the odd part of n when nontrivial.
+    """
+    from _sage_characters import admit
+    n = _named_degree(n)
+    if n < 2:
+        raise ValueError("expected n >= 2")
+    admit("Dicyclic group", 4*n*128)
+    m = 2 * (n & -n)
+    a = [tuple(range(1, m+1)), tuple(range(m+1, 2*m+1))]
+    b = [(i+1, m+1+(-i)%m, i+1+m//2, m+1+(m//2-i)%m) for i in range(m//2)]
+    start, q = 2*m+1, 2*n//m
+    if q > 1:
+        a.append(tuple(range(start, start+q)))
+        b.extend((start+j, start+q-1-j) for j in range(q//2))
+    group = _Named([a, b])
+    group._dicyclic = True
+    group._text = "Dicyclic group of order %d as a permutation group" % (4*n)
+    return group
+
+
+def QuaternionGroup():
+    group = DiCyclicGroup(2)
+    group._text = "Quaternion group of order 8 as a permutation group"
+    return group
 
 
 def KleinFourGroup():
@@ -2015,6 +2353,15 @@ class TransitiveGroups:
         return isinstance(G, TransitiveGroup) and G._n == self._n
 
 
+class _GaloisLog:
+    # (not a lambda: the group must be picklable, its subgroups refer to it)
+    def __init__(self, lines):
+        self._lines = lines
+
+    def __call__(self):
+        print("\n".join(self._lines))
+
+
 def galois_group(f, proof=None):
     """The Galois group of an irreducible polynomial over QQ (degree <= 13, or 17, 19, 23),
     given by its integer coefficients (constant term first), as a
@@ -2037,6 +2384,5 @@ def galois_group(f, proof=None):
     r = _call("galois_group", f=",".join(c), proof=proof)
     G = TransitiveGroup(r["n"], r["k"])
     G.proven = r["proven"]
-    G._log = r["log"]
-    G.galois_log = lambda: print("\n".join(G._log))
+    G.galois_log = _GaloisLog(r["log"])
     return G

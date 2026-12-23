@@ -1745,6 +1745,41 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                 let k = size(v, "count", Some(1), 1 << 20)?;
                 perm_json(&(0..k).map(|_| g.random(&mut rng)).collect::<Vec<_>>())
             }
+            "centralizer" | "normalizer" => {
+                let h = Group::new(n, perms(n, v.get("sub"))?)?;
+                let generators = sagebrush_group::characters::stabilizing(&g, &h, w == "normalizer")?;
+                hold_for_reply(op_reserve("stabilizer reply", generators.len() as u64 * (n as u64 + 1) * 96)?);
+                perm_json(&generators)
+            }
+            "classes" | "characters" | "class_index" | "class_members" => {
+                let c = sagebrush_group::characters::Classes::new(&g, v["natural"] == true)?;
+                match w.as_str() {
+                    // The enumeration and splitting guards expire before
+                    // serialization. Hold the JSON tree and growing reply
+                    // separately (96 bytes per array or numeric entry).
+                    "classes" => {
+                        let classes = c.summary();
+                        hold_for_reply(op_reserve("class summary reply", classes.len() as u64 * (n as u64 + 3) * 96)?);
+                        json!(classes)
+                    }
+                    "characters" => {
+                        let rows = c.characters()?;
+                        let nodes: u64 = rows.iter().map(|row| 1 + row.iter().map(|s| 1 + s.len() as u64).sum::<u64>()).sum();
+                        hold_for_reply(op_reserve("character spectra reply", nodes * 96)?);
+                        json!(rows)
+                    }
+                    _ => {
+                        let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
+                        if w == "class_members" {
+                            let orbit = c.orbit(&x[0])?;
+                            hold_for_reply(op_reserve("class members reply", orbit.len() as u64 * (n as u64 + 1) * 96)?);
+                            perm_json(orbit)
+                        } else {
+                            json!(c.locate(&x[0])?)
+                        }
+                    }
+                }
+            }
             "elements" => {
                 let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(100_000);
                 match g.elements(limit) {
@@ -2642,6 +2677,21 @@ mod panic_record_tests {
 #[cfg(test)]
 mod tests {
     use super::call;
+
+    #[test]
+    fn permutation_replies_hold_space_until_serialization() {
+        let release = super::ReleaseHeld;
+        let r = super::perm_group(&serde_json::json!({
+            "n": 3, "gens": [[1,2,0]], "sub": [[1,2,0]], "g": [1,2,0],
+            "what": ["classes", "class_members", "characters", "centralizer", "normalizer"]
+        })).unwrap();
+        assert_eq!(r["classes"], serde_json::json!([[[0,1,2],1], [[1,2,0],1], [[2,0,1],1]]));
+        assert_eq!(r["class_members"], serde_json::json!([[1,2,0]]));
+        assert_eq!(r["characters"].as_array().unwrap().len(), 3);
+        super::HELD_FOR_REPLY.with(|h| assert_eq!(h.borrow().len(), 5));
+        drop(release);
+        super::HELD_FOR_REPLY.with(|h| assert!(h.borrow().is_empty()));
+    }
 
     fn ok(req: &str) -> serde_json::Value {
         let r: serde_json::Value = serde_json::from_str(&call(req)).unwrap();
