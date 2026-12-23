@@ -95,8 +95,8 @@ def _apply(sess, call, args, formals, flags, fn):
     a = dict(args)
     rate = a.get("rate")
     if isinstance(rate, RVector) and rate.attrs and "class" in rate.attrs and "factor" in rate.attrs["class"].data:
-        # (R's exponential functions divide by rate in R code, where a factor gives Ops.factor's warning and a
-        # plain NA of the factor's length, at least 1: copied, as R 4.5.3 gives it)
+        # (R 4.5.3 warns that '/' isn't meaningful for factors and returns as many NAs as the factor has elements, one for
+        # an empty factor: test_2.R, dist2-43, dist2-44 and dist2-50)
         sess.warn(chr(0x2018) + "/" + chr(0x2019) + " not meaningful for factors",
                   PLAIN)
         # (only its length is kept here; its NA values are made inside the reservation below)
@@ -150,10 +150,9 @@ def _ln1p(x):
     return math.log1p(x) if x > -1 else (-INF if x == -1 else NAN)
 
 
-def _logp(p, lower, log_p):
-    """The tail wanted, or its log, where P(X <= x) = p is 0 or 1."""
-    if not lower:
-        p = 1.0 - p
+def _certain(below, lower, log_p):
+    """A tail that is 0 or 1, or its log: below says that all the probability lies at or below the point."""
+    p = 1.0 if below == lower else 0.0
     return _ln(p) if log_p else p
 
 
@@ -184,7 +183,9 @@ def _exp_half_sq(x):
 
 def _lower(x):
     """The standard normal's lower tail at x <= 0: 0 below -40, where it is under 3.7e-350, and by _erfcx from
-    t = -x / sqrt(2) = 2 on, x = -sqrt(8)."""
+    t = -x / sqrt(2) = 2 on, x = -sqrt(8).  erfc multiplies the rounding of t by 2 t^2, and the fraction's 60 terms are too few
+    for a small t.  Worst errors in 4,000 points of an interval, against mpmath, erfc's first: 10 and 6,300 ulps from -sqrt(8)
+    to -2, 9 and 3 from -2.83 to -2.7, 16 and 3 from -2.95 to -sqrt(8), 27 and 3 from -5 to -3.5."""
     if x < -40.0:
         return 0.0
     if x < -2.8284271247461903:
@@ -195,6 +196,8 @@ def _lower(x):
 def _log_lower(x):
     """log of the standard normal's lower tail at x; -Inf only where x^2 / 2 itself leaves the doubles."""
     if x > 0:
+        # (1 minus the other tail, by symmetry; log1p keeps a small tail that 1 - tail would round away: within 9.3 ulps for x to
+        # 37, where log(1 - tail) loses every digit: test_6.R, d6-zero-pnorm, test_2.R, dist2-4)
         return math.log1p(-_lower(-x))
     if x < -2.8284271247461903:
         t = -x * SQRT1_2
@@ -215,6 +218,8 @@ def _pnorm_std(x, lower, log_p):
         x = -x
     if log_p:
         return _log_lower(x)
+    # (above 0 as 1 minus the other tail, by symmetry: that tail is at most 1/2, so its error counts at most once in the
+    # result's: within 0.9 ulps of the exact value, erfc's own form for x > 0 within 1.03, against mpmath)
     return _lower(x) if x <= 0 else 1.0 - _lower(-x)
 
 
@@ -242,10 +247,10 @@ def pnorm(x, mu, sigma, lower, log_p):
         return NAN
     # (x - mean infinite is certain either way, sd = Inf too, where the quotient would be Inf / Inf: test_7.R, d7-pnorm-*)
     if sigma == 0 or math.isinf(x - mu):
-        return _logp(0.0 if x < mu else 1.0, lower, log_p)
+        return _certain(x >= mu, lower, log_p)
     z = (x - mu) / sigma
     if abs(z) >= Z_CERTAIN:
-        return _logp(0.0 if z < 0 else 1.0, lower, log_p)
+        return _certain(z > 0, lower, log_p)
     return _pnorm_std(z, lower, log_p)
 
 
@@ -285,6 +290,8 @@ def _as241(q, r):
 def _qnorm_std(p, lower, log_p):
     """The standard normal quantile; p in range (boundaries handled by the caller)."""
     if log_p:
+        # (exp(p) decides only the side and the centre, |q| <= 0.425: there it is within 2^-54 of the probability, about what an
+        # ulp of p changes it by where q is near 0 (test_8.R, d8-qnorm-log-centre).  The tails take the logs themselves)
         prob, lp, l1mp = math.exp(p), p, _log1mexp(p)
     else:
         # (the upper tail's log as log(1 - p), not log1p(-p): R 4.5.3's last bit in the tails, #16131.  It is only
@@ -330,6 +337,9 @@ def qnorm(p, mu, sigma, lower, log_p):
         return NAN
     if sigma == 0:
         return mu
+    # (For sd > 0, P(X <= q) = P(Z <= (q - mean) / sd), so q is the quantile when (q - mean) / sd = z, Z's quantile: solved for
+    # q, mean + sd z.  That is two roundings, u |sd z| + u |q| at most to first order, u = 2^-53.  sd (mean / sd + z), the same
+    # number, has a third, of mean / sd, which can also leave the doubles for a small sd: test_8.R, d8-qnorm-scale, fails with it)
     return mu + sigma * _qnorm_std(p, lower, log_p)
 
 
@@ -355,6 +365,10 @@ def punif(x, a, b, lower, log_p):
         p = (x - a) / (b - a)
     if lower:
         return _ln(p) if log_p else p
+    # (P(X > x) is the integral of the density 1 / (b - a) from x to b, so (b - x) / (b - a): three roundings, a relative error of
+    # at most 3 u to first order, u = 2^-53, for every x.  1 - p is the same number, but p's own error of up to 3 u p is then
+    # relative to 1 - p, without a bound as x nears b: dist-inexact/test_1.R, r-matched-punif-112, and test_8.R, d8-punif-upper,
+    # fail with it)
     u = (b - x) / (b - a) if a < x < b else 1.0 - p
     return _ln(u) if log_p else u
 
@@ -392,7 +406,7 @@ def pexp(x, rate, lower, log_p):
     if scale < 0:
         return NAN
     if x <= 0:
-        return _logp(0.0, lower, log_p)
+        return _certain(False, lower, log_p)
     if rate == -INF:
         # (deliberately R 4.5.3's output, though not a probability: -Inf for the lower tail, NaN for its log,
         # Inf for the upper tail and its log; the oracle is the reference, so don't "fix" it)
@@ -401,6 +415,7 @@ def pexp(x, rate, lower, log_p):
         return INF
     u = -x / scale if scale > 0 else -INF  # (log of the upper tail; a zero scale, rate Inf, puts all mass at 0)
     if lower:
+        # (1 - exp(u) without the cancellation of a small u: test_2.R, dist2-21, and its log, test_6.R, d6-zero-punif-pexp)
         return _log1mexp(u) if log_p else -math.expm1(u)
     return u if log_p else math.exp(u)
 
@@ -913,19 +928,24 @@ def _quantile(p, lower, log_p, mean, sd, skew, tail, top):
     # below only keeps an infinite value, z^2 or a gap over a small slope, from int() and ceil(): any finite double would
     # do, as k is kept inside the bracket and a cut step is taken up by the next one)
     k = mean[0] // mean[1] + int(max(-1e308, min(away, 1e308)))
-    # (to the integer up to 2^60, and beyond to well within a double's rounding, where the masses are too small to tell
-    # neighbours apart)
+    # (to the integer up to 2^60, and beyond to a relative 2^-60, an error of 1/128 of an ulp in the double returned.  Stopping
+    # at 2^-56 or 2^-53 gives the same 900 random quantiles, at 2^-64 it takes half as many tails again: there the masses are too
+    # small to tell neighbours apart)
     while hi is None or hi - lo > max(1, hi >> 60):
         k = max(lo + 1, k if hi is None else min(hi - 1, k))
         value, mass, upper = tail(k)
         if upper == goal_upper:
-            # (the log of this tail to the next one's, without the nearest mass: log(1 - mass / tail))
+            # (the log of this tail to the next one's, without the nearest mass: log(1 - mass / tail).  A mass that is the whole tail
+            # to the tail's own 2^-70 (_SUM_STOP) may come out equal to it, and -1e-30, under 2^-99, only keeps log(0) away.
+            # The slope chooses the next k, never the answer: with 1e-20 or 1e-37 all of 900 random quantiles and
+            # the number of tails, 2,004, are the same; with 1e-3 the quantiles are, for 2,125 tails)
             slope = -_log1mexp(min(_to_float(mass - value), -1e-30))
         else:
             value = _log_complement(value)
             slope = _exp_float(mass - value)
         gap = value - goal if goal_upper else goal - value
-        # (the slope is no less than 1e-300: a mass can leave the doubles where its tail doesn't)
+        # (a mass can leave the doubles where its tail doesn't, and a slope of 0 can't be divided by.  1e-300 is any small
+        # positive number: with 1e-200 or 5e-324 the 900 quantiles and the number of tails are the same)
         step = math.ceil(max(-1e308, min(_to_float(gap) / max(slope, 1e-300), 1e308)))
         if gap <= 0:
             hi, step = k, min(step, -max(1, k >> 61))
@@ -980,11 +1000,11 @@ def pbinom(x, n, p, lower, log_p):
     if n < 0:
         return NAN
     if x < 0:
-        return _logp(0.0, lower, log_p)
+        return _certain(False, lower, log_p)
     if x + FLOOR_FUZZ >= n or p == 0:
-        return _logp(1.0, lower, log_p)
+        return _certain(True, lower, log_p)
     if p == 1:
-        return _logp(0.0, lower, log_p)
+        return _certain(False, lower, log_p)
     from ._distmath import _prob
     value, _, upper = _binom_tail(math.floor(x + FLOOR_FUZZ), n, *_odds(p))
     return _prob(value, upper == lower, log_p)
@@ -1033,11 +1053,11 @@ def ppois(x, lam, lower, log_p):
     if lam < 0:
         return NAN
     if x < 0:
-        return _logp(0.0, lower, log_p)
+        return _certain(False, lower, log_p)
     if lam == 0 or math.isinf(x):
-        return _logp(1.0, lower, log_p)
+        return _certain(True, lower, log_p)
     if math.isinf(lam):
-        return _logp(0.0, lower, log_p)
+        return _certain(False, lower, log_p)
     from ._distmath import _prob
     value, _, upper = _pois_tail(math.floor(x + FLOOR_FUZZ), *lam.as_integer_ratio())
     return _prob(value, upper == lower, log_p)
@@ -1057,16 +1077,12 @@ def qpois(pr, lam, lower, log_p):
 
 # ---------------------------------------------------------------- Student t and F
 
-def _cdf_boundary(at_top, lower, log_p):
-    hit = at_top == lower
-    return (0.0 if hit else -INF) if log_p else float(hit)
-
-
 def pt(x, df, lower, log_p):
     if df <= 0:
         return NAN
     if math.isinf(x):
-        return _cdf_boundary(x > 0, lower, log_p)
+        return _certain(x > 0, lower, log_p)
+    # (the t distribution is symmetric about 0: 1/2 on either side, for every df: test_4.R, t-log-lower-*, test_8.R, d8-t-half)
     if x == 0:
         return -LN2 if log_p else 0.5
     from ._distmath import t_probability
@@ -1081,6 +1097,7 @@ def qt(p, df, lower, log_p):
         return INF if side else -INF
     if df <= 0:
         return NAN
+    # (0 by the same symmetry; bisection can't end there: test_8.R, d8-t-half)
     if not log_p and p == 0.5:
         return 0.0
     from ._distmath import t_quantile
@@ -1105,11 +1122,11 @@ def pf(x, df1, df2, lower, log_p):
     if df1 <= 0 or df2 <= 0:
         return NAN
     if x <= 0 or math.isinf(x):
-        return _cdf_boundary(x > 0, lower, log_p)
+        return _certain(x > 0, lower, log_p)
     if df1 == df2 == INF:
         if x == 1:
             return -LN2 if log_p else 0.5
-        return _cdf_boundary(x > 1, lower, log_p)
+        return _certain(x > 1, lower, log_p)
     from ._distmath import f_probability
     a, b = _f_shapes(df1, df2)
     return f_probability(a, b, x, lower, log_p)

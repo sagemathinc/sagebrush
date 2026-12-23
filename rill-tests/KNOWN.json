@@ -1594,6 +1594,11 @@
    "class": "zero-sign",
    "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
    "sha256": "01369b751168492b1f6605456d0f41d23c67e293d52e90ab6359528a3a0cd7e8"
+  },
+  "rill-tests/distributions/test_8.R#d8-qbinom-size": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
+   "sha256": "18667eee78fe58960bb72988bc05738b3af05d48f4eb56f4e3c60359e7e76a71"
   }
  },
  "format": 1
