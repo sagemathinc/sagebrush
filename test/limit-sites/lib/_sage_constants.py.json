@@ -14,6 +14,11 @@
   "owner": "sage",
   "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
  },
+ "lib/_sage_constants.py ::  :: _INTEGRAL = frozenset(\"fun:\" + t for t in \"abs max min factorial binomial real_part conjugate\".split()) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
  "lib/_sage_constants.py :: _Reader.__init__ :: self.limit = _WORK #0": {
   "class": "none",
   "owner": "sage",

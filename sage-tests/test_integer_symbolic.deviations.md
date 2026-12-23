@@ -6,7 +6,9 @@ them.
 
 `Integer(x)` of an exact constant returns n only when x - n is proved to be
 zero; the numerical value only proposes n. An unproved integer is a
-TypeError, never a rounded value.
+TypeError, with two exceptions that use a double, as `int(float(x))` did:
+a `floor`, `ceil` or `sgn` of a constant that has no enclosure here
+(`Integer(floor(Ei(SR(2)))^2)` is 16), and a constant that contains a float.
 
 | input | Sage 10.10 | Sagebrush | proof |
 |---|---|---|---|
@@ -61,7 +63,7 @@ input, or returns a rounded value.
 | erfc(x) = 1 - erf(x), erf(-x) = -erf(x) | `Integer(erf(SR(1))+erfc(SR(1)))` = 1, `Integer(erfc(-pi)+erfc(pi))` = 2, `ceil(erf(sqrt(2))+erfc(sqrt(2)))` = 1 (Sage 2), `ceil(erfc(SR(2)/3)+erf(SR(2)/3)-1)` = 0 (Sage 1) |
 | gamma(x+1) = x*gamma(x) | `Integer(gamma(SR(1)/3+1)/gamma(SR(1)/3)*3)` = 1, `Integer(gamma(SR(5)/6-2)/gamma(SR(5)/6)*7)` = 36 |
 | gamma(x)*gamma(1-x) = pi/sin(pi*x) | `Integer(floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi))` = 2, `Integer(ceil(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2))))` = 1 |
-| the argument of a number on an axis or a multiple of pi/60, z*conjugate(z) = abs(z)^2 | `Integer(arg(1+I*sqrt(3))*3/pi)` = 1, `Integer(imag_part(log(-I*pi))/arg(-I*pi))` = 1, `Integer(conjugate(sqrt(2)+I)*(sqrt(2)+I))` = 3 |
+| the argument of a number on an axis or a multiple of pi/60, z*conjugate(z) = abs(z)^2 | `Integer(arg(1+I*sqrt(3))*3/pi)` = 1, `Integer(conjugate(sqrt(2)+I)*(sqrt(2)+I))` = 3 |
 
 ## Functions that never reach their limit
 
@@ -79,9 +81,35 @@ most of these (it stops at 256 bits, or cannot compute them), and rounds:
 | `floor(5*tanh(SR(10^30)))` | 0 | 4 |
 | `int(erfc(-pi)+erfc(pi)-2)` | 1 | 0 |
 
-`real_part` and `imag_part` of a constant are exact. Where Sage leaves
-`real_part(erf(1))` and `imag_part(erf(1))` they are `erf(1)` and 0, since erf
-is real on the real line; the order of the terms of a sum can differ.
+The same holds for `math.floor`, `math.ceil` and `int`, where Sage rounds a
+double: `math.floor(log((9/7)^2)/log(9/7))` is 2 (Sage 1),
+`math.ceil(log((6/5)^2)/log(6/5))` is 2 (Sage 3), `math.ceil(coth(SR(27)))`
+and `math.ceil(zeta(SR(81)))` are 2 (Sage 1), `int(3+erf(SR(9)))` is 3
+(Sage 4), and `math.floor(arg(sinh(conjugate(log(SR(-2))))))` is 3 (Sage -4):
+sinh(log(2) - I*pi) = -sinh(log(2)) = -3/4, whose argument is pi.
+
+## The parts of a complex constant
+
+`real_part` and `imag_part` of a constant are doubles where Sage keeps an
+expression: `real_part(exp(I))` is 0.540302305868140, and cos(1) in Sage;
+`imag_part(log(SR(-1)))` is 3.14159265358979, and pi in Sage. What is built
+from them is a double too, with its error:
+
+| input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Integer(floor(imag_part(I*(3-exp(SR(-90))))))` | 2 | 3 |
+| `Integer(ceil(real_part(5+I+10^-40*pi)))` | 6 | 5 |
+| `Integer(real_part(3+exp(SR(-90))))`, `Integer(imag_part(I*(3-exp(SR(-90)))))` | TypeError | 3 |
+| `Integer(real_part(tanh(SR(60))))` | TypeError | 1 |
+| `floor(imag_part(log(SR(-1)))/pi)` | 1 | `floor(3.14159265358979/pi)` |
+| `round(imag_part(log(I))/arg(I))`, `round(SR(2.5))` | 1, 2 | TypeError |
+| `real_part(I^I)`, `Integer(imag_part(I^I))` | e^(-1/2*pi), 0 | NotImplementedError |
+
+`bool(real_part(gamma(1+I)) > 0)` is True (the value is 0.498...); Sage 10.10
+answers False to `>`, `<`, `>=` and `<=` of this part and any number, so its
+rows are in `test/sage-logforms.test.ts` and not in the fixture.
+`Integer(factorial(abs(floor(real_part(gamma(1+I))*10))))` is 24, a TypeError
+in Sage.
 
 ## Sums of logarithms, square roots in cyclotomic fields, beta and zeta
 

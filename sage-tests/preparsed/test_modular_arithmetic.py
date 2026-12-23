@@ -231,3 +231,11 @@ refuse("polynomial power modulo another ring", lambda: power_mod(k+c, _sage_cons
 refuse("polynomial inverse modulo another variable", lambda: P(_sage_const_3 ).inverse_mod(z**_sage_const_2 +_sage_const_1 ))
 refuse("number-field polynomial inverse power modulo a real", lambda: power_mod(y+_sage_const_1 , -_sage_const_1 , _sage_const_7p0 ))
 refuse("string base", lambda: power_mod("3", _sage_const_5 , _sage_const_7 ))
+
+# Residues and moduli that are fractions, and the sign of xgcd over the integers.
+show("crt of a fraction and an integer", lambda: crt(_sage_const_1 /_sage_const_2 , _sage_const_1 , _sage_const_3 , _sage_const_4 ), True)
+show("crt of an integer and a fraction", lambda: crt(_sage_const_1 , _sage_const_5 /_sage_const_3 , _sage_const_4 , _sage_const_7 ), True)
+show("crt of a fraction with a common factor", lambda: crt(_sage_const_9 /_sage_const_2 , _sage_const_3 /_sage_const_2 , _sage_const_6 , _sage_const_4 ), True)
+xgz = ZZ['z'].gen()
+for f, g in ((xgz+_sage_const_1 , xgz**_sage_const_2 +_sage_const_3 ), (xgz**_sage_const_2 +_sage_const_3 , xgz+_sage_const_1 ), (_sage_const_2 *xgz+_sage_const_1 , _sage_const_3 *xgz**_sage_const_3 -xgz+_sage_const_5 ), (-xgz+_sage_const_4 , xgz**_sage_const_3 +xgz), (xgz**_sage_const_3 -_sage_const_2 , _sage_const_5 *xgz+_sage_const_7 ), (xgz-_sage_const_3 , -_sage_const_4 *xgz**_sage_const_3 +_sage_const_1 )):
+    show("integral xgcd of %s and %s" % (f, g), lambda: xgcd(f, g), False)

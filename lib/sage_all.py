@@ -2371,13 +2371,12 @@ def _int_value(x=0, base=0):
         # truncates its float, so Integer(pi) was 3)
         from _sage_expr import _py_number
         v = _py_number(x._s)
-        if v is None:
-            # (an exact constant: its integer only when that is proved)
-            from _sage_constants import _exact_integer, _floors
-            v = _exact_integer(x)
-            if v is None and _floors(x):
-                # (an integer by its form, not decided there: from its double)
-                v = int(float(x))
+        if v is None or isinstance(v, float) and v % 1:
+            # (an exact constant: its integer when that is proved, or as int() has it)
+            from _sage_constants import _exact_integer, _from_double
+            n = _exact_integer(x) if v is None else None
+            n = _from_double(x) if n is None else n
+            v = v if n is None else n
         if v is None or isinstance(v, complex):
             raise TypeError("unable to convert %s to an integer" % x)
         return _int_value(v)

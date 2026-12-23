@@ -24,7 +24,7 @@ independence of radicals), so a refusal there needs no further work.
 from fractions import Fraction
 import math
 
-from _sage_expr import Expression, _call, _expr, _log_form, _py_number, _rat_s
+from _sage_expr import Expression, _call, _expr, _has_float, _log_form, _py_number, _rat_s
 
 # Bounds: work units of one conversion (about 15 microseconds each, counted
 # and never timed), nodes and characters of the expression, bits of a power
@@ -75,7 +75,7 @@ def _truncated(x):
     if n is not None:
         return n
     reader.work = 0
-    if x.is_relational() or x.variables() or len(x._s) > _CHARS:
+    if x.is_relational() or x.variables() or len(x._s) > _CHARS or _has_float(x._s):
         return None
     try:
         x = reader.readable(x)
@@ -91,7 +91,7 @@ def _whole(x, which):
     reader = _Reader()
     n = _exact_integer(x, reader)
     reader.work = 0
-    if n is not None or len(x._s) > _CHARS or x.is_relational() or x.variables():
+    if n is not None or len(x._s) > _CHARS or x.is_relational() or x.variables() or _has_float(x._s):
         return n
     try:
         return reader.whole(reader.readable(x), _floor_of if which == "floor" else _ceil_of)
@@ -99,15 +99,60 @@ def _whole(x, which):
         return None
 
 
-def _floors(x):
-    """Whether x is made of floors, ceilings and integers by +, * and -, and
-    so an integer if it is a number."""
-    tag = x._op()[0]
-    if tag in ("fun:floor", "fun:ceil"):
+_INTEGRAL = frozenset("fun:" + t for t in "abs max min factorial binomial real_part conjugate".split())
+
+
+def _integral(x):
+    """Whether x is an integer by its form (if it is a number)."""
+    tag, ops = x._op()[0], x.operands()
+    if tag in ("fun:floor", "fun:ceil", "fun:sgn", "fun:sign"):
         return True
-    if tag in ("add", "mul"):
-        return all(map(_floors, x.operands()))
+    if tag == "pow":
+        n = _py_number(ops[1]._s)
+        return _integral(ops[0]) and (_integral(ops[1]) if n is None else isinstance(n, int) and n >= 0)
+    if tag in ("add", "mul") or tag in _INTEGRAL:
+        return bool(ops) and all(map(_integral, ops))
     return isinstance(_py_number(x._s), int)
+
+
+def _from_double(x):
+    """The integer a constant x that no proof decides is by a double, or
+    None: x with each undecided floor, ceil and sgn taken from the double of
+    its argument; an integer by its form, at any size; a constant with a float
+    in it, next to an integer.  Nothing else is one without a proof."""
+    inexact = _has_float(x._s)
+    if not inexact and any(t in x._s for t in ("floor", "ceil", "sgn", "sign", "heaviside")):
+        n = _exact_integer(x, _DoubleReader())
+        if n is not None:
+            return n
+    integral = _integral(x)
+    if not integral and not inexact:
+        return None
+    try:
+        v = float(x)
+    except _ERRORS:
+        return None
+    if not math.isfinite(v):
+        return None
+    n = round(v) if integral else int(v)
+    return n if integral or abs(v) < 1 << 40 and abs(v - n) <= 2.0 ** -40 * max(1, abs(n)) else None
+
+
+def _real_throughout(x):
+    """Whether no part of x is known to be a number that is not real: Sage
+    leaves floor(cos(sqrt(-2))) as it is."""
+    reader, todo = _Reader(), [x]
+    try:
+        while todo:
+            e = todo.pop()
+            v = reader.enclosure(e, 64)
+            if v is not None and v != "base" and v[2] != (0, 0):
+                return False
+            if e._op()[0] != "fun:arg":
+                todo.extend(e.operands())
+    except (_Stop,) + _ERRORS:
+        return False
+    return True
 
 
 def _rounded(x):
@@ -1418,6 +1463,31 @@ class _Reader:
         return self.mul(s, self.invert(c)) if name == "tan" else self.mul(c, self.invert(s))
 
 
+class _DoubleReader(_Reader):
+    """A reader that takes an undecided floor, ceil or sgn of a real constant
+    from its double, as int(float(x)) did."""
+
+    def by_double(self, r, x, f):
+        if r is None:
+            try:
+                v = float(x)
+                r = _const(f(v)) if math.isfinite(v) else None
+            except _ERRORS:
+                pass
+        return r
+
+    def _floor(self, forms, xs):
+        return self.by_double(super()._floor(forms, xs), xs[0], math.floor)
+
+    def _ceil(self, forms, xs):
+        return self.by_double(super()._ceil(forms, xs), xs[0], math.ceil)
+
+    def _sgn(self, forms, xs):
+        return self.by_double(super()._sgn(forms, xs), xs[0], lambda v: (v > 0) - (v < 0))
+
+    _sign = _sgn
+
+
 _FUNCTIONS = frozenset(("log", "exp", "sqrt", "floor", "ceil", "abs", "sgn", "sign", "heaviside", "max", "min", "conjugate",
                         "real_part", "imag_part", "factorial", "gamma", "binomial", "beta", "log_gamma", "erf", "erfc", "arg", "arctan2"))
 _TRIGONOMETRIC = frozenset(t + h for t in ("sin", "cos", "tan", "cot", "sec", "csc") for h in ("", "h"))
@@ -1517,16 +1587,6 @@ _REAL_ON_REALS = frozenset(("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "c
                             "arctan", "arccot", "arcsinh", "arccsch", "erf", "erfc", "floor", "ceil", "max", "min",
                             "gamma", "factorial", "zeta", "sgn", "sign", "heaviside", "arctan2"))
 _ZERO, _ONE_E = Expression("n0/1;"), Expression("n1/1;")
-
-
-def _real_imaginary(e):
-    """Exact real and imaginary parts of a constant, or None."""
-    if len(e._s) > _CHARS:
-        return None
-    try:
-        return _split(e, _Reader())
-    except (_Stop,) + _ERRORS:
-        return None
 
 
 def _is_zero_s(e):

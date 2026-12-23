@@ -1876,12 +1876,7 @@ class Expression:
         op = self._op()
         if op[0] == "fun:conjugate":
             x = Expression(op[1])._base_conjugates()
-            re, im = x.real(), x.imag()
-            if re._op()[0] == "fun:real_part" and im._op()[0] == "fun:imag_part":
-                # (no exact parts, erf(1 + I): those of its double)
-                z = complex(x)
-                re, im = _expr(z.real), _expr(z.imag)
-            return re - Expression(_call("const", "I")[0]) * im
+            return x.real() - Expression(_call("const", "I")[0]) * x.imag()
         rules = []
         for s in op[1:]:
             if "F9:conjugate1{" in s:
@@ -1948,8 +1943,10 @@ class Expression:
         v = _py_number(self._s)
         if v is None:
             # (decided by an enclosure, or as before from the double)
-            from _sage_constants import _truncated
+            from _sage_constants import _from_double, _truncated
             v = _truncated(self)
+            if v is None:
+                v = _from_double(self)
             if v is None:
                 v = float(self)
         return int(v)
@@ -1988,6 +1985,9 @@ class Expression:
         v = _py_number(self._s)
         if which == "round" and self._names():
             raise ValueError("could not convert %s to a real number" % self)
+        if which == "round" and _has_float(self._s):
+            # (its error is not known: real_part(gamma(1 + I)) is a double here)
+            raise TypeError("the integer nearest to the inexact %s is not available in sagebrush yet" % self)
         if not isinstance(v, (int, _Fraction, float)):
             v = _rounded(self) if which == "round" else _whole(self, which)
             if v is None:
@@ -1997,8 +1997,13 @@ class Expression:
         return Integer(round(v) if which == "round" else getattr(math, which)(v))
 
     def _integer_(self, ZZ=None):
-        import sage_all as sa
-        return sa._int_value(self)
+        from _sage_constants import _exact_integer
+        v = _py_number(self._s)
+        if v is None:
+            v = _exact_integer(self)
+        if isinstance(v, int) or isinstance(v, float) and v % 1 == 0:
+            return int(v)
+        raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):
         v = _py_number(self._s)
@@ -2906,11 +2911,6 @@ def _real_imag(e, k):
     parts = _arc_hyp_parts(e)
     if parts is not None:
         return parts[k]
-    from _sage_constants import _real_imaginary
-    if not _has_float(e._s):
-        parts = _real_imaginary(e)
-        # (without a formula the part stays as it is, as Sage's real_part(gamma(I + 1)))
-        return parts[k] if parts is not None else _one("fun", "imag_part" if k else "real_part", e._s)
     c = complex(e)
     return _expr(c.imag if k else c.real)
 
@@ -6207,7 +6207,7 @@ def _integer_if_constant(r, which):
     # both of its ends give the same floor (ceil), as Sage does.  Within 2^-200 of an integer
     # try a proof before more bits: floor(log(1000)/log(10)) is 3, floor(tanh(60)) 0
     from sage_all import Integer, RealIntervalField
-    from _sage_constants import _whole
+    from _sage_constants import _real_throughout, _whole
     c = ops[0]
 
     def refined(*precisions):
@@ -6225,7 +6225,7 @@ def _integer_if_constant(r, which):
 
     n = refined(64, 256)
     if n is None:
-        n = _whole(c, which)
+        n = _whole(c, which) if _real_throughout(c) else None
         n = refined(1024, 4096, 16384) if n is None else Integer(n)
     return r if n is None else n
 

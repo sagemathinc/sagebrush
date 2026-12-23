@@ -132,7 +132,7 @@ def _crt_pair(a, b, m, n):
     else:
         if not g and isinstance(g, int):
             raise ZeroDivisionError("Integer division by zero")
-        q, r = delta.quo_rem(g) if _is_poly(delta) or isinstance(delta, _Expr) else (
+        q, r = delta.quo_rem(g) if _is_poly(delta) or isinstance(delta, (_Expr, _Fraction)) else (
             divmod(delta, g) if _real_kind(delta) is not None else (delta // g, delta % g))
     if r:
         raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
@@ -206,9 +206,11 @@ def _check_modulus(a, m):
 
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
+    if isinstance(a, _Expr):
+        return pow(a, -1, m)   # (as before, a TypeError)
     from _sage_ff import FiniteFieldElement, IntegerMod
     residue = isinstance(a, (IntegerMod, FiniteFieldElement))
-    if (residue or isinstance(a, Rational)) and isinstance(m, (int, _Fraction)) and m == 1:
+    if (residue or isinstance(a, Rational)) and isinstance(m, (int, _Fraction)) and m == 1 and m is not True:
         return a.parent()(1)
     if residue:
         if isinstance(m, int):
@@ -484,6 +486,9 @@ def _cyclotomic_coeffs(n):
     n = int(Integer(n))
     if n == 1:
         return [-1, 1]
+    if n.bit_length() > 40:
+        # (before factoring n: the degree, phi(n), is more than n/log2(n))
+        _guard_modular_memory("A cyclotomic polynomial of degree more than %s" % (n // n.bit_length()), 96 * (n // n.bit_length()))
     factors = [int(p) for p, _ in factor(n)]
     radical = 1
     degree = 1
@@ -539,8 +544,9 @@ def _poly_xgcd_integer(self, other):
         # resultant of the coprime parts can introduce extra factors.
         scale = lcm(s._integral()[0], t._integral()[0])
     else:
-        # Keep the signed resultant when the rational gcd is constant.
-        scale = a.resultant(b)
+        # Keep the signed resultant when the rational gcd is constant (of
+        # the polynomial of larger degree and the other, as Sage's sign).
+        scale = b.resultant(a) if a.degree() < b.degree() else a.resultant(b)
     return Z(g * scale), Z(s * scale), Z(t * scale)
 
 def _poly_inverse_mod_integer(self, modulus):

@@ -230,3 +230,11 @@ refuse("polynomial power modulo another ring", lambda: power_mod(k+c, 5, z^2+1))
 refuse("polynomial inverse modulo another variable", lambda: P(3).inverse_mod(z^2+1))
 refuse("number-field polynomial inverse power modulo a real", lambda: power_mod(y+1, -1, 7.0))
 refuse("string base", lambda: power_mod("3", 5, 7))
+
+# Residues and moduli that are fractions, and the sign of xgcd over the integers.
+show("crt of a fraction and an integer", lambda: crt(1/2, 1, 3, 4), True)
+show("crt of an integer and a fraction", lambda: crt(1, 5/3, 4, 7), True)
+show("crt of a fraction with a common factor", lambda: crt(9/2, 3/2, 6, 4), True)
+xgz = ZZ['z'].gen()
+for f, g in ((xgz+1, xgz^2+3), (xgz^2+3, xgz+1), (2*xgz+1, 3*xgz^3-xgz+5), (-xgz+4, xgz^3+xgz), (xgz^3-2, 5*xgz+7), (xgz-3, -4*xgz^3+1)):
+    show("integral xgcd of %s and %s" % (f, g), lambda: xgcd(f, g), False)
