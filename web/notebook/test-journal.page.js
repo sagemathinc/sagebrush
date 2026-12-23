@@ -950,7 +950,6 @@ async function releaseKeepsOnlyEarlierSaves() {
     const gone = st.release();
     st.saveHold = null;
     const late = await within(save("x = 2"), 3000), told = st.queued();
-    told?.();
     go();
     const out = await first;
     let second = null;

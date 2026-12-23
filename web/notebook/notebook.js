@@ -3174,13 +3174,17 @@ export function createNotebook(root, opts = {}) {
     failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error, landed: landed.get(saveKey(st)) ?? 0, n: ++failures });
     outstanding.add(mine);
   }
+  // (whether a save of `mine` has nothing but what its notebook had stored when it was last read or saved)
+  const nothingNew = (mine, { cells: list, mode: m, name, metadata }) => !!mine.synced && !failed.has(mine) && JSON.stringify(baseOf(m, list)) === JSON.stringify(mine.synced.doc) && name === mine.synced.meta?.name && same(metadata, mine.synced.meta?.metadata);
   function saveSucceeded(mine, seq) {
     if (unkept.get(mine)?.why?.shown) unkept.delete(mine); // (an earlier text of it, refused, its copy not kept)
     if ((failed.get(mine)?.seq ?? Infinity) <= seq) failed.delete(mine);
   }
-  // (`left`: of a notebook left, which stands until what it had is saved or kept ("left" says 0), whatever is said of
-  // the one shown)
-  const sayLeft = (doc, why) => emit("saved", `not saved: ${doc.name ?? "a notebook"}, a notebook you left: ${why}`, { left: true });
+  // (`left`: of a notebook left, which stands until what it had is saved or kept (unsaved), whatever is said of the one
+  // shown)
+  const leftSays = (doc, why) => `not saved: ${doc.name ?? "a notebook"}, a notebook you left: ${why}`;
+  const sayLeft = (doc, why) => emit("saved", leftSays(doc, why), { left: true });
+  const unkeptSays = (doc, what, e) => `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`;
   // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
   // { refused, message }, passed to the page so that what it names and says is what happened)
   async function keepDetached(key, doc, theirs, why = null) {
@@ -3193,11 +3197,11 @@ export function createNotebook(root, opts = {}) {
       leftSettled(key);
       guard();
     } catch (e) {
-      unkept.set(key, { doc, theirs, why, error: e ?? new Error("not kept") });
+      unkept.set(key, { doc, theirs, why, error: e ?? new Error("not kept"), says: unkeptSays(doc, what, e) });
       outstanding.add(key);
       leftChanged();
       guard();
-      emit("saved", `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`, { left: true });
+      emit("saved", unkeptSays(doc, what, e), { left: true });
     }
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
@@ -3235,9 +3239,8 @@ export function createNotebook(root, opts = {}) {
   // A revision can have independent cell and result counts, or none. Remember just the
   // numbers beside the merge keys, without retaining another copy of the output bundles.
   const countsOf = (c) => ({ n: c.n ?? null, results: c.outputs?.map((o) => o.execution_count) });
-  const syncedOf = (rev, { cells: list, mode: m, metadata }, stored = list) => ({
-    figures: metadata?.sagebrush?.figures,
-    rev, cells: new Map((list ?? []).map((c, i) => [c.id, { ...cellKey(c), ...countsOf(stored[i] ?? c) }])), doc: baseOf(m, list),
+  const syncedOf = (rev, { cells: list, mode: m, rev: _r, baseRev: _b, ...rest }, stored = list) => ({
+    meta: rest, rev, cells: new Map((list ?? []).map((c, i) => [c.id, { ...cellKey(c), ...countsOf(stored[i] ?? c) }])), doc: baseOf(m, list),
   });
   // How this notebook's figures are shown (the page's Figures choice, in every language): "auto" (an SVG, or a sharp
   // PNG for one whose SVG would be over 1 MiB), "svg" or "png"; kept in the notebook's metadata, sagebrush.figures,
@@ -3592,7 +3595,9 @@ export function createNotebook(root, opts = {}) {
           // takeover's moment, while another tab writes; this page follows, and reloads the document when it writes
           // again, the keys typed meanwhile passed on (web/page/handover.ts): nothing to say or send again, as flush
           // sends nothing while it follows; a store let go (another notebook opened) is a failed save, as any)
-          if (st.journaled && !st.released && (!st.writer || !st.ready)) return;
+          // (only the one shown and attached: one left, or let go to be opened again, is a failed save too, if it had
+          // anything that isn't stored)
+          if (((mine === shown && store === st) || nothingNew(mine, sent)) && st.journaled && !st.released && (!st.writer || !st.ready)) return;
           // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
           saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
           // (one left meanwhile: held until saved() sends it again (or keeps it as a copy), and said, as a thrown one is)
@@ -3646,8 +3651,10 @@ export function createNotebook(root, opts = {}) {
     // Keep the busy retries first, in lock refusal order. A busy save is also in failed:
     // queue it just once, even though queueSave clears its busy flag.
     for (const m of new Set([...busy.keys(), ...failed.keys()])) {
+      // (a later save of it still under way answers first: this older text sent after it would take its place)
+      for (let i = 0; m.inflight && i < 5; i++) await saveChain;
       let f = failed.get(m);
-      if (!f || m === shown) continue;
+      if (!f || m === shown || m.inflight) continue;
       // (a file has no revision to check. Its saves still under way first; then, if a save of it succeeded since, it is
       // shown again (or being read to be), or a later text of it failed too, this one is kept as a copy, never written
       // over that; changed by anything else, its store refuses it, and it is kept so by its save)
@@ -3732,7 +3739,7 @@ export function createNotebook(root, opts = {}) {
   // its saves finish first. Notebooks left are the page's own prompt's, as before)
   // (`lost`: the shown notebook's last save failed, or was refused with its text kept nowhere else)
   const lost = () => failed.has(shown) || unkept.has(shown);
-  const unsaved = (dirty) => typed && !!store && !store.readOnly && !!(savesPending || lost() || busy.size || dirty());
+  const unsaved = (dirty) => typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
   root.addEventListener("input", (e) => { if (e.isTrusted) typed = true; }, true);
   // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
   for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (lost() || busy.size)) { typed = true; guard(); } }, true);
@@ -3815,21 +3822,31 @@ export function createNotebook(root, opts = {}) {
     guard(); // (its own failed save, or none)
   }
   // The notebook on screen, let go and opened again (an open that failed goes back to it), a save of it having failed
-  // meanwhile (`f`): shown with what that save had, as if never left, over the store's `doc`, and saved again. Changed
-  // there since: the two merged. Else what was typed would be gone from the screen, and end in a copy.
+  // meanwhile (`f`): shown with what that save had, as if never left, merged with the store's `doc`. The failed save goes
+  // on being one, now of this showing (`shown`), until a save of it is made or a copy kept: this page may not be the
+  // notebook's writer now, and then sends nothing.
   function loadUnsaved(doc, s, { key, typed: was }, f) {
     const { baseRev: _b, ...sent } = withLateResult(key, f.sent), base = key.synced;
-    failed.delete(key);
-    busy.delete(key);
-    leftSettled(key);
     load(sent, s);
     store = s;
     shown.synced = base;
-    typed = was;
     if (doc.rev !== undefined ? doc.rev !== base.rev : JSON.stringify(baseOf(doc.mode, doc.cells)) !== JSON.stringify(base.doc)) applyRemote(doc, true, true);
+    failed.set(shown, { ...f, st: s, seq: 0 });
+    keepFailed();
+    outstanding.add(shown);
+    failed.delete(key);
+    busy.delete(key);
+    leftSettled(key);
+    typed = was;
     lastJson = null;
     Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); } });
     return { ...doc, ...meta };
+  }
+  // (a failed save of the notebook shown has what is shown now, changes from elsewhere since it failed merged in, so it is
+  // never sent again over them)
+  function keepFailed() {
+    const f = failed.get(shown);
+    if (f && !shown.inflight) { f.sent = snapshot(); f.json = JSON.stringify(f.sent); }
   }
   // (the runs of this notebook that ended while it wasn't shown (execCell's done): their output, prompt number and
   // time put in their cells, once loaded, as a change of the document, so it is saved)
@@ -3878,6 +3895,19 @@ export function createNotebook(root, opts = {}) {
     seedTimes();
     emit("budget", budget); // (after: a listener may ask for the engine)
   }
+  // A field of the document's metadata (the title, a setting), merged: changed on one side only, that change; on both,
+  // each part of an object by itself, else what was typed or chosen here (a share's fields: theirs, whose claim it is).
+  const same = (a, b) => a === b || sortedJSON(a ?? null) === sortedJSON(b ?? null);
+  const isObject = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  function mergeMeta(base, mine, theirs) {
+    const out = {};
+    for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+      const b = base?.[k], m = mine[k], t = theirs[k];
+      const v = same(m, b) || same(m, t) || /^share_/.test(k) ? t : isObject(m ?? {}) && isObject(t) ? mergeMeta(isObject(b) ? b : {}, m ?? {}, t) : m;
+      if (v !== undefined) out[k] = v;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
   // Apply a document changed elsewhere (another tab, a collaborator, an agent):
   // cells are matched by id; what changed is updated in place, so the cell
   // being edited keeps its caret and a running cell its output.  With
@@ -3903,20 +3933,17 @@ export function createNotebook(root, opts = {}) {
     const base = keepLocal ? shown.synced?.cells ?? null : null;
     let dirty = false;
     // An opening read can miss another write. When merging revisions, keep a local
-    // Figures choice, move or paste if that field is unchanged from the merge base.
+    // title, setting, language, move or paste if that field is unchanged from the merge base.
     // An unversioned update can explicitly request the old order or settings.
-    const prior = base && rev !== undefined ? shown.synced : null;
-    const local = meta.metadata?.sagebrush?.figures, incoming = rest.metadata?.sagebrush?.figures;
-    const choice = prior && prior.figures === incoming ? local : incoming;
-    if (choice !== incoming) dirty = true;
-    meta = { ...meta, ...rest };
+    const prior = base && (rev !== undefined || fromConflict) ? shown.synced : null;
+    // (a field the incoming document doesn't have at all: this side's, as ever)
+    const theirs = { ...meta, ...rest }, merged = prior ? mergeMeta(prior.meta, meta, theirs) ?? {} : theirs;
+    // (to save: what differs from the incoming document, a field missing there if it was changed here since the base)
+    if (prior && Object.keys({ ...theirs, ...merged }).some((k) => !same(merged[k], rest[k]) && (k in rest || !same(merged[k], prior.meta?.[k])))) dirty = true;
+    meta = merged;
     gateCfg = null;
-    if (meta.metadata?.sagebrush?.figures !== choice) {
-      meta = withFigures(meta, choice);
-      gateCfg = null;
-    }
     if (!keepLocal) kernel?.remoteGate?.documentReplaced(); // (a revert replaces the document)
-    if (m && m !== mode) setMode(m, false);
+    if (m && m !== mode) { if (prior && prior.doc.mode === m) dirty = true; else setMode(m, false); }
     const order = cells().map((c) => c.id);
     const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
@@ -4060,7 +4087,7 @@ export function createNotebook(root, opts = {}) {
     if (!cells().length) addCell("");
     relabel();
     // (a revert is not the store's document: the base stays until it is saved)
-    if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode });
+    if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode: m ?? mode });
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
@@ -4504,6 +4531,16 @@ export function createNotebook(root, opts = {}) {
     },
     /** Resolves once no save of `st`'s notebook is under way, whether they were made or not. */
     async settled(st) { for (let p; (p = unsettled.get(saveKey(st)));) await p; },
+    /** What isn't saved and waits for no save, a sentence for each notebook: those left, and the one shown while another
+     * tab writes it (nothing is sent from here then). */
+    get unsaved() {
+      const out = new Map([...unkept].map(([key, u]) => [key, u.says]));
+      for (const [key, f] of failed) {
+        if (key !== shown) out.set(key, leftSays(f.sent, f.error?.message ?? f.error));
+        else if (store?.readOnly) out.set(key, `not saved: ${meta.name ?? "this notebook"}, shown here: another tab is writing it, and your changes are saved once this one can`);
+      }
+      return [...out.values()];
+    },
     /** Documents left here with saves not yet made, or not kept (LIMIT-900-2). */
     get leftOutstanding() { return leftCount(); },
     /** Saves of documents no longer shown that met a change made elsewhere and couldn't be kept: only in this page. */
@@ -4564,7 +4601,7 @@ export function createNotebook(root, opts = {}) {
         shown.left = { st: store, doc: shown.inflight ? snapshot() : storeSnapshot() };
       unsubscribe?.(); unsubscribe = null;
       if (store?.journaled) store.onremote = null;
-      if (store) onScreen = { key: shown, st: store, typed };
+      if (store) { keepFailed(); onScreen = { key: shown, st: store, typed }; }
       store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard();
     },
     get store() { return store; },

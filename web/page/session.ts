@@ -108,14 +108,16 @@ export function pageSession(p: PageContext) {
   // (a read-only tab that became the writer: reopened as it, quietly (focus takeover: the tab in use writes), the
   // reader's place kept: the scroll, the cell that had the focus and where in it (board's 2); then what was typed
   // meanwhile typed again there (web/page/handover.ts))
-  async function takeOver(store: any, id: string) {
+  async function takeOver(store: any, id: string): Promise<void> {
     if (p.current.id !== id || p.nb.store !== store) return;
     const ta = document.activeElement as HTMLTextAreaElement | null;
     const at = p.anchorOf(p.nb), focused = (ta?.closest?.("#cells .cell") as any)?.cell?.id ?? null;
     const sel = focused && ta?.tagName === "TEXTAREA" ? [ta.selectionStart, ta.selectionEnd] : null;
-    // (another notebook opened meanwhile wins, and lets this store go: nothing failed)
     try { await p.open(store, id, "browser", p.navIntent?.()); } catch (e: any) {
-      if (e?.navWon && p.nb.store !== store) return void store.release().catch(() => {});
+      // (another notebook was opened meanwhile: it wins, and nothing failed. This store is let go as any left one is, by
+      // the notebook shown next (startHistory) or index.html's notOpened: that one may have failed, and this be shown
+      // again. Shown still, and not loaded as the writer yet: taken over now)
+      if (e?.navWon) return p.nb.store === store && store.writer && !store.ready ? takeOver(store, id) : undefined;
       // (it couldn't be reopened as the writer here: the lock let go at once, so another tab (or this one, reloaded) can
       // take it, rather than held by a tab that never writes; and said (board's C))
       console.warn("notebook:", e);

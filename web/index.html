@@ -135,6 +135,7 @@
   #landing .start button { font-size: 15px; padding: 8px 16px; }
   #landing footer { padding: 18px 0 0; }
   /* (a notebook another tab is editing: read-only here, and why: web/notebook/journal.js's writer lock) */
+  #unsaved { margin-top: 6px; font-size: 13px; color: var(--err); white-space: pre-line; overflow-wrap: anywhere; }
   #writerbar { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
   #nbname:hover, #nbname:focus { border-color: var(--line); background: var(--cell); }
@@ -511,7 +512,7 @@
     @page { margin: 14mm 12mm; }
     body { background: #fff; font-size: 13px; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header, footer, .bar, #nbline, #files, .about, #console, .menu, #announce { display: none !important; }
+    header, footer, .bar, #nbline, #unsaved, #files, .about, #console, .menu, #announce { display: none !important; }
     /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
     #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn { display: none !important; }
     body.wsfiles { padding-left: 0 !important; }
@@ -623,6 +624,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   </footer>
 </section>
 <main>
+  <div id="unsaved" role="status" hidden></div>
   <div id="writerbar" role="status" hidden></div>
   <!-- one row: what you do most on the left (one of Run all / Stop shows, by
        whether cells are running); settings and menus on the right -->
@@ -2182,20 +2184,15 @@ addEventListener("scroll", () => notebookView?.changed(), { passive: true });
 nb.on("active", () => notebookView?.changed());
 const blobDbReady = openBlobDb();
 let textHashFn = null;
-// (what the status line says of the notebook shown, and beside it that changes to one left aren't saved, which stands
-// until they are, or are kept)
-let saidNow = "", saidLeft = "";
-function sayNow(text = saidNow) {
-  saidNow = text;
-  savedEl.textContent = [text, saidLeft].filter(Boolean).join(" · ");
+nb.on("dirty", () => (savedEl.textContent = ""));
+// (what isn't saved of the notebooks left, one line each, in a place of its own: it stands until it is saved or kept,
+// whatever the status line says of the notebook shown)
+function sayUnsaved() {
+  const el = $("#unsaved"), said = nb.unsaved.join("\n");
+  if (el.textContent !== said) el.textContent = said;
+  el.hidden = !said;
 }
-nb.on("dirty", () => sayNow(""));
-nb.on("left", (n) => {
-  if (n || !saidLeft) return;
-  const said = savedEl.textContent.includes(saidLeft);
-  saidLeft = "";
-  if (said) sayNow();
-});
+for (const ev of ["saved", "left", "attached"]) nb.on(ev, sayUnsaved);
 // Another notebook not opened while changes to ones left aren't saved or
 // kept (notebook.js mayLeave, LIMIT-900-2): said, in the status line and
 // the file browser, the one shown staying; from wherever it was asked
@@ -2256,9 +2253,9 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
 nb.on("saved", (text, of) => {
-  if (of?.left) { saidLeft = String(text); return sayNow(); }
+  if (of?.left) return;
   if (!/^not saved/.test(String(text))) notLeft = "";
-  sayNow(notLeft ? text + notLeft : text);
+  savedEl.textContent = notLeft ? text + notLeft : text;
 });
 // (a kept save of the notebook shown: its Files entry's last-modified time, at most every TOUCH_MS for each notebook;
 // the notebook's own record has the exact time)
@@ -2277,7 +2274,9 @@ nb.on("saved", (text) => {
 $("#cells").addEventListener("input", () => askToKeep(), { once: true });
 // a change made in another tab: its name and language too
 nb.on("remote", (d) => {
-  if (typeof d.name === "string" && d.name !== nbName.value && document.activeElement !== nbName) showName(d.name);
+  // (as merged: a title typed here and not saved yet stays)
+  const name = nb.meta.name;
+  if (typeof d.name === "string" && name !== nbName.value && document.activeElement !== nbName) showName(name);
   showMode(nb.mode);
 });
 nb.on("mode", (m) => { showMode(m); try { localStorage.setItem("sagebrush-mode", m); } catch {} });
@@ -2944,7 +2943,8 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
   try {
     if (!still()) return;
     const p = ws ? await ws.pathOf("notebook", id) : null;
-    if (!p || !still() || document.activeElement === nbName) return;
+    // (nor over one typed since it opened, whose file is to be renamed (file_rename))
+    if (!p || !still() || document.activeElement === nbName || nb.meta.file_rename === docName()) return;
     const base = splitExt(nameOf(p))[0];
     const name = docName();
     // (a file named after its title with a number added (the title's name was taken) keeps its title, as made)
@@ -3036,9 +3036,14 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   useKernel(id); // (before the document: the outputs its interpreter computed are not stale)
   if (keepHost) { kernelPick.value = keepHost; syncRunsIn(); void useRemote(); }
   await shareTest.beforeAttach?.();
+  // (another open has left the page since: its notebook is the one shown, and this one's store, never shown, is let go)
+  if (nameHold !== myName) {
+    if (store.journaled && store !== nb.store && store !== attaching?.store) void store.release().catch(() => {});
+    throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
+  }
   // (the hold let go once it is read, right before it is shown, so it loads and is laid out as an editable one)
   const attachP = nb.attach(store, myHold);
-  attaching = { id, done: attachP.then(() => {}, () => {}) };
+  attaching = { id, store, done: attachP.then(() => {}, () => {}) };
   const doc = await attachP;
   // (the CoCalc entry's trust bar follows the document shown: a project file's link, else the project's)
   entryBar?.setPath(kind === "cocalc" ? id.slice("cocalc:".length) : "");
@@ -3110,6 +3115,8 @@ async function notOpened(e, left, asked) {
     if (nb.store || opensAsked !== asks) return false; // (another asked for meanwhile)
     // (and one asked for since that leaves this page first wins)
     await open(left.store, left.id, left.kind, null, { back: true, attach: attachSeq, current: () => opensAsked === asks });
+    // (a takeover of it that this overtook is done: what was typed for it, kept meanwhile, typed in)
+    if (left.store.writer && left.store.ready) handover.taken(left.store);
     wsTrackCurrent();
     statusEl.textContent = `the notebook couldn't be opened (${why}): the one before is shown again`;
     return false;
@@ -3379,7 +3386,7 @@ async function openId(id, guard = null, intent = null) {
     if (!doc) return await openArrived(id, intent);
     const st = await storeFor(id);
     await openStore(st, id, guard, intent);
-    sayNow("opened");
+    savedEl.textContent = "opened";
     return true;
   } finally {
     end();
@@ -3427,7 +3434,7 @@ async function openArrived(id, intent = null) {
     if (e?.arriving) return arriving();
     throw e;
   }
-  sayNow("opened");
+  savedEl.textContent = "opened";
   return true;
   } finally {
     end();

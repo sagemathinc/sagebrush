@@ -17,7 +17,11 @@
 //  4e. a reload that fails as the page takes over writing leaves the bar and its buttons, and no writer lock held;
 //  4b. a save refused after its notebook was left is said, naming it; closing the page then asks first; and it is kept as
 //      a copy by the next saved(), after which closing doesn't ask;
-//  4f. a refusal said as the next notebook is shown stays in the status line until what was refused is saved or kept;
+//  4f. a refusal said as the next notebook is shown stays under the title until what was refused is saved or kept, for
+//      each notebook left by itself;
+//  4g. text shown again after a refusal, while another tab writes the notebook: said, and stored once this one can;
+//      left before that: kept as a copy;
+//  4h. a takeover held before it leaves the page, another open failing meanwhile: the notebook goes on being saved;
 //  5. the switch's reopen overtaken by an open, and an open met by the switch's reopen: both end with the notebook asked
 //     for shown and editable, and the reopen says it succeeded (else the page stays read-only until a reload); and the
 //     reopen doesn't wait for an open that was overtaken, nor for its own read once overtaken; one paused before it
@@ -208,6 +212,8 @@ try {
       // 4d. the save made as the notebook is left refused `times` times, and the open failing
       const refuse = (times) => ev(`(() => { let n = ${times}; const s = ${NB}.store, save = s.save; s.save = async function (...x) { if (n-- > 0) { await new Promise((r) => { setTimeout(r, 30); }); return "not saved: the test's refusal"; } return save.apply(s, x); }; })()`);
       const title = (name) => ev(`(() => { const t = document.querySelector("#nbname"); t.value = ${J(name)}; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      const name = (id) => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").get(${J(id)}); g.onsuccess = () => { r.result.close(); ok(g.result?.name); }; }; })`);
+      const unsaved = () => ev(`document.querySelector("#unsaved")?.textContent ?? ""`);
       const settled = async () => { await ev(`${NB}.saved().then(() => 1, () => 0)`); return ev(`${NB}.leftOutstanding === 0`); };
       for (const times of [1, 2]) {
         const d = await create(), e = await create();
@@ -243,13 +249,72 @@ try {
         await open(d);
         const files = await count();
         await refuse(1);
+        await title("Typed title");
         await type(" + 43");
         // (another tab's change, a second cell, stored as the open fails)
         await ev(`(() => { const T = ${S}.shareTest; T.beforeAttach = async () => { T.beforeAttach = null; await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const db = r.result, t = db.transaction("notebooks", "readwrite"), st = t.objectStore("notebooks"), g = st.get(${J(d)}); g.onsuccess = () => st.put({ ...g.result, rev: (g.result.rev ?? 0) + 1, cells: [...g.result.cells, { id: "elsewhere", code: "y = 1" }] }); t.oncomplete = () => { db.close(); ok(); }; }; }); throw new Error("the test's failed read"); }; return ${S}.open(${J(e)}).then(() => 0, () => 1); })()`);
-        const back = (await until(`${NB}.store?.id === ${J(d)} && ${editable}`)) && (await shown()) === "x = 0 + 43|y = 1";
-        say(back && (await type(" + 44")) && (await has(() => stored(d), "x = 0 + 43 + 44|y = 1")) && (await settled()) && (await count()) === files, "the same, the notebook changed elsewhere meanwhile: shown with both, and stored with both", { shown: await shown(), stored: await stored(d) });
+        const back = (await until(`${NB}.store?.id === ${J(d)} && ${editable}`)) && (await shown()) === "x = 0 + 43|y = 1" && (await ev(`document.querySelector("#nbname").value`)) === "Typed title";
+        say(back && (await type(" + 44")) && (await has(() => stored(d), "x = 0 + 43 + 44|y = 1")) && (await settled()) && (await name(d)) === "Typed title" && (await count()) === files, "the same, the notebook changed elsewhere meanwhile: shown with both and the title typed, and stored so", { title: await name(d), shown: await shown(), stored: await stored(d) });
+      }
+      {
+        // 4f. two left, each refused, and an open failing: the second is shown again and saved, the first still said
+        const d = await create(), e = await create(), g = await create();
+        await open(d);
+        await title(`First ${on}`);
+        await ev(`${NB}.saved().then(() => 1)`);
+        await refuse(1);
+        await type(" + 21");
+        await open(e);
+        await title(`Second ${on}`);
+        await ev(`(() => { const s = ${NB}.store, save = s.save; let n = 0; s.save = async function (...x) { return n++ ? save.apply(s, x) : "not saved: the test's refusal"; }; })()`);
+        await type(" + 22");
+        await failing(g, 1);
+        const back = (await until(`${NB}.store?.id === ${J(e)} && ${editable}`)) && (await has(() => stored(e), "+ 22"));
+        await sleep(200);
+        const said = await unsaved();
+        say(back && said.includes(`First ${on}`) && !said.includes(`Second ${on}`), "two notebooks left, their saves refused, the second shown again and saved: the first is still said, the second no more", { back, said });
+        await settled();
+        say(!(await unsaved()), "…and none once the first is saved or kept", await unsaved());
       }
       if (on) {
+        // 4g. another tab takes the writer lock while the notebook isn't open
+        for (const leaves of [false, true]) {
+          const d = await create(), e = await create();
+          await open(d);
+          const files = await count();
+          await refuse(1);
+          await type(" + 43");
+          await failing(e, 99);
+          await ev(`new Promise((ok) => { void navigator.locks.request("sagebrush-nb-writer:" + ${J(d)}, () => { ok(1); return new Promise((r) => { window.__unlock = r; }); }); })`);
+          await ev(`${S}.shareTest.beforeAttach = null`);
+          await press("Try again");
+          const back = (await until(`${NB}.store?.id === ${J(d)}`)) && !(await ev(editable)) && (await shown()) === "x = 0 + 43";
+          await sleep(900);
+          const why = await ev(`${NB}.saved().then(() => "", (x) => String(x?.message ?? x))`), said = await unsaved();
+          say(back && why && /not saved: typed-\d+, shown here/.test(said), `"Try again" while another tab writes the notebook: what was typed is shown, and said not to be saved`, { back, why, said });
+          if (leaves) await open(e);
+          await ev("window.__unlock()");
+          if (!leaves) say((await until(`${NB}.store?.id === ${J(d)} && ${editable}`)) && (await has(() => stored(d), "x = 0 + 43")) && (await type(" + 44")) && (await has(() => stored(d), "x = 0 + 43 + 44")) && (await settled()) && !(await unsaved()) && (await count()) === files, "…and stored once that tab lets go, with no copy", { stored: await stored(d), said: await unsaved(), files: [files, await count()] });
+          else {
+            await settled();
+            const copy = await ev(`${W}.list("/").then(async (l) => { for (const x of l) if (/your changes, not saved there/.test(x.path)) { const c = (await ${W}.read(x.path)).content; if (JSON.stringify(c.cells).includes("x = 0 + 43") && x.path.includes(${J(await name(d))})) return true; } return false; })`);
+            say(copy && !(await unsaved()), "…and left before that: kept as a copy", { copy, said: await unsaved() });
+          }
+        }
+        // 4h. the notebook opened again, its takeover held before it leaves the page, and another open failing
+        {
+          const d = await create(), e = await create();
+          await open(d);
+          await ev(`(() => { const T = ${S}.shareTest; let n = 0; window.__held = false; T.beforeLeave = () => (++n === 2 ? (T.beforeLeave = null, window.__held = true, new Promise((r) => { window.__go = r; })) : undefined); })()`);
+          await ev(`${S}.open(${J(d)}).then(() => 1, () => 0)`);
+          const held = await until("window.__held", 4000);
+          await ev(`(${S}.shareTest.beforeLeave = null, 1)`);
+          await failing(e, 1);
+          await until(`${NB}.store?.id === ${J(d)} && ${editable}`);
+          await ev("window.__go?.()");
+          await sleep(500);
+          say(held && (await until(`${NB}.store?.id === ${J(d)} && ${editable}`)) && (await ev(`${NB}.store.writer && !${NB}.store.released`)) && (await type(" + 19")) && (await has(() => stored(d), "+ 19")), "a takeover that an open which failed overtook: the notebook shown again takes typing, and keeps it", { held, stored: await stored(d), said: await ev(`document.querySelector("#saved").textContent`) });
+        }
         // 4e. the notebook opened again: read-only until the store left lets go, then loaded again as the writer: that fails
         const d = await create();
         await open(d);
@@ -311,8 +376,9 @@ try {
     await until("!!window.__say");
     await ev("window.__say()");
     await kept;
-    const copy = await ev(`${W}.list("/").then((l) => l.find((e) => /your changes, not saved there/.test(e.path))?.ref ?? null)`);
-    check(!!copy && (await has(() => stored(copy), "x = 0 + 8")), "…and kept as a copy by the next saved()", copy);
+    // (a case above leaves a copy of its own)
+    const copies = async () => (await Promise.all((await ev(`${W}.list("/").then((l) => l.filter((e) => /your changes, not saved there/.test(e.path)).map((e) => e.ref))`)).map(stored))).join("\n");
+    check(await has(copies, "x = 0 + 8"), "…and kept as a copy by the next saved()", await copies());
     dialogs.length = 0;
     leave = true;
     check((await go()) && !dialogs.length, "…and closing the page asks no more", dialogs);
@@ -326,17 +392,17 @@ try {
     await hold();
     const opening = ev(`${S}.open(${J(b)}).then(() => 1)`);
     await reached();
-    await ev(`(() => { const el = document.querySelector("#saved"); window.__lines = []; const f = () => { const t = el.textContent; if (t !== window.__lines.at(-1)) window.__lines.push(t); requestAnimationFrame(f); }; requestAnimationFrame(f); window.__free(); window.__say(); })()`);
+    await ev(`(() => { const el = document.querySelector("#unsaved") ?? document.querySelector("#saved"); window.__lines = []; const f = () => { const t = el.textContent; if (t !== window.__lines.at(-1)) window.__lines.push(t); requestAnimationFrame(f); }; requestAnimationFrame(f); window.__free(); window.__say(); })()`);
     await opening;
     await sleep(500);
-    const says = `/not saved: .*a notebook you left: the test's refusal/.test(document.querySelector("#saved").textContent)`;
+    const says = `/not saved: .*a notebook you left: the test's refusal/.test(document.querySelector("#unsaved")?.textContent) && document.querySelector("#unsaved").offsetHeight > 0`;
     const still = await ev(says);
     await type(" + 1");
     await has(() => stored(b), "+ 1");
     await sleep(300);
-    check(still && (await ev(says)), "a save refused as the next notebook is shown: the status line says so, and goes on while that one is typed in and saved", await ev("window.__lines"));
+    check(still && (await ev(says)), "a save refused as the next notebook is shown: the page says so, and goes on while that one is typed in and saved", await ev("window.__lines"));
     await ev(`${NB}.saved().then(() => 1, () => 0)`);
-    check(!(await ev(says)) && (await ev(`${NB}.leftOutstanding === 0`)), "…until what was refused is saved or kept", await ev(`document.querySelector("#saved").textContent`));
+    check(!(await ev(says)) && (await ev(`${NB}.leftOutstanding === 0`)), "…until what was refused is saved or kept", await ev(`document.querySelector("#unsaved")?.textContent ?? ""`));
   }
   const nav = `${S}.trashTest.nav`;
   {
