@@ -107,7 +107,7 @@ async function get<T>(store: string, key: string): Promise<T | undefined> {
  * encryption uses gives its standard's known answer), else refused with what to do, and nothing is stored or sent. */
 async function newDeviceKeys(): Promise<Omit<DeviceRecord, "id" | "created">> {
   const floor = await checkFloor();
-  if (!floor.ok) throw new DeviceKeysError("no_crypto", floor.message);
+  if (floor.ok === false) throw new DeviceKeysError("no_crypto", floor.message);
   let sign: CryptoKeyPair, kem: CryptoKeyPair;
   try {
     sign = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
