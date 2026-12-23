@@ -33,8 +33,31 @@ window.run = async () => {
   const root = document.body.appendChild(document.createElement("div"));
   const nb = createNotebook(root, { kernel: k, reactive: false });
   await nb.attach(st);
-  const shown = [];
-  for (let i = 0; i < HTML.length; i++) { await nb.run(nb.cells()[i]); await sleep(20); shown.push(nb.cells()[i].out.textContent); }
+  const shown = [], texts = [];
+  for (let i = 0; i < HTML.length; i++) { await nb.run(nb.cells()[i]); await sleep(20); shown.push(nb.cells()[i].out.textContent); texts.push(nb.outputText(nb.cells()[i].out)); }
+  // (and HTML with no text form, or none of its own)
+  const htmlText = [undefined, " ", "<foo.Bar object at 0x7f00Ab>", "<__main__.C at 0x7f0000001020>", "<__main__.f.<locals>.T at 0x7f00000017e0>", "<IPython.core.display.Caf\u00e9 object>", "<b> object>"].map((plain) => { const box = root.appendChild(document.createElement("div")); nb.output.display(box, { "text/html": HTML[1]["text/html"], ...(plain === undefined ? {} : { "text/plain": plain }) }, {}); const t = nb.outputText(box); box.remove(); return t; });
+  // (a large table, with and without a text form; many outputs in one cell; one long line, cut inside a surrogate pair)
+  const textOf = (...bundles) => { const box = root.appendChild(document.createElement("div")); for (const b of bundles) nb.output.display(box, b, {}); const t = [nb.outputText(box), nb.outputText(box, Infinity)]; box.remove(); return t; };
+  const rows = Array.from({ length: 5000 }, (_, i) => `row ${i}`);
+  const longText = {
+    plain: textOf({ "text/html": "<b>t</b>", "text/plain": rows.join("\n") }), shown: textOf({ "text/html": `<table>${rows.map((x) => `<tr><td>${x}`).join("")}</table>` }),
+    many: textOf(...Array.from({ length: 30 }, (_, i) => ({ "text/html": "<b>t</b>", "text/plain": `${i}:`.padEnd(1000, "x") }))),
+    line: textOf({ "text/html": "<b>t</b>", "text/plain": "a" + "\u{1f600}".repeat(12000) + "b" }), exact: textOf({ "text/html": "<b>t</b>", "text/plain": "y".repeat(10000) }),
+    emoji: textOf({ "text/html": "<b>t</b>", "text/plain": "\u{1f600}".repeat(10000) }),
+  };
+  // (an output whose cell is hidden, or that isn't in the page: a board's item out of view)
+  const hidden = ["", "none", "out"].map((how) => {
+    const box = root.appendChild(document.createElement("div"));
+    nb.output.display(box, { "text/html": HTML[1]["text/html"] }, {});
+    nb.output.display(box, { "text/html": '<span style="display:none">omitted</span>A<br>B' }, {});
+    if (how === "none") box.style.display = "none";
+    if (how === "out") box.remove();
+    const n = document.body.children.length, t = nb.outputText(box);
+    if (document.body.children.length !== n) return "left in the page";
+    box.remove();
+    return t;
+  });
   await nb.saved();
   const snap = nb.snapshot(), rec = await get(w.main, "notebooks", id);
   const exported = IP.fromFile("saved.ipynb", IP.toIpynb(snap));
@@ -226,6 +249,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText };
+  return { html: HTML, shown, texts, htmlText, longText, hidden, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText };
 };
 window.ready = true;
