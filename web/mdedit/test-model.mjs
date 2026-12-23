@@ -49,6 +49,13 @@ t("see $x$|", B, "see $x|"); t("a [t|](u)", type("x"), "a [t](u)x|");
 t("| a¦ |\n|---|", (m) => { type("b c d")(m); m.norm(); m.insert(" "); m.norm(); m.insert("e"); m.f = m.a = 0; }, "|| ab c d e |\n|---|");
 t("a\nb|\n\nc", B, "a\n\n|\n\nc");
 
+// what an empty line beside it takes along is never text; a letter of two halves stays whole; short table rows; pipes
+t("- |\n- other", D, "- |other"); t("- one\n- |\n- two", D, "- one\n- |two"); t("- one|\n- \n- two", D, "- one|\n- two"); t("|\n\nb", D, "|b"); t("> |\n>\n> b", D, "> |b"); t("- |\n  - sub", D, "  - |sub");
+t("a $𝑥|+1$ b", B, "a $|+1$ b"); t("a $|𝑥+1$ b", D, "a $|+1$ b"); t("a $𝑥|+1$ b", (m) => { m.set(m.step(m.f, -1)); m.insert("z"); }, "a $z|𝑥+1$ b"); t("$$\n𝑥|\n$$", (m) => m.set(m.a - 1), "$$\n|𝑥\n$$");
+t("| a | b¦ |\n|---|---|\n| c |", E, "| a | b |\n|---|---|\n| c| |".replace("c|", "c¦").replace("¦", "|"));
+t("| a | b |\n|---|---|\n| c¦ | d |", (m) => m.paste("p||q"), "| a | b |\n|---|---|\n| cp\\|\\|q| | d |"); t("| a¦ |\n|---|", (m) => m.insert("\\\\|\\|"), "| a\\\\\\|\\|| |\n|---|"); t("| a\\¦ |\n|---|", (m) => m.insert("||"), "| a\\|\\|| |\n|---|");
+t('<span style="color:red">x|</span>', (m) => { m.back(); if (m.colourAt() !== "red") throw new Error("colour " + m.colourAt()); m.insert("y"); }, '<span style="color:red">y|</span>');
+
 // a mark or a link over part of another: none is cut in two, and no letter changes
 const mark = (tag) => (m) => m.toggle(tag), linkTo = (m) => m.link("u"), all = (m) => [m.T, m.leaves.map((L) => m.plain(L)).join("\n")].join(" = ");
 const s = (from, op, want) => { n++; const m = mk(from), was = m.leaves.map((L) => m.plain(L)).join("\n"); op(m); m.norm(); if (m.T !== want || m.leaves.map((L) => m.plain(L)).join("\n") !== was) { bad++; console.log(JSON.stringify(from), "->", all(m), "\n   want", JSON.stringify(want)); } };
@@ -90,6 +97,7 @@ for (let r = 0; r < runs; r++) {
   ];
   for (let i = 0; i < 60; i++) {
     const [name, op] = ops[rnd(ops.length)], T = m.T, a = m.a, f = m.f, L0 = m.leafAt(f), was = name === "z" && a === f && m.leaves.map((L) => m.plain(L)).join("\n");
+    const text = (m) => m.leaves.map((L) => m.plain(L)).join("").replace(/\s/g, ""), seen = (name === "back" || name === "del") && a === f && text(m).length;
     log.push(name); steps++;
     const fail = (why) => { bad++; if (bad <= 8) console.log(`seed ${seed0} run ${r} step ${i} ${name}: ${why}\n  before ${JSON.stringify(T)} ${a},${f}\n  after  ${JSON.stringify(m.T)} ${m.a},${m.f}`); return true; };
         let off = 0;
@@ -99,6 +107,7 @@ for (let r = 0; r < runs; r++) {
     if (m.snap(m.f) !== m.f) { fail(`caret unstable (${m.snap(m.f)})`); break; }
     if (off > 1 && ["z", " ", "enter", "back", "tab", "untab", "move"].includes(name)) moved++;
     if (["left", "right", "sel", "go"].includes(name) && m.T !== T) { fail("moving changed the text"); break; }
+    if (seen !== false && seen - text(m).length > 12) { fail("deleting one thing took more"); break; }
     if (was !== false) { // exactly one z more, visible, before the caret
       const now = m.leaves.map((L) => m.plain(L)).join("\n");
       if (m.T.length !== T.length + 1 && L0.type !== "code" && !now.includes("z") && m.T.slice(m.f - 1, m.f) !== "z") { fail("typed letter lost"); break; }

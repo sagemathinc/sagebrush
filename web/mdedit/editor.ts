@@ -45,7 +45,7 @@ export interface Options {
   remote?: boolean;
   /** what to show for a picture with any other address, like "plots/a.png"; null: nothing is known of it */
   picture?(src: string): string | null;
-  openFile?(name: string, at: number, back: (text: string) => void): void;
+  openFile?(name: string, at: HTMLElement, back: (text: string) => void): void;
   /** draws a formula into an element; false: it can't be read, and is shown as it was typed */
   math?(tex: string, display: boolean, into: HTMLElement): boolean | void;
   /** a page's HTML as Markdown, for pastes: from-html.ts */
@@ -77,7 +77,7 @@ export class Editor {
   shown = new Set<string>(); // (pictures of other sites asked for here)
   last: any = null; sel: any[] = []; refs = ""; refsAt = 0; drawn = 0;
   bar: HTMLElement | null = null; pop: any = null; shut: number | null = null;
-  later: string | null = null; // (the text as it is elsewhere, come while an input method was at work)
+  later: { v: string; T: string; ops: [number, number, string][] } | null = null; // (what changed elsewhere while an input method was at work, and the text there now)
   adding = 0; row: HTMLElement | null = null; spots = new Set<{ p: number }>(); // (files on their way, and where they go)
   gone: AbortController; sized: ResizeObserver;
   constructor(parent: Element, o: Options = {}) {
@@ -110,10 +110,12 @@ export class Editor {
   get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
   set value(v) {
     this.later = null;
-    if (v === this.value) return;
+    if (v !== this.value) this.whole("set", v);
+  }
+  whole(kind, v) {
     const was = this.was, T = this.ends(v), now = this.was, p = this.undos.at(-1);
     this.spots.clear();
-    this.edit("set", (m) => { m.T = T; m.a = m.f = T.length; });
+    this.edit(kind, (m) => { m.T = T; m.a = m.f = T.length; });
     if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1).was = [was, now]; // (its line ends come back with it)
   }
   ends(v) {
@@ -128,19 +130,20 @@ export class Editor {
   /** A change made elsewhere (another person, the file on disk), in `value`: the caret and the selection stay at their
    *  text, and it isn't one of the steps undone here. Steps whose own text it changed can't be undone any more. */
   apply(from: number, to: number, text: string) {
-    const v = this.later ?? this.value;
+    const v = this.later?.v ?? this.value;
     if (this.was || this.comp) return this.setFromOutside(v.slice(0, from) + text + v.slice(to));
     this.outside(from, to, text.replace(/\r\n?/g, "\n"));
   }
   /** The whole text as it is elsewhere now: only what differs is changed. */
   setFromOutside(v: string) {
-    if (this.comp) { this.later = v; return; } // (never into an input method's work: when it is done, what is right by then)
-    const T0 = this.m.T, T = this.ends(v);
+    // (never into an input method's work: when it is done, each change in its turn, so the caret stays at its text)
+    const l = this.comp && (this.later ??= { v, T: this.m.T, ops: [] }), T0 = l ? l.T : this.m.T, T = l ? v.replace(/\r\n?/g, "\n") : this.ends(v);
+    if (l) { l.v = v; l.T = T; }
     if (T === T0) return;
     let s = 0, x = T0.length, y = T.length;
     while (s < x && s < y && T0[s] === T[s]) s++;
     while (x > s && y > s && T0[x - 1] === T[y - 1]) { x--; y--; }
-    this.outside(s, x, T.slice(s, y));
+    if (l) l.ops.push([s, x, T.slice(s, y)]); else this.outside(s, x, T.slice(s, y));
   }
   outside(from: number, to: number, text: string) {
     const m = this.m;
@@ -160,7 +163,9 @@ export class Editor {
     through(this.undos, true); through(this.redos, false);
     const { a, f } = m;
     m.T = m.T.slice(0, from) + text + m.T.slice(to);
-    m.a = at(a, from, to, text.length); m.f = at(f, from, to, text.length); m.pend = m.slot = m.born = m.rule = null;
+    m.a = at(a, from, to, text.length); m.f = at(f, from, to, text.length);
+    if (from === to && a !== f && from === Math.min(a, f)) { if (a < f) m.a += text.length; else m.f += text.length; } // (put right before a selection: not in it)
+    m.pend = m.slot = m.born = m.rule = null;
     for (const o of this.spots) o.p = at(o.p, from, to, text.length);
     if (!this.ta) m.norm();
     this.pasteBar(null);
@@ -172,23 +177,23 @@ export class Editor {
   caret(): { at: number; before: string; after: string; rect: ReturnType<Editor["rect"]> } | null {
     const m = this.m, L = m.leafAt(m.f), T = m.T;
     if (m.a !== m.f || this.comp || !(this.ta ? document.activeElement === this.ta : this.focused && !m.slot && /^(p|h|cell)$/.test(L.type))) return null;
-    let [s, e] = this.ta ? [T.lastIndexOf("\n", m.f - 1) + 1, T.indexOf("\n", m.f)] : m.segOf(L, m.f);
-    if (m.f === 0) s = 0;
+    let [s, e] = this.ta ? [m.lineStart(m.f), T.indexOf("\n", m.f)] : m.segOf(L, m.f);
     if (e < 0) e = T.length;
     return { at: m.f, before: T.slice(s, m.f), after: T.slice(m.f, e), rect: this.rect() };
   }
   /** Other text in place of a range (counted as `caret().at` is), as one step to undo; the caret after it. */
   replace(s: number, e: number, text: string) {
+    text = text.replace(/\r\n?/g, "\n");
     if (this.ta) this.rawCut(s, e, text); else this.edit("fix", (m) => { m.a = s; m.f = e; m.erase(); m.insert(text); });
   }
-  rawCut(s, e, text) { this.rawEdit((m) => { m.T = m.T.slice(0, s) + text + m.T.slice(e); m.a = m.f = s + text.length; }); this.ta.setSelectionRange(this.m.f, this.m.f); }
-  rawEdit(op) { const m = this.m; m.norm = () => {}; try { this.edit("type", op); } finally { delete m.norm; } } // (in the source the caret can be anywhere)
+  rawCut(s, e, text) { text = text.replace(/\r\n?/g, "\n"); this.rawEdit((m) => { m.T = m.T.slice(0, s) + text + m.T.slice(e); m.a = m.f = s + text.length; }, "fix"); this.ta.setSelectionRange(this.m.f, this.m.f); }
+  rawEdit(op, kind = "type") { const m = this.m; m.norm = () => {}; try { this.edit(kind, op); } finally { delete m.norm; } } // (in the source the caret can be anywhere)
   /** Takes the editor off the page, with everything it listens to. */
   destroy() { this.gone.abort(); this.sized.disconnect(); this.spots.clear(); this.pasteBar(null); this.row?.remove(); this.pop?.remove(); this.pop = null; this.root.kids.forEach((k) => this.drop(k)); if (this.hl) colours({ map: [], hl: this.hl._hl }, null); this.el.remove(); }
-  clear() { this.later = null; this.was = null; this.spots.clear(); this.edit("clear", (m) => { m.T = ""; m.a = m.f = 0; }); }
+  clear() { this.later = null; this.whole("clear", ""); }
   /** Everything to come back to later: the text, the caret, the history. */
-  state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length) < 5e5).reverse().map(({ was, ...u }) => u) }; }
-  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); if (s.raw) this.setRaw(true); }
+  state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length) < 5e5).reverse().map((u) => ({ ...u })) }; }
+  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); if (s.raw) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.setRaw(true); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); } }
   focus(at?: "start" | "end") {
     if (at === "end") this.m.set(this.m.T.length); else if (at === "start") this.m.set(0);
     if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi); }
@@ -232,7 +237,7 @@ export class Editor {
     if (m.T.slice(u.s, u.s + x.length) !== x) { from.length = 0; return; } // (never: but a wrong undo must not spoil the text)
     m.T = m.T.slice(0, u.s) + y + m.T.slice(u.s + x.length);
     m.a = undo ? u.a : u.a1; m.f = undo ? u.f : u.f1; m.pend = m.slot = m.born = m.rule = null;
-    m.norm();
+    if (!this.ta) m.norm(); // (in the source the caret can be anywhere)
     if (u.was) this.was = u.was[undo ? 0 : 1];
     to.push(u);
     this.moved(u.s, x.length, y.length);
@@ -256,7 +261,7 @@ export class Editor {
     this.stats.drawn = this.drawn;
     this.select();
   }
-  key(n) { return n.type + (n.loose ? "+" : "") + (n.head ? "h" : "") + (n.type === "list" ? "" : n.type === "item" ? n.marker : "") + (n.type === "table" ? n.align : "") + "\n" + this.refsAt + "\n" + this.m.T.slice(n.s, n.e); }
+  key(n) { return n.type + (n.loose ? "+" : "") + (n.head ? "h" : "") + (n.type === "list" ? "" : n.type === "item" ? n.marker : "") + (n.type === "table" ? n.align : n.type === "row" ? n.parent.align : n.type === "cell" ? n.parent.parent.align[n.index] : "") + "\n" + this.refsAt + "\n" + this.m.T.slice(n.s, n.e); }
   sync(v, ns) {
     const old = v.kids, keys = ns.map((n) => this.key(n)), kids = new Array(ns.length);
     let i = 0, x = old.length, y = ns.length;
@@ -440,7 +445,7 @@ export class Editor {
     if (!this.spots.has(spot)) return; // (sent, or another text by now)
     const p = spot.p, q = spot.T === this.m.T ? spot.q : p, { a, f, lo, hi } = this.m, n = this.m.T.length, here = lo === p && hi === q;
     spot.T = null;
-    if (this.ta) this.rawEdit((m) => { m.T = m.T.slice(0, p) + md + m.T.slice(q); });
+    if (this.ta) this.rawEdit((m) => { m.T = m.T.slice(0, p) + md + m.T.slice(q); }, "file");
     else this.edit("file", (m) => { m.a = p; m.f = q; m.paste(md); });
     const end = q + this.m.T.length - n, to = (x) => (here ? end : x > p ? Math.max(p, x + end - q) : x);
     spot.p = end;
@@ -472,7 +477,16 @@ export class Editor {
       el.append(h("b", "", x.name), h("i", "", f ? f.info : "file"));
       el.title = "Click to look at it";
       el.onmousedown = (e) => { e.preventDefault(); const n = now(); this.go(n.e); };
-      el.onclick = () => this.o.openFile?.(id, el, (text) => { const n = now(); this.edit("file", (m) => { m.a = n.s; m.f = n.e; m.erase(); m.pasteCode(text); }); });
+      el.onclick = () => {
+        // (the answer may come much later: only into this link, wherever it is by then, and only while it is as it was)
+        const n = now(), md = this.m.T.slice(n.s, n.e), spot = { p: n.s + 1 };
+        this.spots.add(spot);
+        this.o.openFile?.(id, el, (text) => {
+          const s = spot.p - 1;
+          if (this.gone.signal.aborted || !this.spots.delete(spot) || this.m.T.slice(s, s + md.length) !== md) return;
+          if (this.ta) this.rawCut(s, s + md.length, text); else this.edit("file", (m) => { m.a = s; m.f = s + md.length; m.erase(); m.pasteCode(text); });
+        });
+      };
     } else {
       el.classList.add("me-im");
       const img = h("img"), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : /^(https?:|data:image\/)/i.test(x.src) ? x.src : this.o.picture?.(x.src) ?? null;
@@ -715,7 +729,7 @@ export class Editor {
       this.fresh();
       const late = this.later;
       this.later = null;
-      if (late !== null) this.setFromOutside(late); // (what was composed isn't in the text yet: it goes to the caret's place)
+      if (late) { for (const x of late.ops) this.outside(...x); this.ends(late.v); } // (what was composed isn't in the text yet: it goes to the caret's place)
       if (e.data) this.edit("type", (m) => m.insert(e.data)); else { this.draw(); }
     });
     on("input", (e) => { if (!this.comp && !e.isComposing) { this.fresh(); this.draw(); } }); // (nothing should get here; if it does, the text is right)
@@ -832,8 +846,7 @@ export class Editor {
       done();
       let d: 1 | -1 = k === "ArrowRight" ? 1 : -1;
       if (!e.shiftKey && m.a !== m.f) return this.go(d > 0 ? m.hi : m.lo);
-      const near = m.T.slice(Math.max(L.s, m.f - 1), m.f + 1);
-      if (/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/.test(near)) d = d > 0 ? -1 : 1;
+      if (L.view && getComputedStyle(L.view.box).direction === "rtl") d = d > 0 ? -1 : 1; // (as the browser: by the block)
       const g = !e.shiftKey && m.f === (d > 0 ? m.ce(L) : m.cs(L)) && (L.type !== "cell" || m.leaves[L.leaf + d]?.type !== "cell") && m.slotAt(L, d);
       if (g) return this.toSlot(g);
       const p = m.step(m.f, d), at = p === m.f;
@@ -897,12 +910,14 @@ export class Editor {
       return;
     }
     const own = d.getData("text/x-sagebrush-markdown"), text = (own || d.getData("text/plain")).replace(/\r\n?/g, "\n"), html = d.getData("text/html");
-    if (own || plain) return this.edit("paste", (m) => m.paste(own || text));
+    if (!text && !html) return; // (nothing the editor can take: what is selected stays)
+    if (own || plain) { if (own || text) this.edit("paste", (m) => m.paste(own || text)); return; }
     let lang = "";
     try { lang = JSON.parse(d.getData("vscode-editor-data") || "{}").mode ?? ""; } catch {}
     const L = this.m.leafAt(this.m.lo), n = text.split("\n").length;
-    if (L.type === "code" || L.type === "cell") return this.edit("paste", (m) => m.paste(text));
+    if (L.type === "code" || L.type === "cell") { if (text) this.edit("paste", (m) => m.paste(text)); return; }
     const md = !lang && html && this.o.fromHtml ? this.o.fromHtml(html) : "";
+    if (!text && !md) return;
     const as = lang && n > 1 ? "code" : md && md !== text.trim() ? "rich" : guess(text);
     this.pasteAs(as, { text, md, lang, n });
   }

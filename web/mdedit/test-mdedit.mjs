@@ -28,7 +28,13 @@ const sane = () => pg.evaluate(() => {
     for (const p of v.map) if (p.k === "t" && p.d.data !== m.T.slice(L.s + p.s, L.s + p.e)) bad.push(`text ${JSON.stringify(p.d.data.slice(0, 30))} is ${JSON.stringify(m.T.slice(L.s + p.s, L.s + p.e).slice(0, 30))}`); else if (!p.d.isConnected) bad.push("piece not in the page"); }
   const s = getSelection(), [an, ao] = e.point(m.a), [fn, fo] = e.point(m.f);
   if (document.activeElement === e.c && !(s.anchorNode === an && s.anchorOffset === ao && s.focusNode === fn && s.focusOffset === fo)) bad.push(`caret in the page is elsewhere: ${s.focusNode?.nodeName} ${s.focusOffset}, not ${fn.nodeName} ${fo}`);
-  const was = e.c.innerHTML.replace(/ class=""| style="[^"]*"/g, ""), w = document.createElement("div");
+  // (and it is what the text drawn anew gives; a formula open at the caret is the one difference)
+  if (!e.c.querySelector(".me-src")) {
+    const norm = (c) => { const x = c.cloneNode(true); x.querySelectorAll(".me-sel, .me-fold").forEach((y) => y.classList.remove("me-sel", "me-fold")); return x.innerHTML.replace(/ (class|style)=""/g, "").replaceAll("\u200b", ""); };
+    const d = document.createElement("div"); d.style.cssText = "position:absolute;left:-9999px;width:700px"; document.body.append(d);
+    const f = new e.constructor(d, { ...e.o, state: null, value: m.T, onChange: null, onSelect: null, onFocus: null }), x = norm(e.c), y = norm(f.c); f.destroy(); d.remove();
+    if (x !== y) { let i = 0; while (x[i] === y[i]) i++; bad.push(`the page isn't the text's: ${x.slice(Math.max(0, i - 40), i + 60)} <> ${y.slice(Math.max(0, i - 40), i + 60)}`); }
+  }
   return bad.slice(0, 3).join("; ");
 });
 const eq = (name, got, want) => { if (got === want) ok++; else { bad++; console.log(`FAIL ${name}\n   got  ${JSON.stringify(got)}\n   want ${JSON.stringify(want)}`); } };
@@ -222,6 +228,25 @@ if (!part || part === "api") {
   // changes from outside while an input method is at work: the last of them counts, and what is composed goes in too
   for (const [name, T0, outs, want] of [["two", "ab", [["set", "Xab"], ["set", "XYab"]], "XYabか"], ["there and back", "ab", [["set", "Xab"], ["set", "ab"]], "abか"], ["CRLF", "a\r\nb", [["apply", 0, 0, "X"], ["apply", 1, 1, "Y"]], "XYa\r\nbか"], ["ranges", "ab", [["apply", 0, 0, "X"], ["apply", 0, 1, "\r\nZ"]], "\nZabか"]])
     eq("composing, " + name, await ev(([T0, outs]) => { __e2.load(T0); __e2.focus("end"); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); for (const [k, ...x] of outs) k === "set" ? __e2.setFromOutside(...x) : __e2.apply(...x); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }, [T0, outs]), name === "ranges" ? want.replace("\n", "\r\n") : want);
+  for (const [name, from, to, want] of [["at its place", 1, 1, "XaかbY"], ["over a selection", 0, 1, "XかbY"]]) eq("composing, changes on both sides, " + name, await ev(([a, f]) => {
+    __e2.load("ab"); __e2.focus(); __e2.m.a = a; __e2.m.f = f; __e2.select(); __e2.c.dispatchEvent(new CompositionEvent("compositionstart"));
+    __e2.apply(0, 0, "X"); __e2.apply(3, 3, "Y"); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }, [from, to]), want);
+  // a file's text put back late: into its own link, wherever that is by then, or nowhere
+  const late = (md, meanwhile) => ev(([md, meanwhile]) => { let back; const was = __e2.o.openFile; __e2.o.openFile = (id, el, b) => { if (el instanceof HTMLElement) back = b; }; __e2.load(md); __e2.c.querySelector(".me-file").click(); __e2.o.openFile = was; new Function("e", meanwhile)(__e2); back("ok"); back("twice"); return __e2.value; }, [md, meanwhile]);
+  eq("late, another text", await late("see [x](attachment:x)", 'e.load("new important message")'), "new important message");
+  eq("late, moved", await late("see [x](attachment:x)", 'e.edit("fix", (m) => { m.set(0); m.insert("Today "); })'), "Today see\n\n```\nok\n```\n\n");
+  eq("late, changed", await late("[x](attachment:x) y", 'e.edit("fix", (m) => { m.T = m.T.replace("[x]", "[z]"); })'), "[z](attachment:x) y");
+  eq("late, right before it", (await late("[x](attachment:x)", 'e.edit("fix", (m) => { m.T = "Today " + m.T; })')).includes("Today"), true);
+  await over("‹keep› this"); eq("a file nobody takes", await ev(async () => { const was = __e2.o.addFile; __e2.o.addFile = undefined; await __e2.pasted({ files: [new File(["x"], "f")], getData: () => "" }); __e2.o.addFile = was; return __e2.value; }), "keep this");
+  eq("alignment changed elsewhere", await ev(() => { __e2.load("| a | b |\n|:---|---|\n| c | d |"); __e2.apply(11, 15, "---:"); return [...__e2.c.querySelectorAll("th, td")].map((x) => x.style.textAlign || "-").join(); }), "right,-,right,-");
+  await at("a¦ \u05d0\u05d1\u05d2"); const went = []; for (let i = 0; i < 5; i++) { await keys("ArrowRight"); went.push(await ev(() => __e2.m.f)); } eq("right, into Hebrew", went.join(), "2,3,4,5,5");
+  await at("\u05d0\u05d1¦\u05d2 a"); await keys("ArrowLeft"); eq("left, in a Hebrew line", await ev(() => __e2.m.f), 3);
+  // the source view's own caret and undo steps, and line ends
+  await at("¦# abc"); await ev(() => __e2.setRaw(true)); await keys("Home", "ArrowRight", "~x", "Control+z", "~y"); eq("undo in the source", await ev(() => __e2.value), "#y abc");
+  eq("source state", await ev(() => { __e2.ta.setSelectionRange(1, 1); __e2.ta.onkeyup(); const D = document.createElement("div"); document.body.append(D); const A = new __e2.constructor(D, { state: __e2.state() }), o = [A.m.a, A.m.f, !!A.ta].join(); A.destroy(); D.remove(); return o; }), "1,1,true");
+  await ev(() => { __e2.load("a"); __e2.ta.focus(); __e2.ta.setSelectionRange(1, 1); }); await keys("~b"); await ev(() => __e2.replace(2, 2, "X")); await keys("Control+z"); eq("a replacement in the source is a step", await ev(() => __e2.value), "ab");
+  eq("CRLF put in the source", await ev(() => { __e2.load("a\r\nb"); __e2.ta.setSelectionRange(3, 3); __e2.m.a = __e2.m.f = 3; __e2.insert("\r\nx"); return JSON.stringify([__e2.value, __e2.m.f, __e2.ta.selectionEnd]); }), JSON.stringify(["a\r\nb\r\nx", 5, 5])); await ev(() => __e2.setRaw(false));
+  eq("CRLF after clearing", await ev(() => { __e2.load("a\r\nb"); __e2.clear(); const s = __e2.state(); __e2.undo(); const x = __e2.value; __e2.restore(s); __e2.undo(); return JSON.stringify([x, __e2.value]); }), JSON.stringify(["a\r\nb", "a\r\nb"]));
   eq("CR LF from outside", await ev(() => { __e2.load("a\nb"); __e2.apply(1, 1, "\r\nX"); return JSON.stringify([__e2.m.T, __e2.value]); }), JSON.stringify(["a\nX\nb", "a\nX\nb"]));
   eq("line ends come back", await ev(() => { __e2.load("a\r\nb"); __e2.value = "c\nd"; const x = __e2.value; __e2.undo(); const y = __e2.value; __e2.redo(); return JSON.stringify([x, y, __e2.value]); }), JSON.stringify(["c\nd", "a\r\nb", "c\nd"]));
   // the language field changes the first word of what the line says, and Escape nothing
@@ -245,9 +270,16 @@ if (!part || part === "api") {
   // formatted text from other pages: what is plain text there is plain text here
   const from = (h) => ev((h) => __me.editor.o.fromHtml(h), h);
   eq("written-out HTML", await from("<b>Use</b> &lt;b&gt; and &lt;img src=x&gt; &amp;lt; ~~no~~ a &lt; b, AT&amp;T x"), "**Use** \\<b> and \\<img src=x> \\&lt; \\~~no\\~~ a < b, AT&T x");
-  eq("in two pieces", await from("<b>x</b> <i>&lt;</i><span>b&gt;</span> &amp;<span>lt;</span>"), "**x** *\\<*b> \\&lt;");
+  eq("in two pieces", await from("<b>x</b> <i>&lt;</i><span>b&gt;</span> &amp;<span>lt;</span>"), "**x** <em>\\<</em>b> \\&lt;");
   for (const h of ["<b>Use</b> &lt;b&gt;bold&lt;/b&gt; &lt;img src=x&gt; &amp;lt; ~~no~~ [a](b) *c* `d`"]) eq("read back", await ev((h) => { __e2.load(__me.editor.o.fromHtml(h)); return __e2.c.querySelectorAll("img, a, code, del").length + __e2.m.plain(__e2.m.leaves[0]); }, h), "0Use <b>bold</b> <img src=x> &lt; ~~no~~ [a](b) *c* `d`");
   eq("brackets", await ev(() => { __e2.load(__me.editor.o.fromHtml('<b>x</b> [a] and \\\\[b\\\\] <a href="https://u.v">[c] d</a> <a href="https://u.v/[1]">https://u.v/[1]</a>')); return [__e2.c.querySelectorAll(".me-m").length, [...__e2.c.querySelectorAll("a")].map((x) => x.textContent).join("|"), __e2.m.plain(__e2.m.leaves[0])].join(";"); }), "0;[c] d|https://u.v/[1];x [a] and \\\\[b\\\\] [c] d https://u.v/[1]");
+  for (const [h, want] of [
+    ["<p># Section <b>one</b></p>", "\\# Section **one**"], ["<p>- <b>a</b><br>+ b<br>1. c<br>2) d<br>&gt; e<br>---<br>f - g # h 3. i</p>", "\\- **a**\\\n\\+ b\\\n1\\. c\\\n2\\) d\\\n\\> e\\\n\\---\\\nf - g # h 3. i"],
+    ["<ul><li># a</li><li><b>b</b></li></ul>", "- \\# a\n- **b**"], ["<b style='font-weight:normal'><ul><li>x</li></ul><p>y <i>z</i></p></b>", "- x\n\ny *z*"],
+    ["<p><b>one</b><b>two</b></p>", "**onetwo**"], ["<b><i>a</i></b><b><i>b</i></b>", "***ab***"], ["<b>a</b><i>b</i> c", "<strong>a</strong><em>b</em> c"], ["<b>(a)</b>b", "<strong>(a)</strong>b"], ["a<i>b</i>c", "a*b*c"], ["<b>a <strong>b</strong> <i>c</i></b>", "**a b *c***"], ["x <del>a</del>, <b>`</b>", "x ~~a~~, **\\`**"],
+    ["<pre>a  \nb  \n\n\nc\\\n\nd</pre>", "```\na  \nb  \n\n\nc\\\n\nd\n```"], ["<b style='font-weight:normal'><span>q</span><pre>a \n\n\n\nb</pre></b>", "q\n\n```\na \n\n\n\nb\n```"], ["<b>a\ufdd3\ufdd0</b> <code>\ufdd1c</code>", "**a** `c`"],
+  ]) eq("from " + h, await from(h), want);
+  for (const h of ["<b>one</b><i>two</i>three", "<b>(a)</b>b <i>x</i><b>y</b>", "<i>a<b>b</b></i><b>c</b> # d", "<p># x</p><p>1. y <b>z</b></p>"]) eq("shown as " + h, await ev((h) => { __e2.load(__me.editor.o.fromHtml(h)); return __e2.m.leaves.map((L) => L.type + ":" + __e2.m.plain(L)).join("|"); }, h), await ev((h) => { const d = document.createElement("div"); d.innerHTML = h; return [...(d.querySelector("p") ? d.children : [d])].map((x) => "p:" + x.textContent).join("|"); }, h));
   eq("tables in tables", await ev(() => { let h = "deep"; for (let i = 0; i < 25; i++) h = `<table><tr><td>${h}</td><td>b|c</td></tr></table>`; const t0 = performance.now(), md = __me.editor.o.fromHtml(h); return [md.split("deep").length - 1, md.split("\n").length, performance.now() - t0 < 2000].join(); }), "1,2,true");
   // long and odd: not slower than its length asks for
   eq("long and odd", await ev(async () => {

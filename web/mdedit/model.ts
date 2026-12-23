@@ -61,7 +61,7 @@ export class Model {
     const near = (q) => { if (best < 0 || Math.abs(q - p) < Math.abs(best - p)) best = q; };
     for (const r of this.runs(L)) {
       if (p >= r.s && p <= r.e && (r.k === "t" || r.k === "math")) {
-        if (r.k === "t" && p > r.s && p < r.e && this.T.charCodeAt(p) >= 0xdc00 && this.T.charCodeAt(p) < 0xe000 && this.T.charCodeAt(p - 1) >= 0xd800 && this.T.charCodeAt(p - 1) < 0xdc00) return p - 1;
+        if (p > r.s && p < r.e && this.T.charCodeAt(p) >= 0xdc00 && this.T.charCodeAt(p) < 0xe000 && this.T.charCodeAt(p - 1) >= 0xd800 && this.T.charCodeAt(p - 1) < 0xdc00) return p - 1;
         return p;
       }
       near(r.s); near(r.e);
@@ -117,7 +117,7 @@ export class Model {
     return o;
   }
   item(L) { let n = L; while (n && n.type !== "item") n = n.parent; return n; }
-  lineStart(p) { return this.T.lastIndexOf("\n", p - 1) + 1; }
+  lineStart(p) { return p > 0 ? this.T.lastIndexOf("\n", p - 1) + 1 : 0; }
   lineEnd(p) { const i = this.T.indexOf("\n", p); return i < 0 ? this.T.length : i; }
   top(n) { while (n.parent.type !== "doc") n = n.parent; return n; }
 
@@ -169,7 +169,10 @@ export class Model {
     const T = this.T;
     if (L.type === "hr") { this.paragraphAfter(L); p = this.a; L = this.leafAt(p); }
     if (L.type === "code") return this.insertCode(L, text);
-    if (L.type === "cell") text = text.replace(/\n/g, " ").replace(/(^|[^\\])\|/g, "$1\\|");
+    if (L.type === "cell") { // (each "|" with a backslash, unless it has one: those before the caret count too)
+      const odd = /^\\*/.exec([...T.slice(Math.max(L.s, p - 64), p)].reverse().join(""))[0].length % 2, one = odd && text ? text[0] : "";
+      text = one + text.slice(one.length).replace(/\n/g, " ").replace(/\\[^]|\|/g, (m) => (m === "|" ? "\\|" : m));
+    }
     else if (text.includes("\n")) text = text.replace(/\n/g, "\n" + this.prefix(L));
     if (!texty(L)) return this.cut([[p, p, text]], p + text.length);
     const pend = this.pend?.at === p ? this.pend : null;
@@ -261,7 +264,7 @@ export class Model {
     if (L.type === "math" || L.type === "html" || L.type === "def") return this.cut([[p, p, "\n" + pre]], p + 1 + pre.length);
     if (L.type === "cell") {
       const row = L.parent, below = row.parent.kids[row.index + 1];
-      return below ? this.set(this.ce(below.kids[L.index])) : this.paragraphAfter(row.parent);
+      return below ? this.set(this.ce(below.kids[Math.min(L.index, below.kids.length - 1)])) : this.paragraphAfter(row.parent);
     }
     const cs = this.cs(L), ce = this.ce(L), line = T.slice(this.segOf(L, p)[0], ce);
     // ``` or $$ alone on the line: the block, and the caret in it
@@ -462,7 +465,7 @@ export class Model {
     if (p > cs) {
       const r = this.runs(L).findLast((r) => r.s < p);
       if (r) {
-        if (r.k === "t" || (r.k === "math" && p <= r.e)) { const q = Math.min(p, r.e), n = r.k === "math" ? 1 : this.last(T.slice(r.s, q)); return this.eraseIn(L, q - n, q); }
+        if (r.k === "t" || (r.k === "math" && p <= r.e)) { const q = Math.min(p, r.e), n = this.last(T.slice(r.s, q)); return this.eraseIn(L, q - n, q); }
         return this.eraseIn(L, r.s, r.e);
       }
     }
@@ -493,7 +496,7 @@ export class Model {
       const r = this.runs(L).find((r) => r.e > p);
       if (r) {
         const q = Math.max(p, r.s);
-        if (r.k === "t" || (r.k === "math" && p > r.s)) return this.eraseIn(L, q, q + (r.k === "math" ? 1 : this.first(T.slice(q, r.e))));
+        if (r.k === "t" || (r.k === "math" && p > r.s)) return this.eraseIn(L, q, q + this.first(T.slice(q, r.e)));
         return this.eraseIn(L, r.s, r.e);
       }
     }
@@ -511,11 +514,12 @@ export class Model {
 
   // an empty paragraph goes, with one of the blank lines around it
   dropEmpty(L) {
-    const s = this.lineStart(L.s), e = this.lineEnd(L.s), T = this.T;
-    if (s === 0) return this.cut([[0, Math.min(T.length, this.lineEnd(Math.min(T.length, e + 1)) + 1), ""]]);
-    const up = this.lineStart(s - 1); // (the blank line above it)
-    if (L.index === 0) return this.cut([[s, Math.min(T.length, this.lineEnd(Math.min(T.length, e + 1)) + 1), ""]]);
-    this.cut([[Math.max(0, up - 1), e, ""]]);
+    const s = this.lineStart(L.s), e = this.lineEnd(L.s), T = this.T, n = T.length;
+    const blank = (a, b) => /^[ \t>]*$/.test(T.slice(a, b));
+    // (and the blank line beside it, never a line with text: "- " can be right above "- other")
+    if (s === 0 || L.index === 0) { const d = Math.min(n, e + 1), x = this.lineEnd(d); return this.cut([[s, e < n && blank(d, x) ? Math.min(n, x + 1) : d, ""]]); }
+    const up = this.lineStart(s - 1);
+    this.cut([[blank(up, s - 1) ? Math.max(0, up - 1) : s - 1, e, ""]]);
   }
   removeBlock(n) { this.replaceBlock(n, ""); }
   // a block made an empty paragraph (or `text`), the caret in it
@@ -775,7 +779,7 @@ export class Model {
     if (d) w.push(d);
     this.pend = w.length ? { at: this.a, wrap: w } : null;
   }
-  colourAt() { const p = this.pend?.at === this.a && this.pend.wrap?.find((x) => x.startsWith("<span")); return p ? /color: (.*)"/.exec(p)[1] : this.marksAt(this.f).findLast((m) => m.tag === "color")?.color ?? null; }
+  colourAt() { const p = this.pend?.at === this.a && this.pend.wrap?.find((x) => x.startsWith("<span")); return p ? /(?:^|[;"'\s])color:\s*([^;"']+)/i.exec(p)?.[1].trim() ?? null : this.marksAt(this.f).findLast((m) => m.tag === "color")?.color ?? null; }
   // (edits with several at one place, in the order given: outer markers first at an end's right, last at its left)
   put(ed) {
     const ds = ed.map((x, i) => [...x, i]).sort((x, y) => x[0] - y[0] || (x[1] - x[0] === 0 ? 0 : 1) - (y[1] - y[0] === 0 ? 0 : 1) || x[3] - y[3]);
@@ -946,8 +950,7 @@ export class Model {
           const c = r.marks.findLast((x) => x.tag === "code");
           if (c && p <= c.s && r.s === c.os) return p === c.s || this.gap(L, p, c.s) ? c.os : c.s;
           const q = Math.max(p, r.s);
-          if (r.k === "t") return q + this.first(T.slice(q, r.e));
-          if (r.k === "math") return q + 1;
+          if (r.k === "t" || r.k === "math") return q + this.first(T.slice(q, r.e));
           return r.e;
         }
       } else {
@@ -958,8 +961,7 @@ export class Model {
           const c = r.marks.findLast((x) => x.tag === "code");
           if (c && p >= c.e && r.e === c.cs) return c.cs;
           const q = Math.min(p, r.e);
-          if (r.k === "t") return q - this.last(T.slice(r.s, q));
-          if (r.k === "math") return q - 1;
+          if (r.k === "t" || r.k === "math") return q - this.last(T.slice(r.s, q));
           return r.s;
         }
       }
