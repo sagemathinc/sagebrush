@@ -644,7 +644,7 @@ export class Machine {
     }
     switch (m.type) {
       case "prim": m.fn.call(this, t); return;
-      case "char": this.step(m.tok); return;
+      case "char": this.stepChar(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
       // (the kernel's numbers (\@m, 1000), a \mathchardef each: used as numbers by LaTeX, nothing in text. A document's own
@@ -654,6 +654,8 @@ export class Machine {
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
   }
+
+  stepChar(t) { this.step(t); }   // (a name \let to a character: that character)
 
   // ---------------- checkpoints (§7.2): only at quiescent boundaries
   quiescent() {
@@ -1046,6 +1048,8 @@ export class Machine {
     for (const c of ["secnumdepth", "tocdepth"]) this.regSet(this.counterReg(c), 3, true);
     { const k = "cl:section"; this.setS(k, meaning("data", { data: ["subsection"] }), true); this.setS("cl:subsection", meaning("data", { data: ["subsubsection"] }), true); }
     this.setS("m:@empty", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }), true);
+    // (the kernel's names for { and }, \let to them)
+    this.setS("m:bgroup", meaning("char", { tok: mkChar(CAT.BGROUP, 123) }), true); this.setS("m:egroup", meaning("char", { tok: mkChar(CAT.EGROUP, 125) }), true);
     // (the kernel's \space, one space, and its numbers \@m, \@M and \@MM, as \mathchardef's; \@mmm is the bibliography styles' own)
     this.setS("m:space", meaning("macro", { pre: [], delims: [], body: [SPACE_TOK], long: false, prot: false }), true);
     for (const [nm, n] of [["@m", 1000], ["@M", 10000], ["@MM", 20000]]) this.setS("m:" + nm, meaning("mathchardef", { n, num: true }), true);
@@ -1065,7 +1069,9 @@ export class Machine {
     if (star) ch = mkChar(CAT.OTHER, 42); else ch = this.nextRaw();
     const a = this.readArgRaw(); const b = this.readArgRaw();
     const t = this.skipSpacesRaw();
-    if (t !== null && t === ch) { if (!star) this.back(t); this.pushList(a); }
+    // (\ifx's test: \bgroup is the { that follows)
+    const ch1 = (x) => { const m = x !== null && isCs(x) ? this.mean(x) : null; return m?.type === "char" ? m.tok : x; };
+    if (t !== null && ch1(t) === ch1(ch)) { if (!star) this.back(t); this.pushList(a); }
     else { if (t !== null) this.back(t); this.pushList(b); }
   }
   letTo(cs, t, global) {
