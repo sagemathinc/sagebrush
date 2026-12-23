@@ -47,7 +47,7 @@ except ImportError:  # standalone numerical probes under CPython
 
 __all__ = [
     "gamma", "gammaln", "loggamma", "psi", "digamma", "polygamma", "rgamma",
-    "zeta", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
+    "zeta", "zetac", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
     "betainc", "betaincc", "betaincinv", "betainccinv",
     "erf", "erfc", "erfcx", "erfi", "erfinv", "erfcinv",
     "ndtr", "log_ndtr", "ndtri", "exp1", "expi", "lambertw", "spence",
@@ -436,6 +436,12 @@ def zeta(x, q=None, out=None):
     if out is not None:
         raise NotImplementedError("scipy.special.zeta: out= is not supported in Sagebrush")
     return _zeta_1(x) if q is None else _zeta_2(x, q)
+
+
+# (zeta(x) - 1, real x only, as SciPy's loops; nan at -inf)
+# (below 1/2 zeta itself, whose native kernel is closer than _special's)
+zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _NAN if x == -_INF else _zeta_real(x) - 1.0 if x < 0.5 else _S._zetac1(x),
+                                  pole=lambda x: _INF))
 
 
 def _gamma_sign(x):
@@ -2021,27 +2027,26 @@ def _poch_exact(a, m):
 def _poch(a, m):
     # (an integer order: the exact product of the double a's factors, correctly rounded, where it is cheap
     # (_poch_exact); past that, at a zero factor, or with an infinite a or m, Cephes's steps (_poch_cephes), as
-    # SciPy's. Any other order: Cephes's steps for a > 1e4 (its asymptotic series), else the gamma ratio
-    # exp(lgamma(a + m) - lgamma(a)) with the gamma functions' signs, as before)
+    # SciPy's. Any other order: _special's poch_frac)
     if m == 0:
         return 1.0
+    if m == -_INF:
+        # (1/((a - 1) (a - 2) ...) from a zero of 1/Gamma; SciPy's nan elsewhere)
+        return 0.0 if _math.isfinite(a) and _is_nonpos_int(a) else _NAN
+    if a == -_INF and m == _INF:
+        return _NAN
     if _math.isinf(m) or _math.isinf(a) or m == _math.floor(m):
         if _math.isfinite(a) and _math.isfinite(m) and abs(m) < 1e9:
             v = _poch_exact(a, m)
             if v is not None:
                 return v
         return _poch_cephes(a, m)
-    if a > 1e4:
-        # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
-        # poch(1e5, 0.5) and poch(1e5, 2.5) to SciPy's digits, not 2e-10 and 4e-10 off)
-        return _poch_cephes(a, m)
-    if _is_nonpos_int(a + m):
-        return _INF if not _is_nonpos_int(a) else _NAN
     if _is_nonpos_int(a):
-        return 0.0
-    s1 = _math.copysign(1.0, _gamma_real(a + m)) if a + m < 0 else 1.0
-    s2 = _math.copysign(1.0, _gamma_real(a)) if a < 0 else 1.0
-    return s1 * s2 * _math.exp(_math.lgamma(a + m) - _math.lgamma(a))
+        return 0.0  # (1/Gamma(a) is 0, and a + m is no pole, m being no integer)
+    s, e = _S._two_sum(a, m)
+    if e == 0 and _is_nonpos_int(s):
+        return _INF
+    return _S.poch_frac(a, m)  # (finite where a + m only rounds to a pole)
 
 
 def _poch_cephes(a, m):
