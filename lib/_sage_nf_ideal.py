@@ -9,14 +9,14 @@ from _sage_nf import NumberFieldElement
 
 class _OrderElement(NumberFieldElement):
     """A field element with a specified integral parent."""
-    __slots__ = ("_order",)
+    __slots__ = ("_ring",)
 
     def __init__(self, K, c, order):
         super().__init__(K, c)
-        self._order = order
+        self._ring = order
 
     def parent(self):
-        return self._order
+        return self._ring
 
     def __invert__(self):
         return ~self._K(self)
@@ -30,8 +30,8 @@ class _OrderElement(NumberFieldElement):
         x = op(self._K(self), other)
         if x is NotImplemented:
             return x
-        if isinstance(other, int) or isinstance(other, _OrderElement) and other.parent() == self._order:
-            return self._order(x)
+        if isinstance(other, int) or isinstance(other, _OrderElement) and other.parent() == self._ring:
+            return self._ring(x)
         return x
 
     def __add__(self, other):
@@ -48,7 +48,11 @@ class _OrderElement(NumberFieldElement):
 
     def __pow__(self, e):
         result = self._K(self) ** e
-        return self._order(result) if isinstance(e, int) and e >= 0 else result
+        return self._ring(result) if isinstance(e, int) and e >= 0 else result
+
+
+# (the modules that don't load the number fields know their elements by this name)
+_OrderElement.__name__ = "NumberFieldElement"
 
 
 class Order:
@@ -117,15 +121,15 @@ class Order:
 
         EXAMPLES::
 
-            sage: K.<s> = QuadraticField(5); O = K.ring_of_integers(); O(2), O((1 + s)/2), O([1, 1])
-            (2, 1/2*s + 1/2, 3/2*s + 1/2)
+            sage: K.<s> = QuadraticField(5); O = K.ring_of_integers(); O(2), O((1 + s)/2), O([1, 1]), O(vector([1, 1]))
+            (2, 1/2*s + 1/2, 3/2*s + 1/2, s + 1)
             sage: O(1/2)
             Traceback (most recent call last):
             ...
             TypeError: Not an element of the order.
         """
-        if isinstance(x, (list, tuple)):
-            from _sage_nf import _sa
+        from _sage_nf import _is_vector, _sa
+        if isinstance(x, (list, tuple)) and not _is_vector(x):  # (a vector has the field's coordinates, as in Sage)
             B, ZZ = self.basis(), _sa().ZZ
             if len(x) > len(B):
                 raise TypeError("%d coordinates for an order of rank %d" % (len(x), len(B)))

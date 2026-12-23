@@ -11,6 +11,7 @@ QQ, and x times the y of QQ['y'] was x^2.
 import cmath
 from math import gcd, isqrt, lcm
 
+import _parents
 import _sage_series as _s
 
 _POLY_RINGS = ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact")
@@ -310,7 +311,7 @@ def target(R, o):
              _laurent_common_ring(B, P._base) if laurent else _laurent_common_ring(P._base, B))
         laurent = laurent or P._laurent
     else:
-        P = _s._inexact_parent(o) or o.parent()
+        P = _s._inexact_parent(o) or _parents.parent_of(o)
         N = P._R if _is_fraction_field(P) else P
         if not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
             if _is_poly_ring(B):
@@ -373,7 +374,7 @@ def scalar_kind(o, B):
     P = _s._inexact_parent(o)
     if P is None:
         try:
-            P = o.parent()
+            P = _parents.parent_of(o)
         except Exception:
             return None
     k = None if P is B else _kind(P)
@@ -431,7 +432,7 @@ def equal(f, o):
             return lifted == o
         g = o if isinstance(o, _s.Series) else None
         if (g is not None and _s._number_field(g._R._base) and embeds(f._R._base)
-                or type(o).__name__ == "NumberFieldElement" and o.parent() is not f._R._base and embeds(f._R._base)):
+                or type(o).__name__ == "NumberFieldElement" and o._K is not f._R._base and embeds(f._R._base)):
             h = f._coerce(o)
             return None if h is None else f == h
     except TypeError:
@@ -474,7 +475,7 @@ def _coefficients(o, R):
     as its series over its own field); None where there is no rule."""
     if isinstance(o, _s.Series):
         return o._R._base, {o._v + i: c for i, c in enumerate(o._c) if not _s._is_zero(c)}, o._prec
-    P = _s._inexact_parent(o) or o.parent()
+    P = _s._inexact_parent(o) or _parents.parent_of(o)
     if _is_fraction_field(P):
         if R._name not in _vars(P):
             return P, {} if _s._is_zero(o) else {0: o}, None
@@ -518,7 +519,7 @@ def _equal_without_ring(f, o):
 def _constant(c):
     """(True, c as a number) for a number, or a constant polynomial or fraction; (False, None) for
     one that has a variable; None when that is not known."""
-    P = _s._inexact_parent(c) or c.parent()
+    P = _s._inexact_parent(c) or _parents.parent_of(c)
     if _is_fraction_field(P):
         n, d = _constant(c.numerator()), _constant(c.denominator())
         if n is None or d is None or _kind(P._R.base_ring()) == "inexact":
@@ -548,7 +549,7 @@ def _differ(a, b):
 def _value(c):
     """(a complex number near c, the size of the terms it is a sum of) for c in a real or complex
     field, AA, QQbar or an embedded cyclotomic or quadratic field; else None."""
-    P = _s._inexact_parent(c) or c.parent()
+    P = _s._inexact_parent(c) or _parents.parent_of(c)
     if _kind(P) != "nf":
         z = complex(_s._sa().CC(c))
         return z, abs(z)

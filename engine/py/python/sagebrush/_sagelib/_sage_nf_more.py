@@ -503,7 +503,7 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); (1 - a).abs(), CyclotomicField(5)(-2).abs()
             (a - 1, 2.00000000000000)
         """
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         if isinstance(self, NumberFieldElement) and K._n == 2 and _nf_embedded(K) and _nf_real(K):
             return abs(self)
         return abs(self).n()
@@ -611,7 +611,7 @@ class RationalValueMethods:
         """
         if _is_a_polynomial(other):
             return self._polynomial_op(other, "xgcd")
-        K, o = self.parent(), self._in_field(other)
+        K, o = getattr(self, "_K", None) or self.parent(), self._in_field(other)
         if self.is_integer() and o.is_integer():
             return tuple(K(c) for c in _sa().xgcd(int(self), int(o)))
         return (K(1), 1 / self, K(0)) if self else (K(1), K(0), 1 / o)
@@ -624,7 +624,7 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); K(2).is_square(), K(3).is_square(), (3 + 2*a).is_square()
             (True, False, True)
         """
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         r = _rational_root(_F(self._rational_())) if self._is_rational() else None
         if r is None:
             r = next((r for r, e in K["x"]([-self, 0, 1]).roots()), None)
@@ -667,7 +667,7 @@ class RationalValueMethods:
         """
         if self._is_rational():
             return self
-        K = self.parent()
+        K = getattr(self, "_K", None) or self.parent()  # (the field, for an element of an order)
         if isinstance(self, NumberFieldElement):
             if K._n == 2:
                 return self if _quadratic_parts(self)[2] > 0 else self._K(self.trace()) - self
