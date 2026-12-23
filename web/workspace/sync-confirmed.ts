@@ -453,7 +453,17 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
     // bytes under the name: recomputed now, it takes the confirmed state, the other's bytes queued for their fetch,
     // as on every device.  So with any other op: a rename the other device made too changes nothing in the index, and
     // the other's write, held back while this device's rename was undecided, would never be shown (#22836))
-    const own = (taken: SyncOp[] = []) => taken.filter((o) => o.device === w.device).map((o) => o.fid ?? o.ref).filter((id): id is string => typeof id === "string");
+    // (but one the server doesn't have any more is recomputed for a write only: a file a rebuild kept here though
+    // another device deleted it for good stays, whatever its echo is, a rename's or Trash's; the write made a copy)
+    const own = async (taken: SyncOp[] = [], store: { byId(id: string): Promise<SyncEntry | undefined> }) => {
+      const wrote = new Set<string>(), other = new Set<string>();
+      for (const o of taken) {
+        const id = o.device === w.device ? (o.fid ?? o.ref) : undefined;
+        if (typeof id === "string") (o.op === "write" ? wrote : other).add(id);
+      }
+      const there = await Promise.all([...other].map(async (id) => (wrote.has(id) || (await store.byId(id)) ? id : undefined)));
+      return [...wrote, ...there.filter((id): id is string => id !== undefined)];
+    };
     let r: Applied;
     try {
       r = await applyOps(w, ns, ops, {
@@ -480,8 +490,8 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
           // rest of the page's view applied as usual)
           if (large && hooks.onLarge) await hooks.onLarge(tx, large);
           const skip = new Set(large?.replay ?? []);
-          const ids = [...new Set([...changed, ...own(taken)])];
-          last = await applyView({ w, tx, ns, store: idbStore(tx, prefix), cap, ownPlaced }, ids.filter((id) => !skip.has(id)));
+          const store = idbStore(tx, prefix), ids = [...new Set([...changed, ...(await own(taken, store))])];
+          last = await applyView({ w, tx, ns, store, cap, ownPlaced }, ids.filter((id) => !skip.has(id)));
         },
         afterLarge: hooks.afterLarge,
       });

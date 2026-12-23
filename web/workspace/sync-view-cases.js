@@ -802,7 +802,9 @@ async function rebuildBases() {
   const write = async ({ w, ob }) => { await w.write("/f.txt", "Z"); await ob.scan(); };
   const is = (r, files, what) => check(r.d === "committed" && J(Object.entries(r.files).sort()) === J(Object.entries(files).sort()), `#22836, a rebuild: ${what} (${J(r)})`);
 
-  is(await run(write, theirs(Y, X)), { "/f.txt": Y, "/f (conflict).txt": Z }, "Z made from X, the server at Y: both kept");
+  const both = await run(write, theirs(Y, X));
+  is(both, { "/f.txt": Y, "/f (conflict).txt": Z }, "Z made from X, the server at Y: both kept");
+  check(J(both.sent) === J([["write", X]]), `#22836, a rebuild: …sent on X, never on Z's own hash (${J(both.sent)})`);
   is(await run(write, () => []), { "/f.txt": Z }, "Z made from X, the server still at X: Z, no copy");
   is(await run(async (t) => { await write(t); await t.w.write("/f.txt", "Z2"); }, ({ recs, echo }) => [echo(recs[0])]), { "/f.txt": Z2 }, "Z taken by the server, Z2 made from it not yet scanned: Z2, no copy");
   is(await run(async (t) => { await write(t); await t.w.write("/f.txt", "Z2"); }, (t) => [t.echo(t.recs[0]), ...theirs(Y, Z)(t)]), { "/f.txt": Y, "/f (conflict).txt": Z2 }, "Z taken, Y made on it elsewhere, Z2 made from Z here: Y and a copy of Z2");
@@ -825,6 +827,32 @@ async function rebuildBases() {
 }
 
 const shaOf = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** (#22836) A file another device deleted for good, kept here by a rebuild: what the person then does with it (a rename,
+ * Trash, both) the server has nothing to do with, and its echo doesn't delete the file here. */
+async function keptThenMoved() {
+  for (const how of ["renamed", "in Trash", "in Trash and back"]) {
+    const t = await setup(), { w, ns, ob } = t;
+    const f = await w.create("/f.txt", { content: "X" });
+    await ob.scan();
+    const [c] = await ob.records(), made = t.echo(c);
+    await ob.confirmed([c.dseq]);
+    await t.apply([made]);
+    t.op({ op: "forget", path: "/f.txt", kind: "file", fid: f.fid });
+    await obligateNow(w, ns);
+    const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, next);
+    check(d === "committed" && a === "resumed" && (await ident(w, f.fid))?.path === "/f.txt", `#22836: a file deleted elsewhere is kept by a rebuild (${J([d, a])})`);
+    if (how === "renamed") await w.rename("/f.txt", "/g.txt");
+    else await w.remove("/f.txt");
+    if (how === "in Trash and back") await w.restore((await ident(w, f.fid)).path);
+    await ob.scan();
+    const rs = await ob.records(), ops = rs.map((r) => t.echo(r));
+    await ob.confirmed(rs.map((r) => r.dseq));
+    await t.apply(ops);
+    const e = await ident(w, f.fid);
+    check(rs.length > 0 && e?.sha256 === (await shaOf("X")) && !!e.trashed === (how === "in Trash") && (await w.contents(e)) !== undefined, `#22836: …and still here once ${how} (${J([ops.map((o) => o.op), e])})`);
+    w.close();
+  }
+}
 /** Every record of `store`, rewritten by `f`. */
 const rewrite = (db, store, f) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"), c = tx.objectStore(store).openCursor(); c.onsuccess = () => { if (c.result) { c.result.update(f(c.result.value)); c.result.continue(); } }; tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
 
@@ -1026,7 +1054,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;
