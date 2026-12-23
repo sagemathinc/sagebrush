@@ -288,3 +288,7 @@ check(lambda: (s*SR(I), SR(I) - S))
 check(lambda: (parent(SR(2) + s), parent(s*SR(I))))
 check(lambda: s/SR(0))
 check(lambda: (matrix(SR, [[2]])*matrix(AA, [[s]]), matrix(SR, [[i]])*s, matrix(SR, [[s, 2], [2, s]]).det()))
+for f in (lambda: SR(2.5)/AA(0), lambda: SR(RDF(0.1))/(s - s), lambda: SR(0.0)/QQbar(0), lambda: AA(0)/SR(0.0)):
+    check(f)
+check(lambda: (SR(0.0) - AA(0), AA(0) - SR(0.0), SR(0.0) - AA(2), (SR(0.0) + AA(2)).sin(), parent(SR(0.0) - QQbar(I)), SR(0.0) - s))
+check(lambda: (RDF(AA(10^400)), SR(RDF(2.5))*AA(10^400), SR(RDF(2.5)) - AA(10^400), SR(RDF(2.5))*AA(10^300)))

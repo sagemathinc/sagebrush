@@ -1073,9 +1073,15 @@ class AlgebraicNumber:
         P = _inexact_parent(v)
         if P is None:
             return NotImplemented
+        if op == "/" and rev and not self:
+            raise ZeroDivisionError("symbolic division by zero")
         if not v:
             if op in "+-":
-                return -self if rev and op == "-" else self
+                if rev and not self:
+                    return o  # (0.0 - 0 is 0.0, but 0 - 0.0 is 0, as in Sage)
+                r = -self if rev and op == "-" else self
+                q = r._symbolic_()
+                return r if q is None else _sa().SR(q)
             if op == "/" and not rev:
                 raise ZeroDivisionError("symbolic division by zero")
         P = _ffmat()._meet_ring(self.parent(), P)
@@ -1336,7 +1342,10 @@ class AlgebraicNumber:
     def __float__(self):
         if not self._is_real():
             raise TypeError("unable to convert to float: the number is not real")
-        return float(self._rounded(float, 53)[0])
+        try:
+            return float(self._rounded(float, 53)[0])
+        except OverflowError:
+            return float("inf") if self > 0 else -float("inf")  # (past the doubles, as Sage)
 
     def __complex__(self):
         return self._complex()
