@@ -160,6 +160,10 @@ addEventListener("unhandledrejection", () => unhandled++);
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
   async testFailCopy() { this.failCopy = true; }
+  // (the next get throws, as a transient bucket failure)
+  async testFailGet() { this.failGet = true; }
+  // (the object stopped where it is, what it stored kept: its next call starts it again)
+  async testRestart() { await this.ctx.storage.sync(); this.ctx.abort("restarted by a test"); }
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
   // transit, its options (a checksum) kept)
   async testFailPut(a) { this.failPut = a.suffix; }
@@ -172,7 +176,11 @@ export class SyncVolume extends Volume {
         if (String(a[0]).endsWith("/HEAD") && this.gates.has("create-check") && !this.waitingAt.has("create-check")) await this.gate("create-check");
         return b.head(...a);
       },
-      get: (...a) => b.get(...a), list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
+      get: async (...a) => {
+        if (this.failGet) { this.failGet = false; throw new Error("get failed"); }
+        return b.get(...a);
+      },
+      list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
       put: async (key, value, options) => {
         if (this.failPut && key.endsWith(this.failPut)) {
           this.failPut = null;
@@ -229,8 +237,9 @@ export class SyncVolume extends Volume {
  * - `stop()`.
  */
 // (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
+// (outbound: answers the Worker's own fetches, e.g. A4's stand-in for R2's S3 endpoint)
 // (bindings: more plain bindings for the Worker, e.g. A2's R2_* signing values in tests)
-export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false, bindings = {} } = {}) {
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false, bindings = {}, outbound } = {}) {
   if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
@@ -248,6 +257,7 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0,
         d1Databases: ["SHARE_DB"],
         r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],
         name: "sync",
+        ...(outbound ? { outboundService: outbound } : {}),
         bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}), ...bindings },
         durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
         ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },

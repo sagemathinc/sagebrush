@@ -32,7 +32,7 @@
 //                                                              its own if it has none, else the one it has (set once)
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
-import { allowed } from "../../sync/env.ts";
+import { allowed, testMode } from "../../sync/env.ts";
 import { r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
 import { HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
@@ -42,6 +42,8 @@ export const CLOUD = {
   objectMax: 64 << 20,
   /** a request's JSON body at most */
   jsonMax: 256 * 1024,
+  /** a proxied PUT's whole time (as an upload URL's life): a purge counts on it ending (VOLUME.settleMs) */
+  putMs: 10 * 60_000,
   /** a cloud token's life */
   tokenMs: 15 * 60_000,
 };
@@ -54,6 +56,8 @@ export type CloudEnv = VolumeEnv & ShareEnv & {
   R2_ACCOUNT_ID?: string;
   R2_PARENT_ACCESS_KEY_ID?: string;
   R2_PARENT_SECRET_ACCESS_KEY?: string;
+  // (tests only, ignored outside test mode)
+  TEST_CLOUD_PUT_MS?: string;
 };
 /** upload URLs one request may ask for at most */
 export const UPLOAD_URLS_MAX = 200;
@@ -99,9 +103,10 @@ export async function memberOf(env: CloudEnv, who: { id: string; session: string
  * One staged object written (the Worker proxy for the DEV week; A2's presigned single-part PUT replaces this one
  * function).  The key is the push's staging prefix and a 64-hex name, built here; R2 checks the bytes against the name
  * (put's sha256); the body must declare its length, at most CLOUD.objectMax, and is counted on its way to R2
- * (FixedLengthStream: more or fewer bytes than declared fail the write).  No chunked uploads, no multipart.
+ * (FixedLengthStream: more or fewer bytes than declared fail the write).  No chunked uploads, no multipart; a body
+ * that hasn't all arrived in `ms` is dropped, and nothing is stored.
  */
-export async function putStaged(bucket: CloudBucket, vid: string, push: string, name: string, req: Request): Promise<Response> {
+export async function putStaged(bucket: CloudBucket, vid: string, push: string, name: string, req: Request, ms = CLOUD.putMs): Promise<Response> {
   if (!VID.test(vid) || !/^[a-z2-7]{26}$/.test(push) || !HEX64.test(name)) return no(400, "invalid", "an object's address");
   if (req.headers.get("transfer-encoding")) return no(411, "invalid", "a length is required (no chunked uploads)");
   const cl = req.headers.get("content-length");
@@ -110,11 +115,13 @@ export async function putStaged(bucket: CloudBucket, vid: string, push: string, 
   if (len < 1 || len > CLOUD.objectMax) return no(413, "limit", "an object is at most 64 MiB");
   if (!req.body) return no(400, "invalid", "no body");
   const { readable, writable } = new FixedLengthStream(len);
-  const piping = req.body.pipeTo(writable).catch(() => {});
+  const late = AbortSignal.timeout(ms);
+  const piping = req.body.pipeTo(writable, { signal: late }).catch(() => {});
   try {
     await bucket.put(`${keys.staging(vid, push)}${name}`, readable, { sha256: name });
   } catch {
     await piping;
+    if (late.aborted) return no(408, "timeout", "the upload took too long: nothing was stored");
     return no(400, "invalid", "the bytes aren't the object their name says, or not the length declared");
   }
   await piping;
@@ -246,7 +253,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     // (the lease first: live, this device's, on this account's volume; then the bytes)
     const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3] });
     if ("error" in lease) return fromVol(lease, () => json(200, {}));
-    return putStaged(env.CLOUD_BUCKET, vid, path[3], path[5], req);
+    return putStaged(env.CLOUD_BUCKET, vid, path[3], path[5], req, testMode(env) && env.TEST_CLOUD_PUT_MS ? Number(env.TEST_CLOUD_PUT_MS) : CLOUD.putMs);
   }
   // (A2: direct R2 access, signed here from the parent token; 503 naming the variable while it isn't configured)
   if (req.method === "POST" && rest === "credentials") {
