@@ -86,7 +86,7 @@ test("drawing an infinite hist bar adds no 'invalid value encountered in dot' wa
   assert.equal(run(prog(", histtype='step'")), "['overflow encountered in divide']");
 });
 
-test("autoscale(False) keeps the view last resolved, as Matplotlib 3.11.1 (once a deviation, #7354)", () => {
+test("autoscale(False) keeps the view last resolved, as Matplotlib 3.11.1 (#7354)", () => {
   const mpl = (body: string) => run("import matplotlib.pyplot as plt\nr = lambda t: tuple(round(float(v), 6) for v in t)\n" + body);
   // (the issue's rows: a shared x axis, its other Axes' limits set with emit=False in between)
   assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\nb.plot([0, 5], [0, 5])\nb.get_xlim()\na.set_xlim(1, 2, emit=False)\nb.plot([1, 10], [1, 5])\nb.autoscale(False, axis='x')\nprint(r(b.get_xlim()), r(a.get_xlim()))"), "(-0.25, 5.25) (1.0, 2.0)");

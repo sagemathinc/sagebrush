@@ -270,18 +270,3 @@ are Matplotlib's exactly.
 Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars and pin Sagebrush's output, with
 Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
 row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
-
-## autoscale(False) keeps the view last resolved (no longer a deviation)
-
-Matplotlib computes an autoscaled view lazily: adding data only marks the view stale, and the view is resolved when
-something reads it (`get_xlim()`, a draw, `axis()`).  `autoscale(False)` then freezes the view as it was last
-resolved, so data added since the last read is not in it, and an Axes nothing has read keeps the initial 0 to 1.
-Sagebrush froze the view the axis's data gave at the moment of the call; it now keeps each axis' limits, whether they
-are stale and whether it autoscales, as Matplotlib does, and gives Matplotlib 3.11.1's limits for each row this
-section listed (`test/python-deviations.test.ts`, `test/mpl-autoscale-off.test.ts`).
-
-The ruling this section recorded, which the change to the limits model departs from and so needs a new ruling:
-
-> Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
-> resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
-> `test/python-deviations.test.ts`.
