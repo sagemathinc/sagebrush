@@ -37,7 +37,8 @@ const CANARY_CLIENTS = 1500;
 export const PROBE_BODY_BYTES = 1024;
 const RUN = /^[0-9a-f]{16}$/;
 // (purge-canary and purge-poll: a probe object deleted by the real alarm-driven pages, 2b-5)
-const OPS = new Set(["run", "check", "cleanup", "purge-canary", "purge-poll"]);
+// (version: which deployment answers, for the runner's wait before its first fixture; it reaches no object)
+const OPS = new Set(["version", "run", "check", "cleanup", "purge-canary", "purge-poll"]);
 
 const sha256Hex = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 /** The probe object of (fixture, run): its owner hash, its doc id, and the object's name SyncDoc.init accepts. */
@@ -293,11 +294,14 @@ export async function handleSizeProbe(req: Request, env: ProbeEnv): Promise<Resp
   if (typeof op !== "string" || !OPS.has(op) || typeof token !== "string" || !isFixture(fixture) || typeof run !== "string" || !RUN.test(run)) return no();
   if (!same(token, env.DEV_AUTH_TOKEN)) return no();
   const at = await probeName(fixture, run);
+  const answer = async (result: unknown) =>
+    Response.json({ op, fixture, run, name: at.name, version: env.CF_VERSION_METADATA?.id ?? null, driver: await driverHash(), result }, { headers: { "x-content-type-options": "nosniff" } });
+  if (op === "version") return answer(null);
   const stub = env.SYNC_DOC_PROBE.get(env.SYNC_DOC_PROBE.idFromName(at.name));
   const result = op === "run" ? await stub.probeRun({ fixture, owner_hash: at.owner_hash, doc: at.doc })
     : op === "check" ? await stub.probeCheck()
       : op === "purge-canary" ? await stub.probePurgeCanary({ owner_hash: at.owner_hash, doc: at.doc })
         : op === "purge-poll" ? await stub.probePurgePoll()
           : await stub.probeCleanup();
-  return Response.json({ op, fixture, run, name: at.name, version: env.CF_VERSION_METADATA?.id ?? null, driver: await driverHash(), result }, { headers: { "x-content-type-options": "nosniff" } });
+  return answer(result);
 }

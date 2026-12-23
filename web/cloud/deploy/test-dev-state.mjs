@@ -387,6 +387,11 @@ test("artifactStamp: STAMP.json listed in the MANIFEST, exactly a stamp, equal t
 });
 
 const P = { version: V0, served: 37, stamp: STAMP0 };
+/** A clock that only sleeping moves (a real wait would take VERIFY_WAIT_MS). */
+const fakeClock = () => {
+  let t = 0;
+  return { now: () => t, sleep: async (ms) => { t += ms; }, at: () => t };
+};
 const ok = async () => true;
 test("recover (H2): the prior version still live after an attempt is unknown and halts, never 'nothing deployed'", async () => {
   const w = fakeCf();
@@ -448,11 +453,44 @@ test("recover (T1): the rollback refused, or the restore not verified (smoke, se
   ]) {
     const x = fakeCf();
     x.deploy(V1, MSG);
-    const r2 = await recover({ priorState: P, afterState: { ours: V1 }, cf: x.cf, fetchImpl: fakeSite(site, x.state), smoke });
+    const c = fakeClock();
+    const r2 = await recover({ priorState: P, afterState: { ours: V1 }, cf: x.cf, fetchImpl: fakeSite(site, x.state), smoke, now: c.now, sleep: c.sleep });
     assert.equal(r2.outcome, "restore check failed", why);
     assert.match(r2.reason, new RegExp(why));
+    assert.match(r2.reason, /still so after 90 s, 19 looks/);
     assert.equal(r2.halt, true);
+    assert.equal(x.state.posts.length, 1, "rolled back once, however long it waits");
   }
+});
+test("recover: the prior version still not answering seconds after the rollback is waited for, on the version, the site and the smoke checks", async () => {
+  // (what lags: the version Cloudflare names, the site, the smoke checks; right from the third look on)
+  const old = { [V0]: SITES[V1] };
+  for (const what of ["version", "site", "down", "smoke"]) {
+    const w = fakeCf();
+    w.deploy(V1, MSG);
+    const c = fakeClock(), late = () => c.at() < 2 * VERIFY_POLL_MS;
+    let smokes = 0;
+    const cf = { ...w.cf, activeVersion: async () => (what === "version" && w.state.posts.length && late() ? V1 : w.cf.activeVersion()) };
+    const fetchImpl = (url) => (what === "down" && late() ? new Response("busy", { status: 503 }) : fakeSite(what === "site" && late() ? old : SITES, w.state)(url));
+    const smoke = async () => { smokes++; return !(what === "smoke" && late()); };
+    const r = await recover({ priorState: P, afterState: { ours: V1 }, cf, fetchImpl, smoke, now: c.now, sleep: c.sleep });
+    assert.deepEqual(r, { outcome: "rolled back, restore verified", deployed: "true", halt: true, version: V1 }, what);
+    assert.equal(c.at(), 2 * VERIFY_POLL_MS, `${what}: no longer than needed`);
+    assert.equal(smokes, what === "smoke" ? 3 : 1, `${what}: the smoke checks run only once the rest is as before`);
+    assert.equal(w.state.posts.length, 1, `${what}: one rollback`);
+  }
+  // (each look takes 20 s: none starts that would end past the wait)
+  const w = fakeCf();
+  w.deploy(V1, MSG);
+  const c = fakeClock();
+  const r = await recover({ priorState: P, afterState: { ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: async () => { await c.sleep(20000); return false; }, now: c.now, sleep: c.sleep });
+  assert.match(r.reason, /the smoke checks failed \(still so after 70 s, 3 looks\)/);
+  // (a clock stepping backward never extends the wait)
+  let back = 0, looks = 0;
+  const y = fakeCf();
+  y.deploy(V1, MSG);
+  await recover({ priorState: P, afterState: { ours: V1 }, cf: y.cf, fetchImpl: fakeSite(SITES, y.state), smoke: async () => { looks++; return false; }, now: () => back, sleep: async (ms) => { back += ms; if (back === 30000) back = -30000; } });
+  assert.equal(looks, 19);
 });
 
 test("siteState: the floors must read; the stamp is optional unless needed; a malformed 200 is never 'no stamp'", async () => {

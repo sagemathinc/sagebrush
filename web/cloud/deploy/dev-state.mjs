@@ -282,8 +282,10 @@ export async function verify({ decision, release, stamp, afterState, cf, fetchIm
  * After a failure: the outcome, and whether it halts.  smoke() runs smoke-dev.sh (true when it passes).
  * outcome: "rolled back, restore verified" | "rollback failed" | "restore check failed" |
  * "not ours" (another version is live: left alone) | "unknown" (the live version can't be read).
+ * The restore is read again every pollMs while it doesn't show, up to waitMs, as verify does: the prior version takes a
+ * while to answer everywhere too, so a single look seconds after the rollback can call a good restore failed.
  */
-export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) {
+export async function recover({ priorState, afterState, cf, fetchImpl, smoke, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now: clock = () => performance.now() }) {
   let now;
   try { now = await cf.activeVersion(); } catch (e) { return { outcome: "unknown", deployed: "unknown", halt: true, reason: `the live version can't be read: ${e.message}` }; }
   // (ownership is positive only: the version after.json recorded from this run's own message, before any recovery)
@@ -297,16 +299,31 @@ export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) 
   if (now !== ours) return { outcome: "not ours", deployed: "true", halt: true, version: ours, reason: `${now} is live, not this run's ${ours}: left alone` };
   // (from here the version this run deployed goes in its failure record, deployed_version: what adopt_run identifies)
   try { await cf.rollbackTo(priorState.version); } catch (e) { return { outcome: "rollback failed", deployed: "true", halt: true, version: ours, reason: e.message }; }
-  const why = [];
-  try {
-    const v = await cf.activeVersion();
-    if (v !== priorState.version) why.push(`the live version is ${v}, not the prior ${priorState.version}`);
-    const s = await siteState({ fetchImpl });
-    if (s.served !== priorState.served) why.push(`served n${s.served}, not the prior n${priorState.served}`);
-    if (priorState.stamp && !sameStamp(s.stamp, priorState.stamp)) why.push(`the stamp isn't the old one (${JSON.stringify(priorState.stamp)}): ${JSON.stringify(s.stamp)}`);
-    if (!(await smoke())) why.push("the smoke checks failed");
-  } catch (e) { why.push(e.message); }
-  if (why.length) return { outcome: "restore check failed", deployed: "true", halt: true, version: ours, reason: why.join("; ") };
+  // (one look at everything: what isn't as before the deploy; empty when the restore shows)
+  const look = async () => {
+    const why = [];
+    try {
+      const v = await cf.activeVersion();
+      if (v !== priorState.version) why.push(`the live version is ${v}, not the prior ${priorState.version}`);
+      const s = await siteState({ fetchImpl });
+      if (s.served !== priorState.served) why.push(`served n${s.served}, not the prior n${priorState.served}`);
+      if (priorState.stamp && !sameStamp(s.stamp, priorState.stamp)) why.push(`the stamp isn't the old one (${JSON.stringify(priorState.stamp)}): ${JSON.stringify(s.stamp)}`);
+      // (the smoke checks only once the rest is as before: until then they'd test the wrong version)
+      if (!why.length && !(await smoke())) why.push("the smoke checks failed");
+    } catch (e) { why.push(e.message); }
+    return why;
+  };
+  // (a further look starts only when it should end by waitMs, at the last one's duration; at most waitMs/pollMs of them)
+  const t0 = clock(), waited = () => Math.max(0, clock() - t0);
+  let why = await look(), looks = 1, took = waited();
+  while (why.length && looks <= Math.floor(waitMs / pollMs) && waited() + pollMs + took <= waitMs) {
+    await sleep(pollMs);
+    looks++;
+    const t = clock();
+    why = await look();
+    took = Math.max(0, clock() - t);
+  }
+  if (why.length) return { outcome: "restore check failed", deployed: "true", halt: true, version: ours, reason: `${why.join("; ")} (still so after ${Math.round(waited() / 1000)} s, ${looks} looks)` };
   return { outcome: "rolled back, restore verified", deployed: "true", halt: true, version: ours };
 }
 

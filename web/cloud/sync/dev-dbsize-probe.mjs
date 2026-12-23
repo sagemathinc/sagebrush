@@ -13,6 +13,12 @@
 // https://dev.sagebrush.space) and OUT_DIR (default probe-out)
 // are for tests.
 //
+// A new version takes a while to answer everywhere: before the first fixture the
+// runner asks which version answers (op `version`, which reaches no object) until
+// AGREE answers in a row are EXPECT_VERSION's, for up to about a minute.  The wait
+// only delays: past it the fixtures run all the same, and the finding that every
+// answer carried the expected version decides.
+//
 // Once-ever use is this runner's guarantee (r3 §3): it writes the record, with
 // each fixture's fresh run id, before any request; sends exactly one run per
 // id and never retries it; checks every allocated object in a finally (a
@@ -26,6 +32,9 @@ import { SPECS, evaluate } from "./size-fixture.mts";
 const PATH = "/api/sync/dev/size-probe";
 const RUN_DEADLINE_MS = 300_000;
 const SMALL_DEADLINE_MS = 60_000;
+// (the wait for the new version: every WAIT_POLL_MS, at most 20 requests in WAIT_MS; the route takes 60 a minute from
+//  one address, and the fixtures' own and the purge canary's come right after.  WAIT_MS and WAIT_POLL_MS in the environment are for tests)
+const AGREE = 5, WAIT_MS = Number(process.env.WAIT_MS ?? 60_000), WAIT_POLL_MS = Number(process.env.WAIT_POLL_MS ?? 3000), WAIT_DEADLINE_MS = 10_000;
 const token = process.env.DEV_AUTH_TOKEN ?? "";
 const origin = process.env.PROBE_ORIGIN ?? "https://dev.sagebrush.space";
 const expectVersion = process.env.EXPECT_VERSION ?? "";
@@ -55,6 +64,8 @@ const record = {
   started: new Date().toISOString(),
   // (persisted before any request: every object this run allocates)
   runs: Object.fromEntries(fixtures.map((f) => [f, randomBytes(8).toString("hex")])),
+  // (the wait's answers, apart from the fixtures' requests: an old version's answer here is no failure)
+  wait: { agreed: false, answers: [] },
   requests: [],
   evaluation: null,
 };
@@ -62,13 +73,13 @@ const save = () => writeFileSync(file, JSON.stringify(record, null, 1) + "\n");
 save();
 
 /** One request: its status, raw body and parse, wall time, or its transport error.  Never retried. */
-async function call(op, fixture, deadline) {
+async function send(op, fixture, deadline, headers = {}) {
   const r = { op, fixture, run: record.runs[fixture], at: new Date().toISOString() };
   const t0 = performance.now();
   try {
     const res = await fetch(origin + PATH, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify({ op, token, fixture, run: r.run }),
       signal: AbortSignal.timeout(deadline),
     });
@@ -83,10 +94,33 @@ async function call(op, fixture, deadline) {
     r.transport_error = String(e?.name ?? "") + ": " + String(e?.message ?? e);
   }
   r.wall_ms = Math.round(performance.now() - t0);
+  return r;
+}
+/** A fixture's request, kept in the record. */
+async function call(op, fixture, deadline) {
+  const r = await send(op, fixture, deadline);
   record.requests.push(r);
   save();
   return r;
 }
+
+/** Wait until AGREE answers in a row are the expected version's, each on a connection of its own; at most WAIT_MS. */
+async function waitForVersion() {
+  const t0 = performance.now(), answers = record.wait.answers;
+  for (let row = 0; ; await new Promise((r) => setTimeout(r, WAIT_POLL_MS))) {
+    const r = await send("version", fixtures[0], WAIT_DEADLINE_MS, { connection: "close" });
+    const version = r.status === 200 ? r.json?.version ?? null : null;
+    answers.push({ at: r.at, wall_ms: r.wall_ms, status: r.status ?? null, version, ...(r.transport_error ? { transport_error: r.transport_error } : {}) });
+    row = version === expectVersion ? row + 1 : 0;
+    record.wait.agreed = row >= AGREE;
+    record.wait.ms = Math.round(performance.now() - t0);
+    save();
+    if (record.wait.agreed || record.wait.ms + WAIT_POLL_MS > WAIT_MS) return;
+  }
+}
+await waitForVersion();
+console.log(record.wait.agreed ? `version ${expectVersion} answers (${record.wait.answers.length} requests, ${record.wait.ms} ms)`
+  : `version ${expectVersion} didn't answer ${AGREE} times in a row in ${record.wait.ms} ms (${record.wait.answers.length} requests): the fixtures run, and their answers' versions decide`);
 
 for (const f of fixtures) {
   let run = null;
