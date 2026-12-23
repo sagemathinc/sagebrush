@@ -229,7 +229,7 @@ try {
   await send("Emulation.setEmulatedMedia", { media: "" });
   await ev(`(() => { const top = document.querySelector("[data-sbb=top]"), q = (n) => top.querySelector("[data-sbb=" + n + "]");
     if (!top.querySelector(".sbacct-in")) { const s = document.createElement("span"); s.className = "sbacct"; s.innerHTML = '<a class="sbacct-in" href="#">Sign in</a>'; top.append(s); }
-    q("pgsel").replaceChildren(...["East", "West", "North"].map((x) => new Option(x))); q("sharebtn").hidden = false;
+    q("pgsel").replaceChildren(...["1. West", "2. Introduction to geometry", "3. A sequence diagram of how the two of them talk, with its notes"].map((x) => new Option(x))); q("sharebtn").hidden = false;
     window.__bar = (pages, paused) => { q("pages").hidden = !pages; q("runpaused").hidden = !paused; return Math.max(...[...top.querySelectorAll("*")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().right)); };
     return 1; })()`);
   const over = [];
@@ -238,6 +238,26 @@ try {
     for (const [pages, paused] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const r = await ev(`window.__bar(${pages}, ${paused})`); if (r > w) over.push(`${w}${pages ? " pages" : ""}${paused ? " paused" : ""}: ${Math.round(r)}`); }
   }
   check(!over.length, "the top bar, signed out, ends inside the window at every width: " + over.join(", "));
+  // the longest name shown, the menu still has room to be pressed
+  await ev(`(() => { const s = document.querySelector("[data-sbb=pgsel]"); s.selectedIndex = 2; return 1; })()`);
+  const thin = [];
+  for (const w of [560, 601, 660, 700, 829, 830, 900]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
+    const r = await ev(`[window.__bar(1, 1), document.querySelector("[data-sbb=pgsel]").getBoundingClientRect().width].map(Math.round)`);
+    if (r[0] > w || r[1] < 44) thin.push([w, ...r].join(" "));
+  }
+  check(!thin.length, "the page menu, its page's name long, gives way and can still be pressed: " + thin.join(", "));
+  // File > Rename at every such width: the name's input is there, focused, and what is typed is the board's name
+  for (const [w, pages, paused] of [[320, 0, 1], [460, 0, 1], [500, 1, 0], [559, 0, 1], [559, 1, 1], [601, 1, 1], [700, 1, 1], [829, 1, 1], [830, 0, 1]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
+    await ev(`window.__bar(${pages}, ${paused})`);
+    await ev(`(document.querySelector("[data-sbb=rename]").click(), 1)`);
+    const got = await until(`document.activeElement?.closest?.("[data-sbb=title]") && document.activeElement.getBoundingClientRect().width >= 100`, 3000);
+    const name = `New ${w}${pages}`;
+    if (got) { await send("Input.insertText", { text: name }); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); }
+    const title = await ev("window.sagebrush.board.snapshot().title"), bar = await ev(`window.__bar(${pages}, ${paused})`);
+    check(got && title === name && bar <= w, `File > Rename at ${w} px${pages ? ", pages" : ""}${paused ? ", paused" : ""}: ${JSON.stringify({ got, title, bar })}`);
+  }
   check(!errors.length, "errors: " + errors.join(" | "));
 } catch (e) {
   fails.push(String(e?.stack ?? e));

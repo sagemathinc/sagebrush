@@ -469,6 +469,9 @@
 @media (max-width: 829.98px) {
   [data-sbb=top]:has([data-sbb=pages]:not([hidden]), [data-sbb=runpaused]:not([hidden])) :is(.sbb-wide, [data-sbb=edit] .lbl, [data-sbb=pgprev], [data-sbb=pgnext], [data-sbb=help]) { display: none; }
 }
+/* (the page menu, as wide as its longest page's name, gives way before anything else in the bar) */
+[data-sbb=top] > [data-sbb=pages] { flex: 0 1000 auto; min-width: 48px; }
+[data-sbb=pages] > [data-sbb=pgsel] { flex: 0 1 auto; min-width: 0; }
 @media (max-width: 659.98px) { [data-sbb=top]:has([data-sbb=pages]:not([hidden]), [data-sbb=runpaused]:not([hidden])) [data-sbb=sharebtn] { display: none; } }
 /* (a narrow window, below 560 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
    44-px target still; ⤢ is in ⋯, Show everything (0); the paused board's Run is ▶ Run, its name still the whole
@@ -503,6 +506,11 @@
   [data-sbb=top] { gap: 2px; }
   [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 5px; padding-right: 5px; }
   [data-sbb=top] .sbacct-in { padding-left: 6px; padding-right: 6px; }
+}
+/* (the board being renamed: up to 830 px the bar is its name's, else hidden or without room beside a page menu or Run) */
+@media (max-width: 829.98px) {
+  [data-sbb=top]:has(> [data-sbb=title] > input) > :not([data-sbb=home], [data-sbb=title]) { display: none !important; }
+  [data-sbb=top] > [data-sbb=title]:has(> input) { display: block !important; }
 }
 /* (below 310 px, the paused board's ▶ Run is ▶ alone, its name still the whole "Run this board's code", and the bar's
    buttons a pixel closer, each still a 24-px target at least (WCAG 2.2's 2.5.8): the bar paused and signed out is
