@@ -45,6 +45,8 @@ def check_builtin(sess, f, e, v, args):
     if f is sess.builtins.get("[") and len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
         # (tapply()'s value or an index that is one: group.index_one_extent keeps its dimension)
         return True
+    if f is sess.builtins.get("[") and len(v.attrs["dim"].data) > 2:
+        return True
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
         n = len(v.attrs["dim"].data)

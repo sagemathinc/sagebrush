@@ -157,12 +157,14 @@ def index(sess, call, args):
         return x
     if x.attrs and "dim" in x.attrs and x.attrs.keys() <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1:
         # (one subscript of a matrix or an array: its elements in column order, without names, R 4.5.3)
-        extents = x.attrs["dim"].data
+        whole, extents = x, x.attrs["dim"].data
         x = RVector(x.type, x.data)
         shape = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
         if shape is not None and len(shape.data) == 2 and shape.data[1] == len(extents):
             if i.type == "character":
-                raise NotSupported("indexing a matrix by a matrix of its dimnames")
+                # (its rows name a cell by the dimnames)
+                from .tablefns import by_coordinates
+                return by_coordinates(sess, whole, i, call)
             if i.type in ("integer", "double"):
                 with mem.reserve(shape.data[0], "integer"):
                     return index(sess, call, [(None, x), (None, _cells(i, extents, call))])
@@ -170,11 +172,6 @@ def index(sess, call, args):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
     x = unmatched(x)
-    if x.attrs and "dim" in x.attrs and set(x.attrs) <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1 and \
-            type(x) is RVector:
-        # (a matrix's or an array's elements in their order, without names, or by a matrix of coordinates: R 4.5.3)
-        from .tablefns import elements
-        return elements(sess, x, i, call)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)

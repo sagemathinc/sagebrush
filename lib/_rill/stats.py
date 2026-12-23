@@ -1393,8 +1393,6 @@ def print_summary_default(sess, v, digits=None, limit=None):
     from .base import _print_reservation
     # (a character summary, a logical vector's, keeps its order: R 4.5.3, stats-sum-14 in rill-tests/stats/test_6.R)
     names, vals = _count_last(v) if v.type == "double" else (v.attrs.get("names", NULL), v.data)
-    if names is NULL:
-        raise NotSupported("printing a summary without names")
     if names is not v.attrs.get("names", NULL):
         v = RVector(v.type, vals, {**v.attrs, "names": names})
     names = v.attrs["names"].data if "names" in v.attrs else [""] * len(v.data)

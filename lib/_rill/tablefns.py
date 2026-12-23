@@ -450,11 +450,17 @@ def elements(sess, x, i, call):
     if is_array(i) and len(dim_of(i)) == 2 and dim_of(i)[1] == len(dim) and i.type != "logical":
         if names is not None:
             raise NotSupported("indexing an array with names of its own by a matrix")
-        return _by_coordinates(x, i, call)
+        return by_coordinates(sess, x, i, call)
     return index(sess, call, [(None, RVector(x.type, x.data, {"names": names} if names is not None else None)), (None, _loose(i))])
 
 
-def _by_coordinates(x, i, call):
+def by_coordinates(sess, x, i, call):
+    """The elements of array x at the cells the rows of matrix i name, by number or by dimnames."""
+    if i.type in ("integer", "double"):
+        # (NA, 0 and negative numbers have rules of their own: access.py)
+        from .access import _cells, index
+        with mem.reserve(dim_of(i)[0], "integer"):
+            return index(sess, call, [(None, RVector(x.type, x.data)), (None, _cells(i, dim_of(x), call))])
     with mem.reserve(dim_of(i)[0], x.type, (dim_of(i)[0], "integer")):
         return RVector(x.type, [x.data[p] for p in coordinates(x, i, call)])
 

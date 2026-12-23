@@ -843,7 +843,7 @@
   "rill-tests/table/test_13.R#coordinates-infinite-refused": {
    "class": "not-implemented",
    "reason": "an infinite coordinate in a matrix subscript (R 4.5.3 gives NA with a warning): refused (A3: table methods)",
-   "sha256": "ecd1db15096883f3a8c7e72d4b420dc902069cab5818bf408d50223d59a8a700"
+   "sha256": "f4b411bca57272e1aaf021044bc7a6a7dbb916507e592d63c38957dc058b723e"
   },
   "rill-tests/table/test_13.R#coordinates-na-name-refused": {
    "class": "not-implemented",
