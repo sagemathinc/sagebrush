@@ -153,6 +153,67 @@ export function f64Make(r: number): any {
   o.$v = mkfloat(r);
   return o;
 }
+// NumPy's integer and bool scalar classes, each with its version when registered (lib/numpy's register_scalar): one of
+// them compared with a Python float, complex or bool as NumPy compares them, as doubles, whatever the integer's size
+const npInts = new Map<any, number>();
+export function registerNpInt(cls: any): void {
+  npInts.set(cls, cls.$ver);
+}
+// (an array's bytes in C order if it is contiguous, else undefined: a bytearray on the left compares them, as CPython's
+// buffer comparison does)
+let arrayBytes: (x: any) => Uint8Array | null | undefined = () => undefined;
+export function registerArrayBytes(f: (x: any) => Uint8Array | null | undefined): void {
+  arrayBytes = f;
+}
+// The comparison of a Python float, complex or bool with a NumPy integer or bool, on either side (undefined for any
+// other pair)
+function npIntCompare(a: any, b: any, ta: any, tb: any, op: string): any {
+  if (npInts.size === 0 || f64True === null) return undefined;
+  const pa = ta === T.float || ta === T.bool || ta === T.complex, pb = tb === T.float || tb === T.bool || tb === T.complex;
+  if (pa === pb) return undefined;
+  const nt = pa ? tb : ta;
+  if (npInts.get(nt) !== nt.$ver) return undefined;
+  const u = unbox(pa ? b : a), w = pa ? a : b;
+  if (typeof u !== "number" && typeof u !== "bigint" && typeof u !== "boolean") return undefined;
+  const n = Number(u);
+  let r: boolean;
+  if (typeOf(w) === T.complex) {
+    // (ordered by the real parts, then the imaginary ones, false with a NaN, as NumPy orders complex numbers)
+    const xr = pa ? w.re : n, xi = pa ? w.im : 0, yr = pa ? n : w.re, yi = pa ? 0 : w.im, clean = xi === xi && yi === yi;
+    switch (op) {
+      case "__eq__": r = xr === yr && xi === yi; break;
+      case "__ne__": r = xr !== yr || xi !== yi; break;
+      case "__lt__": r = (xr < yr && clean) || (xr === yr && xi < yi); break;
+      case "__le__": r = (xr < yr && clean) || (xr === yr && xi <= yi); break;
+      case "__gt__": r = (xr > yr && clean) || (xr === yr && xi > yi); break;
+      default: r = (xr > yr && clean) || (xr === yr && xi >= yi);
+    }
+    return r ? f64True : f64False;
+  }
+  const v = w instanceof FloatBox ? w.v : Number(w), x = pa ? v : n, y = pa ? n : v;
+  switch (op) {
+    case "__eq__": r = x === y; break;
+    case "__ne__": r = x !== y; break;
+    case "__lt__": r = x < y; break;
+    case "__le__": r = x <= y; break;
+    case "__gt__": r = x > y; break;
+    default: r = x >= y;
+  }
+  return r ? f64True : f64False;
+}
+// Whether two dict keys (or set elements) in one hash slot are the same key. The slot's hash is a rounded number, and
+// NumPy compares a large integer with a float as doubles: the two may compare equal while their full hashes differ,
+// which CPython compares first. Those of an integer and a float (or a complex) are the same only for equal values.
+function keyEq(a: any, b: any): boolean {
+  if (!eqBool(a, b)) return false;
+  if (Array.isArray(a) || npInts.size === 0) return true;
+  const an = a !== null && typeof a === "object" && npInts.has(typeOf(a)), bn = b !== null && typeof b === "object" && npInts.has(typeOf(b));
+  if (an === bn) return true;
+  const n = unbox(an ? a : b);
+  if (typeof n !== "bigint" && !(typeof n === "number" && !Number.isSafeInteger(n))) return true;
+  const f = unbox(an ? b : a), x = f instanceof FloatBox ? f.v : typeof f === "number" ? f : typeOf(f) === T.complex ? f.re : undefined;
+  return x === undefined || BigInt(n) === BigInt(x);
+}
 function fv2(a: any, b: any): [number | undefined, number | undefined] {
   if (!isNumLike(a) || !isNumLike(b)) return [undefined, undefined];
   return [fv(a), fv(b)];
@@ -480,6 +541,7 @@ export function binaryDunder(a: any, b: any, op: string): any {
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
   // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
+  if (op === "add" && typeof (ta as any).$sqConcat === "function") return (ta as any).$sqConcat(a, b);
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
@@ -1381,15 +1443,34 @@ export function richCompare(a: any, b: any, op: string): any {
     return op === "__eq__" ? same : !same;
   }
   const ta = typeOf(a), tb = typeOf(b);
+  const ni = npIntCompare(a, b, ta, tb, op);
+  if (ni !== undefined) return ni;
+  // (a bytearray, or a subclass's instance that keeps its comparison)
+  if ((op === "__eq__" || op === "__ne__") && a instanceof PyBytes && (ta === T.bytearray || (ta.$mro.includes(T.bytearray) && lookupType(ta, op) === lookupType(T.bytearray, op)))) {
+    const m = arrayBytes(b);
+    if (m !== undefined && m !== null) {
+      let same = m.length === a.n;
+      for (let i = 0; same && i < m.length; i++) same = a.a[i] === m[i];
+      return same === (op === "__eq__");
+    }
+  }
   const rop = REFLECT[op];
   // (the right operand's type a proper subtype of the left's: its reflected method first, overridden or inherited,
   // as CPython's do_richcompare, which asks only that the subtype have a tp_richcompare)
-  const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && typeDunder(tb, rop) !== undefined;
+  // (and a NumPy scalar's, a subclass's too, for a builtin bool, float or complex on the left, as in binaryNumeric)
+  const reflectedFirst = ta !== tb && (tb.$mro.includes(ta)
+    || ((ta === T.bool || ta === T.float || ta === T.complex) && lookupType(tb, "_pyjs_numpy_scalar") === true)) && typeDunder(tb, rop) !== undefined;
   const left = () => {
     const f = typeDunder(ta, op);
     return f === undefined ? NotImplemented : f(a, b);
   };
   const right = () => {
+    // (Sage's symbolic expressions keep a relation's sides as typed, 2 == x and 1/2 < x: the class gets the
+    // comparison itself, not its mirror image, and answers NotImplemented to have the usual one)
+    if (tb.$mro.length > 1 && lookupType(tb, "_sage_rel_from_left_") !== undefined) {
+      const v = typeDunder(tb, "_sage_rel_from_left_")(b, a, op);
+      if (v !== NotImplemented) return v;
+    }
     const f = typeDunder(tb, rop);
     return f === undefined ? NotImplemented : f(b, a);
   };
@@ -1796,7 +1877,7 @@ export function hashAny(x: any): number {
 function hashObject(x: any): Hash {
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
-    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
+    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeName(x)}'`);
     let r = f(x);
     if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
@@ -1958,7 +2039,7 @@ export function hashKey(x: any): Hash {
 }
 hooks.hash = hashKey;
 hooks.special = special;
-hooks.eq = eqBool;
+hooks.eq = keyEq;
 
 // ------------------------------------------------------------------ iteration
 //
@@ -2496,8 +2577,10 @@ export function iterOrNull(x: any): any {
       if (isGen(it)) return new GenIter(it);
       return new ProtoIter(it);
     }
-    const gi = special(x, "__getitem__");
-    if (gi !== undefined) return new GetitemIter(x, gi);
+    // (a NumPy scalar's subscript is a mapping's, as its C type's: no sequence to iterate, CPython's TypeError; a
+    // subclass's own __getitem__ is a sequence's)
+    const gi = special(x, "__getitem__"), t = typeOf(x);
+    if (gi !== undefined && lookupType(t, "__getitem__") !== lookupType(t, "_pyjs_numpy_subscript")) return new GetitemIter(x, gi);
   }
   return null;
 }
@@ -3154,6 +3237,12 @@ export const bufferHooks: ((x: any) => Uint8Array | undefined)[] = [];
 // memoryview), not bytes-like for this reader, never copied (CPython's
 // int() refuses it too, the hardening review PR134-MEM-1).
 export const bufferViewHooks: ((x: any) => Uint8Array | null | undefined)[] = [];
+// The raw bytes of an ndarray in C order, a copy, for bytes(), bytearray()
+// and bytearray.extend (numpy.ts; null until it is loaded): undefined, x is
+// not an ndarray.  An ndarray is not bytes-like elsewhere in the runtime, so
+// it is not in bufferHooks.  `simple`: only a C-contiguous one has them, as
+// NumPy exports a simple buffer.
+export const ndarrayBytes: { of: ((x: any, simple: boolean) => Uint8Array | null | undefined) | null } = { of: null };
 export function bufferViewOf(x: any): Uint8Array | undefined {
   for (const h of bufferViewHooks) {
     const r = h(x);

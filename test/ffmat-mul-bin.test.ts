@@ -58,7 +58,7 @@ function binaryProduct(): boolean {
 }
 
 for (const [c, full] of [
-  ["lazy", false], ["correct", false], ["threshold", false], ["frame", false], ["preflight", false],
+  ["lazy", false], ["correct", false], ["gf2", false], ["bits", false], ["freivalds", true], ["threshold", false], ["frame", false], ["preflight", false],
   ["outcomes", false], ["fields", false], ["oracle", false], ["mem", true],
 ] as const) {
   test(`GF(p) products, the binary route in pyjs: ${c}`, (t) => {
