@@ -50,6 +50,16 @@
   "owner": "coercion model",
   "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
  },
+ "lib/_parents.py :: FactorizationOrder :: TypeError: unsupported operand parent(s) for <: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ },
+ "lib/_parents.py :: FactorizationOrder._ordered :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a catch around the comparison of two factorizations' values or units: what this build can't compare raises a TypeError or the original error; no cap"
+ },
  "lib/_parents.py :: Map.is_injective :: raise NotImplementedError(\"is_injective of %s is not available in sagebrush yet\" % self._kind.lower()) #0": {
   "class": "coverage",
   "owner": "coercion model",
@@ -95,6 +105,11 @@
   "owner": "coercion model",
   "reason": "catches an undecided coercion to read it as not sufficient; refuses nothing"
  },
+ "lib/_parents.py :: _in_one_parent :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a catch around bringing two factorizations' values into one parent: without a conversion their own comparison decides; no cap"
+ },
  "lib/_parents.py :: _is_real :: \"\"\"Whether x is a real number of a limited precision (a float, an element #0": {
   "class": "none",
   "owner": "ordinary error or text",
@@ -109,6 +124,11 @@
   "class": "none",
   "owner": "membership",
   "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_parents.py :: _same_value :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a catch around the comparison of two factorizations' values or units: what this build can't compare raises a TypeError or the original error; no cap"
  },
  "lib/_parents.py :: _scalar_parent :: raise NotImplementedError(\"pushout with %r (into CDF) is not available in sagebrush yet\" % (T,)) #0": {
   "class": "coverage",

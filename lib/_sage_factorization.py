@@ -1,8 +1,9 @@
-"""The arithmetic and the order of factorizations (FactorizationOrder, lib/_sage_poly.py), loaded at the first
+"""The arithmetic and the order of factorizations (FactorizationOrder, lib/_parents.py), loaded at the first
 product, power or comparison of one."""
 
 import _parents
-from _sage_poly import FactorizationOrder, _F, _remake_factorization
+import operator as _op
+from _parents import FactorizationOrder, _Fraction as _F, _remake_factorization
 
 
 def _numbers(self):
@@ -87,6 +88,9 @@ def _order(self, other, op):
             raise TypeError("'%s' not supported between factorizations of an ideal and of a number" % op)
         return self._order_ideals(other)
     a, b = self.value(), other.value()
+    if any(not isinstance(v, (int, _F)) and _parents._layer(v)[0] is None for v in (a, b)):
+        # (real and complex numbers)
+        return -1 if self._ordered(other, _op.lt, op) else 1 if self._ordered(other, _op.gt, op) else 0
     if not all(isinstance(v, (int, _F)) for v in (a, b)):
         P, Q = _parents.parent_of(a), _parents.parent_of(b)
         if P is not Q:
