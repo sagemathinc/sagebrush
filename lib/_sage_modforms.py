@@ -36,7 +36,7 @@ def _p_new_levels(N, k, p, chi=None):
     from the M that contain the entire p-part of N."""
     levels = [M for M in _divisors(N) if _gcd(N // M, p) == 1]
     if chi is None:
-        dims = [_mf_engine_dims(M, k)["new"] for M in levels]
+        dims = [_dims(M, k)["new"] for M in levels]
     else:
         c = int(chi.conductor())
         levels = [M for M in levels if M % c == 0]
@@ -401,6 +401,9 @@ def _form_indices(X, *, newform=False):
     for i, n in enumerate(it):
         if i >= count:
             ms._reserve(ch, 1, 1)
+        # (ZZ(None) is 0 and ZZ('2') is 2. Sage takes '2' for a newform only)
+        if n is None or (not newform and isinstance(n, str)):
+            raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
         n = int(ZZ(n))
         if newform and n <= 0:
             raise IndexError("n must be a positive integer")

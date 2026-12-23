@@ -272,7 +272,7 @@ test("weight two defaults to the ordered Farey generators, without the Sage basi
     "for g, k in [(1, 12), (DirichletGroup(13).gen()**2, 2)]:",
     "    a, b = ModularSymbols(g, k), ModularSymbols(g, k, sagemath_basis=True)",
     "    print(a != b, a.dimension(), b.dimension())",
-    "print(ModularSymbols(1, 12).basis() == ModularSymbols(1, 12, sagemath_basis=True).basis())",
+    "print(ModularSymbols(1, 12).manin_symbols_basis() == ModularSymbols(1, 12, sagemath_basis=True).manin_symbols_basis())",
   ].join("\n");
   assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
     "True 2 False",

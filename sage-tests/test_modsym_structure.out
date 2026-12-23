@@ -21,8 +21,11 @@ partial dual T2 -> [-2 -1  0  1]
 [ 0  1  1  0]
 [ 1 -1  0  1]
 Eisenstein dual -> [0, 1]
-mixed dual -> RuntimeError
-unresolved dual -> RuntimeError
+mixed dual -> [0 0 0]
+[0 0 0]
+[0 0 0]
+unresolved dual -> [ 2 -2]
+[-2  2]
 ambient T -> Hecke operator T_2 on Modular Symbols space of dimension 2 for Gamma_0(37) of weight 2 with sign -1 over Rational Field
 ambient -> Modular Symbols space of dimension 6 for Gamma_0(33) of weight 2 with sign 1 over Rational Field
 T1 -> x^6 - 6*x^5 + 15*x^4 - 20*x^3 + 15*x^2 - 6*x + 1

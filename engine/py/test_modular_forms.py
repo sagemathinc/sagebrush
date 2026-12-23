@@ -20,6 +20,7 @@ dimensions, integral series, eta quotients and Hecke eigenvalue fields.
 
     python engine/py/test_modular_forms.py
 """
+import base64
 import json
 import os
 from fractions import Fraction
@@ -382,8 +383,61 @@ def check_basis_slices():
         assert str(B[:1] + B[:1]) == "[q - q^3 - q^4 + O(q^6), q - q^3 - q^4 + O(q^6)]"
 
 
+# pickle.dumps(ModularSymbols(11), 4) and pickle.dumps(ModularSymbols(33).cuspidal_submodule(), 4) at 2636e77f1f,
+# before spaces were cached
+OLD_SYMBOLS = ("gASVfQAAAAAAAACMDV9zYWdlX21vZHVsYXKUjA5Nb2R1bGFyU3ltYm9sc5STlCmBlH2UKIwHX2dhbW1hMZROjAJfTpRLC4wEX2NoaZROjAJfa5RL"
+               "AowFX3NpZ26USwCMD19zYWdlbWF0aF9iYXNpc5SJjARfZGltlE6MBl9wb2x5c5R9lHViLg==")
+OLD_SUBSPACE = ("gASV3gAAAAAAAACMDF9zYWdlX21vZHN5bZSMF19Nb2R1bGFyU3ltYm9sc1N1YnNwYWNllJOUKYGUfZQojAJfQZSMDV9zYWdlX21vZHVsYXKU"
+                "jA5Nb2R1bGFyU3ltYm9sc5STlCmBlH2UKIwHX2dhbW1hMZROjAJfTpRLIYwEX2NoaZROjAJfa5RLAowFX3NpZ26USwCMD19zYWdlbWF0aF9i"
+                "YXNpc5SJjARfZGltlE6MBl9wb2x5c5R9lHVijAZfYmFzaXOUTowFX2tpbmSUjAhjdXNwaWRhbJSMB19uZXdfYXSUSwF1Yi4=")
+
+
+def check_old_symbols():
+    """An old pickle loads, and leaves the cached space of level 1 alone."""
+    import pickle
+    from sagebrush.sage import ModularSymbols
+    M = ModularSymbols(1)
+    old = pickle.loads(base64.b64decode(OLD_SYMBOLS))
+    assert (M.level(), M.dimension()) == (1, 0) and ModularSymbols(1) is M
+    assert old == ModularSymbols(11) and old.hecke_matrix(2) == ModularSymbols(11).hecke_matrix(2)
+    assert pickle.loads(pickle.dumps(old)) == old
+    C = pickle.loads(base64.b64decode(OLD_SUBSPACE))
+    assert C == ModularSymbols(33).cuspidal_submodule() and (C.dimension(), C.sign()) == (6, 0)
+    assert ModularSymbols().level() == 1 and ModularSymbols(weight=12).dimension() == 3
+
+
+def check_duals():
+    """The embedded dual pairs perfectly with its subspace, and the Hecke
+    action on it is the transpose under the pairing. Rows of the dual kill
+    the complement, as T_n moves both apart. In Sage 10.10 the last three
+    subspaces have a RuntimeError; the dual exists there too."""
+    from sagebrush.sage import ModularSymbols, matrix, QQ
+    import _sage_modsym_split as split
+    q = lambda rows: matrix(QQ, [[QQ(x.numerator) / x.denominator for x in r] for r in rows])
+    checked = 0
+    cases = [(N, k, s) for N, k in [(22, 2), (33, 2), (28, 2), (14, 4), (12, 4), (20, 4), (11, 6)] for s in (0, 1, -1)]
+    for N, k, s in cases + [(45, 2, 0), (70, 2, 1), (30, 2, 1)]:
+        M = ModularSymbols(N, k, s)
+        parts = [M.new_submodule()] if N in (45, 70, 30) else [
+            M.cuspidal_submodule().old_submodule(), M.cuspidal_submodule().new_submodule(), M.eisenstein_submodule()]
+        if s and N not in (45, 70, 30):
+            parts += M.decomposition()
+        for D in parts:
+            if not 0 < D.dimension() < M.dimension():
+                continue
+            K, B = split._dual_basis(D), q(D._B)
+            assert K is not None, (N, k, s, D)
+            P = q(K) * B.transpose()
+            assert P.det() != 0, (N, k, s, D)
+            for n in (2, 3, 5, 6):
+                T = D.dual_hecke_matrix(n)
+                assert T * P == P * D.hecke_matrix(n).transpose(), (N, k, s, n, D)
+                assert q(K) * M.hecke_matrix(n).transpose() == T * q(K), (N, k, s, n, D)
+            checked += 1
+    print("embedded duals: %d ok" % checked)
+
+
 def check_old_pickle():
-    import base64
     import pickle
     from sagebrush.sage import Newforms, QQ
     f = pickle.loads(base64.b64decode(OLD_NEWFORM))
@@ -509,6 +563,8 @@ def check_deviations():
 def main():
     check_basis_slices()
     check_old_pickle()
+    check_old_symbols()
+    check_duals()
     check_other_generators()
     check_eta_relations()
     check_truncated_cusp_basis()

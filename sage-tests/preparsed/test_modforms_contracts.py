@@ -1,7 +1,9 @@
 # Generated from ../test_modforms_contracts.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_90 = Integer(90); _sage_const_11 = Integer(11); _sage_const_0 = Integer(0); _sage_const_32 = Integer(32); _sage_const_12 = Integer(12); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_4 = Integer(4); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_37 = Integer(37); _sage_const_49 = Integer(49); _sage_const_2147483646 = Integer(2147483646); _sage_const_31 = Integer(31); _sage_const_62 = Integer(62); _sage_const_11p0 = RealNumber('11.0'); _sage_const_4p5 = RealNumber('4.5'); _sage_const_4p0 = RealNumber('4.0')# Modular forms contracts as Sage 10.10's: default q-expansion precision, the coefficient selector, rational
+_sage_const_90 = Integer(90); _sage_const_11 = Integer(11); _sage_const_0 = Integer(0); _sage_const_32 = Integer(32); _sage_const_12 = Integer(12); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_4 = Integer(4); _sage_const_2p0 = RealNumber('2.0'); _sage_const_37 = Integer(37); _sage_const_49 = Integer(49); _sage_const_2147483646 = Integer(2147483646); _sage_const_31 = Integer(31); _sage_const_62 = Integer(62); _sage_const_11p0 = RealNumber('11.0'); _sage_const_4p5 = RealNumber('4.5'); _sage_const_4p0 = RealNumber('4.0'); _sage_const_2p5 = RealNumber('2.5')# Modular forms contracts as Sage 10.10's: default q-expansion precision, the coefficient selector, rational
 # coefficients, Hecke polynomials over the space's base ring (sparse coefficients, the variable in equality), equal
 # spaces made apart, dimensions at every weight, and levels and weights validated.
+# Not here: rows where Sagebrush differs from Sage 10.10 on purpose (Sage's answers beside ours in
+# engine/py/test_modular_forms.py, check_deviations): coefficients at 7/3, 1/2 and [2.5].
 def show(label, fn):
     try:
         r = fn(); print(label, '|', repr(r))
@@ -13,10 +15,10 @@ M = ModularSymbols(DirichletGroup(_sage_const_5 ).gen(), _sage_const_3 , sign=_s
 rows = [
     ("f.q_expansion(None)", lambda: f.q_expansion(None)), ("f.q_expansion(prec=None).prec()", lambda: f.q_expansion(prec=None).prec()), ("f.q_expansion(0)", lambda: f.q_expansion(_sage_const_0 )),
     ("f.coefficients(QQ(2))", lambda: f.coefficients(QQ(_sage_const_2 ))), ("f.coefficients(2)", lambda: f.coefficients(_sage_const_2 )), ("f.coefficients(QQ(5))", lambda: f.coefficients(QQ(_sage_const_5 ))),
-    ("f.coefficients(int(3))", lambda: f.coefficients(int(_sage_const_3 ))), ("f.coefficients(QQ(7)/3)", lambda: f.coefficients(QQ(_sage_const_7 )/_sage_const_3 )), ("f.coefficients(QQ(10))", lambda: f.coefficients(QQ(_sage_const_10 ))),
+    ("f.coefficients(int(3))", lambda: f.coefficients(int(_sage_const_3 ))), ("f.coefficients(QQ(10))", lambda: f.coefficients(QQ(_sage_const_10 ))),
     ("f.coefficients(ZZ(0))", lambda: f.coefficients(ZZ(_sage_const_0 ))), ("f.coefficients(-1)", lambda: f.coefficients(-_sage_const_1 )), ("f.coefficients(True)", lambda: f.coefficients(True)),
     ("f.coefficients([1,3])", lambda: f.coefficients([_sage_const_1 , _sage_const_3 ])), ("f.coefficients((2,3))", lambda: f.coefficients((_sage_const_2 , _sage_const_3 ))), ("f.coefficients(range(1,4))", lambda: f.coefficients(range(_sage_const_1 , _sage_const_4 ))),
-    ("f.coefficients([2.5])", lambda: f.coefficients([_sage_const_2p5 ])), ("f.coefficients(QQ(1)/2)", lambda: f.coefficients(QQ(_sage_const_1 )/_sage_const_2 )), ("f.coefficients(QQ(-1))", lambda: f.coefficients(QQ(-_sage_const_1 ))),
+    ("f.coefficients(QQ(-1))", lambda: f.coefficients(QQ(-_sage_const_1 ))),
     ("f.coefficients([0])", lambda: f.coefficients([_sage_const_0 ])), ("f.coefficients(None)", lambda: f.coefficients(None)),
     ("parent(f[2])", lambda: parent(f[_sage_const_2 ])), ("parent(f[0])", lambda: parent(f[_sage_const_0 ])), ("parent(f.coefficients(3)[0])", lambda: parent(f.coefficients(_sage_const_3 )[_sage_const_0 ])),
     ("parent(f.coefficients([2])[0])", lambda: parent(f.coefficients([_sage_const_2 ])[_sage_const_0 ])), ("f[0]", lambda: f[_sage_const_0 ]), ("f[QQ(2)]", lambda: f[QQ(_sage_const_2 )]), ("f[2.0]", lambda: f[_sage_const_2p0 ]), ("f[QQ(5)/2]", lambda: f[QQ(_sage_const_5 )/_sage_const_2 ]),

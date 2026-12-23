@@ -737,7 +737,7 @@ _MORE_MODSYM = frozenset([
     "cuspidal_submodule", "eisenstein_submodule", "cuspidal_subspace", "eisenstein_subspace",
     "is_cuspidal", "is_eisenstein", "new_submodule", "old_submodule",
     "new_subspace", "old_subspace", "ambient", "ambient_module", "is_new",
-    "star_involution", "dual_hecke_matrix", "q_expansion_cuspforms", "manin_symbols", "modular_symbol",
+    "star_involution", "boundary_map", "_manin_basis", "dual_hecke_matrix", "q_expansion_cuspforms", "manin_symbols", "modular_symbol",
     "boundary_space", "intersection", "decomposition", "simple_factors", "is_simple",
 ])
 
@@ -1406,11 +1406,20 @@ class ModularSymbols:
     """
 
     _parents = {}
+    _use_cache = False  # (a space from a pickle made before spaces were cached)
 
-    def __new__(cls, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False, use_cache=True):
+    def __new__(cls, *args, **kwds):
+        # Without arguments: a blank space, never a cached one. Pickles made
+        # before spaces were cached call this and then fill in the state,
+        # which would overwrite the cached space of level 1.
+        return cls._make(*args, **kwds) if args or kwds else object.__new__(cls)
+
+    def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False, use_cache=True):
+        if "_N" not in self.__dict__:  # ModularSymbols()
+            self._set(group, weight, sign, base_ring, sagemath_basis)
+
+    def _set(self, group, weight, sign, base_ring, sagemath_basis):
         from sage_all import ZZ
-        from weakref import ref
-        self = object.__new__(cls)
         self._gamma1 = group if isinstance(group, _Gamma1) else None
         self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
         self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
@@ -1425,6 +1434,12 @@ class ModularSymbols:
         self._sagemath_basis = bool(sagemath_basis)
         self._dim = None
         self._polys = {}
+
+    @classmethod
+    def _make(cls, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False, use_cache=True):
+        from weakref import ref
+        self = object.__new__(cls)
+        self._set(group, weight, sign, base_ring, sagemath_basis)
         self._use_cache = use_cache
         if not use_cache:
             return self
@@ -1444,8 +1459,8 @@ class ModularSymbols:
         return self
 
     def __reduce__(self):
-        # Rebuild from the constructor arguments: __new__ without them
-        # would return (and overwrite) the cached level one space.
+        # Rebuild from the constructor arguments, so that a cached space
+        # is found again.
         group = self._gamma1 or (self._N if self._chi is None else self._chi)
         return _modsym_rebuild, (group, self._k, self._sign, self._sagemath_basis, self._use_cache)
 
@@ -2551,11 +2566,12 @@ class ModularFormElement:
         if isinstance(n, slice):
             from _sage_modforms import _form_slice
             return _form_slice(self, n)
-        return self.coefficient(n)
+        return self.coefficients([n])[0]
 
     def coefficient(self, n):
         """The coefficient of q^n, including the constant term."""
-        return self.coefficients([n])[0]
+        from sage_all import ZZ
+        return self.coefficients([ZZ(n)])[0]
 
     def coefficients(self, X):
         """The coefficients a_1, ..., a_X (X an integer), or a_n for n in X (a list).
@@ -2628,7 +2644,11 @@ class ModularFormElement:
 
     def __eq__(self, other):
         if isinstance(other, Newform):
-            # (equal forms: Newforms(11)[0] == CuspForms(11).0, both ways)
+            # (equal forms: Newforms(11)[0] == CuspForms(11).0, both ways. As
+            # for two forms, those of different levels are not equal, or
+            # equality would not be transitive)
+            if (other.level(), other.weight()) != (self.level(), self.weight()):
+                return False
             try:
                 other = self._P._amb()(other)
             except (TypeError, ValueError):
@@ -2824,15 +2844,19 @@ class _QSpace:
 
     def q_expansion_basis(self, prec=None):
         """The q-expansions of the basis to precision prec.  By default, 6 or
-        a little past the dimension d if that is more: d + d//5 + 3, the
-        precision Sage gives for a new space.  (Sage's default grows as
-        its cached basis does, after q_expansion_basis(20) for example;
-        Sagebrush's depends only on the space.)
+        a little past the dimension d if that is more, d + d//5 + 3, and as
+        many times d more as it takes to pass the last pivot, so that the
+        series are independent: the precision Sage gives for a new space.
+        (Sage's default grows as its cached basis does, after
+        q_expansion_basis(20) for example; Sagebrush's depends only on the
+        space.)
 
         EXAMPLES::
 
             sage: [ModularForms(N, k).q_expansion_basis()[0].prec() for N, k in [(1, 12), (4, 6), (6, 4), (15, 4)]]
             [6, 7, 9, 12]
+            sage: EisensteinForms(42).q_expansion_basis()[0].prec(), ModularForms(66).q_expansion_basis()[0].prec()
+            (18, 38)
             sage: print(CuspForms(37, 2).q_expansion_basis(10))
             [
             q + q^3 - 2*q^4 - q^7 - 2*q^9 + O(q^10),
@@ -2844,6 +2868,10 @@ class _QSpace:
         if prec is None:
             d = self.dimension()
             prec = max(6, d + d // 5 + 3)
+            if d:
+                rows = self._qrows(self.sturm_bound() + 2)
+                last = max(next(i for i, x in enumerate(r) if x) for r in rows)
+                prec += -(-max(0, last + 1 - prec) // d) * d
         prec = _prec_arg(prec)
         return _FormBasis(_series(r, prec) for r in self._qrows(max(prec, 1)))
 
@@ -3114,6 +3142,12 @@ class _QSpace:
         v = list(v)
         if len(v) != self.dimension():
             raise ValueError("%d coordinates for a space of dimension %d" % (len(v), self.dimension()))
+        F = self._amb()._F
+        if F is not None:
+            # (the coordinates are in F: 5 is 0 over GF(5))
+            if any(F(c) for c in v):
+                self._check_trivial()
+            v = [0] * len(v)
         return ModularFormElement(self, [_qfrac(c) for c in v])
 
 
@@ -6368,6 +6402,8 @@ class Newform:
         if isinstance(n, slice):
             from _sage_modforms import _form_slice
             return _form_slice(self, n)
+        if n is None or isinstance(n, str):  # (ZZ(None) is 0 and ZZ('2') is 2)
+            raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
         n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
         if n <= 0:
             _prec_arg(n + 1)
