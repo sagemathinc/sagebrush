@@ -1145,12 +1145,7 @@ def _vector_op(u, v, op):
 
 
 def _symbolic(s):
-    """s in SR, or NotImplementedError when sagebrush's SR cannot hold it
-    as Sage does (an RDF or CDF number: SR(RDF(11)) prints as RR's 11.0000000000000,
-    Sage's as 11.0)."""
-    D = _rdf_loaded()
-    if type(s).__name__ in ("RealDoubleElement", "ComplexDoubleElement") or (D is not None and callable(getattr(s, "parent", None)) and s.parent() in (D.RDF, D.CDF)):
-        raise NotImplementedError("%r as a symbolic expression is not available in sagebrush yet" % (s,))
+    """s in SR; refused when sagebrush's SR cannot hold it."""
     try:
         return _sa().SR(s)
     except TypeError:

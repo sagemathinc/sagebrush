@@ -2546,7 +2546,7 @@ class Matrix:
             (2)
         """
         if _is_ffvector(B) and _ffmat()._nf_ring(B.base_ring()):
-            return _ffmat()._nf()._solve_right(self, B)
+            return _ffmat()._nf()._solve_right(self, B, check)
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
             import _sage_matrix_more
             return _sage_matrix_more.solve_over(self, B, check)
