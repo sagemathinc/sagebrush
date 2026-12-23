@@ -1,5 +1,7 @@
 # test_nf_mpoly_refused: recorded deviations from Sage 10.10
 
-For a rational element of a number field K beside a polynomial in QQ[u, v] or ZZ[p, q], the result is over K, and these lines agree with Sage: `factor(u^2 + K(-2))` is `(u + (-a)) * (u + a)` for K = QuadraticField(2, 'a'). (`is_irreducible` is not a method of these polynomials in Sage.)
+A rational element of a number field K beside a polynomial in QQ[u, v] or ZZ[p, q] gives a polynomial over K, as in Sage: `factor(u^2 + K(-2))` is `(u + (-a)) * (u + a)` for K = QuadraticField(2, 'a').
 
-Beside a power or Laurent series over QQ the result is over K in Sage too. Sagebrush does not make those over K yet and refuses them with a TypeError; over QQ the value would be equal, but its factorisation could be a different one. The last line agrees with Sage: rational functions stay over QQ.
+- **Series.** Sage has every sum, product and quotient of K(2) with a power or Laurent series over QQ, over K. Sagebrush does not make these results over K yet and refuses them with a TypeError.
+- **`is_irreducible`** is not a method of these polynomials in Sage. Over QuadraticField(2) the polynomial u^2 - 2 = (u - a)*(u + a) is reducible; over Q(zeta3) and Q(2^(1/3)), which do not hold a square root of 2, it is irreducible.
+- **Fractions** (the last line). `u^2/v^2 + K(-2)` is over K, where its numerator u^2 - 2*v^2 factors. Sage has no common parent for Frac(QQ[u, v]) and K: it converts the rational K(-2) to QQ, and refuses `u/v + a`, which is (u + a*v)/v here.

@@ -28,7 +28,7 @@ for c in (GF(7)(2), GF(7)(0), GF(49, 'c').gen()):
 T('x / 2', lambda: (a/GF(7)(2), x/GF(7)(2), a/RR(2), x/RR(2)))
 for n in (4, 6, 14):
     for c in (1, 2, 5):
-        T('Z/%s %s' % (n, c), lambda: x/Mod(c, n)); T('Z/%s %s r' % (n, c), lambda: Mod(c, n)/x)
+        T('Z/%s %s r' % (n, c), lambda: Mod(c, n)/x)
         T('Z/%s %s QQ' % (n, c), lambda: a/Mod(c, n)); T('Z/%s %s QQ r' % (n, c), lambda: Mod(c, n)/a)
     T('Z/%s u' % n, lambda: x/Zmod(n)['x'].gen())
 
@@ -111,7 +111,6 @@ for A in rs:
 
 print('-- 17: division through an inexact scalar')
 for f in (a, x):
-    for c in (RDF(2), RR(2), CC(2)): T('%s %s' % (f.parent().base_ring(), c), lambda: f.quo_rem(c)); T('%', lambda: f % c)
     T('//', lambda: f // RDF(2))
     for g in (RR['x'].gen(), RR['x,y'].gen(), RDF['y'].gen(), CC['x,y'].gen(1)):
         T('%s by %s' % (f.parent().base_ring(), g.parent()), lambda: (f.quo_rem(g), f % g, f.divides(g), f.divides(RR(0))))

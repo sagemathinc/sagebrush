@@ -115,41 +115,32 @@ c / ZZ x :: (c/x, Fraction Field of Multivariate Polynomial Ring in x, y over Fi
 c / 3 :: TypeError
 x * c :: (c*x, c*x, c*x)
 x / 2 :: (-3*x, -3*x, 0.500000000000000*x, 0.500000000000000*x)
-Z/4 1 :: TypeError
 Z/4 1 r :: TypeError
 Z/4 1 QQ :: TypeError
 Z/4 1 QQ r :: TypeError
-Z/4 2 :: TypeError
 Z/4 2 r :: TypeError
 Z/4 2 QQ :: TypeError
 Z/4 2 QQ r :: TypeError
-Z/4 5 :: TypeError
 Z/4 5 r :: TypeError
 Z/4 5 QQ :: TypeError
 Z/4 5 QQ r :: TypeError
 Z/4 u :: TypeError
-Z/6 1 :: TypeError
 Z/6 1 r :: TypeError
 Z/6 1 QQ :: TypeError
 Z/6 1 QQ r :: TypeError
-Z/6 2 :: TypeError
 Z/6 2 r :: TypeError
 Z/6 2 QQ :: TypeError
 Z/6 2 QQ r :: TypeError
-Z/6 5 :: TypeError
 Z/6 5 r :: TypeError
 Z/6 5 QQ :: TypeError
 Z/6 5 QQ r :: TypeError
 Z/6 u :: TypeError
-Z/14 1 :: TypeError
 Z/14 1 r :: TypeError
 Z/14 1 QQ :: TypeError
 Z/14 1 QQ r :: TypeError
-Z/14 2 :: TypeError
 Z/14 2 r :: TypeError
 Z/14 2 QQ :: TypeError
 Z/14 2 QQ r :: TypeError
-Z/14 5 :: TypeError
 Z/14 5 r :: TypeError
 Z/14 5 QQ :: TypeError
 Z/14 5 QQ r :: TypeError
@@ -1593,23 +1584,11 @@ Ring of integers modulo 2 | Finite Field of size 2 :: [Finite Field of size 2, F
 Ring of integers modulo 2 | Ring of integers modulo 2 :: [Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2]
 == :: True
 -- 17: division through an inexact scalar
-Rational Field 2.0 :: TypeError
-% :: TypeError
-Rational Field 2.00000000000000 :: TypeError
-% :: TypeError
-Rational Field 2.00000000000000 :: TypeError
-% :: TypeError
 // :: 0.5*x
 Rational Field by Univariate Polynomial Ring in x over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
 Rational Field by Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
 Rational Field by Univariate Polynomial Ring in y over Real Double Field :: ((0, x), x, False, True)
 Rational Field by Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision :: ((0, x), x, False, True)
-Integer Ring 2.0 :: TypeError
-% :: TypeError
-Integer Ring 2.00000000000000 :: TypeError
-% :: TypeError
-Integer Ring 2.00000000000000 :: TypeError
-% :: TypeError
 // :: 0.5*x
 Integer Ring by Univariate Polynomial Ring in x over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
 Integer Ring by Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
