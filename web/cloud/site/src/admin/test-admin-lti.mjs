@@ -163,12 +163,13 @@ async function cases() {
     const rn = await site("/admin/lti", { cookie: n.cookie });
     const pn = await post(n, "codes", { owner_ref: "o", form_token: "0".repeat(64) });
     c("W1.not-admin", rn.status === 403 && pn.status === 403, `a non-admin: ${rn.status}, its POST ${pn.status}`);
-    // (a stale non-admin too: the pages' own gate comes first, so that every such attempt is recorded; it says no more than
-    // opening /admin does)
+    // (a stale non-admin too: the pages' own gate comes first, so that the attempt is recorded (one row an hour
+    // for an account, so the one from above goes first); it says no more than opening /admin does)
     await R.db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(n.hash, Date.now() - 6 * 60_000).run();
     const denied = async () => Number((await R.db.prepare("SELECT COUNT(*) AS n FROM admin_views WHERE admin_id = ?1 AND detail = 'not-admin'").bind(NOT_ADMIN).first()).n);
-    const d0 = await denied(), ps = await post(n, "codes", { owner_ref: "o", form_token: "0".repeat(64) });
-    c("W1.not-admin", ps.status === 403 && /not an admin/.test(ps.text) && (await denied()) === d0 + 1, `a non-admin whose sign-in is 6 minutes old: ${ps.status}, recorded ${(await denied()) - d0}`);
+    await R.db.prepare("DELETE FROM admin_views WHERE admin_id = ?1 AND view = 'denied'").bind(NOT_ADMIN).run();
+    const ps = await post(n, "codes", { owner_ref: "o", form_token: "0".repeat(64) });
+    c("W1.not-admin", ps.status === 403 && /not an admin/.test(ps.text) && (await denied()) === 1, `a non-admin whose sign-in is 6 minutes old: ${ps.status}, recorded ${await denied()}`);
     const d = await signIn(ADMIN2, { real: false });
     const rd = await site("/admin/lti", { cookie: d.cookie });
     c("W1.dev-session", rd.status === 403, `DEV's test sign-in, of a listed account: ${rd.status}`);

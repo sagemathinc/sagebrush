@@ -1,9 +1,9 @@
 // ci: checks.3 order=136 runner=bun
 // The sensitive actions' registry and gate (sensitive.ts; design: fresh-auth r1.2 §4), and the census that keeps the
 // registry whole: a route path in web/cloud that looks sensitive is in SENSITIVE or, with what it touches, in
-// NOT_SENSITIVE below. Read with TypeScript's parser: every string, template, + chain and regular expression that
-// starts a path, whole (a value in it counts as "x"), in every source but tests, generated files and the browser pages. (Its limit: a path put together at run time
-// from parts that don't look sensitive themselves isn't seen.)
+// NOT_SENSITIVE below. Read with TypeScript's parser: every string, template, + chain and regular expression that starts
+// a path, whole (a value in it counts as "x"), in every source but tests, generated files and the browser pages. (Its
+// limit: a path put together in any other way at run time, across variables or with join, isn't seen.)
 //
 //   bun web/cloud/auth/test-sensitive.mjs
 import { execFileSync } from "node:child_process";
