@@ -7472,13 +7472,15 @@ def union1d(a, b):
 
 
 def setdiff1d(a, b, assume_unique=False):
-    a, b = asarray(a), asarray(b)
-    if assume_unique is False and a.size + b.size < 1000 and a.dtype is b.dtype and a.dtype.kind in "biuf":
-        # (small arrays of one real dtype: a set of the values; a NaN equals nothing, so it is kept)
-        held = set(b.ravel().tolist())
-        return unique(array([v for v in a.ravel().tolist() if v != v or v not in held], dtype=a.dtype))
+    a = asarray(a)
+    if assume_unique is False and a.size < 1000 and a.dtype.kind in "biuf":
+        b = asarray(b)
+        if a.size + b.size < 1000 and a.dtype is b.dtype:
+            # (small arrays of one real dtype: a set of the values; a NaN equals nothing, so it is kept)
+            held = set(b.ravel().tolist())
+            return unique(array([v for v in a.ravel().tolist() if v != v or v not in held], dtype=a.dtype))
     if assume_unique:
-        a = asarray(a).ravel()
+        a = a.ravel()
     else:
         a, b = unique(a), unique(b)
     return a[isin(a, b, assume_unique=True, invert=True)]
@@ -9409,15 +9411,20 @@ def _astype_check(self, dtype, casting):
     return dtype
 
 
+_ORDER_K, _UNSAFE = "K", "unsafe"
+
+
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    d = _QUICK_DTYPES.get(dtype) if type(dtype) is type or type(dtype) is str else None
-    if d is not None:
-        dtype = d
-    elif isinstance(dtype, type):
-        dtype = _array_dtype(dtype)
-    if type(order) is not str or order != "K":
+    # (dtype is converted once, and before order and casting are looked at: it may be an object with a dtype attribute)
+    t = type(dtype)
+    if t is type or t is str:
+        d = _QUICK_DTYPES.get(dtype)
+        dtype = d if d is not None else _np_dtype(_array_dtype(dtype))
+    elif not isinstance(dtype, _dtype_of):
+        dtype = _np_dtype(_array_dtype(dtype) if isinstance(dtype, type) else dtype)
+    if order is not _ORDER_K:
         order = _array_order(order)
-    if casting == "unsafe":
+    if casting is _UNSAFE or casting == "unsafe":
         pass
     elif type(casting) is str and (casting == "safe" or casting == "same_kind"):
         # (NotImplemented unless dtype is the array's own, which every rule allows)
@@ -9486,7 +9493,7 @@ def _m_repeat(self, repeats, axis=None):
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
     if axis is None and out is None and mode == "raise" and self.ndim and self.size:
         ind = asarray(indices, dtype=int64) if type(indices) is list else indices
-        if type(ind) is ndarray and ind.dtype.kind == "i" and ind.ndim or type(ind) is int:
+        if type(ind) is ndarray and ind.dtype.kind == "i" and ind.ndim or type(ind) is int and -2 ** 63 <= ind < 2 ** 63:
             return (self if self.ndim == 1 else self.ravel())[ind]
     # A rank-zero operand is treated as a length-one vector, even with an explicit axis.
     a = self.ravel() if axis is None or not self.ndim else self

@@ -740,7 +740,7 @@ export function ascontig(a: NDArray): NDArray {
 export function copy(a: NDArray, dt: DType = a.dt): NDArray {
   // (a contiguous 1-D array in its own dtype, the common small one: its buffer's piece, bit for bit; a string or object
   // array reaching here is refused below)
-  if (dt === a.dt && a instanceof NDArray && a.shape.length === 1 && a.strides[0] === 1) {
+  if (dt === a.dt && a instanceof NDArray && a.shape.length === 1 && a.strides[0] === 1 && a.shape[0] > 0) {
     admitArray(a.shape, dt);
     const w = dt.cplx ? 2 : 1, n = a.shape[0];
     return new NDArray(dt, a.data.slice(w * a.offset, w * (a.offset + n)) as typeof a.data, [n], [1]);
@@ -10175,6 +10175,14 @@ newBuiltinModule("_numpy", (m) => {
     // An intp index is live. Other integer widths sharing the target
     // must be converted before the first write changes a later index.
     const idx = sel.idx;
+    // (one Python number for a contiguous float64 array's elements, a.flat = 0.0 and a.flat[:] = 0.0 among them)
+    if (a instanceof NDArray && a.dt === D.float64 && !idx && !sel.mask && sel.strides[0] === 1 && a.ndim > 0
+      && (typeof value === "number" || (value instanceof Obj.FloatBox && value.nanBits === undefined)) && a.isC()) {
+      const p = a.offset + sel.offset;
+      admitWork(0, "flat assignment");
+      (a.data as Float64Array).fill(typeof value === "number" ? value : value.v, p, p + sel.shape[0]);
+      return null;
+    }
     const snapshot = idx && idx.dt !== D.int64 && a instanceof NDArray && idx.data.buffer === a.data.buffer;
     if (a instanceof NDArray) admitFlat(a, value, order === "F", snapshot ? 8 * idx.size : 0);
     const indices = snapshot ? copy(idx, D.int64) : idx;
@@ -10186,18 +10194,24 @@ newBuiltinModule("_numpy", (m) => {
     if (a instanceof NDArray && !indices && !sel.mask && sel.strides[0] === 1 && a.ndim > 0 && (values as NDArray).isC() && src.buffer !== dst.buffer) {
       const m = sel.shape[0], w = a.dt.cplx ? 2 : 1, last = a.ndim - 1, L = a.shape[last], s = a.strides[last], whole = a.isC();
       const vo = values.offset;
+      // (one value: read again at each element, so its run is as long as the target's)
+      const step = n === 1 ? 0 : 1;
       let q = 0;
-      for (let k = 0; k < m;) {
-        O.pollInterrupt();
-        const i = sel.offset + k, p0 = whole ? a.offset + i : flatPos(a, i), run = Math.min(m - k, whole ? 65536 : L - (i % L), n - q);
-        if (whole) dst.set(src.subarray(w * (vo + q), w * (vo + q + run)), w * p0);
-        else if (w === 1) for (let j = 0, p = p0, v = vo + q; j < run; j++, p += s) dst[p] = src[v++];
-        else for (let j = 0, p = 2 * p0, v = 2 * (vo + q); j < run; j++, p += 2 * s, v += 2) {
+      for (let k = 0, poll = 0; k < m;) {
+        if (k >= poll) {
+          O.pollInterrupt();
+          poll = k + 65536;
+        }
+        const i = sel.offset + k, p0 = whole ? a.offset + i : flatPos(a, i), run = Math.min(m - k, whole ? 65536 : L - (i % L), step ? n - q : m);
+        if (whole && step && run > 16) dst.set(src.subarray(w * (vo + q), w * (vo + q + run)), w * p0);
+        else if (whole && !step && w === 1) dst.fill(src[vo], p0, p0 + run);
+        else if (w === 1) for (let j = 0, p = p0, v = vo + q; j < run; j++, p += s, v += step) dst[p] = src[v];
+        else for (let j = 0, p = 2 * p0, v = 2 * (vo + q); j < run; j++, p += 2 * s, v += 2 * step) {
           dst[p] = src[v];
           dst[p + 1] = src[v + 1];
         }
         k += run;
-        if ((q += run) === n) q = 0;
+        if (step && (q += run) === n) q = 0;
       }
       return null;
     }
@@ -11304,7 +11318,8 @@ newBuiltinModule("_numpy", (m) => {
       const e = Math.min(d.length, k0 + 65536);
       if (wrap) for (let k = k0; k < e; k++) {
         const v = d[k];
-        if (v < 0 || v >= n) d[k] = v - Math.floor(v / n) * n;
+        // (% is exact at every size; + 0 makes a multiple's -0 a 0)
+        if (v < 0 || v >= n) d[k] = v % n + (v < 0 && v % n !== 0 ? n : 0);
       } else for (let k = k0; k < e; k++) {
         const v = d[k];
         d[k] = v < 0 ? 0 : v >= n ? n - 1 : v;

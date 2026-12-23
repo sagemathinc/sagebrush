@@ -241,3 +241,39 @@ for args in ((0, 10, 5), (10, None, 5), (-5, 5, (2, 3)), (0, 2 ** 32, 3), (0, 2 
         r = np.random.default_rng(7)
         return np.array(r.integers(*args, endpoint=True)).tolist(), int(r.integers(0, 1000))
     show("integers %r" % (args,), run)
+
+
+# take's bounds and exceptions, astype's order of checks, copies of empty arrays, setdiff1d's reading, scalars through .flat
+def shown(f):
+    try: r=f(); print(repr(r), getattr(r,'strides',''))
+    except Exception as e: print(type(e).__name__, str(e).split('\n')[0])
+for n in (9999991,3*10**6+1):
+    for v in (-2**53+1,2**53-1,-2**52-1): shown(lambda: np.arange(n).take(np.array([v]),mode="wrap"))
+shown(lambda: np.arange(5).take(np.array([-5,-10,5,0,-1,7]),mode="wrap"))
+for v in (2**70,-2**70,2**63,-2**63): 
+    shown(lambda: np.arange(3.).take(v)); shown(lambda: np.ones((2,2)).take(v)); shown(lambda: np.array([1,None]).take(v))
+for c in ("safe","same_kind","unsafe","no"):
+    for d in ("foo","f8","i4"): shown(lambda: np.arange(3.).astype(d,order="Z",casting=c))
+class D:
+    n=0
+    @property
+    def dtype(s): D.n+=1; return np.dtype("i4")
+for c in ("safe","same_kind","unsafe","no","equiv","same_value"):
+    for o in "KZ":
+        D.n=0; shown(lambda: np.arange(3).astype(D(),casting=c,order=o)); print(c,o,D.n)
+for d in (None,"i4","f4","c16",bool,float,int,np.int8,np.dtype("f8"),"f8"): shown(lambda: np.arange(3).astype(d).dtype)
+shown(lambda: np.arange(5)[3:3].copy()); shown(lambda: np.array(np.arange(5.)[2:2])); shown(lambda: np.arange(5)[1:4].copy())
+class A:
+    def __init__(s,k): s.k=k
+    def __array__(s,dtype=None,copy=None): print("read",s.k); return np.array([1])
+shown(lambda: np.setdiff1d(np.array([None,1],object),A("b")))
+for u in (False,True): shown(lambda: np.setdiff1d(A("a"),A("b"),u)); shown(lambda: np.setdiff1d([3,1,2],A("b"),u)); shown(lambda: np.setdiff1d([3.,np.nan,1],[1.],u))
+for dt in ("f8","f4","i8","i2","c16","c8","?","u1"):
+    for sh in ((3,4),(40,),(2,3,3)):
+        for v in (1,[1,0],[0,1,1],list(range(2))*20):
+            a=np.zeros(sh,dt); a.flat=v; print(a.tolist()); b=np.zeros(sh,dt); b.flat[1:]=v; print(b.tolist())
+            c=np.zeros(sh,dt).T; c.flat=v; print(c.tolist()); e=np.zeros((6,)+sh,dt)[::2]; e.flat[2:-1]=v; print(e.tolist())
+a=np.zeros(4); a.flat=np.nan; print(a); a.flat[1:3]=-0.0; print(a); a=np.zeros(200000); a.flat=3; print(a.sum()); a.flat[7:]=[1,2]; print(a.sum())
+for v in (0.0,-0.0,1.0,2,True,1.5,float("inf"),float("nan"),np.float64(3.0),np.float32(.1),10**20,2**63,"4"):
+    def f(): a=np.zeros((2,3)); a.flat=v; b=np.zeros(5); b[1:4].flat[1:]=v; c=np.arange(6.).reshape(2,3); c.flat[2:4]=v; print(a.tolist(),b.tolist(),c.tolist()); return np.signbit(a[0])
+    shown(f)
