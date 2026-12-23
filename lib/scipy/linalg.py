@@ -2035,15 +2035,81 @@ def _keep_wide_sums(R, sums, k, d):
     return R if kept is plain else _Wide(R.m * np.where(plain != 0, kept / np.where(plain != 0, plain, 1.0), 1.0), R.e)
 
 
+# (the largest 1-norm the degree 13 approximant is used for: Higham 2005)
+def _expm_complex(A):
+    """exp(A) of a complex A, finite and not triangular: the real exponential of the matrix of twice the size with
+    [[re, -im], [im, re]] for each entry (entry by entry, not in four blocks: a triangular A stays nearly so)"""
+    n = A.shape[0]
+    B = np.empty((2 * n, 2 * n))
+    B[::2, ::2] = B[1::2, 1::2] = A.real
+    B[1::2, ::2] = A.imag
+    B[::2, 1::2] = -A.imag
+    E = _expm_one(B, bool(np.tril(B, -1).any()), bool(np.triu(B, 1).any()), True)
+    return E[::2, ::2] + 1j * E[1::2, ::2]
+
+
+def _expm_complex_triangular(A, lower):
+    """exp(A) of a complex triangular A, finite and not diagonal: the Pade degree and the halvings from the 1-norm (Higham
+    2005). Its diagonal and the one beside it are computed directly: nearer than _expm_complex, and than SciPy where
+    diagonal entries are close"""
+    n = A.shape[0]
+    I = np.eye(n, dtype=A.dtype)
+    nrm = float(np.abs(A).sum(axis=0).max())
+    for m in (3, 5, 7, 9):
+        if nrm <= _THETA[m]:
+            b = _PADE[m]
+            P = [I, A @ A]
+            while len(P) < (m + 1) // 2:
+                P.append(P[-1] @ P[1])
+            U = A @ sum(b[2 * k + 1] * P[k] for k in range(len(P)))
+            V = sum(b[2 * k] * P[k] for k in range(len(P)))
+            return _dense_solve(V - U, V + U)
+    s = max(0, int(_math.ceil(_math.log2(nrm / _THETA[13]))))
+    original = A
+    A = A / 2.0 ** s
+    b = _PADE[13]
+    A2 = A @ A
+    A4 = A2 @ A2
+    A6 = A4 @ A2
+    U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
+    V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
+    R = _dense_solve(V - U, V + U)
+    # For a triangular matrix avoid amplifying rounding of the diagonal
+    # through repeated squaring. Recompute the adjacent diagonal with
+    # the exponential divided difference, including its coincident limit.
+    # Suppress fill from pivoting in the Padé solve before squaring.
+    R = np.tril(R) if lower else np.triu(R)
+    d = np.diag(original)
+    for step in range(s, -1, -1):
+        if step < s:
+            R = R @ R
+        factor = 2.0 ** -step
+        diagonal = np.exp(d * factor)
+        for i in range(n):
+            R[i, i] = diagonal[i]
+            if i:
+                delta = (d[i] - d[i-1]) * factor
+                if abs(delta) < 1.e-5:
+                    slope = diagonal[i-1] * (1 + delta * (0.5 + delta / 6))
+                else:
+                    slope = (diagonal[i] - diagonal[i-1]) / delta
+                j, k = (i, i-1) if lower else (i-1, i)
+                R[j, k] = original[j, k] * factor * slope
+    return R
+
+
 def _expm_one(A, below, above, finite):
     """exp(A), told whether A has nonzero entries below and above its diagonal,
     and only finite ones"""
     if not below and not above:
         return np.diag(np.exp(np.diag(A))).astype(A.dtype)
-    if A.dtype.kind == "c":
-        return _expm_complex(A)
     if not finite:
-        return np.full(A.shape, np.nan, dtype=A.dtype)
+        # (both parts of a complex one, so that sinm's imaginary part is NaN too)
+        return np.full(A.shape, complex(np.nan, np.nan) if A.dtype.kind == "c" else np.nan, dtype=A.dtype)
+    if A.dtype.kind == "c":
+        if not A.imag.any():
+            return _expm_one(A.real, below, above, True)
+        return _expm_complex(A) if below and above else _expm_complex_triangular(A, below)
     if not above:
         return _expm_one(A.T, above, below, finite).T
     triangular = not below
@@ -2139,61 +2205,6 @@ def _degree(A):
         s = _math.log2(eta / _THETA[13]) if eta else 0
     s = max(0, _math.ceil(s))
     return 13, s + _extra(norms, first, 13, s), P
-
-
-def _expm_complex(A):
-    """exp(A) for a complex A that isn't diagonal: the Pade degree and the halvings from the 1-norm (Higham 2005)"""
-    n = A.shape[0]
-    if not np.isfinite(A).all():
-        # (both parts, so that sinm's imaginary part is NaN too)
-        return np.full(A.shape, complex(np.nan, np.nan), dtype=A.dtype)
-    I = np.eye(n, dtype=A.dtype)
-    nrm = float(np.abs(A).sum(axis=0).max())
-    for m in (3, 5, 7, 9):
-        if nrm <= _THETA[m]:
-            b = _PADE[m]
-            P = [I, A @ A]
-            while len(P) < (m + 1) // 2:
-                P.append(P[-1] @ P[1])
-            U = A @ sum(b[2 * k + 1] * P[k] for k in range(len(P)))
-            V = sum(b[2 * k] * P[k] for k in range(len(P)))
-            return _dense_solve(V - U, V + U)
-    s = max(0, int(_math.ceil(_math.log2(nrm / _THETA[13]))))
-    lower = not np.triu(A, 1).any()
-    triangular = lower or not np.tril(A, -1).any()
-    original = A
-    A = A / 2.0 ** s
-    b = _PADE[13]
-    A2 = A @ A
-    A4 = A2 @ A2
-    A6 = A4 @ A2
-    U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
-    V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
-    R = _dense_solve(V - U, V + U)
-    # For a triangular matrix avoid amplifying rounding of the diagonal
-    # through repeated squaring. Recompute the adjacent diagonal with
-    # the exponential divided difference, including its coincident limit.
-    if triangular:
-        # Suppress fill from pivoting in the Padé solve before squaring.
-        R = np.tril(R) if lower else np.triu(R)
-        d = np.diag(original)
-    for step in range(s, -1, -1):
-        if step < s:
-            R = R @ R
-        if triangular:
-            factor = 2.0 ** -step
-            diagonal = np.exp(d * factor)
-            for i in range(n):
-                R[i, i] = diagonal[i]
-                if i:
-                    delta = (d[i] - d[i-1]) * factor
-                    if abs(delta) < 1.e-5:
-                        slope = diagonal[i-1] * (1 + delta * (0.5 + delta / 6))
-                    else:
-                        slope = (diagonal[i] - diagonal[i-1]) / delta
-                    j, k = (i, i-1) if lower else (i-1, i)
-                    R[j, k] = original[j, k] * factor * slope
-    return R
 
 
 def expm(A):
