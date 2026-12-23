@@ -203,7 +203,10 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
       const c = nb.cells[index], r = run.reports.get(key)!;
       c.id = key;
       const ran = r.status === "ok" || r.status === "failed" || r.status === "timeout";
-      c.outputs = ran ? run.outputs.get(key) ?? [] : [];
+      // Keep the original stderr text for the terminal and JSON reports.
+      c.outputs = ran ? (run.outputs.get(key) ?? []).map((o) => o.exception
+        ? { output_type: "error", ...o.exception, traceback: o.text.replace(/\n$/, "").split("\n") }
+        : o) : [];
       c.execution_count = r.n;
       const md = c.metadata && typeof c.metadata === "object" && !Array.isArray(c.metadata) ? c.metadata : {};
       const sb = md.sagebrush && typeof md.sagebrush === "object" && !Array.isArray(md.sagebrush) ? { ...md.sagebrush } : {};
@@ -248,7 +251,7 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
 export async function runNotebook(cells: { key: string; code: string }[], o: { mode: Mode; seed: string; timeout: number; dir: string; confine?: string[] }) {
   const reports = new Map<string, CellReport>(cells.map(({ key }, i) => [key, { n: i + 1, id: key, status: "not run" as Status, stdout: "", stderr: "", outputs: [] }]));
   const label = (k: string) => { const r = reports.get(k); return r ? `cell ${r.n}` : "a cell"; };
-  const outputs = new Map<string, any[]>(), kept = { run: 0 };
+  const outputs = new Map<string, any[]>(), kept = { run: 0, errors: true };
   if (!cells.length) return { reports, outputs, dead: null as string | null, workerErr: [] as string[] };
   const interp = await startInterpreter({ mode: o.mode, label, dir: o.dir, ...(o.confine ? { confine: o.confine } : {}) });
   try {
