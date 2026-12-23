@@ -1398,7 +1398,7 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["ElementaryDivisors(A);", "ElementaryDivisors of a matrix or vector over a finite field is not supported yet"],
     ["E, T := EchelonForm(Matrix(GF(7), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
     ["E, T := EchelonForm(Matrix(Rationals(), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
-    ["{A};", "a set of matrices or vectors over a finite field is not supported yet"],
+    ["{A[1]};", "a set of matrices or vectors over a finite field is not supported yet"],
     ["A lt A;", "ordering of polynomials and matrices is not supported yet"],
     ["Matrix(GF(1031, 2), 1, 2, [1, 2]);", "Matrix over a finite field of more than 1048576 elements, not a prime field, is not supported yet"],
     ["A[1] * B[1];", "this arithmetic of vectors over a finite field is not supported yet"],
