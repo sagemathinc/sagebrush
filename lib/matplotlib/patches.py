@@ -171,8 +171,11 @@ class Patch:
         """The vertices, in data coordinates (a closed path's last is not repeated)."""
         raise NotImplementedError
 
+    # (a label set to None is None, one never given '', as matplotlib's)
+    _label_none = False
+
     def get_label(self):
-        return "" if self._label is None else self._label
+        return "" if self._label is None and not self._label_none else self._label
 
     def get_alpha(self):
         return self._alpha
@@ -184,7 +187,7 @@ class Patch:
         return 1  # (matplotlib's patches')
 
     def set_label(self, s):
-        self._label = s
+        self._label, self._label_none = None if s is None else str(s), s is None
         # (the shape drawn takes it too, for a legend made after, as matplotlib's)
         if getattr(self, "_prim", None) is not None:
             o = self._prim.options
@@ -285,8 +288,11 @@ class Rectangle(Patch):
 
     def __init__(self, xy, width, height, *, angle=0.0, rotation_point="xy", **kw):
         super().__init__(**kw)
-        self._x, self._y = _f(xy[0]), _f(xy[1])
-        self._width, self._height, self.angle = _f(width), _f(height), _f(angle)
+        # (its numbers as given, read back so, as matplotlib's; one that isn't a number refused)
+        self._x, self._y = xy
+        self._width, self._height, self.angle = width, height, _f(angle)
+        for v in (self._x, self._y, width, height):
+            _f(v)
         self.rotation_point = rotation_point
 
     @property
@@ -303,36 +309,133 @@ class Rectangle(Patch):
         self._rotation_point = value
 
     def get_verts(self):
-        x, y, w, h = self._x, self._y, self._width, self._height
+        x, y, w, h = float(self._x), float(self._y), float(self._width), float(self._height)
         c, s = math.cos(math.radians(self.angle)), math.sin(math.radians(self.angle))
         p = self._rotation_point
         px, py = (0, 0) if p == "xy" else (w / 2, h / 2) if p == "center" else (p[0] - x, p[1] - y)
         return [(x + px + c * (dx - px) - s * (dy - py), y + py + s * (dx - px) + c * (dy - py))
                 for dx, dy in ((0, 0), (w, 0), (w, h), (0, h))]
 
+    # (a bar of Axes.bar, barh or hist: the drawn bars it is one of and its place among them, so that a setter changes the
+    # drawing; and which of its numbers still are the ones the call made, NumPy scalars when read, as matplotlib's)
+    _bar, _np = None, ()
+    _visible, _zorder, _gone = True, None, False
+
+    def _read(self, k):
+        v = self.__dict__[k]
+        if k in self._np:
+            import numpy as np
+            try:
+                return np.int64(v) if isinstance(v, int) else np.float64(v)
+            except OverflowError:
+                return v
+        return v
+
+    def _place(self, **new):
+        for v in new.values():
+            _f(v)  # (one that isn't a number refused before anything changes)
+        self._np = tuple(k for k in self._np if k not in new)
+        self.__dict__.update(new)
+        if self._bar is not None:
+            from matplotlib.pyplot import _bar_moved
+            _bar_moved(self)
+
+    def _restyle(self):
+        if self._bar is not None:
+            from matplotlib.pyplot import _bar_restyled
+            return _bar_restyled(self)
+        super()._restyle()
+
+    def __copy__(self):
+        # (a copy is on no Axes yet: changing it leaves the drawing, as matplotlib's)
+        new = type(self).__new__(type(self))
+        new.__dict__.update(self.__dict__)
+        new._bar = new._prim = None
+        return new
+
+    def remove(self):
+        """Take the rectangle off its Axes; the limits stay, as matplotlib's."""
+        if self._bar is not None:
+            from matplotlib.pyplot import _bar_removed
+            _bar_removed(self)
+        elif getattr(self, "_prim", None) is not None:
+            self._prim.options.update(hidden=True, legend_role="none")
+            self._prim.__dict__.pop("_patch", None)
+            self._prim = None
+        else:
+            # (matplotlib's errors: one never on an Axes, one taken off already)
+            raise ValueError("list.remove(x): x not in list") if self._gone else NotImplementedError("cannot remove artist")
+        self.axes, self._gone = None, True
+
+    def get_visible(self):
+        return self._visible
+
+    def set_visible(self, b):
+        self._visible = bool(b)
+        if self._bar is not None:
+            self._restyle()
+        elif getattr(self, "_prim", None) is not None:
+            self._prim.options["hidden"] = not self._visible
+
+    def get_zorder(self):
+        return 1 if self._zorder is None else self._zorder
+
     def get_x(self):
-        return self._x
+        return self._read("_x")
 
     def get_y(self):
-        return self._y
+        return self._read("_y")
 
     def get_xy(self):
-        return (self._x, self._y)
+        return (self._read("_x"), self._read("_y"))
 
     def get_width(self):
-        return self._width
+        return self._read("_width")
 
     def get_height(self):
-        return self._height
+        return self._read("_height")
+
+    def get_bbox(self):
+        """The box from (x, y) to (x + width, y + height), not turned (matplotlib.transforms.Bbox)."""
+        from matplotlib.transforms import Bbox
+        x, y = self.get_xy()
+        return Bbox.from_extents(x, y, x + self.get_width(), y + self.get_height())
+
+    def get_angle(self):
+        return self.angle
+
+    def get_corners(self):
+        """The four corners, from (x, y) counterclockwise, as an array."""
+        import numpy as np
+        return np.array(self.get_verts(), dtype=float)
+
+    def get_center(self):
+        import numpy as np
+        (x0, y0), _, (x1, y1), _ = self.get_verts()
+        return np.array([x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2])
+
+    def set_x(self, x):
+        self._place(_x=x)
+
+    def set_y(self, y):
+        self._place(_y=y)
 
     def set_xy(self, xy):
-        self._x, self._y = _f(xy[0]), _f(xy[1])
+        x, y = xy
+        self._place(_x=x, _y=y)
+
+    xy = property(get_xy, set_xy)
 
     def set_width(self, w):
-        self._width = _f(w)
+        self._place(_width=w)
 
     def set_height(self, h):
-        self._height = _f(h)
+        self._place(_height=h)
+
+    def set_bounds(self, *args):
+        """set_bounds(left, bottom, width, height), or one tuple of them."""
+        x, y, w, h = args[0] if len(args) == 1 else args
+        self._place(_x=x, _y=y, _width=w, _height=h)
 
     def __str__(self):
         return "Rectangle(xy=(%g, %g), width=%g, height=%g, angle=%g)" % (self._x, self._y, self._width, self._height, self.angle)

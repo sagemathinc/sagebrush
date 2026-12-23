@@ -1240,9 +1240,17 @@ class Rects(Primitive):
         super().__init__(**options)
         self.rects = [tuple(float(v) for v in r) for r in rects]
 
+    def _placed(self):
+        # (the bars autoscaling counts: as they were drawn first (matplotlib's dataLim doesn't follow one moved or removed
+        # since), and none of pyplot's with no width and no height, as matplotlib's _update_patch_limits)
+        d = self.__dict__
+        rects = d.get("_plotted_rects", self.rects)
+        return [r for r in rects if r[2] or r[3]] if "_mpl_bars" in d else rects
+
     def bbox(self):
         # (a rectangle with a NaN or infinite corner adds nothing, as matplotlib's path of it)
-        rects = [r for r in self.rects if all(math.isfinite(v) for v in (r[0], r[1], r[0] + r[2], r[1] + r[3]))]
+        rects = [r for r in self._placed()
+                 if all(math.isfinite(v) for v in (r[0], r[1], r[0] + r[2], r[1] + r[3]))]
         if not rects:
             return None
         xs = [r[0] for r in rects] + [r[0] + r[2] for r in rects]
@@ -1263,8 +1271,12 @@ class Rects(Primitive):
         lw = 0.8 if lw is None else abs(lw)
         # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
         edges = o.get("edgecolors")
+        # (each bar's own style, once a bar has one its options above can't say: its Rectangle's setters, no fill)
+        styles = o.get("bar_styles")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
+            if x != x or y != y or w != w or h != h:  # (a bar removed, or with a NaN: not drawn, as matplotlib's)
+                continue
             if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
                 h, y = y + h - P.ylo, P.ylo
             if P.xlog and x <= 0:
@@ -1272,13 +1284,25 @@ class Rects(Primitive):
             a, b = P.map(x, y, clamp=True), P.map(x + w, y + h, clamp=True)
             if a is None or b is None:
                 continue
+            if styles:
+                s = styles[i]
+                if s["hidden"]:
+                    continue
+                e, wd, al = s["edge"], abs(s["width"]), s["alpha"]
+                stroke = e and e != "none" and wd != 0
+                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s%s/>' % (
+                    _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
+                    _esc(s["fill"]), _alpha_each(al),
+                    ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if stroke else "",
+                    ' stroke-dasharray="%s"' % s["dash"] if stroke and s["dash"] else ""))
+                continue
             c = colors[i % len(colors)] if colors else fill
             e = edges[i % len(edges)] if edges else edge
             wd = lws[i % len(lws)] if lws else lw
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
                 ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if e and e != "none" and wd != 0 else ""))
-        return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
+        return "<g%s>%s</g>" % ("" if styles else _alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
         return "%d bars%s" % (len(self.rects), _label(self))
@@ -2627,7 +2651,7 @@ class Panel:
             for p, b in zip(prims, boxes):
                 if isinstance(p, Rects):
                     # (a rectangle with a corner not finite adds nothing, as matplotlib's path of it)
-                    pts = [(x + dx, y + dy) for x, y, w, h in p.rects
+                    pts = [(x + dx, y + dy) for x, y, w, h in p._placed()
                            if all(math.isfinite(v) for v in (x, y, x + w, y + h)) for dx in (0, w) for dy in (0, h)]
                 elif mlog and isinstance(p, (AxLine, Image)):
                     # (an image's extent and a reference line's value are data limits on a log axis too, each

@@ -1,4 +1,95 @@
-"""matplotlib.container for Sagebrush: PieContainer, what Axes.pie returns (as matplotlib 3.11's)."""
+"""matplotlib.container for Sagebrush: Container and BarContainer, what Axes.bar, barh and hist return, and PieContainer,
+what Axes.pie returns (as matplotlib 3.11's)."""
+
+
+class Container(tuple):
+    """A tuple of artists that belong together, with a label of its own, as matplotlib's."""
+
+    def __new__(cls, *args, **kwargs):
+        return tuple.__new__(cls, args[0])
+
+    def __init__(self, kl, label=None):
+        self._remove_method = None
+        self._label = str(label) if label is not None else None
+
+    def __repr__(self):
+        return "<%s object of %d artists>" % (type(self).__name__, len(self))
+
+    def get_label(self):
+        return self._label
+
+    def set_label(self, s):
+        self._label = str(s) if s is not None else None
+
+    def get_children(self):
+        return [c for c in self if c is not None]
+
+    def remove(self):
+        """Take its artists off their Axes (the limits stay), as matplotlib's."""
+        for c in self:
+            if c is not None:
+                c.remove()
+        if self._remove_method:
+            self._remove_method(self)
+
+
+class BarContainer(Container):
+    """What Axes.bar, barh and hist return: the bars, a tuple of matplotlib.patches.Rectangle; patches, a list of them;
+    errorbar, the bars' ErrorbarContainer or None; datavalues, their lengths as an array; orientation, 'vertical' or
+    'horizontal'."""
+
+    def __init__(self, patches, errorbar=None, *, datavalues=None, orientation=None, **kwargs):
+        self.patches = patches
+        self.errorbar = errorbar
+        self.datavalues = datavalues
+        self.orientation = orientation
+        super().__init__(patches, **kwargs)
+
+    @property
+    def datavalues(self):
+        # (Axes.bar's kept as a list until read: a bar plot alone doesn't load NumPy)
+        v = self._datavalues
+        if type(v) is _Values:
+            import numpy as np
+            v = self._datavalues = np.array(v.values)
+        return v
+
+    @datavalues.setter
+    def datavalues(self, v):
+        self._datavalues = v
+
+    def set_label(self, s):
+        super().set_label(s)
+        prim = getattr(self, "_prim", None)
+        if prim is not None and getattr(prim, "_container", None) is self:
+            prim.options["label"] = None if self._label is None or self._label.startswith("_") else self._label
+
+    def _ends(self, upright, flat):
+        if self.orientation not in ("vertical", "horizontal"):
+            raise ValueError("orientation must be 'vertical' or 'horizontal'.")
+        return [(upright if self.orientation == "vertical" else flat)(p) for p in self.patches]
+
+    @property
+    def bottoms(self):
+        """The bars' lower ends."""
+        return self._ends(lambda p: p.get_y(), lambda p: p.get_x())
+
+    @property
+    def tops(self):
+        """The bars' upper ends."""
+        return self._ends(lambda p: p.get_y() + p.get_height(), lambda p: p.get_x() + p.get_width())
+
+    @property
+    def position_centers(self):
+        """The middles of the bars, along the axis they stand on."""
+        return self._ends(lambda p: p.get_x() + p.get_width() / 2, lambda p: p.get_y() + p.get_height() / 2)
+
+
+class _Values:
+    """a BarContainer's datavalues, not an array yet"""
+
+    def __init__(self, values):
+        self.values = values
 
 
 class PieContainer:

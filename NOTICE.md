@@ -1008,6 +1008,11 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
+`lib/matplotlib/pyplot.py`'s `Axes._bar_draw` (with `_bar_container`, `_bar_sizes` and `_hist_boxes`) and
+`lib/matplotlib/container.py`'s `Container` and `BarContainer` follow matplotlib 3.11.1's `Axes.bar`, `Axes.barh`, the
+bars of `Axes.hist` and `container.py` (ported): the order and names of the checks, each bar's numbers, colors and
+label, and the container's members. The changes made: rewritten for Python lists, the bars drawn together, everything
+refused before anything is drawn, no callbacks, and dates refused (no unit conversion).
 `lib/matplotlib/pyplot.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
