@@ -566,6 +566,42 @@ try {
     endAfter.push(await ev("sagebrush.notebook.cells()[2].out.querySelector('.range2').parentElement.querySelector('output').textContent"));
   }
   ok(JSON.stringify(endAfter) === JSON.stringify(["0.27 – 1", "0.3 – 1"]), "a key moves a range's end from between two steps to the next one, the track's end too: " + JSON.stringify(endAfter));
+  // (in this run's own runtime, MODE: a slider moved while a button's callback is about to set it isn't undone by that
+  // redraw; a disabled control can't be used, by the person or the keyboard, until Python lets it go; an interact's
+  // figures are its own, those a cell has open that cell's)
+  const mdoc = (codes) => `{ mode: "${MODE}", autorun: "never", cells: ${JSON.stringify(codes.map((code, i) => ({ id: "md" + i, code })))} }`;
+  const mrun = async (i) => { await ev(`sagebrush.notebook.run(sagebrush.notebook.cells()[${i}]).then(() => 1)`); await until(idleAll, 60000); };
+  await ev(`(sagebrush.notebook.load(${mdoc([
+    "import time, ipywidgets as w\na = w.IntSlider(5, 0, 10)\nseen = []\na.observe(lambda c: seen.append(c['new']), names='value')\nreset = w.Button(description='Reset')\ndef zero(b):\n    time.sleep(.7)\n    a.value = 0\nreset.on_click(zero)\nw.HBox([a, reset])",
+    "print(a.value, seen)",
+    "n = []\noff = [w.IntSlider(2, disabled=True), w.Button(description='no', disabled=True), w.ToggleButton(description='t', disabled=True), w.Dropdown(options=['a', 'b'], disabled=True), w.IntRangeSlider(disabled=True), w.Text('q', disabled=True)]\noff[1].on_click(lambda b: n.append(1))\nw.VBox(off)",
+    "for x in off: x.disabled = False",
+    "print(n, off[2].value)",
+    "import matplotlib.pyplot as plt\nk = w.IntSlider(2, 0, 10)\ndef draw(x):\n    plt.plot([0, x])\nw.interact(draw, x=k)",
+    "plt.plot([1, 2])\nk.value = 7\nplt.title('mine')\nprint('own', len(plt.get_fignums()))",
+  ])}), 1)`);
+  await mrun(0);
+  const slide = (v) => ev(`(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('.interact input'); i.value = '${v}'; i.dispatchEvent(new Event('input')); return 1; })()`);
+  await ev("(sagebrush.notebook.cells()[0].out.querySelector('.interact button').click(), 1)");
+  await sleep(250); await slide(7); await sleep(200); await until(idleAll, 60000);
+  await mrun(1);
+  const newest = await ev("[sagebrush.notebook.cells()[0].out.querySelector('.interact input').value, sagebrush.notebook.cells()[1].out.textContent.trim()]");
+  ok(JSON.stringify(newest) === JSON.stringify(["7", "7 [0, 7]"]), "a slider moved while a slow Reset's callback runs stays where it was put: " + JSON.stringify(newest));
+  await mrun(2);
+  const offs = "[...sagebrush.notebook.cells()[2].out.querySelectorAll('.interact .controls :is(input, select, button, textarea)')]";
+  const dis = await ev(`(() => { const all = ${offs}; all.filter((e) => e.tagName === 'BUTTON').forEach((b) => b.click()); return [all.length, all.filter((e) => e.disabled).length, all.filter((e) => { e.focus(); return document.activeElement === e; }).length]; })()`);
+  await sleep(200); await until(idleAll, 60000);
+  await mrun(4);
+  const offSaid = await ev("sagebrush.notebook.cells()[4].out.textContent.trim()");
+  await mrun(3);
+  const on = await ev(`(() => { const all = ${offs}; const r = all.filter((e) => e.disabled || e.closest('[inert]')).length; all.filter((e) => e.tagName === 'BUTTON').forEach((b) => b.click()); return r; })()`);
+  await sleep(200); await until(idleAll, 60000);
+  await mrun(4);
+  const onSaid = await ev("sagebrush.notebook.cells()[4].out.textContent.trim()");
+  ok(dis[0] >= 7 && dis[1] === dis[0] && dis[2] === 0 && offSaid === "[] False" && on === 0 && onSaid === "[1] True", "disabled controls take no click and no focus until Python sets disabled=False: " + JSON.stringify([dis, offSaid, on, onSaid]));
+  await mrun(5); await mrun(6);
+  const figs = await ev("(() => { const [a, b] = [5, 6].map((i) => sagebrush.notebook.cells()[i].out); const n = (e) => e.querySelectorAll('svg, img').length; return [n(a.querySelector('.iout')), n(b), b.textContent.match(/own \\d+/)?.[0]]; })()");
+  ok(JSON.stringify(figs) === JSON.stringify([1, 1, "own 1"]), "an interact redrawn amid a cell's plot draws its own figure, the cell keeps its: " + JSON.stringify(figs));
   // (boxes: an HBox's controls in a row, a VBox's in a column, a GridBox's in its grid, nested as given; a GridBox's
   // columns only in their plain forms)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "bx", code: "import ipywidgets as w\nfruit = w.Dropdown(options=['apple', 'banana'], description='fruit')\nsize = w.RadioButtons(options=['small', 'large'], description='size')\nspeed = w.ToggleButtons(options=['slow', 'fast'], description='speed')\ncity = w.Select(options=['Paris', 'Lima'], rows=2, description='city')\ng = [w.ToggleButton(description=str(i)) for i in range(6)]\nbad = w.GridBox([w.Checkbox(description='q')], layout=w.Layout(grid_template_columns='url(x) 1fr'))\nw.VBox([w.HBox([fruit, size, speed, city]), w.VBox([w.IntSlider(description='a'), w.IntSlider(description='b')]), w.GridBox(g, layout=w.Layout(grid_template_columns='repeat(3, 100px)')), bad])", outputs: [] }])}), 1)`);

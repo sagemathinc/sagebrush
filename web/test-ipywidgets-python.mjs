@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 const lib = join(fileURLToPath(new URL(".", import.meta.url)), "..", "lib");
 const setup = String.raw`
-import builtins, json, sys
+import builtins, datetime, json, sys
 sys.tracebacklimit = 0
 sys.path.insert(0, sys.argv[1])
 SHOWN = {"progress", "html", "text"}
@@ -189,6 +189,40 @@ d33 = w.Dropdown(options=["a", "b"]); e33 = w.Dropdown(options=["c", "d"], index
 d33.observe(lambda c: setattr(e33, "options", ["e", "f"]), names="index")
 w.interact(lambda y, x: seen33.append((x, y)), y=e33, x=d33); i33 = d33._views[-1][0]
 page.move(i33, "x", 1); R["dependent_first"] = seen33[-1]
+# (interact(f, n=fixed(5)) with a widget as n's default: the argument wins)
+s34 = w.IntSlider(3); seen34 = []
+def f34(x, n=s34):
+    seen34.append((x, n))
+w.interact(f34, x=(0, 4), n=w.fixed(5)); s34.value = 9
+R["default_overridden"] = [seen34, len(s34._views)]
+# (an interact that can't be set up leaves no view: the next one, taking its number, isn't redrawn by that slider)
+s35 = w.IntSlider(3); r35 = []
+try:
+    w.interact(lambda x, y: None, x=s35)
+except Exception as e:
+    r35.append(type(e).__name__)
+t35 = w.IntSlider(1); w.interact(lambda x: None, x=t35); i35 = t35._views[-1][0]; s35.value = 77
+R["failed_setup"] = r35 + [len(s35._views), page.vals[i35]["x"], page.specs[i35]["x"]["value"]]
+# (each trait given is checked, and which one wins never depends on the hash seed)
+R["both_given"] = [ref(lambda: selection_state(w.Dropdown(options=["a", "b"], index=0, value="b"))),
+    ref(lambda: selection_state(w.Dropdown(options=["a", "b"], value="a", label="b"))), ref(lambda: w.Dropdown(options=["a", "b"], index=0, value="z")),
+    ref(lambda: w.Dropdown(options=["a", "b"], index=7, value="a")), ref(lambda: w.Dropdown(options=["a", "b"], value="a", label="z"))]
+x36 = w.FloatSlider(1, max=3); i36 = show(x36); x36.step = None; st36 = page.specs[i36]["_w0"]["step"]; page.move(i36, "_w0", 1.2345)
+R["no_step"] = [st36, x36.value, err(lambda: setattr(w.IntSlider(), "step", None)), err(lambda: w.IntSlider(step=None)), w.FloatLogSlider(step=None).step]
+# (index and label of a choice whose value is the same: a cell reading them reruns)
+d37 = w.Dropdown(options=[("one", 1), ("uno", 1)]); i37 = show(d37); page.changed.clear(); page.move(i37, "_w0", 1)
+R["label_moved"] = [d37.label, d37.index, page.changed[:]]
+o38 = w.Dropdown(options=[("one", 1), ("uno", 1)]); b38 = w.Button(description="b"); b38.on_click(lambda _: setattr(o38, "index", 1)); show(o38)
+i38 = show(b38); page.changed.clear(); page.click(i38, "_w0"); R["label_set"] = page.changed[:]
+s39 = w.IntSlider(3, disabled=True); i39 = show(s39); r39 = [page.specs[i39]["_w0"].get("disabled"), s39.disabled]; s39.disabled = False
+r39.append(page.specs[i39]["_w0"].get("disabled")); d39 = w.Dropdown(options=["a"], disabled=True); w.interact(lambda x: None, x=d39); r39.append(page.specs[d39._views[-1][0]]["x"].get("disabled"))
+R["disabled"] = r39 + [err(lambda: w.IntSlider(disabled="x"))] + [k(disabled=True).disabled for k in (w.Text, w.Checkbox, w.Button, w.ColorPicker, w.DatePicker, w.IntText, w.Combobox)]
+R["bounds"] = [err(lambda: w.IntSlider(min=10, max=5)), err(lambda: setattr(w.IntSlider(), "min", 200)), err(lambda: w.FloatSlider(min=2, max=1)), err(lambda: w.IntSlider(min="q")),
+    ref(lambda: (lambda x: (x.min, x.max, x.step, x.value))(w.IntSlider(min="2", max=9.9, step="2", value=4))), ref(lambda: (lambda x: (x.min, x.max, x.value))(w.FloatLogSlider(min="1", max="3"))),
+    ref(lambda: w.IntRangeSlider(min="2", max="10").value), ref(lambda: (lambda x: (x.min, x.max))(w.BoundedIntText(min="1", max=7.5)))]
+import datetime as dt
+p40 = w.DatePicker(value=dt.datetime(2020, 5, 6, 7, 8)); i40 = show(p40)
+R["dates"] = [repr(p40.value), page.specs[i40]["_w0"]["value"], err(lambda: w.DatePicker(min=dt.date(2021, 1, 2), max=dt.date(2020, 1, 1))), err(lambda: w.DatePicker(value=3))]
 `;
 const replay = String.raw`
 # (ipywidgets 8.1.8's own traces of generated selection programs (test/ipywidgets_selection_oracle.py): options as
@@ -315,6 +349,14 @@ check(J(r.dependent_dropdown) === J([["b", "e"], 0, 0, ["e", "f"]]), "a dependen
 check(J(r.combobox_options) === J([["blue"], ["blue"]]), "a Combobox's options set from Python are its suggestions and its ensure_option list on the page", r.combobox_options);
 check(J(r.dict_updated) === J([[2, 3], []]), "the same dict, updated and given again as options, is no change: the selection kept, no observer called (ipywidgets 8.1.8)", r.dict_updated);
 check(J(r.dependent_first) === J(["b", "e"]), "a dependent dropdown given to interact before the one that changes it still gets its new value", r.dependent_first);
+check(J(r.default_overridden) === J([[[2, 5]], 0]), "an argument given to interact wins over a widget as that parameter's default", r.default_overridden);
+check(J(r.failed_setup.slice(1)) === J([0, 1, 1]) && r.failed_setup.length === 4, "an interact that failed leaves no view behind: its slider never redraws the next interact", r.failed_setup);
+check(J(r.both_given) === J(["[1, 'b', 'b']", "[1, 'b', 'b']", "TraitError", "TraitError", "TraitError"]), "Dropdown given index, value or label together: each checked, the same one winning always", r.both_given);
+check(J(r.no_step) === J(["any", 1.2345, "TraitError", "TraitError", null]), "step=None: any value for a float slider, a TraitError for an integer one", r.no_step);
+check(J(r.label_moved) === J(["uno", 1, [["d37"]]]) && J(r.label_set) === J([["b38", "o38"]]), "a choice with an equal value but another label is a change for the cells reading it", [r.label_moved, r.label_set]);
+check(J(r.disabled) === J([true, true, null, true, "TraitError", true, true, true, true, true, true, true]), "disabled is a trait: drawn as such, also in interact, and let go when set to False", r.disabled);
+check(J(r.bounds) === J(["TraitError", "TraitError", "TraitError", "TraitError", "(2, 9, 2, 4)", "(1.0, 3.0, 10.0)", "(4, 8)", "(1, 7)"]), "bounds are made numbers, and min above max is a TraitError", r.bounds);
+check(J(r.dates) === J(["datetime.datetime(2020, 5, 6, 7, 8)", "2020-05-06", "TraitError", "TraitError"]), "a DatePicker keeps a datetime, the page showing its day; bounds the wrong way round are a TraitError", r.dates);
 check(seeded.every(([, [ran, mism]]) => ran === 12 && mism === 0), "simultaneous selection traits at PYTHONHASHSEED=1, 6 and 42", seeded);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);

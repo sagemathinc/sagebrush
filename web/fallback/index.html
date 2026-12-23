@@ -877,14 +877,19 @@ def __pyjs_host__(op, *args):
     if op == "target":
         # Draw new figures before leaving their area. An inner widget restores its parent.
         if args[0] is not None:
-            plt = sys.modules.get("matplotlib.pyplot")
-            targets.append((args[0], plt.get_fignums() if plt is not None else ()))
+            # The figures open here are put by meanwhile: plt.plot in that area starts its own, not one more line in the cell's.
+            open_figures = getattr(sys.modules.get("matplotlib._pylab_helpers"), "Gcf", None)
+            open_figures = open_figures.figs if open_figures is not None else {}
+            targets.append((args[0], dict(open_figures)))
+            open_figures.clear()
         elif targets:
-            _, keep = targets.pop()
+            _, held = targets.pop()
             try:
-                for png in figures(keep):
+                for png in figures():
                     display({"image/png": png}, raw=True)
             finally:
+                if held:
+                    sys.modules["matplotlib._pylab_helpers"].Gcf.figs.update(held)
                 sbhost.call("target", targets[-1][0] if targets else None)
             return
     return sbhost.call(op, args[0] if args else None)
@@ -1032,7 +1037,7 @@ async def moved(iid, values_json, changed):
     finally:
         w._moving = None
         flush()
-    w._report([x for x, old in touched.values() if x._value is not old and not w._same(old, x._value)])
+    w._report(w._moved(touched))
     names = {k for k, v in G.items() if before.get(k) != id(v)}
     widget = getattr(sys.modules.get("ipywidgets"), "_Widget", ())
     for h in handlers(changed):

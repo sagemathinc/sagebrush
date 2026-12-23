@@ -66,7 +66,8 @@ def interact(f=None, **controls):
     given = {}
     try:
         for n, prm in inspect.signature(f).parameters.items():
-            if isinstance(prm.default, _Widget):
+            # (one given another control in this call (n=fixed(5)) is only a default: the argument wins)
+            if isinstance(prm.default, _Widget) and n not in controls:
                 given[n] = prm.default
     except (TypeError, ValueError):
         pass
@@ -158,7 +159,14 @@ def interact(f=None, **controls):
     # (f's own parameters and defaults, which g, taking any arguments, doesn't show)
     g.__sb_params__ = f
     g.__sb_widgets__ = given
-    _interact.interact(g, _abbrev=_abbrev, **controls)
+    try:
+        _interact.interact(g, _abbrev=_abbrev, **controls)
+    finally:
+        # (never set up (a parameter with no control): its number is the next interact's, whose controls aren't these)
+        if getattr(_interact._interacts.get(iid), "f", None) is not g:
+            for w in given.values():
+                w._unview(last)
+                w.unobserve(rerun)
     it = _interact._interacts.get(iid)
     if it is not None and it.f is g:
         order[:] = list(it.controls)
@@ -192,6 +200,10 @@ class TraitError(ValueError):
     """A widget's attribute given a value it can't take (as ipywidgets' traitlets.TraitError)."""
 
 
+def _a(name):
+    return ("an " if name[0] in "AEIOU" else "a ") + name
+
+
 def _finite(x):
     # (JSON has no inf or nan: such a number is sent as null, the page's control keeping its own bounds)
     import math
@@ -211,10 +223,12 @@ _moving = None  # CPython records the first value of each widget written during 
 class _Widget:
     # (a widget the page only shows (a progress bar, a label): its control's value is never taken from the page)
     _display_only = False
+    _bound = None  # (int or float: what min, max and step are made)
 
     def __init__(self, value=None, description="", **kw):
         object.__setattr__(self, "_views", [])  # where it is shown: [iid, control name, the interact's page values]
         self._value = self._coerce(value)
+        self.disabled = kw.pop("disabled", False)
         self.description, self.kw = description, kw
         self._observers = []
         self._linked = []  # interactive_output()s using this widget
@@ -225,7 +239,19 @@ class _Widget:
 
     def __setattr__(self, name, v):
         if name == "_value" and _moving is not None and "_value" in self.__dict__:
-            _moving.setdefault(id(self), (self, self._value))
+            _moving.setdefault(id(self), (self, self._state()))
+        if name == "disabled":
+            if not isinstance(v, bool) and not (isinstance(v, int) and v in (0, 1)):
+                raise TraitError("The 'disabled' trait of %s instance expected a boolean, not %r" % (_a(type(self).__name__), v))
+            v = bool(v)
+        elif name in ("min", "max"):
+            v = self._as_bound(name, v)
+            # (as ipywidgets: made a number first, then never the wrong way round, the bounds staying as they were)
+            lo, hi = (v, self.__dict__.get("max")) if name == "min" else (self.__dict__.get("min"), v)
+            if lo is not None and hi is not None and lo > hi:
+                raise TraitError("setting min > max" if name == "min" else "setting max < min")
+        elif name == "step" and not (v is None and self._bound is float):
+            v = self._as_bound(name, v)
         object.__setattr__(self, name, v)
         if name in ("min", "max") and "_value" in self.__dict__:
             # (new bounds: the value clipped into them, as ipywidgets does; a change seen as one)
@@ -233,9 +259,30 @@ class _Widget:
         if name in _LIVE and self.__dict__.get("_views"):
             self._push()
 
+    def _as_bound(self, name, v):
+        if self._bound is None:
+            return v
+        try:
+            return self._bound(v)
+        except (ValueError, TypeError, OverflowError):
+            raise TraitError("The %r trait of %s instance expected %s, not the %s %r." %
+                             (name, _a(type(self).__name__), "an int" if self._bound is int else "a float", type(v).__name__, v)) from None
+
+    def _state(self):
+        """What the cells reading this widget may read, that a move on the page changes."""
+        return (self._value,)
+
+    def _drawn(self):
+        """This widget's control, as the page draws it now."""
+        c = self._control()
+        if self.disabled:
+            spec = c.spec
+            c.spec = lambda: dict(spec(), disabled=True)
+        return c
+
     def _page_control(self):
         """The control drawn for this widget, the function's first value being the widget's own (exact) value."""
-        c = self._control()
+        c = self._drawn()
         v = self.value
         c._initial = lambda: v
         return c
@@ -251,6 +298,9 @@ class _Widget:
         self._views.append((iid, name, last))
         del self._views[:-_MAX_VIEWS]
 
+    def _unview(self, last):
+        self._views[:] = [v for v in self._views if v[2] is not last]
+
     def _push(self, exclude=None):
         """Redraw this widget's control wherever it is shown (but `exclude`, a view), as it is now."""
         import builtins
@@ -261,7 +311,7 @@ class _Widget:
         for iid, name, last in list(self._views):
             if (iid, name) == exclude:
                 continue
-            c = self._control()
+            c = self._drawn()
             if c.label is None:
                 c.label = self.description or ""
             spec = c.spec()
@@ -383,8 +433,7 @@ def _show(widgets):
         finally:
             touched, _moving = (_moving, None) if own else (None, _moving)
         if own:
-            _report(changed + [x for x, old in touched.values()
-                               if id(x) not in {id(c) for c in changed} and x._value is not old and not _same(old, x._value)])
+            _report(changed + [x for x in _moved(touched) if id(x) not in {id(c) for c in changed}])
 
     def _apply(values):
         changed = []
@@ -425,7 +474,17 @@ def _show(widgets):
         return changed
 
     widgets_changed.__sb_widgets__ = controls
-    _interact.interact(widgets_changed, **controls)
+    try:
+        _interact.interact(widgets_changed, **controls)
+    finally:
+        if getattr(_interact._interacts.get(iid), "f", None) is not widgets_changed:
+            for w in widgets:
+                w._unview(last)
+
+
+def _moved(touched):
+    """The widgets of `touched` (_moving) not as they were: a selection's index or label may be another, its value the same."""
+    return [x for x, old in touched.values() if not all(a is b or _same(a, b) for a, b in zip(old, x._state()))]
 
 
 def _report(widgets):
@@ -505,11 +564,9 @@ def _clip(x, lo, hi):
 
 
 class IntSlider(_Widget):
-    _num = int
+    _num = _bound = int
 
     def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
-        # (as ipywidgets: max is at least min, and the value is clipped to them)
-        max = max if max >= min else min
         self.min, self.max, self.step = min, max, step
         super().__init__(value, description, **kw)
 
@@ -521,11 +578,15 @@ class IntSlider(_Widget):
         return _clip(v, self._num(self.min), self._num(self.max))
 
     def _control(self):
-        return _interact._Slider(self._num(self.min), self._num(self.max), self._num(self.step), self._num(self.value), label=self.description or None)
+        return self._any_step(_interact._Slider(self.min, self.max, self.step, self._num(self.value), label=self.description or None))
+
+    def _any_step(self, c):
+        # (FloatSlider(step=None): any value, not only the steps')
+        return _respec(c, step="any") if self.step is None else c
 
 
 class FloatSlider(IntSlider):
-    _num = float
+    _num = _bound = float
 
     def __init__(self, value=0.0, min=0.0, max=100.0, step=0.1, description="", **kw):
         super().__init__(value, min, max, step, description, **kw)
@@ -537,22 +598,13 @@ class IntRangeSlider(IntSlider):
     def __init__(self, value=None, min=0, max=100, step=1, description="", **kw):
         if value is None:
             # ipywidgets takes the quartiles before the integer trait truncates the bounds.
-            value = (0.75 * min + 0.25 * max, 0.25 * min + 0.75 * max)
+            try:
+                lo, hi = float(min), float(max)
+            except (ValueError, TypeError, OverflowError):
+                lo = hi = 0  # (the bounds themselves are refused below)
+            value = (0.75 * lo + 0.25 * hi, 0.25 * lo + 0.75 * hi)
         self.min, self.max, self.step = min, max, step
         _Widget.__init__(self, tuple(value), description, **kw)
-
-    def __setattr__(self, name, v):
-        # Cast before comparing or clipping, both on construction and on later changes.
-        if name in ("min", "max", "step") and not (name == "step" and v is None and self._num is float):
-            try:
-                v = self._num(v)
-            except (ValueError, TypeError, OverflowError):
-                raise TraitError("invalid " + name) from None
-            if name == "min" and "max" in self.__dict__ and v > self.max:
-                raise TraitError("setting min > max")
-            if name == "max" and v < self.min:
-                raise TraitError("setting max < min")
-        super().__setattr__(name, v)
 
     def _coerce(self, v):
         if not isinstance(v, (list, tuple)) or len(v) != 2:
@@ -582,11 +634,11 @@ class IntRangeSlider(IntSlider):
         self.value = (self.value[0], v)
 
     def _control(self):
-        return _interact._RangeSlider(self.min, self.max, self.step, self.value, label=self.description or None)
+        return self._any_step(_interact._RangeSlider(self.min, self.max, self.step, self.value, label=self.description or None))
 
 
 class FloatRangeSlider(IntRangeSlider):
-    _num = float
+    _num = _bound = float
 
     def __init__(self, value=None, min=0.0, max=100.0, step=0.1, description="", **kw):
         super().__init__(value, min, max, step, description, **kw)
@@ -594,10 +646,9 @@ class FloatRangeSlider(IntRangeSlider):
 
 class FloatLogSlider(_Widget):
     """A slider over powers of base: its value base**x, x stepping from min to max."""
+    _bound = float
 
     def __init__(self, value=1.0, base=10.0, min=0.0, max=4.0, step=0.1, description="", **kw):
-        if min > max:
-            raise TraitError("Setting min > max")
         self.base = base
         self.min, self.max, self.step = min, max, step
         super().__init__(value, description, **kw)
@@ -696,8 +747,8 @@ class _SelectionBase(_Widget):
     def _set(self, name, new, propagate):
         attr = name if name.startswith("_") else "_" + name
         old = self.__dict__.get(attr)
-        if attr == "_value" and _moving is not None:
-            _moving.setdefault(id(self), (self, old))
+        if _moving is not None:
+            _moving.setdefault(id(self), (self, self._state()))
         object.__setattr__(self, "_depth", self._depth + 1)
         try:
             object.__setattr__(self, attr, new)
@@ -716,6 +767,9 @@ class _SelectionBase(_Widget):
                 object.__setattr__(self, "_dirty", False)
                 if not self.__dict__.get("_from_page") and self.__dict__.get("_views"):
                     self._push()
+
+    def _state(self):
+        return self._index, self.__dict__.get("_label"), self._value
 
     def _page_get(self):
         return self._index
@@ -783,19 +837,19 @@ class _Selection(_SelectionBase):
             object.__setattr__(self, "_index", 0 if full else None)
             object.__setattr__(self, "_label", full[0][0] if full else None)
             self.value = full[0][1] if full else None
-        elif self._nonempty and value is None and index is _NONE:
+        elif self._nonempty and (value is None or label is None):
             # (as ipywidgets: a selection that can't be empty, made with nothing selected, is an error)
             raise TraitError("Invalid selection: index out of bounds")
-        # (a trait given to the constructor is always a change, its default never having been set: it propagates)
-        elif index is not _NONE:
-            object.__setattr__(self, "_index", object())
-            self.index = index
-        elif value is not _NONE:
-            self._value = object()
-            self.value = value
         else:
-            object.__setattr__(self, "_label", object())
-            self.label = label
+            # (each one given is checked. Given together and not the same option, ipywidgets keeps whichever it happens to
+            # propagate last, by the hashes of their names: here always the label, else the value, else the index)
+            for name, v in (("index", index), ("value", value), ("label", label)):
+                if v is not _NONE:
+                    getattr(self, "_valid_" + name)(v)
+            # (a trait given to the constructor is always a change, its default never having been set: it propagates)
+            name, v = ("label", label) if label is not _NONE else ("value", value) if value is not _NONE else ("index", index)
+            object.__setattr__(self, "_" + name, object())
+            setattr(self, name, v)
 
     def _propagate_options(self, options):
         self._read_options()
@@ -820,13 +874,16 @@ class _Selection(_SelectionBase):
     def index(self):
         return self._index
 
-    @index.setter
-    def index(self, i):
+    def _valid_index(self, i):
         if i is None and self._nonempty:
             raise TraitError("Invalid selection: index out of bounds")
         if i is not None and not (isinstance(i, int) and 0 <= i < len(self._options_labels)):
             raise TraitError("Invalid selection: index out of bounds")
-        self._set("index", i, self._propagate_index)
+        return i
+
+    @index.setter
+    def index(self, i):
+        self._set("index", self._valid_index(i), self._propagate_index)
 
     def _propagate_index(self, i):
         label = self._options_labels[i] if i is not None else None
@@ -841,14 +898,17 @@ class _Selection(_SelectionBase):
     def value(self):
         return self._value
 
-    @value.setter
-    def value(self, v):
+    def _valid_value(self, v):
         if v is not None:
             try:
                 v = next(x for x in self._options_values if self.equals(x, v))
             except StopIteration:
                 raise TraitError("Invalid selection: value not found") from None
-        self._set("value", v, self._propagate_value)
+        return v
+
+    @value.setter
+    def value(self, v):
+        self._set("value", self._valid_value(v), self._propagate_value)
 
     def _propagate_value(self, v):
         if v is None:
@@ -865,11 +925,14 @@ class _Selection(_SelectionBase):
     def label(self):
         return self._label
 
-    @label.setter
-    def label(self, label):
+    def _valid_label(self, label):
         if label is not None and label not in self._options_labels:
             raise TraitError("Invalid selection: label not found")
-        self._set("label", label, self._propagate_label)
+        return label
+
+    @label.setter
+    def label(self, label):
+        self._set("label", self._valid_label(label), self._propagate_label)
 
     def _propagate_label(self, label):
         if label is None:
@@ -1150,7 +1213,7 @@ class SelectMultiple(_MultipleSelection):
 
 class Checkbox(_Widget):
     def __init__(self, value=False, description="", **kw):
-        super().__init__(bool(value), description)
+        super().__init__(bool(value), description, **kw)
 
     def _control(self):
         return _interact.checkbox(self.value, label=self.description or None)
@@ -1195,7 +1258,7 @@ class Text(_Widget):
 
     def __init__(self, value="", description="", placeholder="", **kw):
         self.placeholder = placeholder
-        super().__init__(value if value is not None else "", description)
+        super().__init__(value if value is not None else "", description, **kw)
 
     def _parse(self, v):
         """The page's text as this widget's value, or the text itself if it isn't one (so the value is kept)."""
@@ -1226,7 +1289,7 @@ class Text(_Widget):
 
 
 class IntText(Text):
-    _type = int
+    _type = _bound = int
 
     def __init__(self, value=0, description="", step=1, **kw):
         self.step = step
@@ -1234,7 +1297,7 @@ class IntText(Text):
 
 
 class FloatText(Text):
-    _type = float
+    _type = _bound = float
 
     def __init__(self, value=0.0, description="", step=None, **kw):
         self.step = step
@@ -1245,8 +1308,6 @@ class BoundedIntText(IntText):
     """IntText held within [min, max]."""
 
     def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
-        if min > max:
-            raise TraitError("setting min > max")
         self.min, self.max = min, max
         super().__init__(value, description, step, **kw)
 
@@ -1255,7 +1316,7 @@ class BoundedIntText(IntText):
 
 
 class BoundedFloatText(BoundedIntText):
-    _type = float
+    _type = _bound = float
 
     def __init__(self, value=0.0, min=0.0, max=100.0, step=None, description="", **kw):
         super().__init__(value, min, max, step, description, **kw)
@@ -1294,7 +1355,7 @@ class Combobox(Text):
 
 class ColorPicker(_Widget):
     def __init__(self, value="#1f77b4", description="", **kw):
-        super().__init__(value, description)
+        super().__init__(value, description, **kw)
 
     def _control(self):
         return _interact._ColorSelector(self.value, label=self.description or None)
@@ -1375,11 +1436,9 @@ _BAR_STYLES = ("success", "info", "warning", "danger", "")
 class IntProgress(_Widget):
     """A progress bar: setting .value from Python (in a loop, as the cell runs) moves it."""
     _display_only = True
-    _num = int
+    _num = _bound = int
 
     def __init__(self, value=0, min=0, max=100, description="", bar_style="", orientation="horizontal", style=None, **kw):
-        if min > max:
-            raise TraitError("setting min > max")
         self.min, self.max = min, max
         self.bar_style, self.orientation = bar_style, orientation
         self.style = style
@@ -1397,10 +1456,6 @@ class IntProgress(_Widget):
                 raise TraitError("orientation must be 'horizontal' or 'vertical', not %r" % v)
         elif name == "style" and not isinstance(v, _Style):
             v = _Style(self, v if isinstance(v, dict) else getattr(v, "_values", {}))
-        elif name in ("min", "max") and "min" in self.__dict__ and "max" in self.__dict__:
-            lo, hi = (v, self.max) if name == "min" else (self.min, v)
-            if lo > hi:
-                raise TraitError("setting min > max")
         _Widget.__setattr__(self, name, v)
 
     def _coerce(self, v):
@@ -1414,7 +1469,7 @@ class IntProgress(_Widget):
 
 
 class FloatProgress(IntProgress):
-    _num = float
+    _num = _bound = float
 
     def __init__(self, value=0.0, min=0.0, max=100.0, description="", **kw):
         super().__init__(value, min, max, description, **kw)
@@ -1505,11 +1560,6 @@ class _Picker(_Widget):
     _type = "date"
 
     def __init__(self, value=None, description="", min=None, max=None, **kw):
-        for b in (min, max):
-            if b is not None:
-                self._check(b)
-        if min is not None and max is not None and min > max:
-            raise TraitError("Setting min > max")
         self.min, self.max = min, max
         super().__init__(value, description, **kw)
 
@@ -1527,6 +1577,11 @@ class _Picker(_Widget):
 
     def _check(self, v):
         pass
+
+    def _as_bound(self, name, v):
+        if name != "step" and v is not None:
+            self._check(v)
+        return v
 
     def _iso(self, v):
         # (to the millisecond, as the page's inputs take it)
@@ -1553,9 +1608,13 @@ class DatePicker(_Picker):
         import datetime
         return datetime.date.fromisoformat(s)
 
+    def _iso(self, v):
+        return "" if v is None else v.isoformat()[:10]
+
     def _check(self, v):
         import datetime
-        if not isinstance(v, datetime.date) or isinstance(v, datetime.datetime):
+        # (a datetime is a date, and is kept as given; the page shows its day)
+        if not isinstance(v, datetime.date):
             raise TraitError("DatePicker's value must be a datetime.date or None, not %r" % (v,))
 
 

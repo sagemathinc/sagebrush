@@ -1143,9 +1143,9 @@ export function createNotebook(root, opts = {}) {
       if (!old?.parentNode || !spec || typeof spec !== "object") continue;
       // An earlier callback can redraw a control with a newer edit in flight.
       // Keep the new input on the redrawn control until its own callback responds.
-      const edit = it.edits?.get(name);
+      const edit = it.edits?.get(name), newer = (edit && edit !== u.edit) || it.newer?.has(name) || it.sent?.has(name);
       const w = h("div", "ctl");
-      drawControl(w, { ...spec, name, value: edit && edit !== u.edit ? it.values[name] : spec.value }, it);
+      drawControl(w, { ...spec, name, value: newer ? it.values[name] : spec.value }, it);
       // (a color picker open for the old control closes with it: the corrected value is what is shown)
       closePickerWithin(old);
       old.replaceWith(w);
@@ -1158,6 +1158,12 @@ export function createNotebook(root, opts = {}) {
     try {
       if (!c || typeof c !== "object") throw new TypeError("not a control");
       control(w, c, it);
+      // (disabled=True: shown, and nothing of it can be used)
+      if (c.disabled === true) {
+        w.classList.add("off");
+        w.inert = true;
+        for (const el of w.querySelectorAll("input, select, textarea, button")) el.disabled = true;
+      }
     } catch {
       w.replaceChildren(h("div", "note", { textContent: "(a control that couldn't be drawn)" }));
       if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
@@ -1742,7 +1748,12 @@ export function createNotebook(root, opts = {}) {
       flushMove(last);
       lastMoves.set(fb, { it, name });
       if (it.busy) return it.enqueue(move);
-    } else if (it.busy) {
+    } else {
+      // (what was changed here since the values Python has: a redraw it sends before it has these keeps them)
+      it.newer ??= new Set();
+      for (const n of names) it.newer.add(n);
+    }
+    if (!move && it.busy) {
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
       // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else)
@@ -1838,7 +1849,7 @@ export function createNotebook(root, opts = {}) {
         it.buffer = null;
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)
-        if (info?.interrupted) it.dirty = false;
+        if (info?.interrupted) { it.dirty = false; it.newer = null; }
         // widgets are inputs: the cells reading the ones that changed rerun (not the cell showing them)
         if (info?.names?.length && reactive() && kernel.reactive) {
           const owner = it.out.closest(".cell")?.cell;
@@ -1846,7 +1857,7 @@ export function createNotebook(root, opts = {}) {
         }
         finish(info?.interrupted);
       },
-      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(true); },
+      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; it.newer = it.sent = null; finish(true); },
     };
     if (move) {
       const send = ({ values, edit }, start) => {
@@ -1861,7 +1872,9 @@ export function createNotebook(root, opts = {}) {
       it.enqueue = (next) => { queued++; send(next, undefined); };
       return send(move, sink.start);
     }
-    ik.interact(it.iid, it.values, sink, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
+    it.sent = it.newer;
+    it.newer = null;
+    ik.interact(it.iid, it.values, { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
