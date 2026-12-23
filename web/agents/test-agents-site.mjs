@@ -115,7 +115,8 @@ ok(JSON.stringify(cmds) === JSON.stringify([`npx -y ${tgz}`, `npx -y ${tgz} --or
 //  of the same host), with no wss: source of any other host added but the machines' ways in, exactly (web/csp-policy.mts
 //  MACHINE_WAYS, for the fleet page's terminal on a machine; web/test-machine-csp.mjs pins that list))
 {
-  const WAYS = ["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"];
+  // (plus the relays the build names, exactly: csp-policy.mts RELAY_ORIGINS, none unless SAGEBRUSH_RELAY_ORIGINS is set)
+  const WAYS = ["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com", ...(await import("../csp-policy.mts")).RELAY_ORIGINS];
   const rule = /^\/agents\/\*\n((?:[ \t].*\n?)*)/m.exec(readFileSync(join(web, "dist", "_headers"), "utf8"))?.[1] ?? "";
   const connect = /connect-src ([^;]*)/.exec(rule)?.[1] ?? "";
   const words = connect.split(/\s+/), rest = words.filter((w) => !WAYS.includes(w)).join(" ");

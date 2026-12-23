@@ -918,6 +918,22 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/agents/page/hosts.ts :: hostsList :: box.innerHTML = list.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>Your hosts</h3><div class=\"arts-list sb-hosts-list\"></div><p class=\"muted small\">To add a host, run <code>sagebrush host</code> on it and open the pairing link it shows.</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: refused :: d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class=\"muted small\">${esc(WARNING)}</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
    "kind": "none",
    "owner": "host"

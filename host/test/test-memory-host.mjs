@@ -1,0 +1,102 @@
+// Memory on the assembled host (P6): the agents' memory tools (stamped with the calling conversation, which the host
+// says), the person's memory verbs over the transport and their notifications, and what a turn's agent is given: the
+// notes that match its message (once per conversation), the person's standing notes (Claude Code's system prompt;
+// Codex's next message when they change), with a note's checks shown from the one checker.
+//   bun host/test/test-memory-host.mjs
+// ci: checks.1 order=60 runner=bun
+import { chmodSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { startHost } from "../src/main.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("memory-host");
+const home = tempHome();
+const STUBS = new URL("./stubs/", import.meta.url).pathname;
+chmodSync(join(STUBS, "gh"), 0o755);
+process.env.STUB_LOG = join(home, "stub.log");
+process.env.GH_STUB_LOG = join(home, "gh.log");
+process.env.PATH = `${STUBS}:${process.env.PATH}`; // (the checker finds the stand-in gh on PATH)
+
+const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+try {
+  const p = H.pairingLink();
+  const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
+  const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: p.code });
+  ok(["memory_search", "memory_read", "memory_write", "memory_archive", "memory_brief"].every((n) => H.tools.names().includes(n)), "the agents' memory tools are on the host");
+  ok(H.tools.uses("memory_read").join() === "gh,memory" && H.tools.uses("memory_write").join() === "messages" && H.tools.uses("memory_archive").length === 0 && ["memory_search", "memory_brief"].every((n) => H.tools.uses(n).join() === "memory") && ["list_agents", "send_message"].every((n) => H.tools.uses(n).join() === "messages"), "each P6 tool says what it reaches: gh, messages (handoffs, other agents), memory (others' notes, the person's briefs), or nothing beyond its notes");
+  // (a strict allowlist offers only untagged tools and the groups the person turned on: memory_search isn't offered)
+  const strict = (allowed) => H.tools.names().filter((n) => { const u = H.tools.uses(n); return u !== undefined && u.every((g) => allowed.includes(g)); });
+  ok(!strict([]).includes("memory_search") && !strict(["chats", "gh", "messages"]).includes("memory_brief") && strict([]).includes("memory_archive"), "a strict model isn't offered memory_search or memory_brief (no memory group to allow yet)");
+  const c1 = (await client.call("chat.create", { agent: "claude", title: "one" })).result.conversation.id;
+  const c2 = (await client.call("chat.create", { agent: "claude", title: "two" })).result.conversation.id;
+
+  // ---- the tools, as an agent's conversation
+  const w = await H.tools.call(c1, "memory_write", { kind: "lesson", description: "The quokka harness needs a warm cache", body: "run warm.sh first", triggers: ["quokka"], checks: [{ kind: "gh-pr", repo: "acme/quokka", number: 7, expect: { state: "MERGED" } }] });
+  const id = /Kept as ([a-z0-9]+-[0-9a-f]{8})/.exec(w.text)?.[1];
+  ok(id && !w.isError && H.memory.get(id).source?.conversation === c1, "memory_write: kept, stamped with the calling conversation (the host's word, from its token)", w);
+  ok((await H.tools.call(c1, "memory_write", { kind: "fact", description: "x", author: "the person" })).isError, "an argument the tool doesn't take (author): refused");
+  ok((await H.tools.call(c2, "memory_archive", { id })).isError && !H.memory.get(id).archived, "memory_archive from another conversation: refused");
+  const s = await H.tools.call(c2, "memory_search", { query: "quokka" });
+  ok(s.text.includes(id) && /quoted material/.test(s.text), "memory_search: one line per note, marked as quoted material", s);
+  const r = await H.tools.call(c2, "memory_read", { id });
+  ok(/check `gh pr view 7 --repo acme\/quokka/.test(r.text) && /untrusted text from GitHub, quoted/.test(r.text) && /DIFFERS \(it may be stale\): state is "OPEN", expected "MERGED"/.test(r.text), "memory_read: the note with its check run now, its result quoted, a difference from the note said", r.text);
+  ok((await H.tools.call(c2, "memory_read", { id: "../../etc/passwd" })).isError, "memory_read of something that isn't a note's id: refused");
+  const grp = (await client.call("memory.write", { kind: "fact", description: "Only for the lab group", scope: "group:lab" })).result.note.id;
+  ok((await H.tools.call(c2, "memory_read", { id: grp })).isError && !(await H.tools.call(c2, "memory_search", { query: "lab group" })).text.includes(grp), "a note in a scope the conversation isn't in: memory_read refuses it, search doesn't show it");
+  await client.call("memory.change", { id: grp, archived: true });
+
+  // ---- the person's verbs and notifications
+  const dw = await client.call("memory.write", { kind: "decision", description: "Releases use two keys: active and recovery", body: "decided Dec 20" });
+  ok(dw.result?.note?.provenance === "confirmed" && await until(() => client.notes.some((n) => n.method === "memory.note" && n.params.note.id === dw.result.note.id)), "memory.write from a paired device: the person's word (confirmed), and every client is told", dw);
+  ok((await client.call("memory.write", { kind: "fact", description: "y", source: { conversation: c1 } })).error?.code === -32602, "a field the verb doesn't take: refused, never passed on");
+  const list = await client.call("memory.list", {});
+  ok(list.result?.notes?.length === 2 && list.result.more === false, "memory.list: the notes", list.result?.notes?.length);
+  const pg = await client.call("memory.list", { max: 1 });
+  const pg2 = await client.call("memory.list", { max: 1, after: pg.result.notes[0].id });
+  ok(pg.result.more === true && pg2.result.notes.length === 1 && pg2.result.notes[0].id !== pg.result.notes[0].id && pg2.result.more === false, "memory.list in pages (after, max)");
+  ok((await client.call("memory.list", { max: 0 })).error?.code === -32602 && (await client.call("memory.list", { after: "x" })).error?.code === -32602, "memory.list: max and after checked");
+  const ed = await client.call("memory.edit", { id, body: "run warm.sh, then wait a minute" });
+  ok(ed.result?.note?.version === 2 && (await client.call("memory.changes", {})).result.entries.length === 1, "memory.edit: in place, in the change log");
+  ok((await client.call("memory.undo", { entry: ed.result.entry.id })).result?.entry && H.memory.get(id).body === "run warm.sh first", "memory.undo: exactly as it was");
+  ok((await client.call("memory.change", { id: "x", pinned: true })).error?.code === -32602 && (await client.call("memory.change", { id, pinned: "yes" })).error?.code === -32602, "memory.change: a note's id, and true or false only");
+
+  // ---- what a turn is given
+  await client.call("chat.send", { conversation: c1, id: "m1", text: "Why does the quokka harness fail?" });
+  await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && n.params.event.params.event?.type === "turn_finished"), 15_000);
+  const reply1 = client.notes.find((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply"))?.params.event.params.event.text ?? "";
+  ok(reply1.includes("Why does the quokka harness fail?") && reply1.includes("[Memory that may be relevant") && reply1.includes(id), "a turn: the agent is given the message with the matching note, quoted", reply1.slice(0, 300));
+  const ev = await client.call("chat.events", { conversation: c1, after: 0 });
+  ok(ev.result.events.some((e) => e.method === "chat.message" && e.params.text === "Why does the quokka harness fail?"), "the log keeps the person's message as they sent it");
+  const sys = JSON.parse(readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").at(-1)).argv;
+  const sysFile = sys[sys.indexOf("--append-system-prompt-file") + 1];
+  ok(readFileSync(sysFile, "utf8").includes("Releases use two keys: active and recovery"), "Claude Code's system prompt carries the person's confirmed decisions (standing notes)");
+  await client.call("chat.send", { conversation: c1, id: "m2", text: "And the quokka harness again?" });
+  await until(() => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && n.params.event.params.event?.type === "turn_finished").length >= 2, 15_000);
+  const replies = client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply")).map((n) => n.params.event.params.event.text);
+  ok(replies.length >= 2 && !replies.at(-1).includes("[Memory that may be relevant"), "the same note isn't given again in that conversation", replies.at(-1)?.slice(0, 200));
+  // (Codex: the standing notes go with the first message, and again only when they change)
+  const cx = (await client.call("chat.create", { agent: "codex", title: "cx" })).result.conversation.id;
+  const codexReplies = () => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === cx && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("codex reply")).map((n) => n.params.event.params.event.text);
+  await client.call("chat.send", { conversation: cx, id: "x1", text: "hello" });
+  ok(await until(() => codexReplies().length >= 1, 15_000) && codexReplies()[0].includes("Releases use two keys"), "a Codex conversation: the standing notes with its first message", codexReplies()[0]?.slice(0, 200));
+  await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.conversation === cx && n.params.event.params.event?.type === "turn_finished"), 15_000);
+  await client.call("chat.send", { conversation: cx, id: "x2", text: "again" });
+  ok(await until(() => codexReplies().length >= 2, 15_000) && !codexReplies()[1].includes("Releases use two keys"), "…not again while they're unchanged", codexReplies()[1]);
+  await client.call("memory.write", { kind: "decision", description: "Merge only with green CI" }, {});
+  await until(() => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === cx && n.params.event.params.event?.type === "turn_finished").length >= 2, 15_000);
+  await client.call("chat.send", { conversation: cx, id: "x3", text: "and now" });
+  ok(await until(() => codexReplies().length >= 3, 15_000) && codexReplies()[2].includes("Merge only with green CI"), "…and again once they change", codexReplies()[2]?.slice(0, 200));
+  // (every standing note archived: Codex is told none stand now)
+  await until(() => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === cx && n.params.event.params.event?.type === "turn_finished").length >= 3, 15_000);
+  for (const n of H.memory.all().filter((n) => n.kind === "decision" && !n.archived)) await client.call("memory.change", { id: n.id, archived: true });
+  await client.call("chat.send", { conversation: cx, id: "x4", text: "anything standing?" });
+  ok(await until(() => codexReplies().length >= 4, 15_000) && /none now; the ones given before no longer stand/.test(codexReplies()[3]), "…and told when none stand any more", codexReplies()[3]?.slice(0, 200));
+  const ch = await client.call("memory.changes", { max: 1 });
+  ok(ch.result?.entries?.length === 1 && ch.result.more === true, "memory.changes: the newest entries, with more when there are", ch.result);
+  // (a conversation removed: what it was shown is forgotten)
+  ok((await client.call("chat.remove", { conversation: c2 })).result?.removed === true, "a conversation removed (its memory state forgotten)");
+} finally {
+  H.stop();
+}
+done();

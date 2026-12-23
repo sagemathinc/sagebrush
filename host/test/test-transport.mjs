@@ -140,6 +140,7 @@ let A;
   let runs = 0;
   verbs.register({ name: "chat.count", params: (r) => r, handler: () => ++runs });
   verbs.register({ name: "chat.big", params: (r) => r, handler: () => "a".repeat(16777216) });
+  verbs.register({ name: "chat.bigint", params: (r) => r, handler: () => ({ n: 1n }) });
   const noteFor = async (id, from) => { for (let i = 0; i < 100; i++) { const m = E.client.notes.slice(from).find((x) => x.id === id); if (m) return m; await sleep(20); } return null; };
   let from = E.client.notes.length;
   E.client.sendText("{");
@@ -155,6 +156,9 @@ let A;
   const big = await E.client.call("chat.big", {}, 15_000);
   ok(big.error?.code === -32603 && /larger than the channel/.test(big.error.message), "a reply larger than the channel's 16 MiB: a bounded -32603 error, not silence", big.error ?? big);
   ok((await E.client.call("chat.echo", { text: "after" })).result?.said === "after", "…and the connection goes on");
+  const nj = await E.client.call("chat.bigint", {}, 5_000);
+  ok(nj.error?.code === -32603 && /isn't JSON/.test(nj.error.message), "a reply that isn't JSON (a BigInt): a -32603 error saying so, not silence", nj.error ?? nj);
+  ok((await E.client.call("chat.echo", { text: "after2" })).result?.said === "after2", "…and the connection goes on");
   E.client.close();
 }
 
@@ -202,11 +206,32 @@ let A;
 
 // ---- the relay's sign-in token goes only over TLS or to this machine
 {
-  const { tokenGoesSafely } = await import("../src/link/relaylink.ts");
-  for (const u of ["wss://relay.example", "https://relay.example/x", "ws://127.0.0.1:41970", "ws://127.9.0.1", "ws://localhost:8080", "ws://LOCALHOST", "http://[::1]:41970"])
+  const { dial, tokenGoesSafely } = await import("../src/link/relaylink.ts");
+  const { pairingUrl } = await import("../src/link/pair-link.ts");
+  for (const u of ["wss://relay.example", "https://relay.example/x", "ws://127.0.0.1:41970", "ws://127.9.0.1", "ws://localhost:8080", "ws://LOCALHOST", "http://[::1]:41970", "ws://site.localhost:8787/relay"])
     ok(tokenGoesSafely(u), `the token may go to ${u}`);
-  for (const u of ["ws://relay.example", "http://relay.example", "ws://10.0.0.5:41970", "ws://128.0.0.1", "ws://127.0.0.1.example", "ws://localhost.example", "ws://[::2]"])
+  for (const u of ["ws://relay.example", "http://relay.example", "ws://10.0.0.5:41970", "ws://128.0.0.1", "ws://127.0.0.1.example", "ws://localhost.example", "ws://[::2]", "ws://site.localhost.example", "ws://notlocalhost"])
     ok(!tokenGoesSafely(u), `the token never goes to ${u}`);
+  // (a .localhost name could be anyone's address, as a resolver answers: the socket goes to 127.0.0.1 itself, the name
+  // only in its Host header)
+  const hosts = [];
+  const web = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r, s) => { hosts.push(r.headers.get("host") + new URL(r.url).pathname); return s.upgrade(r) ? undefined : new Response("no", { status: 400 }); }, websocket: { message() {} } });
+  const ws = dial(`ws://site.localhost:${web.port}/relay/v1/host`);
+  const up = await new Promise((res) => { ws.onopen = () => res(true); ws.onerror = () => res(false); });
+  ok(up && new URL(ws.url).hostname === "127.0.0.1" && hosts.join() === `site.localhost:${web.port}/relay/v1/host`, "a ws: .localhost relay is dialed at 127.0.0.1, whatever a resolver says of the name, with the name as its Host", { url: ws.url, hosts });
+  ws.close(); web.stop(true);
+  const other = dial("wss://site.localhost:1/relay");
+  ok(new URL(other.url).hostname === "site.localhost", "…a wss: one by its name, which its certificate has to match");
+  other.onerror = () => {}; other.close();
+  ok(pairingUrl("http://site.localhost:8787", "x=1") === "http://site.localhost:8787/agents/#x=1", "a pairing link for a site at http://site.localhost");
+  for (const u of ["http://math.example.edu", "http://192.168.1.5:8787", "http://site.localhost.example"]) { let no = false; try { pairingUrl(u, "x=1"); } catch { no = true; } ok(no, `…none for ${u}`); }
+  const { relayLink } = await import("../src/link/relaylink.ts");
+  const { loadKeys } = await import("../src/link/keys.ts");
+  const full = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r, s) => (s.upgrade(r) ? undefined : new Response("no", { status: 400 })), websocket: { open(w) { w.close(4429, "this token has 16 hosts already"); }, message() {} } });
+  const said = [];
+  const fl = relayLink({ relay: `ws://127.0.0.1:${full.port}`, keys: loadKeys(join(home, "state7")), token: "t0ken", accept: () => ({ message() {}, closed() {} }), log: (l) => said.push(l) });
+  ok(await until(() => said.length > 0, 5000) && /refused this host: this token has 16 hosts already/.test(said[0]) && fl.state === "refused", "a relay that refuses the host with its reason: the host's log says it", said);
+  fl.stop(); full.stop(true);
   const port = await freePort();
   let e = null;
   try { startTransport({ stateDir: join(home, "state6"), verbs: new VerbTable(), host: { name: "h6" }, relay: { url: "ws://relay.example", token: "t0ken" }, loopback: { port, origins: [] }, log: () => {} }); } catch (x) { e = x; }

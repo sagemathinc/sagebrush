@@ -1,0 +1,769 @@
+// Conversations on the host (host/src/chats/): the log (numbered events on disk before anyone hears of them, chunks
+// closed at a turn's end, a crash's cut line dropped, a newer host's log refused), the model (a message starts a turn,
+// is steered into a running one, or is queued for the next; a resend is harmless; interrupting drops the queue; the
+// session and Codex's thread kept across restarts; choices taking effect at the next turn; removing moves aside), and
+// the chat verbs over the transport with the stand-in agents: create, send, the events as notifications, catching up
+// with chat.events, and bad params refused.
+//   bun host/test/test-chats.mjs
+// ci: checks.1 order=65 runner=bun
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Chats } from "../src/chats/chats.ts";
+import { ConversationLog, validOption } from "../src/chats/log.ts";
+import { ERR } from "../src/protocol.ts";
+import { startTransport } from "../src/transport.ts";
+import { registerChatVerbs } from "../src/verbs/chat.ts";
+import { VerbTable } from "../src/verbs.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, freePort, tempHome } from "./kit.mjs";
+
+const { ok, done } = check("chats");
+const unhandled = [];
+process.on("unhandledRejection", (e) => unhandled.push(String(e?.message ?? e)));
+const home = tempHome();
+const STUBS = new URL("./stubs/", import.meta.url).pathname;
+const STUB_LOG = join(home, "stub.log");
+process.env.STUB_LOG = STUB_LOG;
+const STUB_REQUESTS = join(home, "stub-requests.log");
+process.env.STUB_REQUESTS = STUB_REQUESTS;
+const requests = () => (existsSync(STUB_REQUESTS) ? readFileSync(STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const argvs = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv && l.argv.at(-1) !== "app-server" && !["--version", "auth"].includes(l.argv[0])).map((l) => l.argv) : []);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
+const dir = join(home, "chats");
+const events = [];
+let lists = 0;
+const make = () => new Chats({
+  dir,
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+  account: () => ({ id: "default", configDir: join(home, "codex-home") }),
+  onEvent: (e) => events.push(e),
+  onList: () => { lists++; },
+});
+const finishedTurns = (l) => l.after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_finished");
+
+// ================= the model
+let C = make();
+const m = C.create("claude", "first");
+ok(/^[a-z2-7]{16}$/.test(m.id) && m.agent === "claude" && !m.started && /^[0-9a-f-]{36}$/.test(m.session) && lists > 0, "a new conversation: an id, its agent, its own Claude Code session (not started yet); the list said to change");
+const L = C.get(m.id);
+ok(C.send(m.id, { id: "m1", text: "hello" }) === "started", "a message with no turn running: starts one");
+ok(await until(() => finishedTurns(L).length === 1), "the turn runs to its end");
+const ev = L.after(0);
+ok(ev[0].seq === 1 && ev[0].method === "chat.message" && ev[0].params.author === "person" && ev[0].params.text === "hello" && ev[0].params.conversation === m.id, "the message is the log's first event, numbered 1, with its conversation");
+ok(ev.every((e, i) => e.seq === i + 1) && ev.filter((e) => e.method === "turn.event").every((e) => typeof e.params.turn_id === "string"), "every event numbered in order, each turn event with its turn's id");
+ok(events.length === ev.length && events.every((e, i) => e.seq === ev[i].seq), "each event heard (onEvent) after it's logged, in order");
+ok(ev.some((e) => e.params.event?.type === "text_delta" && e.params.event.text === "stub reply to: hello"), "the agent's reply is in the log");
+{
+  // (a Claude conversation with no model chosen: shown as the default's exact ID, and run with it)
+  const first = argvs().at(-1);
+  ok(m.model === "claude-opus-5-6" && L.meta.model === undefined && C.list().find((c) => c.id === m.id)?.model === "claude-opus-5-6" && first[first.indexOf("--model") + 1] === "claude-opus-5-6",
+    "a Claude conversation with no model: shown as claude-opus-5-6 (nothing saved), and Claude Code started with --model claude-opus-5-6", [m.model, first]);
+}
+ok(readdirSync(join(L.dir, "chunks")).length === 1 && readFileSync(join(L.dir, "live.jsonl"), "utf8") === "", "the turn's end closes a chunk (live.jsonl emptied)");
+ok(JSON.parse(readFileSync(join(L.dir, "meta.json"), "utf8")).v === 1 && C.get(m.id).meta.started === true, "meta.json is a versioned state file; the session is now started");
+ok(C.send(m.id, { id: "m1", text: "hello" }) === "duplicate" && L.after(0).filter((e) => e.params.id === "m1").length === 1, "the same message id again: 'duplicate', not logged or run twice");
+
+// (steer into a running turn; a plain message while one runs is queued, then runs as the next turn)
+ok(C.send(m.id, { id: "m2", text: "slow work" }) === "started");
+await sleep(300);
+ok(C.send(m.id, { id: "m3", text: "steer this", steer: true }) === "delivered", "a steer while the turn runs: delivered into it");
+ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m3" && e.params.state === "delivered"), "…with a receipt");
+ok(C.send(m.id, { id: "m4", text: "after that" }) === "queued" && C.list().find((c) => c.id === m.id).queued === 1, "a plain message while it runs: queued, and the list says so");
+ok(await until(() => finishedTurns(L).length === 3), "the queued message ran as the next turn");
+const texts = L.after(0).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
+ok(texts.includes("stub reply to: steer this") && texts.includes("stub reply to: after that"), "both answered");
+
+// (interrupt drops the queue)
+C.send(m.id, { id: "m5", text: "slow again" });
+await sleep(300);
+C.send(m.id, { id: "m6", text: "never runs" });
+ok(C.interrupt(m.id) === true, "interrupt: the running turn ends");
+await sleep(1500);
+ok(finishedTurns(L).at(-1).params.event.outcome === "interrupted" && !L.after(0).some((e) => e.params.event?.text === "stub reply to: never runs") && !C.isRunning(m.id), "…and what was queued is dropped");
+ok(C.interrupt(m.id) === false, "interrupting with nothing running: false");
+ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m6" && e.params.state === "dropped") && !L.after(0).some((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.id !== "m6"), "…each dropped message with its own 'dropped' receipt (and no other)");
+// (a message queued after the interrupt, while the turn is still ending: not dropped, it runs)
+C.send(m.id, { id: "m6b", text: "slow once more" });
+await sleep(300);
+C.send(m.id, { id: "m6c", text: "dropped too" });
+C.interrupt(m.id);
+const late = C.send(m.id, { id: "m6d", text: "after the interrupt" });
+ok(await until(() => L.after(0).some((e) => e.params.event?.text === "stub reply to: after the interrupt") && finishedTurns(L).length === 6 && !C.isRunning(m.id)), "a message sent just after an interrupt runs", late);
+ok(L.after(0).some((e) => e.params.id === "m6c" && e.params.state === "dropped") && !L.after(0).some((e) => e.params.id === "m6d" && e.params.state === "dropped"), "…and only what was queued before the interrupt is reported dropped");
+ok(L.after(0).filter((e) => e.method === "turn.event").every((e) => e.params.agent === "claude"), "every turn event names the agent that ran it");
+
+// (choices at the next turn; the session resumed)
+C.set(m.id, { model: "opus", title: "renamed" });
+C.send(m.id, { id: "m7", text: "with opus" });
+ok(await until(() => finishedTurns(L).length === 7), "(the turn with the new model ran)");
+const last = argvs().at(-1);
+ok(last.includes("--resume") && last[last.indexOf("--resume") + 1] === m.session && last[last.indexOf("--model") + 1] === "claude-opus-5-6" && C.get(m.id).meta.title === "renamed", "a model chosen (\"opus\"): the next turn runs its line's exact ID, resuming the same session; the title changed", last);
+ok(C.get(m.id).meta.model === "claude-opus-5-6" && C.list().find((c) => c.id === m.id)?.model === "claude-opus-5-6", "…kept and shown as claude-opus-5-6, what ran");
+// (a Claude conversation's saved model: an alias, an older ID, a dated one, none: its line's current exact ID)
+for (const [given, want] of [["opus", "claude-opus-5-6"], ["claude-opus-5-5", "claude-opus-5-6"], ["claude-opus-4-8", "claude-opus-5-6"], ["opusplan", "claude-opus-5-6"],
+  ["sonnet", "claude-sonnet-5-6"], ["claude-sonnet-5-5", "claude-sonnet-5-6"], ["claude-sonnet-4-5-20250929", "claude-sonnet-5-6"],
+  ["haiku", "claude-haiku-5-5"], ["claude-haiku-4-5", "claude-haiku-5-5"], ["fable", "claude-fable-5-2"], ["claude-fable-5-1", "claude-fable-5-2"],
+  ["claude-opus-5-6", "claude-opus-5-6"], ["claude-fable-5-2", "claude-fable-5-2"], ["claude-sonnet-5-6", "claude-sonnet-5-6"], ["claude-haiku-5-5", "claude-haiku-5-5"],
+  ["Sonnet", "claude-sonnet-5-6"], ["claude-3-5-sonnet-20241022", "claude-sonnet-5-6"], ["claude-3-opus-20240229", "claude-opus-5-6"],
+  ["sonnet[1m]", "claude-sonnet-5-6"], ["opus[1m]", "claude-opus-5-6"]]) {
+  C.set(m.id, { model: given });
+  ok(C.get(m.id).meta.model === want && C.list().find((c) => c.id === m.id)?.model === want, `a Claude conversation's model "${given}": kept and shown as ${want}`, C.get(m.id).meta.model);
+}
+C.set(m.id, { model: "" });
+ok(C.get(m.id).meta.model === undefined && C.list().find((c) => c.id === m.id)?.model === "claude-opus-5-6", "a Claude conversation's model cleared: nothing saved, shown as the default, claude-opus-5-6");
+{
+  let r = null; try { C.set(m.id, { model: "gpt-5.5", title: "not this" }); } catch (x) { r = x; }
+  ok(r && /model: one of claude-opus-5-6, claude-fable-5-2, claude-sonnet-5-6, claude-haiku-5-5/.test(r.message) && C.get(m.id).meta.title === "renamed", "a model naming no Claude line, for a Claude conversation: refused, with the choices, and nothing else changed", r?.message);
+  // (only a whole line name, an exact ID of a line, or one of Claude Code's own aliases: never a name that merely has a
+  //  line's name in it)
+  C.set(m.id, { model: "haiku" });
+  for (const bad of ["octopus-v2", "sonneteer", "unfabled", "opus-mini", "claude-opus", "claude-opus-x", "my-sonnet-5-6", "claude-sonnet-5-6-turbo", "haiku[1m]", "sonnet[2m]"]) {
+    let x = null; try { C.set(m.id, { model: bad, title: "changed" }); } catch (y) { x = y; }
+    ok(x && /^model: /.test(x.message) && C.get(m.id).meta.model === "claude-haiku-5-5" && C.get(m.id).meta.title === "renamed", `a Claude conversation's model "${bad}": refused, its model (Haiku) and title kept`, [x?.message, C.get(m.id).meta]);
+  }
+}
+{
+  // (a conversation an older host saved with an alias, read as it is: shown and run as its line's current ID)
+  const l = C.get(m.id); l.saveMeta({ ...l.meta, model: "sonnet" });
+  C.send(m.id, { id: "m7s", text: "an alias saved by an older host" });
+  ok(await until(() => finishedTurns(L).length === 8), "(the turn with the saved alias ran)");
+  const a = argvs().at(-1);
+  ok(a[a.indexOf("--model") + 1] === "claude-sonnet-5-6" && C.list().find((c) => c.id === m.id)?.model === "claude-sonnet-5-6", "a saved alias (\"sonnet\", by an older host): shown as claude-sonnet-5-6 and Claude Code started with --model claude-sonnet-5-6", a);
+  ok(L.after(0).some((e) => e.params.event?.type === "turn_info" && e.params.event.model === "claude-sonnet-5-6"), "…and Claude Code says it runs that model (turn_info)");
+  C.set(m.id, { model: "opus" });
+}
+{
+  // (Claude Code's own /model switches the running process; a model chosen after that is the one the next request runs,
+  //  even one the conversation already showed (its process restarts on the same session))
+  const q = C.create("claude", "model switch"), Q = C.get(q.id);
+  C.send(q.id, { id: "q1", text: "/model sonnet" });
+  ok(await until(() => finishedTurns(Q).length === 1), "(the /model turn ran)");
+  C.send(q.id, { id: "q2", text: "still sonnet" });
+  ok(await until(() => finishedTurns(Q).length === 2), "(the next turn ran)");
+  const q2 = requests().at(-1);
+  ok(q2.text === "still sonnet" && q2.model === "sonnet" && argvs().filter((a) => a.includes(q.session)).length === 1, "Claude Code's own /model, nothing chosen since: the same process, on the model it switched to", q2);
+  C.set(q.id, { model: "claude-opus-5-6" });
+  C.send(q.id, { id: "q3", text: "Reply ok" });
+  ok(await until(() => finishedTurns(Q).length === 3), "(the turn after choosing a model ran)");
+  const q3 = requests().at(-1), a3 = argvs().at(-1);
+  ok(q3.text === "Reply ok" && q3.model === "claude-opus-5-6" && a3[a3.indexOf("--resume") + 1] === q.session && C.list().find((c) => c.id === q.id)?.model === "claude-opus-5-6",
+    "/model sonnet, then claude-opus-5-6 chosen (what it already showed): the next request runs claude-opus-5-6, resuming the same session", [q3, a3]);
+  C.send(q.id, { id: "q4", text: "/model haiku" });
+  ok(await until(() => finishedTurns(Q).length === 4), "(a second /model turn ran)");
+  C.set(q.id, { model: "opus" });
+  C.send(q.id, { id: "q5", text: "Reply ok again" });
+  ok(await until(() => finishedTurns(Q).length === 5), "(the turn after choosing the same model again ran)");
+  const q5 = requests().at(-1);
+  ok(q5.text === "Reply ok again" && q5.model === "claude-opus-5-6", "/model haiku, then the model already saved chosen again: the next request runs claude-opus-5-6", q5);
+  C.set(q.id, { title: "only a title" });
+  C.send(q.id, { id: "q6", text: "a title changed" });
+  ok(await until(() => finishedTurns(Q).length === 6), "(the turn after a title change ran)");
+  ok(argvs().filter((a) => a.includes(q.session)).length === 3, "…a title changed, no model chosen: the same process");
+  C.remove(q.id);
+}
+let e = null; try { C.set(m.id, { model: "bad model!" }); } catch (x) { e = x; }
+ok(e && /model:/.test(e.message), "a model name with odd characters: refused");
+for (const [k, v] of [["model", "--add-dir"], ["model", "-x"], ["effort", "--dangerously-skip-permissions"], ["model", ".hidden"]]) {
+  let r = null; try { C.set(m.id, { [k]: v }); } catch (x) { r = x; }
+  ok(r && new RegExp(`${k}:`).test(r.message), `a ${k} starting with "${v[0]}" (${v}): refused, so it can never be read as a flag`, r?.message);
+}
+ok(validOption("claude-opus-4.5") && validOption("high") && validOption("4o") && !validOption("-x"), "a model or effort starting with a letter or digit: accepted; one starting with - is not");
+
+// (restart: the conversation, its session and its log are all there)
+C.stopAll();
+const before = L.after(0).length;
+C = make();
+const L2 = C.get(m.id);
+ok(L2 && L2.after(0).length === before && L2.last === before && L2.meta.session === m.session && L2.meta.started && L2.meta.model === "claude-opus-5-6", "a restarted host: the conversation, every event, its session and choices");
+ok(C.send(m.id, { id: "m1", text: "hello" }) === "duplicate", "…and a message it already had is still a duplicate");
+
+// (Codex: a conversation on Codex keeps its thread across restarts)
+const k = C.create("codex", "on codex");
+{
+  // (a Codex conversation's model is its own, as chosen: never a Claude ID, never refused for naming no Claude line)
+  ok(k.model === undefined && C.list().find((c) => c.id === k.id)?.model === undefined, "a Codex conversation with no model: none shown (Claude's default isn't Codex's)");
+  C.set(k.id, { model: "gpt-5.5" });
+  ok(C.get(k.id).meta.model === "gpt-5.5" && C.list().find((c) => c.id === k.id)?.model === "gpt-5.5", "a Codex conversation's model: kept and shown as chosen");
+  C.set(k.id, { model: "opus" });
+  ok(C.get(k.id).meta.model === "opus", "…even one that names a Claude line: Codex's choices aren't Claude's");
+  // (switched to Claude, its Codex model saved: shown and run as Claude's default; switched back, Codex's is as it was)
+  C.set(k.id, { model: "gpt-5.5" });
+  C.set(k.id, { agent: "claude" });
+  ok(C.get(k.id).meta.model === "gpt-5.5" && C.list().find((c) => c.id === k.id)?.model === "claude-opus-5-6", "switched to Claude with a Codex model saved: shown as claude-opus-5-6 (what runs), the saved one left for Codex");
+  C.set(k.id, { agent: "codex" });
+  ok(C.list().find((c) => c.id === k.id)?.model === "gpt-5.5", "…switched back to Codex: its model as it was");
+  let r = null; try { C.set(k.id, { agent: "claude", model: "gpt-5.5" }); } catch (x) { r = x; }
+  ok(r && /model: one of/.test(r.message) && C.get(k.id).meta.agent === "codex", "switching to Claude with a model naming no Claude line: refused, all of it (still on Codex)", r?.message);
+  C.set(k.id, { model: "" });
+}
+C.send(k.id, { id: "k1", text: "hi codex" });
+ok(await until(() => finishedTurns(C.get(k.id)).length === 1));
+const th = C.get(k.id).meta.thread;
+ok(typeof th === "string" && th.length > 0, "Codex's thread for it: kept in its meta");
+C.stopAll();
+C = make();
+C.send(k.id, { id: "k2", text: "again" });
+ok(await until(() => finishedTurns(C.get(k.id)).length === 2) && C.get(k.id).meta.thread === th, "after a restart, the same thread (resumed)");
+
+// (a crash's cut line, a newer host's log, and removing)
+const L3 = C.get(m.id);
+appendFileSync(join(L3.dir, "live.jsonl"), '{"seq": 99999, "t": 1, "method": "chat.mess');
+const reopened = new ConversationLog(L3.dir);
+ok(reopened.last === L3.last, "a line cut short by a crash: dropped, everything before it stands");
+writeFileSync(join(L3.dir, "live.jsonl"), "");
+const x = C.create("claude", "newer");
+const xdir = C.get(x.id).dir;
+C.stopAll();
+const meta = JSON.parse(readFileSync(join(xdir, "meta.json"), "utf8"));
+meta.data.log = 2;
+writeFileSync(join(xdir, "meta.json"), JSON.stringify(meta));
+const logged = [];
+C = new Chats({ dir, claude: { cwd: home, bin: () => join(STUBS, "claude"), mcp: () => "{}", system: "" }, codex: { cwd: home, bin: () => join(STUBS, "codex"), overrides: [] }, log: (l) => logged.push(l) });
+ok(!C.get(x.id) && C.get(m.id) && logged.some((l) => l.includes(x.id) && /newer host/.test(l)), "a conversation whose log a newer host wrote: not opened (said in the log); the others are");
+ok(C.remove(m.id) === true && !C.get(m.id) && !existsSync(L3.dir) && readdirSync(join(dir, ".removed")).some((n) => n.startsWith(m.id)), "removing: gone from the list, its folder moved aside (not deleted)");
+C.stopAll();
+
+// ================= what goes wrong (review round 1): a crash's cut line, removing a running conversation, choices and
+// a turn under way, all-or-nothing settings, storage that fails and comes back, and a catch-up page that fits
+{
+  // (1) a cut line is cut off on reopening, so later events start lines of their own and numbers are never reused
+  const ld = join(home, "torn", "aaaaaaaaaaaaaaab");
+  const meta = { id: "aaaaaaaaaaaaaaab", title: "", agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: false };
+  const L1 = new ConversationLog(ld, meta);
+  L1.append("chat.message", { id: "e1", text: "one" });
+  appendFileSync(join(ld, "live.jsonl"), '{"seq": 2, "t": 1, "method": "chat.mess');
+  const L2r = new ConversationLog(ld);
+  ok(L2r.last === 1 && readFileSync(join(ld, "live.jsonl"), "utf8").split("\n").filter(Boolean).length === 1, "a crash's cut line: cut off the file on reopening (one whole line left)");
+  L2r.append("chat.message", { id: "e2", text: "two" });
+  L2r.append("chat.message", { id: "e3", text: "three" });
+  const L3r = new ConversationLog(ld);
+  ok(L3r.last === 3 && L3r.after(0).map((e) => e.seq).join() === "1,2,3" && L3r.append("chat.message", { id: "e4", text: "four" }).seq === 4, "…events after it are kept on the next reopen, and numbering goes on from the last whole one (never reused)", L3r.after(0).map((e) => e.seq));
+
+  const D = join(home, "chats-r1");
+  const R = () => new Chats({
+    dir: D,
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => ({ id: "default", configDir: join(home, "codex-home") }),
+    log: () => {},
+  });
+  let Q = R();
+
+  // (2) removing a conversation while its turn runs: removed, and its turn ends without an unhandled error
+  const a = Q.create("claude", "removed while running");
+  Q.send(a.id, { id: "a1", text: "slow one" });
+  await sleep(150);
+  const before2 = unhandled.length;
+  ok(Q.remove(a.id) === true && !Q.get(a.id), "removing a conversation whose turn runs: removed");
+  await sleep(2000);
+  ok(unhandled.length === before2 && !Q.isRunning(a.id), "…its turn ends, with no unhandled error (nothing written into the moved folder)", unhandled.slice(before2));
+
+  // (3) choices are fixed when a turn starts: a change applies from the next turn, even on a fresh Codex process
+  const k3 = Q.create("codex", "choices");
+  Q.set(k3.id, { model: "old", effort: "low" });
+  const mark = existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").length : 0;
+  Q.send(k3.id, { id: "c1", text: "slow first" });
+  Q.set(k3.id, { model: "new", effort: "high" });
+  Q.send(k3.id, { id: "c2", text: "second" });
+  ok(await until(() => finishedTurns(Q.get(k3.id)).length === 2), "both turns run");
+  const starts = readFileSync(STUB_LOG, "utf8").slice(mark).split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.turnStart).map((l) => `${l.turnStart.model}/${l.turnStart.effort}`);
+  ok(starts.join() === "old/low,new/high", "a choice made just after a turn started: not that turn's (old/low), the next one's (new/high)", starts);
+
+  // (4) settings are all or nothing
+  let e4 = null; try { Q.set(k3.id, { model: "newer", effort: "bad effort" }); } catch (x) { e4 = x; }
+  ok(e4 && /effort:/.test(e4.message) && Q.get(k3.id).meta.model === "new" && JSON.parse(readFileSync(join(Q.get(k3.id).dir, "meta.json"), "utf8")).data.model === "new", "a set with one bad choice: refused whole (the model stays, in memory and on disk)");
+
+  // (9) the model itself refuses another agent while a turn runs (not only the verb)
+  Q.send(k3.id, { id: "c3", text: "slow again" });
+  await sleep(200);
+  let e9 = null; try { Q.set(k3.id, { agent: "claude" }); } catch (x) { e9 = x; }
+  ok(e9 && /running/.test(e9.message) && Q.get(k3.id).meta.agent === "codex", "another agent while a turn runs: refused by the model, the agent unchanged");
+  ok(Q.set(k3.id, { agent: "codex", model: "gpt-x" }) === true, "…the same agent, with a new model, while it runs: accepted (it applies next turn)");
+  await until(() => !Q.isRunning(k3.id));
+
+  // (5) a send that couldn't be written isn't remembered: sending it again starts the turn
+  const f5 = Q.create("claude", "storage");
+  const f5dir = Q.get(f5.id).dir;
+  chmodSync(f5dir, 0o500);
+  let e5 = null; try { Q.send(f5.id, { id: "s1", text: "a" }); } catch (x) { e5 = x; }
+  chmodSync(f5dir, 0o700);
+  ok(e5 && Q.send(f5.id, { id: "s1", text: "a" }) === "started", "a message that couldn't be written: an error, and the same message again starts the turn (not 'duplicate')");
+  ok(await until(() => finishedTurns(Q.get(f5.id)).length === 1));
+
+  // (6) a chunk that can't close at a turn's end: what was queued still runs next, before anything sent later
+  const L6 = Q.get(f5.id);
+  const before6 = unhandled.length;
+  Q.send(f5.id, { id: "s2", text: "slow turn" });
+  ok(Q.send(f5.id, { id: "s3", text: "second" }) === "queued");
+  chmodSync(join(f5dir, "chunks"), 0o500);
+  ok(await until(() => L6.after(0, 1e9).some((e) => e.params.event?.text === "stub reply to: slow turn")), "the slow turn answers");
+  ok(await until(() => L6.after(0, 1e9).some((e) => e.params.event?.text === "stub reply to: second")), "…its chunk couldn't close, and the queued message still ran next");
+  chmodSync(join(f5dir, "chunks"), 0o700);
+  await until(() => !Q.isRunning(f5.id));
+  Q.send(f5.id, { id: "s4", text: "third" });
+  ok(await until(() => L6.after(0, 1e9).some((e) => e.params.event?.text === "stub reply to: third")));
+  const order = L6.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
+  ok(order.indexOf("stub reply to: second") < order.indexOf("stub reply to: third") && unhandled.length === before6, "…second before third, and no unhandled error", order);
+  await until(() => !Q.isRunning(f5.id));
+
+  // (6b) the live log can't be written during a reply: the turn ends instead of running on unseen
+  Q.send(f5.id, { id: "s5", text: "slow unseen" });
+  await sleep(200);
+  chmodSync(join(f5dir, "live.jsonl"), 0o400);
+  ok(await until(() => !Q.isRunning(f5.id), 6000), "events that can't be written end the turn (it doesn't run on unseen)");
+  chmodSync(join(f5dir, "live.jsonl"), 0o600);
+
+  // (7) a removal that fails leaves the conversation listed and whole, and can be retried
+  const g7 = Q.create("claude", "removal fails");
+  mkdirSync(join(D, ".removed"), { recursive: true });
+  chmodSync(join(D, ".removed"), 0o500);
+  let e7 = null; try { Q.remove(g7.id); } catch (x) { e7 = x; }
+  ok(e7 && Q.get(g7.id) && Q.list().some((c) => c.id === g7.id), "a removal that fails: an error, and the conversation is still there and listed");
+  chmodSync(join(D, ".removed"), 0o700);
+  ok(Q.remove(g7.id) === true && !Q.get(g7.id), "…removing it again works");
+
+  // (8) a catch-up page fits the channel: big events come a few MiB at a time, the rest on asking again
+  const h8 = Q.create("claude", "big");
+  const L8 = Q.get(h8.id);
+  for (let i = 0; i < 30; i++) L8.append("chat.message", { id: `b${i}`, text: "文".repeat(64_000) });
+  const page = L8.after(0, 500, 4 * 1024 * 1024);
+  const pageBytes = page.reduce((n, e) => n + Buffer.byteLength(JSON.stringify(e)), 0);
+  ok(page.length > 0 && page.length < 30 && pageBytes <= 4 * 1024 * 1024, "a catch-up page of big events: at most about 4 MiB of them", { n: page.length, pageBytes });
+  const rest = L8.after(page.at(-1).seq, 500, 4 * 1024 * 1024);
+  ok(rest[0].seq === page.at(-1).seq + 1, "…and asking again after the last one given goes on from there");
+  ok(L8.after(0, 500, 10).length === 1, "…a page always holds at least one event");
+  Q.stopAll();
+}
+
+// ================= what goes wrong (review round 2): a chunk in place whose live log couldn't be emptied, a chunk that
+// can't close when an event fills it, and queued messages across a restart or a log that stops taking events
+{
+  const mk = (name) => {
+    const ld = join(home, "r2", name);
+    return { ld, L: new ConversationLog(ld, { id: name, title: "", agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: false }) };
+  };
+  const seqs = (l) => l.after(0, 1e9).map((e) => e.seq).join();
+
+  // (a) a chunk in place, but live.jsonl couldn't be emptied: nothing after it is lost, and no number is used twice
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaac");
+    L.append("chat.message", { id: "m1", text: "one" });
+    chmodSync(join(ld, "live.jsonl"), 0o400);
+    let ec = null; try { L.close(); } catch (x) { ec = x; }
+    chmodSync(join(ld, "live.jsonl"), 0o600);
+    ok(ec && readdirSync(join(ld, "chunks")).length === 1, "a chunk in place whose live log couldn't be emptied: an error, the chunk written");
+    L.append("chat.message", { id: "m2", text: "two" });
+    const R1 = new ConversationLog(ld);
+    ok(seqs(R1) === "1,2" && R1.last === 2 && R1.append("chat.message", { id: "m3", text: "three" }).seq === 3, "…reopened: [1,2], and the next number is 3 (the event after it is kept, nothing reused)", seqs(R1));
+    const { ld: ld2, L: K } = mk("aaaaaaaaaaaaaaad");
+    for (let i = 1; i <= 12; i++) K.append("chat.message", { id: `k${i}`, text: String(i) });
+    chmodSync(join(ld2, "live.jsonl"), 0o400);
+    try { K.close(); } catch {}
+    chmodSync(join(ld2, "live.jsonl"), 0o600);
+    K.append("chat.message", { id: "k13", text: "13" });
+    K.append("chat.message", { id: "k14", text: "14" });
+    K.close();
+    K.append("chat.message", { id: "k15", text: "15" });
+    const R2 = new ConversationLog(ld2);
+    ok(seqs(K) === Array.from({ length: 15 }, (_, i) => i + 1).join() && seqs(R2) === seqs(K) && R2.last === 15, "…and another chunk closed before reopening: 1..15 once each, in memory and reopened (no event twice)", seqs(R2));
+  }
+
+  // (b) an event fills a chunk that can't close: the event stands, the caller goes on, and the chunk closes later
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaae");
+    for (let i = 1; i <= 499; i++) L.append("turn.event", { i });
+    chmodSync(join(ld, "chunks"), 0o500);
+    let e500 = null, r500 = null; try { r500 = L.append("chat.message", { id: "x", text: "fills it" }); } catch (x) { e500 = x; }
+    chmodSync(join(ld, "chunks"), 0o700);
+    ok(!e500 && r500?.seq === 500 && L.last === 500, "an event that fills a chunk which can't close: it stands, no error to the caller");
+    L.append("turn.event", { i: 501 });
+    ok(readdirSync(join(ld, "chunks")).filter((f) => f.endsWith(".jsonl")).length === 1 && seqs(new ConversationLog(ld)).split(",").length === 501, "…the chunk closes at the next event, and a reopen has all 501");
+  }
+
+  // (c) a failed append leaves no part of its line behind
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaaf");
+    L.append("chat.message", { id: "p1", text: "one" });
+    chmodSync(join(ld, "live.jsonl"), 0o400);
+    try { L.append("chat.message", { id: "p2", text: "two" }); } catch {}
+    chmodSync(join(ld, "live.jsonl"), 0o600);
+    L.append("chat.message", { id: "p2", text: "two" });
+    ok(seqs(new ConversationLog(ld)) === "1,2", "a failed append, then the same event again: [1,2] on reopening");
+  }
+
+  const D = join(home, "chats-r2");
+  const R = (dir = D) => new Chats({
+    dir,
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => ({ id: "default", configDir: join(home, "codex-home") }),
+    log: () => {},
+  });
+  // (a resend answered: the reply to its text, after its last chat.message; each conversation first runs a quick turn
+  //  to its end, so its session is saved and a later turn can resume it)
+  const ranAgain = (l, id, text) => { const ev = l.after(0, 1e9); const i = ev.findLastIndex((e) => e.method === "chat.message" && e.params.id === id); return i >= 0 && ev.slice(i + 1).some((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)); };
+  const firstTurn = async (Q, c) => { Q.send(c.id, { id: "w0", text: "hello" }); return await until(() => finishedTurns(Q.get(c.id)).length === 1 && !Q.isRunning(c.id)); };
+  const receipts = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
+  // (g) the list's order after a reopen follows the last event, even one whose meta wasn't written after it (Codex
+  //     round 2, item 10: B updated, then an event in A, reopened: A first)
+  {
+    const { ld, L } = mk("aaaaaaaaaaaaaaag");
+    const ev = L.append("chat.receipt", { id: "x", state: "queued" });
+    ok(new ConversationLog(ld).meta.updated === ev.t && ev.t > 1, "a reopen takes the last event's time as the conversation's (the list puts it first), though its meta wasn't written after it");
+  }
+
+  for (const agent of ["claude", "codex"]) {
+    // (d) queued, then the host stops (orderly, or a crash): the message is dropped with its receipt, and sending it
+    //     again runs it
+    for (const how of ["stopAll", "crash"]) {
+      let Q = R();
+      const c = Q.create(agent, `queued ${how}`);
+      ok(await firstTurn(Q, c));
+      Q.send(c.id, { id: "w1", text: "slow work" });
+      ok(Q.send(c.id, { id: "w2", text: "after that" }) === "queued");
+      await sleep(150);
+      // (a crash: the folder as it was at that moment, opened by a new host; nothing after it ran)
+      const crashDir = join(home, `r2-crash-${agent}`);
+      if (how === "crash") { mkdirSync(crashDir, { recursive: true }); cpSync(Q.get(c.id).dir, join(crashDir, c.id), { recursive: true }); }
+      Q.stopAll();
+      await sleep(300);
+      Q = how === "crash" ? R(crashDir) : R();
+      const L = Q.get(c.id);
+      ok(receipts(L, "w2").at(-1)?.startsWith("dropped"), `${agent}, ${how} with a message queued: it's dropped, with its receipt`, receipts(L, "w2"));
+      ok(Q.send(c.id, { id: "w2", text: "after that" }) === "started" && await until(() => ranAgain(Q.get(c.id), "w2", "after that")), `…and sending it again (the same id) runs it, and it's answered`);
+      await until(() => !Q.isRunning(c.id));
+      Q.stopAll();
+    }
+
+    // (e) the live log stops taking events during a reply with a message queued: the turn ends, the queued message is
+    //     dropped (its receipt written once the log takes events again), and sending it again runs it; then a reopen
+    //     holds every event
+    {
+      const Q = R();
+      const c = Q.create(agent, "log stops");
+      const L = Q.get(c.id);
+      ok(await firstTurn(Q, c));
+      Q.send(c.id, { id: "q1", text: "slow one" });
+      ok(Q.send(c.id, { id: "q2", text: "second" }) === "queued");
+      await sleep(250);
+      chmodSync(join(L.dir, "live.jsonl"), 0o400);
+      ok(await until(() => !Q.isRunning(c.id), 8000), `${agent}: the live log stops taking events: the turn ends`);
+      chmodSync(join(L.dir, "live.jsonl"), 0o600);
+      ok(Q.send(c.id, { id: "q2", text: "second" }) === "started" && await until(() => ranAgain(L, "q2", "second")), "…the queued message wasn't lost: sending it again runs it (not 'duplicate')");
+      ok(receipts(L, "q2")[0] === "queued" && receipts(L, "q2").includes("dropped:storage"), "…and its receipts say it was queued, then dropped (written once the log took events again)", receipts(L, "q2"));
+      await until(() => !Q.isRunning(c.id));
+      ok(Q.send(c.id, { id: "q3", text: "third" }) === "started" && await until(() => ranAgain(L, "q3", "third")), "…and a later message runs too");
+      await until(() => !Q.isRunning(c.id));
+      Q.send(c.id, { id: "q4", text: "slow third" });
+      await sleep(250);
+      const snap = new ConversationLog(L.dir);
+      ok(seqs(snap) === seqs(L) && snap.after(0, 1e9).some((e) => e.params.id === "q4"), `${agent}: a reopen during the next turn holds every event, the last message too, each number once`, { disk: seqs(snap), mem: seqs(L) });
+      await until(() => !Q.isRunning(c.id));
+      Q.stopAll();
+    }
+
+    // (f) a conversation with 499 events: the message that fills its chunk (which can't close) still runs, once
+    {
+      const Q = R();
+      const c = Q.create(agent, "full chunk");
+      const L = Q.get(c.id);
+      for (let i = 0; i < 499; i++) L.append("turn.event", { turn_id: "old", agent, event: { type: "note", i } });
+      chmodSync(join(L.dir, "chunks"), 0o500);
+      let e6 = null, r6 = null; try { r6 = Q.send(c.id, { id: "f1", text: "task" }); } catch (x) { e6 = x; }
+      chmodSync(join(L.dir, "chunks"), 0o700);
+      ok(!e6 && r6 === "started", `${agent}: the message that fills a chunk which can't close: 'started', no error`, e6?.message);
+      const dup = Q.send(c.id, { id: "f1", text: "task" });
+      const turnsAfter = () => { const ev = L.after(0, 1e9); const i = ev.findIndex((e) => e.method === "chat.message" && e.params.id === "f1"); return ev.slice(i + 1).filter((e) => e.params.event?.type === "turn_started").length; };
+      ok(dup === "duplicate" && await until(() => !Q.isRunning(c.id)) && turnsAfter() === 1, "…the same message again is a duplicate, and it ran once", { dup, turns: turnsAfter() });
+      ok(L.after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.id === "f1").length === 1, "…logged once");
+      await until(() => !Q.isRunning(c.id));
+      Q.stopAll();
+    }
+  }
+}
+
+// ================= what goes wrong (review round 3): a queued message whose receipt can't be written. A message is
+// accepted only once what a restart needs to find it is on disk; otherwise the send fails, and the same id can be sent
+// again (Codex round 3, item 12: the files can grow only by the message and 80 bytes of its receipt, by RLIMIT_FSIZE
+// where prlimit is there, else the live log made read-only; then a restart, a crash or none, before writes come back)
+{
+  const pid = String(process.pid);
+  let limited = null;
+  const limitWrites = (file, room = 80) => {
+    try { execFileSync("prlimit", ["--pid", pid, `--fsize=${statSync(file).size + room}:`]); limited = "fsize"; }
+    catch { chmodSync(file, 0o400); limited = file; }
+  };
+  const restoreWrites = () => {
+    if (limited === "fsize") execFileSync("prlimit", ["--pid", pid, "--fsize=unlimited:"]);
+    else if (limited) chmodSync(limited, 0o600);
+    limited = null;
+  };
+  let hook = null;
+  const R3 = (dir) => new Chats({
+    dir,
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => ({ id: "default", configDir: join(home, "codex-home") }),
+    onEvent: (e) => hook?.(e),
+    log: () => {},
+  });
+  // (each turn that answered `text`: once, it ran once)
+  const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)).map((e) => e.params.turn_id)).size;
+  const receipts3 = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
+  for (const agent of ["claude", "codex"]) {
+    for (const how of ["crash", "stopAll", "no restart"]) {
+      const D3 = join(home, `r3-${agent}-${how.replace(" ", "-")}`);
+      let Q = R3(D3);
+      const c = Q.create(agent, `receipt fails, ${how}`);
+      Q.send(c.id, { id: "w0", text: "hello" });
+      await until(() => finishedTurns(Q.get(c.id)).length === 1 && !Q.isRunning(c.id));
+      ok(Q.send(c.id, { id: "w1", text: "slow work" }) === "started");
+      await sleep(150);
+      const live = join(Q.get(c.id).dir, "live.jsonl");
+      // (the message is written, then the files may grow 80 bytes more: its receipt can't be)
+      hook = (e) => { if (e.method === "chat.message" && e.params.id === "w2") { hook = null; limitWrites(live); } };
+      let sent = null, err = null;
+      try {
+        try { sent = Q.send(c.id, { id: "w2", text: "after that" }); } catch (x) { err = x; }
+        ok(sent === null && /wasn't taken/.test(err?.message ?? "") && Q.list().find((x) => x.id === c.id).queued === 0, `${agent}, ${how}: a queued message whose receipt can't be written: not 'queued', an error saying so (and nothing waits)`, { sent, err: err?.message, limited });
+        if (how === "crash") {
+          // (the folder as it was at that moment, opened by a new host while the files still can't grow)
+          const snap = join(home, `r3-crash-${agent}`);
+          restoreWrites();
+          mkdirSync(snap, { recursive: true }); cpSync(Q.get(c.id).dir, join(snap, c.id), { recursive: true });
+          limitWrites(join(snap, c.id, "live.jsonl"));
+          Q.stopAll();
+          Q = R3(snap);
+        } else if (how === "stopAll") {
+          Q.stopAll();
+          await sleep(300);
+          Q = R3(D3);
+        }
+        ok(Q.get(c.id) && Q.list().find((x) => x.id === c.id).queued === 0 && !receipts3(Q.get(c.id), "w2").includes("queued"), `…${how === "no restart" ? "" : "reopened: "}no receipt says it waits`, receipts3(Q.get(c.id), "w2"));
+      } finally { restoreWrites(); }
+      const L = Q.get(c.id);
+      await until(() => !Q.isRunning(c.id), 8000);
+      const again = Q.send(c.id, { id: "w2", text: "after that" });
+      ok(again === "started" || again === "queued", `…writes back, the same id again: taken (${again}), not 'duplicate'`, again);
+      ok(await until(() => answers(L, "after that") === 1), "…and answered", receipts3(L, "w2"));
+      await until(() => !Q.isRunning(c.id));
+      ok(Q.send(c.id, { id: "w3", text: "and later" }) === "started" && await until(() => answers(L, "and later") === 1), "…a later message too");
+      await until(() => !Q.isRunning(c.id));
+      const order = L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text.replace(/^.*reply to: /, ""));
+      ok(answers(L, "after that") === 1 && order.indexOf("after that") < order.indexOf("and later") && L.after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.id === "w2").length === 2 && receipts3(L, "w2").some((r) => r.startsWith("dropped")), "…'after that' answered once, before the later one; its first sending logged as dropped", { order, receipts: receipts3(L, "w2") });
+      // (and a restart after all that: every message is settled, nothing dropped again, the retry a duplicate now)
+      Q.stopAll();
+      const Q2 = R3(how === "crash" ? join(home, `r3-crash-${agent}`) : D3);
+      const n = receipts3(Q2.get(c.id), "w2").length;
+      ok(Q2.send(c.id, { id: "w2", text: "after that" }) === "duplicate" && receipts3(Q2.get(c.id), "w2").length === n && receipts3(Q2.get(c.id), "w3").length === 0, "…reopened later: the answered message is a duplicate, no receipt added");
+      Q2.stopAll();
+    }
+  }
+  // (round 4, item 13: a steer is recorded ("dispatching", synced) before the agent is given it, so it never runs twice:
+  //  its record can't be written: not given, and the same id again runs it once; given, then the log fails: 'delivered',
+  //  and the same id again is a duplicate; a crash between the record and the agent: not run again, and the reopened
+  //  log says "possibly_delivered")
+  for (const agent of ["claude", "codex"]) {
+    const D5 = join(home, `r4-${agent}`);
+    const Q = R3(D5);
+    let onSteer = null;
+    const drv = Q[agent], turnOf = drv.turn.bind(drv);
+    drv.turn = (...a) => { const t = turnOf(...a), steer = t.steer.bind(t); t.steer = (x) => (onSteer ? onSteer(x, steer) : steer(x)); return t; };
+    const c = Q.create(agent, "steers");
+    const L = Q.get(c.id), live = join(L.dir, "live.jsonl");
+    // (how many times the agent answered `text`, each answer its own message)
+    const answered = (text) => new Set(L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`: ${text}`)).map((e) => e.params.event.message)).size;
+    const slow = async (id, text) => { Q.send(c.id, { id, text }); await sleep(400); };
+    Q.send(c.id, { id: "v0", text: "hello" });
+    await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
+
+    // (a) the record can't be written
+    await slow("v1", "slow work a");
+    hook = (e) => { if (e.method === "chat.message" && e.params.id === "s1") { hook = null; limitWrites(live); } };
+    let r = null, err = null;
+    try { r = Q.send(c.id, { id: "s1", text: "steer one", steer: true }); } catch (x) { err = x; } finally { restoreWrites(); }
+    ok(r === null && /wasn't taken/.test(err?.message ?? ""), `${agent}: a steer whose record can't be written: an error, and the agent isn't given it`, { r, err: err?.message });
+    const again = Q.send(c.id, { id: "s1", text: "steer one", steer: true });
+    ok(["delivered", "queued", "started"].includes(again), `…the same id again: taken (${again})`, again);
+    await until(() => !Q.isRunning(c.id) && answered("steer one") >= 1);
+    await until(() => !Q.isRunning(c.id));
+    ok(answered("steer one") === 1, "…and it ran once", answered("steer one"));
+
+    // (b) recorded and given, then the log fails before its "delivered": still delivered, and the same id is a duplicate
+    await slow("v2", "slow work b");
+    onSteer = (x, steer) => { onSteer = null; limitWrites(live); return steer(x); };
+    r = null; err = null;
+    try { r = Q.send(c.id, { id: "s2", text: "steer two", steer: true }); } catch (x) { err = x; } finally { restoreWrites(); onSteer = null; }
+    ok(r === "delivered", `${agent}: a steer given to the agent, its "delivered" not written: 'delivered'`, { r, err: err?.message });
+    ok(Q.send(c.id, { id: "s2", text: "steer two", steer: true }) === "duplicate", "…the same id again: a duplicate");
+    ok(Q.send(c.id, { id: "s3", text: "steer three", steer: true }) === "delivered" && Q.send(c.id, { id: "s3", text: "steer three", steer: true }) === "duplicate", "…a steer delivered with every write: the same id again, a duplicate");
+    await until(() => !Q.isRunning(c.id) && answered("steer two") >= 1 && answered("steer three") >= 1);
+    await until(() => !Q.isRunning(c.id));
+    ok(answered("steer two") === 1 && answered("steer three") === 1 && JSON.stringify(receipts3(L, "s3")) === '["dispatching","delivered"]', "…each ran once; its receipts: dispatching, then delivered", { two: answered("steer two"), three: answered("steer three"), receipts: receipts3(L, "s3") });
+
+    // (c) a steer the agent refuses (it never had it): queued, and runs next, once
+    await slow("v3", "slow work c");
+    onSteer = () => { onSteer = null; return false; };
+    ok(Q.send(c.id, { id: "s4", text: "steer four", steer: true }) === "queued", `${agent}: a steer the agent refuses: queued`);
+    await until(() => !Q.isRunning(c.id) && answered("steer four") >= 1);
+    await until(() => !Q.isRunning(c.id));
+    ok(answered("steer four") === 1 && JSON.stringify(receipts3(L, "s4")) === '["dispatching","queued:no_steer","started"]', "…it ran once, as the next turn", receipts3(L, "s4"));
+
+    // (d) a crash after the record, before the agent has it: reopened, it says "possibly_delivered", isn't run, and the
+    //     same id is a duplicate
+    await slow("v4", "slow work d");
+    const snap = join(home, `r4-crash-${agent}`);
+    onSteer = (x, steer) => { onSteer = null; mkdirSync(snap, { recursive: true }); cpSync(L.dir, join(snap, c.id), { recursive: true }); return steer(x); };
+    Q.send(c.id, { id: "s5", text: "steer five", steer: true });
+    const Qc = R3(snap), Lc = Qc.get(c.id);
+    ok(JSON.stringify(receipts3(Lc, "s5")) === '["dispatching","possibly_delivered:restart"]', `${agent}: a crash between a steer's record and the agent: reopened, it's possibly delivered`, receipts3(Lc, "s5"));
+    ok(Qc.send(c.id, { id: "s5", text: "steer five", steer: true }) === "duplicate" && !Qc.isRunning(c.id) && Qc.list().find((x) => x.id === c.id).queued === 0, "…not run again: the same id is a duplicate");
+    Qc.stopAll();
+    await until(() => !Q.isRunning(c.id));
+    Q.stopAll();
+  }
+
+  // (MCP branch round 3, item 13: a steer the turn can't take is never recorded as on its way: it's queued, its receipt
+  //  synced, and runs once, also across an orderly restart. Codex's sequence: the steer sent while the driver can't take
+  //  it, 250 bytes of room after the message, writes restored, idle, stopped cleanly, reopened, the same id again; and
+  //  without the restart. Then a steer the turn could take but refused at the last moment, when its "queued" can't be
+  //  written: an error, and the same id runs once, also after an orderly restart. The 250 bytes need RLIMIT_FSIZE.)
+  let fsizeOk = false;
+  try { execFileSync("prlimit", ["--pid", pid, "--fsize=unlimited:"]); fsizeOk = true; } catch {}
+  for (const agent of ["claude", "codex"]) {
+    for (const [what, restart] of [["can't take it", true], ["can't take it", false], ["refuses it", true], ["refuses it", false]]) {
+      const label = `${agent}, a steer the turn ${what}, ${restart ? "then an orderly restart" : "no restart"}`;
+      if (!fsizeOk) { ok(true, `${label}: skipped (needs prlimit for RLIMIT_FSIZE)`); continue; }
+      const D6 = join(home, `r5-${agent}-${what === "refuses it" ? "refused" : "cant"}-${restart ? "restart" : "live"}`);
+      let Q = R3(D6);
+      let mode = null;
+      const drv = Q[agent], turnOf = drv.turn.bind(drv);
+      drv.turn = (...a) => {
+        const t = turnOf(...a), steer = t.steer.bind(t), can = t.canSteer?.bind(t);
+        t.canSteer = () => (mode === "cant" ? false : can ? can() : true);
+        t.steer = (x) => (mode ? false : steer(x));
+        return t;
+      };
+      const c = Q.create(agent, label);
+      let L = Q.get(c.id);
+      const answered = (Lx, text) => new Set(Lx.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`: ${text}`)).map((e) => e.params.event.message)).size;
+      Q.send(c.id, { id: "v0", text: "hello" });
+      await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
+      Q.send(c.id, { id: "v1", text: "slow work" });
+      await sleep(400);
+      mode = what === "refuses it" ? "refuse" : "cant";
+      hook = (e) => { if (e.method === "chat.message" && e.params.id === "s1") { hook = null; limitWrites(join(L.dir, "live.jsonl"), 250); } };
+      let r = null, err = null;
+      try { r = Q.send(c.id, { id: "s1", text: "steer one", steer: true }); } catch (x) { err = x; } finally { restoreWrites(); mode = null; }
+      if (what === "can't take it") ok(r === "queued" && JSON.stringify(receipts3(L, "s1")) === '["queued:no_steer"]', `${label}: queued, its receipt on disk (never recorded as on its way)`, { r, err: err?.message, receipts: receipts3(L, "s1") });
+      else ok(r === null && /wasn't taken/.test(err?.message ?? ""), `${label}, its "queued" not written: an error, the same id can be sent again`, { r, err: err?.message });
+      await until(() => !Q.isRunning(c.id), 10_000);
+      if (restart) { Q.stopAll(); await sleep(300); Q = R3(D6); L = Q.get(c.id); }
+      const again = Q.send(c.id, { id: "s1", text: "steer one", steer: true });
+      await until(() => !Q.isRunning(c.id) && answered(L, "steer one") >= 1);
+      await until(() => !Q.isRunning(c.id));
+      ok((what === "can't take it" ? again === "duplicate" : again === "started") && answered(L, "steer one") === 1, `…${restart ? "reopened, " : ""}the same id again: ${what === "can't take it" ? "a duplicate" : "taken"}, and it ran once`, { again, answers: answered(L, "steer one"), receipts: receipts3(L, "s1") });
+      Q.stopAll();
+    }
+  }
+
+  // (a message that started a turn of its own whose turn logged nothing (a crash before it began): a restart drops it,
+  //  and it can be sent again; one whose turn logged events stays a duplicate)
+  {
+    const id = "aaaaaaaaaaaaaaah", D4 = join(home, "r3-unsettled");
+    const L4 = new ConversationLog(join(D4, id), { id, title: "", agent: "claude", created: 1, updated: 1, log: 1, session: randomUUID(), started: false });
+    L4.append("chat.message", { id: "u1", author: "person", text: "ran", turn_id: "tA" });
+    L4.append("turn.event", { turn_id: "tA", agent: "claude", event: { type: "turn_started" } });
+    L4.append("chat.message", { id: "u2", author: "person", text: "never began", turn_id: "tB" });
+    L4.append("chat.message", { id: "u3", author: "person", text: "receipt lost" });
+    const Q = R3(D4);
+    ok(JSON.stringify(receipts3(Q.get(id), "u2")) === '["dropped:restart"]' && JSON.stringify(receipts3(Q.get(id), "u3")) === '["dropped:restart"]' && receipts3(Q.get(id), "u1").length === 0, "reopened: a message whose own turn logged nothing, and one with no receipt: dropped (restart); one whose turn ran: as it was");
+    ok(Q.send(id, { id: "u1", text: "ran" }) === "duplicate" && Q.send(id, { id: "u3", text: "receipt lost" }) === "started", "…the one that ran is a duplicate; the other can be sent again");
+    await until(() => !Q.isRunning(id));
+    Q.stopAll();
+  }
+}
+
+// ================= the verbs, over the transport
+{
+  const verbs = new VerbTable();
+  const chats = make();
+  const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
+  const C2 = new Chats({
+    dir: join(home, "chats2"),
+    claude: { cwd: join(home, "work2"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private2"), mcp: () => '{"mcpServers":{}}', system: "x" },
+    codex: { cwd: join(home, "work2"), bin: () => join(STUBS, "codex"), overrides: [] },
+    onEvent: (e) => T.notify("chat.event", { event: e }),
+    onList: () => T.notify("chat.list", { chats: C2.list() }),
+  });
+  chats.stopAll();
+  registerChatVerbs(verbs, C2);
+  const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw };
+  const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: T.pairing().code });
+  const cr = await client.call("chat.create", { agent: "claude", title: "over the wire" });
+  const id = cr.result?.conversation?.id;
+  ok(/^[a-z2-7]{16}$/.test(id ?? ""), "chat.create: a conversation", cr);
+  const sent = await client.call("chat.send", { conversation: id, id: "w1", text: "over the channel" });
+  ok(sent.result?.state === "started", "chat.send: started");
+  ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.type === "turn_finished")), "the turn's events arrive as chat.event notifications, to its end");
+  const evs = client.notes.filter((n) => n.method === "chat.event").map((n) => n.params.event);
+  ok(evs.every((e, i) => e.seq === i + 1) && evs.some((e) => e.params.event?.text === "stub reply to: over the channel"), "…in order, with the reply");
+  ok(client.notes.some((n) => n.method === "chat.list" && n.params.chats.some((c) => c.id === id)), "chat.list notifications when the list changes");
+  const caught = await client.call("chat.events", { conversation: id, after: 2, max: 3 });
+  ok(caught.result?.events.length === 3 && caught.result.events[0].seq === 3 && caught.result.last === evs.length, "chat.events: what came after N, at most max, and the last seq (catching up)", caught.result);
+  const list = await client.call("chat.list", {});
+  ok(list.result?.chats.length === 1 && list.result.chats[0].title === "over the wire" && list.result.chats[0].running === false, "chat.list: the conversations, with whether a turn runs");
+  ok(JSON.stringify(list.result?.claudeModels) === JSON.stringify([
+    { id: "claude-opus-5-6", label: "Opus 5.6", line: "opus" }, { id: "claude-fable-5-2", label: "Fable 5.2", line: "fable" },
+    { id: "claude-sonnet-5-6", label: "Sonnet 5.6", line: "sonnet" }, { id: "claude-haiku-5-5", label: "Haiku 5.5", line: "haiku" },
+  ]), "chat.list: the Claude models for the menu, each by its exact ID and version (Opus 5.6, the default, first)", list.result?.claudeModels);
+  ok(cr.result?.conversation?.model === "claude-opus-5-6" && list.result.chats[0].model === "claude-opus-5-6", "chat.create and chat.list: a new Claude conversation's model is the default's exact ID");
+  for (const [what, method, params] of [
+    ["a conversation id that isn't one", "chat.send", { conversation: "../../etc", id: "a", text: "x" }],
+    ["a conversation this host doesn't have", "chat.events", { conversation: "aaaaaaaaaaaaaaaa", after: 0 }],
+    ["a message id with odd characters", "chat.send", { conversation: id, id: "a b", text: "x" }],
+    ["an empty message", "chat.send", { conversation: id, id: "a2", text: "   " }],
+    ["a message over 64,000 characters", "chat.send", { conversation: id, id: "a3", text: "x".repeat(64_001) }],
+    ["an agent this host doesn't run", "chat.create", { agent: "gpt" }],
+    ["steer that isn't true or false", "chat.send", { conversation: id, id: "a4", text: "x", steer: "yes" }],
+    ["max over 2000", "chat.events", { conversation: id, after: 0, max: 5000 }],
+  ]) {
+    const r = await client.call(method, params);
+    ok(r.error?.code === ERR.BAD_PARAMS, `${what}: refused (BAD_PARAMS)`, r);
+  }
+  // (a catch-up page over the channel: big events don't make the reply too big for it)
+  const LW = C2.get(id);
+  for (let i = 0; i < 30; i++) LW.append("chat.message", { id: `big${i}`, text: "文".repeat(64_000) });
+  const big = await client.call("chat.events", { conversation: id, after: 0 });
+  ok(big.result && big.result.events.length > 0 && big.result.events.length < big.result.last, "chat.events over big events: a page that fits the channel (fewer events, ask again for the rest)", big.error ?? big.result?.events.length);
+  const slow = await client.call("chat.send", { conversation: id, id: "w2", text: "slow one" });
+  await sleep(200);
+  const swap = await client.call("chat.set", { conversation: id, agent: "codex" });
+  ok(slow.result?.state === "started" && swap.error?.code === ERR.NOT_ALLOWED, "changing the agent while a turn runs: refused (interrupt or wait first)", swap);
+  const same = await client.call("chat.set", { conversation: id, agent: "claude", model: "opus" });
+  ok(same.result?.conversation?.model === "claude-opus-5-6", "…naming the same agent, with a new model (\"opus\"), while it runs: accepted, as its exact ID", same);
+  const older = await client.call("chat.set", { conversation: id, model: "claude-sonnet-5-5" });
+  ok(older.result?.conversation?.model === "claude-sonnet-5-6", "chat.set with an older ID: the conversation's model is its line's current one", older);
+  const bad = await client.call("chat.set", { conversation: id, model: "gpt-5.5" });
+  ok(bad.error?.code === ERR.BAD_PARAMS && /claude-opus-5-6/.test(bad.error.message), "chat.set with a model naming no Claude line, on a Claude conversation: refused (BAD_PARAMS), with the choices", bad);
+  ok((await client.call("chat.set", { conversation: id, model: "haiku", title: "haiku chosen" })).result?.conversation?.model === "claude-haiku-5-5", "(Haiku chosen)");
+  for (const name of ["octopus-v2", "sonneteer", "unfabled"]) {
+    const r = await client.call("chat.set", { conversation: id, model: name, title: "changed" });
+    const now = (await client.call("chat.list", {})).result.chats.find((c) => c.id === id);
+    ok(r.error?.code === ERR.BAD_PARAMS && now?.model === "claude-haiku-5-5" && now.title === "haiku chosen", `chat.set {model: "${name}", title: "changed"} on Haiku: refused (BAD_PARAMS), the model and the title kept`, [r, now]);
+  }
+  for (const [name, want] of [["sonnet[1m]", "claude-sonnet-5-6"], ["opus[1m]", "claude-opus-5-6"]]) {
+    const r = await client.call("chat.set", { conversation: id, model: name });
+    ok(r.result?.conversation?.model === want, `chat.set with Claude Code's alias "${name}": its line's exact ID, ${want}`, r);
+  }
+  ok((await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt");
+  ok((await client.call("chat.remove", { conversation: id })).result?.removed === true && (await client.call("chat.list", {})).result.chats.length === 0, "chat.remove");
+  client.close();
+  C2.stopAll();
+  T.stop();
+}
+done();

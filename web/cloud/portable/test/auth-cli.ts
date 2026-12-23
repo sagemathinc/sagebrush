@@ -240,8 +240,73 @@ ok(/admin@example.org\tadmin/.test(list.stdout) && /user@example.org\tuser\tacti
 const origin = `http://site.localhost:${port}`;
 const r = await fetch(origin + "/auth/login", { method: "POST", redirect: "manual", headers: { origin, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email: "admin@example.org", password: otp0 }).toString() });
 ok(r.status === 303 && r.headers.get("location") === "/auth/change-password", "the admin's one-time password from init signs in to the forced change");
+// ---- the site's own relay: off unless turned on; on from the next start, off at once
+const relayOf = () => JSON.parse(readFileSync(join(dir, "config.json"), "utf8")).relay;
+const relayStatus = async () => (await fetch(`http://127.0.0.1:${port}/api/relay/v1/tokens`, { headers: { host: `site.localhost:${port}` } })).status;
+ok(relayOf() === undefined && (await relayStatus()) === 404 && !/relay is on/.test(log), "init leaves the relay off: its routes are 404");
+ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.org").stderr), "relay-token with the relay off: says to turn it on");
+{
+  const on = run("relay", "--data", dir, "on");
+  ok(on.status === 0 && relayOf()?.accounts === "*" && /when the server next starts/.test(on.stdout) && /strangers/.test(on.stdout), `relay on: every account, from the next start, and what that means with open sign-up (${on.stdout.trim()})`);
+  ok((await relayStatus()) === 404, "…the running server's stays off");
+  ok(run("relay", "--data", dir, "on", "--accounts", "User@Example.org").status === 0 && JSON.stringify(relayOf()) === '{"accounts":["user@example.org"]}', "relay on --accounts: only those");
+  for (const [what, ...a] of [["a mistyped flag", "on", "--acounts", "user@example.org"], ["the same with =", "on", "--acounts=user@example.org"], ["an address without --accounts", "on", "user@example.org"], ["a second address after a space", "on", "--accounts", "user@example.org", "b@example.org"], ["--accounts without a value", "on", "--accounts"], ["--accounts=", "on", "--accounts="], ["--accounts twice", "on", "--accounts", "user@example.org", "--accounts", "b@example.org"], ["--accounts with off", "off", "--accounts", "user@example.org"], ["on and off", "on", "off"]]) {
+    const r = run("relay", "--data", dir, ...a);
+    ok(r.status !== 0 && /relay --data DIR on/.test(r.stderr) && JSON.stringify(relayOf()) === '{"accounts":["user@example.org"]}', `relay with ${what}: refused, nothing changed (${r.stderr.trim()})`);
+  }
+  ok(run("relay", `--data=${dir}`, "on", "--accounts=user@example.org,Admin@example.org").status === 0 && JSON.stringify(relayOf()) === '{"accounts":["user@example.org","admin@example.org"]}', "relay on --accounts=A,B: those two");
+  ok(/^sagebrush-server: --acounts: not understood/m.test(run("relay", "--data", dir, "on", "--acounts", "user@example.org").stderr), "…and a mistyped flag is named");
+  ok(run("relay", "on", "--data", dir, "--accounts", "user@example.org").status === 0 && JSON.stringify(relayOf()) === '{"accounts":["user@example.org"]}', "…and with the word first");
+  ok(run("relay", "--data", dir, "on", "--accounts", "nope").status !== 0 && run("relay", "--data", dir, "on", "--accounts", ",").status !== 0 && run("relay", "--data", dir).status !== 0 && JSON.stringify(relayOf()) === '{"accounts":["user@example.org"]}', "…an address that isn't one, none, or neither on nor off: refused, nothing changed");
+}
+{
+  // (config.json edited by hand: never read as every account, and never a crash)
+  const bdir = join(root, "relay-bad"), base = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
+  mkdirSync(bdir, { mode: 0o700 });
+  for (const relay of [{}, null, { accounts: "user@example.org" }, { accounts: [] }, { accounts: [""] }, { accounts: ["nope"] }, { accounts: [7] }, { accounts: ["User@Example.org"] }]) {
+    writeFileSync(join(bdir, "config.json"), JSON.stringify({ ...base, relay }), { mode: 0o600 });
+    const all = [run("check", "--data", bdir, "--share", share), run("serve", "--data", bdir, "--share", share), run("admin", "--data", bdir, "relay-token", "user@example.org")];
+    ok(all.every((x) => x.status !== 0 && /config\.json: relay\.accounts/.test(x.stdout + x.stderr) && !/TypeError/.test(x.stdout + x.stderr)), `config.json with relay ${JSON.stringify(relay)}: check, serve and relay-token say what's wrong with it (${all.map((x) => (x.stdout + x.stderr).slice(-160).trim()).join(" | ")})`);
+  }
+  ok(run("relay", "--data", bdir, "off").status === 0 && !("relay" in JSON.parse(readFileSync(join(bdir, "config.json"), "utf8"))), "…and relay off mends it");
+}
 server.kill("SIGTERM");
 await exitOf(server);
+{
+  const sv = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", share], { stdio: ["ignore", "pipe", "pipe"] });
+  let l = "";
+  sv.stdout.on("data", (d) => (l += d));
+  sv.stderr.on("data", (d) => (l += d));
+  for (let i = 0; i < 100 && !/Serving/.test(l) && sv.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+  ok(/The relay is on, for user@example\.org/.test(l) && (await relayStatus()) === 401, `started again: the relay is on, and says for whom (${l.trim()})`);
+  ok(/isn't on for that account/.test(run("admin", "--data", dir, "relay-token", "admin@example.org").stderr), "relay-token for an account that isn't named: refused");
+  const t = run("admin", "--data", dir, "relay-token", "user@example.org", "--label", "lab box");
+  const token = t.stdout.match(/sbr_[A-Za-z0-9_-]{43}/)?.[0] ?? "";
+  ok(t.status === 0 && token && t.stdout.includes(`--relay ws://site.localhost:${port}/relay --site http://site.localhost:${port}`), "relay-token: a token, and what to start the host with");
+  const listed = run("admin", "--data", dir, "relay-tokens", "user@example.org").stdout;
+  const id = listed.match(/^(rt\S+)\tlab box\tnot used yet$/m)?.[1] ?? "";
+  ok(id && !listed.includes(token), "relay-tokens lists it, not the token");
+  const { loadKeys } = await import("../../../../host/src/link/keys.ts");
+  const { relayLink } = await import("../../../../host/src/link/relaylink.ts");
+  const link = relayLink({ relay: `ws://site.localhost:${port}/relay`, keys: loadKeys(join(root, "host-keys")), token, log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+  const linked = async (want: boolean) => { for (let i = 0; i < 100 && link.up !== want; i++) await new Promise((r) => setTimeout(r, 50)); return link.up === want; };
+  ok(await linked(true), "a host registers with that token");
+  const off = run("relay", "--data", dir, "off");
+  ok(off.status === 0 && relayOf() === undefined && (await linked(false)) && (await relayStatus()) === 404, `relay off, the server running: the host's registration ends, the routes are 404, and the config says off (${off.stdout.trim()} ${off.stderr.trim()})`);
+  link.stop();
+  ok(run("admin", "--data", dir, "relay-revoke", "user@example.org", id).status === 0 && /\trevoked$/m.test(run("admin", "--data", dir, "relay-tokens", "user@example.org").stdout), "relay-revoke: listed as revoked (with the relay off too)");
+  sv.kill("SIGTERM");
+  await exitOf(sv);
+  ok(run("relay", "--data", dir, "off").status === 0, "relay off with the server stopped");
+  // (a config whose site URL isn't an origin: refused, whatever else runs)
+  const nd = join(root, "relay-no-origin");
+  mkdirSync(nd, { mode: 0o700 });
+  writeFileSync(join(nd, "config.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "config.json"), "utf8")), public_url: "" }), { mode: 0o600 });
+  const no = run("relay", "--data", nd, "on");
+  ok(no.status !== 0 && /site's own origin/.test(no.stderr) && !("relay" in JSON.parse(readFileSync(join(nd, "config.json"), "utf8"))), "relay on without the site's own origin: refused, the config as it was");
+  const withFlag = run("init", "--data", join(root, "relay-init"), "--admin-email", "a@example.org", "--relay");
+  ok(withFlag.status === 0 && JSON.parse(readFileSync(join(root, "relay-init", "config.json"), "utf8")).relay?.accounts === "*", "init --relay (SB_RELAY=1 in the image): on, for every account");
+}
 
 // ---- admin offline (server stopped), and a crash mid-change finished at the next start (a reset left locked)
 const off = run("admin", "--data", dir, "disable", "user@example.org");

@@ -18,6 +18,8 @@
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
 import "../workspace/pair-link";
+// (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
+import "./page/hosts";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";

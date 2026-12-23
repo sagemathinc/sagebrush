@@ -17,6 +17,7 @@ import { MAX_TEXT } from "./link/channel.mjs";
 import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
 import { loadKeys } from "./link/keys.ts";
 import { startLoopback } from "./link/loopback.ts";
+import { pairingQuery } from "./link/pair-link.ts";
 import { relayLink } from "./link/relaylink.ts";
 import { DEFAULTS } from "./defaults.ts";
 import { ERR } from "./protocol.ts";
@@ -39,23 +40,26 @@ export type TransportOptions = {
   maxInflight?: number;
 };
 
-type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout> };
+type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout>; closed?: boolean; onClose?: (() => void)[]; id: string };
 
 export function startTransport(o: TransportOptions) {
   const out = o.log ?? ((s: string) => console.log(`[transport] ${s}`));
   const log = (s: string) => { try { out(s); } catch {} };
   const keys = loadKeys(o.stateDir, log);
   const states = new Map<Conn, Live>();
+  let connSeq = 0;
   const byKey = new Map<string, Set<Live>>();
   const connIdleMs = o.connIdleMs ?? DEFAULTS.connIdleMs, helloMs = o.helloMs ?? DEFAULTS.helloMs, maxInflight = o.maxInflight ?? DEFAULTS.maxInflight;
 
-  /** One message to a connection. False if it couldn't go (too large for the channel, or the connection is gone). */
-  const send = (l: Live, m: unknown): boolean => {
+  /** One message to a connection: "sent", or why it couldn't go: "json" (it isn't JSON, e.g. a BigInt or a cycle), or
+   *  "size" (too large for the channel, or the connection is gone). */
+  const trySend = (l: Live, m: unknown): "sent" | "json" | "size" => {
     let text: string;
-    try { text = JSON.stringify(m); } catch { return false; }
+    try { text = JSON.stringify(m); } catch { return "json"; }
     // (the channel refuses a text over MAX_TEXT bytes by throwing, before any piece goes)
-    try { l.conn.send(text); return true; } catch { return false; }
+    try { l.conn.send(text); return "sent"; } catch { return "size"; }
   };
+  const send = (l: Live, m: unknown): boolean => trySend(l, m) === "sent";
   const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except) send(l, { jsonrpc: "2.0", method, params }); };
   const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
 
@@ -69,7 +73,7 @@ export function startTransport(o: TransportOptions) {
       log(`a device (${fingerprint(e.key)}) removed; ${set?.size ?? 0} connection(s) ended`);
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
-    } else log("pairing locked after too many wrong codes: make a new link on the host");
+    } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
   registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name } });
@@ -85,7 +89,7 @@ export function startTransport(o: TransportOptions) {
       protocol: l.protocol,
       signal: ac.signal,
       conn: {
-        key: conn.key, via: conn.via,
+        key: conn.key, via: conn.via, id: l.id,
         get paired() { return l.paired; },
         pair: (kind, protocol) => {
           l.paired = true; l.kind = kind; l.protocol = protocol;
@@ -94,20 +98,27 @@ export function startTransport(o: TransportOptions) {
           const set = byKey.get(conn.key) ?? new Set();
           set.add(l); byKey.set(conn.key, set);
         },
+        notify: (method, params) => l.paired && !l.closed && states.get(conn) === l && send(l, { jsonrpc: "2.0", method, params }),
+        onClose: (f) => {
+          if (l.closed) { try { f(); } catch (e) { log(`a close hook failed: ${(e as Error)?.message ?? e}`); } return; }
+          (l.onClose ??= []).push(f);
+        },
       },
     };
     try {
       const r = await o.verbs.call(method, params, ctx);
       if (states.get(conn) !== l) return;
       if ("error" in r) send(l, { jsonrpc: "2.0", id, error: r.error });
-      else if (!send(l, { jsonrpc: "2.0", id, result: r.result ?? null }))
-        send(l, { jsonrpc: "2.0", id, error: { code: -32603, message: `the reply is larger than the channel's ${MAX_TEXT} bytes` } });
+      else {
+        const how = trySend(l, { jsonrpc: "2.0", id, result: r.result ?? null });
+        if (how !== "sent") send(l, { jsonrpc: "2.0", id, error: { code: -32603, message: how === "json" ? `${method}'s reply isn't JSON` : `the reply is larger than the channel's ${MAX_TEXT} bytes` } });
+      }
     } finally { l.aborts.delete(ac); l.inflight--; }
   }
 
   const handlers: ConnHandlers = {
     open(conn) {
-      const l: Live = { conn, paired: false, protocol: 0, inflight: 0, busy: false, aborts: new Set() };
+      const l: Live = { conn, paired: false, protocol: 0, inflight: 0, busy: false, aborts: new Set(), id: `c${++connSeq}` };
       states.set(conn, l);
       conn.setLimit(DEFAULTS.helloBytes);
       l.hello = setTimeout(() => { if (!l.paired) kill(l, 4408, "hello first"); }, helloMs);
@@ -152,6 +163,9 @@ export function startTransport(o: TransportOptions) {
       states.delete(conn);
       clearTimeout(l.idle); clearTimeout(l.hello);
       for (const ac of l.aborts) ac.abort();
+      // (what verbs keep per connection (folder watches) ends with it; a failing hook never stops the others)
+      l.closed = true;
+      for (const f of l.onClose?.splice(0) ?? []) { try { f(); } catch (e) { log(`a close hook failed: ${(e as Error)?.message ?? e}`); } }
       const set = byKey.get(conn.key);
       set?.delete(l);
       if (set && !set.size) byKey.delete(conn.key);
@@ -171,10 +185,8 @@ export function startTransport(o: TransportOptions) {
     /** A new pairing code, and the link's parameters, for the host's own terminal or panel only. */
     pairing() {
       const { code, expires } = sessions.newCode();
-      const q = new URLSearchParams({ pair: code, host: keys.id, key: b64u(keys.noise.raw) });
-      if (o.relay) q.set("relay", o.relay.url);
-      if (loop) q.set("port", String(loop.port));
-      return { code, expires, query: q.toString() };
+      const query = pairingQuery({ code, host: keys.id, key: b64u(keys.noise.raw), relay: o.relay?.url, port: loop?.port });
+      return { code, expires, query };
     },
     notify,
     /** connections open now, paired or not */

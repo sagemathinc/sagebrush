@@ -43,6 +43,7 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   t += 5 * 60_000 + 1;
   const late = s.hello(b, { kind: "browser", code: "X" });
   ok(!late.ok && late.reason === "expired", "a code after its 5 minutes: expired", late);
+  ok([none, again, late].every((x) => /`~\/\.sagebrush-host\/bin\/current pair`/.test(x.message)), "a link that's used, expired or replaced: the refusal names the command that makes a new one", [none, again, late].map((x) => x.message));
   const { code: c2 } = s.newCode();
   t += 5 * 60_000 + 1;
   ok(!s.hello(b, { kind: "browser", code: c2 }).ok, "…even the right one");
@@ -236,5 +237,31 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   writeFileSync(proto, JSON.stringify({ v: 2, data: {} }));
   let e = null; try { new Sessions({ path: proto, now }); } catch (x) { e = x; }
   ok(e && /newer host/.test(e.message), "a newer host's file: refused");
+}
+// ---- a stored device record is checked field by field: any one bad field and the file is refused, never half-read
+{
+  const good = { key: key(), kind: "cli", name: "laptop", via: "pair", added: t, lastUsed: t };
+  const write = (d) => { const p = join(home, `bad-${++n}.json`); writeFileSync(p, JSON.stringify({ v: 1, data: { devices: [d], removed: [] } })); return p; };
+  ok(new Sessions({ path: write(good), now }).list().devices.length === 1, "a well-formed stored device: read");
+  ok(new Sessions({ path: write({ ...good, addedBy: "phone" }), now }).list().devices.length === 1, "with addedBy (a string): read");
+  { let r = null; try { r = new Sessions({ path: write({ ...good, name: "x".repeat(80) }), now }).list().devices.length; } catch (x) { r = x.message; } ok(r === 1, "a name of exactly 80 characters: read", r); }
+  for (const [what, d] of [
+    ["a key that isn't 32 bytes of base64url", { ...good, key: "short" }],
+    ["a kind that isn't a client kind", { ...good, kind: "host" }],
+    ["a name that isn't a string", { ...good, name: 7 }],
+    ["a name that's an array", { ...good, name: [] }],
+    ["a name over 80 characters", { ...good, name: "x".repeat(81) }],
+    ["a via that's neither pair nor device", { ...good, via: "relay" }],
+    ["an added time that isn't a safe integer", { ...good, added: 1.5 }],
+    ["a last use that isn't a safe integer", { ...good, lastUsed: "now" }],
+    ["an added time past the safe integers", { ...good, added: 2 ** 53 }],
+    ["a last use past the safe integers", { ...good, lastUsed: 2 ** 53 }],
+    ["a last use that isn't an integer", { ...good, lastUsed: 1000.1 }],
+    ["an addedBy that isn't a string", { ...good, addedBy: 3 }],
+    ["null", null],
+  ]) {
+    let e = null; try { new Sessions({ path: write(d), now }); } catch (x) { e = x; }
+    ok(e && /devices/.test(e.message), `a stored device with ${what}: the file is refused`, e?.message);
+  }
 }
 done();

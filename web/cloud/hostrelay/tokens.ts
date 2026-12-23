@@ -1,0 +1,58 @@
+// The hosted relay's tokens and who may use it (relay.ts, the object, and server.ts, its routes): no Durable Object
+// here, so the share API (which purges an account's relay rows) can import server.ts without the object's runtime.
+import type { D1 } from "../share/server.ts";
+
+/** What ends: the pipes one browser session admitted (its token hash), those any session of an account admitted, all of an
+ *  account's pipes and registrations, or everything */
+export type Ending = { session: string } | { sessionsOf: string } | { account: string } | "all";
+/** A self-hosted site's own relay (web/cloud/portable/sync-server.ts): an object of the server's process, which no Worker
+ *  configuration can bind.  It decides who may use the relay, instead of HOST_RELAY_ACCOUNTS. */
+export type HostRelaySelf = { readonly on: boolean; allows(account: string): boolean; end(which: Ending, reason: string): Promise<void>;
+  /** when an account's live session (by its token hash) ends unless used, in ms; null: it isn't live */
+  sessionEnd(session: string, account: string): number | null };
+export type HostRelayEnv = { SHARE_DB?: D1; HOST_RELAY?: DurableObjectNamespace; HOST_RELAY_ACCOUNTS?: string; HOST_RELAY_SELF?: HostRelaySelf };
+const enc = new TextEncoder();
+
+/** sha256(text) as hex, the form relay_tokens keeps */
+export async function tokenHash(token: string): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(token)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** May this account use the relay? HOST_RELAY_ACCOUNTS: "*" every signed-in account, else a comma-separated list. */
+export function accountAllowed(env: HostRelayEnv, account: string): boolean {
+  if (env.HOST_RELAY_SELF) return relaySelf(env, account);
+  const list = (env.HOST_RELAY_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return list.includes("*") || list.includes(account);
+}
+/** Does this site serve a relay of its own, that this account may use?  Only on a self-hosted site with its relay on: what
+ *  GET /api/share/me tells the page (`relay: "self"`). */
+export function relaySelf(env: HostRelayEnv, account: string): boolean {
+  const self = env.HOST_RELAY_SELF;
+  return typeof self === "object" && self.on === true && self.allows(account);
+}
+/** Active tokens an account may have at once */
+export const MAX_TOKENS = 50;
+/** An account's revoked tokens kept in its list; as a token is made, the oldest past them go (PRUNE_TOKENS: the account,
+ *  MAX_REVOKED), and their hosts' rows with them (PRUNE_HOSTS: the account), in one transaction */
+export const MAX_REVOKED = 50;
+export const PRUNE_TOKENS = "DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)";
+export const PRUNE_HOSTS = "DELETE FROM relay_token_hosts WHERE account_id = ?1 AND token_id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1)";
+/** Hosts one token may have registered at once (relay_token_hosts; rows of hosts long gone make room, relay.ts) */
+export const MAX_TOKEN_HOSTS = 16;
+/** A new relay token and its id; only its hash (tokenHash) is stored */
+export function newToken(): { id: string; token: string } {
+  const b64u = (n: number) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return { id: "rt" + b64u(12), token: "sbr_" + b64u(32) };
+}
+/** A relay token's account by its id (a host's, kept in its attachment), or null: revoked, deleted, or an account no
+ *  longer allowed. */
+export async function tokenById(env: HostRelayEnv, id: unknown): Promise<{ account: string } | null> {
+  if (typeof id !== "string" || !env.SHARE_DB) return null;
+  const row = await env.SHARE_DB.prepare("SELECT account_id FROM relay_tokens WHERE id = ?1 AND revoked IS NULL").bind(id).first<{ account_id: string }>();
+  return row && accountAllowed(env, row.account_id) ? { account: row.account_id } : null;
+}
+/** A relay token's account (and its id), or null: unknown, revoked, malformed, or an account no longer allowed. */
+export async function tokenAccount(env: HostRelayEnv, token: unknown): Promise<{ account: string; id: string } | null> {
+  if (typeof token !== "string" || token.length < 16 || token.length > 200 || !env.SHARE_DB) return null;
+  const row = await env.SHARE_DB.prepare("SELECT id, account_id FROM relay_tokens WHERE hash = ?1 AND revoked IS NULL").bind(await tokenHash(token)).first<{ id: string; account_id: string }>();
+  return row && accountAllowed(env, row.account_id) ? { account: row.account_id, id: row.id } : null;
+}
