@@ -532,6 +532,54 @@ async function nearEnd(db, account, ends) {
   await mf.dispose();
 }
 
+// ---- a document socket quiet for longer than its lease, its session live: its next message is refused and it closes to
+// connect again (4411), never as revoked; a new ticket's socket is answered.  One whose session was revoked, the fence
+// not yet at the document, still closes as revoked at its recheck
+{
+  const { mf, db, socket, post, hello } = await setup({ SYNC_TEST_LEASE_MS: "1500", SYNC_TEST_RECHECK_MS: "500" });
+  const X = crypto.randomUUID();
+  const s1 = await session(db, X, 3600), s2 = await session(db, X, 3600);
+  await post(s1, "/api/sync/v1/enable", {});
+  const a = await socket(s1), b = await socket(s2);
+  await hello(a, "device-ll-aaaa");
+  await hello(b, "device-ll-bbbb");
+  const doc = "5555cccc8888";
+  await a.ask(batch(doc, 1, [[1, pid(1, "clientLL01"), [], "seed"]], { kind: "board" }));
+  const open = async (x, cookie) => socket(cookie, SITE, `/api/sync/v1/doc/${hashOf(X)}/${doc}?ticket=${(await x.ask({ t: "ticket", doc })).ticket}`);
+  // (a claim: what a document socket answers with an ack and no write)
+  const claim = { t: "doc_claim", doc, epoch: 1, client: "clientLL0A" };
+  const frames = (d) => {
+    const got = [];
+    d.ws.addEventListener("message", (e) => got.push(JSON.parse(e.data)));
+    return got;
+  };
+  const d1 = await open(a, s1);
+  const got1 = frames(d1);
+  // (used within its lease, past a recheck: renewed, so it outlives the first one)
+  for (let i = 0; i < 4; i++) {
+    await sleep(600);
+    if ((await d1.ask(claim))?.t !== "ack") break;
+  }
+  ok(d1.closed === null && got1.filter((m) => m.t === "ack").length === 4, `a document socket in use renews its lease (${d1.closed}; ${got1.map((m) => m.t).join()})`);
+  const n1 = got1.length;
+  await sleep(2200);
+  d1.send({ ...claim, req: 7001 });
+  await d1.whenClosed();
+  ok(d1.closed === 4411 && !got1.slice(n1).some((m) => m.t === "revoked" || m.req === 7001), `quiet for longer than its lease: its next message closes it to connect again, not as revoked, and isn't answered (${d1.closed}; ${JSON.stringify(got1.slice(n1)).slice(0, 200)})`);
+  const d2 = await open(a, s1);
+  ok(d2.status === 101 && (await d2.ask(claim))?.t === "ack", `connected again with a new ticket, it is answered (${d2.status})`);
+
+  const d3 = await open(b, s2);
+  const got3 = frames(d3);
+  const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT");
+  await ns.get(ns.idFromName("acct:" + hashOf(X))).revoke({ session: sha(s2.split("=")[1]), expires: Date.now() + 3600_000, testNoFence: true });
+  await sleep(2200);
+  d3.send({ ...claim, req: 7003 });
+  await d3.whenClosed();
+  ok(d3.closed === 4401 && got3.some((m) => m.t === "revoked") && !got3.some((m) => m.req === 7003), `a revoked session's document socket, its fence not delivered yet: closed as revoked, however long it was quiet (${d3.closed}; ${JSON.stringify(got3).slice(0, 200)})`);
+  await mf.dispose();
+}
+
 // ---- the local plan, fail closed
 for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above the storage allowance", JSON.stringify({ storage_bytes: 10, max_file_bytes: 20, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1000 } })]]) {
   const { mf, db, post } = await setup({ SYNC_PLAN: plan });

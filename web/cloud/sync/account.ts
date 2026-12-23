@@ -1808,7 +1808,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** Renew a document socket's lease, or release it (LIMIT-D817-4); a lease that has ended can't be renewed. */
-  async lease(a: { socket: string; release?: boolean }): Promise<Result<null>> {
+  async lease(a: { socket: string; session?: string; release?: boolean }): Promise<Result<null>> {
     return attempt(() => {
       if (!this.exists()) throw new SyncError("forbidden", "no account");
       if (a.release) {
@@ -1817,7 +1817,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
       const now = Date.now();
       const r = this.one("SELECT session_hash FROM doc_sockets WHERE socket = ? AND expires > ?", a.socket, now);
-      if (!r || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", r.session_hash)) throw new SyncError("forbidden", "this socket's lease ended");
+      // (the socket's own session, when the document names it: a revoke deletes the lease's row, and with it whose it was)
+      const session = r?.session_hash ?? a.session;
+      const revoked = session !== undefined && this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", session);
+      // (`lapsed`: nothing was revoked, the socket was only quiet for longer than its lease; it may connect again)
+      if (!r || revoked) throw new SyncError("forbidden", "this socket's lease ended", { lapsed: !revoked && a.session !== undefined });
       this.sql.exec("UPDATE doc_sockets SET expires = ? WHERE socket = ?", now + this.leaseMs(), a.socket);
       return null;
     });

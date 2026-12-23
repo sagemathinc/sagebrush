@@ -2442,11 +2442,13 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     // (D1 unable to say: still before its stored end, the socket carries on; at it, it closes to connect again)
     if (r === "unknown") return pastEnd(att.session_expires, Date.now()) ? due() : true;
     if (pastEnd(r, Date.now())) return due();
-    const l = await owner.lease({ socket: att.socket });
+    const l = await owner.lease({ socket: att.socket, session: att.session });
     // (tests only: the lease's answer held, to show the end is checked again after it)
     const hold = Number((this.env as { SYNC_TEST_LEASE_HOLD_MS?: string }).SYNC_TEST_LEASE_HOLD_MS);
     if (testMode(this.env) && hold > 0) await new Promise((res) => setTimeout(res, hold));
     if ("error" in l) {
+      // (its lease only ran out while it was quiet, its session live just now: closed to connect again, never as revoked)
+      if (l.error.detail?.lapsed === true && this.exists() && !this.get("deleted") && !this.fencedSession(att.session)) return due();
       this.end(ws, "this socket's lease ended");
       return false;
     }
