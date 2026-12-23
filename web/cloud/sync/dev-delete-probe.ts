@@ -16,11 +16,16 @@
 // - An answer has statuses, R2's error codes and counts: no key, no volume id, no credential.
 //
 //   run      makes A and B, and goes through the steps below; it stops at the first that fails, and then empties both.
-//            Refused if either exists.  One that passes leaves B, for check, and beside it a note of the pass and the
-//            deployment it was on.
-//   check    70 minutes to 40 hours later: the run passed (its note), A's purge says "deleted", and B is still whole; then it empties B.  (Too
-//            early, it leaves B for the next check.  Not later: the bucket expires staging, B's too, at 2 days.)
-//   cleanup  empties both, whatever state a run left them in; to be repeated until it answers ok (again 70 minutes).
+//            Refused if either exists.  One that passes leaves B, for check, and beside it a note of the pass: the
+//            deployment it was on, and digests of B's inventory and of its HEAD (bytes, etag, upload time).
+//   check    70 minutes to 40 hours later: the run passed (its note), nothing of A came back, B is still what the note
+//            says, and A's purge says "deleted"; then it empties B.  (Too early, it leaves B for the next check.  Not
+//            later: the bucket expires staging, B's too, at 2 days.)  One that finds anything else wrong marks the note
+//            "ended" before it deletes anything, so no later check of that run can pass.
+//   cleanup  marks the note "ended", then empties both, whatever state a run left them in; to be repeated until it answers
+//            ok (again 70 minutes).
+//
+// A volume with a HEAD the run didn't write is left alone, all of it, and the answer says so.
 //
 // A run killed on the way leaves at most its two volumes, 14 small objects of made-up data each (the staged ones expire
 // at 2 days); the two volume objects keep a few rows for good, saying "deleted" once both are emptied.  And the runner has written down the run id that cleanup needs.
@@ -31,7 +36,7 @@ import type { Namespace } from "../../sync/env.ts";
 import { boundedText } from "./dev-probe.ts";
 import { deleteCredential, r2Config, readCredential } from "./r2-auth.mjs";
 import { sendDelete, signedSend } from "./r2-delete.mjs";
-import { keys, type CloudBucket, type SyncVolume } from "./volume.ts";
+import { keys, type CloudBucket, type Head, type SyncVolume } from "./volume.ts";
 
 export const DELETE_PROBE_PATH = "/api/cloud/dev/delete-probe";
 const LABEL = "cloud-delete-probe";
@@ -40,9 +45,7 @@ const HOSTS = new Set(["dev.sagebrush.space", "127.0.0.1"]), BUCKET = "sagebrush
 const VERSION = /^[0-9A-Za-z-]{0,64}$/;
 const RUN = /^[0-9a-f]{16}$/;
 const OPS = new Set(["run", "check", "cleanup"]);
-/** B's objects were all uploaded before its commit's HEAD, by R2's own times, or this long after at most */
-const HEAD_MS = 1000;
-/** ...and HEAD itself within this of the time it says (the volume's clock against R2's, and its PUT) */
+/** A HEAD the run wrote was uploaded within this of the time it says (the volume's clock against R2's, and its PUT) */
 const CLOCK_MS = 60_000;
 
 export interface DeleteProbeEnv {
@@ -54,6 +57,8 @@ export interface DeleteProbeEnv {
   SYNC_PREAUTH?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   CF_VERSION_METADATA?: { id: string };
 }
+/** (said of a volume left as it is: the runner looks for these words) */
+const NOT_OURS = "left as it is: something in it isn't the run's";
 type Step = { what: string; ok: boolean; status?: number; code?: string; count?: number };
 
 const enc = new TextEncoder();
@@ -76,15 +81,17 @@ async function contents(run: string, which: "A" | "B") {
 }
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 
-/** Every object of a volume, stored and staged: key, size, etag, upload time, and the SHA-256 of its bytes as read now. */
-async function inventory(b: CloudBucket, vid: string): Promise<{ key: string; size: number; etag: string; at: number; sha: string }[]> {
-  const out = [];
+/** Every object of a volume, stored and staged: key, size, etag, upload time, the SHA-256 of its bytes, and HEAD's text;
+ *  all from one read of the object (one that went since the listing is "gone"). */
+type Item = { key: string; size: number; etag: string; at: number; sha: string; text?: string };
+async function inventory(b: CloudBucket, vid: string): Promise<Item[]> {
+  const out: Item[] = [];
   for (const prefix of [`v/${vid}/`, `up/${vid}/`])
     for (let cursor: string | undefined; ; ) {
       const page = await b.list({ prefix, cursor, limit: 1000 });
       for (const o of page.objects) {
-        const got = await b.get(o.key);
-        out.push({ key: o.key, size: o.size, etag: o.etag, at: o.uploaded.getTime(), sha: got ? hex(await sha(await got.arrayBuffer())) : "gone" });
+        const got = await b.get(o.key), { size, etag, uploaded } = got ?? o, bytes = await got?.arrayBuffer();
+        out.push({ key: o.key, size, etag, at: uploaded.getTime(), sha: bytes ? hex(await sha(bytes)) : "gone", ...(bytes && o.key === keys.head(vid) ? { text: new TextDecoder().decode(bytes) } : {}) });
       }
       if (!page.truncated) break;
       cursor = page.cursor;
@@ -109,16 +116,45 @@ const refused = (a: Awaited<ReturnType<typeof answer>>, key: string) => (a.statu
 
 class Stop extends Error {}
 
-/** The note a run leaves when it passed, in B's staging: the deployment it was on (null: no such note). */
+/** The note a run leaves in B's staging when it passed: the deployment it was on, and the digests of B's inventory and of
+ *  its HEAD's entry there.  "ended" once a check has failed or a cleanup begun: the digests stay, the pass doesn't. */
+type Note = { state: "passed" | "ended"; version: string; inventory: string; head: string };
 const noteKey = (vid: string) => `up/${vid}/passed`;
-async function passedOn(b: CloudBucket, run: string): Promise<string | null> {
-  const r = await b.get(noteKey(await probeVid(run, "B"))), text = r ? await r.text() : "", head = label(run, "passed ");
-  return text.startsWith(head) && text.length > head.length && VERSION.test(text.slice(head.length)) ? text.slice(head.length) : null;
+const digest = async (x: unknown) => hex(await sha(JSON.stringify(x)));
+const writeNote = async (b: CloudBucket, run: string, n: Note) => void (await b.put(noteKey(await probeVid(run, "B")), [label(run, "note"), n.state, n.version, n.inventory, n.head].join("\n")));
+/** (null: no note, or not this run's) */
+async function readNote(b: CloudBucket, run: string): Promise<Note | null> {
+  const r = await b.get(noteKey(await probeVid(run, "B"))), text = r ? await r.text() : "", head = label(run, "note\n");
+  const m = text.startsWith(head) ? /^(passed|ended)\n([0-9A-Za-z-]{1,64})\n([0-9a-f]{64})\n([0-9a-f]{64})$/.exec(text.slice(head.length)) : null;
+  return m && { state: m[1] as Note["state"], version: m[2], inventory: m[3], head: m[4] };
 }
-/** Whether everything in the run's volume `which` is what a run writes, by its bytes (HEAD's by the device it names). */
+/** No check of this run passes from here on.  Throws if that couldn't be written: nothing may be deleted then. */
+async function endRun(b: CloudBucket, run: string): Promise<void> {
+  const n = await readNote(b, run);
+  if (n?.state === "passed") await writeNote(b, run, { ...n, state: "ended" });
+}
+const headEntry = (inv: Item[]) => inv.find((x) => x.text !== undefined);
+/** Whether `x` is the HEAD the run itself wrote in `which`, as created (generation 0) or committed (1): every field, and
+ *  uploaded when it says; and for B, once a run has passed, the very upload its note has. */
+async function headOurs(b: CloudBucket, run: string, which: "A" | "B", x: Item): Promise<boolean> {
+  const o = await contents(run, which), note = which === "B" ? await readNote(b, run) : null;
+  let h: Partial<Head> | null = null;
+  try {
+    h = JSON.parse(x.text!);
+  } catch {}
+  const at = h?.time_ms;
+  if (typeof at !== "number" || !(Math.abs(x.at - at) <= CLOCK_MS)) return false;
+  const as = (c: Pick<Head, "snapshot" | "generation" | "declared_bytes" | "index">): string => JSON.stringify({ v: 1, snapshot: c.snapshot, generation: c.generation, device: LABEL, time_ms: at, declared_bytes: c.declared_bytes, index: c.index, locator: null, sealed_meta: label(run, which) });
+  const written = [as({ snapshot: null, generation: 0, declared_bytes: 0, index: [] }), as({ snapshot: o.snapshot.name, generation: 1, declared_bytes: 1, index: [o.index.name] })];
+  return written.includes(x.text!) && (!note || note.head === (await digest(x)));
+}
+/** Whether everything in the run's volume `which` is what a run writes, by its bytes (HEAD's by headOurs). */
 async function onlyOurs(b: CloudBucket, run: string, which: "A" | "B"): Promise<boolean> {
   const vid = await probeVid(run, which), names = new Set([...Object.values(await contents(run, "A")), ...Object.values(await contents(run, "B"))].map((x) => x.name));
-  for (const x of await inventory(b, vid)) if (!names.has(x.sha) && !(which === "B" && x.key === noteKey(vid) && (await passedOn(b, run)) !== null) && !(x.key === keys.head(vid) && (await headOf(b, vid).catch(() => null))?.device === LABEL)) return false;
+  for (const x of await inventory(b, vid)) {
+    const ours = x.key === keys.head(vid) ? x.text !== undefined && (await headOurs(b, run, which, x)) : names.has(x.sha) || (which === "B" && x.key === noteKey(vid) && (await readNote(b, run)) !== null);
+    if (!ours) return false;
+  }
   return true;
 }
 /** The volume's own purge of `which`, called only if everything there is the run's; then what is still listed. */
@@ -133,7 +169,7 @@ async function purgeOurs(env: DeleteProbeEnv, run: string, which: "A" | "B"): Pr
 async function empty(env: DeleteProbeEnv, run: string, which: "A" | "B", what: string, steps: Step[]): Promise<void> {
   try {
     const r = await purgeOurs(env, run, which);
-    steps.push({ what, ok: r.left === 0 && (r.state === "deleting" || r.state === "deleted"), count: r.left, status: r.status });
+    steps.push({ what: r.state === "not ours" ? `${what} (${NOT_OURS})` : what, ok: r.left === 0 && (r.state === "deleting" || r.state === "deleted"), count: r.left, status: r.status });
   } catch {
     steps.push({ what, ok: false });
   }
@@ -175,7 +211,7 @@ async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: 
   const pushes: Record<string, string> = {}, reader = await readCredential(c.ok, A);
   const send = async (cr: typeof reader, q: Parameters<typeof signedSend>[2]) => answer(await signedSend(c.ok, cr, q));
   for (const [vid, o] of [[A, inA], [B, inB]] as const) {
-    const made = await vol(vid).create({ ...who, vid, sealed_meta: LABEL, config: b64(o.config.bytes), key_commitment: LABEL, key: b64(o.key.bytes) });
+    const made = await vol(vid).create({ ...who, vid, sealed_meta: label(run, vid === A ? "A" : "B"), config: b64(o.config.bytes), key_commitment: LABEL, key: b64(o.key.bytes) });
     step("a volume is made", "ok" in made);
     if (vid === A) {
       // (the binding wrote it, a signed request naming DEV's bucket reads it: they are one bucket)
@@ -194,9 +230,7 @@ async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: 
     pushes[vid] = rest!;
   }
   const before = await inventory(b, B);
-  step("the neighbour is whole", whole(before, inB, await headOf(b, B)), { count: before.length });
-  // (so that an object of B's written from here on is later than its HEAD by more than check allows)
-  await new Promise((r) => setTimeout(r, 3 * HEAD_MS));
+  step("the neighbour is whole", await whole(b, run, before), { count: before.length });
 
   // ---- one delete credential, A's, for all that follows: it works first, and still works last, so a refusal between is
   // R2's word on the request, not on a bad signature or an expired credential
@@ -239,24 +273,22 @@ async function runSteps(env: DeleteProbeEnv, run: string, steps: Step[], began: 
   step("nothing of A is listed", p.left === 0, { count: p.left });
   const after = await inventory(b, B);
   step("B is as it was: every key, byte, etag and upload time", JSON.stringify(after) === JSON.stringify(before), { count: after.length });
-  await b.put(noteKey(B), label(run, `passed ${env.CF_VERSION_METADATA!.id}`));
-  step("the pass is noted, for check", (await passedOn(b, run)) === env.CF_VERSION_METADATA!.id);
+  const note: Note = { state: "passed", version: env.CF_VERSION_METADATA!.id, inventory: await digest(before), head: await digest(headEntry(before)) };
+  await writeNote(b, run, note);
+  step("the pass is noted, for check", JSON.stringify(await readNote(b, run)) === JSON.stringify(note));
 }
 
-const headOf = async (b: CloudBucket, vid: string) => {
-  const r = await b.get(keys.head(vid));
-  return r ? (JSON.parse(await r.text()) as { generation: number; device: string; time_ms: number }) : null;
-};
-/** Whether a volume's inventory is exactly what a run put there, none of it written since its commit. */
-function whole(inv: Awaited<ReturnType<typeof inventory>>, o: Awaited<ReturnType<typeof contents>>, head: Awaited<ReturnType<typeof headOf>>): boolean {
-  if (head?.generation !== 1 || head.device !== LABEL) return false;
-  inv = inv.filter((x) => !/^up\/[^/]+\/passed$/.test(x.key)); // (the run's note, read by passedOn)
-  const written = inv.find((x) => /^v\/[^/]+\/HEAD$/.test(x.key))?.at;
+/** Whether B's inventory is exactly what a run put there; and, given the note, the very uploads the run ended with. */
+async function whole(b: CloudBucket, run: string, inv: Item[], note?: Note | null): Promise<boolean> {
+  const o = await contents(run, "B"), vid = await probeVid(run, "B");
+  inv = inv.filter((x) => x.key !== noteKey(vid)); // (the note itself: read by readNote)
+  const head = headEntry(inv);
+  if (!head || !(await headOurs(b, run, "B", head)) || (note && note.inventory !== (await digest(inv)))) return false;
   // (each object: its place without the volume's id and the push's, and its bytes; HEAD's are checked above)
   const got = inv.map((x) => { const [top, , ...rest] = x.key.split("/"); return top === "up" ? `up ${rest[1]} ${x.sha}` : rest[0] === "HEAD" ? "HEAD" : `${rest.join("/")} ${x.sha}`; }).sort();
   const n = (x: { name: string }, dir: string) => `${dir}${x.name} ${x.name}`;
   const want = ["HEAD", `config ${o.config.name}`, n(o.key, "keys/"), n(o.snapshot, "snapshots/"), n(o.index, "index/"), ...[o.pack, o.extra].map((x) => n(x, `data/${x.name.slice(0, 2)}/`)), ...[o.snapshot, o.index, o.pack, o.extra, o.left, o.spare].map((x) => `up ${x.name} ${x.name}`)].sort();
-  return JSON.stringify(got) === JSON.stringify(want) && written !== undefined && Math.abs(written - head.time_ms) <= CLOCK_MS && inv.every((x) => x.at <= written + HEAD_MS);
+  return JSON.stringify(got) === JSON.stringify(want);
 }
 
 /** The deployment the run passed on, if it did; and whether B was left for another check. */
@@ -267,29 +299,36 @@ async function probeCheck(env: DeleteProbeEnv, run: string, steps: Step[], out: 
   // (only a volume whose purge has begun: check never starts one)
   const h = await stub.head({ owner });
   if (!("error" in h && h.error.code === "deleted")) return void steps.push({ what: "A's purge had begun", ok: false, ...("error" in h ? { status: h.error.status } : {}) });
-  out.ran = await passedOn(b, run);
-  steps.push({ what: "the run passed, by its own note", ok: out.ran !== null });
-  // (listed before the purge is called again, which would delete what came back)
+  // ---- everything that is there to see, before anything is deleted
+  const note = await readNote(b, run), good = () => steps.every((s) => s.ok);
+  out.ran = note?.state === "passed" ? note.version : null;
+  steps.push({ what: "the run passed, by its own note, and no check of it has failed", ok: out.ran !== null });
   const back = (await inventory(b, A)).length;
   steps.push({ what: "nothing of A has come back", ok: back === 0, count: back });
+  const inv = await inventory(b, B);
+  steps.push({ what: "B is as the run left it: every key, byte, etag and upload time", ok: await whole(b, run, inv, note), count: inv.length });
+  // (a failure is written down before the purges below delete what showed it.  If that can't be written, this throws, and
+  // what showed it is still there for the next check)
+  if (!good()) await endRun(b, run);
   const p = await purgeOurs(env, run, "A");
+  // (only too early: B stays for the next check.  Otherwise this check was the last word, passed or not)
+  const early = good() && p.state === "deleting" && p.left === 0;
+  if (!early && !(p.state === "deleted" && p.left === 0)) await endRun(b, run);
   steps.push({ what: "A's purge says deleted", ok: p.state === "deleted", status: p.status });
   steps.push({ what: "nothing of A is listed", ok: p.left === 0, count: p.left });
-  const inv = await inventory(b, B);
-  // (its bytes and upload times; run compared etags too, and the same bytes have the same etag)
-  steps.push({ what: "B is whole, and nothing of it was written since its commit", ok: whole(inv, await contents(run, "B"), await headOf(b, B)), count: inv.length });
-  // (only too early: B stays for the next check.  Otherwise this check was the last word, passed or not)
-  if (p.state === "deleting" && steps.filter((s) => !s.ok).length === 1) return void (out.again = true);
+  if (early) return void (out.again = true);
   await empty(env, run, "B", "B is emptied, its check done", steps);
 }
 
 async function probeCleanup(env: DeleteProbeEnv, run: string, steps: Step[]): Promise<void> {
+  // (first of all: it deletes what a check would have seen)
+  await endRun(env.CLOUD_BUCKET!, run);
   for (const which of ["A", "B"] as const) {
     const what = `${which} is deleted, with nothing left`;
     // (one that throws doesn't keep the other from its cleanup)
     try {
       const r = await purgeOurs(env, run, which);
-      steps.push({ what, ok: r.state === "deleted" && r.left === 0, count: r.left, status: r.status });
+      steps.push({ what: r.state === "not ours" ? `${what} (${NOT_OURS})` : what, ok: r.state === "deleted" && r.left === 0, count: r.left, status: r.status });
     } catch {
       steps.push({ what, ok: false });
     }

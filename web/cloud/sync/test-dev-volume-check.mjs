@@ -35,14 +35,19 @@ let bucket;
 async function s3(req, body, mode) {
   const url = new URL(req.url, `https://${HOST}`), h = (n) => (n === "host" ? HOST : (req.headers[n] ?? ""));
   const no = (code, status = 403) => ({ status, body: `<?xml version="1.0"?><Error><Code>${code}</Code><Message>${url.href}</Message></Error>` });
-  const site = h("origin") === SITE, cors = site ? { "access-control-allow-origin": SITE, ...(mode === "cors-hides-range" ? {} : { "access-control-expose-headers": "etag, content-range" }) } : {};
+  const site = h("origin") === SITE, get = req.method === "GET" || h("access-control-request-method") === "GET", open = mode === "cors-any-site" || (mode === "cors-any-site-reads" && get) || (mode === "cors-star-reads" && get);
+  const to = mode === "cors-star-reads" && get ? "*" : h("origin");
+  const cors = (site && mode !== "cors-get-no-origin") || (h("origin") && (open || mode === "reads-any-site")) ? { "access-control-allow-origin": to, ...(mode === "cors-hides-range" ? {} : { "access-control-expose-headers": "etag, content-range" }) } : {};
   if (req.method === "OPTIONS") {
     const asked = h("access-control-request-headers").split(","), allowed = ["content-type", "range", "x-amz-checksum-sha256", ...(mode === "cors-any-header" ? ["authorization"] : [])];
-    if (mode === "cors-none" || (!site && mode !== "cors-any-site") || !asked.every((x) => allowed.includes(x))) return { status: 403 };
-    return { status: 204, headers: { "access-control-allow-origin": h("origin"), "access-control-allow-headers": allowed.join(", ") } };
+    if (mode === "preflight-503" && (!site || asked.includes("authorization"))) return { status: 503 };
+    if (mode === "cors-says-no-with-204" && (!site || asked.includes("authorization"))) return { status: 204 };
+    const methods = mode === "cors-no-methods" ? null : ({ "cors-get-only": "GET", "cors-lower-case": "get, put" }[mode] ?? "GET, PUT");
+    if (mode === "cors-none" || (!site && !open) || !asked.every((x) => allowed.includes(x))) return { status: 403 };
+    return { status: 204, headers: { ...(mode === "preflight-no-origin" ? {} : { "access-control-allow-origin": to }), "access-control-allow-headers": allowed.join(", "), ...(methods ? { "access-control-allow-methods": methods } : {}) } };
   }
   const q = url.searchParams, signed = q.get("X-Amz-SignedHeaders").split(";"), scope = q.get("X-Amz-Credential").split("/").slice(1);
-  if (signed.some((n) => !h(n)) && mode !== "no-checksum-needed") return no("SignatureDoesNotMatch");
+  if (signed.some((n) => !h(n)) && mode !== "no-checksum-needed") return no(mode === "expired-first" ? "ExpiredRequest" : "SignatureDoesNotMatch");
   const sent = (method, path) => {
     const query = [...q].filter(([k]) => k !== "X-Amz-Signature").map((kv) => kv.map(encodeURIComponent).join("=")).sort().join("&");
     const canonical = [method, path, query, ...signed.map((n) => `${n}:${h(n)}`), "", q.get("X-Amz-SignedHeaders"), "UNSIGNED-PAYLOAD"].join("\n");
@@ -50,10 +55,11 @@ async function s3(req, body, mode) {
     return mac(key, ["AWS4-HMAC-SHA256", q.get("X-Amz-Date"), scope.join("/"), sha(canonical)].join("\n")).toString("hex") === q.get("X-Amz-Signature");
   };
   const waived = (mode === "any-key" && req.method === "PUT") || (mode === "any-method" && req.method === "DELETE") || (mode === "no-checksum-needed" && !h("x-amz-checksum-sha256"));
-  if (!sent(req.method, url.pathname) && !waived) return no("SignatureDoesNotMatch");
+  if (!sent(req.method, url.pathname) && !waived) return mode === "expired" ? no("ExpiredRequest") : no("SignatureDoesNotMatch");
   const name = decodeURIComponent(url.pathname.slice("/sagebrush-cloud-dev/".length));
   if (req.method === "DELETE") return { status: 204 };
   if (req.method === "PUT") {
+    if (mode === "slow-down" && h("x-amz-checksum-sha256") !== createHash("sha256").update(body).digest("base64")) return no("SlowDown", 429);
     const sum = h("x-amz-checksum-sha256");
     if (sum && sum !== createHash("sha256").update(body).digest("base64") && mode !== "any-bytes") return no("BadDigest", 400);
     // (a URL moved to another key: said to be stored, and not, so the rest of the run is as it was)
@@ -65,7 +71,11 @@ async function s3(req, body, mode) {
   let b = Buffer.from(await o.arrayBuffer());
   if (mode === "changed-bytes") b = Buffer.from(b.map((x) => x ^ 1));
   const m = mode === "no-range" ? null : /^bytes=(\d+)-(\d+)$/.exec(h("range"));
-  return m ? { status: 206, headers: { ...cors, "content-range": `bytes ${m[1]}-${m[2]}/${b.length}` }, body: b.subarray(+m[1], +m[2] + 1) } : { status: 200, headers: cors, body: b };
+  if (m && site && mode === "range-500") return { status: 500, headers: cors };
+  if (!site && h("origin") && mode === "elsewhere-503") return { status: 503 };
+  if (m && site && mode === "range-200") return { status: 200, headers: { ...cors, "content-range": `bytes ${m[1]}-${m[2]}/${b.length}` }, body: b.subarray(+m[1], +m[2] + 1) };
+  if (m && site && mode === "range-other-bytes") return { status: 206, headers: { ...cors, "content-range": `bytes ${m[1]}-${m[2]}/${b.length}` }, body: b.subarray(+m[1] + 1, +m[2] + 2) };
+  return m ? { status: 206, headers: { ...cors, ...(site && mode === "range-unsaid" ? {} : { "content-range": `bytes ${m[1]}-${m[2]}/${b.length}` }) }, body: b.subarray(+m[1], +m[2] + 1) } : { status: 200, headers: cors, body: b };
 }
 const hanging = new Map();
 const storage = createServer(async (req, res) => {
@@ -137,22 +147,40 @@ try {
     ["changed-bytes", "the config reads back the same: 200"],
     ["no-range", "one range of it: 200"],
     ["cors-none", "the site's pages may upload: 403"],
-    ["cors-any-site", "another site's pages may not: 204"],
-    ["cors-any-header", "nor any page with an authorization header: 204"],
-    ["cors-hides-range", "a page can read content-range: 206"],
+    ["cors-get-only", "the site's pages may upload: 204"],
+    ["cors-no-methods", "the site's pages may upload: 204"],
+    ["cors-lower-case", "the site's pages may upload: 204"],
+    ["cors-any-site", "another site's pages may not upload: 204"],
+    ["cors-any-site-reads", "nor read a range: 204"],
+    ["cors-star-reads", "nor read a range: 204"],
+    ["cors-any-header", "nor any page send an authorization header: 204"],
+    ["cors-get-no-origin", "a page gets a range of it: 206"],
+    ["cors-hides-range", "and can read its content-range: 206"],
+    ["range-unsaid", "a page gets a range of it: 206"],
+    ["range-500", "a page gets a range of it: 500"],
+    ["range-other-bytes", "a page gets a range of it: 206"],
+    // (answers that say nothing either way)
+    ["slow-down", "other bytes of the same length are refused: 429 SlowDown"],
+    ["preflight-no-origin", "the site's pages may upload: 204"],
+    ["range-200", "a page gets a range of it: 200"],
+    ["reads-any-site", "another site's page can't read a range: 206"],
+    ["elsewhere-503", "another site's page can't read a range: 503"],
+    ["expired-first", "the checksum header left out: 403 ExpiredRequest"],
+    ["expired", "an upload URL moved to HEAD: 403 ExpiredRequest"],
+    ["preflight-503", "another site's pages may not upload: 503"],
     ["uploads-elsewhere", "upload URLs, to DEV's bucket on R2: 200"],
     ["reads-elsewhere", "read URLs, to DEV's bucket on R2: 200"],
     ["drops", "every request got an answer"],
   ];
-  const right = async () => {
-    const r = await run("right");
+  const right = async (mode) => {
+    const r = await run(mode);
     ok(r.code === 0 && r.failed.length === 0, `right answers pass: ${r.failed.join("; ") || r.result}`);
     const n = r.out.split("\n").filter((l) => l.startsWith("PASS ")).length;
-    ok(n === 25 && r.result === `RESULT: volume-check PASSED, ${n} of ${n} checks (DEV build 1234)`, `one line says so: ${r.result}`);
+    ok(n === 29 && r.result === `RESULT: volume-check PASSED, ${n} of ${n} checks (DEV build 1234)`, `one line says so: ${r.result}`);
     ok(r.summary === r.result + "\n", "the run's summary is that line");
     ok(/other bytes of the same length are refused: 400 BadDigest/.test(r.out) && /moved to config: 403 SignatureDoesNotMatch/.test(r.out), "R2's error codes are said");
     ok(r.sent[0].path === "/auth/dev" && r.sent.every((x) => x.to === SITE || x.to === `https://${HOST}`), "it talks to DEV's site and R2 only");
-    dead(r, "right");
+    dead(r, mode);
   };
   const wrong = async ([mode, what]) => {
     const r = await run(mode);
@@ -179,7 +207,11 @@ try {
     const none = await run("no token", { token: "" });
     ok(none.code === 2 && none.sent.length === 0, "no token: nothing is asked");
   };
-  await Promise.all([right(), kept(), refused(), interrupted("SIGTERM"), interrupted("SIGINT"), ...WRONG.map(wrong)]);
+  // (ten at a time: they are one account's sessions, and an account's oldest end when it has too many)
+  const all = [() => right("right"), () => right("cors-says-no-with-204"), kept, refused, () => interrupted("SIGTERM"), () => interrupted("SIGINT"), ...WRONG.map((w) => () => wrong(w))];
+  await Promise.all(Array.from({ length: 10 }, async () => {
+    for (let next; (next = all.shift()); ) await next();
+  }));
 } finally {
   await h.stop();
   storage.closeAllConnections();

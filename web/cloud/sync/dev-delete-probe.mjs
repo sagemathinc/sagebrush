@@ -67,6 +67,7 @@ console.log(`not covered: ${NOT_COVERED}`);
 if (op === "run" && record.pass) console.log(`next: OP=check RUN=${run} in 70 minutes to 40 hours`);
 else if (a.again) console.log(`next: OP=check RUN=${run} again (the volumes are as they were), within 40 hours of the run`);
 else if (op === "run" && record.steps.length && !record.steps.some((s) => s.what === "cloud volumes are on")) console.log("nothing was made: no cleanup is needed");
+else if ([...record.steps, ...(record.cleanup ?? [])].some((s) => s.what?.includes("left as it is"))) console.log("next: a person looks at what is in the volume left as it is (another cleanup leaves it too), then OP=cleanup for the other volume, in 70 minutes or more");
 else if (op !== "cleanup" || !record.pass) console.log(`next: OP=cleanup RUN=${run} in 70 minutes or more, and again until it passes`);
 console.log(`record: ${file}`);
 process.exit(record.pass ? 0 : 1);

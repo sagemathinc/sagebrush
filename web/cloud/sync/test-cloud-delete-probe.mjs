@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dispatch } from "../../miniflare-dispatch.mjs";
 import { startCloud } from "./test-harness.mjs";
 
 let count = 0, failures = 0;
@@ -51,7 +52,7 @@ async function s3(req) {
   const vid = cred.paths.prefixPaths[0].split("/")[1], mode = modes.get(vid)?.mode ?? "request", other = modes.get(vid)?.other;
   const allowed = (k) => cred.paths.prefixPaths.some((p) => k.startsWith(p)) || cred.paths.objectPaths.includes(k);
   const name = decodeURIComponent(url.pathname.slice("/sagebrush-cloud-dev/".length));
-  seen.push({ at: Date.now(), vid, mode, method: req.method, query: url.search, name });
+  seen.push({ vid, mode, method: req.method, query: url.search, name });
   if (req.method === "POST" && url.search === "?delete=") {
     if (h("content-md5") !== createHash("md5").update(body).digest("base64")) return no("BadDigest", 400);
     const names = [...body.toString().matchAll(/<Key>([^<]*)<\/Key>/g)].map((x) => x[1]), out = names.filter((n) => !allowed(n)), mine = names.filter(allowed);
@@ -75,6 +76,7 @@ async function s3(req) {
     if (mode === "last-does-nothing" && seen.filter((s) => s.vid === vid && s.method === "POST").length === 5) return new Response("<DeleteResult/>");
     // (expired after the refusals: the last delete, or the purge, finds it out)
     if (mode === "expires" && seen.filter((s) => s.vid === vid && s.method === "POST").length > 4) return no("ExpiredToken");
+    if (modes.get(vid)?.down?.()) return no("ServiceUnavailable", 503);
     if (names.some((n) => n.endsWith("/config")) && other) {
       const k = `v/${other}/config`;
       if (mode === "purge-touches-b") await bucket.put(k, await (await bucket.get(k)).arrayBuffer());
@@ -153,9 +155,6 @@ try {
     ok(mode === "keys" ? mixed?.status === 200 && mixed.code === "AccessDenied" && mixed.count === 1 : mixed?.status === 403 && mixed.code === "AccessDenied" && mixed.count === 0, `${mode}: the mixed request's answer is recorded: ` + JSON.stringify(mixed));
     ok((await under(A)).length === 0 && (await under(B)).length === 14, `${mode}: A is gone and B whole, with the note: ${(await under(B)).length}`);
     ok((await at(A).head({ owner: ownerOf(run) })).error?.status === 410 && "ok" in (await at(B).head({ owner: ownerOf(run) })), `${mode}: A answers 410, B its HEAD`);
-    // (nothing is tried until B's HEAD is old enough for check to tell a later write from the run's own)
-    const first = seen.find((s) => s.vid === A && s.method === "POST").at, head = JSON.parse(await (await bucket.get(`v/${B}/HEAD`)).text()).time_ms;
-    ok(first - head > 2000, `${mode}: the first delete came after the wait: ${first - head} ms`);
     // (the same id again: refused before anything is written)
     const again = await probe("run", run);
     ok(!again.pass && again.steps.length === 4 && (await under(A)).length === 0 && (await under(B)).length === 14, `${mode}: a second run of the id is refused, and empties nothing: ` + failed(again));
@@ -170,11 +169,12 @@ try {
   };
   // ---- every way of being wrong fails, at its own step
   // (and then both volumes are emptied, unless that R2 is one that can't; then the answer says which wasn't)
+  const LEFT = " (left as it is: something in it isn't the run's)";
   const LEAVES = { "deletes-nothing": "A", expires: "A", "purge-keeps-one": "A", "purge-adds-to-b": "B" };
   const wrong = async ([mode, what]) => {
     const run = start(mode), j = await probe("run", run), bad = j.steps.filter((s) => !s.ok).map((s) => s.what), leaves = LEAVES[mode];
-    ok(!j.pass && bad[0] === what && bad.slice(1).join() === (leaves ? `after the failure, ${leaves} is emptied` : ""), `${mode}: fails at "${what}": ${failed(j) || "passed"}`);
-    ok(j.steps.at(-1).what === "after the failure, B is emptied" && j.steps.at(-2).what === "after the failure, A is emptied", `${mode}: emptying both is tried last`);
+    ok(!j.pass && bad[0] === what && bad.slice(1).join() === (leaves ? `after the failure, ${leaves} is emptied${mode === "purge-adds-to-b" ? LEFT : ""}` : ""), `${mode}: fails at "${what}": ${failed(j) || "passed"}`);
+    ok(j.steps.at(-1).what.startsWith("after the failure, B is emptied") && j.steps.at(-2).what === "after the failure, A is emptied", `${mode}: emptying both is tried last`);
     for (const w of ["A", "B"]) ok(((await under(vidOf(run, w))).length > 0) === (w === leaves), `${mode}: ${w} is ${w === leaves ? "reported as left" : "empty"} after the failure`);
   };
   const WRONG = [
@@ -207,7 +207,8 @@ try {
     ["purge-adds-to-b", "B is as it was: every key, byte, etag and upload time"],
   ];
   // ---- check: a volume changed after the run in any way, or A's purge never begun.  It then empties B all the same
-  const WHOLE = "B is whole, and nothing of it was written since its commit";
+  const WHOLE = "B is as the run left it: every key, byte, etag and upload time", PASSED = "the run passed, by its own note, and no check of it has failed";
+  const EMPTIED = "B is emptied, its check done";
   const changed = async ([name, change, want, left, early, leftB = 0]) => {
     const run = start("request"), A = vidOf(run, "A"), B = vidOf(run, "B");
     ok((await probe("run", run)).pass, `${name}: (control) the run passes`);
@@ -216,25 +217,60 @@ try {
     const j = await probe("check", run);
     ok(!j.pass && failed(j) === want, `${name}: check fails: ${failed(j)}`);
     ok((await under(A)).length === left && (await under(B)).length === leftB, `${name}: ${leftB || "nothing"} left in B, ${left} in A`);
+    // (that was the last word: neither another check nor one after a cleanup passes, and what was left stays left)
+    const kept = JSON.stringify((await under(B)).filter((o) => !o.key.endsWith("/passed")).map((o) => [o.key, o.etag, o.uploaded])), more = await probe("check", run), c = await probe("cleanup", run);
+    ok(!more.pass && more.again === undefined && more.ran === null && failed(more).includes(PASSED), `${name}: no later check passes: ${failed(more)}`);
+    ok(JSON.stringify((await under(B)).filter((o) => !o.key.endsWith("/passed")).map((o) => [o.key, o.etag, o.uploaded])) === kept && failed(c).includes("B is deleted, with nothing left" + LEFT) === leftB > 0, `${name}: a cleanup ${leftB ? "leaves B as it is, and says so" : "has nothing to leave"}: ${failed(c)}`);
   };
   const again = async (k) => bucket.put(k, await (await bucket.get(k)).arrayBuffer());
   const CHANGED = [
     ["an object of B's written again, the same bytes", ({ B }) => again(`v/${B}/config`), WHOLE, 0],
     ["an object of B's gone", async ({ B }) => bucket.delete((await under(B))[5].key), WHOLE, 0],
     // (too early, but B is damaged already: a later check could say nothing more)
-    ["an object of B's gone, and the check too early", async ({ B }) => bucket.delete((await under(B))[5].key), `A's purge says deleted; ${WHOLE}`, 0, true],
+    ["an object of B's gone, and the check too early", async ({ B }) => bucket.delete((await under(B))[5].key), `${WHOLE}; A's purge says deleted`, 0, true],
     // (every other object is still older than HEAD)
     ["B's HEAD written an hour after the time it says", async ({ B }) => {
       const k = `v/${B}/HEAD`, head = JSON.parse(await (await bucket.get(k)).text());
       await bucket.put(k, JSON.stringify({ ...head, time_ms: head.time_ms - 3600_000 }));
-    }, WHOLE, 0],
+    }, `${WHOLE}; ${EMPTIED}${LEFT}`, 0, false, 14],
+    // (HEAD again, by something else: the same bytes; another run's; this run's own as it was before its commit)
+    ["B's HEAD written again, the same bytes", ({ B }) => again(`v/${B}/HEAD`), `${WHOLE}; ${EMPTIED}${LEFT}`, 0, false, 14],
+    ["B's HEAD written again, and the check too early", ({ B }) => again(`v/${B}/HEAD`), `${WHOLE}; A's purge says deleted; ${EMPTIED}${LEFT}`, 0, true, 14],
+    ["another run's HEAD in B", async ({ B }) => {
+      const other = start("request");
+      ok((await probe("run", other)).pass, "(control) the other run passes");
+      await bucket.put(`v/${B}/HEAD`, await (await bucket.get(`v/${vidOf(other, "B")}/HEAD`)).arrayBuffer());
+    }, `${WHOLE}; ${EMPTIED}${LEFT}`, 0, false, 14],
+    ["B's HEAD as another device's commit", async ({ B }) => {
+      const k = `v/${B}/HEAD`, head = JSON.parse(await (await bucket.get(k)).text());
+      await bucket.put(k, JSON.stringify({ ...head, generation: 2, time_ms: Date.now() }));
+    }, `${WHOLE}; ${EMPTIED}${LEFT}`, 0, false, 14],
+    ["B's HEAD gone", ({ B }) => bucket.delete(`v/${B}/HEAD`), WHOLE, 0],
+    ["B's HEAD not JSON", ({ B }) => bucket.put(`v/${B}/HEAD`, "{"), `${WHOLE}; ${EMPTIED}${LEFT}`, 0, false, 14],
     ["an object of A's own that came back", ({ run, A }) => bucket.put(`v/${A}/config`, text(run, "A", "config")), "nothing of A has come back", 0],
     // (not the run's bytes: never deleted, and said)
-    ["no note of a pass", ({ B }) => bucket.delete(`up/${B}/passed`), "the run passed, by its own note", 0],
-    ["another run's note", ({ B }) => bucket.put(`up/${B}/passed`, "cloud-delete-probe\nffffffffffffffff\npassed v-1"), "the run passed, by its own note; B is emptied, its check done", 0, false, 14],
+    ["no note of a pass", ({ B }) => bucket.delete(`up/${B}/passed`), PASSED, 0],
+    ["another run's note", ({ B }) => bucket.put(`up/${B}/passed`, "cloud-delete-probe\nffffffffffffffff\npassed v-1"), `${PASSED}; ${EMPTIED}${LEFT}`, 0, false, 14],
+    ["another run's note, well formed", async ({ run, B }) => bucket.put(`up/${B}/passed`, (await (await bucket.get(`up/${B}/passed`)).text()).replace(run, "ffffffffffffffff")), `${PASSED}; ${EMPTIED}${LEFT}`, 0, false, 14],
     ["a stranger's object in A", ({ A }) => bucket.put(`v/${A}/data/late`, "x"), "nothing of A has come back; A's purge says deleted; nothing of A is listed", 1],
   ];
   const [one] = await Promise.all([sound("request"), sound("keys"), ...WRONG.map(wrong), ...CHANGED.map(changed)]);
+  // ---- a check that saw a failure while storage was failing: once storage is back, no check of that run passes
+  // (B's purge gets 503s, so B is still whole for the second check; or, in the second case, a cleanup came between)
+  const outage = async (between) => {
+    const run = start("request"), A = vidOf(run, "A"), B = vidOf(run, "B");
+    let down = true;
+    modes.set(B, { mode: "request", down: () => down });
+    ok((await probe("run", run)).pass, "outage: (control) the run passes");
+    await at(A).testAhead({ ms: 71 * 60_000 });
+    await bucket.put(`v/${A}/config`, text(run, "A", "config"));
+    const first = between === "cleanup" ? await probe("cleanup", run) : await probe("check", run);
+    ok(!first.pass && (await under(A)).length === 0 && (await under(B)).length === 14, `outage, ${between}: A's returned object is deleted, B isn't: ${failed(first)}`);
+    down = false;
+    const second = await probe("check", run);
+    ok(!second.pass && second.ran === null && failed(second) === PASSED, `outage, ${between}: the next check doesn't pass: ${failed(second) || "passed"}`);
+  };
+  await Promise.all(["check", "cleanup"].map(outage));
   {
     const run = "00000000000000aa", never = await probe("check", run);
     ok(failed(never) === "A's purge had begun" && !never.pass, "a run that never was: check fails");
@@ -244,7 +280,7 @@ try {
   // ---- DEV by name: another host, and nothing is touched
   {
     const run = start("request"), n0 = seen.length;
-    const r = await h.mf.dispatchFetch("https://dev.example.com" + PATH, { method: "POST", body: JSON.stringify({ op: "run", run, token: TOKEN, version: "v-1" }) }), j = await r.json();
+    const r = await dispatch(h.mf, "https://dev.example.com" + PATH, { method: "POST", body: JSON.stringify({ op: "run", run, token: TOKEN, version: "v-1" }) }), j = await r.json();
     ok(!j.pass && j.steps.length === 1 && failed(j) === "this is DEV: its site, and the bucket its signed requests name" && seen.length === n0, "another host: refused at its first step: " + JSON.stringify(j));
     ok((await at(vidOf(run, "A")).head({ owner: ownerOf(run) })).error?.status === 404 && (await under(vidOf(run, "A"))).length === 0, "and no volume was made");
     const wrongV = await probe("run", run, "v-2"), none = await probe("run", run, "");
@@ -255,7 +291,7 @@ try {
   const broken = start("request");
   for (const which of ["A", "B"]) {
     const vid = vidOf(broken, which);
-    await at(vid).create({ owner: ownerOf(broken), device: "cloud-delete-probe", vid, sealed_meta: "m", config: b64(text(broken, which, "config")), key_commitment: "k" });
+    await at(vid).create({ owner: ownerOf(broken), device: "cloud-delete-probe", vid, sealed_meta: `cloud-delete-probe\n${broken}\n${which}`, config: b64(text(broken, which, "config")), key_commitment: "k" });
     await bucket.put(`up/${vid}/p/x`, text(broken, which, "left"));
   }
   for (const run of [one.run, broken]) {
@@ -267,9 +303,13 @@ try {
     ok((await probe("cleanup", run)).pass, "and again: still done");
   }
   // (a volume at a probe's id that isn't the probe's own, by its objects or by its account, is never deleted)
-  for (const [owner, device, config, what] of [["probe", "cloud-delete-probe", "other", "an object that isn't the run's"], ["probe", "d", null, "a HEAD that isn't the run's"], ["someone", "cloud-delete-probe", null, "another account's volume"]]) {
+  for (const [owner, device, config, what, meta, late] of [["probe", "cloud-delete-probe", "other", "an object that isn't the run's"], ["probe", "d", null, "a HEAD of another device's"], ["probe", "cloud-delete-probe", null, "another run's HEAD", "cloud-delete-probe\nffffffffffffffff\nB"], ["probe", "cloud-delete-probe", null, "the run's HEAD, uploaded an hour after the time it says", undefined, 3600_000], ["someone", "cloud-delete-probe", null, "another account's volume"]]) {
     const run = start("request"), vid = vidOf(run, "B");
-    await at(vid).create({ owner: owner === "probe" ? ownerOf(run) : owner, device, vid, sealed_meta: "m", config: b64(config ?? text(run, "B", "config")), key_commitment: "k" });
+    await at(vid).create({ owner: owner === "probe" ? ownerOf(run) : owner, device, vid, sealed_meta: meta ?? `cloud-delete-probe\n${run}\nB`, config: b64(config ?? text(run, "B", "config")), key_commitment: "k" });
+    if (late) {
+      const k = `v/${vid}/HEAD`, head = JSON.parse(await (await bucket.get(k)).text());
+      await bucket.put(k, JSON.stringify({ ...head, time_ms: head.time_ms - late }));
+    }
     const n0 = (await under(vid)).length, c = await probe("cleanup", run), r = await probe("run", run);
     ok(!c.pass && !r.pass && n0 === 2 && (await under(vid)).length === 2, `${what}: refused, and left as it was: ${failed(c)} / ${failed(r)}`);
   }
@@ -322,6 +362,8 @@ try {
     ok((await runner(ask)).code === 1, "a check answered by another deployment: a failure");
     lie = { pass: false, again: true, steps: [{ what: "one", ok: false }] };
     ok((await runner(ask)).out.includes("next: OP=check RUN=0123456789abcdef again"), "a check to repeat says so, not a cleanup");
+    lie = { pass: false, steps: [{ what: "B is emptied (left as it is: something in it isn't the run's)", ok: false }] };
+    ok((await runner(ask)).out.includes("next: a person looks at what is in the volume left as it is"), "a volume left as it is: a person looks, a cleanup alone doesn't end it");
     lie = null;
     const sum = readFileSync(env.GITHUB_STEP_SUMMARY, "utf8");
     ok(sum.includes(LINE) && !sum.includes(TOKEN) && !readdirSync(env.OUT_DIR).some((f) => readFileSync(join(env.OUT_DIR, f), "utf8").includes("not-for-the-record")), "the summary has the line, and no token; a record only its own fields");

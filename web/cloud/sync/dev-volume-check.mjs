@@ -88,19 +88,22 @@ async function checks() {
   const [us, up, uo] = urls;
   const put = (x, body, headers = x.headers) => send(x.url, { method: "PUT", headers, body });
   // ---- what an upload URL must refuse: other bytes, no checksum, another key, another method
-  r = await put(uo, randomBytes(2048));
-  ok(r.status >= 400 && r.status < 500, `other bytes of the same length are refused: ${await code(r)}`);
-  r = await put(uo, other, {});
-  ok(r.status === 403, `the checksum header left out: ${await code(r)}`);
+  // (each by R2's own word for it: a 429, a 5xx or an expired URL refuses nothing.  The first says besides that this URL's
+  // signature is good, so the refusals after it aren't a bad URL's)
+  let says = await code(await put(uo, randomBytes(2048)));
+  ok(says === "400 BadDigest", `other bytes of the same length are refused: ${says}`);
+  const denied = (says) => says === "403 SignatureDoesNotMatch" || says === "403 AccessDenied";
+  says = await code(await put(uo, other, {}));
+  ok(denied(says), `the checksum header left out: ${says}`);
   for (const [what, key] of [["HEAD", `v/${vid}/HEAD`], ["config", `v/${vid}/config`]]) {
     const x = new URL(uo.url);
     x.pathname = `/sagebrush-cloud-dev/${key}`;
-    r = await put({ ...uo, url: x.href }, other);
-    ok(r.status === 403, `an upload URL moved to ${what}: ${await code(r)}`);
+    says = await code(await put({ ...uo, url: x.href }, other));
+    ok(denied(says), `an upload URL moved to ${what}: ${says}`);
   }
   // (the same body and headers, so that only the method differs from what was signed)
-  r = await send(uo.url, { method: "DELETE", headers: uo.headers, body: other });
-  ok(r.status === 403, `an upload URL used to delete: ${await code(r)}`);
+  says = await code(await send(uo.url, { method: "DELETE", headers: uo.headers, body: other }));
+  ok(denied(says), `an upload URL used to delete: ${says}`);
   // ---- written, committed, read back
   r = await put(us, snap);
   need(r.status === 200, `upload the snapshot: ${await code(r)}`);
@@ -118,25 +121,42 @@ async function checks() {
   ok((await same(r, pack)) && r.status === 200, `the pack reads back the same: ${r.status}`);
   r = await send(reads[1], { headers: { range: "bytes=100-199" } });
   ok((await same(r, pack.subarray(100, 200))) && r.status === 206, `one range of it: ${r.status}`);
-  // ---- the bucket's CORS policy, as a browser asks: the site's pages may PUT and GET with their headers; no other site,
-  // and no other header
+  // ---- the bucket's CORS policy, judged as a browser does (the Fetch Standard, for a request without credentials): the
+  // site's pages may PUT and GET with their headers, and read a range; no other site may, and no other header
+  const list = (r, name) => (r.headers.get(name) ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const opens = (r, origin) => [origin, "*"].includes(r.headers.get("access-control-allow-origin"));
   const preflight = async (url, method, origin, header) => {
     const r = await send(url, { method: "OPTIONS", headers: { origin, "access-control-request-method": method, "access-control-request-headers": header } });
     await cut(r);
-    const to = r.headers.get("access-control-allow-origin"), may = (r.headers.get("access-control-allow-headers") ?? "").toLowerCase().split(",").map((h) => h.trim());
-    return { status: r.status, yes: r.ok && (to === origin || to === "*") && header.split(",").every((h) => may.includes(h) || may.includes("*")) };
+    const methods = list(r, "access-control-allow-methods"), may = list(r, "access-control-allow-headers").map((h) => h.toLowerCase());
+    // (GET needs no naming; "*" never covers authorization)
+    const yes = r.ok && opens(r, origin) && (method === "GET" || methods.includes(method) || methods.includes("*")) && header.split(",").every((h) => may.includes(h) || (may.includes("*") && h !== "authorization"));
+    // (a refusal is an answer that says no: 403, or a success without the permission.  Any other status says nothing)
+    return { status: r.status, yes, no: !yes && (r.ok || r.status === 403) };
   };
+  const ELSEWHERE = "https://elsewhere.example";
   let q = await preflight(uo.url, "PUT", SITE, "content-type,x-amz-checksum-sha256");
   ok(q.yes, `the site's pages may upload: ${q.status}`);
   q = await preflight(reads[1], "GET", SITE, "range");
   ok(q.yes, `the site's pages may read a range: ${q.status}`);
-  q = await preflight(uo.url, "PUT", "https://elsewhere.example", "x-amz-checksum-sha256");
-  ok(!q.yes, `another site's pages may not: ${q.status}`);
+  q = await preflight(uo.url, "PUT", ELSEWHERE, "x-amz-checksum-sha256");
+  ok(q.no, `another site's pages may not upload: ${q.status}`);
+  q = await preflight(reads[1], "GET", ELSEWHERE, "range");
+  ok(q.no, `nor read a range: ${q.status}`);
   q = await preflight(uo.url, "PUT", SITE, "authorization");
-  ok(!q.yes, `nor any page with an authorization header: ${q.status}`);
-  r = await send(reads[1], { headers: { origin: SITE, range: "bytes=0-9" } });
-  await cut(r);
-  ok(/(?:^|[\s,])(?:content-range|\*)(?:[\s,]|$)/i.test(r.headers.get("access-control-expose-headers") ?? ""), `a page can read content-range: ${r.status}`);
+  ok(q.no, `nor any page send an authorization header: ${q.status}`);
+  // (the reads themselves: a page gets the range and its Content-Range; another site's page gets nothing, asking for a
+  // range or, with no preflight at all, for the whole object)
+  const ten = { range: "bytes=0-9" };
+  r = await send(reads[1], { headers: { origin: SITE, ...ten } });
+  const right = (await same(r, pack.subarray(0, 10))) && r.status === 206 && r.headers.get("content-range") === `bytes 0-9/${pack.length}`;
+  ok(right && opens(r, SITE), `a page gets a range of it: ${r.status}`);
+  ok(right && opens(r, SITE) && list(r, "access-control-expose-headers").some((h) => /^(?:content-range|\*)$/i.test(h)), `and can read its content-range: ${r.status}`);
+  for (const [what, headers, status] of [["a range", ten, 206], ["all of it", {}, 200]]) {
+    r = await send(reads[1], { headers: { origin: ELSEWHERE, ...headers } });
+    await cut(r);
+    ok(r.status === status && !opens(r, ELSEWHERE), `another site's page can't read ${what}: ${r.status}`);
+  }
 }
 
 /** The session ended, and seen to be: up to three sign-outs, on their own time (the checks' limit may have passed). */
