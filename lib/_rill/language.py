@@ -8,9 +8,10 @@ them.  The empty symbol (a formal without a default, an empty argument) is MISSI
 its own stack: a tree can be thousands of calls deep."""
 
 from . import fmt, mem
-from .eval import EMPTY_DOT, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Literal, _Promise
+from .eval import (EMPTY_DOT, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _dot_index, _Literal, _Promise,
+                   plain_error)
 from .parse import CONTEXT_LINE_BYTES, ParseError, Parser
-from .values import (MISSING, NULL, UNKNOWN_FIELD, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
+from .values import (EMPTY_ENV, MISSING, NULL, UNKNOWN_FIELD, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
                      Sym, TaggedCall, check_name, chr_, int_, lgl, sym, written_args)
 
 # the functions in whose arguments deparse keeps an if on one line inside braces (R 4.5.3, each tried:
@@ -30,6 +31,7 @@ round seq.int seq_along seq_len sign signif sin sinh sinpi sqrt standardGeneric 
 tan tanh tanpi tcrossprod tracemem trigamma trunc unCfillPOSIXlt unclass untracemem xtfrm | || ~""".split())
 
 CONTAINERS = (Lang, RExpr, RPairlist)
+DOTS, FUNCTION = sym("..."), sym("function")
 
 
 def _arg(args, formal, default=None):
@@ -102,6 +104,8 @@ def _call(parts, attrs):
 
 def like(x, lst):
     """lst as x's kind."""
+    if isinstance(x, RPairlist) and not lst.data:
+        return NULL
     return call_of(lst, x.attrs) if isinstance(x, Lang) else type(x)(lst.data, lst.attrs)
 
 
@@ -110,7 +114,7 @@ def like(x, lst):
 _DESCEND = object()
 
 
-def rewrite(root, leaf, splice=lambda v: None):
+def rewrite(root, leaf, splice):
     """root with each node replaced by leaf(node), or its parts rewritten where that is _DESCEND; splice(node) gives
     the (name, value) arguments to put in place of one, or None."""
     done = leaf(root)
@@ -122,6 +126,8 @@ def rewrite(root, leaf, splice=lambda v: None):
         for tag, v in rest:
             many = splice(v)
             if many is not None:
+                if isinstance(node, Lang) and node.fn is FUNCTION and len(many) != 1:
+                    raise NotSupported("a function's body replaced by other than one expression")
                 out.extend(many)
                 continue
             r = leaf(v)
@@ -131,7 +137,13 @@ def rewrite(root, leaf, splice=lambda v: None):
             out.append((tag, r))
         else:
             stack.pop()
-            made = Formals(out) if isinstance(node, Formals) else _call(out, node.attrs)
+            if isinstance(node, Formals):
+                made = Formals(out)
+            elif node.fn is DOTS and splice(DOTS) is not None:
+                # (what was a call of ... is no call: substitute(...()) is a pairlist of the arguments, R 4.5.3)
+                made = _named_list(out, RPairlist) if out else NULL
+            else:
+                made = _call(out, node.attrs)
             if not stack:
                 return made
             stack[-1][3].append((tag0, made))
@@ -232,8 +244,15 @@ def _substitute(sess, call, expr, env):
         return v
 
     def splice(v):
-        if dots is not None and isinstance(v, Sym) and v.name == "...":
-            return [(tag, written(a)) for tag, a in dots]
+        if v is DOTS:
+            if "..." in bindings:
+                # (a ... that isn't a function's own, R 4.5.3)
+                b = bindings["..."]
+                if b is not NULL and b is not MISSING:
+                    raise RError("'...' used in an incorrect context")
+                return []
+            if dots is not None:
+                return [(tag, written(a)) for tag, a in dots]
         return None
     if isinstance(expr, Sym) or not isinstance(expr, Lang):
         return leaf(expr)
@@ -249,56 +268,159 @@ def bquote(sess, call, args):
     return Callback(_bquote(sess, call, args))
 
 
+def _inner(f, *args):
+    """f(*args), whose error of its own R's header names a call inside bquote() for."""
+    try:
+        return f(*args)
+    except RError as err:
+        if err.call is None:
+            raise
+        raise plain_error(err.message)
+
+
+def _bquote_env(sess, where, call):
+    """The environment bquote(where =) is, and its frames where nothing is past them.  A list's has the list's elements
+    only, a repeated name's last one: neither a variable nor a function from outside is found (R 4.5.3)."""
+    from .envs import _current, _env, _frame, as_environment
+    from .searchpath import position
+    if isinstance(where, REnv):
+        env = _env(_frame(sess, where, call, "bquote()"))
+    elif isinstance(where, RPairlist):
+        raise plain_error("invalid object for 'as.environment'")
+    elif isinstance(where, RList):
+        if where.attrs and "names" in where.attrs and "" in where.attrs["names"].data:
+            raise plain_error("attempt to use zero-length variable name")
+        env = _inner(as_environment, sess, call, [(None, where)])
+        sess.note_bindings(env.frame.bindings)
+    elif isinstance(where, RVector) and where.type in ("integer", "double") and len(where.data) == 1 and \
+            where.data[0] is not None and -2 < where.data[0] <= -1:
+        env = _env(_current(sess, "bquote()"))
+    else:
+        env = _inner(position, sess, where, call, "as.environment()")
+        if not isinstance(env, REnv):
+            raise NotSupported("bquote(where =) of several positions")
+    frames, f = [], env.frame
+    while isinstance(f, EnvFrame) and f.past is None:
+        frames.append(f.bindings)
+        f = f.parent
+    return env, frames if f is EMPTY_ENV.frame else None
+
+
+def _closed(e, env, frames):
+    """The step evaluating e in env, past whose frames there is nothing; R's error for a name none of them has."""
+    from .withdata import PRIMITIVES
+
+    def find(name, function=False):
+        for b in frames:
+            if function and isinstance(b.get(name), _Promise):
+                raise NotSupported("bquote(where =) with a function not evaluated yet")
+            if name in b and not (function and not isinstance(b[name], (RClosure, RBuiltin))):
+                return b[name]
+        return None
+
+    def head(e):
+        while isinstance(e.fn, Lang):
+            e = e.fn
+        return e
+    if isinstance(e, Sym):
+        if _dot_index(e.name) is not None:
+            raise RError("%s used in an incorrect context, no ... to look in" % e.name)
+        if e is not DOTS and find(e.name) is None:
+            raise plain_error("object '%s' not found" % e.name)
+    elif isinstance(e, Lang):
+        inner = head(e)
+        if isinstance(inner.fn, Sym) and find(inner.fn.name, True) is None:
+            raise RError('could not find function "%s"' % inner.fn.name, inner)
+        # (an argument is evaluated only if the function asks for it: one that needs what isn't there is refused)
+        stack = [e]
+        while stack:
+            v = stack.pop()
+            if isinstance(v, Lang):
+                f = find(v.fn.name, True) if isinstance(v.fn, Sym) else None
+                if not isinstance(f, RClosure) and not (isinstance(f, RBuiltin) and f.name in PRIMITIVES):
+                    raise NotSupported("bquote(where = a list) of this call")
+                stack.extend(a for _, a in v.args)
+            elif isinstance(v, Sym) and find(v.name) is None:
+                raise NotSupported("bquote(where = a list) of a call with a name the list doesn't have")
+    frame = EnvFrame(None, None)
+    frame.bindings = {n: v for b in reversed(frames) for n, v in b.items()} if len(frames) != 1 else frames[0]
+    return Callback.in_environment(e, REnv(frame), returns=True)
+
+
 def _bquote(sess, call, args):
     """bquote(expr, where, splice): expr with each .(x) replaced by x's value, and with splice = TRUE each ..(x) by the
-    elements of x's."""
-    from .envs import _current, _env, _frame
+    elements of x's.  Each is evaluated where it stands, one expression in two places twice; of a call's parts the
+    ..(x) come first, then the others in order (R 4.5.3, rill-tests/lang/test_10.R)."""
+    from .envs import _current, _env
     expr = _arg(args, "expr")
     if expr is None:
         raise RError('argument "expr" is missing, with no default', call)
     expr = written(expr)
     where, splice = _arg(args, "where"), _arg(args, "splice")
     if where is None:
-        env = _env(_current(sess, "bquote()"))
+        env, frames = _env(_current(sess, "bquote()")), None
     else:
-        where = yield where.expr
-        if isinstance(where, RList):
-            frame = EnvFrame(_current(sess, "bquote()"), None)
-            frame.bindings = _scope(sess, where, call)[0]
-            sess.note_bindings(frame.bindings)
-            env = REnv(frame)
-        else:
-            env = _env(_frame(sess, where, call, "bquote()"))
+        env, frames = _bquote_env(sess, (yield where.expr), call)
     splice = splice is not None and _flag((yield splice.expr), "bquote(splice =)")
-    values, stack, extra = {}, [expr], 0
-    while stack:
-        v = stack.pop()
-        if _dotted(v, ".") or splice and _dotted(v, ".."):
-            if len(v.args) != 1:
-                raise NotSupported("bquote() with %s() of other than one argument" % v.fn.name)
-            got = values[id(v)] = yield Callback.in_environment(v.args[0][1], env, returns=True)
-            if v.fn.name == ".." and isinstance(got, (RVector, RList, RExpr)):
-                extra += len(got.data)
-        elif isinstance(v, (Lang, Formals)):
-            stack.extend(a for _, a in reversed(_children(v)))
+
+    def value(v):
+        if not v.args:
+            raise plain_error("subscript out of bounds")
+        e = v.args[0][1]
+        if e is MISSING:
+            raise NotSupported("bquote() of %s() of an empty argument" % v.fn.name)
+        return Callback.in_environment(e, env, returns=True) if frames is None else _closed(e, env, frames)
+
+    def opened(tag, node):
+        """The entry of the walk for node's parts, with the spliced ones."""
+        parts, many = _children(node), {}
+        if splice:
+            for k, (_, v) in enumerate(parts):
+                if _dotted(v, ".."):
+                    if isinstance(node, Formals):
+                        raise plain_error("can only splice inside a call")
+                    got = yield value(v)
+                    if not isinstance(got, (RVector, RList, RExpr)) or isinstance(got, RPairlist) or \
+                            set(got.attrs or ()) - {"names"}:
+                        raise plain_error("can only splice vectors")
+                    many[k] = elements(got)
+            if many and node.fn is FUNCTION and any(len(m) != 1 for m in many.values()):
+                raise NotSupported("a function's body replaced by other than one expression")
+        return tag, node, enumerate(parts), many, []
+
+    if splice and _dotted(expr, ".."):
+        raise plain_error("can only splice inside a call")
+    with mem.reserve(_size(expr), "character"):
+        # (checked before anything is evaluated)
+        pass
+    if _dotted(expr, "."):
+        made = yield value(expr)
+    elif not isinstance(expr, (Lang, Formals)):
+        made = expr
+    else:
+        stack = [(yield from opened(None, expr))]
+        while stack:
+            tag0, node, rest, many, out = stack[-1]
+            for k, (tag, v) in rest:
+                if k in many:
+                    with mem.reserve(len(out) + len(many[k]), "list", extra_bytes=mem.PART_BYTES * len(many[k])):
+                        out.extend(many[k])
+                elif _dotted(v, "."):
+                    out.append((tag, (yield value(v))))
+                elif isinstance(v, (Lang, Formals)):
+                    stack.append((yield from opened(tag, v)))
+                    break
+                else:
+                    out.append((tag, v))
+            else:
+                stack.pop()
+                if not out and isinstance(node, Lang):
+                    raise plain_error("invalid length 0 argument")
+                made = Formals(out) if isinstance(node, Formals) else _call(out, node.attrs)
+                if stack:
+                    stack[-1][4].append((tag0, made))
     sess.visible = True
-    if _dotted(expr, "..") and id(expr) in values:
-        raise NotSupported("bquote() of ..() alone")
-
-    def leaf(v):
-        if id(v) in values:
-            return values[id(v)]
-        return _DESCEND if isinstance(v, (Lang, Formals)) else v
-
-    def spliced(v):
-        if _dotted(v, "..") and id(v) in values:
-            many = values[id(v)]
-            if not isinstance(many, (RVector, RList, RExpr)) or isinstance(many, RPairlist) or set(many.attrs or ()) - {"names"}:
-                raise RError("can only splice vectors", call)
-            return elements(many)
-        return None
-    with mem.reserve(_size(expr), "character", extra_bytes=mem.PART_BYTES * extra):
-        return rewrite(expr, leaf, spliced)
+    return made
 
 
 def elements(v):
@@ -431,6 +553,10 @@ def make_call(sess, call, args):
 def as_call(sess, call, args):
     x = args[0][1]
     if isinstance(x, Lang):
+        if getattr(x, "fn_tag", None) is not None:
+            # (off the call itself, so off every variable that has it: after y <- as.call(x), names(x) lacks it too,
+            # R 4.5.3)
+            x.fn_tag = None
         return x
     if not isinstance(x, (RList, RExpr)):
         if isinstance(x, RVector) and x.type == "character":
@@ -573,8 +699,12 @@ def parse(sess, call, args):
     if text is NULL:
         raise NotSupported("parse() without text =")
     n = _arg(args, "n", NULL)
-    most = None if n is NULL else _whole(n, "parse(n)")
-    if most is not None and most < 1:
+    from .base import _integer_scalar
+    # (its first element as a whole number; below 0, NA or not a number: all of them, R 4.5.3)
+    most, warning = _integer_scalar(n)
+    if warning:
+        sess.warn(warning, call)
+    if most is not None and most < 0:
         most = None
     return _parsed(sess, _text(text, "parse(text =)"), call, most)
 
@@ -833,7 +963,24 @@ def _put(x, i, value, call):
             if name is not None:
                 names = names or [""] * len(data)
                 names[k] = name
-        return RList(data, {"names": chr_(names)} if names is not None and any(names) else None)
+        # (an expression vector or a list with names keeps them, though all are empty; a call or a pairlist doesn't)
+        keep = names is not None and (any(names) or not isinstance(x, (Lang, RPairlist)))
+        return RList(data, {"names": chr_(names)} if keep else None)
+
+
+def _removed(x, i, call):
+    """Call x without its part i."""
+    lst = items(x)
+    k = _placed(lst, i, call)[0]
+    if k >= len(lst.data):
+        raise NotSupported("removing a part a call doesn't have")
+    left = _put(x, i, NULL, call)
+    if k or not left.data:
+        return like(x, left)
+    if x.attrs:
+        raise NotSupported("removing the function of a call with attributes")
+    # (without its function it is a pairlist, R 4.5.3)
+    return RPairlist(left.data, left.attrs)
 
 
 def _setter(sess, f, call, args):
@@ -842,8 +989,8 @@ def _setter(sess, f, call, args):
         return None
     if len(args) != 3:
         raise NotSupported("[[<- of a language object with these arguments")
-    if value is NULL and isinstance(x, Lang) and _placed(items(x), i, call)[0] >= len(items(x).data):
-        raise NotSupported("removing a part a call doesn't have")
+    if value is NULL and isinstance(x, Lang):
+        return _removed(x, i, call)
     return like(x, _put(x, i, value, call))
 
 
@@ -852,6 +999,8 @@ def _dollar_setter(sess, f, call, args):
     if not _holds(x, args[-1][1]):
         return None
     lst = _put(x, args[1][1], args[-1][1], call)
+    if isinstance(x, Lang) and args[-1][1] is NULL and len(lst.data) < len(items(x).data):
+        return _removed(x, args[1][1], call)
     # (a new name makes an expression vector a list, R 4.5.3)
     return lst if isinstance(x, RExpr) and len(lst.data) > len(x.data) else like(x, lst)
 
@@ -914,6 +1063,10 @@ def _no_arithmetic(sess, f, call, args):
 
 def _no_order(op):
     def run(sess, f, call, args):
+        if not any(isinstance(v, (Sym, Lang)) for _, v in args):
+            if not any(isinstance(v, RPairlist) for _, v in args):
+                raise NotSupported("%s of an expression vector" % op)
+            raise RError("comparison (%s) is possible only for atomic and list types" % op, call)
         raise RError("comparison (%s) is not possible for language types" % op, call)
     return run
 
@@ -934,6 +1087,8 @@ def _holds(x, value):
 def _again(convert):
     """The builtin on the arguments' text."""
     def run(sess, f, call, args):
+        if convert is _compared and any(isinstance(v, RPairlist) for _, v in args):
+            raise RError("comparison (%s) is possible only for atomic and list types" % call.fn.name, call)
         out = [(n, convert(v) if isinstance(v, (Sym, *CONTAINERS)) or v is MISSING else v) for n, v in args]
         if any(v is None for _, v in out):
             return None
@@ -989,7 +1144,11 @@ def _combine(sess, f, call, args):
             raise NotSupported("c() of language objects with this named argument")
         parts += [(n, got[0][1])] if n is not None else got
     with mem.reserve(len(parts), "list"):
-        return _named_list(parts, RExpr if any(isinstance(v, RExpr) for _, v in args) else RList)
+        out = _named_list(parts, RExpr if any(isinstance(v, RExpr) for _, v in args) else RList)
+        if parts and out.attrs is None and any("names" in (getattr(v, "attrs", None) or ()) for _, v in args):
+            # (names that are all empty stay names, R 4.5.3)
+            out.attrs = {"names": chr_([""] * len(parts))}
+        return out
 
 
 def _str(sess, f, call, args):
