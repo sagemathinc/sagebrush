@@ -1184,10 +1184,11 @@ class _Guarded:
     """A compiled pattern whose matches are refused where R might take another.
 
     R 4.5.3's default dialect sometimes passes over the first place a match can start, for one that starts inside that
-    match, or right after it, and ends later (sub("(b|c|cc)(b|c|cc)", "-", "bccc") is "b-").  In 15,000 random patterns
-    over all short texts it did so only for patterns that can match one text in two ways (_two_ways), and never for one
-    whose matches all have the same length.  So each such start is tried.  (rx gives the longest match from a start:
-    _always_longest.)"""
+    match and ends later: rill-tests/str/test_802.R#regex-skips-first and the -skips- cases after it.  In 15,000 random
+    patterns over all short texts it did so only for patterns that can match one text in two ways (_two_ways), and never
+    for one whose matches all have the same length.  All 879 matches it passed over were for one inside; for one right
+    after the match it did so in none of 512,000 texts that had one (#regex-two-ways-next).  So each start inside is
+    tried.  (rx gives the longest match from a start: _always_longest.)"""
 
     def __init__(self, rx, what, each, left):
         self.rx, self.what, self.each, self.left = rx, what, each, left
@@ -1199,7 +1200,7 @@ class _Guarded:
             self.left[0] -= self.each * (e - m.start())
             if self.left[0] < 0:
                 raise NotSupported("%s with this regular expression on text this long" % self.what)
-            for b in range(m.start() + 1, min(e + 1, len(s))):
+            for b in range(m.start() + 1, e):
                 later = match(s, b)
                 if later is not None and later.end() > e:
                     raise NotSupported("%s with a pattern that matches in two ways, on text where R may not take the first match" % self.what)
