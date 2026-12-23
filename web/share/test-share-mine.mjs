@@ -73,7 +73,9 @@ const makeShare = (title, versions = 1) => ev(`(async () => {
   for (let v = 1; v < ${versions}; v++) await new Promise((r) => setTimeout(r, 1100)), await fetch("/api/share/collections/" + id + "/versions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: ${J(title)}, files }) });
   return id;
 })()`);
-const today = new Date().toISOString().slice(0, 10);
+// (the day a share was made, in UTC: the day this began or, when the run crosses midnight, the next one)
+const utcDay = () => new Date().toISOString().slice(0, 10), firstDay = utcDay();
+const dated = (text, word) => [firstDay, utcDay()].some((d) => text.includes(`${word} ${d}`));
 
 try {
   await send("Page.navigate", { url: dev.site + "/" });
@@ -102,7 +104,7 @@ try {
   ok(!(await ev("document.querySelector('#sharedlg').open")), "…which opens Your shares in place of the Share dialog");
   const r3 = await rows();
   ok(J(r3.map((r) => r.id)) === J([beta, alpha]), "the shares, newest first (" + J(r3.map((r) => r.id)) + ")");
-  ok(r3[0].text.includes("Beta") && r3[0].text.includes(`updated ${today}`) && r3[1].text.includes("Alpha") && r3[1].text.includes(`published ${today}`), "each with its title, \"published\" or \"updated\", and its date (" + J(r3.map((r) => r.text)) + ")");
+  ok(r3[0].text.includes("Beta") && dated(r3[0].text, "updated") && r3[1].text.includes("Alpha") && dated(r3[1].text, "published"), "each with its title, \"published\" or \"updated\", and its date (" + J(r3.map((r) => r.text)) + ")");
   ok(J(r3[0].buttons) === J(["Versions", "Copy link", "Open", "Delete"]) && (await ev(`[...document.querySelector('#sbminedlg .row[data-id="${beta}"]').querySelectorAll('button')].find((b) => b.textContent === 'Open').title`)) === "Open in a new tab", "…and Copy link, Open (in a new tab), Delete");
 
   // ---- 4. Copy link, Open
