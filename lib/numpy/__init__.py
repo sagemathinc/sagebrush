@@ -1082,6 +1082,8 @@ def result_type(*arrays_and_dtypes):
 
 
 def promote_types(type1, type2):
+    if type1 is None or type2 is None:
+        raise TypeError("did not understand one of the types")
     return _np.result_type(dtype(type1), dtype(type2))
 
 
@@ -6944,7 +6946,7 @@ def _shape_text(s):
 
 
 def broadcast_to(array, shape, subok=False):
-    a, target = asarray(array), _shape(shape)
+    a, target = asarray(array), tuple(shape) if iterable(shape) else (shape,)
     # (NumPy's own refusals, in its order, #1908: its _broadcast_to's, then its iterator's, not the ufuncs')
     if not target and a.shape:
         raise ValueError("cannot broadcast a non-scalar to a scalar array")
