@@ -188,7 +188,8 @@ export async function openHostChats(id: string) {
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
     log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, md) : turnNode(t, e, hooks))));
     if (stick) log.scrollTop = log.scrollHeight;
-    const asking = l!.chats.asking(c.id);
+    // (its questions that have ids are answered one at a time, the first one asked first)
+    const asking = l!.chats.waiting(c.id)[0]?.text ?? l!.chats.asking(c.id);
     ask.hidden = !asking;
     if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">Your next message answers it.</small>`;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
@@ -244,7 +245,14 @@ export async function openHostChats(id: string) {
     if (sending.has(on)) return;
     sending.add(on);
     const running = !q<HTMLElement>(".hc-stop").hidden;
-    const r = await (async () => ((await ensure()) ? l!.chats.send(conv, msg, { steer: running && steer.checked }) : null))().finally(() => sending.delete(on));
+    const asked = l!.chats.waiting(conv)[0];
+    const r = await (async () => {
+      if (!(await ensure())) return null;
+      if (!asked) return l!.chats.send(conv, msg, { steer: running && steer.checked });
+      const id = l!.chats.idFor(conv, msg), a = await l!.chats.answer(conv, asked.id, msg, id);
+      if ("failed" in a) { l!.chats.unanswered(conv, msg, id); return a; }
+      return a.state === "closed" ? { failed: "that question was answered or dismissed meanwhile" } : a;
+    })().finally(() => sending.delete(on));
     if (!r) return;
     if ("failed" in r) { toast(`Not sent: ${r.failed}`, 4000); return; }
     // (cleared only if it's still what was sent: text typed meanwhile, here or in another chat, stays)

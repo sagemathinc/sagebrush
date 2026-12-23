@@ -50,14 +50,14 @@ try {
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
-  let leaveAsked = 0, sees = null, answerMe = {};
+  let confirmed = "", leaveAsked = 0, sees = null, answerMe = {};
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Fetch.requestPaused") cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-store" }], body: Buffer.from(JSON.stringify(answerMe)).toString("base64") } }));
     // (the page's "leave this page?" on a reload: counted, and accepted)
-    else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
+    else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; else confirmed = m.params.message; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
     else if (sees && !m.id) sees(m);
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
@@ -197,7 +197,8 @@ try {
   ok("HQ-unsent", await seen(`/Not sent/.test(${text(ask("q2") + " .ask-note")}) && !document.querySelector(${JSON.stringify(ask("q2") + " .ask-send")}).disabled`, 40000), "an answer that can't go says so, and stays", await ev(text(ask("q2"))));
   const tried = await ev(`JSON.parse(localStorage.getItem("sb-host-answers-v1"))[${JSON.stringify(`${A}/q2`)}]?.sent?.id`);
   H = startHost({ ...hostOpts, port: port0 });
-  await until(`(document.querySelector("#threads .thost .conn.on") || (document.querySelector("#threads .thost .thost-name").click(), [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Reconnect now")?.click(), document.querySelector("dialog.host-page-dlg")?.close(), false)) ? true : false`, 30000);
+  const reached = () => until(`(document.querySelector("#threads .thost .conn.on") || (document.querySelector("#threads .thost .thost-name").click(), [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent === "Reconnect now")?.click(), document.querySelector("dialog.host-page-dlg")?.close(), false)) ? true : false`, 30000);
+  await reached();
   await until(`!!document.querySelector(${JSON.stringify(ask("q2") + " .ask-send")})`, 5000);
   await click(ask("q2") + " .ask-send");
   ok("HQ-again", await seen(`!${drawer}`, 10000), "sent again: it goes, and with nothing left to answer the drawer closes", await ev(text("#ask-drawer")));
@@ -206,7 +207,7 @@ try {
   const got = (await client(A)).filter((e) => e.method === "chat.message" && e.params.answers === "q2").map((e) => e.params.id);
   ok("HQ-same", !!tried && got.join() === tried, "…under the id it was first tried with, so one that had arrived isn't taken twice", { tried, got });
   ok("HQ-inbox-gone", await seen(`!document.querySelector("#threads .asks-h")`, 5000), "nobody waits: nothing of it in the list");
-  ok("HQ-kept-none", (await ev(`localStorage.getItem("sb-host-answers-v1")`)) === null, "…and nothing kept", await ev(`localStorage.getItem("sb-host-answers-v1")`));
+  ok("HQ-kept-none", await seen(`localStorage.getItem("sb-host-answers-v1") === null`, 12000), "…and nothing kept, once the agent has it", await ev(`localStorage.getItem("sb-host-answers-v1")`));
 
   // ---- closed elsewhere while words for it are here; and dismissed
   await H.tools.call(A, "ask_person", { questions: [{ question: "Colour?", options: ["red", "green", "blue"], multiple: true }, { question: "Size?" }] });
@@ -239,6 +240,15 @@ try {
   await ev(`(document.querySelector("#log").scrollTop = 0, true)`);
   await click("#ask-drawer .ask-where");
   ok("HQ-where", await seen(`(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`, 3000), "\"Show where it asked\" brings the log to that turn");
+  // (the same in the Turns view)
+  const viewed = (name) => ev(`(document.querySelector('.top [data-view="${name}"]').click(), true)`);
+  await sleep(1700);
+  await viewed("turns");
+  await until(`![...document.querySelectorAll("#log .turn")].some((t) => t.getClientRects().length)`, 5000);
+  await click("#ask-drawer .ask-where");
+  ok("HQ-where-turns", await seen(`(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t?.getClientRects().length) return false; const r = t.getBoundingClientRect(); return /turn that asks/.test(document.querySelector("#log").innerText) && r.bottom > l.top && r.top < l.bottom; })()`, 3000), "…and in the Turns view opens that turn", await ev(log));
+  await viewed("log");
+  await until(`document.querySelectorAll("#log .turn").length === 6`, 5000);
   await into("q5", "now");
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await until(`!${drawer}`, 3000);
@@ -317,6 +327,46 @@ try {
   await ev(`(window.dispatchEvent(new StorageEvent("storage", { key: ${JSON.stringify(KEY)} })), true)`);
   ok("HQ-tabs", await seen(`/from the other tab/.test(document.querySelector(${JSON.stringify(ask(a) + " .ask-ed")})?.innerText ?? "")`, 3000), "what another tab writes for a question shows here", await words(a));
   await clear();
+  [a] = await askThem({ question: "Taken out there?" });
+  await into(a, "first draft");
+  await until(`/first draft/.test(localStorage.getItem(${JSON.stringify(KEY)}) ?? "")`, 3000);
+  await ev(`(localStorage.removeItem(${JSON.stringify(KEY)}), window.dispatchEvent(new StorageEvent("storage", { key: ${JSON.stringify(KEY)} })), true)`);
+  ok("HQ-tabs-cleared", await seen(`document.querySelector(${JSON.stringify(ask(a) + " .ask-send")}).disabled`, 3000) && !(await words(a)).includes("first"), "words taken out in another tab are gone here too: nothing to send", await words(a));
+
+  // (closed elsewhere, all its words then taken out, and hidden at once)
+  await into(a, "old words");
+  await until(`/old words/.test(localStorage.getItem(${JSON.stringify(KEY)}) ?? "")`, 3000);
+  H.chats.dismiss(A, a);
+  await until(`/answered or dismissed elsewhere/.test(${text(ask(a))})`, 5000);
+  await ev(`(() => { const t = document.querySelector(${JSON.stringify(ask(a) + " textarea")}); t.value = ""; t.dispatchEvent(new Event("input")); document.querySelector("#ask-drawer .ask-x").click(); return true; })()`);
+  await sleep(600);
+  ok("HQ-erased", !(await ev(drawer)) && !(await ev(`!!document.querySelector("#host-ask")`)) && !/old words/.test((await ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) ?? ""), "a closed question's words all taken out: they don't come back", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
+  await clear();
+
+  // (a choice made, then the page loaded again with the host away: the choice is there to see, and to take back)
+  [a] = await askThem({ question: "Publish it?", options: ["Publish", "Wait"] });
+  await until(`document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")}).length === 2`, 5000);
+  await ev(`(document.querySelector(${JSON.stringify(ask(a) + " .ask-opt")}).click(), true)`);
+  await sleep(500);
+  const port1 = H.transport.loopbackPort;
+  H.stop();
+  await go(`${origin}/agents/?speed=20&chat=${A}`);
+  await until(`!!document.querySelector("#host-ask button")`, 10000);
+  await click("#host-ask button");
+  await until(`!!document.querySelector(${JSON.stringify(ask(a))})`, 3000);
+  const chosen = () => ev(`[...document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")})].filter((b) => b.getClientRects().length).map((b) => b.innerText + ":" + b.getAttribute("aria-pressed")).join()`);
+  const c1 = await chosen();
+  await click(ask(a) + " .ask-opt");
+  const c2 = await chosen();
+  ok("HQ-choice-away", c1 === "Publish:true" && c2 === "Publish:false", "a choice kept over a reload shows with the host away, and can be taken back", { c1, c2 });
+  await into(a, "do not publish");
+  H = startHost({ ...hostOpts, port: port1 });
+  await reached();
+  ok("HQ-choice-back", await seen(`document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")}).length === 2`, 10000), "…the others once it's reached", await chosen());
+  await click(ask(a) + " .ask-send");
+  await until(`!document.querySelector(${JSON.stringify(ask(a))})`, 10000);
+  ok("HQ-choice-sent", await seen(`!/Working|Thinking…/.test(${log})`, 15000) && /do not publish/.test(given().at(-1)) && !/^Publish$/m.test(given().at(-1)), "what's sent is what was shown", given().at(-1));
+
   [a] = await askThem({ question: "Two tabs again?" });
   await put(`${A}/${a}`, { text: "still being typed there", picks: [], asked: "Two tabs again?", at: Date.now() });
   H.chats.dismiss(A, a);
@@ -351,6 +401,7 @@ try {
   await until(`!!document.querySelector("#stop") && !document.querySelector("#stop").hidden`, 8000);
   [a] = await askThem({ question: "Again?", options: ["one", "two"] });
   await until(`document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")}).length === 2`, 5000);
+  await ev(`(document.querySelector(${JSON.stringify(ask(a) + " .ask-opt")}).click(), true)`);
   await into(a, "lost");
   await enter();
   await until(`!document.querySelector(${JSON.stringify(ask(a))})`, 8000);
@@ -359,6 +410,15 @@ try {
   const again = await seen(`!!document.querySelector("#host-ask button")`, 15000);
   if (again) await click("#host-ask button");
   ok("HQ-reopened", again && await seen(`document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")}).length === 2`, 8000), "a question whose answer never reached the agent is open again, whole", { open: H.chats.openQuestions(A), page: await ev(text("#ask-drawer")) });
+  ok("HQ-reopened-words", (await words(a)) === "lost" && (await chosen()) === "one:true,two:false" && await seen(`/didn't reach the agent/.test(${text(ask(a) + " .ask-note")})`, 8000), "…with the answer as it was, and why", { words: await words(a), chosen: await chosen(), note: await ev(text(ask(a) + " .ask-note")) });
+  const turnsWere = await ev(`document.querySelectorAll("#log .turn").length`);
+  await click(ask(a) + " .ask-send");
+  await until(`!document.querySelector(${JSON.stringify(ask(a))})`, 8000);
+  await until(`document.querySelectorAll("#log .turn").length > ${turnsWere} && !/Working|Thinking…/.test(${log})`, 15000);
+  const its = (await client(A)).filter((e) => e.method === "chat.message" && e.params.answers === a).map((e) => e.params.id);
+  ok("HQ-reopened-again", its.length === 2 && its[0] === its[1] && /one\s+lost/.test(given().at(-1)), "…sent again under its id, and the agent has it", { its, given: given().at(-1) });
+  ok("HQ-reopened-log", await ev(`(() => { const t = [...document.querySelectorAll("#log .tag.answers")].filter((e) => /Answers: Again\?/.test(e.textContent)); return t.length === 1; })()`), "…once in the log", await ev(log));
+  ok("HQ-reopened-kept", await seen(`localStorage.getItem(${JSON.stringify(KEY)}) === null`, 12000), "…and no longer kept", await ev(`localStorage.getItem(${JSON.stringify(KEY)})`));
 
   // (open here, then all closed while another chat is shown; asked anew)
   await click(`#threads .thread[data-thread="${B}"]`);
@@ -371,6 +431,15 @@ try {
   await until(`/Something new/.test(${text("#host-ask")})`, 5000);
   ok("HQ-not-by-itself", !(await ev(drawer)), "back in a chat whose questions were all closed since: a new one doesn't open by itself");
   await clear();
+
+  // (another tab's answer, its event here before the list that has its question closed: never said to be lost)
+  [a] = await askThem({ question: "Which first?" });
+  await until(`!!document.querySelector(${JSON.stringify(ask(a) + " .ask-send")})`, 3000);
+  await ev(`(window.__notes = [], new MutationObserver(() => { const n = document.querySelector(${JSON.stringify(ask(a) + " .ask-note")})?.textContent; if (n) window.__notes.push(n); }).observe(document.querySelector("#ask-drawer"), { subtree: true, childList: true, characterData: true }), true)`);
+  await put(`${A}/${a}`, { text: "mine first", picks: [], asked: "Which first?", at: Date.now(), sent: { id: "aothertab1", text: "mine first", went: true } });
+  H.chats.answer(A, a, { id: "aothertab1", text: "mine first" });
+  await ev(`(window.dispatchEvent(new StorageEvent("storage", { key: ${JSON.stringify(KEY)} })), true)`);
+  ok("HQ-other-sent", await seen(`!document.querySelector(${JSON.stringify(ask(a))}) && localStorage.getItem(${JSON.stringify(KEY)}) === null`, 15000) && (await ev("window.__notes.length")) === 0, "answered in another tab: its box goes, with nothing said to be lost or unsent", await ev("window.__notes"));
 
   // (its chat deleted elsewhere: what was written for it is shown, also from before a reload)
   await H.tools.call(B, "ask_person", { question: "Before it goes?" });
@@ -385,6 +454,24 @@ try {
   await H.chats.remove(B);
   ok("HQ-gone", await seen(`/do not lose this/.test(document.querySelector("dialog.host-gone-dlg[open] textarea")?.value ?? "")`, 10000), "its chat deleted elsewhere: what was written is shown, to copy", await ev(`document.querySelector("dialog[open]")?.innerText ?? null`));
   await ev(`(document.querySelector("dialog.host-gone-dlg")?.close(), true)`);
+  await click(`#threads .thread[data-thread="${A}"]`);
+  await until(`/alpha chat/.test(${log})`, 5000);
+
+  // (deleted here, with words for its question: the question before says so)
+  await click("#threads .thost .tnew-host");
+  await until(`!/alpha chat/.test(${log})`, 5000);
+  await say("gamma chat");
+  await until(turns(1), 20000);
+  const G = await named(A);
+  await H.tools.call(G, "ask_person", { question: "Keep it?" });
+  await until(`!!document.querySelector("#host-ask button")`, 8000);
+  await click("#host-ask button");
+  await until(drawer, 3000);
+  await into(H.chats.openQuestions(G)[0].id, "copy before losing");
+  await ev(`([...document.querySelectorAll("#threads .trow")].find((r) => r.querySelector('.thread[data-thread="${G}"]')).querySelector(".thread-more").click(), true)`);
+  await until(`!!document.querySelector(".tmenu")`, 3000);
+  await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => /^Delete/.test(b.textContent)).click(), true)`);
+  ok("HQ-delete", await seen(`!document.querySelector('#threads .thread[data-thread="${G}"]')`, 8000) && /An answer you wrote there and didn't send goes too\./.test(confirmed), "deleting a chat asks first, and says an unsent answer goes too", confirmed);
   await click(`#threads .thread[data-thread="${A}"]`);
   await until(`/alpha chat/.test(${log})`, 5000);
 

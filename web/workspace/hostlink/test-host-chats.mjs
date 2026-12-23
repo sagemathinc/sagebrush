@@ -267,6 +267,13 @@ try {
   old.notify("chat.event", { event: { seq: 2, t: 2, method: "chat.message", params: { conversation: oid, id: "m1", author: "person", text: "yes" } } });
   old.notify("chat.list", { chats: [{ id: oid, title: "o", agent: "claude", created: 1, updated: 2 }] });
   ok(await until(() => old.asking(oid) === undefined, 3000), "…until the person's next message", old.asking(oid));
+  // (asked by such a host, which has since been updated: the question has an id in its list, none in the log)
+  old.notify("chat.event", { event: { seq: 3, t: 3, method: "chat.ask", params: { conversation: oid, text: "Still?" } } });
+  old.notify("chat.list", { chats: [{ id: oid, title: "o", agent: "claude", created: 1, updated: 3, asking: "Still?", questions: [{ id: "q2", text: "Still?", at: 3 }] }] });
+  ok(await until(() => old.waiting(oid).length === 1, 3000), "(asked before the host was updated: it has an id now)");
+  old.notify("chat.event", { event: { seq: 4, t: 4, method: "chat.dismiss", params: { conversation: oid, question: "q2" } } });
+  old.notify("chat.list", { chats: [{ id: oid, title: "o", agent: "claude", created: 1, updated: 4 }] });
+  ok(await until(() => old.waiting(oid).length === 0 && old.asking(oid) === undefined, 3000), "…dismissed: nothing is asked any more", old.asking(oid));
 
   // ---- a "dropped" receipt (the host's word for a message Stop dropped): shown as not sent
   const cid = "bcdefghijklmnopq";

@@ -301,6 +301,11 @@ export class HostChats {
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
         if (steer) entry.receipt = "steering";
         if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
+        // (an answer that never reached the agent, sent again: here now, not where it was)
+        if (user(p.id)) {
+          t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
+          for (const x of t.entries) if (x.kind === "turn") x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === p.id));
+        }
         t.entries.push(entry);
         c.asking = undefined;
         break;
@@ -319,6 +324,8 @@ export class HostChats {
         } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
         break;
       }
+      // (dismissed, or taken back: one asked without an id is no longer open either)
+      case "chat.dismiss": c.asking = undefined; break;
       case "chat.ask":
         if (typeof p.text !== "string") break;
         // (a question with an id stays open until the host's list says it isn't; here, only what was asked and where)

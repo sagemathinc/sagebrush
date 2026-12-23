@@ -745,7 +745,8 @@ const hostAgents: import("./state").HostAgents = {
     const l = hostOf(id), s = summaryOf(id);
     if (!l) return;
     if (remote(id)!.running()) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
-    if (!confirm(`Delete the chat "${s ? titleOf(s) : "New chat"}" from ${l.record.name}? Files it made stay; the chat's own folder is kept aside there.`)) return;
+    const unsent = answersIn(id).length;
+    if (!confirm(`Delete the chat "${s ? titleOf(s) : "New chat"}" from ${l.record.name}? Files it made stay; the chat's own folder is kept aside there.${unsent ? ` ${unsent === 1 ? "An answer" : `${unsent} answers`} you wrote there and didn't send ${unsent === 1 ? "goes" : "go"} too.` : ""}`)) return;
     void (async () => {
       if (state.current === id && !(await mayLeaveThread())) return;
       if (!(await ensure(l))) return;
@@ -844,6 +845,7 @@ if (typeof window !== "undefined" && uiNext()) {
     attaching: (id, on) => hostAgents.attaching(id, on),
     who(id) { const x = drafts.has(id) ? null : hostAgents.label(id); return x && { agent: x.agent, host: x.host }; },
     turn: (id, q) => hostOf(id)?.chats.thread(id)?.asked?.[q]?.turn,
+    idle(id) { const l = hostOf(id), c = summaryOf(id); return !!l?.link.client && !!c && !c.running && !c.queued; },
     has(id, mid) { const l = hostOf(id); return l?.chats.thread(id)?.entries.some((e) => e.kind === "user" && e.id === mid) || (l?.link.client && !l.catching && l.gen === l.link.gen && looked.has(id) && !loads.has(id) ? false : undefined); },
     redraw,
   });

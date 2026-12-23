@@ -94,6 +94,7 @@ try {
   ok(await seen(P, `/needs you/.test(document.querySelector(".hc-list").textContent)`, 5000), "A-2: …and the chat list says it needs the person");
   await type(P, "the 2025 one");
   ok(await seen(P, `document.querySelector(".hc-ask").hidden`, 5000), "A-3: the person's next message answers it");
+  ok(H.chats.openQuestions(conv).length === 0, "A-4: …on the host too", H.chats.openQuestions(conv));
 
   // ---- a second chat, the list per host; each chat keeps its own unsent text
   await P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = "draft A"; f.dispatchEvent(new Event("input")); return true; })()`);

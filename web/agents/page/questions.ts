@@ -6,8 +6,9 @@
 //   typed stays.
 // - Each question has its own editor (the message box's: Markdown, math, files pasted, dropped or picked), its choices
 //   as buttons, Send and Dismiss, and is sent alone. Other messages of the person's close no question.
-// - What's typed is kept in this browser by question, over a reload too, until it's sent. An answer that didn't go stays,
-//   and goes again under the same id, so one the host has after all isn't taken twice.
+// - What's typed is kept in this browser by question, over a reload too, until its agent has it. An answer that didn't go
+//   stays, and goes again under the same id, so one the host has after all isn't taken twice; one that went, and whose
+//   turn was stopped before the agent had it, is there again with its question.
 // - A question closed elsewhere (another device, or the agent took it back) while words for it are here: they stay, to
 //   be put in the message box or let go.
 import { BlockEditor } from "../../board/blocks";
@@ -18,6 +19,7 @@ import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { setUnsent, unsentIn } from "./drafts";
 import { md, renderedNode, typeset } from "./render";
+import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
 import { editor as composer } from "./state";
@@ -38,14 +40,17 @@ export interface Asker {
   turn(chat: string, question: string): string | undefined;
   /** whether the chat has a message of this id; undefined: not known now (its host isn't reached, or is still being read) */
   has(chat: string, message: string): boolean | undefined;
+  /** whether nothing runs or waits in the chat now, as its host says */
+  idle(chat: string): boolean;
   /** draw what shows the questions elsewhere (the list, the bar over the message box) */
   redraw(): void;
 }
 let A: Asker | null = null;
 
 /** Words for a question, kept: what it asked, in short, so they can still be shown once it's closed; `sent`: the answer
- *  as last tried, with its id. */
-type Kept = { text: string; picks: string[]; asked: string; at: number; sent?: { id: string; text: string } };
+ *  as last tried, with its id (`went`: its host took it; `lost`: its agent never had it, and its question is open again). */
+type Sent = { id: string; text: string; went?: true; lost?: true };
+type Kept = { text: string; picks: string[]; asked: string; at: number; sent?: Sent };
 const KEPT_MAX = 64 * 1024, KEPT_ALL = 512 * 1024, KEPT_MS = 60 * 86_400_000;
 const keyOf = (chat: string, q: string) => `${chat}/${q}`;
 // (read at every redraw: parsed again only once it has changed)
@@ -62,7 +67,7 @@ function readKept(raw: string | null): Record<string, Kept> {
     const v = JSON.parse(raw ?? "{}");
     if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v as Record<string, any>)) {
       if (typeof x?.text !== "string" || typeof x.asked !== "string" || typeof x.at !== "number") continue;
-      out[k] = { text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text } } : {}) };
+      out[k] = { text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text, ...(x.sent.went === true ? { went: true as const } : {}), ...(x.sent.lost === true ? { lost: true as const } : {}) } } : {}) };
     }
   } catch {}
   return out;
@@ -82,14 +87,16 @@ function put(key: string, k: Kept | null): boolean {
 
 type Box = {
   key: string; chat: string; q: Question; whole: boolean; el: HTMLElement; editor: BlockEditor; picks: Set<string>;
-  sent?: { id: string; text: string }; busy: boolean; closed: boolean; mine: boolean; note: string; timer: number;
+  sent?: Sent; busy: boolean; closed: boolean; mine: boolean; note: string; timer: number;
+  /** choices put back from what's kept: shown, though the question's own aren't known here (its host away, or it's closed) */
+  extra: string[];
   /** the record as this box last wrote or read it */
   was: string;
   /** what it says couldn't be kept for a reload */
   unkept: boolean;
   /** the lines of files attached while it was on its way */
   late: string[];
-  draw(): void; load(k: Kept): void; add(line: string): void;
+  draw(): void; load(k: Kept | undefined): void; add(line: string): void;
 };
 const boxes = new Map<string, Box>();
 /** the chats whose drawer the person opened, in this tab */
@@ -124,8 +131,11 @@ export function answerText(picks: string[], text: string): string {
 const picksOf = (b: Box) => { const o = (b.q.options ?? []).map((x) => x.label); return [...o.filter((l) => b.picks.has(l)), ...[...b.picks].filter((l) => !o.includes(l))]; };
 const textOf = (b: Box) => answerText(picksOf(b), b.editor.value);
 /** Whether these words, as they are, are an answer the chat has (undefined: not known now). One changed since it was
- *  sent isn't. */
-const arrived = (chat: string, text: string, sent: Kept["sent"]) => (sent && sent.text === text ? A!.has(chat, sent.id) : false);
+ *  sent isn't, nor one its agent never had. */
+function arrived(chat: string, text: string, sent?: Sent): boolean | undefined {
+  if (sent?.text !== text || sent.lost) return false;
+  return sent.went || A!.has(chat, sent.id);
+}
 function keep(b: Box, now = false) {
   clearTimeout(b.timer);
   const write = () => {
@@ -137,9 +147,11 @@ function keep(b: Box, now = false) {
   };
   if (now) write(); else b.timer = window.setTimeout(write, 300);
 }
-/** A box goes, and what's kept for it; `box`: the box alone (its words are another tab's, or there are none). A file
- *  attached meanwhile is on the host: its line goes to the message box. */
+/** A box goes, and what's kept for it; `box`: the box alone (its words are another tab's, or there are none, or its
+ *  answer went: settle). A file attached meanwhile is on the host: its line goes to the message box. */
 function drop(b: Box, box = false) {
+  // (words taken out a moment ago: out of what's kept too)
+  if (box && b.timer) keep(b, true);
   clearTimeout(b.timer); boxes.delete(b.key); b.el.remove();
   if (!box) put(b.key, null);
   for (const l of b.late.splice(0)) toMessage(b.chat, l);
@@ -155,7 +167,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
   note.setAttribute("role", "status");
   root.dataset.q = q.id;
   const box: HTMLElement = el("div", { className: "ask-box" }, at);
-  const b: Box = { key, chat, q, whole, el: root, picks: new Set(was?.picks), sent: was?.sent, busy: false, closed: false, mine: false, note: "", timer: 0, was: JSON.stringify(was ?? null), unkept: false, late: [], editor: null!, draw, load, add };
+  const b: Box = { key, chat, q, whole, el: root, picks: new Set(was?.picks), sent: was?.sent, busy: false, closed: false, mine: false, note: "", timer: 0, was: JSON.stringify(was ?? null), extra: was?.picks ?? [], unkept: false, late: [], editor: null!, draw, load, add };
   let paste: { changed(): void } | null = null;
   b.editor = new BlockEditor(was?.text ?? "", {
     render: md, typeset: (e: Element) => typeset(e), placeholder: "Your answer…", keepEmpty: true,
@@ -193,8 +205,13 @@ function make(chat: string, q: Question, whole: boolean): Box {
     } else { const v = b.editor.value.trimEnd(); b.editor.value = v ? `${v}\n\n${line}` : line; }
     b.mine = true; keep(b, true); buttons();
   }
-  /** what another tab wrote for it */
-  function load(k: Kept) { b.editor.value = k.text; b.picks = new Set(k.picks); b.sent = k.sent; b.was = JSON.stringify(k); picked(); buttons(); }
+  /** what another tab wrote for it, or that it took everything out */
+  function load(k: Kept | undefined) {
+    const typing = root.contains(document.activeElement);
+    b.editor.value = k?.text ?? ""; b.picks = new Set(k?.picks); b.extra = k?.picks ?? []; b.sent = k?.sent; b.was = JSON.stringify(k ?? null); b.mine = false;
+    draw(); picked(); buttons();
+    if (typing) b.editor.focus();
+  }
   const pick = el("input", { type: "file", multiple: true, hidden: true });
   pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void files.add(fs); };
   const plus = el("button", { type: "button", className: "ask-add", textContent: "+", title: "Attach a file (or paste or drop one)", onclick: () => pick.click() });
@@ -211,9 +228,10 @@ function make(chat: string, q: Question, whole: boolean): Box {
   }
   let drawn = "";
   function draw() {
-    const now = JSON.stringify([b.q, b.closed, b.busy, b.note, b.unkept, b.whole, A?.turn(chat, b.q.id), b.closed && !!b.sent && A?.has(chat, b.sent.id)]);
+    const has = b.sent && A?.has(chat, b.sent.id), more = b.extra.filter((l) => !b.q.options?.some((o) => o.label === l));
+    const now = JSON.stringify([b.q, b.closed, b.busy, b.note, b.unkept, b.whole, A?.turn(chat, b.q.id), has, b.sent?.lost, more]);
     if (now === drawn) return;
-    const first = !drawn, asked = JSON.stringify([b.q, b.whole]);
+    const first = !drawn, asked = JSON.stringify([b.q, b.whole, more]);
     drawn = now;
     if (root.dataset.asked !== asked) {
       root.dataset.asked = asked;
@@ -221,19 +239,21 @@ function make(chat: string, q: Question, whole: boolean): Box {
       if (b.q.title) ask.prepend(el("b", { className: "ask-title", textContent: b.q.title }));
       typeset(ask);
       root.setAttribute("aria-label", `Question: ${inShort(b.q)}`);
-      opts.replaceChildren(...(b.q.options ?? []).map((o) => {
+      const its: NonNullable<Question["options"]> = [...(b.q.options ?? []), ...more.map((label) => ({ label }))];
+      opts.replaceChildren(...its.map((o) => {
         const x = el("button", { type: "button", className: "ask-opt" }, el("b", { textContent: o.label }), ...(o.description ? [el("span", { textContent: o.description })] : []));
         x.onclick = () => {
           if (b.busy) return;
           const on = b.picks.has(o.label);
-          if (!b.q.multiple) b.picks.clear();
+          // (its question not all here yet: how many may be chosen isn't known)
+          if (!b.q.multiple && b.whole) b.picks.clear();
           if (on) b.picks.delete(o.label); else b.picks.add(o.label);
           b.mine = true; picked(); keep(b); buttons();
         };
         x.dataset.label = o.label;
         return x;
       }));
-      opts.hidden = !b.q.options?.length;
+      opts.hidden = !its.length;
       opts.setAttribute("role", "group");
       opts.setAttribute("aria-label", b.q.multiple ? "Choices: any number" : "Choices: one");
       picked();
@@ -243,7 +263,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
       ...(turn ? [el("button", { type: "button", className: "ask-where", textContent: "Show where it asked", onclick: () => where(turn) })] : []));
     root.classList.toggle("closed", b.closed);
     root.inert = b.busy;
-    note.textContent = [b.closed ? (b.sent && A?.has(chat, b.sent.id) ? "Your answer went as it was before you changed it. As it is now, it wasn't sent:" : "This question was answered or dismissed elsewhere. Your words for it weren't sent:") : b.note,
+    note.textContent = [b.closed ? (has && !b.sent!.lost ? "Your answer went as it was before you changed it. As it is now, it wasn't sent:" : "This question was answered or dismissed elsewhere. Your words for it weren't sent:") : b.note || (b.sent?.lost && !b.busy ? "Your answer didn't reach the agent: its turn was stopped first. Send it again, or change it." : ""),
       b.unkept ? "This answer isn't kept if you reload the page: it's too long, or this browser's storage is full." : ""].filter(Boolean).join(" ");
     note.hidden = !note.textContent;
     row.replaceChildren(...(b.closed ? [el("span", { className: "grow" }), away, move] : [plus, el("span", { className: "grow" }), no, go]));
@@ -255,10 +275,11 @@ function make(chat: string, q: Question, whole: boolean): Box {
   return b;
 }
 
-/** The log brought to the turn it was asked in, and that turn marked for a moment. */
+/** The log brought to the turn it was asked in (opened, in the Turns view), and that turn marked for a moment. */
 function where(turn: string) {
+  if (!renderedNode(turn)?.getClientRects().length) revealEntry(turn);
   const n = renderedNode(turn);
-  if (!n) { toast("That part of the chat isn't shown now.", 3000); return; }
+  if (!n?.getClientRects().length) { toast("That part of the chat isn't shown now.", 3000); return; }
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
   n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
 }
@@ -268,6 +289,7 @@ async function send(b: Box) {
   const text = textOf(b);
   if (!A || !text || b.busy || b.closed) return;
   if (b.sent?.text !== text) b.sent = { id: newId(), text };
+  delete b.sent.lost;
   // (kept with its id before it goes: after a reload in the middle, it's known if the host has it, and goes again as one)
   keep(b, true);
   const typing = b.el.contains(document.activeElement);
@@ -278,7 +300,7 @@ async function send(b: Box) {
   if ("failed" in r) { const back = typing && free(b); b.note = `Not sent: ${r.failed}. It's kept here.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
   // (closed: by another answer, unless this one had arrived before; sync tells them apart as the chat's events come)
   close(b.key);
-  if (r.state !== "closed") { next(b, typing); toast("Answer sent"); } else { b.draw(); for (const l of b.late.splice(0)) b.add(l); }
+  if (r.state !== "closed") { b.sent.went = true; keep(b, true); next(b, typing, true); toast("Answer sent"); } else { b.draw(); for (const l of b.late.splice(0)) b.add(l); }
   A.redraw();
 }
 async function dismiss(b: Box) {
@@ -294,10 +316,10 @@ async function dismiss(b: Box) {
 }
 /** A question done with: the caret, if it was there and hasn't been put elsewhere since, goes to the next one, or to the
  *  message box after the last. */
-function next(b: Box, typing: boolean) {
+function next(b: Box, typing: boolean, box = false) {
   typing &&= free(b);
   const l = [...boxes.values()].filter((x) => x.chat === b.chat && !x.closed), i = l.indexOf(b), to = l[i + 1] ?? l[i - 1];
-  drop(b);
+  drop(b, box);
   if (!typing || b.chat !== state.current) return;
   if (to) to.editor.focus(); else composer.focus();
 }
@@ -366,23 +388,46 @@ const asked = new Map<string, number>();
 const orphans = (chat: string, open: ShortQuestion[], all = kept()): [string, Kept][] =>
   Object.entries(all).filter(([k, v]) => k.startsWith(`${chat}/`) && !open.some((q) => keyOf(chat, q.id) === k) && !done.has(k) && arrived(chat, answerText(v.picks, v.text), v.sent) === false);
 
+/** Whether something has been so for a few seconds (asked at each drawing): a chat's list, its events and the kept words
+ *  don't change all at once. */
+const STEADY_MS = 3000, since = new Map<string, number>();
+function steady(what: string, so: boolean): boolean {
+  const t = since.get(what);
+  if (!so) { since.delete(what); return false; }
+  if (t === undefined) { since.set(what, Date.now()); setTimeout(sync, STEADY_MS + 50); return false; }
+  if (Date.now() - t < STEADY_MS) return false;
+  since.delete(what);
+  return true;
+}
+/** The answers the chat's host took, once nothing runs or waits there: their agent has them, and they go from what's kept;
+ *  or its question is open again, as its turn was stopped first, and its box says so (it takes that from what's kept). */
+function settle(chat: string, open: ShortQuestion[]) {
+  const idle = A!.idle(chat);
+  for (const [k, v] of Object.entries(kept())) {
+    if (!v.sent || v.sent.lost || !k.startsWith(`${chat}/`)) continue;
+    const there = idle && !!A!.has(chat, v.sent.id), asks = open.some((q) => keyOf(chat, q.id) === k);
+    if (steady(`lost ${k}`, there && asks && !boxes.get(k)?.busy)) put(k, { ...v, sent: { ...v.sent, lost: true } });
+    if (steady(`had ${k}`, there && !asks && !boxes.has(k) && v.sent.text === answerText(v.picks, v.text))) put(k, null);
+  }
+}
+
 /** Draw the drawer for the chat shown: called whenever the chat, its host's list or what's shown changes. */
 export function sync() {
   if (!A) return;
   // (a drawer left open on questions since closed doesn't open on later ones)
   for (const c of opened) if (c !== state.current && !openOf(c).length) opened.delete(c);
   const chat = state.current, here = !fileMode && !!A.who(chat), open = here ? openOf(chat) : [];
+  if (here) settle(chat, open);
   // (words for one that's closed: sent after all, they go; else they stay in a box of their own)
   if (here) for (const b of [...boxes.values()].filter((x) => x.chat === chat && !x.busy)) {
     const q = open.find((x) => x.id === b.q.id), k = kept()[b.key] as Kept | undefined;
     b.closed = !q;
     if (q && !b.whole && b.q.text !== q.text) b.q = q;
-    // (what another tab wrote for it since, unless there are words here on their way to being kept)
-    if (k && !b.timer && !b.unkept && JSON.stringify(k) !== b.was && !b.el.contains(document.activeElement)) b.load(k);
+    // (what another tab wrote for it since, or took out, unless there are words here on their way to being kept)
+    if (!b.timer && !b.unkept && JSON.stringify(k ?? null) !== b.was) b.load(k);
     if (!b.closed) continue;
-    if (arrived(chat, textOf(b), b.sent)) drop(b);
-    // (nothing in it, or what another tab sent or let go since: the box alone, never what that tab keeps)
-    else if (!textOf(b) || (!b.mine && !k)) drop(b, true);
+    // (it went, or there's nothing in it, or what another tab let go since: the box alone, never what that tab keeps)
+    if (arrived(chat, textOf(b), b.sent) || (!textOf(b) && !b.el.contains(document.activeElement)) || (!b.mine && !k)) drop(b, true);
   }
   const want = here && opened.has(chat), all = want ? kept() : {}, left = want ? orphans(chat, open, all) : [];
   if (!want || (!open.length && !left.length && ![...boxes.values()].some((b) => b.chat === chat))) {
@@ -430,7 +475,7 @@ export function bar(chat: string): { text: string; button: string } | null {
 
 /** The words written for the chat's questions and not sent: in its boxes, and those kept that have none. */
 export function answersIn(chat: string): string[] {
-  const its = [...boxes.values()].filter((b) => b.chat === chat), of = (text: string, sent: Kept["sent"]) => (A && arrived(chat, text, sent) ? "" : text);
+  const its = [...boxes.values()].filter((b) => b.chat === chat), of = (text: string, sent?: Sent) => (A && arrived(chat, text, sent) ? "" : text);
   return [...its.map((b) => of(textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => k.startsWith(`${chat}/`) && !boxes.has(k)).map(([, v]) => of(answerText(v.picks, v.text), v.sent))].filter(Boolean);
 }
 /** A chat goes from this page: its boxes too. `forever`: what's kept as well. */
