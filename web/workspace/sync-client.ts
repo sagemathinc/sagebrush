@@ -97,6 +97,8 @@ export const CLIENT = {
   urlMarginMs: 10_000,
   /** the queue's pause on the daily read budget when the server gives no retry_after (L1) */
   budgetPauseMs: 60 * 60_000,
+  /** stopped ahead of the server: the account's state asked again this often (a new generation starts anew) */
+  aheadMs: 5 * 60_000,
 };
 
 /** The clock the client's timers and pace use (a fake one in tests). */
@@ -269,6 +271,8 @@ type Conn = {
   /** the seq the log is read up to on this connection: the newest accepted record awaiting its echo, and (with
    * onIndex) welcome's index_head; only ever raised, by those and by acks' accepted seqs */
   target: number;
+  /** the newest seq this device had read, or had accepted, before this connection's hello: the server's log reached it */
+  read: number;
   /** index pages read in this slice of the connection (hello's and pulls'), at most CLIENT.replayPages */
   pages: number;
   /** an idle pull's discovery (D8b r2): pulls may go past the target, each page raising it, until one ends the log */
@@ -299,7 +303,7 @@ type Conn = {
   end: (why: End) => void;
 };
 // ("stale": the liveness check heard nothing on a socket that looked open: replaced at once, no backoff step)
-type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale";
+type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale" | "ahead";
 
 /** The sync client for workspace `w`: start() runs it until stop(). */
 export class SyncClient {
@@ -512,7 +516,7 @@ export class SyncClient {
         const k = d.document + "\u0000" + d.keyEpoch;
         const had = this.dk.get(k);
         if (had && had.ns === ns) return had.p;
-        if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+        if (this.haltIn(ns)) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.haltIn(ns)})`));
         let ok!: (x: KeyDeclaration) => void, no!: (e: Error) => void;
         const p = new Promise<KeyDeclaration>((a, b) => { ok = a; no = b; });
         // (no unhandled rejection when nobody awaits it any more)
@@ -523,6 +527,10 @@ export class SyncClient {
         return p;
       },
     };
+  }
+  /** Why nothing goes on in `ns` here, if it is halted. */
+  private haltIn(ns: string | undefined): string | undefined {
+    return ns !== undefined && ns === this.aheadNs ? "ahead" : this.conn?.ns === ns ? this.conn?.halted : undefined;
   }
   /** (key declarations) the namespace sync runs in now, or "ended" */
   private dkNs(): string {
@@ -537,7 +545,7 @@ export class SyncClient {
   /** One catch-up for every missed exact lookup that waits on it: the log read to its end (refresh), its pages applied.
    * Waits while there is no connection; rejected on a halt or when sync ends. */
   private dkCatchUp(ns: string): Promise<void> {
-    if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+    if (this.haltIn(ns)) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.haltIn(ns)})`));
     if (this.dkCatch?.ns === ns) return this.dkCatch.p;
     const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
     const token = Array.from(bytes, (b) => "0123456789abcdefghijklmnopqrstuvwxyz"[b % 36]).join("");
@@ -609,7 +617,7 @@ export class SyncClient {
 
   debug() {
     const c = this.conn;
-    return { cursor: this.cursor, wakes: this.wakes.size, target: c?.target, pages: c?.pages, ns: c?.ns, inflight: c?.pending.size ?? 0, next: c?.next, writable: c?.writable, halted: c?.halted, paused: this.paused };
+    return { cursor: this.cursor, wakes: this.wakes.size, target: c?.target, pages: c?.pages, ns: c?.ns, inflight: c?.pending.size ?? 0, next: c?.next, writable: c?.writable, halted: this.haltIn(c?.ns ?? this.status.ns), paused: this.paused };
   }
 
   // ---- the namespace: the account and its generation (D1)
@@ -621,7 +629,8 @@ export class SyncClient {
       if (this.stopped) return null;
       await this.waitTimer(this.timerNs, "connect");
       if (this.stopped) return null;
-      this.say({ state: "connecting" });
+      // (stopped ahead of the server: asked again under that status, which stays until the answer changes it)
+      if (!(this.aheadNs && this.status.state === "paused" && this.status.ns === this.aheadNs)) this.say({ state: "connecting" });
       try {
         // (asked every time: the page's session may be another account's since the last connection, CORR-PR58-1;
         // and the socket and blob requests then carry the account and generation, which the server checks)
@@ -671,7 +680,7 @@ export class SyncClient {
       this.cursorNs = ns;
       this.paused = null;
     }
-    this.say({ state: "waiting", ns });
+    if (this.aheadNs !== ns || this.status.state !== "paused") this.say({ state: "waiting", ns });
     try {
       return await sender(ns, async () => {
         try {
@@ -691,6 +700,19 @@ export class SyncClient {
     }
   }
 
+  /** The namespace this device was found ahead of the server in (kept in `sync:<ns>:ahead`), and why its waits end. */
+  private aheadNs: string | null = null;
+  /** Ahead of the server (the server went back to older data, as after a restore from a backup): said, and no connection
+   * made, so nothing is sent, read, rebuilt or downloaded in this namespace again.  Returns after CLIENT.aheadMs, for the
+   * account's state to be asked again: a new generation is another namespace, which starts anew. */
+  private async aheadStop(ns: string, ob: Outbox): Promise<End> {
+    this.aheadNs = ns;
+    this.dkFail((n) => n === ns, "halted", "sync stopped here (ahead)");
+    this.say({ state: "paused", ns, waiting: (await ob.status()).count, reason: "the server has older data than this device, as after a restore from a backup. Download what you changed since then, then use Delete my synced data to start again" });
+    await this.sleep(CLIENT.aheadMs);
+    return this.stopped ? "stopped" : "ahead";
+  }
+
   private async connection(ns: string): Promise<End> {
     await this.waitTimer(ns, "connect");
     if (this.stopped) return "stopped";
@@ -708,6 +730,7 @@ export class SyncClient {
     this.opts.onLease?.(lease);
     const ob = new Outbox(this.w, lease);
     ob.sealing = !!this.opts.e2e;
+    if (this.aheadNs === ns || (await this.metaGet(key(ns, "ahead"))) !== undefined) return this.aheadStop(ns, ob);
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
     // without it (step 3): the scan starts at the latest op)
     if (this.opts.onIndex) await captureAdoption(this.w, ns);
@@ -725,9 +748,12 @@ export class SyncClient {
     // (with the confirmed index (D5): `request_after` from its durable cursor `apply_after`, lowered to just before
     // the oldest record awaiting its echo; ops at or below apply_after only match echoes, never reduced again)
     // (without it (step 3): from just before the oldest awaiting its echo, else this run's cursor, as before)
+    const place = this.opts.onIndex ? await cursorOf(this.w, ns) : this.cursor;
     const start = this.opts.onIndex
-      ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, await cursorOf(this.w, ns))
+      ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, place)
       : awaiting ? awaiting.lo - 1 : this.cursor;
+    // (how far this device has read, an unfinished rebuild's own reading included: it is this namespace's place once done)
+    const read = Math.max(place, awaiting?.hi ?? 0, this.opts.onIndex ? await passCursor(this.w, ns) : 0);
     // (what pull had verified, as of the durable cursor: read with it, never defaulted below it)
     if (this.opts.onIndex && this.opts.e2e) this.pullState = await this.metaGet(sealedPullKey(ns));
     // (stopped while this connection was being prepared: no socket is opened)
@@ -738,7 +764,7 @@ export class SyncClient {
     return new Promise<End>((done) => {
       let ended = false;
       const c: Conn = {
-        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, pages: 0,
+        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, read, pages: 0,
         have: new Set(), missing: new Set(), final: new Set(), gone: new Set(), chain: Promise.resolve(),
         end: (why) => {
           if (ended) return;
@@ -845,6 +871,16 @@ export class SyncClient {
     // (another generation than the namespace's: a new namespace, read again from the status)
     if (m.generation !== c.generation) return c.end("generation");
     await this.timerOk(c.ns, "connect");
+    // (this device has read, or had accepted, seqs the server's log doesn't reach: the server went back to older data, as
+    // after a restore from a backup.  Seqs are given again there, so what others change now would be passed over here,
+    // unseen, once the log is longer again: kept, so that this device stops for good and never says "synced".  Only
+    // what was known before the hello is compared: another tab may have taken over since, and read further than the log
+    // reached when this welcome was made.  The connection is ended before it counts as welcomed: nothing uses it)
+    if (isNat(m.index_head) && c.read > m.index_head) {
+      this.aheadNs = c.ns;
+      await this.metaPut(key(c.ns, "ahead"), { read: c.read, head: m.index_head, at: this.clock.now() });
+      return c.end("ahead");
+    }
     c.welcomed = true;
     c.serverNext = m.next_dseq;
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
