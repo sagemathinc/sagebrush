@@ -104,3 +104,36 @@ a = P.subplots()[1]; a.plot([0, 5], [0, 5]); a.get_xlim(); a.autoscale(tight=Tru
 a = P.subplots()[1]; a.plot([0, 5], [0, 5]); a.imshow([[1, 2], [3, 4]]); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); print(r(a.get_xlim()))
 _, (a, b) = P.subplots(2, sharex=True); a.plot([0, 5], [0, 5]); a.get_xlim(); b.plot([1, 10], [1, 10]); a.autoscale(False, 'x'); b.autoscale(False, 'x'); print(r(a.get_xlim()), r(b.get_xlim()))
 a = P.subplots()[1]; a.invert_xaxis(); a.set_xscale('log'); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); print(r(a.get_xlim()))
+# clearing an Axes that shares an axis: the data limits it had count for the others until it gets data again
+def pair(k): f = P.figure(); a = f.add_subplot(121); return a, f.add_subplot(122, **{"share" + c: a for c in k})
+cg = lambda a: a.contourf([1, 10, 100], [1, 2, 4], [[1, 5, 3], [4, 2, 9], [7, 8, 0]])
+big = lambda a: a.plot([1, 100], [1, 4]); sm = lambda a: a.plot([20, 40], [7, 9]); lt = lambda a: a.plot([0, 2], [0, 2])
+gl = lambda a: a.get_xlim()
+Z = dict(b=(B(big),), ab=(A(sm), B(big)), rb=(B(big), B(gl)), ra=(A(sm), B(big), A(gl)), lim=(B(big), B(sx)), inv=(B(big), B(iv)), off=(B(big), B(offx)), aoff=(B(big), A(offx)), cg=(B(cg),), log=(B(big), B(lg)), im=(B(im),))
+Y = dict(no=(), a=(A(lt),), b=(B(lt),), av=(B(lambda a: a.axvline(30)),), boff=(B(avf), A(lt)))
+for k in ("x", "y", "xy"):
+    for n, st in Z.items():
+        for m, en in Y.items():
+            for q in (0, 1):
+                # (not here: the Axes the others joined cleared while they are log, and a cleared log one given a single
+                # positive value, whose equal limits matplotlib keeps)
+                if n == "log" and (q == 0 or m == "b"): continue
+                def go():
+                    ab = pair(k)
+                    for s in st: s(*ab)
+                    ab[q].cla()
+                    for s in en: s(*ab)
+                    return lim(*ab)
+                val("cla %s %s %s %d" % (k, n, m, q), go)
+def prog(k, *steps):
+    ab = pair(k)
+    for s in steps: s(*ab)
+    return lim(*ab)
+val("twin off twice", lambda: (lambda a: (lambda b: (a.errorbar([1, 2], [3, 4], yerr=1), avf(b), avf(b), lim(a, b))[-1])(a.twinx()))(P.gca()))
+val("axvline reads", lambda: prog("y", B(at0 := lambda a: a.autoscale()), A(lambda a: a.axvline(30)), B(avf)))
+val("axvline reads 2", lambda: prog("y", B(at0), A(lambda a: a.axvline(30)), B(avf), A(lambda a: a.bar([4, 15, 16, 14], [18, 16, 14, 19])), B(cg)))
+val("cla frozen", lambda: prog("x", B(lambda a: a.bar([17, 9], [2, 11])), A(lambda a: a.axhline(12)), B(cg), B(lambda a: a.autoscale_view()), B(avf), B(lambda a: a.cla())))
+val("on off left", lambda: prog("xy", A(at0), A(avf), B(lambda a: a.set_xlim(left=6))))
+val("off fill off", lambda: prog("y", B(lambda a: a.autoscale(False, "y")), B(lambda a: a.fill_between([2, 6], [0, 1], [3, 2])), A(avf)))
+val("left bar log", lambda: prog("xy", A(lambda a: a.set_xlim(left=6)), B(lambda a: a.plot([6, 9], [12, 5])), A(lambda a: a.autoscale(False, "y")), A(lambda a: a.bar([3, 4], [3, -3])), A(lambda a: a.set_yscale("log")), B(lambda a: a.set_xlim(left=2))))
+val("read on off", lambda: prog("x", B(gl), A(at0), B(offx)))

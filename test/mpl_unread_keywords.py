@@ -49,6 +49,9 @@ NO_PICTURE = frozenset("gid url urls picker pickradius mouseover rasterized anim
 
 # Keywords not read, rightly: what they choose doesn't exist here, or can't change what the function does.
 _AXES_LABEL = "label"  # (a Figure's label is a name for the program: it is in no legend)
+# (each refused by its Axes.set_ method; the path without it is an Axes given in place of a rectangle, whose keywords
+# matplotlib ignores too, or a grid without Axes)
+_REFUSED = "agg_filter axes_locator clip_box clip_path sketch_params transform"
 _NO_HUE = "hue_order hue_norm legend"  # (these say how hue= is drawn, and hue= is refused there)
 EXEMPT = {
     "matplotlib.use": "backend force",           # one backend, whatever is asked for
@@ -57,7 +60,13 @@ EXEMPT = {
     "ArtistAnimation": "blit",
     "Animation": "blit",
     "Axes.autoscale_view": "tight",              # matters to matplotlib only with axes.autolimit_mode 'round_numbers'
-    "Axes.set_rasterization_zorder": "z",        # which artists a PDF or SVG file keeps as pixels
+    "Axes.set_anchor": "share",                  # it chooses the Axes the anchor is set on
+    "Axes.set_clip_path": "transform",           # the path's, and a path is refused
+    "Axes.set_sketch_params": "length randomness",  # the scale's, and a scale is refused
+    "Figure.add_axes": _REFUSED,
+    "Figure.add_subplot": _REFUSED,
+    "pyplot.axes": _REFUSED,
+    "PairGrid.set": _REFUSED,
     "Axes.get_figure": "root",                   # there are no subfigures
     "Legend.get_figure": "root",
     "GridSpec.get_grid_positions": "fig",        # the grid has its figure
@@ -94,6 +103,7 @@ NOT_IN_REFERENCE = {
     "matplotlib.cycler": "property names, checked when the cycle is used",
     "RcParams": "a dict's items: a key that is no rcParam is its KeyError",
     "RcParams.update": "the same",
+    "Axes.set_prop_cycle": "a cycler's property names, checked by matplotlib._axes_props._prop_cycle",
     "Style": "a style's parameters, checked by matplotlib._annotations._style",
     "ConnectionStyle": "the same",
     "pyplot.GridSpec": "hands them to matplotlib.gridspec.GridSpec, which takes no **kw",
