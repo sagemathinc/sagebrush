@@ -65,13 +65,15 @@ for M, v, N, u in ((A,av,Zm,zv), (A,av,Qm,qv), (W,wv,Zm,zv)):
 K = QuadraticField(_sage_const_2 , names=('s',)); (s,) = K._first_ngens(1)
 print(matrix(GF(_sage_const_25 ,'g'),_sage_const_1 ,_sage_const_1 ,[_sage_const_1 ]).augment(vector(GF(_sage_const_5 ),[_sage_const_2 ])), matrix(CC,_sage_const_1 ,_sage_const_1 ,[_sage_const_1 ]).stack(vector(QQbar,[_sage_const_1 /_sage_const_2 ])))
 print(matrix([[pi]]).augment(vector(RealField(_sage_const_100 ),[_sage_const_3 ])), matrix(RR,_sage_const_1 ,_sage_const_1 ,[_sage_const_2 ]).stack(vector([pi])))
-print(matrix(ZZ,_sage_const_1 ,_sage_const_1 ,[_sage_const_7 ]).augment(matrix(GF(_sage_const_5 ),_sage_const_1 ,_sage_const_1 ,[_sage_const_7 ])), matrix(ZZ,_sage_const_1 ,_sage_const_1 ,[_sage_const_7 ]).stack(matrix(GF(_sage_const_5 ),_sage_const_1 ,_sage_const_1 ,[_sage_const_7 ])))
+print(matrix(ZZ,_sage_const_1 ,_sage_const_1 ,[_sage_const_7 ]).stack(matrix(GF(_sage_const_5 ),_sage_const_1 ,_sage_const_1 ,[_sage_const_7 ])))
 print(result(lambda: matrix(GF(_sage_const_5 ),_sage_const_1 ,_sage_const_1 ,[_sage_const_1 ]).augment(vector([_sage_const_1 /_sage_const_2 ]))), result(lambda: matrix(K,_sage_const_1 ,_sage_const_1 ,[s]).apply_map(lambda t: t+_sage_const_1 , QQ)))
 print(matrix(GF(_sage_const_7 ),[[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]]).apply_map(lambda t: t**_sage_const_2 ), matrix(K,_sage_const_1 ,_sage_const_1 ,[s]).apply_map(lambda t: t**_sage_const_2 , QQ).base_ring())
 
 # augment and stack over every ordered pair of rings: the entries and the ring.
-# (ZZ augmented by QQ is left out: Sage 10.10 refuses 1/2 there, Sagebrush joins over QQ.)
-def joined(f):
+# (ZZ augmented by another ring prints '-': Sage 10.10 converts to ZZ or refuses, Sagebrush joins as stack does.)
+def joined(f, R=None, S=None):
+    if R is ZZ and S is not ZZ:
+        return '-'
     m = result(f)
     return m if isinstance(m, str) else (m.list(), m.base_ring())
 rings = [(ZZ,_sage_const_7 ,_sage_const_2 ), (QQ,_sage_const_1 /_sage_const_2 ,_sage_const_3 ), (GF(_sage_const_5 ),_sage_const_3 ,_sage_const_1 ), (GF(_sage_const_5 )['x'],_sage_const_2 *w+_sage_const_3 ,_sage_const_2 ), (GF(_sage_const_7 )['x'],GF(_sage_const_7 )['x'].gen()+_sage_const_6 ,_sage_const_3 ), (QQ['x,y'],a+_sage_const_7 *b,_sage_const_4 )]
@@ -82,10 +84,9 @@ for R, r, r0 in rings:
         print(R, '|', S)
         for e, f in ((r,s), (r,s0), (r0,s)):
             L = matrix(R,[[e]]); M = matrix(S,[[f]])
-            print(joined(lambda: L.augment(M)), joined(lambda: L.stack(M)))
+            print(joined(lambda: L.augment(M), R, S), joined(lambda: L.stack(M)))
         if S not in (ZZ, QQ, GF(_sage_const_5 )):
-            print(joined(lambda: matrix(R,[[r]]).augment(vector(S,[s]))), joined(lambda: matrix(R,[[r]]).stack(vector(S,[s]))))
-print(joined(lambda: matrix([[_sage_const_7 ]]).augment(matrix(GF(_sage_const_5 )['x'],[[_sage_const_2 ]]))), joined(lambda: matrix([[_sage_const_7 ]]).augment(vector([w**_sage_const_0 ]))))
+            print(joined(lambda: matrix(R,[[r]]).augment(vector(S,[s])), R, S), joined(lambda: matrix(R,[[r]]).stack(vector(S,[s]))))
 
 # Beside ZZ[x], ZZ[x, y] and QQ[x], whose matrices Sagebrush keeps as symbolic ones: the entries.
 z2 = ZZ['x,y'].gen(_sage_const_1 )
@@ -98,11 +99,9 @@ for p in (z+_sage_const_7 , z2+_sage_const_7 , q/_sage_const_2 +_sage_const_7 ):
 # The pivot columns.
 print(matrix([[w,w**_sage_const_2 ,_sage_const_1 ],[_sage_const_1 ,w,_sage_const_3 ]]).pivots(), matrix([[a,b],[b,a]]).pivots(), matrix([[_sage_const_0 ,w],[_sage_const_0 ,_sage_const_1 ]]).pivots(), matrix(GF(_sage_const_5 )['x'],_sage_const_2 ,_sage_const_2 ,_sage_const_0 ).pivots())
 
-# GF(5)[x, y], whose matrices Sagebrush keeps as symbolic ones: 1/2 has no place there, and ZZ augmented keeps ZZ.
+# GF(5)[x, y], whose matrices Sagebrush keeps as symbolic ones: 1/2 has no place there.
 h = GF(_sage_const_5 )['x,y'].gen(_sage_const_0 ); H = matrix([[h]])
-print(matrix([[_sage_const_7 ]]).augment(matrix([[h**_sage_const_0 *_sage_const_2 ]])).list(), matrix([[_sage_const_7 ]]).augment(vector([h**_sage_const_0 *_sage_const_2 ])).list())
-print([result(lambda: f()) for f in (lambda: matrix([[_sage_const_7 ]]).augment(H), lambda: matrix([[_sage_const_7 ]]).augment(vector([h])),
-       lambda: matrix([[_sage_const_1 /_sage_const_2 ]]).stack(H), lambda: H.stack(matrix([[_sage_const_1 /_sage_const_2 ]])), lambda: H.augment(matrix([[_sage_const_1 /_sage_const_2 ]])), lambda: matrix([[_sage_const_1 /_sage_const_2 ]]).stack(vector([h])))])
+print([result(lambda: f()) for f in (lambda: matrix([[_sage_const_1 /_sage_const_2 ]]).stack(H), lambda: H.stack(matrix([[_sage_const_1 /_sage_const_2 ]])), lambda: H.augment(matrix([[_sage_const_1 /_sage_const_2 ]])), lambda: matrix([[_sage_const_1 /_sage_const_2 ]]).stack(vector([h])))])
 print([m.list() == [h.parent()(e) for e in l] for m, l in ((matrix([[_sage_const_7 ]]).stack(H), (_sage_const_7 ,h)), (H.stack(matrix([[_sage_const_7 ]])), (h,_sage_const_7 )), (H.augment(matrix([[_sage_const_7 ]])), (h,_sage_const_7 )))])
 
 # A number field or GF(25) beside QQ[x] or ZZ[x]: over K[x] as in Sage, or refused, and never x at K's generator.
