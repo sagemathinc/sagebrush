@@ -1551,3 +1551,133 @@ test("plan: each name resolves to its nearest definition above; a cell that does
   const bad = notebook(["a = (", "print(a)"]);
   assert.deepEqual(await bad.r.plan(["c1"], ["c0", "c1"]), []);
 });
+
+// otherwise(): which outputs would be others were the cells as given.  Checked against running both: small programs of
+// numbers and lists, run in page order, and every cell whose output differs must be named.
+type Item = { id: string; code: string };
+async function otherwise(now: Item[], then: Item[], shows = (code: string, _id: string) => /^(sum\(|\d)/.test(code), sage = false) {
+  const r: Reactive = new Reactive({
+    cells: () => now,
+    analyze: async (code) => {
+      if (/broken/.test(code)) return { error: { kind: "analyzer", message: "no answer" } };
+      try { return analyzeCell(code, "c", sage ? { mode: "sage" } : {}); } catch (e: any) { return { error: { kind: "syntax", message: e.message } }; }
+    },
+    execute: async (id, code) => {
+      const io = (re: RegExp) => [...code.matchAll(re)].map((m) => "/home/" + m[1]);
+      return { ok: true, ms: 1, shown: shows(code, id), files: { reads: io(/open\('(\w+)'\)/g), writes: io(/open\('(\w+)', 'w'\)/g) } };
+    },
+    forget: async () => {},
+    status() {},
+    rename: async ({ name, cells, taken }) => { const m = renameRedefinitions(cells, name, new Set(taken), "python", SCOPE_SEP); return m ? [...m] : null; },
+  });
+  await r.run(now.map((c) => c.id));
+  const before = r.graph.version;
+  const got = await r.otherwise(now, then);
+  assert.equal(r.graph.version, before, "the page's own graph is left as it was");
+  return got;
+}
+const items = (o: Record<string, string>, order: string) => order.split(" ").map((id) => ({ id, code: o[id] }));
+
+test("otherwise: what would read from other cells", async () => {
+  const of = async (o: Record<string, string>, a: string, b: string, edit: Record<string, string> = {}) => [...await otherwise(items(o, a), items({ ...o, ...edit }, b))].join(" ");
+  const v = { a: "v = [1]", u: "v.append(2)", b: "v = [3]", p: "print(v)", y: "y = sum(v)", q: "print(y)", n: "v.append(4)" };
+  assert.equal(await of(v, "a u b p y q", "a b u p y q"), "u p y q");
+  assert.equal(await of(v, "a b p", "a n b p"), "");
+  assert.equal(await of(v, "a b p", "a b n p"), "p");
+  const o = { a: "1 + 1", b: "3 + 4", r: "print(_)", s: "print(__)" };
+  assert.equal(await of(o, "a b r", "b a r"), "r");
+  assert.equal(await of(o, "a b r s", "b a r s"), "r s");
+  assert.equal(await of(o, "a b r", "a b r", { a: "2 + 2" }), "a");
+  assert.equal(await of(o, "a b r", "a b r", { b: "z = 1" }), "b r");
+  assert.equal(await of({ a: "1 + 1", b: "print(1)", s: "print(__)" }, "a b s", "a b s", { b: "3 + 4" }), "b s");
+  const x = { a: "x = 1", b: "x = 5", c: "x += 1", r: "print(x)", m: "import math", k: "import math", t: "print(math.pi)", z: "z = 0" };
+  assert.equal(await of(x, "a b c r", "b a c r"), "c r");
+  assert.equal(await of(x, "a r", "a r b"), "");
+  assert.equal(await of(x, "a b r z", "z a b r"), "");
+  assert.equal(await of(x, "m t", "k m t"), "");
+  // (a new item that may show a value: `__` may be from any of three)
+  const n = { a: "1 + 1", b: "2 + 2", c: "3 + 3", p: "print(9)", s: "print(__)" };
+  assert.equal(await of(n, "a b c s", "a b p s"), "s");
+  // (an item that changes may show a value, or none, now)
+  const d = { a: "d = {}", e: "d = {'k': 5}", b: "10 + 10", g: "d.get('k')", c: "1 + 1", r: "print(_)", s: "print(__)" };
+  const got = (a: string, b: string, shows: RegExp) => otherwise(items(d, a), items({ ...d, a: d.e, e: d.a }, b), (code) => shows.test(code));
+  assert.deepEqual([...await got("a b g r", "a b g r", /^\d/)], ["a", "g", "r"]);
+  assert.deepEqual([...await got("e b c g s", "e b c g s", /^\d|get/)], ["e", "g", "s"]);
+  // (a file a new or an edited item may write)
+  const f = { w: "open('f', 'w').write('one');", p: "print(open('f').read())", n: "open('f', 'w').write('two');", q: "print(len(open('f').read()))", z: "z = 1" };
+  assert.equal(await of(f, "w p z", "w p z n"), "p");
+  assert.equal(await of(f, "w p z", "w p z", { z: f.n }), "p z");
+  assert.equal(await of(f, "w p z", "w p q z"), "");
+  // (several var() cells: a reader has the name from the nearest above)
+  const sv = { a: "var('x')", p: "print(x^2)", b: "var('x y')", c: "f(x) = x^2", z: "z = 0" };
+  for (const then of ["a p b", "a p c", "a p z"]) assert.deepEqual([...await otherwise(items(sv, "a p"), items(sv, then), () => false, true)], [], then);
+  assert.deepEqual([...await otherwise(items(sv, "a p"), items(sv, "a b p"), () => false, true)], ["p"]);
+  await assert.rejects(of({ a: "x = 1", p: "print(x)", b: "x = 7 # broken" }, "a p", "a b p"));
+  const w = { a: "x = 1; w = 1", b: "x = 2; v = 2", r: "print(x, w, v)" };
+  assert.equal(await of(w, "a b r", "b a r"), "r");
+});
+
+test("otherwise: no output that running would change is left out", async () => {
+  let seed = +(process.env.SB_FUZZ_SEED ?? 7);
+  const rnd = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
+  // (runs a page anew with the scheduler itself, its cells' code on numbers; null: a cell had an error or raised)
+  const run = async (cells: Item[]): Promise<{ out: Map<string, string>; showed: Set<string> } | null> => {
+    const showed = new Set<string>(), vars = new Map<string, number[]>(), out = new Map<string, string>(), sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+    const r: Reactive = new Reactive({
+      cells: () => cells,
+      analyze: async (code) => analyzeCell(code),
+      execute: async (id, code) => {
+        const N = "([xyz](?:\u02b9\\d+)?)", at = (re: string) => new RegExp(`^${re}$`).exec(code);
+        const get = (n: string) => { if (!vars.has(n)) throw new RangeError(n); return vars.get(n)!; };
+        let m, o = "", shown = false;
+        try {
+          if ((m = at(`${N} = \\[(\\d+)\\]`))) vars.set(m[1], [+m[2]]);
+          else if ((m = at(`${N}\\.append\\((\\d+)\\)`))) get(m[1]).push(+m[2]);
+          else if ((m = at(`${N} = ${N} \\+ \\[(\\d+)\\]`))) vars.set(m[1], [...get(m[2]), +m[3]]);
+          else if ((m = at(`${N} = \\[sum\\(${N}\\)\\]`))) vars.set(m[1], [sum(get(m[2]))]);
+          else if ((m = at(`print\\(${N}, ${N}\\)`))) o = JSON.stringify([get(m[1]), get(m[2])]);
+          else if ((m = at("print\\((_+)\\)"))) o = out.get(new RegExp(`(?:^| )${m[1]}=(c\\d+)`).exec(r.graph.outputProviders().get(id) ?? "")?.[1] ?? "") ?? "none";
+          else if ((m = at(`even\\(${N}\\)`))) { const n = sum(get(m[1])); if ((shown = n % 2 === 0)) o = String(n); }
+          else if ((m = at(`sum\\(${N}\\)`))) { o = String(sum(get(m[1]))); shown = true; }
+          else throw new Error(code);
+        } catch (e) { if (e instanceof RangeError) return { ok: false, ms: 1 }; throw e; }
+        out.set(id, o);
+        if (shown) showed.add(id);
+        return { ok: true, ms: 1, shown };
+      },
+      forget: async (names) => { for (const n of names) vars.delete(n); },
+      status() {},
+      rename: async ({ name, cells, taken }) => { const m = renameRedefinitions(cells, name, new Set(taken), "python", SCOPE_SEP); return m ? [...m] : null; },
+    });
+    await r.runAll();
+    return r.errors.size || [...r.outcome.values()].some((x) => x !== "ok") ? null : { out, showed };
+  };
+  const name = () => "xyz"[rnd(3)];
+  const code = () => [() => `${name()} = [${rnd(90)}]`, () => `${name()}.append(${rnd(90)})`, () => ((n) => `${n} = ${n} + [${rnd(90)}]`)(name()), () => { const a = name(), b = name(); return a === b ? `${a} = [1]` : `${a} = [sum(${b})]`; }, () => `print(${name()}, ${name()})`, () => `print(${"_".repeat(1 + rnd(2))})`, () => `sum(${name()})`, () => `even(${name()})`][rnd(8)]();
+  let compared = 0, moved = 0, named = 0, all = 0;
+  const rounds = +(process.env.SB_FUZZ_ROUNDS ?? 250);
+  for (let k = 0; k < rounds; k++) {
+    let id = 0;
+    const now: Item[] = ["x", "y", "z"].map((n) => ({ id: `c${id++}`, code: `${n} = [${rnd(90)}]` }));
+    for (let i = 3 + rnd(7); i > 0; i--) now.splice(3 + rnd(now.length - 2), 0, { id: `c${id++}`, code: code() });
+    const then = now.map((c) => ({ ...c }));
+    for (let i = 1 + rnd(2); i > 0; i--) {
+      const at = rnd(then.length), what = rnd(4);
+      if (what === 0) then[at].code = code();
+      else if (what === 1) then.splice(at, 1);
+      else if (what === 2) then.splice(at, 0, { id: `c${id++}`, code: code() });
+      else then.splice(rnd(then.length), 0, ...then.splice(at, 1));
+    }
+    const a = await run(now), b = await run(then);
+    if (!a || !b) continue;
+    compared++;
+    const got = await otherwise(now, then, (_code, id) => a.showed.has(id));
+    all += now.length;
+    named += got.size;
+    for (const [c, o] of a.out) if (b.out.has(c) && b.out.get(c) !== o) {
+      moved++;
+      assert.ok(got.has(c), `${c} (${o} -> ${b.out.get(c)}) of ${JSON.stringify(now)} -> ${JSON.stringify(then)}: ${[...got]}`);
+    }
+  }
+  assert.ok(compared > rounds / 5 && moved > compared / 4 && named < all / 2, `${compared} compared, ${moved} outputs moved, ${named} of ${all} named`);
+});
