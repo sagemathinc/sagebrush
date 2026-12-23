@@ -205,10 +205,9 @@ test("a for loop takes its collection's value without copying it: a shared one i
 
 test("successive loops over large temporary sequences fit a 96 MiB heap", () => {
   const { spawnSync } = require("node:child_process");
-  // Sized for margin. The CLI alone needs 73 MiB of old space (the smallest --max-old-space-size at which "print 1;"
-  // runs). With 8100 and 15000 rows, one loop needed 91-93 MiB, so a loaded runner ran out at about 94. At 4000 and
-  // 7500 rows, all four or six loops run in 81 and 83 MiB, the same as one loop alone, which leaves 13 MiB. A loop
-  // that kept its temporary would need about 8 MiB more per pass (four kept temporaries are refused even at 128 MiB).
+  // Sized for margin: the CLI alone needs about 73 MiB of old space, and with 8100 and 15000 rows one loop needed
+  // 91-93 MiB, so a loaded runner ran out. At 4000 and 7500 rows every loop count runs in 86 MiB. This catches loops
+  // that keep every temporary. One that keeps only the previous loop's fits here: the next test checks for that.
   const cases: [string, string][] = [
     ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..4000]] do n[1] +:= #row; end for; print n[1]; end for;",
       "40000\n80000\n120000\n160000\n"],
@@ -222,15 +221,30 @@ test("successive loops over large temporary sequences fit a 96 MiB heap", () => 
   }
 });
 
+// After a loop, the listing cache keeps ids only. An entry that also held its collection would keep the previous loop's
+// temporary alive while the next one is made. Prints how many entries there are, and whether every value in them, at any
+// depth, is a plain integer (a sequence, a tuple or a record is not), with no loop still holding a collection.
+const HELD = [
+  "def leaves(v):",
+  "    if type(v) in (list, tuple, set, frozenset):",
+  "        for y in v:",
+  "            yield from leaves(y)",
+  "    elif type(v) is dict:",
+  "        yield from leaves(list(v.items()))",
+  "    else:",
+  "        yield v",
+  "print(len(_m._LISTED), all(type(y) is int for y in leaves(_m._LISTED)) and not _m._ACTIVE)",
+];
+
 test("successive loops over new collections hold one listing at a time, in a small heap", () => {
   const { spawnSync } = require("node:child_process");
   // The smallest row counts at these widths for which root + rows + pairs exceed the 16384-container walk
   // budget. Each walk still fills the budget and rolls back the pair level, with room for the collection itself.
   const cases: [string, string][] = [
     ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..2731]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "13655\n27310\n40965\n54620\n68275\n81930\n[0, 0, 0, 0, 0, 0]\n"],
+      "13655\n27310\n40965\n54620\n68275\n81930\n[0, 0, 0, 0, 0, 0]\n1 True\n"],
     ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..1490]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "14900\n29800\n44700\n59600\n[0, 0, 0, 0]\n"],
+      "14900\n29800\n44700\n59600\n[0, 0, 0, 0]\n1 True\n"],
   ];
   for (const [src, expected] of cases) {
     // Observe one empty cache at walk entry per batch. A second listing can fit even in this heap.
@@ -244,6 +258,7 @@ test("successive loops over new collections hold one listing at a time, in a sma
       "_m._writable_in = checked",
       magmaToPython(src, "<stdin>", { recover: "session" }),
       "print(starts)",
+      ...HELD,
     ].join("\n");
     const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
     assert.equal(r.status, 0, src + "\n" + (r.error?.message ?? r.stdout + r.stderr));
