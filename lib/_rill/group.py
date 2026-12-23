@@ -13,11 +13,12 @@ These are closures in R, which ask for their arguments one by one: each argument
 """
 
 from . import mem
-from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target
+from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target, vector_expr, written_name
 from .eval import Callback, NotSupported, RError, _aliased, _later, _method_call, argument_expr
-from .factors import droplevels, factor, is_factor, labels_of, levels_of, make
+from .factors import droplevels, is_factor, labels_of, levels_of, make
 from .frames import is_df, make_df, nrow_of
 from .lists import RANK, names_of
+from .mkfactor import factor
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
 
 # a list object's own bytes and its growth beyond its slots, for a list per group
@@ -82,7 +83,6 @@ class _Run:
 
 def _values_shown(call):
     """call with the vectors do.call() passed written out, as R deparses them: split.default(1:3, integer(0))."""
-    from .fmt import vector_expr
 
     def shown(a):
         e = argument_expr(a)
@@ -668,11 +668,10 @@ def _call_fun(target, part, extra):
 
 def _index_label(arg):
     """The name by() gives an INDICES that isn't a list: the first line of its deparse."""
-    from .frames import _written_name
     e = argument_expr(arg)
     if e is None:
         raise NotSupported("by() called by this function")
-    return _written_name(e)
+    return e.name if isinstance(e, Sym) else written_name(e)
 
 
 def _by(run, args):
@@ -1114,7 +1113,6 @@ def levels_assign(sess, call, args):
     """`levels<-`(x, value) of a factor: its levels renamed in their order, those given one name merged at the first's
     place, one named NA dropped; or a list, each name's level made of the ones it holds."""
     from .factors import _strings
-    from .fmt import vector_expr
     if len(args) != 2 or args[0][0] not in (None, "x") or args[1][0] not in (None, "value"):
         raise NotSupported("levels<- with these arguments")
     x, value = args[0][1], args[1][1]

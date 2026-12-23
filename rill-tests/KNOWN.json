@@ -330,6 +330,11 @@
    "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
    "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
   },
+  "rill-tests/dplyr/test_6.R#dots-refused-selection": {
+   "class": "not-implemented",
+   "reason": "a selection helper forwarded through a caller's `...`: only column names are taken from there yet; refused (phase D's tidyselect)",
+   "sha256": "1935aed3388eb694d6df16dd5ce381e004c884a24e20ce481afbf633a22f3c8b"
+  },
   "rill-tests/errfmt/test_7.R#dots-forward-alias": {
    "class": "not-implemented",
    "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
@@ -940,26 +945,6 @@
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
    "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
   },
-  "rill-tests/apply/test_2.R#not-of-a-numeric-array-with-dimnames": {
-   "class": "not-implemented",
-   "reason": "! of a numeric array of one dimension: R drops the dim and prints the names as an attribute; refused, not guessed (A1.1's evaluator)",
-   "sha256": "20809f44c771adcd4cc255570c48ee26416cd29d83e7e86161f524684b06b138"
-  },
-  "rill-tests/apply/test_2.R#transform-as-a-callback-of-an-expression": {
-   "class": "not-implemented",
-   "reason": "transform() handed one unevaluated expression by a callback: R evaluates it among each frame's columns; refused, as subset() is (A1.1's evaluator)",
-   "sha256": "425c36625fca7858a2412562e78877a42ec76854fc0b253069e547b3abdc2803"
-  },
-  "rill-tests/apply/test_2.R#with-as-a-callback-of-an-expression": {
-   "class": "not-implemented",
-   "reason": "with() handed one unevaluated expression by a callback: R evaluates it among each frame's columns; refused, as subset() is (A1.1's evaluator)",
-   "sha256": "363bcc39401eae732829f00566be12fc9abbebcedf71680f768daf194c24117e"
-  },
-  "rill-tests/dplyr/test_6.R#dots-refused-selection": {
-   "class": "not-implemented",
-   "reason": "a selection helper forwarded through a caller's `...`: only column names are taken from there yet; refused (phase D's tidyselect)",
-   "sha256": "1935aed3388eb694d6df16dd5ce381e004c884a24e20ce481afbf633a22f3c8b"
-  },
   "rill-tests/vec/test_12.R#range-frame-recursive-null": {
    "class": "not-implemented",
    "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
@@ -1299,6 +1284,11 @@
    "class": "not-implemented",
    "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
    "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/group/test_1.R#tapply-error-no-function": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "c22d666e4645f8d55a5b4b9c9996925ef7dab21960425c90fd2a044c4a8074dd"
   }
  },
  "format": 1
