@@ -586,7 +586,7 @@ t("clip_path", lambda: a.set_clip_path(1, transform=2)); t("sketch_params", lamb
   assert.deepEqual(out.trimEnd().split("\n"), [
     "twins, box aspects NotImplementedError twinned Axes with different box aspects or anchors are not in Sagebrush's matplotlib yet: set them once twinx has made the twin, on each",
     "twins, anchors NotImplementedError twinned Axes with different box aspects or anchors are not in Sagebrush's matplotlib yet: set them once twinx has made the twin, on each",
-    "shared xmargin NotImplementedError Axes.set_xmargin on a shared axis is not in Sagebrush's matplotlib yet: set the margin before the axis is shared",
+    "shared xmargin None",
     "shared ymargin None",
     "['xmargin'] NotImplementedError Axes3D.set_xmargin: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
     "['zmargin'] NotImplementedError Axes3D.set_zmargin: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far",
@@ -651,7 +651,7 @@ a[0, 0].set(title="t", xlabel="x", xlim=(0, 1)); a[0, 0].legend(["q"]); a[0, 0].
 late = ("_axes_props", "_errorbar", "_fill_between", "_quiver")
 seen = lambda: [m for m in late if "matplotlib." + m in sys.modules]
 print(seen())
-a[0, 0].errorbar([1, 2], [1, 2], yerr=1); a[0, 0].fill_between([1, 2], [1, 2]); a[0, 0].quiver([1, 2], [1, 2]); a[0, 0].set_xmargin(0.1)
+a[0, 0].errorbar([1, 2], [1, 2], yerr=1); a[0, 0].fill_between([1, 2], [1, 2]); a[0, 0].quiver([1, 2], [1, 2]); a[0, 0].set_xbound(0, 1)
 print(seen())`);
   assert.deepEqual(out.trimEnd().split("\n").slice(-2), ["[]", "['_axes_props', '_errorbar', '_fill_between', '_quiver']"]);
 });

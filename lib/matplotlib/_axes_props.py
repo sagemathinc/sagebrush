@@ -94,43 +94,6 @@ def set_axisbelow(self, b):
     self._style["grid_level"] = 1.5 if b == "line" else 0.5 if b else 2.5
 
 
-def _set_autoscale(self, a, on):
-    if on is None or bool(on) == self._autoscale_on(a):
-        return  # (None: as it is, as matplotlib's)
-    pending = self._pending(a)
-    if on and pending:
-        self.autoscale(True, axis=a)
-    elif on:
-        self._set_lim(a, *self._view_now(a), auto=True, emit=False)
-    else:
-        lo, hi = self.__dict__.get("_viewat_" + a, (0.0, 1.0)) if pending else self._view_now(a)
-        o = self._opts
-        for k in ("_%sview", "_%sview_auto", "_%sview_rev", "_%sauto_kept", "_%sstale", "%sinvert"):
-            o.pop(k % a, None)
-        o[a + "min"], o[a + "max"], o["_" + a + "fixed"], o["_" + a + "off"] = lo, hi, True, True
-
-
-def _set_margin(self, a, m):
-    if m <= -0.5:
-        raise ValueError("margin must be greater than -0.5")
-    if len(self._group(a)) > 1:
-        # (which of the Axes sharing the axis reads it first decides whose margin it is)
-        raise NotImplementedError("Axes.set_%smargin on a shared axis is not in Sagebrush's matplotlib yet: set the "
-                                  "margin before the axis is shared" % a)
-    self._keep_view(a)
-    self._request(a)
-    self._opts[a + "margin"] = m
-    if not self._autoscale_on(a):
-        return
-    if self._has_data(a) or self._opts.get("_" + a + "view_auto") or \
-            tuple(self.__dict__["_viewat_" + a]) == (0.0, 1.0):
-        self.autoscale(True, axis=a)
-    else:
-        # (no data: a view set, or a log axis' own, stays, as matplotlib's mutated viewLim)
-        lo, hi = self.__dict__["_viewat_" + a]
-        self._opts["_" + a + "view"], self._opts[a + "invert"] = (min(lo, hi), max(lo, hi)), bool(hi < lo)
-
-
 def _set_bound(self, a, lower, upper):
     if upper is None and hasattr(lower, "__iter__"):
         lower, upper = lower

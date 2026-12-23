@@ -196,7 +196,7 @@ def quiver(self, *args, color=_K, cmap=None, norm=None, label=None, alpha=None, 
         # (over matplotlib's span: the Axes' width in pixels mapped back to widths, 1 give or take its rounding)
         try:
             fw = self.figure._size[0] * self.figure.dpi
-            pos = self.get_position()
+            pos = self._active_position()
             x0, x1 = pos.x0 * fw, pos.x1 * fw
             span = x1 * (1.0 / (x1 - x0)) - x0 * (1.0 / (x1 - x0))
         except Exception:
@@ -256,6 +256,7 @@ def quiver(self, *args, color=_K, cmap=None, norm=None, label=None, alpha=None, 
                headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4],
                single=single and scale_units is None and angles != "xy")
     p.swatch = swatch
+    self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
     art = _Artist(self._add(p), "quiver.Quiver")
     art.N, art.scale, art.width = n, scale_v if scale is None else scale, width_v if width is None else width
     art.X, art.Y, art.XY = X, Y, np.column_stack((X, Y))

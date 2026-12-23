@@ -62,6 +62,11 @@ _NOT_3D = ("bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fi
            "set_axisbelow")
 
 
+def _view_keys(a):
+    """a 2-D Axes' view of its a axis, among its options (pyplot's Axes)"""
+    return ["_" + a + k for k in ("view", "auto", "stale")]
+
+
 class _NotIn3D:
     def __init__(self, name):
         self._name = name
@@ -171,9 +176,7 @@ class Axes3D(Axes):
                 for a in _AXES if len(self._shared3[a]) > 1 and self.__dict__.get("_lead3", {}).get(a) is not None}
         # (and a 2-D Axes sharing this follower's axis keeps its view: Matplotlib's cla of a follower shares again
         # with its leader, emit=False)
-        kept2 = {a: [(ax, {k: ax._opts[k] for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
-                           or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
-                                                                      "_" + a + "off")})
+        kept2 = {a: [(ax, {k: ax._opts.get(k) for k in _view_keys(a)})
                      for ax in {id(g): g for ax3 in self._shared3[a] for g in ax3._group(a)}.values()
                      if ax is not self and not isinstance(ax, Axes3D)]
                  for a in ("x", "y") if self.__dict__.get("_lead3", {}).get(a) is not None}
@@ -181,11 +184,11 @@ class Axes3D(Axes):
         self._init3d()
         for a, axes in kept2.items():
             for ax, opts in axes:
-                for k in [k for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
-                          or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
-                                                                     "_" + a + "off")]:
-                    ax._opts.pop(k, None)
-                ax._opts.update(opts)
+                for k, v in opts.items():
+                    if v is None:
+                        ax._opts.pop(k, None)
+                    else:
+                        ax._opts[k] = v
         for a, others in kept.items():
             for ax, lim, auto in others:
                 ax._lim[a] = lim
@@ -382,6 +385,14 @@ class Axes3D(Axes):
         if Z is not None:
             self._datalim_update("z", _flat(Z), not had_data)
         self.autoscale_view()
+
+    def _unstale(self):
+        # (a 3-D Axes' limits are made at once: nothing asked for waits for a read or a draw; what a 2-D Axes sharing
+        # x or y was asked for, it makes when it is read)
+        for a in ("x", "y"):
+            for g in self._group(a):
+                if isinstance(g, Axes3D):
+                    g._opts["_" + a + "stale"] = False
 
     def autoscale_view(self, tight=None, scalex=True, scaley=True, scalez=True):
         for a, on in (("x", scalex), ("y", scaley), ("z", scalez)):
@@ -903,6 +914,9 @@ class Axes3D(Axes):
             return self._place()
         return self._square
 
+    def _active_position(self):
+        return self.get_position()
+
     def _square_box(self):
         from matplotlib._axes_geometry import _anchored, _shrunk_to_aspect
         pb = self._place()
@@ -917,9 +931,9 @@ class Axes3D(Axes):
         super()._apply_aspect()
         self._square = self._square_box()
 
-    def _panel(self):
+    def _panel(self, read=True, ticks=("x", "y")):
         self._square = sq = self._square_box()
-        p = super()._panel()
+        p = super()._panel(read=read, ticks=ticks)
         o = p.options
         for k in ("xlabel", "ylabel", "aspect_ratio", "fit_aspect", "grid", "xticks", "yticks", "xticklabels",
                   "yticklabels", "xminor", "yminor", "xscale", "yscale", "xinvert", "yinvert", "xsticky", "ysticky"):

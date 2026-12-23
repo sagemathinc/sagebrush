@@ -76,21 +76,6 @@ class _AnimationHTML(str):
         return s
 
 
-def _freeze_limits(fig):
-    """Fix each axes' limits as they are now (matplotlib does not rescale
-    the axes while it animates); returns what to restore."""
-    saved = []
-    for ax in fig.axes:
-        old = {k: ax._opts.get(k) for k in ("xmin", "xmax", "ymin", "ymax")}
-        saved.append((ax, old))
-        if None in old.values():
-            (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
-            for k, v in (("xmin", x0), ("xmax", x1), ("ymin", y0), ("ymax", y1)):
-                if ax._opts.get(k) is None:
-                    ax._opts[k] = v
-    return saved
-
-
 class FuncAnimation(Animation):
     def __init__(self, fig, func, frames=None, init_func=None, fargs=None, save_count=None,
                  interval=200, repeat=True, blit=False, cache_frame_data=True, **kw):
@@ -108,18 +93,11 @@ class FuncAnimation(Animation):
             self._init()
         seq = self._frame_seq() if callable(self._frame_seq) else self._frame_seq
         out = []
-        saved = None
         for k, frame in enumerate(seq):
             if k >= 1000:
                 break
             self._func(frame, *self._fargs)
-            if saved is None:
-                saved = _freeze_limits(self._fig)
             out.append(self._fig._frame())
-        for ax, old in saved or []:
-            for key, v in old.items():
-                if v is None:
-                    ax._opts.pop(key, None)
         return out
 
 
@@ -135,25 +113,16 @@ class ArtistAnimation(Animation):
         animated = {id(p) for g in groups for p in g if p is not None}
         prims = [p for ax in self._fig.axes for p in ax._prims if id(p) in animated]
         before = {id(p): p.options.get("hidden") for p in prims}
+        for ax in self._fig.axes:
+            ax._unstale()  # (limits that fit every frame, before any artist is hidden)
         out = []
-        saved = None
         for g in groups:
             shown = {id(p) for p in g if p is not None}
             for p in prims:
                 p.options["hidden"] = id(p) not in shown
-            if saved is None:  # limits that fit every frame
-                for p in prims:
-                    p.options["hidden"] = False
-                saved = _freeze_limits(self._fig)
-                for p in prims:
-                    p.options["hidden"] = id(p) not in shown
             out.append(self._fig._frame())
         for p in prims:
             p.options["hidden"] = before[id(p)]
-        for ax, old in saved or []:
-            for key, v in old.items():
-                if v is None:
-                    ax._opts.pop(key, None)
         return out
 
 

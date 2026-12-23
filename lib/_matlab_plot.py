@@ -3753,6 +3753,22 @@ def _set_title(ax, mx):
         mx._opts["title_weight"] = weight(ax.subtitle)
 
 
+def _shown_ticks(ax, k, ticks, labs):
+    """(ticks, labels) as set, without those at or below 0 on a log axis: MATLAB shows none there"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and any(t <= 0 for t in ticks):
+        keep = [i for i, t in enumerate(ticks) if t > 0]
+        return [ticks[i] for i in keep], labs if labs is None else [labs[i] for i in keep if i < len(labs)]
+    return ticks, labs
+
+
+def _log_span(ax, k, span):
+    """the axis' (lower, upper) ends to draw; refused on a log axis when they reach 0 or below, which it can't show"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and not span[0] > 0:
+        raise _m._err("The %s axis is logarithmic, but its range [%s %s] is not all positive. Set a positive one, such as %slim([1 10])."
+                      % (k.lower(), _m._text(_m.num2str_(span[0])), _m._text(_m.num2str_(span[1])), k.lower()))
+    return span
+
+
 def _draw_axes(ax, mx, mfig):
     cmap = _MCmap(ax.get_prop("Colormap"))
     clim = _vec(ax.get_prop("CLim"))
@@ -3850,7 +3866,7 @@ def _draw_axes(ax, mx, mfig):
     yl = _vec(ax.get_prop("YLim"))
     # (the axes' own limits, MATLAB's, not the shim's padded ones: whenever there is data to bound)
     if _m._text(ax.props["XLimMode"]) != "auto" or ax.data_range("x") is not None:
-        mx.set_xlim(xl[0], xl[1])
+        mx.set_xlim(*_log_span(ax, "X", xl))
     if _FLIP:
         mx.set_ylim(-yl[1], -yl[0])
         if _m._text(ax.props["YTickMode"]) != "manual":
@@ -3859,7 +3875,7 @@ def _draw_axes(ax, mx, mfig):
             ts = [t for t in ts if yl[0] <= t <= yl[1]]
             mx.set_yticks([-t for t in ts], [_m._text(_m.num2str_(float(t))) for t in ts])
     elif _m._text(ax.props["YLimMode"]) != "auto" or ax.data_range("y") is not None:
-        mx.set_ylim(yl[0], yl[1])
+        mx.set_ylim(*_log_span(ax, "Y", yl))
     # (a bar chart of a few bars: a tick at each bar, as MATLAB's bar sets)
     bars = [c for c in ax.children if type(c) is Bar and c.valid]
     if bars and _m._text(ax.props["XTickMode"]) != "manual" and _m._text(ax.props["YTickMode"]) != "manual":
@@ -3874,12 +3890,14 @@ def _draw_axes(ax, mx, mfig):
         labs = None
         if _m._text(ax.props["XTickLabelMode"]) == "manual":
             labs = _ticklabels(ax.props["XTickLabel"])
+        ticks, labs = _shown_ticks(ax, "X", ticks, labs)
         mx.set_xticks(ticks, [_tex(ax, l, "TickLabelInterpreter") for l in labs] if labs is not None else None)
     elif _m._text(ax.props["XTickLabelMode"]) == "manual":
         mx.set_xticklabels([_tex(ax, l, "TickLabelInterpreter") for l in _ticklabels(ax.props["XTickLabel"])])
     if _m._text(ax.props["YTickMode"]) == "manual":
         yt = _vec(ax.props["YTick"])
         labs = _ticklabels(ax.props["YTickLabel"]) if _m._text(ax.props["YTickLabelMode"]) == "manual" else ([_m._text(_m.num2str_(t)) for t in yt] if _FLIP else None)
+        yt, labs = _shown_ticks(ax, "Y", yt, labs)
         mx.set_yticks([_fy(t) for t in yt], [_tex(ax, l, "TickLabelInterpreter") for l in labs] if labs is not None else None)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.set_axisbelow(True)  # (MATLAB's Layer 'bottom': under every plot, which are drawn as they were added)

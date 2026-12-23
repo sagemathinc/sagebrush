@@ -242,3 +242,131 @@ marked("narrow mapped linewidths nan first, ec pair", dict(c=[1, 2], ec=("red", 
 marked("narrow mapped linewidth nan, ec pair", dict(c=[1, 2], ec=("red", .4), linewidth=[1, nan]))
 # Codex narrow #18632: plotnonfinite: the masked point not drawn, its value still in the norm
 marked("narrow mapped lw nan first plotnonfinite", dict(c=[1, 2], ec=["red", .4], lw=[nan, 1], plotnonfinite=True))
+
+
+# 4. the edge width under each of its names (lw, linewidth, linewidths): the stroke widths as the SVG gives them; two
+# names of one Collection property refused, linewidths= last, after edgecolors=
+def widths(label, x, **kw):
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    out = []
+    try:
+        ax.scatter(x, x, **kw)
+        b = io.StringIO()
+        fig.savefig(b, format="svg")
+        at = [1.0]
+        for tag in re.findall(r"<[^>]+>", b.getvalue()):
+            if tag.startswith("</g"):
+                at.pop()
+            elif tag.startswith(("<g", "<use", "<circle")):
+                w = prop(tag, "stroke-width")
+                w = at[-1] if w is None else float(w)
+                if tag.startswith("<g") and not tag.endswith("/>"):
+                    at.append(w)
+                elif not tag.startswith("<g") and prop(tag, "stroke") not in (None, "none"):
+                    out.append(round(w, 2))
+        out = [w for w in out if w]  # (a width of 0 draws no stroke)
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, out)
+
+
+for name in ("lw", "linewidth", "linewidths"):
+    for w in (0, 0.5, 3, [1, 2, 4]):
+        widths("%s=%r" % (name, w), [1, 2, 3], ec="k", **{name: w})
+    widths("%s=3, no edge color" % name, [1, 2, 3], **{name: 3})
+    widths("%s=3, mapped, a value not finite" % name, [1, 2, 3], c=[1, np.nan, 3], ec="k", **{name: [1, 2, 4]})
+
+
+def svg(**kw):
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.scatter([1, 2, 3], [1, 2, 3], **kw)
+    b = io.StringIO()
+    fig.savefig(b, format="svg")
+    # (without the time in Matplotlib's, and Sagebrush's running number of clip paths)
+    return re.sub(r"<metadata>.*?</metadata>|(?<=sbclip)\d+", "", b.getvalue(), flags=re.S)
+
+
+# (against no recorded value: the three names draw the same)
+plt.rcParams["svg.hashsalt"] = "same"
+for kw in ({"ec": "k"}, {}, {"marker": "x"}, {"c": [1, 2, 3], "ec": "r"}, {"fc": "none", "ec": "b"}, {"alpha": 0.5}):
+    for w in (0, 3, [1, 2, 4]):
+        a = [svg(**{name: w}, **kw) for name in ("lw", "linewidth", "linewidths")]
+        print("same drawing", kw, w, a[0] == a[1] == a[2])
+for kw in ({"lw": 1, "linewidth": 2}, {"linewidth": 1, "lw": 2}, {"lw": 1, "linewidths": 2}, {"linewidths": 1, "lw": 2},
+           {"linewidths": 1, "linewidth": 2}, {"linewidths": 1, "lw": None}, {"linewidths": None, "lw": 2},
+           {"lw": 1, "linewidths": 2, "ec": "r", "edgecolors": "k"}, {"linewidths": 2, "lw": 1, "fc": "r", "facecolor": "k"},
+           {"ls": ":", "linestyle": "--"}, {"linestyles": ":", "ls": "--"}, {"dashes": ":", "ls": "--"},
+           {"aa": True, "antialiased": False}, {"antialiaseds": True, "aa": False}):
+    widths(", ".join("%s=%r" % i for i in kw.items()), [1, 2, 3], **{**({} if "ec" in kw else {"ec": "k"}), **kw})
+
+# 5. edge names one per point, the faces given as colors: the row of a point left out (a position, size or width not
+# finite) transparent, an alpha its alpha; not for 3 or 4 points, one edge, RGB edges or a marker of lines
+for n in (1, 2, 3, 5):
+    c = ["r", "b", "g", "k", "m"][:n]
+    x = [np.nan] + list(range(1, n))
+    drawn("position, %d points" % n, x, {"c": c, "edgecolors": c})
+    drawn("position, %d points, alpha" % n, x, {"c": c, "edgecolors": c, "alpha": 0.5})
+    s = plt.scatter(range(n), range(n), c="g", ec=np.array(c), s=[np.nan] + [9.0] * (n - 1))
+    print("size, %d points" % n, rows(s.get_edgecolors()))
+    s = plt.scatter(range(n), range(n), c=c, ec=c, linewidths=[np.nan] + [2.0] * (n - 1))
+    print("width, %d points" % n, rows(s.get_edgecolors()))
+    drawn("color=, %d points" % n, x, {"color": c})
+drawn("an alpha each", [np.nan, 1], {"c": ["r", "b"], "edgecolors": ["r", "b"], "alpha": [0.2, 0.4]})
+drawn("one edge", [np.nan, 1], {"c": ["r", "b"], "edgecolors": "r"})
+drawn("RGB edges", [np.nan, 1], {"c": ["r", "b"], "edgecolors": [(1, 0, 0), (0, 0, 1)]})
+drawn("no faces", [np.nan, 1], {"facecolors": "none", "edgecolors": ["r", "b"]})
+drawn("marker x", [np.nan, 1], {"c": ["r", "b"], "marker": "x"})
+
+# 6. a marker of lines alone stroked in the edges' width, one or one per point (nothing for 0), by each of its names; a
+# point whose size or width isn't finite in neither the drawing nor the limits; the edges' names an array of objects; a
+# position None as nan
+import math
+
+
+def strokes(fig):
+    """(color, width) of each marker's stroke in the SVG, the default width 1 left out by Matplotlib read as 1"""
+    b = io.StringIO()
+    fig.savefig(b, format="svg")
+    t = b.getvalue()
+    if "PathCollection_1" in t:  # (Matplotlib's: a style each marker)
+        t = t[t.index("PathCollection_1"):t.index("matplotlib.axis_1")]
+        t = re.sub(r"<defs>.*?</defs>", "", t, flags=re.S)
+        marks = [dict(p.split(": ") for p in m.split("; ")) for m in re.findall(r'style="([^"]*)"', t)]
+        out = [(m["stroke"], float(m.get("stroke-width", 1))) for m in marks if "stroke" in m]
+    else:  # (Sagebrush's: attributes)
+        t = t[t.index("clip-path"):]
+        marks = [dict(re.findall(r'([\w-]+)="([^"]*)"', m)) for m in re.findall(r"<(?:path|circle) [^>]*>", t)]
+        out = [(m["stroke"], float(m["stroke-width"])) for m in marks if "stroke" in m and "fill" in m]
+    # (a width of 0 no stroke, a negative one its size)
+    return [(c, abs(w)) for c, w in out if w and math.isfinite(w)]
+
+
+def scattered(label, x, **kw):
+    fig, ax = plt.subplots()
+    try:
+        ax.scatter(x, x, **kw)
+        print(label, [round(float(v), 6) for v in ax.get_xlim()], strokes(fig))
+    except Exception as e:
+        print(label, "%s: %s" % (type(e).__name__, e))
+    plt.close(fig)
+
+
+for name in ("lw", "linewidth", "linewidths"):
+    for marker in "x+|_o":
+        for w in (0, 3, -2, [1, 2], [0, 2], [np.nan, 2], [np.inf, 2], np.array([2.0, np.nan]), [3]):
+            scattered("%s=%s, marker %s" % (name, w, marker), [1, 5], c=["#ff0000", "#0000ff"], marker=marker, **{name: w})
+for n in (1, 2, 3):
+    for bad in (np.nan, np.inf):
+        w = [bad, 2, 3][:n]
+        scattered("%d points, width %s" % (n, bad), [1, 5, 6][:n], c="#00ff00", ec="#ff0000", lw=w)
+        if n > 1:
+            scattered("%d points, size %s" % (n, bad), [1, 5, 6][:n], c="#00ff00", ec="#ff0000", lw=2, s=[bad, 20, 30][:n])
+scattered("widths not one per point", [1, 5, 6], c="#00ff00", ec="#ff0000", lw=[np.nan, 2])
+scattered("positions None", [1, None, 5], c="#00ff00", ec="#ff0000", lw=2)
+for names in (["#ff0000", "#0000ff"], np.array(["#ff0000", "#0000ff"]), np.array(["#ff0000", "#0000ff"], dtype=object)):
+    s = plt.scatter([np.nan, 5], [np.nan, 5], c="g", edgecolors=names)
+    print("edge names", type(names).__name__, rows(s.get_edgecolors()))
+scattered("linewidths a name in data", [1, 5], c="#00ff00", ec="#ff0000", data={"w": [3, 5]}, linewidths="w")
