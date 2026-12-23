@@ -4,7 +4,7 @@
 // R2) and under Bun (web/cloud/store/serve.ts, a directory on disk).
 //
 //   POST <S>/v1/volumes   {}  -> {volume, ownerKey, endpoint, bucket, region}             (open; rate-limited per IP)
-//   POST <S>/v1/tokens    {volume, mode, host?, role?, ttlSec?}  Authorization: SBOwner …   -> S3 credentials
+//   POST <S>/v1/tokens    {volume, mode, host?, role?, ttlSec?}  (host: needed to write bases/ records)  Authorization: SBOwner …   -> S3 credentials
 //   GET  <S>/v1/usage?volume=…&day=YYYY-MM-DD                   Authorization: SBOwner …   -> the day's usage
 //   <S>/s3/<bucket>/<key>  an S3 subset (SigV4): GET (Range), HEAD, PUT (If-None-Match: *, If-Match), DELETE,
 //                          ListObjectsV2, DeleteObjects; every rule in web/cloud/store/policy.ts enforced here.
@@ -33,6 +33,8 @@ export interface Env {
   /** more admin keys, one per hub, each with its id: "id:base64url,id:base64url" (SBAdmin <id>:<signature>) */
   ADMIN_KEYS?: string;
   backend: Backend;
+  /** (the Bun entry only, for a self-hosted store or a test: prune's age guard in ms; the Worker never takes this) */
+  pruneGraceMs?: number;
   /** a volume's ledger (ledger.ts); default: in this process, in memory (tests) */
   ledger?: (bucket: string, volume: string) => Ledger;
   /** where the store keeps its own records (_sb/...); default "sb" */
@@ -73,6 +75,48 @@ interface State {
   usage: Usage; rl: RateLimiter; ring: Keyring; lastFlush: number; ledger: (bucket: string, volume: string) => Ledger;
   /** each volume's epoch, as last read from its ledger, for reads (at most EPOCH_CACHE_MS old) */
   epochs: Map<string, { epoch: number; at: number }>;
+}
+
+/** Prune deletes no repository object younger than this, by the store's own clock (a writer may still be using it). */
+export const PRUNE_GRACE_MS = 48 * 3600_000;
+/** A prune token's longest life. */
+export const PRUNE_TTL_S = 3600;
+
+/** A delete is sent only this soon after the ledger marked it: long before the mark lapses and writes are admitted again. */
+const DELETE_SEND_MS = 60_000;
+
+/**
+ * Delete a key (one path for DELETE and DeleteObjects): its size, null if there was none, or why not. The ledger admits
+ * no write on the key from its mark until the delete is answered, so the object whose age prune checked is the one deleted.
+ */
+async function removeKey(env: Env, led: Ledger, bucket: string, key: string, rel: string, claims: Claims): Promise<{ size: number | null } | { code: string; status: number; why: string }> {
+  const now = env.now ?? Date.now, t0 = now();
+  const guarded = claims.m === "prune" && rel.startsWith("repo/");
+  const id = await led.deleting(key, claims.n ?? 0, guarded);
+  if (id === false) return { code: "AccessDenied", status: 403, why: "the token predates the volume's current epoch; mint a new one" };
+  if (id === "busy") return { code: "SlowDown", status: 503, why: "a write on this key is in progress; try again" };
+  let sent = false, seen: number | undefined;
+  try {
+    if (guarded) {
+      const grace = typeof env.pruneGraceMs === "number" && env.pruneGraceMs >= 0 ? env.pruneGraceMs : PRUNE_GRACE_MS;
+      const h = await env.backend.head(bucket, key);
+      if (h && now() - h.lastModified.getTime() < grace) {
+        await led.undelete(key, id).catch(() => {});
+        return { code: "AccessDenied", status: 403, why: `prune deletes no repository object younger than ${grace / 3600_000} h` };
+      }
+      seen = h?.size;
+    }
+    if (now() - t0 > DELETE_SEND_MS) throw new Error("the delete took too long to start");
+    sent = true;
+    const size = await env.backend.delete(bucket, key, seen);
+    // (uncounted once, by the ledger's own record of its size; if this doesn't reach it, the mark settles it later)
+    await led.deleted(key, id).catch(() => {});
+    return { size };
+  } catch (e) {
+    // (a delete that was sent and failed may still land: its mark stays until the grace)
+    if (!sent) await led.undelete(key, id).catch(() => {});
+    throw e;
+  }
 }
 
 /** How long a read may rely on a volume's epoch as last read: a new epoch refuses old tokens' reads within this. */
@@ -186,6 +230,8 @@ async function route(req: Request, env: Env, ctx: Ctx, st: State): Promise<Respo
   if (path === "/v1/volumes" && req.method === "POST") return createVolume(req, env, st, ip, publicUrl);
   if (path === "/v1/owner-key" && req.method === "POST") return reissueOwnerKey(req, env, st);
   if (path === "/v1/epoch" && req.method === "POST") return bumpEpoch(req, env, st);
+  if (path === "/v1/budget" && req.method === "POST") return setBudget(req, env, st);
+  if (path === "/v1/inventory" && req.method === "POST") return inventory(req, env, st);
   if (path === "/v1/tokens" && req.method === "POST") return mint(req, env, st, publicUrl);
   if (path === "/v1/usage" && req.method === "GET") return usage(req, env, st, u);
   if (path === "/" || path === "/v1/health") return jsonResp({ ok: true, service: "sb-store" });
@@ -324,6 +370,50 @@ async function bumpEpoch(req: Request, env: Env, st: State): Promise<Response> {
   return jsonResp({ volume, bucket, epoch });
 }
 
+/**
+ * The admin sets a volume's budget: q (the logical size it's authorized for), b (the funded physical ceiling), l (the
+ * current snapshot's logical size, as the admin measured it) and snapshot (that snapshot's id). Each is optional; null
+ * clears it. Answers the budget, the ceiling admission uses, and what's stored.
+ */
+async function setBudget(req: Request, env: Env, st: State): Promise<Response> {
+  const raw = await readCapped(req, 65536);
+  const bad = await checkAdmin(req, env, "sb-admin-budget", raw);
+  if (bad) return bad;
+  let b: any;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  const volume = b?.volume, bucket = b?.bucket ?? DEFAULT_BUCKET;
+  if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
+  if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
+  const size = (v: unknown) => v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0);
+  if (!size(b.q) || !size(b.b) || !size(b.l)) return jsonErr(400, "InvalidArgument", "q, b and l: whole numbers of bytes, or null");
+  if (b.snapshot !== undefined && b.snapshot !== null && (typeof b.snapshot !== "string" || !/^[0-9a-f]{8,64}$/.test(b.snapshot))) return jsonErr(400, "InvalidArgument", "snapshot: a hex id");
+  const led = st.ledger(bucket, volume);
+  const budget = await led.setBudget({ q: b.q, b: b.b, l: b.l, snapshot: b.snapshot });
+  const s = await led.state();
+  return jsonResp({ volume, bucket, budget, ceiling: s.ceiling, stored: { bytes: s.bytes, objects: s.objects, outstanding: s.outstanding } });
+}
+
+/**
+ * The admin counts a volume's objects that the ledger has no record of (those written before it existed): one page of
+ * up to 1000 keys under vols/<volume>/ (or lock/vols/<volume>/ with legacy: true) per call, from `cursor`. Answers how
+ * many it saw and counted, and the next cursor while there's more. Run it once per volume when the ledger is new.
+ */
+async function inventory(req: Request, env: Env, st: State): Promise<Response> {
+  const raw = await readCapped(req, 65536);
+  const bad = await checkAdmin(req, env, "sb-admin-inventory", raw);
+  if (bad) return bad;
+  let b: any;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  const volume = b?.volume, bucket = b?.bucket ?? DEFAULT_BUCKET;
+  if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
+  if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
+  if (b.cursor !== undefined && typeof b.cursor !== "string") return jsonErr(400, "InvalidArgument", "cursor: a string");
+  const prefix = (b.legacy === true ? "lock/" : "") + volumePrefix(volume);
+  const page = await env.backend.list(bucket, { prefix, max: 1000, ...(b.cursor ? { cursor: b.cursor } : {}) });
+  const adopted = await st.ledger(bucket, volume).adopt(page.objects.map((o) => ({ key: o.key, etag: o.etag, size: o.size })));
+  return jsonResp({ volume, bucket, prefix, seen: page.objects.length, adopted, ...(page.truncated && page.cursor ? { cursor: page.cursor } : {}) });
+}
+
 /** The admin re-issues a volume's owner key under the current store key (after a rotation). */
 async function reissueOwnerKey(req: Request, env: Env, st: State): Promise<Response> {
   const raw = await readCapped(req, 65536);
@@ -396,12 +486,12 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   } else if (!(await volumeExists(env, volume))) {
     return jsonErr(404, "NoSuchVolume", "no such volume");
   }
-  const maxTtl = mode === "ro" ? 7 * 86400 : 6 * 3600;
+  const maxTtl = mode === "ro" ? 7 * 86400 : mode === "prune" ? PRUNE_TTL_S : 6 * 3600;
   const ttl = Math.max(60, Math.min(maxTtl, b.ttlSec === undefined ? 3600 : Math.floor(Number(b.ttlSec)) || 3600));
   const expires = Math.floor((env.now ?? Date.now)() / 1000) + ttl;
   const claims: Claims = { v: volume, m: mode as Mode, e: expires };
   // (the host as a short hash: a token's access key id stays short enough for S3 clients)
-  if (b.host) claims.h = b64uEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b.host))).subarray(0, 6));
+  if (b.host) claims.h = b64uEncode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(b.host))).subarray(0, 9));
   if (b.role) claims.r = b.role;
   if (bucket !== DEFAULT_BUCKET) claims.b = bucket;
   const epoch = (await st.ledger(bucket, volume).state()).epoch;
@@ -422,7 +512,7 @@ async function usage(req: Request, env: Env, st: State, u: URL): Promise<Respons
   const c = conf(env);
   const rec = await st.usage.day(bucket, volume, day);
   const l = await st.ledger(bucket, volume).state();
-  return jsonResp({ volume, bucket, day, ...rec, stored: { bytes: l.bytes, objects: l.objects, outstanding: l.outstanding }, epoch: l.epoch, quota: { bytes: c.quotaBytes, objects: c.quotaObjects } });
+  return jsonResp({ volume, bucket, day, ...rec, stored: { bytes: l.bytes, objects: l.objects, outstanding: l.outstanding }, epoch: l.epoch, budget: l.budget, quota: { bytes: l.ceiling ?? c.quotaBytes, objects: c.quotaObjects } });
 }
 
 // ---------- the S3 endpoint ----------
@@ -567,10 +657,13 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     else if (payloadHash !== "UNSIGNED-PAYLOAD") return s3Error(400, "InvalidArgument", "x-amz-content-sha256: a hex SHA-256 or UNSIGNED-PAYLOAD", method);
     // (admitted by the volume's ledger before any byte is sent: its stored bytes, every write on its way, and this one)
     const led = st.ledger(bucket, vol);
-    const res = await led.reserve({ key, bytes: size, epoch: claims.n ?? 0, limits: { bytes: c.quotaBytes, objects: c.quotaObjects } });
+    // (a bases/<client>.json record belongs to the host that first wrote it)
+    const bind = /^bases\/[^/]+\.json$/.test(rel) ? { bindH: claims.h ?? null } : {};
+    const res = await led.reserve({ key, bytes: size, epoch: claims.n ?? 0, limits: { bytes: c.quotaBytes, objects: c.quotaObjects }, ...bind, ...(claims.m === "prune" && (rel === "prune.lock" || rel === "forgotten.json" || rel.startsWith("repo/index/")) ? { pruning: true } : {}) });
     if (!res.ok) {
       await req.body?.cancel().catch(() => {});
-      return res.why === "epoch" ? s3Error(403, "AccessDenied", res.message, method) : s3Error(403, "QuotaExceeded", res.message, method);
+      if (res.why === "busy") return s3Error(503, "SlowDown", res.message, method);
+      return res.why === "epoch" || res.why === "owner" ? s3Error(403, "AccessDenied", res.message, method) : s3Error(403, "QuotaExceeded", res.message, method);
     }
     const exact = exactLength(size ? req.body : null, size, res.deadline, env.now ?? Date.now);
     let r;
@@ -602,11 +695,9 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     const d = decideDelete(claims.m, rel, isLegacyPrefix(prefix));
     if (!d.ok) return s3Error(403, "AccessDenied", d.why, method);
     const led = st.ledger(bucket, vol);
-    // (refused for a token from before the epoch; otherwise the key is marked to check until the delete is settled)
-    if (!(await led.deleting(key, claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
-    const size = await env.backend.delete(bucket, key);
-    // (uncounted once, by the ledger's own record of its size; if this doesn't reach it, the mark settles it later)
-    await led.deleted(key).catch(() => {});
+    const d2 = await removeKey(env, led, bucket, key, rel, claims);
+    if ("why" in d2) return s3Error(d2.status, d2.code, d2.why, method);
+    const { size } = d2;
     count("A", size === null ? {} : { removed: size, objects: -1 });
     return new Response(null, { status: 204 });
   }
@@ -678,14 +769,14 @@ async function deleteObjects(req: Request, env: Env, claims: Claims, bucket: str
     const prefix = validKey(key) ? scoped(key) : undefined;
     const d = prefix === undefined ? { ok: false as const, why: "outside this token's volume" } : decideDelete(claims.m, key.slice(prefix.length), isLegacyPrefix(prefix));
     if (!d.ok) { out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>${xmlEsc(d.why)}</Message></Error>`); continue; }
-    if (!(await led.deleting(key, claims.n ?? 0))) {
-      out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>AccessDenied</Code><Message>the token predates the volume's current epoch; mint a new one</Message></Error>`);
-      continue;
-    }
     let size: number | null;
     try {
-      size = await env.backend.delete(bucket, key);
-      await led.deleted(key).catch(() => {});
+      const r = await removeKey(env, led, bucket, key, key.slice(prefix!.length), claims);
+      if ("why" in r) {
+        out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>${r.code}</Code><Message>${xmlEsc(r.why)}</Message></Error>`);
+        continue;
+      }
+      size = r.size;
     } catch {
       // (one key's failure is that key's answer; the rest of the batch goes on)
       out.push(`<Error><Key>${xmlEsc(key)}</Key><Code>InternalError</Code><Message>the delete failed; try again</Message></Error>`);

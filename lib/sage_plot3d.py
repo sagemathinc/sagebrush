@@ -671,9 +671,9 @@ class Graphics3d:
 
             sage: sphere().save('/tmp/s.svg')  # not tested
         """
+        from _graphics import save_name
+        name, ext = save_name(filename)
         g = self._with(options)
-        name = str(filename)
-        ext = name.rsplit(".", 1)[-1].lower() if "." in name else "svg"
         if ext == "html":
             text = g._html(standalone=True)
         elif ext == "svg":

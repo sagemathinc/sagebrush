@@ -1811,6 +1811,8 @@ async function conflictFresh() {
     check(!!copy, "conflict, fresh: B has the conflict copy: " + J((await b.list("/")).map((e) => e.path)));
     check(await until(async () => { const x = await b.stat("/w.bin"); return x && !x.remote && x.sha256 === (await a.stat("/w.bin")).sha256; }), "conflict, fresh: B shows the server's version under the name: " + J(await b.stat("/w.bin")));
     check(sameBytes(await b.contents(await b.stat("/w.bin")), mineA), "conflict, fresh: …A's bytes");
+    const vs = await b.history("/w.bin");
+    check(vs.some((v) => v.sha256 === copy?.sha256), "conflict, fresh: …and what B had there is in the file's version history: " + J(vs.map((v) => v.sha256?.slice(0, 6))));
     check(await until(async () => { const x = copy && (await b.stat(copy.path)); return x && !x.remote; }) && sameBytes(await b.contents(await b.stat(copy.path)), mineB), "conflict, fresh: …and its own beside it, in the copy");
     // (and A, which never lost: the same two)
     check(await until(async () => !!(await seen(a, ca, copy.path)) && !(await a.stat(copy.path)).remote) && sameBytes(await a.contents(await a.stat(copy.path)), mineB) && sameBytes(await a.contents(await a.stat("/w.bin")), mineA), "conflict, fresh: A has the same two");
@@ -1979,9 +1981,11 @@ async function rebuildExclusive() {
     try {
       check(await until(async () => (await ctl("log")).rebuilt.length === 1), `${what}: announced, its answer held`);
       const t1 = (await ctl("log")).rebuilt[0].at, d0 = c.stats.deferred, r0 = c.stats.resumed;
+      let noticeHead;
       if (via === "notice") {
         const r = await ctl("probe", { ops: [{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/theirs", kind: "folder", fid: "00000000000000b1" }] });
-        await ctl("notice", { head: r.ack.ops[0].seq });
+        noticeHead = r.ack.ops[0].seq;
+        await ctl("notice", { head: noticeHead });
       }
       if (via === "idle") await clock.advance(W.CLIENT.idlePullMs + 1000);
       if (via === "ops") await w.mkdir("/mine");
@@ -1990,8 +1994,10 @@ async function rebuildExclusive() {
       const during = (await ctl("log")).sent.filter((m) => m.at >= t1 && m.t !== "rebuilt").map((m) => m.t);
       const waited = via === "ops" || c.stats.deferred > d0;
       check(during.length === 0 && waited, `${what}: nothing else sent while the answer is held (${J({ sent: during, deferred: c.stats.deferred - d0 })})`);
+      if (via === "notice") check(c.debug().cursor < noticeHead, `${what}: the announced op is still ahead of the cursor`);
       await ctl("release");
-      check(await until(async () => settled(w, c), 15_000), `${what}: answered, and converged`);
+      // An index reply leaves the pending requests before its page is applied. The cursor advances after application.
+      check(await until(async () => (via !== "notice" || c.debug().cursor >= noticeHead) && await settled(w, c), 15_000), `${what}: answered, and converged`);
       const after = (await ctl("log")).sent.filter((m) => m.at >= t1 && m.t !== "rebuilt").map((m) => m.t);
       const ran = via === "ops" ? after.includes("ops") && !!(await w.stat("/mine")) : c.stats.resumed - r0 === 1 && after.includes("pull_index");
       check(ran && (via !== "notice" || !!(await w.stat("/theirs"))), `${what}: what waited ran after the answer${via === "ops" ? "" : ", the pull resumed once"} (${J({ resumed: c.stats.resumed - r0, after })})`);
@@ -4044,30 +4050,28 @@ async function t14Fencing() {
   const a = [], b = [];
   await w.mkdir("/fa", { collect: a });
   await w.mkdir("/fb", { collect: b });
-  const pa = w.waitSync(a, { level: "sent", signal: signalOf(), timeoutMs: 5000 });
-  await sleep(50);
+  const pa = await sentWait(w, ns, epoch, a);
   hub.post({ t: "sent", ns, epoch, gen: 50, seqs: a });
-  check((await pa).sync === "sent", "fencing: a sent event of the current generation counts");
-  const ab = new AbortController();
-  const pb = w.waitSync(b, { level: "sent", signal: ab.signal });
-  await sleep(50);
+  check((await pa.result())?.sync === "sent", "fencing: a sent event of the current generation counts");
+  const pb = await sentWait(w, ns, epoch, b);
   hub.post({ t: "reset", ns, epoch, gen: 51 });
   hub.post({ t: "sent", ns, epoch, gen: 50, seqs: b });
-  check(!(await settledYet(pb)), "fencing: an old holder's sent, after the new generation's reset, dropped");
+  check(pb.pending(), "fencing: an old holder's sent, after the new generation's reset, dropped");
   hub.post({ t: "sent", ns, epoch: epoch + 7, gen: 99, seqs: b });
-  check(!(await settledYet(pb)), "fencing: a message of another epoch dropped");
+  check(pb.pending(), "fencing: a message of another epoch dropped");
   hub.post({ t: "inflight", ns, epoch, gen: 51, nonce: "not-mine", seqs: b });
-  check(!(await settledYet(pb)), "fencing: a hello reply for another wait's nonce ignored");
+  check(pb.pending(), "fencing: a hello reply for another wait's nonce ignored");
   hub.post({ t: "sent", ns, epoch, gen: 51, seqs: b });
-  check((await pb).sync === "sent", "fencing: the new generation's sent counts");
+  check((await pb.result())?.sync === "sent", "fencing: the new generation's sent counts");
   // (a hint: the rows read again; what they say is the answer, whatever the event carried)
-  const pc = w.waitSync(a, { level: "confirmed", signal: signalOf(), timeoutMs: 5000 });
-  await sleep(50);
+  const pc = await registeredWait(w, ns, epoch, a, "confirmed");
   const rev = (await metaGet(w.ws, `sync:${ns}:ledgerRev`)) ?? 0;
   await rawPut(w.ws, "syncLedger", { ns, lseq: a[0], s: "confirmed", d: 1, dseq: 1 });
   await rawPut(w.ws, "meta", rev + 2, `sync:${ns}:ledgerRev`);
+  check(pc.pending(), "fencing: writing the confirmed row alone does not settle the wait");
   hub.post({ t: "rows", ns, epoch, rev: rev + 2, items: [] });
-  check((await pc).sync === "confirmed", "fencing: a rev gap re-reads the rows, which answer");
+  await rawTx(w.ws, ["meta"], () => {}); // after the reread queued by the rev gap
+  check((await pc.result())?.sync === "confirmed", "fencing: a rev gap re-reads the rows, which answer");
 }
 
 async function t14Seed() {
@@ -4418,20 +4422,22 @@ async function t14Review2() {
   check(fut === false && cur === false, "review2: a future epoch's message neither applies nor fences the current epoch: " + J({ fut, cur }));
 }
 
-/** A single sent wait on a seeded workspace. The initial meta read registers the listener and posts hello.
+const sentWait = (w, ns, epoch, seqs) => registeredWait(w, ns, epoch, seqs, "sent");
+
+/** A single wait on a seeded workspace. The initial meta read registers the listener and posts hello.
  * Its one-page ledger read is already queued at hello: a readwrite transaction on meta runs after it (and
  * any local holder's microtask reply). From then on hub.post delivers and releases a satisfied wait inline. */
-async function sentWait(w, ns, epoch, seqs) {
+async function registeredWait(w, ns, epoch, seqs, level) {
   const hub = W.hubOf(w.ws), ab = new AbortController();
   let nonce = null;
   const off = hub.on((m) => { if (m.t === "hello" && m.ns === ns && m.epoch === epoch) nonce = m.nonce; });
-  const p = w.waitSync(seqs, { level: "sent", signal: ab.signal });
+  const p = w.waitSync(seqs, { level, signal: ab.signal });
   try {
     await rawTx(w.ws, ["meta"], () => {}); // after registration
   } finally { off(); }
   await rawTx(w.ws, ["meta"], () => {}); // after the ledger read
   const pending = () => W.waitCount(w) === 1;
-  check(nonce !== null && pending(), "review3: registered at the durable epoch, hello observed and wait still pending");
+  check(nonce !== null && pending(), `${level} wait: registered at the durable epoch, hello observed and wait still pending`);
   return {
     nonce, pending,
     async result() {
