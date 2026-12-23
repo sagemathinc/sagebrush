@@ -216,6 +216,16 @@ def _rotation_mode(mode):
     return None if mode is None else _check(mode, ("anchor", "default", "xtick", "ytick"), "rotation_mode")
 
 
+def _own_pad(props, size):
+    """a box's properties, a copy; without a boxstyle the pad (4 points) as the fraction of the font size it is now, which
+    matplotlib keeps when the size changes later"""
+    props = dict(props)
+    if props.get("boxstyle") is None:
+        pad = props.pop("pad", None)
+        props["boxstyle"] = "square,pad=%0.2f" % ((4 if pad is None else pad) / size)
+    return props
+
+
 class _Boxed:
     """a text's box, as matplotlib's Text has it: its properties kept (a copy, checked), read when it is drawn"""
     _bbox = _box_patch = None
@@ -224,7 +234,7 @@ class _Boxed:
         """Draw a box behind the text: a dict of its boxstyle, pad and patch properties, None for none."""
         if props is not None:
             from matplotlib._annotations import _Later, text_box
-            props = dict(props)
+            props = _own_pad(props, self.get_fontsize())
             try:
                 text_box(props, self.get_fontsize())
             except _Later as e:  # (matplotlib's error when it is drawn)
@@ -256,10 +266,16 @@ class _BoxPatch:
         self._text, self._props = text, props
 
     def _get(self, *names):
-        for n in names + ("color",):
+        for n in names:
             if n in self._props:
                 return self._props[n]
         return None
+
+    def _color(self, rc, *names):
+        # (its own, else color=, else rcParams' of a patch)
+        from matplotlib import rcParams
+        c = self._get(*names, "color")
+        return rcParams[rc] if c is None else c
 
     def _put(self, names, v):
         for n in names:
@@ -273,11 +289,11 @@ class _BoxPatch:
         return to_rgba(default if c is None else c, self._props.get("alpha"))
 
     def get_facecolor(self):
-        c = self._rgba(self._get("facecolor", "fc"), "C0")
+        c = self._rgba(self._color("patch.facecolor", "facecolor", "fc"), "C0")
         return c if self._props.get("fill", True) is not False else c[:3] + (0,)
 
     def get_edgecolor(self):
-        return self._rgba(self._get("edgecolor", "ec"), "black")
+        return self._rgba(self._color("patch.edgecolor", "edgecolor", "ec"), "black")
 
     def set_facecolor(self, color):
         self._rgba(color, "C0")  # (an invalid one its error)
@@ -288,8 +304,9 @@ class _BoxPatch:
         self._put(("edgecolor", "ec"), color)
 
     def get_linewidth(self):
+        from matplotlib import rcParams
         w = self._get("linewidth", "lw")
-        return 1.0 if w is None else float(w)
+        return float(rcParams["patch.linewidth"] if w is None else w)
 
     def set_linewidth(self, w):
         self._put(("linewidth", "lw"), w)

@@ -2,6 +2,7 @@
 has one.  Ported from Matplotlib 3.11.1 (patches.BoxStyle), Matplotlib License (PSF-based)."""
 
 import math
+import re
 
 
 def outline(name, params, x0, y0, width, height, size):
@@ -84,3 +85,65 @@ def _saw(x0, y0, width, height, pad, tooth, rounded):
     points = list(zip(xs, ys))
     points.append(points[0])
     return _curves(points, "Q", 2) if rounded else _polygon(points)
+
+
+def round_points(x0, y0, x1, y1, dr):
+    """the outline of the box style "round" as a polygon: matplotlib's corners, quadratic curves"""
+    p = [(x0 + dr, y0)]
+    for end, corner in (((x1 - dr, y0), (x1, y0)), ((x1, y1 - dr), (x1, y1)), ((x0 + dr, y1), (x0, y1)), ((x0, y0 + dr), (x0, y0))):
+        p.append(end)
+        after = {(x1, y0): (x1, y0 + dr), (x1, y1): (x1 - dr, y1), (x0, y1): (x0, y1 - dr), (x0, y0): (x0 + dr, y0)}[corner]
+        p += _curve([end, corner, after])
+    return p
+
+
+def _curve(q):
+    # (a Bezier curve's points after its first)
+    out = []
+    for i in range(1, 25):
+        t, r = i / 24, q
+        while len(r) > 1:
+            r = [((1 - t) * a[0] + t * b[0], (1 - t) * a[1] + t * b[1]) for a, b in zip(r, r[1:])]
+        out.append(r[0])
+    return out
+
+
+def outline_points(d):
+    """the path d of outline() as a polygon"""
+    points = []
+    for kind, args in re.findall(r"([MLQCA])([^MLQCAZ]*)", d):
+        v = [float(n) for n in args.split()]
+        if kind == "A":
+            # (half an ellipse, from the last point round to its end; the two run as matplotlib's circle does)
+            (ax, ay), (bx, by), n = points[-1], v[5:7], 64
+            cx, cy, s = (ax + bx) / 2, (ay + by) / 2, 1 if ax < bx else -1
+            points += [(cx - s * v[0] * math.cos(math.pi * i / n), cy - s * v[1] * math.sin(math.pi * i / n)) for i in range(1, n + 1)]
+        elif kind in "QC":
+            points += _curve([points[-1]] + list(zip(v[::2], v[1::2])))
+        else:
+            points += zip(v[::2], v[1::2])
+    return points
+
+
+def within(points, wide):
+    """a test whether (x, y) is inside the polygon moved out by `wide` (in, for one that runs the other way)"""
+    edges = [(a, b) for a, b in zip(points, points[1:] + points[:1]) if a != b]
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in edges)
+
+    def near(x, y):
+        for (ax, ay), (bx, by) in edges:
+            dx, dy = bx - ax, by - ay
+            t = min(1.0, max(0.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+            if math.hypot(ax + t * dx - x, ay + t * dy - y) < wide:
+                return True
+        return False
+
+    def test(x, y):
+        odd = False
+        for (ax, ay), (bx, by) in edges:
+            if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+                odd = not odd
+        if not wide:
+            return odd
+        return odd or near(x, y) if area > 0 else odd and not near(x, y)
+    return test

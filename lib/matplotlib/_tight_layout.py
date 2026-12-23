@@ -366,6 +366,8 @@ def _layout_input(ax, dpi):
         titles = [(title, _pt(o.get("title_size", sizes["title_size"])), ax._title_bold(), (0.5, None, "center", "baseline", 0.0, None))] \
             if title else []
     labels = ax.__dict__.get("_texts") or {}
+    # (a label's own size, as its Text has it now)
+    xlabel, ylabel = (labels[a]._size if a in labels else size for a, size in (("x", xlabel), ("y", ylabel)))
 
     def label(a):
         t = labels.get(a)
