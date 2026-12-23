@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { flushUsage, handle, type Env } from "./handler.ts";
 import { DiskBackend } from "./backend-disk.ts";
+import { FileLedgers } from "./ledger-disk.ts";
 import { b64uEncode } from "./backend.ts";
 
 function args(argv: string[]) {
@@ -49,11 +50,25 @@ if (a.help || !str("data") || !str("key-file")) {
 const data = resolve(str("data")!);
 mkdirSync(data, { recursive: true, mode: 0o700 });
 const e = process.env;
+const backend = new DiskBackend(data);
+// (each volume's ledger, in <data>/ledger/; open reservations past their grace are settled every minute)
+const ledgers = new FileLedgers(data);
+setInterval(() => {
+  ledgers.reconcileAll(async (bucket, key) => {
+    try {
+      const h = await backend.head(bucket, key);
+      return h ? { etag: h.etag, size: h.size } : null;
+    } catch {
+      return "error";
+    }
+  }).catch(() => {});
+}, 60_000).unref();
 const env: Env = {
   STORE_KEY: b64uEncode(keyFile(resolve(str("key-file")!))),
   ...(str("admin-key-file") ? { ADMIN_KEY: b64uEncode(keyFile(resolve(str("admin-key-file")!))) } : {}),
   ...(a["open-create"] === true ? { OPEN_CREATE: "1" } : {}),
-  backend: new DiskBackend(data),
+  backend,
+  ledger: (b, v) => ledgers.for(b, v),
   BASE_PATH: str("base-path"),
   PUBLIC_URL: str("public-url"),
   TRUST_FORWARDED: a["trust-forwarded"] ? "1" : undefined,

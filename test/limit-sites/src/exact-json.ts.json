@@ -7,7 +7,7 @@
   "class": "none",
   "owner": "notebook"
  },
- "src/exact-json.ts :: putNumbers :: for (const path of Object.keys(numbers ?? {}).slice(0, NOTES_MAX)) try { #0": {
+ "src/exact-json.ts :: putNumbers :: for (const path of Object.keys(numbers ?? {}).slice(0, NOTES_MAX + 1)) try { #0": {
   "class": "none",
   "owner": "notebook"
  },

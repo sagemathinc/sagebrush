@@ -112,7 +112,10 @@ for (const k of [NOTES_MAX, NOTES_MAX + 1, 50000]) {
   check(toIpynb(clone(doc)) === t && (await exported(clone(doc))).s === t, `${k}: written back`);
   const v = doc.cells[0].outputs[0].data["application/json"].v;
   v[3] = 1;
-  same(JSON.parse(toIpynb(doc).replaceAll(/\bNaN\b(?!\\")/g, "null")).cells[0].outputs[0].data["application/json"].v[3], 1, `${k}: one changed, written as it is now`);
+  const w = toIpynb(doc), now = JSON.parse(w.replaceAll(/\bNaN\b(?!\\")/g, "null")).cells[0].outputs[0].data["application/json"].v;
+  check(now[3] === 1 && w.split(/^ *NaN,?$/m).length === k, `${k}: one changed, written as it is now, and every other as it was`, w.split(/^ *NaN,?$/m).length);
+  v.shift();
+  check(k <= NOTES_MAX || !/^ *NaN,?$/m.test(toIpynb(doc)), `${k}: one taken out of the list: the others' places aren't theirs any more, their values`);
 }
 
 // notes not made by reading: a file's own aren't notes; one that doesn't fit, or says another value, changes nothing
@@ -154,10 +157,23 @@ for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "
   const deep = 3000, t0 = performance.now();
   await kept("one nested 3,000 deep", `{"output_type":"display_data","metadata":{},"data":{"application/json":${"[".repeat(deep)}NaN${"]".repeat(deep)}}}`);
   check(performance.now() - t0 < 5000, "...in good time", performance.now() - t0);
-  // (metadata that isn't an object, or whose `sagebrush` isn't: left as it is, with no note)
-  for (const md of ["[1,NaN]", '{"sagebrush":5,"m":NaN}']) {
-    const j = JSON.parse(toIpynb(open(nb(`{"output_type":"display_data","metadata":${md},"data":{}}`))).replace(/NaN/g, "7"));
-    same(j.cells[0].outputs[0].metadata, JSON.parse(md.replace("NaN", "null")), `metadata ${md}`);
+  // (metadata that isn't an object: left as it is, with no note)
+  same(JSON.parse(toIpynb(open(nb('{"output_type":"display_data","metadata":[1,NaN],"data":{}}'))).replace(/NaN/g, "7")).cells[0].outputs[0].metadata, [1, null], "metadata that is a list");
+  // (a `sagebrush` that can't hold the notes: kept, exactly, beside them)
+  for (const sb of ["5", '"x"', "{}", "null", "[]", "[NaN,1]", "false", "[9007199254740993]"]) for (const items of ['"k":9007199254740993', Array.from({ length: 150 }, (_, i) => `"k${i}":9007199254740993`).join()])
+    await kept(`sagebrush ${sb} (${items.length})`, `{"output_type":"display_data","metadata":{"sagebrush":${sb},${items}},"data":{"application/json":[9007199254740993,NaN]}}`);
+  // (more than are noted one by one, and another part of the same metadata taken out or changed)
+  {
+    const ks = Array.from({ length: 101 }, (_, i) => `"k${i}":9007199254740993`).join();
+    const cell = (md) => stringifyExact(parseExact(`{"cells":[{"cell_type":"code","id":"a","metadata":${md},"source":["x"],"execution_count":1,"outputs":[]}],"metadata":{"kernelspec":{"name":"python3","display_name":"Python 3","language":"python"},"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}`), 1);
+    for (const [md, what] of [[`{${ks},"sagebrush":{"ms":1}}`, "101 numbers and a run time"], ['{"sagebrush":{"ms":9007199254740993}}', "a run time past 2^53"], [`{${ks},"sagebrush":{"ms":NaN}}`, "a run time that is NaN"]]) {
+      const w = toIpynb(clone(open(cell(md))));
+      check(w === cell(md), `cell metadata with ${what}`, w.slice(0, 600));
+    }
+    const doc = open(cell(`{${ks},"tags":["a"]}`));
+    doc.cells[0].metadata.tags.push("b");
+    delete doc.cells[0].metadata.k5;
+    check(toIpynb(doc).split("9007199254740993").length === 101 && /"b"/.test(toIpynb(doc)) && !/k5"/.test(toIpynb(doc)), "...a tag added, a key taken out: every other number as it was");
   }
   // (another's notes, any number of them, each fitting: only as many looked at as are ever made)
   const list = Array(20000).fill(1), base = open(nb(`{"output_type":"display_data","metadata":{},"data":{"x":${J(list)}}}`)), out = base.cells[0].outputs[0], plain = toIpynb(base);
@@ -182,6 +198,14 @@ for (const s of ["9007199254740993", "1e400", "NaN", 'a "NaN" b', "\\", '\\"', "
   const doc = open('{"nbformat":3,"nbformat_minor":0,"metadata":{"w":NaN},"worksheets":[{"cells":[{"cell_type":"code","language":"python","input":"x","metadata":{"k":Infinity},"outputs":[]}]}]}');
   const j = parseExact(toIpynb(doc));
   check(/"w": NaN/.test(toIpynb(doc)) && /"k": Infinity/.test(toIpynb(doc)) && j.nbformat === 4, "nbformat 3: kept", toIpynb(doc));
+  // (an output's metadata by its new keys, and by the page's reader as by the workspace's writes)
+  for (const type of ["display_data", "pyout"]) for (const more of ["", "," + Array.from({ length: 101 }, (_, i) => `"n${i}":NaN`).join()]) {
+    const t = `{"nbformat":3,"nbformat_minor":0,"metadata":{},"worksheets":[{"cells":[]},{"cells":[{"cell_type":"code","language":"python","input":"x","metadata":{},"outputs":[{"output_type":"${type}","text":"t","metadata":{"png":{"k":9007199254740993,"m":NaN${more}},"other":Infinity}}]}]}]}`;
+    for (const [how, d] of [["read", open(t)], ["written", { mode: "python", ...fromNbformat(parseNotebook(t)) }]]) {
+      const w = toIpynb(clone(d));
+      check(/"image\/png": \{\s*"k": 9007199254740993,\s*"m": NaN/.test(w) && w.split("NaN").length === (more ? 103 : 2) && /"other": Infinity/.test(w) && !/numbers|worksheets/.test(w), `nbformat 3's ${type}, ${how}${more && ", many"}: its metadata's numbers`, w.slice(0, 700));
+    }
+  }
 }
 // the Share dialog's "what changed", from a published file with such numbers
 {

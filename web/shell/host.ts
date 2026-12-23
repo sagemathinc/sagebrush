@@ -46,7 +46,7 @@ import { filePictureNames, pictureFilesOf, type PictureFile } from "../workspace
 import { ShellUnavailableError, TERMINAL_COMMANDS, type Shell, type ShellOutcome, type FsRequest, type FsAnswer, type CmdRequest, type CmdAnswer } from "./loader";
 export { BashConfigError, BASH_RANGES, OUTPUT_BACKSTOP } from "./limits";
 import { boundedJson, boundedJsonSize, TooLarge } from "./bounded-json";
-import { exactNotebook, parseNotebook, unmark } from "../../src/exact-json";
+import { exactNotebook, parseNotebook } from "../../src/exact-json";
 import { validateBash, executionLimitsOf, limitWords, wrap, LIMIT_EXIT, OUTPUT_BACKSTOP, type BashLimits, type LimitKey } from "./limits";
 
 /** Who a run belongs to (r3 §2.1).  A grant names its actor, always: "person" (a document of the person's,
@@ -617,9 +617,7 @@ export class ShellRun {
     try {
       if (r.entry.kind !== "notebook") return boundedJson(r.content, this.host.readBytes);
       // (its numbers as its file has them, src/exact-json.ts, so a copy made here (`cat a.ipynb > b.ipynb`) has them)
-      const b = boundedJson(exactNotebook(r.content), this.host.readBytes);
-      const t = new TextDecoder().decode(b), u = unmark(t);
-      return t === u ? b : new TextEncoder().encode(u);
+      return boundedJson(exactNotebook(r.content), this.host.readBytes);
     } catch (err) {
       if (err instanceof TooLarge) throw new LimitHit("read_bytes");
       throw err;

@@ -106,7 +106,12 @@ export function upgradeV3Output(o, v = 3) {
     if (Object.hasOwn(data, "application/json")) data["application/json"] = v3Json(data["application/json"]);
     // (v2's images as bytes, an object not read from a file: as their ASCII text, as nbformat promotes them)
     for (const k of ["image/png", "image/jpeg"]) if (data[k] instanceof Uint8Array) data[k] = new TextDecoder().decode(data[k]);
-    const md = toMimeKeys(metadata && typeof metadata === "object" ? metadata : {});
+    const md = toMimeKeys(metadata && typeof metadata === "object" ? metadata : {}), notes = md.sagebrush?.numbers;
+    // (the notes of its numbers (src/exact-json.ts), by the new keys)
+    if (notes && typeof notes === "object") {
+      const numbers = Object.fromEntries(Object.entries(notes).map(([p, t]) => [p.replace(/^\["metadata","(\w+)"/, (m, k) => (Object.hasOwn(V3_MIME, k) ? `["metadata","${V3_MIME[k]}"` : m)), t]));
+      md.sagebrush = { ...md.sagebrush, numbers };
+    }
     return pyout
       ? { output_type: "execute_result", metadata: md, execution_count: count, data }
       : { output_type: "display_data", metadata: md, ...("execution_count" in o ? { execution_count: count } : {}), data };
@@ -143,7 +148,7 @@ export function cellOf(c, v3 = 0) {
   const t = joinOld(c.source ?? c.input ?? c.code ?? c.text, v3), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
-  if (c.cell_type === "code" && typeof md?.sagebrush?.ms === "number" && md.sagebrush.ms >= 0) {
+  if (c.cell_type === "code" && typeof md?.sagebrush?.ms === "number" && md.sagebrush.ms >= 0 && md.sagebrush.ms < 9e15) {
     ms = md.sagebrush.ms;
     const { ms: _ms, ...sb } = md.sagebrush;
     const { sagebrush: _sb, ...others } = md;
@@ -163,18 +168,19 @@ export function cellOf(c, v3 = 0) {
     if (!Number.isInteger(level) || level < 1 || level > 6) throw new Error(`a heading cell's level is 1 to 6, not ${String(JSON.stringify(level)).slice(0, 40)}`);
     return { id, type: "markdown", code: "#".repeat(level) + " " + splitLines(src).join(" "), ...metadata };
   }
-  return { id, type: "raw", code: src, ...metadata };
+  return { id, type: "raw", code: src, ...(c.attachments ? { attachments: c.attachments } : {}), ...metadata };
 }
 
 // (an nbformat cell: its text in source (or 3's input), its kind in cell_type, and no Sagebrush code)
 const isNbCell = (c) => !!c && typeof c === "object" && typeof c.code !== "string" && (typeof c.cell_type === "string" || "source" in c || "input" in c);
 
 /** A notebook document written as nbformat (any cell in its shape, or an nbformat field) as Sagebrush's: those cells
- * converted (the others kept as given), nbformat's version fields dropped (a minor past 5 kept, as fromFile keeps
+ * converted (the others kept as given; nbformat 3's are its worksheets'), nbformat's version fields dropped (a minor past 5 kept, as fromFile keeps
  * it), its metadata kept (a new notebook's mode is its kernel's: kernelMode).  Anything else, as it is. */
 export function fromNbformat(doc) {
-  if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells)) return doc;
+  if (!doc || typeof doc !== "object" || !(Array.isArray(doc.cells) || Array.isArray(doc.worksheets))) return doc;
   const v = versionOf(doc);
+  if (!Array.isArray(doc.cells)) { const { worksheets, ...others } = doc; doc = { ...others, cells: worksheets.flatMap((w) => w?.cells ?? []) }; }
   if (doc.nbformat === undefined && v === undefined && !doc.cells.some(isNbCell)) return doc;
   checkVersion(doc.nbformat);
   const { nbformat: _f, nbformat_minor: minor, ...rest } = doc;
