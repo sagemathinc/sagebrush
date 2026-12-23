@@ -74,9 +74,12 @@ def _value_hash(x):
         sage: b = NumberField(x^4 + 1, 'b', embedding=CC(1, 1)).gen(); z = CyclotomicField(8).gen()
         sage: b == z, hash(b) == hash(z), {z: 1}.get(b), hash(z) == hash(z^3), hash(10^400*b) == hash(10^400*z)
         (True, True, 1, False, True)
+        sage: e = NumberField(2*x^2 - 4*x + 1, 'e', embedding=1.7).gen(); {QuadraticField(2).gen(): 1}.get(2*e - 2)
+        1
     """
     import math
-    K, c = x._K, x._c
+    K = x._K
+    c = x._c if _cyclo_order(K) is not None else K._to_user(x._c)  # (in powers of K.gen())
     g = K.__dict__.get("_hash_gen")
     if g is None:
         if _cyclo_order(K) is None:
