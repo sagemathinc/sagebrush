@@ -51,9 +51,9 @@ const EDGE = 0, SINGLE_DOLLAR = 1, PAIR = 2, ESCAPED_PAIR = 3, PAREN = 4, BRACKE
  *   any {...} opened in it, and never crosses a blank line or a code block.
  * Not as JupyterLab: a `$` has no space just inside it and no digit after its closing (prices); `$$...$$` alone on its
  * lines may hold a blank line; the ">" of a quote's lines aren't part of an equation in it; `$...$` stays in its block (an
- * item of a list, a heading, a paragraph), its table row and its cell, so that two prices never join them. The others end in the
- * list item, quote, heading and table row and cell they start in, and "pay $$" at a line's end isn't closed by "or $$" in a
- * later block. Four dollars or more in a row are text. */
+ * item of a list, a heading, a paragraph), its table row and its cell, so that two prices never join them. `$$...$$`
+ * ends in the list item, quote or heading it starts in, and "pay $$" at a line's end isn't closed by "or $$" in a later block.
+ * No equation leaves its table row and cell. Four dollars or more in a row are text. */
 export function equations(s: Source, o: Reading = {}): Equation[] {
   const n = s.length, kind = new List(), place = new List(), depth = new List(), extra = new List();
   let braces = 0;
@@ -230,7 +230,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
       const from = p + 1, j = match[i], to = j < 0 ? 0 : place.get(j);
       if (j >= 0 && !space(s.charCodeAt(from)) && !space(s.charCodeAt(to - 1)) && !digit(code(to + 1))) take(p, from, to, to + 1, false);
     } else if (k >= PAREN && k < UNPAREN) {
-      const j = match[i], single = k >= PAREN + SINGLE, width = single ? 2 : 3, to = closed(i, p, j);
+      const j = match[i], single = k >= PAREN + SINGLE, width = single ? 2 : 3, to = row ? closed(i, p, j) : j < 0 ? -1 : place.get(j);
       // (after one backslash an empty pair is punctuation, "f\(\)")
       if (to < 0 || (single && to === p + width)) continue;
       take(p, p + width, to - extra.get(j), to + width, k === BRACKET || k === BRACKET + SINGLE);

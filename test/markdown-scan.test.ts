@@ -362,22 +362,24 @@ test("markdown: two prices don't join their blocks: `$...$` stays in its item, h
   }
   assert.ok(drawn > 3000, String(drawn));
 });
-test("markdown: `$$`, \\(...\\) and \\[...\\] end in the list item, quote, heading and table row they start in (not as JupyterLab)", () => {
+test("markdown: `$$...$$` ends in the list item, quote or heading it starts in, and no equation leaves its table row (not as JupyterLab)", () => {
   // (price tiers)
   for (const src of [
     "| a | b |\n|---|---|\n| low | $$ |\n| high | $$$ |\n| mid | $$ |", "- pay $$\n- cost $$\n- free", "- pay $$\n  - cost $$", "pay $$\n- cost $$", "pay $$\n\n- cost $$", "> pay $$\n- cost $$", "# pay $$\ncost $$", "- $$\n\n- $$", "- pay $$\n- $$ cost",
-    "| a $$ | b $$ |\n|--|--|", "x $$\n|a $$|b|\n|-|-|", "|a|\n|-|\n|b $$|\n\nc $$", "- $$a\n- 1$$\n- b", "- \\\\[a\n- b\\\\]", "|a|\n|-|\n|\\\\(b|\n|c\\\\)|", "price ($$$$)",
+    "| a $$ | b $$ |\n|--|--|", "x $$\n|a $$|b|\n|-|-|", "|a|\n|-|\n|b $$|\n\nc $$", "- $$a\n- 1$$\n- b", "|a|\n|-|\n|\\\\(b|\n|c\\\\)|", "|a|\n|-|\n|\\\\[b|\n\nc\\\\]", "x \\\\[\n|a \\\\]|b|\n|-|-|", "price ($$$$)",
   ]) { assert.deepEqual(texOf(render(src)), [], src); assert.equal(render(src).replaceAll("$", "€"), render(src.replaceAll("$", "€")), src); }
-  assert.deepEqual(texOf(render("- \\(a\n- b\\) \\[c\n- d\\]", { texParens: true })), []);
+  assert.deepEqual(texOf(render("|a|b|\n|-|-|\n|\\(a|b\\)|\n|\\[c|d|\n|e\\]|f|", { texParens: true })), []);
+  // (brackets are no prices)
+  assert.deepEqual(texOf(render("- F\n\\[\na\n- b\n\\]", { texParens: true })), ["a\n- b"]);
   // (one that starts in a paragraph may go on over what looks like a list)
   for (const [src, tex] of [["A $$x\n- 1$$", ["x\n- 1"]], ["A $$\nx\n+ y\n$$", ["x\n+ y"]], ["AB \\\\[x\n- 1\\\\]", ["x\n- 1"]]] as [string, string[]][]) assert.deepEqual(texOf(render(src)), tex, src);
   // (whatever the text of a list or a table, its items and rows are those of the text with "€")
-  const words = ["$$", "$$", "$$$", "$$$$", "pay", "or", "$$x$$", "\\\\(", "\\\\)", "\\\\[", "\\\\]", "`c`", "\\$$", "5$"], rnd = random(12);
-  const some = () => Array.from({ length: 1 + rnd(4) }, () => words[rnd(words.length)]).join(" "), blocks = (h: string) => [...h.matchAll(/<(\/?(?:ul|ol|li|tr|td|th|table|h\d))\b/g)].map((m) => m[1]).join(" ");
+  const words = ["$$", "$$", "$$$", "$$$$", "pay", "or", "$$x$$", "`c`", "\\$$", "5$"], brackets = ["\\\\(", "\\\\)", "\\\\[", "\\\\]"], rnd = random(12);
+  const some = (all: string[]) => Array.from({ length: 1 + rnd(4) }, () => all[rnd(all.length)]).join(" "), cells = () => `|${some([...words, ...brackets])}|${some([...words, ...brackets])}|`, blocks = (h: string) => [...h.matchAll(/<(\/?(?:ul|ol|li|tr|td|th|table|h\d))\b/g)].map((m) => m[1]).join(" ");
   let drawn = 0;
   for (let i = 0; i < 6000; i++) {
     const kind = rnd(4), marks = [["- "], ["1. "], ["- ", "  - ", "  "], ["# "]][kind], n = 2 + rnd(4);
-    const src = rnd(3) ? Array.from({ length: n }, (_, k) => (k ? marks[rnd(marks.length)] : marks[0]) + "a " + some()).join("\n") : `|${some()}|${some()}|\n|-|-|\n` + Array.from({ length: n }, () => `|${some()}|${some()}|`).join("\n");
+    const src = rnd(3) ? Array.from({ length: n }, (_, k) => (k ? marks[rnd(marks.length)] : marks[0]) + "a " + some(words)).join("\n") : `${cells()}\n|-|-|\n` + Array.from({ length: n }, cells).join("\n");
     const page = render(src);
     drawn += texOf(page).length;
     if (kind !== 2) assert.equal(blocks(page), blocks(render(src.replaceAll("$", "€").replaceAll("\\\\", "€"))), JSON.stringify(src));
