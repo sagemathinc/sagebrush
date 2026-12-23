@@ -124,13 +124,14 @@ _PAST_GLOBAL = object()
 
 class _Promise:
     """An expression in its original environment, forced at most once successfully."""
-    __slots__ = ("expr", "env", "value", "forcing", "interrupted")
+    # (outside: an argument in `...` that a data mask's expression passes on, which never sees the data's columns)
+    __slots__ = ("expr", "env", "value", "forcing", "interrupted", "outside")
 
     def __init__(self, expr, env):
         self.expr = expr
         self.env = env
         self.value = UNFORCED
-        self.forcing = self.interrupted = False
+        self.forcing = self.interrupted = self.outside = False
 
 
 class _ReturnJump(Exception):
@@ -141,11 +142,23 @@ class _ReturnJump(Exception):
 
 
 class _Literal:
-    """A value in an evaluator-generated call, including values that are also syntax."""
-    __slots__ = ("value",)
+    """A value in an evaluator-generated call, including values that are also syntax.  written: the expression R's
+    own code has in its place, where that is known (argument_expr)."""
+    __slots__ = ("value", "written")
 
-    def __init__(self, value):
+    def __init__(self, value, written=None):
         self.value = value
+        self.written = written
+
+
+def argument_expr(e):
+    """The expression a builtin's argument e was written as, which R labels it by, or None where Rill doesn't know it:
+    a forwarded `...`'s own (f <- function(...) cbind(...); f(a, 2) has a column "a"), and for a value a builtin
+    passed, what R's code has there (Reduce(rbind, list(1:2, 3:4)) calls f(init, x[[i]]): the rows are "init" and "",
+    R 4.5.3)."""
+    while isinstance(e, _Promise):
+        e = e.expr
+    return e.written if isinstance(e, _Literal) else e
 
 
 class ValuesCall(Lang):
@@ -235,11 +248,12 @@ class Callback:
         self.frame_names = frame_names
 
     @staticmethod
-    def call(target, args, shown=None, values=False):
+    def call(target, args, shown=None, values=False, written=()):
         """target applied to args; shown, the call R's own code makes instead, which names it (ShownCall); values,
-        a call R shows with its values (ValuesCall, do.call's)."""
-        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else _Literal(value))
-                for tag, value in args]
+        a call R shows with its values (ValuesCall, do.call's); written, the expressions that code has for the first
+        of args (argument_expr)."""
+        args = [(tag, value if isinstance(value, _Promise) or value is MISSING else
+                 _Literal(value, written[i] if i < len(written) else None)) for i, (tag, value) in enumerate(args)]
         if values:
             return ValuesCall(target, args)
         return Lang(target, args) if shown is None else ShownCall(target, args, shown)
@@ -558,6 +572,11 @@ class Session:
                             if val is MISSING:
                                 raise _missing_error(e.name)
                             if isinstance(val, _Promise):
+                                if (self.scopes or self.data_columns is not None) and val.value is UNFORCED:
+                                    # (a parameter in a verb's or subset()'s expression: its own expression doesn't
+                                    # see the data's columns, f <- function(d, e) mutate(d, z = e); f(d, v * 2))
+                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                                    self.scopes, self.data_columns = [], None
                                 expr = val
                             else:
                                 self.visible, mode = True, "return"
@@ -572,6 +591,9 @@ class Session:
                                 if e.interrupted:
                                     self.warn("restarting interrupted promise evaluation")
                                 e.forcing = True
+                                if e.outside and (self.scopes or self.data_columns is not None):
+                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                                    self.scopes, self.data_columns = [], None
                                 konts.append(("promise", e, self.frame))
                                 self.depth += 1
                                 self.frame, expr = e.env, e.expr
@@ -931,6 +953,11 @@ class Session:
         with reserve(len(args) + occurrences * (len(dots) - 1), "list", (len(dots), "list")):
             if builtin:
                 dots = [(tag, EMPTY_DOT if arg is MISSING else arg) for tag, arg in dots]
+            if self.scopes or self.data_columns is not None:
+                # (mutate(d, z = sum(...)) in f <- function(d, ...): the argument is f's caller's, dplyr 1.2.1)
+                for _, arg in dots:
+                    if isinstance(arg, _Promise):
+                        arg.outside = True
             expanded = []
             for tag, arg in args:
                 if isinstance(arg, Sym) and arg.name == "...":
@@ -1831,8 +1858,14 @@ class Session:
         try:
             return f(self, e, args)
         except RError as err:
+            own = body and err.call is e and err.frames is None and not isinstance(e, ValuesCall)
             _as_method(e, err)
             _alias_frames(e, err)
+            if own and err.call is e and err.frames is None:
+                # (a closure of R's is a frame of its own error's: f <- function() data.frame(1:2, 1:3) is under
+                # "Calls: f -> data.frame", lapply(list(1:2), data.frame, 1:3) under "Calls: lapply -> FUN", R 4.5.3)
+                shown = getattr(e, "alias", None) or getattr((getattr(e, "shown", None) or e).fn, "name", None)
+                err.frames = [shown] if shown is not None else None
             raise
         finally:
             if body:

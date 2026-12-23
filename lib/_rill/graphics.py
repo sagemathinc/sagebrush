@@ -1973,7 +1973,8 @@ def _curve(sess, call, expr, vals, fn_value):
         xv = RVector("double", xs)
         if fn_value is not None:
             from .eval import Callback
-            y = yield Callback.call(fn_value, [(None, xv)])
+            # (R calls it as f(x): curve(cbind) has a column "x", R 4.5.3)
+            y = yield Callback.call(fn_value, [(None, xv)], written=(Sym("x"),))
         else:
             sess.scopes.append(({"x": xv}, len(sess.stacks)))
             try:

@@ -12,8 +12,8 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError, plain_error
-from .values import MISSING, NULL, REnv, RList, RVector
+from .eval import NotSupported, RError, argument_expr, plain_error
+from .values import MISSING, NULL, REnv, RList, RVector, Sym
 
 
 def is_df(v):
@@ -185,7 +185,12 @@ def data_frame(sess, call, args):
         framed.append(False)
         lengths.append(len(v.data))
         if name is None:
-            name = fmt.deparse_call_line(expr) if not isinstance(expr, RVector) else fmt.deparse(expr)
+            expr = argument_expr(expr)
+            if not isinstance(expr, Sym):
+                from .apply import written_name
+            # (a name as it is, without the backticks a deparse has: `my var` is my.var, "my var" with check.names =
+            # FALSE)
+            name = expr.name if isinstance(expr, Sym) else written_name(expr)
         names.append(name)
     if check_names:
         names = _repair_names(names)
@@ -261,20 +266,30 @@ def _date_attrs(col, n):
     return attrs
 
 
-def _cells(col, opts):
+def _cells(col, opts, quote=False, right=True):
     """A column's cells as print.data.frame shows them: numbers in their common layout, strings unquoted and a
     factor's labels, each escaped as print() escapes a string (a newline is \\n), with <NA> for a missing string
-    or level (R 4.5.3)."""
+    or level.  With quote each is in quotes, a missing string, level or date a bare NA; a number keeps its column's
+    layout inside them, a missing one too: c(1.5, 22, NA) is " 1.5" "22.0" "  NA".  Without right a number keeps
+    that layout as well, left-justified as one string (R 4.5.3)."""
     f = _factors()
     if f.is_factor(col):
-        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
-    if col.type == "character":
-        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
-    if _is_date_column(col):
+        strs = f.labels_of(col)
+    elif col.type == "character":
+        strs = col.data
+    elif _is_date_column(col):
         # (a Date column, from model.frame(), as its dates, <NA> where missing, R 4.5.3)
         from . import dates
-        return ["<NA>" if s is None else s for s in dates.as_character(col).data]
-    return fmt.format_elements(col, False, opts)
+        strs = dates.as_character(col).data
+    else:
+        cells = fmt.format_elements(col, False, opts)
+        if quote or not right:
+            w = max(map(len, cells), default=0)
+            cells = [s.rjust(w) for s in cells]
+        return ['"%s"' % s for s in cells] if quote else cells
+    if quote:
+        return ["NA" if s is None else '"' + fmt.escape_string(s) + '"' for s in strs]
+    return ["<NA>" if s is None else fmt.escape_string(s, "") for s in strs]
 
 
 def print_head(df, limit):
@@ -295,8 +310,9 @@ def print_head(df, limit):
         return make_df(cols, list(df.attrs["names"].data), rn), n - shown
 
 
-def print_df(df, write, opts, omitted=0):
-    """print() of a data frame (print_head's rows, with omitted the rows it left out)."""
+def print_df(df, write, opts, omitted=0, quote=False, right=True):
+    """print() of a data frame (print_head's rows, with omitted the rows it left out), its cells in quotes with quote
+    and right-justified under their names, or left-justified without right (_cells)."""
     k = len(df.data)
     n = nrow_of(df)
     # (column and row names escaped too, unquoted, R 4.5.3)
@@ -312,7 +328,7 @@ def print_df(df, write, opts, omitted=0):
     rw = max(fmt.width(s) for s in rn)
     cols = []
     for nm, col in zip(names, df.data):
-        cells = _cells(col, opts)
+        cells = _cells(col, opts, quote, right)
         w = max([fmt.width(nm)] + [fmt.width(s) for s in cells])
         cols.append((nm, cells, w))
     # (columns in blocks narrower than the line, each block under the row names, as R wraps a wide frame: a block
@@ -324,20 +340,20 @@ def print_df(df, write, opts, omitted=0):
             used += 1 + cols[j][2]
             j += 1
         block = cols[i:j]
-        write(" " * rw + "".join(" " + fmt._pad(nm, w, False) for nm, _, w in block) + "\n")
+        write(" " * rw + "".join(" " + fmt._pad(nm, w, not right) for nm, _, w in block) + "\n")
         for r in range(n):
-            write(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cells[r], w, False) for _, cells, w in block) + "\n")
+            write(fmt._pad(rn[r], rw, True) + "".join(" " + fmt._pad(cells[r], w, not right) for _, cells, w in block) + "\n")
         i = j
     if omitted:
         write(" [ reached 'max' / getOption(\"max.print\") -- omitted %d rows ]\n" % omitted)
 
 
-def print_need(df):
+def print_need(df, quote=False):
     """print_df's peak as (strings, bytes beyond them), computed in running scalars before anything is built: a
     string per cell, row name and column name, each at most its escaped bound (a string ten times its length, a
     number 24 characters, as print() of a vector, base._print_need), and the laid-out lines, every column at its
     widest bound and the row names repeated in each block (at most one block per column), held twice (the lines
-    and their join)."""
+    and their join).  quote adds two characters a cell."""
     from .base import ESCAPE_BOUND
     f = _factors()
     n, k = nrow_of(df), len(df.data)
@@ -366,6 +382,9 @@ def print_need(df):
         else:
             cw = {"logical": 5, "complex": 50}.get(col.type, 24)
             chars += cw * n
+        if quote:
+            chars += 2 * n
+            cw += 2
         line += 1 + max(w, cw)
     laid_out = (n + 1) * (k * rw + line)
     return n * k + n + k, chars + 2 * laid_out
