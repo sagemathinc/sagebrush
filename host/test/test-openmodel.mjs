@@ -188,6 +188,22 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
     got18.push([how, e.isError ? e.text : JSON.parse(readFileSync(join(cwd, "twins.ipynb"), "utf8")).cells.filter((c) => c.cell_type === "code").map((c) => `${c.id === "one" || c.id === "two" ? c.id : "new"}:${c.execution_count}:${(c.outputs ?? []).map((o) => o.text.join("").trim()).join()}:${c.metadata.tags ?? ""}`).join(" ")]);
   }
   ok(JSON.stringify(got18) === JSON.stringify([["edit", "one:null::one two:2:2:two"], ["write", "one:null::one two:2:2:two"], ["write the second", "one:1:1:one two:null::two"], ["edit between", "new:null:: one:1:1:one two:2:2:two"]]), "(18) of two cells with the same code, the one an edit (or a whole write) leaves alone keeps its own id, metadata, count and output; the other, never", got18);
+  // (18b) a cell an edit or a whole write leaves alone keeps its attachments, a raw cell's as a Markdown one's; so does
+  // one whose own text changed
+  {
+    const files = { "note.txt": { "text/plain": "keep me" } }, pic = { "p.png": { "image/png": "AAAA" } };
+    const book = JSON.stringify({ cells: [{ cell_type: "markdown", id: "h", metadata: {}, source: ["# Old"] }, { cell_type: "raw", id: "r", metadata: {}, attachments: files, source: ["raw text"] }, { cell_type: "markdown", id: "m", metadata: {}, attachments: pic, source: ["![](attachment:p.png)"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const plain = notebookText("att.ipynb", book), kept = [];
+    for (const [name, args] of [["edit", { old_string: "# Old", new_string: "# New" }], ["write", { content: plain.replace("# Old", "# New") }], ["edit", { old_string: "raw text", new_string: "raw words" }]]) {
+      writeFileSync(join(cwd, "att.ipynb"), book);
+      const r = await tools.call("read", { path: "att.ipynb" }, sig), rev = /revision (sha256:[0-9a-f]+)/.exec(r.text)?.[1];
+      const e = await tools.call(name, { path: "att.ipynb", expected_revision: rev, ...args }, sig);
+      const cells = e.isError ? [] : JSON.parse(readFileSync(join(cwd, "att.ipynb"), "utf8")).cells;
+      const changed = /# New|raw words/.test(JSON.stringify(cells));
+      kept.push(changed && JSON.stringify(cells.map((c) => [c.id, c.cell_type, c.attachments ?? null])) === JSON.stringify([["h", "markdown", null], ["r", "raw", files], ["m", "markdown", pic]]) ? "kept" : e.isError ? e.text : cells);
+    }
+    ok(kept.join() === "kept,kept,kept", "(18b) an edit or a whole write of a notebook keeps the attachments of its raw and Markdown cells", kept);
+  }
   // (19) a whole write that drops one of two cells with the same code: the one kept keeps its own results, whichever it is
   {
     const md = (id, t) => ({ cell_type: "markdown", id, metadata: {}, source: [t] });

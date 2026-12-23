@@ -42,7 +42,7 @@ export const KINDS = ["pr", "repo", "time", "file"] as const;
 export type WatchKind = (typeof KINDS)[number];
 export const PR_EVENTS = ["head", "checks", "closed", "comment", "label"] as const;
 export const REPO_EVENTS = ["issue", "pr", "release", "push"] as const;
-const PAGE = 100, WAKE_CHARS = 32_000, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500;
+const PAGE = 100, WAKE_CHARS = 32_000, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500, MAX_TAKEN = 5000;
 /** One conversation's live watches at most (one agent's runaway can't use the host's backstop alone). */
 export const PER_CONVERSATION = 200;
 
@@ -54,10 +54,13 @@ export type Watch = {
 };
 /** from: the watch it's from, when it says what was read (asked again as it goes: reach.ts) */
 type From = { watch: string; kind: WatchKind; path?: string };
-type Held = { line: string; key: string; at: number; from?: From };
+/** once: its key is its sender's own (wakeSaved): remembered after it's delivered, so it's never taken again */
+type Held = { line: string; key: string; at: number; from?: From; once?: true };
 /** sending: per conversation, how many of its held wakes are on their way as one message (saved before it goes, so
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
-type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number> };
+type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
+  /** the senders' own keys of wakes delivered in the last two days */
+  taken?: { key: string; at: number }[] };
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.chat === "string" && (KINDS as readonly string[]).includes(w.kind) && Number.isFinite(w.created) && (w.until === null || Number.isFinite(w.until)) && (w.state === "armed" || w.state === "ended") && isObj(w.spec) && specOk(w.kind, w.spec);
 // (what each kind's spec must hold for the watch to be read at all: a record without it is refused at load)
@@ -73,7 +76,9 @@ export const WATCHES_STATE: StateFormat<State> = {
     if (!isObj(d.lost) || !Object.values(d.lost).every((n) => Number.isSafeInteger(n))) throw new Error("lost isn't counts");
     const sending = d.sending ?? {};
     if (!isObj(sending) || !Object.values(sending).every((n) => Number.isSafeInteger(n) && (n as number) > 0)) throw new Error("sending isn't counts");
-    return { watches: d.watches, paused: d.paused, held: d.held, lost: d.lost, sending };
+    const taken = d.taken ?? [];
+    if (!Array.isArray(taken) || !taken.every((x: any) => isObj(x) && typeof x.key === "string" && Number.isFinite(x.at))) throw new Error("taken isn't keys");
+    return { watches: d.watches, paused: d.paused, held: d.held, lost: d.lost, sending, taken };
   },
 };
 
@@ -203,10 +208,10 @@ export function openWatches(o: WatchesOptions) {
   const apply = (mutate: (s: State) => void) => { if (stopped) throw new Error("the watches are stopped"); const copy: State = structuredClone(st); mutate(copy); writeState(path, WATCHES_STATE, keep(copy)); mutate(st); st = keep(st); };
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   const saveSoon = () => { if (!stopped) saveTimer ??= setTimeout(flush, 100); };
-  function flush() {
+  function flush(): boolean {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
-    try { commit(st); } catch (e) { log(`[watches] couldn't save what the watches saw: ${(e as Error).message}`); }
+    try { commit(st); return true; } catch (e) { log(`[watches] couldn't save what the watches saw: ${(e as Error).message}`); return false; }
   }
   const changed = () => { try { o.changed?.(); } catch {} };
   const armed = () => st.watches.filter((w) => w.state === "armed");
@@ -305,14 +310,28 @@ export function openWatches(o: WatchesOptions) {
   const batching = new Map<string, ReturnType<typeof setTimeout>>();
   const failing = new Map<string, { n: number; until: number }>();
   /** A wake line for a conversation (watches here; sensors and schedules use it too). */
-  function wake(chat: string, line: string, from?: From) {
+  function wake(chat: string, line: string, from?: From, key?: string) {
     // (a wake line is at most WAKE_CHARS: room for a scheduled prompt's 8,000 characters, its lines indented)
-    hold(chat, [{ line: line.slice(0, WAKE_CHARS), key: randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}) }]);
+    hold(chat, [{ line: line.slice(0, WAKE_CHARS), key: key ?? randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}), ...(key !== undefined ? { once: true as const } : {}) }]);
     if (!batching.has(chat)) {
       const tm = setTimeout(() => { batching.delete(chat); if (sendHeld(chat)) changed(); }, every.batch);
       tm.unref?.();
       batching.set(chat, tm);
     }
+  }
+  /** A wake whose sender counts it as sent once it's held (a sensor's, a schedule's): on disk before this returns true.
+   *  false: it couldn't be saved, so it isn't held, and the sender still has it. `key`: the sender's own name for it: one
+   *  held or delivered already isn't held again (the host stopped after it was held, before the sender noted that). */
+  function wakeSaved(chat: string, line: string, key?: string): boolean {
+    if (stopped) return false;
+    if (key !== undefined && st.held[chat]?.some((h) => h.key === key)) return flush();
+    if (key !== undefined && st.taken?.some((x) => x.key === key)) return true;
+    const { held, lost } = st;
+    wake(chat, line, undefined, key);
+    if (flush()) return true;
+    st.held = held; st.lost = lost;
+    changed();
+    return false;
   }
   function hold(chat: string, lines: Held[]) {
     const all = [...(st.held[chat] ?? []), ...lines];
@@ -358,7 +377,9 @@ export function openWatches(o: WatchesOptions) {
     // (delivered: those wakes out of the held ones, on disk at once, so a crash now doesn't bring them back)
     const rest = (st.held[chat] ?? []).slice(lines.length);
     const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lostRest } = st.lost;
-    st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, lost: lostRest, sending };
+    // (a sender's own keys remembered in the same write: a host killed before the sender noted one never sends it twice)
+    const taken = [...(st.taken ?? []).filter((x) => now() - x.at < 2 * DAY), ...lines.filter((h) => h.once).map((h) => ({ key: h.key, at: now() }))].slice(-MAX_TAKEN);
+    st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, lost: lostRest, sending, taken };
     failing.delete(chat);
     if (r === false) { for (const w of st.watches) if (w.chat === chat && w.state === "armed") end(w, "its conversation is gone"); }
     else o.budget?.record(chat);
@@ -729,7 +750,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake,
+    wake, wakeSaved,
     isPaused: () => st.paused,
     /** The person's pause of every wake on this host: held (listed), sent on resume. Written before it applies. */
     setPaused(on: boolean) {

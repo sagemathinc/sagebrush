@@ -83,7 +83,7 @@ const newTurnId = () => `t${Date.now().toString(36)}${randomBytes(3).toString("h
  *  model's line's current one, or the default (agents/claude-models.ts), so what's shown is what runs; a Codex or open
  *  model's conversation's is its saved model, as it is. */
 const modelOf = (meta: Pick<ChatMeta, "agent" | "model">) => (meta.agent === "claude" ? claudeModel(meta.model) : meta.model);
-const shown = (meta: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : { ...meta });
+const shown = ({ others: _, ...meta }: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : meta);
 
 export class Chats {
   private logs = new Map<string, ConversationLog>();
@@ -301,6 +301,16 @@ export class Chats {
     if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
     const next: ChatMeta = { ...l.meta };
+    // (a model or a thinking level is one agent's: it stays with that agent, and the new one has its own as it was last
+    //  on it, or none, its default)
+    if (swap) {
+      const mine = { ...(next.model ? { model: next.model } : {}), ...(next.effort ? { effort: next.effort } : {}) };
+      const { [c.agent!]: theirs, [was]: _, ...rest } = next.others ?? {};
+      delete next.model; delete next.effort;
+      Object.assign(next, theirs);
+      const others = { ...rest, ...(Object.keys(mine).length ? { [was]: mine } : {}) };
+      if (Object.keys(others).length) next.others = others; else delete next.others;
+    }
     for (const k of ["model", "effort"] as const) {
       if (c[k] === undefined) continue;
       if (c[k] === "") delete next[k];

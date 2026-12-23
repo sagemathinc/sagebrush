@@ -460,6 +460,26 @@ try {
     ws.stop();
   }
   {
+    // (wakes a minute apart are one count, for a day after the last of them: never more than the budget in any 24 hours)
+    let at = 0;
+    const file = join(home, "budget-minute.json"), open = () => new WakeBudget({ file, active: () => ["c1"], now: () => at });
+    let b = open();
+    b.set({ daily: 2 });
+    const went = [];
+    const tryAt = (s) => { at = s * 1000; if (b.room("c1")) { b.record("c1"); went.push(s); } };
+    for (const s of [0, 30, 86_401, 86_411]) tryAt(s);
+    b = open(); // (as it's kept on disk, too)
+    for (const s of [86_429, 86_430, 86_431, 86_440, 172_829, 172_831]) tryAt(s);
+    const most = Math.max(...went.map((s) => went.filter((x) => x >= s && x < s + 86_400).length));
+    ok(most === 2 && went[0] === 0 && went[1] === 30, "a budget of two: never a third wake within 24 hours of the first of three, however close together they were", went);
+    ok(went.join() === "0,30,86430,86431,172831", "…and there's room again a day after them", went);
+    // (a wake every 50 s for ten minutes: one count a minute at most, so none waits much longer than its own day)
+    at = 1e9; b.set({ daily: 1000 });
+    for (let i = 0; i < 12; i++) { at = 1e9 + i * 50_000; b.record("c1"); }
+    at = 1e9 + 86_400_000 + 55_000;
+    ok(b.used() === 10, "…and a steady run of wakes is counted a minute at a time: each stops counting within a minute of its own day", b.used());
+  }
+  {
     // (the wake budget counts past 20,000 wakes a day)
     const f = join(home, "budget-big.json");
     writeFileSync(f, JSON.stringify({ v: BUDGET_STATE.version, data: { daily: 20_001, raises: [], wakes: Array.from({ length: 20_001 }, (_, i) => ({ at: t - 1000 - i, chat: `c${i % 10}` })) } }));

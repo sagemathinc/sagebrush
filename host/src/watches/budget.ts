@@ -11,8 +11,9 @@ import { readState, type StateFormat, writeState } from "../state-file.ts";
 
 const DAY = 86_400_000;
 export const BUDGET = { base: 50, perChat: 25, raise: 50, burst: 3, min: 1, max: 100_000 };
-/** n: wakes counted together (one conversation's within a minute), so a big budget's count is never cut */
-type Wake = { at: number; chat: string; n?: number };
+/** n: wakes counted together (one conversation's within a minute of the first, `from`), so a big budget's count is never
+ *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
+type Wake = { at: number; chat: string; n?: number; from?: number };
 type State = { daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[] };
 const isNum = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 export const BUDGET_STATE: StateFormat<State> = {
@@ -21,7 +22,7 @@ export const BUDGET_STATE: StateFormat<State> = {
     if (!d || typeof d !== "object") throw new Error("not an object");
     if (d.daily !== null && !(Number.isSafeInteger(d.daily) && d.daily >= BUDGET.min && d.daily <= BUDGET.max)) throw new Error("daily isn't a budget");
     if (!Array.isArray(d.raises) || !d.raises.every((r: any) => r && isNum(r.at) && isNum(r.n))) throw new Error("raises aren't a list of raises");
-    if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)))) throw new Error("wakes aren't a list of wakes");
+    if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)) && (w.from === undefined || isNum(w.from)))) throw new Error("wakes aren't a list of wakes");
     return { daily: d.daily, raises: d.raises, wakes: d.wakes };
   },
 };
@@ -62,7 +63,8 @@ export class WakeBudget {
   record(chat: string) {
     const s = this.pruned(this.st), t = this.now(), last = s.wakes.at(-1);
     // (a conversation's wakes within a minute: one entry with a count (the file stays small however big the budget))
-    const wakes = last && last.chat === chat && t - last.at < 60_000 ? [...s.wakes.slice(0, -1), { ...last, n: (last.n ?? 1) + 1 }] : [...s.wakes, { at: t, chat }];
+    const from = last?.from ?? last?.at ?? 0;
+    const wakes = last && last.chat === chat && t - from < 60_000 ? [...s.wakes.slice(0, -1), { ...last, from, at: Math.max(last.at, t), n: (last.n ?? 1) + 1 }] : [...s.wakes, { at: t, chat }];
     try { this.commit({ ...s, wakes }); }
     catch (e) { this.st = { ...s, wakes }; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
   }
