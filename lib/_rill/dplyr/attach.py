@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Forwarded, Mask, column_name, evaluate, forwarded, pronoun_get
+from .mask import Dot, Forwarded, Mask, column_name, evaluate, forwarded, one_warning, pronoun_get
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -31,11 +31,16 @@ def _unevaluated(f):
     return f
 
 
-def _trampolined(steps, preserve_visibility=False):
+def _trampolined(steps, preserve_visibility=False, held=True):
     """A verb whose generator `steps` yields the expressions the evaluator evaluates for it (.data, a pipe's sides):
-    the evaluator's own loop runs them, so a verb inside a recursive function doesn't nest the host's stack."""
+    the evaluator's own loop runs them, so a verb inside a recursive function doesn't nest the host's stack.  held:
+    its arguments' warnings become one (mask.py's one_warning)."""
+    def run(sess, call, args):
+        with one_warning(sess, held):
+            return (yield from steps(sess, call, args))
+
     def verb(sess, call, args):
-        return Callback(steps(sess, call, args), preserve_visibility=preserve_visibility)
+        return Callback(run(sess, call, args), preserve_visibility=preserve_visibility)
     verb.unevaluated = True
     verb.__name__ = steps.__name__
     return verb
@@ -354,7 +359,7 @@ def _pipe(sess, call, args):
 
 
 # (visible as its call's value is: x %>% print() prints once)
-pipe = _trampolined(_pipe, preserve_visibility=True)
+pipe = _trampolined(_pipe, preserve_visibility=True, held=False)
 
 
 def _dot_replaced(e, value):
@@ -457,7 +462,30 @@ ENTRIES = {
 }
 
 from . import across, glimpse, groups, vecs
+
+
+# (cases.py and verbs.py are read at the first use of one of these: a chunk of their own, web/lib-chunks.mts)
+def _case(name, unevaluated=False):
+    def f(sess, call, args):
+        from . import cases
+        return cases.ENTRIES[name](sess, call, args)
+    f.unevaluated = unevaluated
+    return f
+
+
+def _verb(name):
+    def f(sess, call, args):
+        from . import verbs
+        return verbs.VERBS[name](sess, call, args)
+    return _trampolined(f, held=not name.startswith("slice"))
+
+
+CASES = ("if_else", "coalesce", "na_if", "lag", "lead", "between", "case_when", "row_number", "min_rank", "dense_rank",
+         "percent_rank", "cume_dist")
+VERBS = ("distinct", "transmute", "rename", "rename_with", "relocate", "pull", "slice", "slice_head", "slice_tail",
+         "slice_min", "slice_max", "group_keys", "group_size", "n_groups", "group_indices", "group_split")
 ENTRIES.update(vecs.ENTRIES)
+ENTRIES.update({k: _case(k, k == "case_when") for k in CASES})
 ENTRIES.update({
     "group_by": _trampolined(groups.group_by_steps),
     "ungroup": groups.ungroup_,
@@ -471,6 +499,7 @@ ENTRIES.update({
     "glimpse": glimpse.glimpse_,
 })
 ENTRIES.update(across.entries(_trampolined))
+ENTRIES.update({k: _verb(k) for k in VERBS})
 
 METHODS = {
     "print.tbl_df": print_tbl_df,

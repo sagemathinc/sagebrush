@@ -97,6 +97,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // routing from A1's first file, so no later phase renames or removes a group, design/rill.md §6.1)
   if (top === "_rill") {
     if (/^_rill\/ggplot2\//.test(path)) return "rill-ggplot2";
+    if (/^_rill\/dplyr\/(cases|verbs)\.py$/.test(path)) return "rill-dplyr-more"; // case_when, if_else, coalesce, lag and the ranks; distinct, transmute, rename, slice, group_split
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";

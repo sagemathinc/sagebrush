@@ -21,7 +21,7 @@ from ..frames import is_df, nrow_of
 from ..values import NULL, RList, RVector, lgl
 from .across import in_groups, planned
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import SIZES, Mask, argument_text, column_name, evaluate
+from .mask import SIZES, Mask, argument_text, column_name, evaluate, in_argument, in_group
 from .rlang import OUTSIDE, RlangError
 
 GROUPED_CLASS = ["grouped_df"] + TBL_CLASS
@@ -249,8 +249,9 @@ def grouped_filter(sess, call, data, dots):
     return regroup(like(data, [(k, take(c, keep)) for k, c in cols], len(keep), keep), names)
 
 
-def grouped_mutate(sess, call, data, dots):
-    """mutate() of a grouped tibble: each argument in each group, the groups' values put back in row order."""
+def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
+    """mutate() of a grouped tibble: each argument in each group, the groups' values put back in row order.  made, a
+    list, gets the names of the columns each argument made."""
     from .attach import spliced
     names = group_vars_of(data)
     n = nrow_of(data)
@@ -263,17 +264,19 @@ def grouped_mutate(sess, call, data, dots):
         col = column_name(name, e)
         if col in names:
             raise NotSupported("mutate() of a grouping variable")
+        if made is not None:
+            made.append([col])
         parts = []
         if not groups:
             # (no groups, no rows: the value on no rows gives the column's type, as dplyr evaluates it)
-            v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0), e, "mutate", call, name)
+            v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0), e, verb, call, name)
             if v is NULL:
                 parts = None
             else:
                 v = _plain(v, "mutate()")
                 if len(v.data) > 1:
-                    raise RlangError("ℹ In argument: `%s`.\nCaused by error:\n! `%s` must be size 0 or 1, not %d."
-                                     % (argument_text(name, e), col, len(v.data)), call, "mutate")
+                    raise RlangError("%s\nCaused by error:\n! `%s` must be size 0 or 1, not %d."
+                                     % (in_argument(sess, argument_text(name, e)), col, len(v.data)), call, verb)
                 full[col] = _empty_of(v)
                 if col not in order:
                     order.append(col)
@@ -289,7 +292,7 @@ def grouped_mutate(sess, call, data, dots):
                 mask = Mask([(k, take(full[k], rows)) for k in order], len(rows), full, names)
                 if plan is not None:
                     masks[i] = mask
-            v = evaluate(sess, mask, e, "mutate", call, name, group=label)
+            v = evaluate(sess, mask, e, verb, call, name, group=label)
             return spliced(v, len(rows), "mutate") if name is None and is_df(v) else v
         for (label, rows), v in zip(groups, in_groups(len(groups), plan, value)):
             if isinstance(v, list):
@@ -305,6 +308,8 @@ def grouped_mutate(sess, call, data, dots):
         if frames:
             if nulls or parts or any([k for k, _ in f] != [k for k, _ in frames[0]] for f in frames):
                 raise NotSupported("mutate() whose groups give different columns")
+            if made is not None:
+                made[-1] = [k for k, _ in frames[0]]
             for j, (k, _) in enumerate(frames[0]):
                 if k in names:
                     raise NotSupported("mutate() of a grouping variable")
@@ -314,9 +319,9 @@ def grouped_mutate(sess, call, data, dots):
             continue
         if nulls and parts:
             # (some groups NULL, others a value: dplyr's error, at the first NULL group)
-            raise RlangError("ℹ In argument: `%s`.\nℹ In group %s.\nCaused by error:\n! `%s` must return compatible "
+            raise RlangError("%s\n%s\nCaused by error:\n! `%s` must return compatible "
                              "vectors across groups.\n✖ Can't combine NULL and non NULL results."
-                             % (argument_text(name, e), nulls[0], col), call, "mutate")
+                             % (in_argument(sess, argument_text(name, e)), in_group(sess, nulls[0]), col), call, verb)
         if nulls:
             parts = None
         if parts is None:
@@ -575,10 +580,10 @@ def summarise_steps(sess, call, args):
                 v = RVector("integer", list(range(nrow_of(v))))
             v = _plain(v, "summarise()")
             if len(v.data) != 1:
-                group = "" if label is None else "ℹ In group %s.\n" % label
-                raise RlangError("ℹ In argument: `%s`.\n%sCaused by error:\n! `%s` must be size 1, not %d."
+                group = "" if label is None else in_group(sess, label) + "\n"
+                raise RlangError("%s\n%sCaused by error:\n! `%s` must be size 1, not %d."
                                  "\nℹ To return more or less than 1 row per group, use `reframe()`."
-                                 % (argument_text(name, e), group, col, len(v.data)), call, "summarise")
+                                 % (in_argument(sess, argument_text(name, e)), group, col, len(v.data)), call, "summarise")
             return v
         for v in in_groups(len(groups), planned(name, e), value):
             (frames if isinstance(v, list) else parts).append(v)

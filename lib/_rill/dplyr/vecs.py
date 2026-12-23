@@ -1,4 +1,4 @@
-"""dplyr's lag() and its set operations on plain vectors (intersect, union, setdiff, setequal), which dplyr exports
+"""dplyr's set operations on plain vectors (intersect, union, setdiff, setequal), which dplyr exports
 and which mask stats' and base's when it is attached.  On plain vectors they give base R's results (R 4.5.3's
 help: union is unique(c(x, y)), intersect unique(y[match(x, y, 0)]), setdiff unique(x[match(x, y, 0) == 0])); data
 frames and factors are refused.
@@ -110,35 +110,6 @@ def _setequal(x, y):
     return lgl([xs == ys])
 
 
-def lag_(sess, call, args):
-    """lag(x, n = 1): x shifted down by n, NA first."""
-    x, n = None, 1
-    for i, (name, v) in enumerate(args):
-        if name in (None, "x") and x is None:
-            x = v
-        elif name in (None, "n"):
-            k = v.data[0] if isinstance(v, RVector) and v.type in ("double", "integer") and len(v.data) == 1 else None
-            if k is None:
-                raise NotSupported("lag(n =) other than one number")
-            if k == math.inf:
-                raise RlangError("`n` must be a whole number, not `Inf`.", call, "lag")
-            if not math.isfinite(k) or k != math.trunc(k):
-                # (R's message shows the number as rlang formats it: refused rather than guessed)
-                raise NotSupported("lag(n =) other than a whole number")
-            if k < 0:
-                raise RlangError("`n` must be positive.", call, "lag")
-            n = int(k)
-        else:
-            raise NotSupported("lag(%s =)" % name)
-    if x is None:
-        raise RError('argument "x" is missing, with no default', call)
-    x = _plain(x, "lag")
-    if x.attrs:
-        raise NotSupported("lag() of a vector with names")
-    k = min(n, len(x.data))
-    return RVector(x.type, [None] * k + list(x.data[:len(x.data) - k]))
-
-
 # ---------------------------------------------------------------- first(), last(), nth()
 # (dplyr 1.2.1, observed: an element of x keeping x's class and levels but not its names; out of range, `default`,
 # else an NA of x's type; a list gives the element itself; n is a whole number, negative counting from the end)
@@ -225,7 +196,7 @@ def _same_attrs(a, b):
     return True
 
 
-def _cast_default(d, x, call, fn):
+def _cast_default(d, x, call, fn, shown="nth"):
     """default cast to x's type, as vctrs casts it: a widening cast, or a whole double to integer; a lossy one
     is vctrs' error."""
     # (a list x takes any default as it is; x and a default of the same class and type, a Date and a Date, need
@@ -263,9 +234,9 @@ def _cast_default(d, x, call, fn):
             return RVector("logical", [bool(v)])
         raise RlangError("Can't convert from `default` <%s> to `x` <%s> due to loss of precision.\n\u2022 Locations: 1"
                          % ({"double": "double", "integer": "integer"}[d.type],
-                            {"integer": "integer", "logical": "logical"}[x.type]), call, "nth")
+                            {"integer": "integer", "logical": "logical"}[x.type]), call, shown)
     if {d.type, x.type} <= {"logical", "integer", "double", "character"}:
-        raise RlangError("Can't convert `default` <%s> to match type of `x` <%s>." % (d.type, x.type), call, "nth")
+        raise RlangError("Can't convert `default` <%s> to match type of `x` <%s>." % (d.type, x.type), call, shown)
     raise NotSupported("%s(default =) of another type than x" % fn)
 
 
@@ -337,4 +308,4 @@ intersect_ = _set_operation(_intersect, "intersect")
 setdiff_ = _set_operation(_setdiff, "setdiff")
 setequal_ = _set_operation(_setequal, "setequal")
 
-ENTRIES = {"first": first_, "last": last_, "nth": nth_, "union": union_, "intersect": intersect_, "setdiff": setdiff_, "setequal": setequal_, "lag": lag_}
+ENTRIES = {"first": first_, "last": last_, "nth": nth_, "union": union_, "intersect": intersect_, "setdiff": setdiff_, "setequal": setequal_}

@@ -12,10 +12,13 @@ An argument that calls or makes the program's own functions is evaluated in an e
 Scoped to the verbs' arguments: no general rlang (no quosures, !! or {{ }}).
 """
 
+import contextlib
+
 from ..eval import (UNFORCED, EnvFrame, NotSupported, RError, _dot_index, _Literal, _LoopJump, _Promise,
                     _ReturnJump)
-from ..fmt import deparse, deparse_lines, deparse_symbol, syntactic
+from ..fmt import deparse, deparse_lines, deparse_symbol, syntactic, width
 from ..values import NULL, Lang, RClosure, RList, RVector, Sym
+from ..withdata import EVAL_CALL
 from .rlang import OUTSIDE, RlangError
 
 
@@ -44,7 +47,7 @@ class Mask:
             self.order.remove(name)
 
     def scope(self):
-        scope = dict(self.cols)
+        scope = Columns(self.cols)
         scope[".data"] = RList([self.cols[k] for k in self.order],
                                {"names": RVector("character", list(self.order)),
                                 "class": RVector("character", [PRONOUN_CLASS])})
@@ -299,6 +302,115 @@ SIZES = []
 MASKS = []
 
 
+# (the warnings each running verb's arguments have raised, innermost verb last: [(verb, argument, group, call, message)],
+# or None for a function whose arguments' warnings stay their own, slice()'s)
+WARNED = []
+
+
+@contextlib.contextmanager
+def one_warning(sess, held):
+    """A verb's arguments' warnings as the one warning dplyr raises when the verb ends (none after an error): how many
+    there were, the first one's argument, group, call and message."""
+    warned = [] if held else None
+    WARNED.append(warned)
+    try:
+        yield
+    finally:
+        WARNED.pop()
+    if warned:
+        verb, arg, group, call, message = warned[0]
+        n = len(warned)
+        text = "There was 1 warning in `%s()`.\n" % verb if n == 1 else (
+            "There were %d warnings in `%s()`.\nThe first warning was:\n" % (n, verb))
+        text += in_argument(sess, arg, False) + ("" if group is None else "\n" + in_group(sess, group))
+        if message:
+            text += "\nCaused by warning%s:\n! %s" % (call, message)
+        if n > 1:
+            text += "\nℹ Run `dplyr::last_dplyr_warnings()` to see the %d remaining warning%s." % (
+                n - 1, "" if n == 2 else "s")
+        sess.warnings.append((None, text))
+
+
+# (the functions R names for a warning raised while their argument is evaluated, and those it doesn't, whose caller it
+# names instead, if any: R 4.5.3 with dplyr 1.2.1, mutate(d, k = f(as.numeric("a"))) for each f here)
+_NAMED = frozenset("""append array as.vector between cbind choose complex cummean cumall cut data.frame diff do.call
+    duplicated embed factor factorial findInterval fivenum format formatC head identity ifelse interaction isTRUE lag
+    lapply levels mad mapply match matrix mean median nchar near order outer paste paste0 pmax pmin prettyNum rank rbind
+    recode Reduce rep_len replace rev rle rnorm scale setdiff setNames sort sprintf stopifnot strtoi substr table tail
+    tapply tolower toupper union unique unlist vapply weighted.mean which.max xor zapsmall beta %in%""".split())
+_UNNAMED = frozenset("""abs all any as.character as.integer as.logical as.double as.numeric c case_when ceiling crossprod
+    cummax cumprod cumsum exp floor gamma invisible is.character is.finite is.na is.nan is.numeric length lgamma list log
+    log10 log2 max min Mod names range rep round seq_along seq_len sign signif sqrt sum tanh trunc""".split())
+
+
+class Columns(dict):
+    """A verb's columns as with() keeps its data's (Session.scopes)."""
+    __slots__ = ()
+
+    @staticmethod
+    def named(stacks):
+        """The call R names for a warning a builtin raised in the argument whose evaluation these stacks are: the
+        innermost function's running or whose argument is being evaluated, EVAL_CALL (which no message shows) when it
+        is the argument's own or R names a function of its own or of dplyr's there, None inside a function."""
+        from ..withdata import PRIMITIVES
+        for konts in reversed(stacks):
+            for k in reversed(konts):
+                if k[0] in ("closure", "closure_exit"):
+                    return None
+                c = k[1] if k[0] == "args" else k[1].frame_call if k[0] == "callback" else None
+                if c is None:
+                    continue
+                name = getattr(c.fn, "name", "").split("::")[-1]
+                if name in _NAMED:
+                    # (a copy, which the renaming of a method's own warnings doesn't reach)
+                    return Lang(Sym(name), c.args)
+                if name not in _UNNAMED and name not in PRIMITIVES:
+                    return EVAL_CALL
+        return EVAL_CALL
+
+
+def in_argument(sess, arg, error=True):
+    """The "In argument:" line: filled, its first line shorter in an error by "Error: "'s 7 columns (R 4.5.3 with dplyr
+    1.2.1, at widths 80 and 100)."""
+    return _filled(sess, "ℹ In argument: `%s`." % arg, 7 if error else 0)
+
+
+def in_group(sess, group):
+    return _filled(sess, "ℹ In group %s." % group)
+
+
+def _filled(sess, text, less=0):
+    """text filled to one column less than the console's width, the further lines indented by two (R 4.5.3 with dplyr
+    1.2.1, at widths 60, 80, 100 and 120); a run of spaces in it becomes one."""
+    lines, limit = [""], sess.options["width"] - 1
+    for word in text.split():
+        if lines[-1].strip() and width(lines[-1]) + 1 + width(word) > limit - (less if len(lines) == 1 else 0):
+            lines.append("  " + word)
+        else:
+            lines[-1] += (" " if lines[-1] else "") + word
+    return "\n".join(lines)
+
+
+def _hold(sess, seen, verb, name, expr, group):
+    """The warnings raised since `seen` by the argument just evaluated, taken for one_warning().  One raised by no
+    function of the argument's own has no call: R names dplyr's internals there."""
+    outside = sess._context_call()
+    warned = WARNED[-1] if WARNED and verb is not None else None
+    raised = [(None if c is EVAL_CALL or c is outside else c, m) for c, m in sess.warnings[seen:]]
+    if warned is None:
+        sess.warnings[seen:] = raised
+        return
+    del sess.warnings[seen:]
+    arg = argument_text(name, expr)
+    warned += [(verb, arg, group, "" if c is None else _shown_call(c), m) for c, m in raised]
+
+
+def _shown_call(call):
+    """" in `call`" for a "Caused by" line; rlang quotes a call with a backtick in it in two."""
+    text = _call_text(call)
+    return " in `` %s ``" % text if "`" in text else " in `%s`" % text
+
+
 class ColumnFrame(EnvFrame):
     """An environment of a mask's columns, over the caller's: what a function written in a verb's argument is made in,
     and what an argument that calls or makes the program's functions is evaluated in."""
@@ -369,31 +481,36 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
         SIZES.append(mask.size)
         MASKS.append(mask if verb is not None else None)
+        seen = len(sess.warnings)
         try:
-            return _in_mask(sess, mask, expr, verb)
+            v = _in_mask(sess, mask, expr, verb)
+        except RError:
+            if verb is not None and WARNED and WARNED[-1] is not None:
+                del sess.warnings[seen:]
+            raise
         finally:
             SIZES.pop()
             MASKS.pop()
+        if len(sess.warnings) > seen:
+            _hold(sess, seen, verb, argname, expr, group)
+        return v
     except RlangError as err:
         if verb is None or err.message == OUTSIDE:
             raise
         # (a dplyr function's error inside the argument; a verb's own says nothing of the group)
         inner = err.message.startswith("ℹ In argument")
-        raise RlangError("ℹ In argument: `%s`.\n%sCaused by error in `%s()`:\n%s%s" % (
-            argument_text(argname, expr), "" if group is None or inner else "ℹ In group %s.\n" % group, err.fn,
+        raise RlangError("%s\n%sCaused by error in `%s()`:\n%s%s" % (
+            in_argument(sess, argument_text(argname, expr)), "" if group is None or inner else in_group(sess, group) + "\n", err.fn,
             "" if err.message.startswith("ℹ") else "! ", err.message), call, verb)
     except RError as err:
         if verb is None:
             if isinstance(err, _NoColumn):
                 raise NotSupported("the .data pronoun outside a dplyr verb")
             raise
-        arg = argument_text(argname, expr)
+        arg = in_argument(sess, argument_text(argname, expr))
         # (a stop() in the expression itself is no call's, though a function called the verb: "Caused by error:")
         own = err.call is None or err.call is sess.stop_call()
-        where = "" if own else _call_text(err.call)
-        if where:
-            # (rlang quotes a call with a backtick in it in two)
-            where = " in `` %s ``" % where if "`" in where else " in `%s`" % where
-        within = "" if group is None or getattr(err, "ungrouped", False) else "\u2139 In group %s.\n" % group
-        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
+        where = "" if own else _shown_call(err.call)
+        within = "" if group is None or getattr(err, "ungrouped", False) else in_group(sess, group) + "\n"
+        raise RlangError("%s\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
                          call, verb)

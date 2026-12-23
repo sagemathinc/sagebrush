@@ -84,6 +84,10 @@ def warning_call(sess):
     argument is being evaluated, else eval's; None where a builtin forces its own formal, whose warnings are named
     as outside with() (Session._context_call)."""
     from .base import METHODS
+    named = getattr(sess.scopes[-1][0], "named", None)
+    if named is not None:
+        # (a dplyr verb's argument: dplyr/mask.py)
+        return named(sess.stacks[sess.scopes[-1][1]:])
     for c in reversed(_pending(sess, sess.scopes[-1][1])):
         if isinstance(c, Forcing):
             return None

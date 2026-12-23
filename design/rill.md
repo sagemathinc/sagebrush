@@ -239,6 +239,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | in Rill's start recording | `rill` |
   | `_rill/ggplot2/**` | `rill-ggplot2` |
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
+  | `case_when`, `if_else`, `coalesce`, `lag` and the ranks, `distinct`, `transmute`, `rename`, `slice` and `group_split`: `_rill/dplyr/cases.py`, `_rill/dplyr/verbs.py` | `rill-dplyr-more` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
@@ -253,7 +254,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-dplyr-more`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy

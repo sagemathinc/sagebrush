@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "distinct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     g  x   y\n1    u  1 2.5\n2    v NA 3.5\n3    u  3  NA\n4 <NA>  2 1.0\n     g\n1    u\n2    v\n3 <NA>\n   x    g\n1  1    u\n2 NA    v\n3  3    u\n4  2 <NA>\n     g  x   y\n1    u  1 2.5\n2    v NA 3.5\n3 <NA>  2 1.0\n  x > 1\n1 FALSE\n2    NA\n3  TRUE\n     g  x   y  k\n1    u  1 2.5  2\n2    v NA 3.5 NA\n3    u  3  NA  6\n4 <NA>  2 1.0  4\n     g  x\n1    u  1\n2    v NA\n3    u  3\n4 <NA>  2\n     g\n1    u\n2    v\n3 <NA>\n    y\n1 NaN\n2  NA\n3   0\n[1] g\n<0 rows> (or 0-length row.names)\n  k\n1 7\n                   mpg cyl disp  hp drat   wt  qsec vs am gear carb\nMazda RX4         21.0   6  160 110 3.90 2.62 16.46  0  1    4    4\nDatsun 710        22.8   4  108  93 3.85 2.32 18.61  1  1    4    1\nHornet Sportabout 18.7   8  360 175 3.15 3.44 17.02  0  0    3    2\n     g\n1    u\n2    v\n3 <NA>\n"
+  },
+  {
+   "id": "distinct-in-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 4 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v        NA   3.5\n3 u         3  NA  \n4 <NA>      2   1  \n# A tibble: 4 × 2\n# Groups:   g [3]\n  g         x\n  <chr> <int>\n1 u         1\n2 v        NA\n3 u         3\n4 <NA>      2\n# A tibble: 4 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v        NA   3.5\n3 u         3  NA  \n4 <NA>      2   1  \n# A tibble: 3 × 1\n# Groups:   g [3]\n  g    \n  <chr>\n1 u    \n2 v    \n3 <NA> \n# A tibble: 4 × 1\n# Groups:   g [4]\n      g\n  <int>\n1     1\n2    NA\n3     3\n4     2\n# A tibble: 3 × 2\n# Groups:   g [3]\n  g         k\n  <chr> <dbl>\n1 u        NA\n2 v        NA\n3 <NA>     NA\n# A tibble: 3 × 2\n# Groups:   g [3]\n  g     k    \n  <chr> <chr>\n1 u     u    \n2 v     v    \n3 <NA>  <NA> \n"
+  },
+  {
+   "id": "transmute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   k  x\n1  2  1\n2 NA NA\n3  6  3\n   m\n1  2\n2 NA\n3  4\ndata frame with 0 columns and 3 rows\n   x  y\n1  2  5\n2 NA  7\n3  6 NA\n  x * 2\n1     2\n2    NA\n3     6\n              mpg2\nMazda RX4       42\nMazda RX4 Wag   42\n# A tibble: 3 × 2\n# Groups:   g [2]\n  g         k\n  <chr> <dbl>\n1 u         2\n2 v        NA\n3 u         6\n# A tibble: 3 × 2\n# Groups:   g [2]\n      k g    \n  <dbl> <chr>\n1  NA   u    \n2   3.5 v    \n3  NA   u    \n# A tibble: 3 × 3\n# Groups:   g [2]\n  g         y     x\n  <chr> <dbl> <int>\n1 u         5     1\n2 v         7    NA\n3 u        NA     3\n# A tibble: 3 × 1\n# Groups:   g [2]\n  g    \n  <chr>\n1 u    \n2 v    \n3 u    \n# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         4  NA  \n2 v        NA   3.5\n3 u         4  NA  \n"
+  },
+  {
+   "id": "rename",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  G X   y\n1 u 1 2.5\n2 v 2 3.5\n  g X   y\n1 u 1 2.5\n2 v 2 3.5\n  g X   y\n1 u 1 2.5\n2 v 2 3.5\n  g x2   x\n1 u  1 2.5\n2 v  2 3.5\n  g a b   y\n1 u   1 2.5\n2 v   2 3.5\n# A tibble: 2 × 3\n# Groups:   G [2]\n  G         x     y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v         2   3.5\n  G X   Y\n1 u 1 2.5\n2 v 2 3.5\n  g X   y\n1 u 1 2.5\n2 v 2 3.5\n  g n_x n_y\n1 u   1 2.5\n2 v   2 3.5\n# A tibble: 2 × 3\n# Groups:   G [2]\n  G         X     Y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v         2   3.5\n  g x_s y_s\n1 u   1 2.5\n2 v   2 3.5\n"
+  },
+  {
+   "id": "relocate-pull",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    y g x\n1 2.5 u 1\n2 3.5 v 2\n  g   y x\n1 u 2.5 1\n2 v 3.5 2\n  x   y g\n1 1 2.5 u\n2 2 3.5 v\n  x   y g\n1 1 2.5 u\n2 2 3.5 v\n    k g x\n1 2.5 u 1\n2 3.5 v 2\n    y x g\n1 2.5 1 u\n2 3.5 2 v\n    y g x\n1 2.5 u 1\n2 3.5 v 2\n# A tibble: 2 × 3\n# Groups:   g [2]\n      y g         x\n  <dbl> <chr> <int>\n1   2.5 u         1\n2   3.5 v         2\n  g   y x\n1 u 2.5 1\n2 v 3.5 2\n[1] 1 2\n[1] 2.5 3.5\n[1] \"u\" \"v\"\n[1] 2.5 3.5\n[1] 2.5 3.5\n  u   v \n2.5 3.5 \n[1] 1 2\n[1] 6\n"
+  },
+  {
+   "id": "slice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x   y\n1 u  1 2.5\n2 v NA 3.5\n     g  x   y\n1    v NA 3.5\n2    u  3  NA\n3 <NA>  2 1.0\n     g x y\n1 <NA> 2 1\n[1] g x y\n<0 rows> (or 0-length row.names)\n  g  x   y\n1 v NA 3.5\n2 u  1 2.5\n  g x   y\n1 u 1 2.5\n2 u 1 2.5\n  g x   y\n1 u 1 2.5\n2 u 3  NA\n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v        NA   3.5\n3 <NA>      2   1  \n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         3  NA  \n2 v        NA   3.5\n3 <NA>      2   1  \n# A tibble: 1 × 3\n# Groups:   g [1]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         3    NA\n  g x  y\n1 u 3 NA\n              mpg cyl disp  hp drat    wt  qsec vs am gear carb\nMazda RX4      21   6  160 110  3.9 2.620 16.46  0  1    4    4\nMazda RX4 Wag  21   6  160 110  3.9 2.875 17.02  0  1    4    4\n  g  x   y\n1 u  1 2.5\n2 v NA 3.5\n     g x  y\n1    u 3 NA\n2 <NA> 2  1\n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v        NA   3.5\n3 <NA>      2   1  \n  g  x   y\n1 u  1 2.5\n2 v NA 3.5\n  g  x   y\n1 u  1 2.5\n2 v NA 3.5\n3 u  3  NA\n     g  x   y\n1    v NA 3.5\n2    u  3  NA\n3 <NA>  2 1.0\n"
+  },
+  {
+   "id": "slice-min-max",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y\n1 u 1 2.5\n2 v 1 0.0\n  g x  y\n1 u 3 NA\n  g x   y\n1 u 1 2.5\n2 v 1 0.0\n  g  x   y\n1 v NA 3.5\n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v         1   0  \n3 <NA>      2   1  \n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         3    NA\n2 v         1     0\n3 <NA>      2     1\n     g  x   y\n1    u  1 2.5\n2    v  1 0.0\n3 <NA>  2 1.0\n4    u  3  NA\n5    v NA 3.5\n     g  x   y\n1    u  3  NA\n2 <NA>  2 1.0\n3    u  1 2.5\n4    v  1 0.0\n5    v NA 3.5\n     g x   y\n1    u 1 2.5\n2    v 1 0.0\n3 <NA> 2 1.0\n4    u 3  NA\n  g x  y\n1 u 3 NA\n"
+  },
+  {
+   "id": "groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 3 × 1\n  g    \n  <chr>\n1 u    \n2 v    \n3 <NA> \n[1] 2 1 1\n[1] 3\n[1] 1 2 1 3\ndata frame with 0 columns and 1 row\n[1] 1\n# A tibble: 2 × 2\n  g         x\n  <chr> <int>\n1 u         1\n2 u         3\n# A tibble: 1 × 2\n  g         x\n  <chr> <int>\n1 v        NA\n# A tibble: 1 × 2\n  g         x\n  <chr> <int>\n1 <NA>      2\n[1] \"x\"\n[1] \"x\"\n[1] \"x\"\n[1] 3\n"
+  },
+  {
+   "id": "verb-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Must use existing variables.\n✖ `nosuch` not found in `.data`. \nMust use existing variables.\n✖ `nosuch` not found in `.data`.\n✖ `other` not found in `.data`. \nℹ In argument: `nosuch + 1`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nThe `.keep` argument is not supported. \nCan't rename columns that don't exist.\n✖ Column `nosuch` doesn't exist. \nNames must be unique.\n✖ These names are duplicated:\n  * \"y\" at locations 2 and 3. \nAll renaming inputs must be named. \nCan't rename columns that don't exist.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \n`.fn` must return a vector of length 2, not 1. \n`.fn` must return a character vector, not an integer vector. \nCan't rename variables in this context. \nCan't supply both `.before` and `.after`. \nCan't select columns that don't exist.\n✖ Column `nosuch` doesn't exist. \nCan't extract columns that don't exist.\n✖ Column `nosuch` doesn't exist. \nCan't extract columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nℹ In argument: `nosuch`.\nCaused by error:\n! object 'nosuch' not found \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}
