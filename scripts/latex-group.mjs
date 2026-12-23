@@ -247,7 +247,7 @@ export const LATEX_LAZY_CAPS = {
   TABLES: { label: "the LaTeX tables chunk", raw: 10993, gzip: 4786 },
   // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
   //  6,233 / 2,994 measured + 64)
-  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6297, gzip: 3058 },
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6463, gzip: 3113 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

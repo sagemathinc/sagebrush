@@ -144,6 +144,7 @@ const INPUT_NEST = 16;
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+const NOT_YET = new Set(["relax", "protect"]);   // (what may stand between \global and its assignment)
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
@@ -175,7 +176,11 @@ export class Machine extends CoreMachine {
   }
   regGet(n) { this.columnCounter(n); return super.regGet(n); }
   regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
-  emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  emit(t) {
+    // (\global before a length's assignment, the renderer's to do: said to it, and used up)
+    if (this.prefix & 1 && isCs(t) && !NOT_YET.has(this.intern.name(t))) { this.mark({ k: "glob" }); this.prefix = 0; }
+    if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t);
+  }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
   loadOwner(kind, name, opts = "") {

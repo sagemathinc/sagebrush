@@ -213,7 +213,7 @@ export function buildTree(events, items = []) {
       case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
       case "fmt": top().kids.push({ t: "fmt", name: e.name, tpl: e.tpl }); break;
-      case "amsthm": top().kids.push({ t: "amsthm" }); break;
+      case "amsthm": case "glob": top().kids.push({ t: e.k }); break;
       case "geom": top().kids.push({ t: "geom", opt: e.opt }); break;
       case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
@@ -855,6 +855,7 @@ class Renderer {
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "fmt": this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
         case "amsthm": this.amsthm = true; break;
+        case "glob": if (nodes[i + 1]?.t === "x") { this.glob = true; i = this.tok(nodes, i + 1, ctx, flow); this.glob = false; } break;
         case "K": this.counterTarget(n); break;
         case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
         case "e": {

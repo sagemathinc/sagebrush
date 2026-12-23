@@ -117,9 +117,12 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
   proto.setLen = function (ctx, nm, v, plus) {
     const y = this.lenOf(nm, ctx); if (!y) return;
     const x = Array.isArray(v) ? this.len(this.str(v), ctx) : v;
-    ctx.lens = Object.assign(Object.create(null), ctx.lens, { [nm]: !x || x.reg ? { bad: "setlength" } : plus ? addLen(y, x, 1) : x });
+    const e = { x: !x || x.reg ? { bad: "setlength" } : plus ? addLen(y, x, 1) : x, n: this.lenSet = (this.lenSet || 0) + 1 };
+    if (this.glob) this.lensG = Object.assign(Object.create(null), this.lensG, { [nm]: e });
+    ctx.lens = Object.assign(Object.create(null), ctx.lens, { [nm]: e });
   };
-  proto.lenOf = function (nm, ctx) { return ctx?.lens?.[nm] ?? (this.lenNames.has(nm) ? {} : LENS[nm]); };
+  // (the last one set of the group's and \global's)
+  proto.lenOf = function (nm, ctx) { const l = ctx?.lens?.[nm], g = this.lensG?.[nm]; return (g && !(l?.n > g.n) ? g : l)?.x ?? (this.lenNames.has(nm) ? {} : LENS[nm]); };
   // (an argument's text as a length, a sum of amounts too, calc's and \dimexpr's; null for what isn't read)
   proto.len = function (t, ctx) {
     if (t.length > 200) return null;

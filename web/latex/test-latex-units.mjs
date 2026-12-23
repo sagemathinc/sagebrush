@@ -1588,7 +1588,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     // (what a length's command leaves of the text around it, as pdflatex prints it)
     const text = (b) => new Engine().update("\\documentclass{article}\n" + N20 + "\\newskip\\gaplen\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").trim(), badt = [];
     for (const [b, want] of [["A\\multiply\\tw by 2. B", "A. B"], ["A\\multiply\\tw by 2 B", "AB"], ["\\the\\tw=10pt\\relax,\\the\\tw", "20.0pt=10pt,20.0pt"], ["\\tw=.1pt\\the\\tw\\divide\\tw 3 /\\the\\tw\\tw=-1.5cm/\\the\\tw", "0.1pt/0.03333pt/-42.67912pt"],
-      ["A\\gaplen=10pt plus 2pt minus 1pt\\relax B", "AB"], ["A\\advance\\gaplen by 1pt plus 2fil\\relax B", "AB"], ["A\\setlength{\\tw}{3pt}\\tw=4pt plus 1pt B", "AB"], ["\\newdimen\\dd A\\dd=4pt plus 1pt B", "Aplus 1pt B"]]) { const got = text(b); if (got !== want) badt.push([b, got, want]); }
+      ["A\\gaplen=10pt plus 2pt minus 1pt\\relax B", "AB"], ["A\\advance\\gaplen by 1pt plus 2fil\\relax B", "AB"], ["A\\setlength{\\tw}{3pt}\\tw=4pt plus 1pt B", "AB"], ["\\newdimen\\dd A\\dd=4pt plus 1pt B", "Aplus 1pt B"],
+      // (\global: past its group, in the order they are set)
+      ["{\\global\\advance\\tw by 5pt}\\the\\tw", "25.0pt"], ["{\\global\\tw=7pt}\\the\\tw", "7.0pt"], ["{\\global\\multiply\\tw by 3 }\\the\\tw", "60.0pt"], ["{\\global\\setlength\\tw{3pt}\\tw=1pt\\relax\\the\\tw}/\\the\\tw", "1.0pt/3.0pt"],
+      ["{\\global\\tw=7pt}{\\tw=1pt }\\the\\tw\\tw=2pt /\\the\\tw{\\tw=5pt \\def\\x{in}}/\\the\\tw", "7.0pt/2.0pt/2.0pt"], ["\\def\\x{out}{\\global\\tw=7pt \\def\\x{in}\\tw=9pt}\\x/\\the\\tw", "out/7.0pt"]]) { const got = text(b); if (got !== want) badt.push([b, got, want]); }
     check("lengths-leave-the-text-around-them", !badt.length, badt);
     // (one of TeX's own changed in a formula is no part of it, in the text neither)
     { const h = new Engine().update("\\documentclass{article}\n\\begin{document}\nA $x{\\advance\\lineskip 2pt}y$ B\\advance\\unknownlen C\n\\end{document}\n", { cold: true }).chunks.join(""); check("lengths-in-a-formula", !/advance|lineskip|unknownlen/.test(h) && /BC/.test(h.replace(/<[^>]+>/g, "")), h.slice(0, 600)); }
