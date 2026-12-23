@@ -128,6 +128,15 @@ try {
   await click(/Sign in again/, "document.querySelector('dialog')");
   ok((await until(async () => /another account/.test(await text()))) && !(await dialog()) && S.posts.length === 1 && S.ran.length === 0, "another account signs in: the panel says so, and nothing is sent or deleted", [await text(), S]);
 
+  // (signed in as somebody else in another tab, which this panel hasn't heard of: the request names the account the
+  //  panel showed, never the session's now, so the server refuses it before any sign-in is asked for)
+  reset();
+  await ev("draw()");
+  ok(await until(() => ev("!!button(/Delete my synced data/)")), "a switch during the question: Delete is offered");
+  S.who = B;
+  await click(/Delete my synced data/);
+  ok((await until(async () => /another account/.test(await text()))) && !(await dialog()) && JSON.stringify(S.posts) === JSON.stringify([hash(A)]) && S.ran.length === 0, "a switch during the question: refused at once, no dialog, nothing deleted", [await text(), S]);
+
   // (a site with its own passwords sends no message: coming back to the page asks)
   await start("coming back");
   await ev("window.dispatchEvent(new Event('focus'))");
