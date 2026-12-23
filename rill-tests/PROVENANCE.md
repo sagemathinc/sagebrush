@@ -27,6 +27,8 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 23, 2026 | A recording of `dplyr/test_8.R` with an uncaught error | An rlang backtrace with dplyr's internal calls | Recording deleted unused, the case removed |
 | Dec 23, 2026 | Error headers in 26 recorded graphics cases (`graphics/test_4.R` to `test_6.R`) and the strings copied from them into the follow-up graphics branch | Calls inside R's graphics functions; one header, from `legend()`, showed a number, 0.7 | The strings removed and the cases recorded again as messages before review. The number was measured again by somebody who hadn't seen it, from drawn legends only: 0.7 of a character's width, once per column |
 | Dec 23, 2026 | Error headers in recorded cases of other branches: 4 of `str/test_801.R`, 4 of `files/test_4.R` and `test_5.R`, 14 of `closures/test_7.R`, `env/test_7.R` and `vec/test_82.R`, and `mat/test_6.R` of an abandoned branch | Single calls, one of them made by `outer()` | Recorded again as messages; the abandoned branch isn't used |
+| Dec 23, 2026 | Two probe sets for `if_else()`, `case_when()`, `tibble()` and `slice()`, with an argument that warns | Four single calls inside dplyr, tibble or rlang, in the headers of R's warnings | Not used; outputs deleted; probes print `conditionMessage(w)` alone; no recorded case shows one |
+| Dec 23, 2026 | A probe list for `pkg::name` with the bare line `ggplot2::ggplot` | The printed function: its formals and a body of one dispatching call | Not used; output deleted, the line removed; probes use `is.function()`, `class()` or `identical()` on such values |
 
 ## Rules for probes
 
