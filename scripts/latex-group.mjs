@@ -255,7 +255,9 @@ export const LATEX_LAZY_CAPS = {
   //  sides in two columns (5,302 raw (bun 1.4.5 build) / 2,322 gzip (Node v26 zlib, level 9) measured + 64)
   //  6,648 / 2,995: Dec 23 2026, each option's registers as geometry reads them, more of the class's, nohead and the like
   //  (6,584 / 2,931 measured the same way + 64)
-  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 6648, gzip: 2995 },
+  //  6,979 / 3,180: Dec 23 2026, \dimexpr's sums in a length, and a paper whose length can't be read said
+  //  (6,915 / 3,116 measured the same way + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 6979, gzip: 3180 },
   // (the astronomy journal abbreviations' text, engine/journals.mjs, the worker's, fetched when a document uses one:
   //  \apj, \aap, \mnras and 46 more, in mnras's and AASTeX's forms. Dec 20 2026: a first cap, 2 KiB / 1 KiB, above a
   //  minified build's 1,783 / 709; set to CI's measurement + 64 once its size gate has run)
