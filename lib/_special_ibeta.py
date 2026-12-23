@@ -832,6 +832,24 @@ def _betaincinv1(a, b, p, q, side=None):
         raise NotCovered("betaincinv: no convergence at a = %r, b = %r, p = %r" % (a, b, p)) from None
 
 
+def _betaincinv_tiny(a, b, y, upper):
+    """the x with I_x(a, b) = y, or (upper) 1 - I_x(a, b) = y, for a + b < 1e-15: there I_x(a, b) = b/(a + b) +
+    a b/(a + b) log(x/(1 - x)) (DLMF 8.17.7 and 8.17.4, up to a factor 1 + O(a + b)), so log(x/(1 - x)) =
+    (y (a + b) - b)/(a b), or (a - y (a + b))/(a b).  I_x rounds to y on a wide stretch of x, so that no residual finds
+    it; this quotient is one of integers, as a, b and y are integers over powers of two"""
+    (an, ad), (bn, bd), (yn, yd) = a.as_integer_ratio(), b.as_integer_ratio(), y.as_integer_ratio()
+    s = yn * (an * bd + bn * ad)
+    n = an * bd * yd - s if upper else s - bn * ad * yd
+    d = yd * an * bn
+    if abs(n) > 800 * d:
+        return 1.0 if n > 0 else 0.0
+    t = n / d
+    if t < 0:
+        e = _math.exp(t)
+        return e / (1 + e)
+    return 1 / (1 + _math.exp(-t))
+
+
 def _betaincinv_outer(a, b, y, upper):
     name = "betainccinv" if upper else "betaincinv"
     if _isnan(a) or _isnan(b) or _isnan(y):
@@ -854,6 +872,8 @@ def _betaincinv_outer(a, b, y, upper):
     if a == b and p == q:
         # (the symmetric distribution's median, exactly: I_(1/2)(a, a) = 1/2, DLMF 8.17.4)
         return 0.5
+    if a + b < 1e-15:
+        return _betaincinv_tiny(float(a), float(b), float(y), upper)
     # (where the root underflows: I_x(a, b) ~ x^a / (a B(a, b)) for small x)
     if p < 0.5:
         lx = (_math.log(p) + _math.log(a) + _betaln_pos(a, b)) / a
