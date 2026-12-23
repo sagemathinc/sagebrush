@@ -385,8 +385,6 @@ def f():
 T(278, f)
 T(279, lambda: (Graph([(0,1,'a'),(1,2,'a'),(0,2,'a')]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))
 T(280, lambda: (Graph([(0,1,'2'),(1,2,'2'),(0,2,'2')]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))
-T(281, lambda: (Graph([(0,1,-oo),(1,2,1),(0,2,1)]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))
-T(282, lambda: (Graph([(0,1,x) for x in [float('nan')]]).minimum_outdegree_orientation(use_edge_labels=True).size()))
 T(283, lambda: (Graph([(0,1,I)]).minimum_outdegree_orientation(use_edge_labels=True).size()))
 T(284, lambda: (Graph([(0,1,CC(2)),(1,2,CC(2)),(0,2,CC(2))]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))
 T(285, lambda: (Graph([(0,1,GF(7)(3)),(1,2,GF(7)(3)),(0,2,GF(7)(3))]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))

@@ -35,3 +35,22 @@
 35 NotImplementedError
 36 2
 37 {0: (0, 0), 1: (1, 1)}
+38 [True, True, True, True, True, True, True]
+39 [5, 5, 5, 5, 5, 5, 5]
+40 [1, 1, 1, 1, 1]
+41 True
+42 True
+43 True
+44 True
+45 [1, 2, 0]
+46 [1, 1, 1]
+47 ValueError
+48 TypeError
+49 True
+50 [0, 2]
+51 2
+52 [(2, 2, [3, 1], 2), (2, 2, [3, 1], 2)]
+53 (True, True, 1)
+54 [[(0, 1), (0, 2)], [(0, 1)], [(0, 1), (0, 2)], [(0, 1)]]
+55 [(0, 1, 3)]
+56 ValueError

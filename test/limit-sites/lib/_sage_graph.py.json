@@ -1,4 +1,14 @@
 {
+ "lib/_sage_graph.py :: GenericGraph._from_matrix :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a matrix entry that is no whole number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError: Non injective relabeling #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: the docstring's example of the refusal below, no size is limited"
+ },
  "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
   "class": "coverage",
   "owner": "Sage graphs"
@@ -55,11 +65,6 @@
   "owner": "Sage graphs"
  },
  "lib/_sage_graph.py :: _infinite :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
-  "class": "none",
-  "owner": "Sage graphs",
-  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
- },
- "lib/_sage_graph.py :: _is_real :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
   "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
@@ -136,8 +141,9 @@
   "owner": "Sage graphs",
   "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
  },
- "lib/_sage_graph.py :: _weighted_orientation :: raise NotImplementedError(\"minimum_outdegree_orientation does not support solver %r\" % (solver,)) #0": {
-  "class": "coverage",
-  "owner": "Sage graphs"
+ "lib/_sage_graph.py :: _real_number :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
  }
 }

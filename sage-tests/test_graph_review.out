@@ -1,0 +1,1092 @@
+1 [(0, 1, 4)]
+2 2
+3 [0, 2, 1]
+4 [(0, 1, None)]
+5 None
+6 TypeError
+7 ValueError
+8 2
+9 ValueError
+10 True
+11 None
+12 ValueError
+13 TypeError
+14 ValueError
+15 3
+16 3
+17 (1, 1)
+18 TypeError
+19 2
+20 [2, 1]
+21 [1, 2]
+22 TypeError
+23 2
+24 {0: 1}
+25 []
+26 ValueError
+27 TypeError
+28 NotImplementedError
+29 (1000000, 5)
+30 (5, 5)
+31 (3, 3)
+32 ([1], 2)
+33 [(0, 1), (1, 2)]
+34 ((0, 1), {0: (0, 0)})
+35 {0: (1.0, 0.0), 1: (-1.0, 0.0)}
+36 LookupError
+37 [(0, 1, None)]
+38 True
+39 ([0, 1], [(0, 1, 4)], False, False, False)
+40 ([0, 1], [(0, 1, 4)], False, False, False)
+41 ([0, 1], [(0, 1, 4)], False, False, False)
+42 ([(0, 1), 2], [(2, (0, 1), None)], False, False, False)
+43 ([(0, 1), 2], [(2, (0, 1), 4)], False, False, False)
+44 ([(0, 1, 5), 0], [((0, 1, 5), 0, 4)], False, False, False)
+45 ([(0, 1, 5), 0], [((0, 1, 5), 0, 4)], False, False, False)
+46 ([(0, 1, 5, 6), 0], [((0, 1, 5, 6), 0, 4)], False, False, False)
+47 ([(0,), 0], [((0,), 0, 4)], False, False, False)
+48 ([0, 1], [(0, 1, 4)], False, False, False)
+49 (['a', 'b'], [('a', 'b', 4)], False, False, False)
+50 (['a', 'b'], [('a', 'b', None)], False, False, False)
+51 (['a', 'b'], [('a', 'b', 'c')], False, False, False)
+52 (['abcd', 0], [('abcd', 0, None)], False, False, False)
+53 (['a', 0], [('a', 0, None)], False, False, False)
+54 ([(), 0], [((), 0, 3)], False, False, False)
+55 ([(), 0], [((), 0, None)], False, False, False)
+56 ([(0, 1, 2, 3), 0], [((0, 1, 2, 3), 0, None)], False, False, False)
+57 ([0, 1], [(0, 1, 4)], False, False, False)
+58 ([0, 1], [(0, 1, 4)], False, False, False)
+59 ([0, 3], [(0, 3, 4)], False, False, False)
+60 ([0, 3], [(0, 3, None)], False, False, False)
+61 ([0, 1], [(0, 1, None)], False, False, False)
+62 ([0, 1], [(0, 1, 4)], False, False, False)
+63 ([0, 1], [(0, 1, 4)], False, False, False)
+64 ([0, 1], [(0, 1, 4)], False, False, False)
+65 ([0, 1], [(0, 1, False)], False, False, False)
+66 ([0, 1], [(0, 1, 0)], False, False, False)
+67 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+68 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+69 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+70 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+71 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+72 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [(0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+73 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [(0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+74 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+75 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+76 TypeError
+77 ([(0, 1), (0, 2), 3, 4, 0, 1, 2], [((0, 1), (0, 2), 1), (0, 1, 4), (0, 2, 5), (3, 4, None)], False, False, False)
+78 False
+79 False
+80 False
+81 False
+82 False
+83 True
+84 True
+85 False
+86 False
+87 TypeError
+88 False
+89 False
+90 ValueError
+91 True
+92 2
+93 [0, 2, 1]
+94 2
+95 [0, 2, 1]
+96 [0, 1, 2]
+97 ValueError
+98 2
+99 [0, 1]
+100 1
+101 2
+102 2
+103 2
+104 2
+105 2
+106 2
+107 2
+108 2
+109 nan
+110 2
+111 nan
+112 [0, 1]
+113 nan
+114 1
+115 3
+116 3
+117 nan
+118 nan
+119 [0, 1]
+120 nan
+121 nan
+122 nan
+123 2
+124 nan
+125 nan
+126 1
+127 1
+128 1
+129 [(0, 1, None)]
+130 []
+131 [(0, 1, None)]
+132 TypeError
+133 []
+134 [(0, 1, None), (0, 1, None)]
+135 [(0, 1, None), (1, 0, None), (1, 2, None), (2, 0, None), (1, 0, None), (2, 0, None), (0, 1, None), (1, 2, None)]
+136 [(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None)]
+137 [(0, 1, None), (1, 0, None), (1, 2, None)]
+138 [(0, 1, None), (1, 0, None), (1, 2, None), (1, 2, None), (2, 0, None)]
+139 [(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None)]
+140 [(1, 0, None), (1, 2, None)]
+141 []
+142 []
+143 [(1, 0, None), (1, 2, None)]
+144 [(1, 0, None), (1, 2, None)]
+145 [(1, 0, None), (1, 2, None)]
+146 8
+147 8
+148 [(0, 0, None), (0, 0, None), (0, 1, None), (0, 1, None)]
+149 [(0, 0, None), (0, 0, None), (0, 1, None)]
+150 [(0, 0, 'a'), (0, 0, 'a'), (0, 0, 'b'), (0, 0, 'b'), (0, 1, None), (0, 1, None)]
+151 [(0, 0, 'a'), (0, 0, 'a'), (0, 0, 'b'), (0, 0, 'b'), (0, 1, None)]
+152 [(0, 1, None)]
+153 [(0, 1, 'a'), (0, 1, 'a'), (0, 1, 'b'), (0, 1, 'b')]
+154 [(0, 1), (0, 1), (1, 0), (1, 0), (1, 2), (1, 2), (2, 0), (2, 0)]
+155 [(0, 1, None), (1, 2, None)]
+156 [(0, 1, None)]
+157 [(0, 1, None)]
+158 [(1, 0, None)]
+159 [(1, 0, None), (2, 1, None)]
+160 [(0, 1, None), (2, 1, None)]
+161 [(0, 1, None), (1, 2, None)]
+162 [(1, 2, None), (1, 2, None), (0, 1, None), (0, 1, None), (1, 0, None), (2, 0, None), (1, 0, None), (2, 0, None)]
+163 []
+164 [(0, 1, None)]
+165 [(0, 1, None)]
+166 [(0, 1, None), (0, 1, None)]
+167 []
+168 [(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None), (1, 2, None), (1, 2, None), (2, 0, None), (2, 0, None)]
+169 [(0, 1), (1, 0), (1, 2), (2, 0)]
+170 [(0, 1), (0, 1), (1, 0), (1, 0), (1, 2), (1, 2), (2, 0), (2, 0)]
+171 [(0, 1, None), (1, 2, None)]
+172 [(1, 0, None), (2, 1, None)]
+173 [(0, 1, None), (1, 2, None)]
+174 []
+175 []
+176 [(1, 0, None), (1, 2, None)]
+177 TypeError
+178 TypeError
+179 ValueError
+180 [2, 1]
+181 [2, 1]
+182 [1, 2]
+183 [1, 2]
+184 [2, 1]
+185 [None, None, 3, 2, 1]
+186 [None, None, 3, 2, 1]
+187 [None, None, 1, 2, 3]
+188 [1, 2, 3]
+189 [3, 2, 1]
+190 [3, 2, 1]
+191 [1, 2, 3]
+192 [1, 2, 3]
+193 [2, 3, 1]
+194 [1, 2, 3]
+195 TypeError
+196 TypeError
+197 [(0, 1, None), (0, 1, 'a')]
+198 [(0, 1), (0, 1)]
+199 TypeError
+200 [(0, 1, None), (0, 1, 'a')]
+201 [(0, 1, 'a'), (0, 1, None)]
+202 [(0, 1, None), (0, 1, None)]
+203 TypeError
+204 [(0, 1, None), (0, 1, None)]
+205 [(0, 1), (0, 1)]
+206 [(0, 1), (0, 1)]
+207 TypeError
+208 [(0, 1, 'a'), (0, 2, None)]
+209 [(0, 1, None), (2, 'a', None)]
+210 [(2, 'a'), (0, 1)]
+211 TypeError
+212 TypeError
+213 TypeError
+214 [(0, 1, 5), (1, 2, None), (1, 3, 'z')]
+215 [(0, 1, 5), (1, 2, None), (1, 3, 'z')]
+216 [(0, 1, 5), (1, 2, None), (1, 3, 'z')]
+217 [(0, 1, 5), (1, 2, None), (1, 3, 'z')]
+218 [(1, 0, 5), (2, 1, None)]
+219 TypeError
+220 []
+221 [(1, 3, 'z')]
+222 []
+223 [(1, 3, 'z')]
+224 [(0, 0, 1), (0, 1, 2)]
+225 [(0, 1, 1), (1, 2, 2)]
+226 [(0, 1), (1, 2)]
+227 ValueError
+228 ValueError
+229 ValueError
+230 ([0, 1], [(0, 1, None)], False, False, False)
+231 ([0, 5], [(0, 5, None)], False, False, False)
+232 ([0, 5], [(0, 5, None)], False, True, False)
+233 ([0], [(0, 0, None)], False, True, False)
+234 ValueError
+235 ValueError
+236 ValueError
+237 ([0, 5], [(5, 0, None)], False, False, False)
+238 ([0, 1], [(0, 1, None)], False, False, False)
+239 ([0, 1], [(0, 1, None)], False, False, False)
+240 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+241 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+242 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+243 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+244 ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
+245 ([0, 1, 2, 3], [(0, 1, None), (2, 3, None)], False, False, False)
+246 ValueError
+247 ([0, 5], [(0, 5, 'x')], False, False, False)
+248 ([0, 5], [(0, 5, 'x')], False, False, False)
+249 ValueError
+250 ValueError
+251 ([0, 5], [(0, 5, None)], False, False, False)
+252 ([0, 5], [(0, 5, None)], False, False, False)
+253 ([0, 1], [(0, 1, None)], False, False, False)
+254 ([0, 1], [(0, 1, None)], False, False, False)
+255 ([0, 1, 2, 3], [(0, 3, None)], False, False, False)
+256 ([0, 1, 2, 3], [(0, 3, None)], False, False, False)
+257 ([0, 1, 2, 3, 4], [(3, 4, None)], False, False, False)
+258 ([0], [(0, 0, None)], False, True, False)
+259 ([0], [(0, 0, None)], False, True, False)
+260 ValueError
+261 ValueError
+262 ([0, 1, 2, 3, 4], [(3, 4, None)], False, False, False)
+263 (['a', 0], [('a', 0, None)], False, False, False)
+264 (['a', 0], [('a', 0, None)], False, False, False)
+265 ([0, 1], [(0, 1, None)], False, False, False)
+266 ValueError
+267 ValueError
+268 ValueError
+269 ValueError
+270 ValueError
+271 ValueError
+272 ([0, 5], [(0, 5, None)], False, False, False)
+273 ([0, 5], [(0, 5, None)], False, False, False)
+274 ([0, 1], [(0, 1, None)], False, False, False)
+275 ([0, 1, 2, 3, 4], [(3, 4, None)], False, False, False)
+276 ValueError
+277 ValueError
+278 ([0, 1], [(0, 1, None)], False, False, False)
+279 ([0], [(0, 0, None)], False, True, False)
+280 ([0, 5], [(0, 5, 2)], False, False, False)
+281 (['a', 'b'], [('a', 'b', None)], False, False, False)
+282 (['abc', 0], [('abc', 0, 1)], False, False, False)
+283 ValueError
+284 ValueError
+285 ([0, 1, 2], [(0, 2, None)], False, False, False)
+286 3
+287 ([0, 1, 2], [(0, 2, None)], False, False, False)
+288 ([0], [], False, False, False)
+289 ([0, 1, 2], [(1, 2, None)], False, True, False)
+290 ([0, 1, 2, 3, 4], [(1, 3, None), (2, 4, None)], False, False, False)
+291 ([0, 1, 5], [(1, 5, None)], False, False, False)
+292 ([0, 1, 2, 5], [(1, 5, None), (2, 5, None)], False, False, False)
+293 ([0, 1, 2, 3, 4], [(0, 3, None), (1, 4, None)], False, False, False)
+294 ([0, 1, 2, 3], [(0, 2, None), (0, 3, None)], False, False, True)
+295 ([0, 1, 2, 3], [(0, 1, None), (0, 3, None)], False, False, False)
+296 ([0, 1, 2], [(0, 2, None)], False, False, False)
+297 ([0, 1, 2], [(2, 0, None)], False, False, False)
+298 ([0, 1, 2], [(1, 2, None)], False, True, False)
+299 ([0, 1, 2, 3], [(0, 2, None), (0, 3, None)], False, False, True)
+300 ([0, 1, 2], [(0, 2, 1)], False, False, False)
+301 ([0, 1, 2], [(0, 2, 1)], False, False, False)
+302 ([0, 1, 2], [(1, 2, 1)], False, True, False)
+303 ([0], [], False, False, False)
+304 ([0, 1, 2, 3], [(0, 3, 1)], False, False, False)
+305 ([0, 1, 2, 3], [(0, 2, 3), (0, 3, 1)], False, False, False)
+306 ([0, 1, 2, 3], [(0, 2, 1), (0, 3, 2)], False, False, True)
+307 ([0, 1, 2, 3], [(0, 2, 1), (0, 3, 2)], False, False, True)
+308 ([0, 1, 2], [(0, 2, 1)], False, False, False)
+309 ([0, 1, 2], [(2, 0, 1)], False, False, False)
+310 ([0], [], False, False, False)
+311 ([0, 1, 2, 3], [(0, 2, 1), (0, 3, 2)], False, False, True)
+312 ([0, 1, 2], [(1, 2, None)], False, False, False)
+313 ([0], [], False, False, False)
+314 ([0, 1], [], False, False, False)
+315 ([0, 1], [], False, False, False)
+316 ([0, 1], [], False, False, False)
+317 ([0, 1, 2], [(0, 2, None)], False, False, False)
+318 ([0, 1, 2, 3, 4], [(0, 0, None), (0, 2, None), (3, 4, None)], False, True, False)
+319 ([0, 1, 2], [(1, 2, None)], False, False, False)
+320 ([0, 1, 2, 3], [(1, 2, None), (3, 1, None)], False, False, False)
+321 ([0, 1], ([0, 1], [], False, False, False))
+322 ([None, 0, 2], ([0, 1, 2], [], False, False, False))
+323 ([0, None], ([0], [], False, False, False))
+324 ([1], ([0, 1], [], False, False, False))
+325 ([0, 1], ([0, 1], [], False, False, False))
+326 ([2], ([0, 1, 2], [], False, False, False))
+327 ([2, 3], ([0, 1, 2, 3], [], False, False, False))
+328 (None, ([1, 2], [], False, False, False))
+329 ([0], ([0, 1], [], False, False, False))
+330 ([0], ([0, 1], [], False, False, False))
+331 (None, ([], [], False, False, False))
+332 ([3], ([0, 1, 2, 3], [], False, False, False))
+333 ([4], ([0, 1, 2, 3, 4], [], False, False, False))
+334 ([1], ([0, 1], [], False, False, False))
+335 ([3, 4], ([0, 1, 2, 3, 4, 5], [], False, False, False))
+336 ([0], (['a', 0], [], False, False, False))
+337 ([0, 2], ([0, 1, 2], [], False, False, False))
+338 ([0, 1], [(0, 1, None)], False, False, False)
+339 ([0, 1], [(0, 1, None)], False, False, False)
+340 ([0], [(0, 0, None)], False, True, False)
+341 ValueError
+342 ([0, 1], [(0, 1, None)], False, False, False)
+343 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+344 ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
+345 ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
+346 TypeError
+347 TypeError
+348 ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
+349 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+350 ValueError
+351 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+352 ([0, 1], [(0, 1, None)], False, False, True)
+353 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+354 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+355 ([0, 1], [(0, 1, None)], False, False, True)
+356 ([0, 1], [(0, 1, None), (0, 1, None), (1, 0, None), (1, 0, None)], False, False, True)
+357 ([0, 1], [(0, 1, None)], True, False, False)
+358 AttributeError
+359 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+360 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+361 ValueError
+362 ValueError
+363 ValueError
+364 ValueError
+365 ValueError
+366 ValueError
+367 ValueError
+368 ValueError
+369 ([], [], False, False, False)
+370 ([0, 1], [(0, 1, 6)], False, False, False)
+371 ValueError
+372 ([0, 1], [(0, 1, 5)], False, False, True)
+373 ([0, 1], [(0, 1, 5)], False, False, True)
+374 ([0, 1, 2], [(0, 1, [5]), (0, 2, 3)], False, False, False)
+375 ([0, 1], [], False, False, False)
+376 ([0, 1], [], False, False, False)
+377 ([0, 1, 2], [(0, 2, 3)], False, False, True)
+378 ([0, 1], [(0, 1, 5), (1, 0, 6)], False, False, True)
+379 ([0], [(0, 0, 5)], False, True, True)
+380 ([0], [(0, 0, 5), (0, 0, 6)], False, True, True)
+381 ValueError
+382 ValueError
+383 ([0, 1], [(0, 1, 5)], True, False, False)
+384 ValueError
+385 ValueError
+386 ValueError
+387 ([0, 1, 2], [(0, 1, None), (0, 2, None)], False, False, False)
+388 TypeError
+389 ([0, 1], [(0, 0, None), (0, 1, None)], False, True, False)
+390 ([0], [(0, 0, None)], False, True, False)
+391 ([0], [(0, 0, None), (0, 0, None)], False, True, True)
+392 ([0, 1], [(0, 0, None), (0, 0, None), (0, 1, None)], False, True, True)
+393 ([(0, 1), (1, 2)], [((0, 1), (1, 2), None)], False, False, False)
+394 [[(2, 'a')], [(2, 'a')]]
+395 [[(2, 'a')], [(2, 'a')]]
+396 [[(0, 'a')], [('a', 0)]]
+397 [[(0, 'a')], [('a', 0)]]
+398 [[(2, (0, 1))], [(2, (0, 1))]]
+399 [[(2, (0, 1))], [(2, (0, 1))]]
+400 [[((0, 1), 'a')], [('a', (0, 1))]]
+401 [[('a', (0, 1))], [((0, 1), 'a')]]
+402 [[((0, 1), 'z')], [('z', (0, 1))]]
+403 [[('a', 1/2)], [(1/2, 'a')]]
+404 [[((1,), 1/2)], [(1/2, (1,))]]
+405 [[(1/2, 3)], [(1/2, 3)]]
+406 [[('a', 0.500000000000000)], [(0.500000000000000, 'a')]]
+407 [[('a', 0.5)], [(0.5, 'a')]]
+408 [[('a', sqrt(2))], [(sqrt(2), 'a')]]
+409 [[(2, frozenset({1}))], [(2, frozenset({1}))]]
+410 [[(frozenset({2}), frozenset({1}))], [(frozenset({1}), frozenset({2}))]]
+411 [[('a', frozenset({1}))], [(frozenset({1}), 'a')]]
+412 [[((0, 1), frozenset({1}))], [(frozenset({1}), (0, 1))]]
+413 [[(2, 3)], [(2, 3)]]
+414 [[(2, 3)], [(2, 3)]]
+415 [[(y, x)], [(x, y)]]
+416 [[('a', +Infinity)], [(+Infinity, 'a')]]
+417 [[(a, b)], [(b, a)]]
+418 [[(2, b)], [(2, b)]]
+419 [[(2, b)], [(2, b)]]
+420 [[('a', b)], [(b, 'a')]]
+421 [3, 4, 5]
+422 [0, 1, 2, 3]
+423 ['b', 'a', 'c']
+424 ['b', 0, 'c', 1]
+425 [(0, 1), (0, 2), 3, 4, 0, 1]
+426 ['a', 2, 3, 4, 0, 1]
+427 [15, 0, 2, 3]
+428 ['a', 'b', 3, 2, 10, 0, 1]
+429 [12, 11, 1, 0]
+430 ['a', 0, 1, 2]
+431 [3, 5]
+432 [1/2, 0, 1/3, 3]
+433 [0.500000000000000, 1, 2, 3]
+434 [-1, 0, -2, 5]
+435 ['c', 0, 1, 2, 3]
+436 [[1, 3, 1, 1], [0, 1, 2, 3]]
+437 {0: 2, 1: 3, 2: 1, 3: 2}
+438 [0, 2, 0, 2]
+439 {0: 0, 1: 2, 2: 0, 3: 2}
+440 {1: 1, 3: 0}
+441 [1, 0]
+442 TypeError
+443 TypeError
+444 TypeError
+445 [(1, 0, None), (1, 2, None), (3, 0, None), (3, 1, None)]
+446 [(1, 0, None), (1, 2, None), (3, 0, None), (3, 1, None)]
+447 [(0, 1, None), (0, 3, None), (1, 2, None), (1, 3, None)]
+448 [('b', 'a', None), ('a', 'c', None), (1, 'b', None)]
+449 [('a', 'b', None), (1, 'b', None), ('a', 'c', None)]
+450 {0: 1}
+451 [1]
+452 [1, 1]
+453 {0: 1}
+454 {0: 1}
+455 {0: 1}
+456 {0: 1, 1: 1}
+457 []
+458 {}
+459 [0, 0]
+460 TypeError
+461 []
+462 []
+463 []
+464 []
+465 []
+466 1
+467 [1, 1]
+468 [1]
+469 {0: 1}
+470 [1]
+471 [1, 1]
+472 [1, 3, 1]
+473 {2: 1, 1: 3, 3: 1}
+474 {0: 1, 1: 1}
+475 1
+476 [1, 1]
+477 {0: 0, 1: 1}
+478 TypeError
+479 NotImplementedError
+480 NotImplementedError
+481 ([0, 1], [], False, False, False)
+482 ([0, 1], [], False, False, False)
+483 NotImplementedError
+484 ([1, 0], [], False, False, False)
+485 NotImplementedError
+486 NotImplementedError
+487 NotImplementedError
+488 ([1, 0], [], False, False, False)
+489 NotImplementedError
+490 NotImplementedError
+491 ([3, 1], [], False, False, False)
+492 NotImplementedError
+493 NotImplementedError
+494 ([0, 1], [], False, False, False)
+495 ([0, 1], [], False, False, False)
+496 ([7, 1, 2], [], False, False, False)
+497 TypeError
+498 ([1, 2, 3], [], False, False, False)
+499 NotImplementedError
+500 NotImplementedError
+501 ([0, -1, -2], [], False, False, False)
+502 ([2, 1, 0], [], False, False, False)
+503 ([5, 6, 7], [(5, 6, None), (6, 7, None)], False, False, False)
+504 ([5, 6, 2], [(2, 6, None), (5, 6, None)], False, False, False)
+505 ([5, 6, 7], [(5, 6, None), (6, 7, None)], False, False, False)
+506 NotImplementedError
+507 ([5, 6, 7], [(5, 6, None), (6, 7, None)], False, False, False)
+508 (['a', 'b', 'c'], [('a', 'b', None), ('b', 'c', None)], False, False, False)
+509 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+510 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+511 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+512 ([5, 6, 7, 8], [(5, 6, None), (6, 7, None), (6, 8, None)], False, False, False)
+513 ([0, 1, 2, 3], [(0, 3, None), (1, 2, None)], False, False, False)
+514 TypeError
+515 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+516 ([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False)
+517 ([4, 1, 2], [(1, 2, None), (1, 4, None)], False, False, False)
+518 ((Graph on 3 vertices, {0: 4, 1: 1, 2: 2}),)
+519 ([4, 1, 2], [(1, 2, None), (1, 4, None)], False, False, False)
+520 KeyError
+521 KeyError
+522 ([0, 2, 1], [(0, 2, None), (1, 2, None)], False, False, False)
+523 ([2, 1, 3], [(1, 2, None), (1, 3, None)], False, False, False)
+524 ([2, 1, 3], [(1, 2, None), (1, 3, None)], False, False, False)
+525 ([3, 2, 1], [(1, 2, None), (2, 3, None)], False, False, False)
+526 NotImplementedError
+527 5
+528 5
+529 5
+530 5
+531 5
+532 5
+533 2
+534 2
+535 25
+536 2
+537 5
+538 5
+539 TypeError
+540 TypeError
+541 TypeError
+542 ValueError
+543 ValueError
+544 TypeError
+545 ValueError
+546 ValueError
+547 (5, [1, 1, 1, 2], (False, 'Orientation of '))
+548 TypeError
+549 ValueError
+550 ValueError
+551 (1, [0, 1], (False, 'Orientation of '))
+552 ValueError
+553 ValueError
+554 (1, [0, 1], (False, 'Orientation of '))
+555 ValueError
+556 ValueError
+557 (1, [0, 1], (False, 'Orientation of '))
+558 (2, [0, 1, 1], (False, 'Orientation of '))
+559 ValueError
+560 ValueError
+561 (1, [0, 1], (False, 'Orientation of '))
+562 (3, [1, 1, 1], (False, 'Orientation of '))
+563 ValueError
+564 ValueError
+565 (1, [0, 1], (False, 'Orientation of '))
+566 ValueError
+567 (1, [0, 1], (False, 'Orientation of '))
+568 ValueError
+569 ValueError
+570 ValueError
+571 (1, [0, 1], (False, 'Orientation of '))
+572 ValueError
+573 (1, [0, 1], (False, 'Orientation of '))
+574 (1, [0, 1], (False, 'Orientation of '))
+575 ValueError
+576 ValueError
+577 ValueError
+578 (1, [0, 1], (False, 'Orientation of '))
+579 (1, [0, 1], (False, 'Orientation of '))
+580 (1, [0, 1], (False, 'Orientation of '))
+581 (1, [0, 1], (False, 'Orientation of '))
+582 ValueError
+583 ValueError
+584 ValueError
+585 ValueError
+586 (1, [0, 1], (False, 'Orientation of '))
+587 ValueError
+588 (1, [0, 1], (False, 'Orientation of '))
+589 (1, [0, 1], (False, 'Orientation of '))
+590 ValueError
+591 ValueError
+592 ValueError
+593 ValueError
+594 ValueError
+595 ValueError
+596 ValueError
+597 ValueError
+598 (1, [0, 1], (False, 'Orientation of '))
+599 (1, [0, 1], (True, 'Orientation of '))
+600 (1, [0, 1], (True, 'Orientation of '))
+601 ValueError
+602 ValueError
+603 (0, [], ([], False, False, False))
+604 (0, [0, 0], (False, 'Orientation of '))
+605 (0, [0, 0], (False, 'Orientation of '))
+606 (0, [], ([], False, False, False))
+607 AttributeError
+608 True
+609 True
+610 {0: (1, 2), 1: (3, 4)}
+611 {0: (1, 2), 1: (3, 4)}
+612 [('red',)]
+613 (None, None)
+614 (None, None)
+615 ({0: (1, 2), 1: (3, 4)}, None)
+616 (None, {0: (1, 2), 1: (3, 4)})
+617 TypeError
+618 TypeError
+619 TypeError
+620 Graphics object consisting of 2 graphics primitives
+621 None
+622 None
+623 {0: (1, 2)}
+624 None
+625 None
+626 None
+627 True
+628 TypeError
+629 True
+630 TypeError
+631 True
+632 True
+633 TypeError
+634 TypeError
+635 TypeError
+636 True
+637 True
+638 False
+639 True
+640 True
+641 False
+642 False
+643 True
+644 TypeError
+645 TypeError
+646 TypeError
+647 TypeError
+648 TypeError
+649 TypeError
+650 TypeError
+651 TypeError
+652 TypeError
+653 TypeError
+654 TypeError
+655 TypeError
+656 (1, 1, False, 'Graph on 1 vertex', [2], [(0, 0)])
+657 TypeError
+658 TypeError
+659 TypeError
+660 TypeError
+661 (1, 1, False, 'Graph on 2 vertices', [1, 1], [(0, 1)])
+662 (2, 2, False, 'Digraph on 2 vertices', [3, 1], [(0, 0), (0, 1)])
+663 (2, 2, False, 'Digraph on 2 vertices', [3, 1], [(0, 0), (0, 1)])
+664 (1, 1, False, 'Digraph on 2 vertices', [1, 1], [(0, 1)])
+665 (1, 1, True, 'Looped graph on 2 vertices', [1, 1], [(0, 1)])
+666 (1, 1, True, 'Looped graph on 2 vertices', [1, 1], [(0, 1)])
+667 (1, 1, True, 'Looped graph on 2 vertices', [1, 1], [(0, 1)])
+668 (1, 1, False, 'Graph on 2 vertices', [1, 1], [(0, 1)])
+669 True
+670 [0, 1]
+671 [1 1]
+[1 0]
+672 ValueError
+673 ValueError
+674 ValueError
+675 [(0, 1, None), (0, 3, None), (1, 2, None), (2, 3, None)]
+676 [(0, 1, None), (0, 3, None), (1, 2, None), (2, 3, None)]
+677 [(0, 1, None), (0, 3, None), (1, 2, None), (2, 3, None)]
+678 [(1, 2, None), (2, 3, None)]
+679 [(0, 1, None), (0, 3, None), (1, 2, None), (2, 3, None)]
+680 [(1, 2, None), (2, 3, None)]
+681 [('a', 'b', None), ('a', 'c', None), ('b', 'c', None)]
+682 [(0, 1, None), (0, 3, None), (2, 3, None)]
+683 [(0, 1, None), (0, 3, None), (2, 3, None)]
+684 [(0, 1, None), (0, 3, None), (2, 3, None), (1, 2, None)]
+685 'list'
+686 [(0, 2, None), (1, 2, None)]
+687 [(0, 2, None), (1, 2, None)]
+688 []
+689 []
+690 [(0, 1)]
+691 LookupError
+692 LookupError
+693 LookupError
+694 None
+695 LookupError
+696 LookupError
+697 [4, 3]
+698 TypeError
+699 (([0, 1], [(0, 1, 3)], True, False, False), False)
+700 3
+701 (([0, 1], [(0, 1, 3)], True, False, False), False)
+702 (([0, 1], [(0, 1, 3)], False, False, False), False)
+703 (([0, 1], [(0, 1, 3)], False, False, False), False)
+704 (([0, 1], [(0, 1, 3)], True, False, False), False)
+705 (([0, 1], [(0, 1, 3)], False, False, False), False)
+706 (([0, 1], [(0, 1, 3)], False, False, False), True)
+707 (([0, 1], [(0, 1, 3)], True, False, False), True)
+708 (([0, 1], [(0, 1, 3)], False, False, False), True)
+709 (([0, 1], [(0, 1, 3)], False, False, False), False)
+710 ValueError
+711 ValueError
+712 ValueError
+713 ValueError
+714 ValueError
+715 (([0, 1], [(0, 1, 3)], False, False, False), False)
+716 ValueError
+717 (([0, 1], [(0, 1, 3)], False, False, False), True)
+718 (([0, 1], [(0, 1, 3)], False, False, False), True)
+719 (([0, 1], [(0, 1, 3)], True, False, False), False)
+720 (([0, 1], [(0, 1, 3)], False, False, False), False)
+721 (([0, 1], [(0, 1, 3)], False, False, False), False)
+722 (([0, 1], [(0, 1, 3)], False, False, False), False)
+723 (([0, 1], [(0, 1, 3)], True, False, False), False)
+724 (([0, 1], [(0, 1, 3), (1, 0, 3)], False, False, False), True)
+725 (([0, 1], [(0, 1, 3), (1, 0, 3)], False, False, False), False)
+726 (([0, 1], [(0, 1, 3), (1, 0, 3)], False, False, False), True)
+727 (([0, 1], [(0, 1, 3), (1, 0, 3)], False, False, False), True)
+728 (([0, 1], [(0, 1, 3), (1, 0, 3)], False, False, False), True)
+729 (([0, 1], [(0, 1, 3), (1, 0, 3)], False, False, False), True)
+730 ValueError
+731 (([0, 1], [(0, 1, 3)], False, False, False), True)
+732 (([0, 1], [(0, 1, 3)], False, False, False), False)
+733 (([0, 1], [(0, 1, 3)], False, False, False), True)
+734 (([0, 1], [(0, 1, 3)], False, False, False), False)
+735 (([0, 1], [(0, 1, 3)], False, False, False), True)
+736 (([0, 1], [(0, 1, 3)], False, False, False), True)
+737 (([0, 1], [(0, 1, 3)], False, False, False), False)
+738 (([0, 1], [(1, 0, 3)], False, False, False), True)
+739 (([0, 1], [(1, 0, 3)], False, False, False), False)
+740 (([0, 1], [(1, 0, 3)], False, False, False), True)
+741 (([0, 1], [(1, 0, 3)], False, False, False), True)
+742 (([0, 1], [(0, 1, 3), (1, 0, 3)], False, False, False), False)
+743 ValueError
+744 {0: (0, 1), 1: (3.0, 1.0), 2: (0, 0), 3: (1.5, 0.0), 4: (3.0, 0.0)}
+745 {0: (1/2, 1.0), 1: (1/2, 0.0)}
+746 {0: (0, 1), 1: (1.25, 1.0), 2: (2.5, 1.0), 3: (3.75, 1.0), 4: (5.0, 1.0), 5: (0, 0), 6: (1.6666666666666667, 0.0), 7: (3.3333333333333335, 0.0), 8: (5.0, 0.0)}
+747 {0: (2, 1.0), 1: (0, 0), 2: (1.3333333333333333, 0.0), 3: (2.6666666666666665, 0.0), 4: (4.0, 0.0)}
+748 {0: (0, 0), 1: (1.5, 0.0), 2: (3.0, 0.0)}
+749 {0: (0, 1), 1: (1.5, 1.0), 2: (3.0, 1.0)}
+750 {}
+751 {0: (0, 1), 1: (1.1666666666666667, 1.0), 2: (2.3333333333333335, 1.0), 3: (3.5, 1.0), 4: (4.666666666666667, 1.0), 5: (5.833333333333334, 1.0), 6: (7.000000000000001, 1.0), 7: (0, 0), 8: (7.0, 0.0)}
+752 {0: (0, 1), 1: (7.0, 1.0), 2: (0, 0), 3: (1.1666666666666667, 0.0), 4: (2.3333333333333335, 0.0), 5: (3.5, 0.0), 6: (4.666666666666667, 0.0), 7: (5.833333333333334, 0.0), 8: (7.000000000000001, 0.0)}
+753 {}
+754 {0: (0, 0)}
+755 {0: (0.0, 1.0), 1: (0.0, -1.0)}
+756 {0: (0.0, 1.0), 1: (-0.8660254038, -0.5), 2: (0.8660254038, -0.5)}
+757 {0: (0.0, 1.0), 1: (-0.9510565163, 0.3090169944), 2: (-0.5877852523, -0.8090169944), 3: (0.5877852523, -0.8090169944), 4: (0.9510565163, 0.3090169944)}
+758 {}
+759 {0: (0, 0)}
+760 {0: (0.0, 1.0), 1: (0.0, -1.0)}
+761 {0: (0, 0)}
+762 {0: (0, 0), 1: (0.0, 1.0)}
+763 {0: (0, 0), 1: (0.0, 1.0), 2: (0.0, -1.0)}
+764 {0: (0, 0)}
+765 {0: (0.0, 1.0), 1: (0.0, -1.0)}
+766 {0: (0.0, 1.0), 1: (-0.8660254038, -0.5), 2: (0.8660254038, -0.5)}
+767 {}
+768 {}
+769 {0: (0, 0)}
+770 {0: (0, 0), 1: (1, 0), 2: (2, 0)}
+771 {0: (0.0, 1.0), 1: (-0.5406408175, 0.8412535328), 2: (-0.9096319954, 0.415415013), 3: (-0.9898214419, -0.1423148383), 4: (-0.7557495744, -0.6548607339), 5: (-0.2817325568, -0.9594929736), 6: (0.2817325568, -0.9594929736), 7: (0.7557495744, -0.6548607339), 8: (0.9898214419, -0.1423148383), 9: (0.9096319954, 0.415415013), 10: (0.5406408175, 0.8412535328)}
+772 {0: (0.0, 1.0), 1: (-0.9510565163, 0.3090169944), 2: (-0.5877852523, -0.8090169944), 3: (0.5877852523, -0.8090169944), 4: (0.9510565163, 0.3090169944), 5: (0.0, 0.5), 6: (-0.47552825815, 0.1545084972), 7: (-0.29389262615, -0.4045084972), 8: (0.29389262615, -0.4045084972), 9: (0.47552825815, 0.1545084972)}
+773 {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)}
+774 {0: (0, 1), 1: (-1, 0), 2: (1, 0), 3: (0, -1)}
+775 {'00': (0.0, 0.0), '01': (0.0, 1.0), '10': (1.0, 0.0), '11': (1.0, 1.0)}
+776 {(0, 0): (0, 0), (0, 1): (1, 0), (1, 0): (0, -1), (1, 1): (1, -1)}
+777 {(0, 0): (0, 0), (0, 1): (1, 0), (0, 2): (2, 0), (1, 0): (0, -1), (1, 1): (1, -1), (1, 2): (2, -1)}
+778 {0: (0, 0), 1: (1, 0), 2: (2, 0)}
+779 (2.3511410092, -3.2360679776)
+780 None
+781 [{}, None, {0: (1.0, 0.0), 1: (-1.0, 0.0)}, {0: (1.0, 0.0), 1: (-0.5, 0.8660254038), 2: (-0.5, -0.8660254038)}, {0: (1.0, 0.0), 1: (0.0, 1.0), 2: (-1.0, 0.0), 3: (0.0, -1.0)}, {0: (1.0, 0.0), 1: (0.3090169944, 0.9510565163), 2: (-0.8090169944, 0.5877852523), 3: (-0.8090169944, -0.5877852523), 4: (0.3090169944, -0.9510565163)}]
+782 [0, 0, 1, 3]
+783 [0, 1, 2, 3]
+784 ['Circuit: Digraph on 0 vertices', 'Circuit: Looped digraph on 1 vertex', 'Circuit: Digraph on 2 vertices', 'Circuit: Digraph on 3 vertices']
+785 True
+786 ValueError
+787 None
+788 'Complete bipartite graph of order 2+3'
+789 [{1: (0.0, 1.0), 2: (-0.8660254038, -0.5), 3: (0.8660254038, -0.5), 0: (0, 0)}, {1: (0.0, 1.0), 2: (-1.0, 0.0), 3: (0.0, -1.0), 4: (1.0, 0.0), 0: (0, 0)}]
+790 {0: (1/2, 1.0)}
+791 {0: (1/2, 0.0)}
+792 {0: (0, 1), 1: (2.0, 1.0), 2: (0, 0), 3: (2.0, 0.0)}
+793 {0: (0, 1), 1: (1.1111111111111112, 1.0), 2: (2.2222222222222223, 1.0), 3: (3.3333333333333335, 1.0), 4: (4.444444444444445, 1.0), 5: (5.555555555555555, 1.0), 6: (6.666666666666666, 1.0), 7: (7.777777777777777, 1.0), 8: (8.888888888888888, 1.0), 9: (9.999999999999998, 1.0), 10: (0, 0), 11: (5.0, 0.0), 12: (10.0, 0.0)}
+794 {0: (0, 1), 1: (1.0909090909090908, 1.0), 2: (2.1818181818181817, 1.0), 3: (3.2727272727272725, 1.0), 4: (4.363636363636363, 1.0), 5: (5.454545454545454, 1.0), 6: (6.545454545454545, 1.0), 7: (7.636363636363636, 1.0), 8: (8.727272727272727, 1.0), 9: (9.818181818181817, 1.0), 10: (10.909090909090907, 1.0), 11: (11.999999999999996, 1.0), 12: (6, 0.0)}
+795 {0: (0.0, 1.0), 1: (-1.0, 0.0), 2: (0.0, -1.0), 3: (1.0, 0.0)}
+796 {0: (0, 0), 1: (0.0, 1.0), 2: (-0.8660254038, -0.5), 3: (0.8660254038, -0.5)}
+797 {'000': (0.0, 0.0), '001': (-0.5, 0.8660254038), '010': (0.5, 0.8660254038), '011': (0.0, 1.7320508076), '100': (1.0, 0.0), '101': (0.5, 0.8660254038), '110': (1.5, 0.8660254038), '111': (1.0, 1.7320508076)}
+798 {0: (0.0, 4.0), 1: (-3.8042260652, 1.2360679776), 2: (-2.3511410092, -3.2360679776), 3: (2.3511410092, -3.2360679776), 4: (3.8042260652, 1.2360679776), 5: (0.0, 2.0), 6: (-1.9021130326, 0.6180339888), 7: (-1.1755705046, -1.6180339888), 8: (1.1755705046, -1.6180339888), 9: (1.9021130326, 0.6180339888), 10: (1.0, 0.0), 11: (-1.0, 0.0)}
+799 {0: (0, 0), 1: (1, 0), 2: (2, 0), 3: (3, 0), 4: (4, 0), 5: (5, 0), 6: (6, 0), 7: (7, 0), 8: (8, 0), 9: (9, 0)}
+800 {0: (0.0, 1.0), 1: (-0.5, 0.8660254038), 2: (-0.8660254038, 0.5), 3: (-1.0, 0.0), 4: (-0.8660254038, -0.5), 5: (-0.5, -0.8660254038), 6: (0.0, -1.0), 7: (0.5, -0.8660254038), 8: (0.8660254038, -0.5), 9: (1.0, 0.0), 10: (0.8660254038, 0.5), 11: (0.5, 0.8660254038)}
+801 {(0, 0): (0, 0), (0, 1): (1, 0), (0, 2): (2, 0)}
+802 None
+803 {0: (-1, 0), 1: (1, 0), 2: (-1, 1), 3: (1, 1), 4: (0, 2)}
+804 ([0, 1], [(0, 0, 1.0)], True, True, False)
+805 ([0, 1], [(0, 1, None)], False, False, False)
+806 ([0, 1], [(0, 1, -1)], True, False, False)
+807 ValueError
+808 ([0, 1], [(0, 1, 2.00000000000000)], True, False, False)
+809 ([0, 1], [(0, 1, 2.00000000000000), (1, 0, 2.00000000000000)], False, False, False)
+810 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+811 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+812 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+813 ([0, 1], [(0, 1, x)], True, False, False)
+814 ([0, 1], [(0, 1, None)], False, False, False)
+815 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+816 ValueError
+817 ValueError
+818 ([0, 1], [(0, 1, None)], False, False, False)
+819 ([0, 1], [(0, 0, None)], False, True, False)
+820 ([0, 1], [(0, 1, None)], False, False, False)
+821 ValueError
+822 ([0, 1], [(0, 1, None)], False, False, False)
+823 ([0, 1], [(0, 1, None)], False, False, False)
+824 ([0, 1], [(0, 1, None)], False, False, False)
+825 ValueError
+826 ValueError
+827 ([0, 1], [(0, 1, None)], False, False, False)
+828 ValueError
+829 ValueError
+830 ValueError
+831 ValueError
+832 ValueError
+833 ValueError
+834 ValueError
+835 (1.5, 1.5)
+836 (2, 5.5)
+837 (nan, nan)
+838 ValueError
+839 ValueError
+840 (1, 1)
+841 ValueError
+842 ValueError
+843 ValueError
+844 ValueError
+845 ValueError
+846 ValueError
+847 (2, inf)
+848 [0, 2]
+849 ValueError
+850 True
+851 [0, 1, 2]
+852 3
+853 nan
+854 nan
+855 [0, 1]
+856 1
+857 1
+858 nan
+859 nan
+860 nan
+861 ValueError
+862 ValueError
+863 [0]
+864 [0]
+865 [0]
+866 [3]
+867 ([0, 1, 2, 3], [(0, 1, None), (2, 3, None)], False, False, False)
+868 2
+869 TypeError
+870 [1, nan]
+871 [2, nan, 1]
+872 True
+873 True
+874 [None, None, 1]
+875 [None, 1]
+876 [None]
+877 (['a', 0], [('a', 0)], [('a', 0)])
+878 (['a', 1, 'b', 0], [('b', 1), ('a', 0)], [('b', 1), ('a', 0)])
+879 (['a', 1, 0], [(1, 'a'), ('a', 0)], [(1, 'a'), ('a', 0)])
+880 (['a', 0, 1], [(0, 1), ('a', 0), ('a', 1)], [(1, 0), ('a', 0), ('a', 1)])
+881 (['a', 0, 1], [(0, 1), ('a', 0), ('a', 1)], [(1, 0), ('a', 0), ('a', 1)])
+882 (['a', 'b', 0, 1, 2], [('a', 'b'), (0, 1), ('a', 0), (1, 2), ('b', 2)], [('b', 'a'), (1, 0), ('a', 0), (2, 1), ('b', 2)])
+883 (['a', 'b', 5, 6], [(5, 'a'), (6, 'b'), (5, 6)], [(5, 'a'), (6, 'b'), (6, 5)])
+884 (['a', 'b', 5, 6], [(5, 'a'), (6, 'b'), (5, 6)], [(5, 'a'), (6, 'b'), (6, 5)])
+885 (['x', 1, 'y', 2, 0], [(1, 'x'), (2, 'x'), ('y', 1), ('x', 0), ('y', 0)], [(1, 'x'), (2, 'x'), ('y', 1), ('x', 0), ('y', 0)])
+886 (['a', 'b', 1, 3], [(3, 'a'), (3, 'b'), ('b', 1)], [(3, 'a'), (3, 'b'), ('b', 1)])
+887 [(0, 1, None), (1, 0, None)]
+888 [('b', 'a'), ('b', 'c'), ('b', 0), ('a', 'c'), (1, 'b')]
+889 [('b', 'a'), ('b', 'c'), ('b', 0), ('a', 'c'), (1, 'b'), (1, 'b'), ('b', 'a'), ('b', 'c'), ('a', 'c'), ('b', 0)]
+890 ([2, 1, 0], [(1, 2), (0, 1)], [0, 1, 2], [0, 1, 2])
+891 (['c', 'b', 'a'], [('b', 'c'), ('a', 'b')], ['c', 'b', 'a'], ['c', 'b', 'a'])
+892 ([2, 0, 1], [(0, 2), (0, 1)], [0, 1, 2], [0, 1, 2])
+893 (['z', 1, 2], [(1, 'z'), (1, 2)], ['z', 1, 2], ['z', 1, 2])
+894 ([0, 5, 2], [(0, 5), (2, 5)], [0, 2, 5], [0, 2, 5])
+895 ([0, 1, 2], [(0, 1), (1, 2)], [0, 1, 2], [0, 1, 2])
+896 ([2, 0, 1, 3, 7], [(0, 2), (0, 1), (0, 3)], [0, 1, 2, 3, 7], [0, 1, 2, 3, 7])
+897 ([0, 1, 2], [(0, 1), (1, 2)])
+898 ([1, 2, 1], [2, 4, 2], [0, 1, 2])
+899 ([0, 1, 2], [(0, 1), (0, 2)], [2, 1, 1])
+900 [9, 1, 0]
+901 ['00', '01', '10', '11']
+902 [('00', '01'), ('00', '10'), ('01', '11'), ('10', '11')]
+903 [(0, 0), (0, 1), (1, 0), (1, 1)]
+904 [0, 1, 2, 3, 4]
+905 [(0, 1), (1, 2)]
+906 [('a', 'b'), ('a', 'c')]
+907 [0, 1, 2]
+908 [('a', 'b')]
+909 ['b', 'a']
+910 [('a', 'b'), (0, 'a'), (0, 3)]
+911 ['b', 'a', 0, 3]
+912 [5, 6, 7]
+913 [17, 5, 6]
+914 [17, 15, 16]
+915 {0: {}, 1: {0: 1, 2: 1, 3: 2}, 2: {1: 1, 3: 1}, 3: {1: 1, 2: 1}}
+916 {0: {1: 1}, 1: {0: 1, 2: 1, 3: 1}, 2: {1: 1}, 3: {1: 1}}
+917 [0, 1, 2, 3]
+918 {1: 2, 2: 0, 3: 0}
+919 {'b': 0, 'c': 0}
+920 0
+921 {1: 0, 2: 1, 3: 1, 4: 1}
+922 6
+923 {0: {}, 1: {0: 1}, 3: {0: 1, 1: 1}}
+924 [ 0  0  0]
+[-1  1  0]
+[-1 -1  2]
+925 {0: 0, 1: 1, 3: 2}
+926 {0: 2, 1: 1, 3: 0}
+927 [[0 1 0 0]
+[1 0 1 1]
+[0 1 0 0]
+[0 1 0 0], [ 1 -1  0  0]
+[-1  3 -1 -1]
+[ 0 -1  1  0]
+[ 0 -1  0  1]]
+928 {0: [1], 1: [0, 2, 3], 2: [1], 3: [1]}
+929 [0, 2, 3]
+930 [[0, 1, 2, 3]]
+931 [(1, 2, 'd'), (1, 3, 'a')]
+932 [(1, 2, 'd'), (1, 3, 'a')]
+933 [(1, 2, 'b'), (1, 3, 'a'), (2, 1, 'b'), (3, 1, 'a')]
+934 [(1, 3, 'a'), (2, 1, 'b')]
+935 [3]
+936 [('a', 1, None), ('b', 'a', None), (1, 'b', None)]
+937 1
+938 1
+939 0
+940 [0, 1]
+941 [3, 1, 2]
+942 [(0, 1, None), (2, 0, None)]
+943 [(0, 1, None), (1, 2, None)]
+944 [('z', 'y', None), ('y', 'x', None)]
+945 ['a', 'c', 0, 1]
+946 ([0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)])
+947 ([1, 0], [(1, 0, 2), (1, 0, 1)], [2, 2])
+948 True
+949 ['a', 'b', 1, 0]
+950 [0, 1]
+951 [0, 2, 3]
+952 ['a', 'b']
+953 True
+954 True
+955 TypeError
+956 True
+957 False
+958 False
+959 ([0, 1], [(0, 1, None), (1, 0, None)], False, False, False)
+960 1
+961 ValueError
+962 1
+963 2
+964 1
+965 True
+966 (True, True)
+967 (False, False)
+968 1
+969 [0, 1, 2]
+970 {0: 2}
+971 {0: 3}
+972 [3]
+973 []
+974 {1: 1}
+975 TypeError
+976 ([6, 5, 7], [(5, 6, None), (5, 7, None)], False, False, False)
+977 ([6, 5, 'c'], [('c', 5, None), (5, 6, None)], False, False, False)
+978 ([6, 5, 7], [(5, 6, None), (5, 7, None)], False, False, False)
+979 (['y', 'x', 'z'], [('x', 'y', None), ('x', 'z', None)], False, False, False)
+980 ([6, 5, 7], [(5, 6, None), (5, 7, None)], False, False, False)
+981 ([6, 5, 7], [(5, 6, None), (5, 7, None)], False, False, False)
+982 (['b', 'a', 'c'], [('a', 'b', None), ('a', 'c', None)], False, False, False)
+983 (['b', 'a', 'c'], [('a', 'b', None), ('a', 'c', None)], False, False, False)
+984 (['b', 'a', 'c'], [('a', 'b'), ('a', 'c')])
+985 ([7, 6, 5], [(6, 7), (5, 6)])
+986 ['y', 'z', 'x']
+987 ([0, 1, 2, 3], [(0, 3, None), (1, 2, None)], False, False, False)
+988 ([3, 0, 'c', 1], [('c', 0, None), (1, 3, None)], False, False, False)
+989 (['b', 0, 'c', 1], [('c', 0, None), (1, 'b', None)], False, False, False)
+990 TypeError
+991 TypeError
+992 (([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False), {0: 0, 1: 1, 2: 2})
+993 (([4, 1, 2], [(1, 2, None), (1, 4, None)], False, False, False), {0: 4, 1: 1, 2: 2})
+994 (([4, 1, 2], [(1, 2, None), (1, 4, None)], False, False, False), {0: 4, 9: 9, 1: 1, 2: 2})
+995 (([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False), (([4, 1, 2], [(1, 2, None), (1, 4, None)], False, False, False), {0: 4, 1: 1, 2: 2}))
+996 (([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False), (([1, 2, 3], [(1, 2, None), (2, 3, None)], False, False, False), {0: 1, 1: 2, 2: 3}))
+997 (([0, 1, 2], [(0, 1, None), (1, 2, None)], False, False, False), (([5, 6, 7], [(5, 6, None), (6, 7, None)], False, False, False), {0: 5, 1: 6, 2: 7}))
+998 ((['b', 'a'], [('a', 'b', None)], False, False, False), (([0, 1], [(0, 1, None)], False, False, False), {'b': 0, 'a': 1}))
+999 (([4, 1, 2], [(1, 2, None), (1, 4, None)], False, False, False), None)
+1000 KeyError
+1001 (([4, 1, 2], [(1, 2, None), (1, 4, None)], False, False, False), None)
+1002 (([1, 2, 3], [(1, 2, None), (2, 3, None)], False, False, False), None)
+1003 ([1, 2, 4], [(1, 2, None), (1, 4, None)], False, False, False)
+1004 True
+1005 True
+1006 False
+1007 ValueError
+1008 None
+1009 TypeError
+1010 TypeError
+1011 {0: (1, 2)}
+1012 {0: (1, 2)}
+1013 None
+1014 None
+1015 ValueError
+1016 ValueError
+1017 ValueError
+1018 None
+1019 ({0: (1, 2)}, None)
+1020 (None, {0: (1, 2, 3)})
+1021 ({0: (1, 2, 3)}, None)
+1022 (None, None)
+1023 (None, None)
+1024 ValueError
+1025 (None, None)
+1026 ({0: (1, 1)}, None)
+1027 ({0: (1, 2, 3)}, {0: (1, 1)})
+1028 (None, None)
+1029 (None, None)
+1030 ({0: (1, 2, 3)}, None)
+1031 TypeError
+1032 ValueError
+1033 None
+1034 None
+1035 None
+1036 None
+1037 {1: (4, 5, 6)}
+1038 None
+1039 None
+1040 None
+1041 ([0, 1], [(0, 1, None)], False, False, False)
+1042 ([0, 1], [(0, 1, None)], False, False, False)
+1043 ([0, 1], [(0, 1, None)], False, False, False)
+1044 ([0, 1], [(0, 1, None), (0, 1, None)], False, False, True)
+1045 ([0, 1], [(0, 1, a)], True, False, False)
+1046 ([0, 1], [(0, 1, None)], False, False, False)
+1047 ([0, 1], [(0, 1, None)], False, False, False)
+1048 ValueError
+1049 ValueError
+1050 ValueError
+1051 ([0, 1], [(0, 1, None)], False, False, False)
+1052 ValueError
+1053 ValueError
+1054 ({7: (1, 2, 3), 1: (4, 5, 6)}, {7: (1, 2), 1: (4, 5)})
+1055 ({0: (1, 2, 3), 1: (4, 5, 6)}, {0: (1, 2), 1: (4, 5)})
+1056 (None, None)
+1057 ValueError
+1058 ([0, 1], [(0, 1, None)], False, False, False)
+1059 ([0, 1], [(0, 1, None)], False, False, False)
+1060 ValueError
+1061 ValueError
+1062 ([0, 1], [(1, 0, None)], False, False, False)
+1063 None
+1064 ValueError
+1065 ([0, 'z', 2, 3], [('z', 0), (0, 3), (2, 'z'), (2, 3)], [('z', 0), (3, 0), (2, 'z'), (3, 2)], ['z', 0, 2, 3], ['z', 0, 2, 3])
+1066 ([0, 1, 'a', 3], [(0, 1), (0, 3), ('a', 1), (3, 'a')], [(1, 0), (3, 0), ('a', 1), (3, 'a')], ['a', 0, 1, 3], ['a', 0, 1, 3])
+1067 ([0, 'b', 'a', 3], [('b', 0), (0, 3), ('a', 'b'), (3, 'a')], [('b', 0), (3, 0), ('a', 'b'), (3, 'a')], ['b', 'a', 0, 3], ['b', 'a', 0, 3])
+1068 ([0, 'a', 'b', 3], [('a', 0), (0, 3), ('a', 'b'), (3, 'b')], [('a', 0), (3, 0), ('b', 'a'), (3, 'b')], ['a', 'b', 0, 3], ['a', 'b', 0, 3])
+1069 ([0, 2, 1, 3], [(0, 2), (0, 3), (1, 2), (1, 3)], [(2, 0), (3, 0), (1, 2), (3, 1)], [0, 1, 2, 3], [0, 1, 2, 3])
+1070 ([3, 1, 2, 0], [(1, 3), (0, 3), (1, 2), (0, 2)], [(1, 3), (0, 3), (2, 1), (0, 2)], [0, 1, 2, 3], [0, 1, 2, 3])
+1071 ([1, 2, 0, 3], [(1, 2), (1, 3), (0, 2), (0, 3)], [(2, 1), (3, 1), (0, 2), (3, 0)], [0, 1, 2, 3], [0, 1, 2, 3])
+1072 ([3, 1, 2, 'q'], [(1, 3), ('q', 3), (1, 2), ('q', 2)], [(1, 3), ('q', 3), (2, 1), ('q', 2)], ['q', 1, 2, 3], ['q', 1, 2, 3])
+1073 ([0, 1, 2, 7], [(0, 1), (0, 7), (1, 2), (2, 7)], [(1, 0), (7, 0), (2, 1), (7, 2)], [0, 1, 2, 7], [0, 1, 2, 7])
+1074 ([0, 12, 2, 3], [(0, 12), (0, 3), (2, 12), (2, 3)], [(12, 0), (3, 0), (2, 12), (3, 2)], [12, 0, 2, 3], [12, 0, 2, 3])
+1075 ([0, 1, 4, 5], [(0, 1), (0, 5), (1, 4), (4, 5)], [(1, 0), (5, 0), (4, 1), (5, 4)], [0, 1, 4, 5], [0, 1, 4, 5])
+1076 ([0, 'a', 1, 2], [('a', 0), (1, 'a'), (1, 2)], [('a', 0), (1, 'a'), (2, 1)], ['a', 1, 2, 0], ['a', 1, 2, 0])
+1077 (['c', 0, 1, 2], [(0, 'c'), (0, 1), (1, 2)], [(0, 'c'), (1, 0), (2, 1)], ['c', 0, 1, 2], ['c', 0, 1, 2])
+1078 (['b', 'a', 'c', 2], [('a', 'b'), ('a', 'c'), (2, 'c')], [('a', 'b'), ('c', 'a'), (2, 'c')], ['b', 'a', 'c', 2], ['b', 'a', 'c', 2])
+1079 (['b', 'a', 0, 2], [('a', 'b'), (0, 'a'), (0, 2)], [('a', 'b'), (0, 'a'), (2, 0)], ['b', 'a', 0, 2], ['b', 'a', 0, 2])
+1080 ([0, 'z', 2, 3, 1, 'k', 5], [('z', 0), (0, 3), (2, 'z'), (2, 3)], [('z', 0), (3, 0), (2, 'z'), (3, 2)], ['z', 1, 'k', 5, 0, 2, 3], ['z', 1, 'k', 5, 0, 2, 3])
+1081 ([0, 1, 'a', 3, 2, 'k', 5], [(0, 1), (0, 3), ('a', 1), (3, 'a')], [(1, 0), (3, 0), ('a', 1), (3, 'a')], ['a', 2, 'k', 5, 0, 1, 3], ['a', 2, 'k', 5, 0, 1, 3])
+1082 ([0, 2, 1, 3, 'k', 5, 7], [(0, 2), (0, 3), (1, 2), (1, 3)], [(2, 0), (3, 0), (1, 2), (3, 1)], ['k', 0, 1, 2, 3, 5, 7], ['k', 0, 1, 2, 3, 5, 7])
+1083 ([0, 1, 2, 7, 'k', 3, 8], [(0, 1), (0, 7), (1, 2), (2, 7)], [(1, 0), (7, 0), (2, 1), (7, 2)], ['k', 3, 0, 1, 2, 7, 8], ['k', 3, 0, 1, 2, 7, 8])
