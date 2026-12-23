@@ -27,6 +27,8 @@ const out = join(siteDir, "public");
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function renderer(): Marked {
+  // (raw HTML stays as written: this build reads only articles/, files reviewed in this repository, never a person's or
+  //  imported text)
   const m = new Marked({ gfm: true });
   m.use({
     extensions: [

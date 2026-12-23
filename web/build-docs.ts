@@ -42,6 +42,8 @@ export function renderTopic(topic: string, md: string): { title: string; descrip
   const description = md.match(/^<!--\s*description:\s*([\s\S]*?)-->/)?.[1].replace(/\s+/g, " ").trim() ?? "";
   const title = src.match(/^# (.+)$/m)?.[1].trim() ?? topic;
   const ids = new Set<string>();
+  // (raw HTML stays as written: this build reads only web/docs/, files reviewed in this repository, never a person's or
+  //  imported text)
   const m = new Marked({ gfm: true });
   m.use({
     renderer: {
