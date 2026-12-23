@@ -187,7 +187,8 @@ def numbers_of(sess, x, to, call=None, names=False):
     from .access import _to
     for v in x.data:
         if not isinstance(v, (RVector, RList)) or len(v.data) > 1:
-            raise RError("'list' object cannot be coerced to type '%s'" % to, call)
+            raise RError("'%s' object cannot be coerced to type '%s'" % (
+                "pairlist" if isinstance(x, RPairlist) else "list", to), call)
     n = len(x.data)
     with mem.reserve(n, to):
         out = []

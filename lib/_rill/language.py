@@ -78,7 +78,7 @@ def pairlist(formals):
 def _literal(v):
     """Whether call v is a function literal, with formals: its fourth part is its source reference, which Rscript
     leaves NULL."""
-    return len(v.args) == 2 and isinstance(v.args[0][1], Formals)
+    return len(v.args) == 2 and type(v.args[0][1]) is Formals
 
 
 def _count(v):
@@ -481,6 +481,12 @@ def _element_bytes(v):
     return mem.PAIR_BYTES * (len(v.data) if isinstance(v, (RList, RExpr)) else 1)
 
 
+def _na_names(v, start):
+    """The places of v's NA names, which c() keeps, its elements put from start on."""
+    names = v.attrs.get("names") if getattr(v, "attrs", None) and not isinstance(v, Lang) else None
+    return [start + k for k, n in enumerate(names.data) if n is None] if names is not None else []
+
+
 def elements(v):
     """A value's elements with their names, as c() and `[<-` take them."""
     n = len(v.data) if isinstance(v, (RVector, RList, RExpr)) else 1
@@ -637,7 +643,7 @@ def as_call(sess, call, args):
     with _pairs(len(x.data), 5):
         if names is not None:
             # (the function's own name goes, R 4.5.3)
-            x = RList(x.data, {"names": chr_([""] + names.data[1:])})
+            x = RList(x.data, {"names": chr_([""] + ["NA" if n is None else n for n in names.data[1:]])})
         return call_of(x)
 
 
@@ -661,7 +667,14 @@ def as_expression(sess, call, args):
         raise NotSupported("combining this kind of value with language objects")
     n = len(x.data) if isinstance(x, RList) else 1
     with _pairs(n):
-        return _named_list(_elements(x), RExpr)
+        out = _named_list(_elements(x), RExpr)
+        if isinstance(x, RList):
+            unnamed = _na_names(x, 0)
+            if unnamed and out.attrs is None:
+                out.attrs = {"names": chr_([""] * n)}
+            for k in unnamed:
+                out.attrs["names"].data[k] = None
+        return out
 
 
 # ---------------------------------------------------------------- parse(text =)
@@ -927,7 +940,10 @@ def part_text(e, kind):
     text = fmt.deparse_lines(e, cutoff=500, text=kind)
     if any(fmt.UNSHOWN in s for s in text) and fmt.unshown(fmt.pieces(e, False)):
         raise NotSupported("as.character() of a call holding this kind of part")
-    return "\n".join(text)
+    if len(text) == 1:
+        return text[0]
+    with mem.reserve(0, "character", extra_bytes=sum(4 * len(s) for s in text)):
+        return "\n".join(text)
 
 
 def as_character(v):
@@ -1031,13 +1047,6 @@ def _placed(x, i, call):
 
 def _put(x, i, value, call):
     """items(x) with element i replaced, added, or removed by NULL."""
-    if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist):
-        # (R 4.5.3)
-        if isinstance(value, RBuiltin):
-            raise NotSupported("[[<- of an expression vector with one of R's own functions")
-        raise RError("incompatible types (from expression to %s) in %s" % (
-            value.type if not isinstance(value, REnv) else "environment",
-            "[[ assignment" if isinstance(value, RList) else "subassignment type fix"), call)
     lst = items(x)
     k, name = _placed(lst, i, call)
     if value is NULL and name is None and k >= len(lst.data) and isinstance(x, (Lang, RPairlist)):
@@ -1092,6 +1101,13 @@ def _setter(sess, f, call, args):
         raise NotSupported("[[<- of a language object with these arguments")
     if value is NULL and isinstance(x, Lang):
         return _removed(x, i, call)
+    if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist):
+        # (R 4.5.3)
+        if isinstance(value, RBuiltin):
+            raise NotSupported("[[<- of an expression vector with one of R's own functions")
+        raise RError("incompatible types (from expression to %s) in %s" % (
+            value.type if not isinstance(value, REnv) else "environment",
+            "[[ assignment" if isinstance(value, RList) else "subassignment type fix"), call)
     return like(x, _put(x, i, value, call))
 
 
@@ -1246,12 +1262,13 @@ def _cat(sess, f, call, args):
 def _combine(sess, f, call, args):
     if any(n in ("recursive", "use.names") for n, _ in args):
         raise NotSupported("c() of language objects with recursive = or use.names =")
-    parts = []
+    parts, unnamed = [], []
     count = sum(len(v.data) if isinstance(v, (RVector, RList, RExpr)) else 1 for _, v in args)
     # (the elements, and the lists of them, of their values and of their names)
     with mem.hold(5 * count * SLOT + sum(_element_bytes(v) for _, v in args), count):
         for n, v in args:
             got = _elements(v)
+            unnamed += _na_names(v, len(parts))
             if n is not None and (len(got) != 1 or got[0][0] is not None):
                 raise NotSupported("c() of language objects with this named argument")
             parts += [(n, got[0][1])] if n is not None else got
@@ -1259,6 +1276,8 @@ def _combine(sess, f, call, args):
         if parts and out.attrs is None and any("names" in (getattr(v, "attrs", None) or ()) for _, v in args):
             # (names that are all empty stay names, R 4.5.3)
             out.attrs = {"names": chr_([""] * len(parts))}
+        for k in unnamed:
+            out.attrs["names"].data[k] = None
         return out
 
 
@@ -1332,7 +1351,7 @@ for _f in ("is.character", "is.numeric", "is.logical", "is.double", "is.integer"
 # (f(x), f(x, 1), f(1, x), f(x, x), f(list(1, 2), x), and with a function before or after x), and those that only pass
 # a value on or keep it
 _TAKES_PAIRLISTS = frozenset((
-    "Filter", "Map", "Reduce", "[", "[[", "[[<-", "$", "$<-", "all.names", "as.call", "as.character", "as.complex",
+    "Filter", "Map", "mapply", "Reduce", "as.environment", "[", "[[", "[[<-", "$", "$<-", "all.names", "as.call", "as.character", "as.complex",
     "as.double", "as.expression", "as.integer", "as.list", "as.logical", "as.numeric", "attributes", "c", "class", "deparse",
     "deparse1", "dim", "dimnames", "expression", "identical", "identity", "interaction", "invisible", "lapply", "length", "levels",
     "list", "message", "mode", "names", "names<-", "ncol", "nrow", "oldClass", "paste", "paste0", "print", "sapply", "vapply",

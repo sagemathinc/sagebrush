@@ -12,7 +12,7 @@ from .eval import DATASETS, PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RE
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
                      check_name,
-                     RBuiltin, RClosure, REnv, RList,
+                     RBuiltin, RClosure, REnv, RList, RPairlist,
                      RVector, SpecialFrame, Sym, sym)
 
 HASH_SIZE = 29
@@ -630,7 +630,7 @@ def new_env(sess, call, args):
 
 
 def _named_list(x, call):
-    if not isinstance(x, RList):
+    if not isinstance(x, RList) or isinstance(x, RPairlist):
         raise RError("first argument must be a named list", call)
     names = x.attrs.get("names") if x.attrs else None
     if x.data and (names is None or len(names.data) != len(x.data)):
@@ -706,7 +706,7 @@ def _list2env_forced(sess, call, args):
 
 def as_environment(sess, call, args):
     x = args[0][1] if args else MISSING
-    if isinstance(x, RList):
+    if isinstance(x, RList) and not isinstance(x, RPairlist):
         names = _named_list(x, call)
         frame = _new_frame(EMPTY_ENV.frame, len(names) > 100, max(HASH_SIZE, len(names)))
         with mem.reserve(len(names), "list", (len(names), "list")):

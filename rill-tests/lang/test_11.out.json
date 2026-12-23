@@ -143,6 +143,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"list(pairlist(1))\"\n"
+  },
+  {
+   "id": "call-without-function-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"     \"b + 1\"\n[1] \"ax\"     \"b + 1x\"\n[1] \"a+b + 1\"\n[1] \"a\" \"s\"\n[1] \"a\"     \"b + 1\"\n[1] 1\n[1] \"pairlist(a, k = 2)\"\n[1] \"a 1\" \"b 2\"\n[1] \"a\" \"b\"\n[1] \"name\" \"name\"\n[[1]]\n[1] \"name\"\n\n$k\n[1] \"numeric\"\n\n[1] 1.0 2.5\n[1] 1 2\n[1] TRUE TRUE\n[1] \"1\"   \"2.5\"\n"
+  },
+  {
+   "id": "call-without-function-conversions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'pairlist' object cannot be coerced to type 'double'\"\n[1] \"'pairlist' object cannot be coerced to type 'logical'\"\n[1] \"invalid object for 'as.environment'\"\n[1] \"invalid object for 'as.environment'\"\n[1] \"first argument must be a named list\"\n[1] \"invalid object for 'as.environment'\"\n[1] \"invalid object for 'as.environment'\"\n[1] \"first argument must be a named list\"\n[1] \"invalid object for 'as.environment'\"\n[1] \"invalid object for 'as.environment'\"\n"
+  },
+  {
+   "id": "operator-count-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"operator needs one or two arguments\"\n[1] \"operator needs one or two arguments\"\n[1] \"operator needs one or two arguments\"\n[1] \"operator needs one or two arguments\"\n[1] \"operator needs one or two arguments\"\n[1] \"0 arguments passed to '!' which requires 1\"\n[1] \"invalid unary operator\"\n[1] \"invalid unary operator\"\n[1] \"invalid unary operator\"\n[1] \"invalid unary operator\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs two arguments\"\n"
+  },
+  {
+   "id": "expression-part-list-by-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"incompatible types (from expression to list) in [[ assignment\"\n[1] \"incompatible types (from expression to list) in [[ assignment\"\nexpression(a, b = list(1, 2))\n[1] \"list\"\n[1] 3\n"
+  },
+  {
+   "id": "names-na-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" NA  \"\" \n$<NA>\nNULL\n\n[1] \"a\" \"\"  NA \n[1] \"a\" NA \n[1] \"\"   \"NA\"\n         NA \nFALSE  TRUE \n"
+  },
+  {
+   "id": "call-without-function-other-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\na\n\n[[2]]\nb\n\n"
   }
  ],
  "file": "rill-tests/lang/test_11.R",

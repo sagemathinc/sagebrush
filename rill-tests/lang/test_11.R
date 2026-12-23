@@ -76,3 +76,21 @@ m <- function(x) tryCatch(x, error = function(e) conditionMessage(e))
 m(`+`(as.Date("2020-01-01"), 1, 2)); m(`<`(data.frame(a = 1), 1, 2)); m(`*`(as.difftime(1, units = "secs"), 1, 2))
 #-- call-without-function-in-nested-list
 z <- quote(f(1L)); z[[1]] <- NULL; as.character(list(list(z)))
+#-- call-without-function-text
+h <- function(...) substitute(...()); z <- h(a, b + 1L); paste(z); paste0(z, "x"); paste(z, collapse = "+"); paste(h(a, k = "s")); as.character(z); length(as.expression(z)); as.character(as.expression(h(a, k = 2L)))
+z <- quote(f(a, b)); z[[1]] <- NULL; paste(z, 1:2); sapply(z, deparse); mapply(function(p) class(p), z); lapply(h(a, k = 2), class)
+z <- quote(f(1L, 2.5)); z[[1]] <- NULL; as.numeric(z); as.integer(z); as.logical(z); paste(z)
+#-- call-without-function-conversions
+m <- function(x) tryCatch(x, error = function(e) conditionMessage(e)); z <- quote(f(a, b + 1)); z[[1]] <- NULL; k <- quote(f(x = 1)); k[[1]] <- NULL
+m(as.numeric(z)); m(as.logical(z)); m(get("a", z)); m(exists("a", z)); m(list2env(z)); m(get("x", k)); m(exists("x", k)); m(list2env(k)); m(as.environment(k)); m(assign("x", 1, k))
+#-- operator-count-none
+m <- function(x) tryCatch(x, error = function(e) conditionMessage(e))
+z <- quote(-a); z[[2]] <- NULL; m(eval(z)); m(eval(call("-"))); m(`-`()); m(`*`()); m(do.call("-", list())); z <- quote(!a); z[[2]] <- NULL; m(eval(z)); m(`/`(3)); m(`^`(3)); m(`%%`(1)); m(sapply(1:3, "*")); m(`==`(2)); m(`<`(1, 2, 3))
+#-- expression-part-list-by-name
+m <- function(x) tryCatch(x, error = function(e) conditionMessage(e))
+m({x <- expression(a, b = c); x[["b"]] <- list(1)}); m({x <- expression(a, b); x[[5]] <- list(1)}); x <- expression(a, b = c); x$b <- list(1, 2); x; x$q <- list(3); typeof(x); length(x)
+#-- names-na-kept
+z <- c(list(a = quote(q))[c(1, 5)], quote(m(1))); names(z); z[2]; names(c(expression(a = 1, 2), list(a = 1)[3])); names(as.expression(list(a = 1)[c(1, 5)]))
+z <- as.list(quote(f(1)(x))); names(z)[1] <- "nw"; z <- as.call(z); names(z); unlist(lapply(z, is.name))
+#-- call-without-function-other-functions
+h <- function(...) substitute(...()); unlist(h(a, b))
