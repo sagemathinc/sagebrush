@@ -47,6 +47,10 @@ def _poly_base(R):
     return _prime_poly(R) or _qq_mpoly(R) or _poly_fraction(R)
 
 
+def _has_variables(R):
+    return type(R).__name__ in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact", "MPolynomialRing_", "_FractionField")
+
+
 def _fraction_entry(x):
     mp = _sys.modules.get("_sage_mpoly")
     return isinstance(x, _frac.FractionFieldElement) or (mp is not None and isinstance(x, mp.MFraction))
@@ -1022,6 +1026,34 @@ def _characteristic(R):
         return 0
 
 
+def _held_ring(R, rows, kinds=("AlgebraicNumber", "AlgebraicReal")):
+    """_rows_ring(R, rows), also of the polynomials over a number field or a
+    numerical one and the elements of kinds a matrix over SR holds."""
+    R = _rows_ring(R, rows)
+    if R is _sa().SR:
+        P = None
+        for x in _entries(rows):
+            if not isinstance(x, (int, _F)):
+                if not (_has_variables(getattr(x, "_ring", None)) or type(x).__name__ in kinds):
+                    return R
+                Q = x.parent()
+                if P is not None and P != Q:
+                    return R
+                P = Q
+        R = P or R
+    return R
+
+
+def _poly_images_of(R, S, rows, others):
+    """_sage_ffmat_more._poly_images(R, S), or NotImplemented when neither
+    is a ring of polynomials or both are the same."""
+    if R is S or not (_has_variables(R) or _has_variables(S)) or R == S:
+        return NotImplemented
+    import _sage_ffmat_more
+    nf = ("NumberFieldElement",)
+    return _sage_ffmat_more._poly_images(_held_ring(R, rows, nf), _held_ring(S, others, nf))
+
+
 def _coerced_eq(x, y):
     """Sage's x == y for a Sage-mode matrix or vector x (see above): True
     or False, or NotImplemented when y is nothing it compares with.  Entry
@@ -1035,8 +1067,15 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
-        if _poly_base(b[1]):
-            R = _rows_ring(R, rows)  # (a matrix over ZZ[x] says it is over SR)
+        held = _held_ring(R, rows)
+        f = _poly_images_of(held, b[1], rows, ())
+        if f is None:
+            return False
+        if f is not NotImplemented:
+            c, zero = f[1](y), f[1](b[1](0))
+            return all(f[2](f[0](e), c if i == j else zero) for i, r in enumerate(rows) for j, e in enumerate(r))
+        if held == b[1] or not _has_variables(held) and b[1] is not _sa().SR:
+            R = held
         P = _vector_pushout(R, b[1])
         if P is None:
             # (Sage meets a ring of positive characteristic and the symbolic
@@ -1053,12 +1092,16 @@ def _coerced_eq(x, y):
     # (a matrix and a vector, or different shapes: no common parent)
     if kind != b[0] or len(rows) != len(b[2]) or ncols != b[3]:
         return False
-    if R is b[1] or R == b[1]:
+    S, held = b[1], (_held_ring(R, rows), _held_ring(b[1], b[2]))
+    f = _poly_images_of(*held, rows, b[2])
+    if f is None:
+        return False
+    if f is not NotImplemented:
+        return all(f[2](f[0](u), f[1](v)) for u, v in zip(_entries(rows), _entries(b[2])))
+    if held[0] == held[1] or _sa().SR not in held and not _has_variables(held[0]) and not _has_variables(held[1]):
+        R, S = held
+    if R is S or R == S:
         return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
-    S = b[1]
-    if _poly_base(R) or _poly_base(S):
-        # (a matrix over ZZ[x] says it is over SR)
-        R, S = _rows_ring(R, rows), _rows_ring(S, b[2])
     P = _vector_pushout(R, S)
     if P is None:
         return False

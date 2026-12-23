@@ -1652,6 +1652,7 @@ class Matrix:
             [0 1 7]
             [1 0 8]
         """
+        right = _read_once(right, self.nrows(), "the vector has more entries than the matrix has rows (%d)")
         both = self._joined(right, True)
         if both is not None:
             self, right = both
@@ -1682,6 +1683,7 @@ class Matrix:
             [1 0]
             [3 1]
         """
+        bottom = _read_once(bottom, self.ncols(), "number of columns must be the same: more than %d entries")
         both = self._joined(bottom, False)
         if both is not None:
             self, bottom = both
@@ -3923,6 +3925,27 @@ def _check_allocation(what, need, allowance, allowance_for):
 def _admit_plain_vector(n):
     _check_allocation("A vector of %d entries" % n, n * _SLOT_BYTES,
                       _allocation_allowance(), "one vector")
+
+
+def _read_once(v, n, message):
+    """v, or the list of a one-shot iterator's entries (TypeError with
+    message for more than n), so that augment and stack can look at it twice.
+
+    EXAMPLES::
+
+        sage: identity_matrix(ZZ, 2).augment(iter([1, 2])).list()  # sagebrush only
+        [1, 0, 1, 0, 1, 2]
+        sage: identity_matrix(ZZ, 2).augment(iter([1, 2, 3, 4, 5]))  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        TypeError: the vector has more entries than the matrix has rows (2)
+    """
+    if not hasattr(v, "__next__"):
+        return v
+    try:
+        return _bounded_list(v, n)
+    except ValueError:
+        raise TypeError(message % n)
 
 
 def _bounded_list(obj, limit=None, what="entries", total=None):

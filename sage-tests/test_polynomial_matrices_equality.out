@@ -1,0 +1,35 @@
+['ZZ[x]', 'QQ[x]', 'Frac ZZ[x]', 'QQ[x,y]', 'y', 'QQ[y,z]', 'Frac QQ[x,y]', 'GF(7)[x]', 'GF(7)[x,y]', 'Frac GF(7)[x]', 'GF(5)[x]', 'GF(5)[x,y]', 'GF(7)[u]', 'K[x]', 'RDF[x]', 'QQbar[x]', 'Z/14[x]', 'QQ[y,x]', 'QQ[x,z]']
+====..======.====== ZZ[x]
+====..=......===.== QQ[x]
+====..======.===.== Frac ZZ[x]
+====..=......===.=. QQ[x,y]
+....==............. y
+....==............. QQ[y,z]
+====..=......===.=. Frac QQ[x,y]
+=.=....===......=.. GF(7)[x]
+=.=....===......=.. GF(7)[x,y]
+=.=....===......=.. Frac GF(7)[x]
+=.=.......==....... GF(5)[x]
+=.=.......==....... GF(5)[x,y]
+............=...... GF(7)[u]
+====..=......===.== K[x]
+====..=......===.== RDF[x]
+====..=......===.== QQbar[x]
+=......===......=.. Z/14[x]
+====..=......===.== QQ[y,x]
+===..........===.== QQ[x,z]
+[(True, True), (True, True), (True, True), (True, True), (False, False), (False, False), (True, True), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (True, True), (True, True)]
+[True, False, True, False]
+[True, True, False]
+[True, False]
+[True, False]
+[True, True, True, False, True, True, False]
+[False, True]
+===..==. x,y
+==.=.==. y,x
+=.=.===. y,z
+.=.===.. x,z
+..====.= z,w
+=======. x,y,z
+===..=== x,w,y
+....=.== w
