@@ -164,6 +164,8 @@ def _loop_code(x):
         if s in _LOOP_CODE_OF:
             return _LOOP_CODE_OF[s]
     d = _dtype_of(x)
+    if d.char in ("q", "Q"):
+        return d.char
     code = {("b", 1): "?", ("i", 1): "b", ("u", 1): "B", ("i", 2): "h", ("u", 2): "H", ("i", 4): "i", ("u", 4): "I",
             ("i", 8): "l", ("u", 8): "L", ("f", 4): "f", ("f", 8): "d", ("c", 8): "F", ("c", 16): "D"}.get((d.kind, d.itemsize))
     if code is None:
@@ -441,7 +443,7 @@ def select_loop(self, args, out, dtype, signature, casting):
                         self.__name__, lcodes[:-1], lcodes[-1],
                         ", ".join(_LOOP_NAMES[c] for c in _builtins.sorted(set(lcodes) & set(_LOOP_UNSUPPORTED)))))
             # (a float16 input admitted as float64, then rounded once to float16, _round_half)
-            loop = [_dtype_of(_LOOP_NAMES["d" if c == "e" else c]) for c in lcodes]
+            loop = [_dtype_of(c if c in "qQ" else _LOOP_NAMES["d" if c == "e" else c]) for c in lcodes]
             loop_how = (sig[:self.nin], "unsafe" if half else casting, half and lcodes)
     elif casting in ("no", "equiv"):
         # (no dtype= or signature=: the inputs still cast to the loop their dtypes select, under the rule, as
