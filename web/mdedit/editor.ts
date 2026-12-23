@@ -116,7 +116,7 @@ export class Editor {
     const was = this.was, T = this.ends(v), now = this.was, p = this.undos.at(-1);
     this.spots.clear();
     this.edit(kind, (m) => { m.T = T; m.a = m.f = T.length; m.pend = m.slot = m.born = m.rule = null; });
-    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1).was = [was, now].map((w) => w && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
+    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1).was = [was, now].map((w) => w?.T !== undefined && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
   }
   ends(v) {
     if (!v.includes("\r")) { this.was = null; return v; }
@@ -898,7 +898,7 @@ export class Editor {
     const g = L.segs.filter(([s, e]) => e >= m.lo && (s < m.hi || s <= m.lo));
     if (!g.length) return;
     const old = g.map(([s, e]) => m.T.slice(s, e)), now = f(old);
-    m.cut(g.flatMap(([s, e], i) => { let a = 0, x = old[i], y = now[i], z = 0; while (a < x.length && a < y.length && x[a] === y[a]) a++; while (z < x.length - a && z < y.length - a && x[x.length - 1 - z] === y[y.length - 1 - z]) z++; return x === y ? [] : [[s + a, e - z, y.slice(a, y.length - z)]]; }));
+    m.cut([...m.grow(L, now.join("\n")), ...g.flatMap(([s, e], i) => { let a = 0, x = old[i], y = now[i], z = 0; while (a < x.length && a < y.length && x[a] === y[a]) a++; while (z < x.length - a && z < y.length - a && x[x.length - 1 - z] === y[y.length - 1 - z]) z++; return x === y ? [] : [[s + a, e - z, y.slice(a, y.length - z)]]; })]);
   }
 
   /* ---- pasting ---- */

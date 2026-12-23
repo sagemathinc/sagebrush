@@ -65,6 +65,7 @@ for (const [k, kind] of [["- one\n- two\n- three", "bullet"], ["1. one\n2. two\n
 t("‹- a\n  - b\n- c›", (m) => m.block("bullet"), "‹a\n\n- b\n\nc›"); t("‹- - a\n- b›", (m) => m.block("bullet"), "- ‹a\n\nb›");
 t("~~~\n~~|\nKEEP\n~~~", (m) => m.insert("~"), "~~~~\n~~~|\nKEEP\n~~~~"); t("```\n`|x``\nk\n```", D, "````\n`|``\nk\n````"); t("```\n``\n|`\nk\n```", B, "````\n``|`\nk\n````"); t("```\nx|```\nk\n```", E, "````\nx\n|```\nk\n````");
 t("```\nx\n``|\n```", (m) => m.insert("`"), "```\nx\n```\n\n|"); t("```\n```|", (m) => m.insert("a```"), "````\na```|\n````");
+t("| a\\¦x\\|b | c |\n|---|---|", D, "| a\\|\\\\|b | c |\n|---|---|"); t("|C:\\x¦|b|\n|---|---|", B, "|C:\\| |b|\n|---|---|");
 
 // a mark or a link over part of another: none is cut in two, and no letter changes
 const mark = (tag) => (m) => m.toggle(tag), linkTo = (m) => m.link("u"), all = (m) => [m.T, m.leaves.map((L) => m.plain(L)).join("\n")].join(" = ");

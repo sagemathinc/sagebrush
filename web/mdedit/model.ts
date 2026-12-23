@@ -237,18 +237,15 @@ export class Model {
   }
   // other text in a code block, the caret after it; and no line of the code may end the block, so the fence grows with it
   codeCut(L, s, e, text, d = 0) {
-    const T = this.T, ed = [[s, e, text]], F = L.fence;
-    let shift = 0;
-    if (F) {
-      const x = L.segs.length ? T.slice(this.lineStart(s), s) + text + T.slice(e, this.lineEnd(e)) : text;
-      const run = Math.max(0, ...[...x.matchAll(F[0] === "`" ? /`{3,}/g : /~{3,}/g)].map((m) => m[0].length));
-      if (run >= F.length) {
-        const f = F[0].repeat(run + 1), c0 = T.indexOf(F, L.closeAt);
-        shift = f.length - F.length;
-        ed.push([L.openAt, L.openAt + F.length, f], [c0, c0 + F.length, f]);
-      }
-    }
-    this.cut(ed, s + shift + text.length + d);
+    const T = this.T, more = this.grow(L, L.segs.length ? T.slice(this.lineStart(s), s) + text + T.slice(e, this.lineEnd(e)) : text);
+    this.cut([[s, e, text], ...more], s + (more.length ? more[0][2].length - L.fence.length : 0) + text.length + d);
+  }
+  // (the changes that make a code block's fence longer than any in x, lines of its code to be)
+  grow(L, x) {
+    const F = L.fence, run = !F ? 0 : Math.max(0, ...[...x.matchAll(F[0] === "`" ? /`{3,}/g : /~{3,}/g)].map((m) => m[0].length));
+    if (!F || run < F.length) return [];
+    const f = F[0].repeat(run + 1), c0 = this.T.indexOf(F, L.closeAt);
+    return [[L.openAt, L.openAt + F.length, f], [c0, c0 + F.length, f]];
   }
   // an empty paragraph after a block (and the caret in it)
   paragraphAfter(n) {
@@ -402,7 +399,9 @@ export class Model {
     if (L.type === "hr") { this.removeBlock(L); return; }
     if (a === b) return;
     if (L.type === "code") return this.codeCut(L, Math.max(a, this.cs(L)), Math.min(b, this.ce(L)), "");
-    const c = this.cuts(L, a, b);
+    const c = this.cuts(L, a, b), T = this.T;
+    // (a backslash in a table, now before a "|" or another backslash: it stays the letter it was)
+    if (L.type === "cell" && c.list.length === 1 && c.list[0][1] === b && /[\\|]/.test(T[b] ?? "") && /\\*$/.exec(T.slice(Math.max(L.s, a - 64), a))![0].length % 2) c.list[0][2] += T[b] === "|" ? " " : "\\";
     this.a = this.f = a;
     this.cut(c.list, c.caret);
     if (c.pend) this.pend = { at: this.a, ...c.pend };
