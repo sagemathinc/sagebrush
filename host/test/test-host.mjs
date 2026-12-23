@@ -57,12 +57,13 @@ process.env.STUB_LOG = join(home, "stub.log");
   const cr = await client.call("chat.create", { agent: "claude", title: "first" });
   const id = cr.result?.conversation?.id;
   ok(/^[a-z2-7]{16}$/.test(id ?? ""), "chat.create works on the assembled host", cr);
+  ok(/called test-host\b/.test(H.chats.claude.o.system(id)) && H.chats.claude.o.system(id).includes("test-host:~/"), "its agents are told the computer's name and how its files are named");
   await client.call("chat.send", { conversation: id, id: "m1", text: "hello host" });
   ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.type === "turn_finished"), 15_000), "a turn runs on the stub agent, its events notified to the client");
   ok(client.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.text === "stub reply to: hello host"), "…with the reply");
   // (the agent's own tool, through the host's endpoint, for its conversation)
   const r = await H.tools.call(id, "ask_person", { question: "Shall I go on?" });
-  ok(/finish your turn/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
+  ok(/^Asked \(q1\)/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
   const list = await client.call("chat.list", {});
   ok(list.result?.chats?.[0]?.asking === "Shall I go on?", "…and chat.list shows the conversation waiting for the person");
   // (upgrades, from a paired device: the status, and an upgrade refused when the host isn't under a service)

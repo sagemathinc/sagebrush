@@ -7,6 +7,13 @@
 //                                                             conversation's model is always one of their ids)
 //   chat.send {conversation, id, text, steer?, context?}   -> {state: started|delivered|queued|duplicate}  (context:
 //                                                             what's open beside the chat, xchat/context-note.ts)
+//   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
+//                                                             turn?}]}   (its agent's open questions, whole, in the
+//                                                             order asked; chat.list has them in short, `questions`)
+//   chat.answer {conversation, question, id, text, context?} -> {state: as chat.send, or closed}  (id: the message's own,
+//                                                             as chat.send; closed: that question was answered or
+//                                                             dismissed already, and nothing was sent)
+//   chat.dismiss {conversation, question}                  -> {dismissed}   (false: it wasn't open)
 //   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
 //                                                             about 4 MiB; ask again after the last one given)
 //   chat.interrupt {conversation}                          -> {interrupted}
@@ -17,6 +24,7 @@
 // {chats} (when the list changes). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
+import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
@@ -36,6 +44,23 @@ const convOf = (o: Record<string, unknown>) => {
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
 };
+/** A message's own id, its text, and what's open beside the chat (P6): the context is checked here, given to the agent as
+ *  a note after the message, and never logged. */
+const messageOf = (o: Record<string, unknown>) => {
+  const id = str(o, "id", { max: 64 });
+  if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
+  const text = str(o, "text", { max: MAX_MESSAGE });
+  if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
+  if (o.context === undefined) return { id, text };
+  const v = validateContext(o.context);
+  if (!v.ok) throw new VerbError(ERR.BAD_PARAMS, v.why);
+  return { id, text, context: v.value as unknown };
+};
+const questionOf = (o: Record<string, unknown>) => {
+  const q = str(o, "question", { max: 16 });
+  if (!QUESTION_ID_RE.test(q)) throw new VerbError(ERR.BAD_PARAMS, "question: a question's id (q1, q2, …)");
+  return q;
+};
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
 export function registerChatVerbs(t: VerbTable, chats: Chats) {
@@ -51,17 +76,31 @@ export function registerChatVerbs(t: VerbTable, chats: Chats) {
     name: "chat.send",
     params: (raw) => {
       const o = obj(raw);
-      const id = str(o, "id", { max: 64 });
-      if (!MSG_ID_RE.test(id)) throw new VerbError(ERR.BAD_PARAMS, "id: the message's own id (letters, digits, _ and -, at most 64)");
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
-      const text = str(o, "text", { max: MAX_MESSAGE });
-      if (!text.trim()) throw new VerbError(ERR.BAD_PARAMS, "text: a message");
-      // (what's open beside the chat (P6): checked here, given to the agent as a note after the message; never logged)
-      let context: unknown;
-      if (o.context !== undefined) { const v = validateContext(o.context); if (!v.ok) throw new VerbError(ERR.BAD_PARAMS, v.why); context = v.value; }
-      return { conversation: convOf(o), id, text, steer: o.steer === true, context };
+      return { conversation: convOf(o), steer: o.steer === true, m: messageOf(o) };
     },
-    handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { id: p.id, text: p.text, steer: p.steer, ...(p.context !== undefined ? { context: p.context } : {}) }) }; },
+    handler: (p) => { known(p.conversation); if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused); return { state: chats.send(p.conversation, { ...p.m, steer: p.steer }) }; },
+  });
+  t.register({
+    name: "chat.questions",
+    params: (raw) => ({ conversation: convOf(obj(raw)) }),
+    handler: (p) => { known(p.conversation); return { questions: chats.openQuestions(p.conversation) }; },
+  });
+  t.register({
+    name: "chat.answer",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), question: questionOf(o), m: messageOf(o) }; },
+    handler: (p) => {
+      known(p.conversation);
+      if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+      const state = chats.answer(p.conversation, p.question, p.m);
+      if (state === null) throw new VerbError(ERR.BAD_PARAMS, "no such question in this conversation");
+      return { state };
+    },
+  });
+  t.register({
+    name: "chat.dismiss",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), question: questionOf(o) }; },
+    handler: (p) => { known(p.conversation); return { dismissed: chats.dismiss(p.conversation, p.question) }; },
   });
   t.register({
     name: "chat.events",

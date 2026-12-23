@@ -9,7 +9,7 @@ import type { ToolTable } from "./table.ts";
 /** What a watch tool reaches (pr and repo watches read through the host's GitHub sign-in). Files are no part of it: a
  *  file watch has the reach of the agent's own file reading (watches/reach.ts), whatever switch is on. */
 export const WATCH_USES = ["gh"] as const;
-const FILE_DOC = { host: "file {path, regex?} (new lines appended to a file in this host's folders).", read: "file {path, regex?} (new lines appended to a file in your working folder, its path as read takes it)." };
+const FILE_DOC = { host: "file {path, regex?} (new lines appended to a file; path is its address (<host>:~/x), ~/x or the absolute path).", read: "file {path, regex?} (new lines appended to a file in your working folder, its path as read takes it)." };
 /** What an agent is told of the watch tool: file watches only where it can have them. */
 function told(files: "host" | "read" | null) {
   return {

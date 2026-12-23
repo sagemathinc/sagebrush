@@ -35,7 +35,9 @@ conversations open as usual.
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran.
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran. Then,
+  of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
+  note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own.
 
@@ -81,6 +83,9 @@ chat.create {agent: "claude"|"codex", title?}               -> {conversation}
 chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
 chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
+chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
+chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
+chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation}                               -> {interrupted}
 chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
 chat.remove {conversation}                                  -> {removed}
