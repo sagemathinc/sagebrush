@@ -6,7 +6,7 @@
 //   bun web/workspace/test-volume-wrap.mjs
 import { readFileSync } from "node:fs";
 import { deriveEpochKeys } from "./e2e/keys.ts";
-import { openVolumeKey, volumeKeyCommitment, volumeKeyContext, volumeKeyPut } from "./e2e/volume-wrap.ts";
+import { openVolumeKey as openAt, storeVolumeKey, volumeKeyCommitment, volumeKeyContext, volumeKeyPut } from "./e2e/volume-wrap.ts";
 import { SEALED_VOLUME_KEY, volumeKeyPutMessage } from "./e2e/volume-key.mjs";
 import { b64, unb64, verifyStrict } from "./e2e/core/sealed-prims.mjs";
 import { keyFromSeed } from "./fleet/core/ed25519.mjs";
@@ -18,6 +18,9 @@ const hex = (b) => Buffer.from(b).toString("hex"), un = (s) => new Uint8Array(Bu
 const why = async (f) => { try { await f(); return "opened"; } catch (e) { return e.why ?? `${e.name}: ${e.message}`; } };
 /** This device's record of first-seen commitments, in memory. */
 const firstSeen = (init = {}) => { const m = new Map(Object.entries(init)); return { m, get: async (v) => m.get(v) ?? null, keep: async (v, c) => { if (!m.has(v)) m.set(v, c); return m.get(v); } }; };
+
+// (opened as the current epoch's, unless a case says which epoch is current)
+const openVolumeKey = (p) => openAt({ currentEpoch: p.keys.n, ...p });
 
 const V = JSON.parse(readFileSync(new URL("./e2e/vectors/volume-key.json", import.meta.url), "utf8"));
 const rowOf = (c, over = {}) => ({ key_gen: c.keyGen, recipient_kind: "account-epoch", recipient_id: String(c.epoch), alg: 1, commitment: c.commitment, sealed: b64(un(c.sealed)), ...over });
@@ -55,6 +58,8 @@ const signed = async (account, b, over = {}) => verifyStrict(dev.raw, await volu
 {
   const mk = un(c0.mk), seen = firstSeen();
   const b = await put(k0, mk, seen);
+  ok(seen.m.size === 0, "making a PUT keeps nothing as seen");
+  await openVolumeKey({ keys: k0, vid, rows: [b], seen });
   ok(b.key_gen === 1 && b.recipient_kind === "account-epoch" && b.recipient_id === "0" && b.alg === 1 && unb64(b.sealed).length === SEALED_VOLUME_KEY && b.commitment === c0.commitment && await signed(c0.account, b), "a PUT for epoch 0: the row's columns, signed");
   ok(hex(mk) === c0.mk, "the caller's key is left as it was");
   // (the signature covers every column: change any one and it no longer verifies)
@@ -67,6 +72,34 @@ const signed = async (account, b, over = {}) => verifyStrict(dev.raw, await volu
   ok(hex(await openVolumeKey({ keys: k0, vid, rows, seen: firstSeen() })) === c0.mk && hex(await openVolumeKey({ keys: k7, vid, rows, seen: firstSeen() })) === c0.mk, "with both rows kept, either epoch's keys open the volume");
   ok(await why(() => openVolumeKey({ keys: k7, vid, rows: [b], seen })) === "no_row_for_epoch", "no row for the new epoch yet: said as such");
   ok(await why(() => openVolumeKey({ keys: k0, vid, rows: [], seen })) === "no_row_for_epoch", "no rows at all: an error, never an empty volume");
+}
+
+// ---- a row of an epoch before the current one: whoever was removed as that epoch ended has its keys
+{
+  const open = (seen, o = {}) => why(() => openAt({ keys: k0, currentEpoch: 7, vid, rows: [rowOf(c0)], seen, ...o }));
+  const never = firstSeen();
+  ok(await open(never) === "older_epoch_unseen" && never.m.size === 0, "an older epoch's row, for a volume this device never saw: refused, nothing kept");
+  ok(await open(firstSeen({ [vid]: c0.commitment })) === "opened", "(its control) a device that saw the volume before opens it, to seal it again");
+  ok(await open(firstSeen({ [vid]: c0.commitment.replace(/^./, "_") })) === "other_commitment", "…unless it is another key than it saw");
+  ok(await open(firstSeen(), { rows: [rowOf(c0), rowOf(c1)] }) === "older_epoch_unseen" && await open(firstSeen(), { keys: k7, rows: [rowOf(c0), rowOf(c1)] }) === "opened", "with the current epoch's row there too, that one opens and the older still doesn't");
+  ok(await open(firstSeen(), { currentEpoch: undefined }) === "bad_input" && await open(firstSeen(), { keys: k7, currentEpoch: 0 }) === "bad_input", "the current epoch must be given, and none is after it");
+}
+
+// ---- storing: the PUT, then the stored row read back and opened
+{
+  const mine = un(c0.mk), theirs = new Uint8Array(64).fill(5);
+  const server = (rows = [], spoil = (b) => b) => ({ stored: rows, put: async (v, b) => { if (rows.length) return "exists"; rows.push(spoil(b)); return "stored"; }, rows: async () => rows });
+  const store = (o) => storeVolumeKey({ keys: k0, vid, mk: mine, chainGeneration: V.put.input.chainGeneration, signer, ...o });
+  const s1 = firstSeen(), got = await store({ server: server(), seen: s1 });
+  ok(hex(got) === c0.mk && s1.m.get(vid) === c0.commitment, "a key stored, read back and opened: only then is its commitment kept");
+  // (another tab stored first, with a key of its own)
+  const first = await put(k0, theirs, firstSeen()), s2 = firstSeen();
+  const won = await store({ server: server([first]), seen: s2 });
+  ok(hex(won) === hex(theirs) && s2.m.get(vid) === first.commitment, "another tab stored first: this one gets that key, and isn't locked out of the volume");
+  const s3 = firstSeen();
+  ok(await why(() => store({ seen: s3, server: { put: async () => { throw new Error("offline"); }, rows: async () => [] } })) === "Error: offline" && s3.m.size === 0, "a PUT that fails keeps nothing as seen");
+  const s4 = firstSeen();
+  ok(await why(() => store({ seen: s4, server: server([], (b) => ({ ...b, sealed: b64(new Uint8Array(93).fill(1)) })) })) === "wont_open" && s4.m.size === 0, "a stored row that doesn't open is found at once, nothing kept");
 }
 
 // ---- what a device refuses

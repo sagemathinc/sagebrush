@@ -159,7 +159,11 @@ try {
   const p1 = await put(lap, VOL, 0, row0);
   const g1 = await keys(VOL);
   ok(p1.status === 201 && p1.stored === "new" && p1.key_gen === 1 && p1.recipient_kind === "account-epoch" && p1.recipient_id === "0" && p1.generation === state.generation, `a current device's signed row is stored (${p1.status} ${p1.error ?? ""} ${p1.message ?? ""})`);
-  ok(g1.status === 200 && g1.keys.length === 1 && JSON.stringify(g1.keys[0]) === JSON.stringify({ key_gen: 1, recipient_kind: "account-epoch", recipient_id: "0", alg: 1, commitment: COMMIT(VOL), sealed: b64(row0), signer: lap.id, generation: state.generation, seq: state.seq }), "it reads back byte for byte, every column, with its signer, generation and chain position");
+  ok(g1.status === 200 && g1.keys.length === 1 && JSON.stringify({ ...g1.keys[0], sig: undefined }) === JSON.stringify({ key_gen: 1, recipient_kind: "account-epoch", recipient_id: "0", alg: 1, commitment: COMMIT(VOL), sealed: b64(row0), signer: lap.id, generation: state.generation, seq: state.seq }), "it reads back byte for byte, every column, with its signer, generation and chain position");
+  {
+    const k = g1.keys[0], msg = await volumeKeyPutMessage({ account: ctx.account, chainGeneration: k.generation, vid: VOL, keyGen: k.key_gen, recipientKind: k.recipient_kind, recipientId: k.recipient_id, alg: k.alg, sealed: new Uint8Array(Buffer.from(k.sealed, "base64url")), commitment: k.commitment, signer: k.signer });
+    ok(await verifyStrict(lap.sign.raw, msg, new Uint8Array(Buffer.from(k.sig ?? "", "base64url"))), "and with its signature, which verifies over the row as given, by the device it names");
+  }
   const p2 = await put(lap, VOL, 0, row0);
   ok(p2.status === 200 && p2.stored === "same", `the same PUT again is answered as stored (${p2.status})`);
   const p3 = await put(phone, VOL, 0, seal(0));

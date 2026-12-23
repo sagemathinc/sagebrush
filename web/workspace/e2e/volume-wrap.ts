@@ -4,6 +4,8 @@
 // What a device refuses, whatever the server says:
 //   - any key generation but 1. A second one needs a signed chain entry naming it, which doesn't exist yet;
 //   - a commitment other than the first this device saw for the volume (FirstSeen keeps it), or two in one answer;
+//   - a row of an epoch before the current one, for a volume it has never seen: whoever was removed when that epoch
+//     ended still has its keys, and with the server could plant a key of their own;
 //   - a wrap that isn't the one encoding, doesn't open for exactly this row, or holds another key than its commitment's.
 // Each is a VolumeKeyError with its own `why`. None of them ever means "this volume is empty".
 import { VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_GENERATION, SEALED_VOLUME_KEY, volumeKeyPutMessage } from "./volume-key.mjs";
@@ -16,7 +18,7 @@ import { unwrapKey, wrapKey, type WrapContext } from "../../../host/src/protocol
 /** restic's MasterKey as bytes: encrypt (32), mac.k (16), mac.r (16). */
 export const VOLUME_KEY = 64;
 
-export type VolumeKeyWhy = "bad_input" | "other_generation" | "other_commitment" | "no_row_for_epoch" | "unknown_format" | "wont_open" | "wrong_key";
+export type VolumeKeyWhy = "bad_input" | "other_generation" | "other_commitment" | "no_row_for_epoch" | "older_epoch_unseen" | "unknown_format" | "wont_open" | "wrong_key";
 export class VolumeKeyError extends Error {
   constructor(readonly why: VolumeKeyWhy, message: string) { super(message); this.name = "VolumeKeyError"; }
 }
@@ -25,7 +27,8 @@ const no = (why: VolumeKeyWhy, message: string): never => { throw new VolumeKeyE
 /** A row as the server gives it. */
 export type VolumeKeyRow = Readonly<{ key_gen: number; recipient_kind: string; recipient_id: string; alg: number; commitment: string; sealed: string }>;
 
-/** The commitment this device first saw for each volume, kept on the device. */
+/** The commitment this device first saw for each volume, kept on the device: only ever that of a stored row it opened,
+ *  never of a key it was about to store (another device's may be stored first, and is then the volume's key). */
 export interface FirstSeen {
   get(vid: string): Promise<string | null>;
   /** Keep `commitment` if the volume has none yet; answers with the one that is kept, so the first of two calls wins. */
@@ -60,10 +63,7 @@ async function keepFirst(seen: FirstSeen, vid: string, commitment: string): Prom
   if (await seen.keep(vid, commitment) !== commitment) no("other_commitment", "This volume's key isn't the one this device saw first.");
 }
 
-/**
- * The body of the PUT that stores `mk` for one epoch: at a volume's creation, and again by a current device after each
- * new epoch. The caller keeps `mk` and clears it.
- */
+/** The body of the PUT that stores `mk` for one epoch (storeVolumeKey sends it). Nothing is kept as seen here. */
 export async function volumeKeyPut(p: {
   keys: EpochKeys; vid: string; mk: Uint8Array; seen: FirstSeen; chainGeneration: string; signer: { id: string; sign(msg: Uint8Array): Promise<Uint8Array> };
 }): Promise<{ key_gen: number; recipient_kind: "account-epoch"; recipient_id: string; alg: number; sealed: string; commitment: string; signer: string; sig: string }> {
@@ -72,25 +72,46 @@ export async function volumeKeyPut(p: {
   const commitment = await volumeKeyCommitment(account, p.vid, p.mk);
   await sameAsFirst(p.seen, p.vid, commitment);
   const sealed = await wrapKey(p.keys.wrap, volumeKeyContext(account, p.vid, epoch), p.mk);
-  await keepFirst(p.seen, p.vid, commitment);
   const row = { key_gen: VOLUME_KEY_GENERATION, recipient_kind: "account-epoch" as const, recipient_id: String(epoch), alg: VOLUME_KEY_ALG, commitment, signer: p.signer.id };
   const msg = await volumeKeyPutMessage({ account, chainGeneration: p.chainGeneration, vid: p.vid, keyGen: row.key_gen, recipientKind: row.recipient_kind, recipientId: row.recipient_id, alg: row.alg, sealed, commitment, signer: row.signer });
   return { ...row, sealed: b64(sealed), sig: b64(await p.signer.sign(msg)) };
 }
 
+/** The server's two calls, for storeVolumeKey. */
+export interface VolumeKeyServer {
+  /** "stored" (new, or the same again), or "exists" (409 key_exists or commit_mismatch: another row was first); throws for anything else */
+  put(vid: string, body: Awaited<ReturnType<typeof volumeKeyPut>>): Promise<"stored" | "exists">;
+  rows(vid: string): Promise<readonly VolumeKeyRow[]>;
+}
+
 /**
- * The volume's key, from the server's rows for it, opened with one epoch's keys. `no_row_for_epoch`: the volume isn't
- * sealed for this epoch (yet); the caller tries the epoch before, and then stores a row for the current one.
+ * Store `mk` for the current epoch (`keys`), at a volume's creation and again by a current device after each new epoch,
+ * then read the stored row back and open it. Answers with the key that is stored, which is the volume's: another's if
+ * another device stored first. Nothing may be written to the volume before this returns, and only with that key: a row
+ * is never replaced, so a bad one must be found while the volume is still empty.
+ */
+export async function storeVolumeKey(p: Parameters<typeof volumeKeyPut>[0] & { server: VolumeKeyServer }): Promise<Uint8Array> {
+  await p.server.put(p.vid, await volumeKeyPut(p));
+  return openVolumeKey({ keys: p.keys, currentEpoch: p.keys.n, vid: p.vid, rows: await p.server.rows(p.vid), seen: p.seen });
+}
+
+/**
+ * The volume's key, from the server's rows for it, opened with one epoch's keys. `currentEpoch` is the verified key
+ * chain's. `no_row_for_epoch`: the volume isn't sealed for this epoch (yet); a device that has opened the volume before
+ * tries the epoch before, and then stores a row for the current one. One that hasn't gets `older_epoch_unseen` there.
  * The caller clears the 64 bytes when done.
  */
-export async function openVolumeKey(p: { keys: EpochKeys; vid: string; rows: readonly VolumeKeyRow[]; seen: FirstSeen }): Promise<Uint8Array> {
+export async function openVolumeKey(p: { keys: EpochKeys; currentEpoch: number; vid: string; rows: readonly VolumeKeyRow[]; seen: FirstSeen }): Promise<Uint8Array> {
   const { account, epoch } = place(p.keys, p.vid);
+  if (!Number.isSafeInteger(p.currentEpoch) || epoch > p.currentEpoch) no("bad_input", "the current epoch is the key chain's, and no later one has keys");
   // (every row first, not only the one that will be opened: an answer holding a row this device must refuse is refused)
   for (const r of p.rows) {
     if (r.key_gen !== VOLUME_KEY_GENERATION) no("other_generation", `The server has key generation ${r.key_gen} for this volume, which no signed record names.`);
     if (r.commitment !== p.rows[0].commitment) no("other_commitment", "The server has two different keys for this volume.");
     await sameAsFirst(p.seen, p.vid, r.commitment);
   }
+  if (epoch < p.currentEpoch && await p.seen.get(p.vid) === null)
+    no("older_epoch_unseen", "This volume isn't sealed for the current epoch yet. A device that has opened it before must do that.");
   const row = p.rows.find((r) => r.recipient_kind === "account-epoch" && r.recipient_id === String(epoch));
   if (!row) return no("no_row_for_epoch", `This volume's key isn't sealed for epoch ${epoch}.`);
   let sealed: Uint8Array;
