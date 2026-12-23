@@ -1549,9 +1549,16 @@ class Polynomial:
             ring = other._ring
         return Polynomial(ring, coeffs)
 
-    def _inexact(self, other):
+    def _inexact(self, other, scale=False):
         # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is
-        # over RR, as Sage)
+        # over RR, as Sage; a residue moves one over ZZ to its ring, and one over QQ to its
+        # field when it scales it, by * or / only: (x/2 + 1)*GF(7)(2) is x + 2)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(other, (ff.IntegerMod, ff.FiniteFieldElement)):
+            K = other.parent()
+            if self._ring._base is ZZ or scale and self._ring._base is QQ and K.is_field() and ff._is_finite_field(K):
+                return PolynomialRing(K, self._ring._name)([K(c) for c in self.list()])
+            return None
         import _sage_rpoly
         return _sage_rpoly.lift(self, other)
 
@@ -1602,7 +1609,7 @@ class Polynomial:
     def __mul__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L = self._inexact(other, True)
             return NotImplemented if L is None else L * other
         if not self._c or not o._c:
             return self._make([], o)
@@ -1629,7 +1636,7 @@ class Polynomial:
     def __rmul__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L = self._inexact(other, True)
             return NotImplemented if L is None else other * L
         return self.__mul__(other)
 
@@ -1855,7 +1862,7 @@ class Polynomial:
     def __truediv__(self, other):
         o = self._coerce(other)
         if o is None:
-            L = self._inexact(other)
+            L = self._inexact(other, True)
             return NotImplemented if L is None else L / other
         if not _is_polynomial(other) and o.degree() <= 0:
             # a number: a polynomial over the fraction field of the base

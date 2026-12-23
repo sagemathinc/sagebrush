@@ -404,6 +404,10 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `g.subs(GF(7)(0))`, `g = u^2 + 3*u + 5` in `ZZ[u]` | `u^2 + 3*u + 5` | `5` in `GF(7)` |
 | `(u^2 + 3*v + 1)^3` in `(Z/6)[u,v]` | `u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^20*u^2*v + ...` | the same without the terms `0*...` |
 | `a*x < (a + 1)*x`, `(a + 1)*x < a*x` in `GF(9)[x,y]` or `QQ(sqrt(2))[x,y]` | `True`, `True` | `True`, `False` |
+| `5*W + 3*w`, `W` in `ZZ[x]/(x^3 + 2)`, `w` in `GF(7)[x]/(x^3 + 2)` | `8*w` over `ZZ` (and `3*w + 5*W` is `w` over `GF(7)`) | `w` over `GF(7)`, in both orders |
+| `5*W + 2*w - 7*w`, the same rings | `7*w` | `0` |
+| `w + c*v`, `v` in `GF(49)[x]/(x^3 + 2)`, `c` the generator of `GF(49)` | `ValueError: c is not in the image of ...` | `(c + 1)*w` over `GF(49)` |
+| `(x + 3)/Zmod(6)(5)`, `x` in `ZZ[x,y]` | `TypeError: self must be an integral domain` | `5*x + 3` over `Z/6` |
 
 Proofs:
 - **Division.**  Over a field the quotient `q` and remainder `r` of `f` by `g` are the unique polynomials with
@@ -419,6 +423,13 @@ Proofs:
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
 - **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
+- **Quotients of `ZZ[x]` and `GF(7)[x]`.**  Reduction modulo 7 is a ring map from `ZZ[x]/(x^3 + 2)` to
+  `GF(7)[x]/(x^3 + 2)`.  There is none the other way: 7 is zero in the second ring and not in the first.  So a sum lies
+  in the second, where `5 + 3 = 1` and `5 + 2 - 7 = 0`.  Sage gives that ring for the sum in the other order.
+- **Quotients over `GF(7)` and `GF(49)`.**  `GF(7)` is contained in `GF(49)` and the modulus is the same, so `w` maps
+  to `v`, and `v + c*v = (c + 1)*v`.
+- **Division by a unit.**  `5*5 = 25 = 1` modulo 6, so `1/5 = 5` and `5*(x + 3) = 5*x + 15 = 5*x + 3`.  Sage's
+  `(x + 3)*(1/Zmod(6)(5))` gives the same.
 
 Basis: the project's rule to keep an answer that is proved right where Sage's is wrong.  Pinned by
 `test/sage-polynomial-deviations.test.ts`.

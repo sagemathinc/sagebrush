@@ -7,7 +7,8 @@ for B in (ZZ, QQ, GF(2), GF(7), GF(101), GF(2^31 - 1), Zmod(4), Zmod(6), Zmod(7)
         L = [R(0), R(1), R(3), R(-1), x, -x, y, -y, x + y, x - y, -x + y, -x - y, x^2 - 1, x^2 + 1, -x^2 + y, x*y,
              3*x + 5, -4*x + 5, x + 2*y + 3, x + 2*y - 3, -3*x, 2*x, 5*x]
         print(B, o, "".join("<" if a < b else "=" if a == b else ">" for a in L for b in L))
-        print(sorted(L))
+        if B in (ZZ, QQ):  # (over a residue ring the order is cyclic, 0 < -x < x < 0: no sorted list)
+            print(sorted(L))
 for B in (GF(9, 'a'), QuadraticField(2, 'a')):
     R = PolynomialRing(B, 'x,y')
     x, y = R.gens()

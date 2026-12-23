@@ -5,6 +5,7 @@ evaluation, derivatives and partial fractions.  The polynomials only need
 gcd, quo_rem (or //), arithmetic and leading_coefficient."""
 
 from fractions import Fraction as _F
+import math as _math
 import sys as _sys
 
 
@@ -79,17 +80,43 @@ class _FractionField(_ParentMethods):
             # converted, and a denominator that vanishes refused (QQ(t)'s
             # 1/5 was returned unchanged by GF(5)(t), the systematic
             # review's R2-EXT-F9)
-            n, d = R(num._num), R(num._den)
-            if not d:
+            f = self._quotient(num._num, R(1)), self._quotient(num._den, R(1))
+            if not f[1]:
                 raise ZeroDivisionError("the denominator of %r is zero in %r" % (num, self))
-            return FractionFieldElement(n, d)
+            return f[0] / f[1]
+        if den is None and hasattr(num, "_num") and hasattr(num, "_den"):
+            # (a fraction in several variables, of which it has this one)
+            return self(num._num) / self(num._den)
         if den is None and _over_zz(R) and (isinstance(num, _F) or type(num).__name__ == "Rational"):
             # (F(1/2) is 1/2 in Frac(ZZ[x]))
             q = _F(num)
             return FractionFieldElement(R(q.numerator), R(q.denominator))
-        num = R(num) if not _is_poly(num, R) else num
-        den = R(1) if den is None else (R(den) if not _is_poly(den, R) else den)
+        return self._quotient(num, R(1) if den is None else den)
+
+    def _quotient(self, num, den):
+        """num/den in this field: over ZZ, polynomials with rational coefficients have the denominators cleared."""
+        R = self._R
+        k = 1
+        if _over_zz(R):
+            for p in (num, den):
+                if hasattr(p, "coefficients") and hasattr(p, "base_ring") and repr(p.base_ring()) == "Rational Field":
+                    k *= _math.lcm(*[_F(c).denominator for c in p.coefficients()])
+        num, den = (p if _is_poly(p, R) else R(p) for p in (num * k if k != 1 else num, den * k if k != 1 else den))
         return FractionFieldElement(num, den)
+
+    def __contains__(self, x):
+        """Whether x equals an element of the field.
+
+        EXAMPLES::
+
+            sage: F = ZZ['x'].fraction_field(); x = QQ['x'].gen()
+            sage: x/2 in F, 1/x in F, QQ['y'].gen() in F, 1/2 in ZZ['x']
+            (True, True, False, False)
+        """
+        try:
+            return bool(self(x) == x)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return False
 
     def ring(self):
         """The polynomial ring.
@@ -273,6 +300,8 @@ def _meet_quotient(a, b):
         sage: R.<x> = ZZ[]; Q.<w> = R.quotient(x^2 + 1)
         sage: w + 1/2, (w + 10)*GF(7)(1)
         (w + 1/2, w + 3)
+        sage: S = GF(7)['x']; v = S.quotient(S.gen()^2 + 1, 'w').gen(); (v + w + 10).parent() is v.parent(), v == w
+        (True, True)
         sage: R.<x> = QQ[]; Q.<w> = R.quotient(x^2 + 1); w + GF(7)(1)
         Traceback (most recent call last):
         ...
@@ -288,12 +317,18 @@ def _meet_quotient(a, b):
         c = a._coerce(b)
         if c is not None or S._name != Q._name or str(S._R.variable_name()) != str(R.variable_name()) or S._f.degree() != Q._f.degree():
             return a, c
-        # (one modulus over two rings of one characteristic: over the larger)
-        C = _exact_meet(B, S._R.base_ring()) if B.characteristic() == S._R.base_ring().characteristic() else None
-        for U, V in ((Q, S), (S, Q)):
-            if C is not None and C == U._R.base_ring() and _over(V._f, U._R) == U._f:
-                return tuple(e if e._S is U else U(_over(e._p, U._R)) for e in (a, b))
-        return a, None
+        # (one modulus over two rings: over the ring where the coefficients meet, GF(7) for ZZ and GF(7))
+        C = _exact_meet(B, S._R.base_ring())
+        if C is None or C.characteristic() == 1:
+            return a, None
+        U = Q if C == B else S if C == S._R.base_ring() else None
+        T = U._R if U is not None else PolynomialRing(C, str(R.variable_name()))
+        f = _over(Q._f, T)
+        if f != _over(S._f, T) or f.degree() != Q._f.degree():
+            return a, None
+        if U is None:
+            U = QuotientRing_(T, f, Q._name)
+        return tuple(e if e._S is U else U(_over(e._p, T)) for e in (a, b))
     if isinstance(b, (FractionFieldElement, MFraction)):
         return False
     if isinstance(b, MPolynomial):
@@ -1313,6 +1348,19 @@ class QuotientRing_:
             # representative is then reduced modulo f
             if x._S._R == self._R and not (x._S._f % self._f):
                 return QuotientElement(self, x._p % self._f)
+            # (one modulus over a ring that maps to this one's: ZZ to GF(7))
+            C, B = x._S._R.base_ring(), self._R.base_ring()
+            if C != B and x._S._name == self._name and str(x._S._R.variable_name()) == str(self._R.variable_name()) and (
+                    _exact_meet(B, C) == B and _over(x._S._f, self._R) == self._f):
+                return QuotientElement(self, _over(x._p, self._R))
+            # (a conversion asked for lifts: the coefficients converted, if they and the modulus's are in this ring)
+            if C != B and str(x._S._R.variable_name()) == str(self._R.variable_name()):
+                try:
+                    p, f = self._R(x._p), self._R(x._S._f)
+                except (TypeError, ValueError, ArithmeticError):
+                    p = None
+                if p is not None and p.parent() == self._R and f.parent() == self._R and f and not (f % self._f):
+                    return QuotientElement(self, p % self._f)
             raise TypeError("no natural map from %r to %r" % (x._S, self))
         p = self._R(x)
         if p.parent() is not self._R and p.parent() != self._R and self._f.degree() > 0:
@@ -1424,7 +1472,10 @@ class QuotientRing_:
 
     def __contains__(self, x):
         if isinstance(x, QuotientElement):
-            return x._S == self
+            try:
+                return x._S == self or bool(self(x) == x)
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                return False
         if _finite_polynomial(self._R, x) and (not _compatible(self._R, x) or x.base_ring().characteristic() == 1):
             return False
         try:
