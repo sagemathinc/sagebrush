@@ -2398,7 +2398,8 @@ for (const how of ["landed", "refused", "not saved yet"]) {
   ok(note && held && e.text === "typed" && t.store.state === "diskChanged", "typed just before a reopen failed, the note then saved as it is: the edit is still held: " + JSON.stringify({ note, held, text: e.text, state: t.store.state }));
   t.store.close();
 }
-// the note's own text replaced, no cell added: a document like any other; it never has the note's cell id outside this page
+// the note's own text replaced, no cell added: a document like any other, its cell the same one (one id) in the editor,
+// the draft and the file
 for (const answer of ["Overwrite", "Reload"]) for (const beside of [false, true]) {
   const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store, t.doc);
   t.p.missing = true; await e.attach();
@@ -2408,8 +2409,27 @@ for (const answer of ["Overwrite", "Reload"]) for (const beside of [false, true]
   t.p.missing = false; await e.attach(); await t.c.advance(MIN_GAP * 2);
   const text = e.text, asked = t.store.state, wrote = t.p.count("write");
   if (answer === "Reload") { const d = t.store.reload(); ok(d?.cells[0].code === "x = 1" && !t.store.unsynced(), `the note's text replaced${beside ? ", a cell beside it" : ""}: Reload shows the file, nothing unsaved`); } else await overwriteAs(t, e);
-  ok(draft.includes("typed") && !draft.includes(note) && text === want && asked === "diskChanged" && !wrote && (answer === "Reload" || (sourcesOf(t.p.text).join("|") === want && !t.p.text.includes(note) && !t.store.unsynced())),
+  ok(draft.includes("typed") && draft.includes(note) && e.doc.cells[0].id === note && text === want && asked === "diskChanged" && !wrote && (answer === "Reload" || (sourcesOf(t.p.text).join("|") === want && JSON.parse(t.p.text).cells[0].id === note && !t.store.unsynced())),
     `the note's text replaced${beside ? ", a cell beside it" : ""} (${answer}): drafted, shown and asked: ` + JSON.stringify({ draft: draft.length, text, asked, wrote, file: sourcesOf(t.p.text) }));
+  t.store.close();
+}
+// ... and that cell is the person's from then on: emptied, or with the note's words in it, it is saved like any other, and an
+// edit from outside is followed. The note itself, asked to be saved late, is still never written, and the next note's cell is
+// another one
+for (const how of ["check", "reopen"]) for (const outside of [false, true]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("x = 1"), { writes: true }), e = editorOf(t.store);
+  t.p.missing = true; await e.attach();
+  const note = structuredClone(e.doc), id = note.cells[0].id, put = async (code) => { e.type({ ...e.doc, cells: [{ ...e.doc.cells[0], code }] }); e.flush(); await t.c.advance(MIN_GAP * 2); };
+  await put("typed"); t.p.missing = false; t.p.edit(nb("outside"));
+  await (how === "check" ? t.store.check() : e.attach());
+  const over = await overwriteAs(t, e), seen = [], see = () => { const c = JSON.parse(t.p.text).cells; seen.push(c.length === 1 && e.doc.cells.length === 1 && c[0].id === id && e.doc.cells[0].id === id && [c[0].source].flat().join("") === e.text && !t.store.unsynced() ? e.text : { file: c, editor: e.doc.cells }); };
+  see();
+  if (outside) { const f = JSON.parse(t.p.text); f.cells[0].source = "next"; t.p.edit(JSON.stringify(f)); await t.store.check(); await t.c.advance(MIN_GAP * 2); see(); }
+  await put(""); see(); await put("Can't open it"); see();
+  const late = await t.store.save(note).catch((x) => x.message), copy = await t.store.saveAsCopy(note).catch((x) => x.message); await t.c.advance(MIN_GAP * 2); see();
+  ok(over === "saved" && JSON.stringify(seen) === JSON.stringify(["typed", ...(outside ? ["next"] : []), "", "Can't open it", "Can't open it"]) && late !== "saved" && !/my copy/.test(copy), `the note's cell after Overwrite (asked by a ${how}${outside ? ", then edited outside" : ""}): one cell, one id, every edit saved: ` + JSON.stringify({ over, seen, late, copy }));
+  t.p.missing = true; await e.attach();
+  ok(/Can't open/.test(e.text) && e.doc.cells[0].id !== id, `the next note after it (${how}${outside ? ", edited outside" : ""}) has a cell of its own`);
   t.store.close();
 }
 // ... changed only in part, or emptied, it is still the note: never written

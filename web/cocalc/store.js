@@ -38,8 +38,15 @@ const GONE = "This file was deleted or renamed in CoCalc. Your changes are kept 
 const MISSING = Object.freeze({ text: null, key: null, sha256: null, doc: null, missing: true });
 const notFound = () => Object.assign(new Error("the file was deleted or renamed in CoCalc"), { code: "NOT_FOUND" });
 // (the document refuse() returns: never a document to write anywhere, the file or a copy)
-// (one marker per page, so a real notebook's cell named "cocalc-refused" saves normally)
-const placeholderId = "cocalc-refused-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+// (its cell's id is this page's own marker, so a real notebook's cell named "cocalc-refused" saves normally. Once a person's
+//  text took the note's place (claimNote) the cell is theirs, under that same id in the editor, the draft and the file: true
+//  here, and the next refusal's cell gets a new one)
+const noteIds = new Map();
+const newNoteId = () => {
+  const id = "cocalc-refused-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  noteIds.set(id, false);
+  return id;
+};
 // (the note's own words, either of its sentences: with neither left, a person's text took its place)
 const isNote = (code) => /Can't open |nothing here is saved to it\./.test(code ?? "");
 const placeholderRefused = () => Object.assign(new Error("not saved: this file couldn't be opened here"), { refused: true });
@@ -69,6 +76,7 @@ export class CocalcProjectStore {
     this.editGen = 0; this.savedGen = 0; this.running = 0; this.refusedDoc = null;
     // (every placeholder this store returned, as its exact text: a document equal to one holds nothing of the user's)
     this.refusedShown = new Set();
+    this.noteId = null; // (the id of its cell)
     // (the one shown now, as keepPlaceholder needs it: its text (null: any of them, after kept()); the last edit made
     //  before it was shown; the stamp counter at each edit since, so a snapshot settles only the edits it holds; the
     //  newest snapshot with an edit of it on, null once undone, and the refused document that one replaced, if any; and
@@ -92,7 +100,7 @@ export class CocalcProjectStore {
     //  document never replaces a newer one as the one pending, queued or kept as the draft)
     // The entry with writes off supplies a read-only view and no drafts.
     this.writesEnabled = writes || !!drafts || session?.caps?.write !== false;
-    this.docStamps = new WeakMap(); this.typedDocs = new WeakMap();
+    this.docStamps = new WeakMap();
     this.stampSeq = 0; this.newestStamp = 0; this.queuedStamp = 0;
     this.writeTimer = null; this.writeBackoff = 0; this.lastError = null; this.lastFail = 0;
     // (the page is being asked, "diskChanged", or held by Cancel, "held": kept apart from the state shown, so a pause
@@ -324,7 +332,7 @@ export class CocalcProjectStore {
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
   save(doc, opts = null) {
-    doc = this.typedOver(doc);
+    this.claimNote(doc);
     if (this.isPlaceholder(doc)) {
       // (never written; but in the refused state it is this tab's newest document, the refusal shown with any edit made
       //  on it, so it is kept as the refused one: a reconnect reads the file over it only if it holds no edit (#6279).
@@ -462,20 +470,19 @@ export class CocalcProjectStore {
    *  project's file (annex §1.11): the page offers them. */
   onOffer(cb) { this.offerListeners.add(cb); return () => this.offerListeners.delete(cb); }
 
-  // The note's text replaced in its own cell: the person's document like any other, under a cell id of its own (the marker
-  // is never drafted or written). One object per snapshot, so a retry of it keeps its stamp.
-  typedOver(doc) {
-    if (!this.writesEnabled || !Array.isArray(doc?.cells)) return doc;
-    const note = doc.cells.find((c) => c?.id === placeholderId);
-    if (!note || isNote(note.code) || !doc.cells.some((c) => c?.code?.trim())) return doc;
-    let own = this.typedDocs.get(doc);
-    if (!own) this.typedDocs.set(doc, own = { ...doc, cells: doc.cells.map((c) => (c === note ? { ...c, id: "typed-" + placeholderId.slice(-8) } : c)) });
-    return own;
+  // The note's text replaced in its own cell: that cell is the person's from here on, and `doc` a document like any other.
+  claimNote(doc) {
+    if (!this.writesEnabled || !Array.isArray(doc?.cells)) return;
+    const note = doc.cells.find((c) => noteIds.get(c?.id) === false);
+    if (note && !isNote(note.code) && doc.cells.some((c) => c?.code?.trim())) noteIds.set(note.id, true);
   }
 
-  // The exact marker also protects a placeholder edited on this page.
+  // The exact marker also protects a placeholder edited on this page. A cell claimed from a note is one again only with the
+  // note's words, while that note is shown (an edit of it undone), or as the exact note, saved late.
   isPlaceholder(doc) {
-    return (this.writesEnabled && placeholderShape(doc, this.path)) || (Array.isArray(doc?.cells) && doc.cells.some((c) => c?.id === placeholderId));
+    if (!Array.isArray(doc?.cells)) return false;
+    if (this.writesEnabled && placeholderShape(doc, this.path)) return true;
+    return doc.cells.some((c) => noteIds.has(c?.id) && (!noteIds.get(c.id) || (this.placeholderShown && c.id === this.noteId && isNote(c.code)) || this.uneditedPlaceholder(doc)));
   }
 
   // (a draft of `doc` as asked to be saved; kept in IndexedDB; a failure to keep it is said, never silent: a plan review finding)
@@ -845,7 +852,7 @@ export class CocalcProjectStore {
   overwrite(doc) {
     // Refuse before adopting the outside version or pumping an older ARCHIVED write (#15980).
     if (dialogReadOnly(this)) return Promise.reject(readOnlyRefused());
-    doc = this.typedOver(doc);
+    this.claimNote(doc);
     if (this.isPlaceholder(doc)) return Promise.reject(placeholderRefused());
     // The dialog takes a fresh snapshot. For a retry of an older snapshot use the newest kept edit.
     const stamp = this.docStamps.get(doc);
@@ -898,10 +905,10 @@ export class CocalcProjectStore {
    *  exclusive create (an existing file is never replaced; a taken name gets " 2", " 3" ...).  Resolves the new path;
    *  the page then opens it (the original file is left as it is on disk). */
   async saveAsCopy(doc, date = new Date(this.env.now()), { userEntry = false } = {}) {
-    if (this.asking) doc = this.typedOver(doc); // (the page can still show what was typed over the note)
+    if (this.asking) this.claimNote(doc); // (the page can still show what was typed over the note)
     // (an offered entry marked as the user's (placeholder: false) is theirs even if its text quotes a refusal; this
     //  page's own placeholder, by its marker, never is)
-    if (userEntry ? doc?.cells?.some?.((c) => c?.id === placeholderId) : this.isPlaceholder(doc)) throw placeholderRefused();
+    if (userEntry ? doc?.cells?.some?.((c) => noteIds.get(c?.id) === false) : this.isPlaceholder(doc)) throw placeholderRefused();
     const dir = this.path.includes("/") ? this.path.slice(0, this.path.lastIndexOf("/") + 1) : "";
     const base = this.name.replace(/\.ipynb$/i, "");
     const p2 = (n) => String(n).padStart(2, "0");
@@ -955,7 +962,8 @@ export class CocalcProjectStore {
   resolveWaiters(result) { const ws = this.waiters; this.waiters = []; for (const w of ws) w.resolve(result); }
   rejectWaiters(e) { const ws = this.waiters; this.waiters = []; for (const w of ws) w.reject(e); }
 
-  /** `cb(doc)` with each document the store reloads silently (the notebook applies it with applyRemote). */
+  /** `cb(doc, {clean: true})` with each document the store reloads silently (the notebook applies it with applyRemote);
+   *  clean: nothing here was unsaved, so what the notebook shows is what the file held. */
   subscribe(cb) {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
@@ -993,7 +1001,7 @@ export class CocalcProjectStore {
    *  now as the draft and as what a re-attach shows; its save() comes when the earlier one is answered. */
   noteQueued(doc, stamp = this.stamp()) {
     if (!Number.isSafeInteger(stamp)) return;
-    doc = this.typedOver(doc);
+    this.claimNote(doc);
     if (this.isPlaceholder(doc) && (this.writesEnabled || this.placeholderShown || this.uneditedPlaceholder(doc))) return this.keepPlaceholder(doc, stamp);
     this.placeholderGen = this.editGen; // (as save's)
     stamp = this.documentStamp(doc, stamp);
@@ -1275,7 +1283,7 @@ export class CocalcProjectStore {
       let doc;
       try { doc = fromFile(this.name, this.diskText); } catch { return; }
       this.placeholderShown = false; this.lastDoc = doc;
-      for (const cb of [...this.listeners]) cb(doc);
+      for (const cb of [...this.listeners]) cb(doc, { clean: true });
       this.restoreState();
     } else if (this.state === "missing") { this.restoreState(); this.pump(); }
   }
@@ -1319,7 +1327,7 @@ export class CocalcProjectStore {
     if (!this.hasUnsaved() && !hostChanged) {
       this.diskText = text; this.diskKey = key; this.diskSha = sha256; this.readPlacement = this.placement(); this.wrote = false;
       this.lastDoc = doc; this.placeholderShown = false; // (what the page now shows)
-      for (const cb of [...this.listeners]) cb(doc);
+      for (const cb of [...this.listeners]) cb(doc, { clean: true });
       this.restoreState("Reloaded: changed outside Sagebrush");
       return;
     }
@@ -1380,7 +1388,8 @@ export class CocalcProjectStore {
     const problem = `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`;
     this.refusal = { state, problem };
     this.setState(state, problem);
-    const doc = { name: base, mode: "python", cells: [{ id: placeholderId, type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
+    if (noteIds.get(this.noteId) !== false) this.noteId = newNoteId();
+    const doc = { name: base, mode: "python", cells: [{ id: this.noteId, type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
     // (typed on the notebook shown until now, and not saved yet: kept as made before the refusal, so undoing an edit of the
     //  refusal never lets go of it)
     if (this.writesEnabled) this.handOver?.();

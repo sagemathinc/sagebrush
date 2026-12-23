@@ -404,7 +404,7 @@ window.run = async () => {
     t.button("Overwrite")?.click();
     await waitFor(async () => (await t.file()) !== "outside", 8000); await sleep(300);
     const cells = JSON.parse(new TextDecoder().decode(t.project.disk.get(PATH).bytes)).cells;
-    out.note[how] = { ...res, file: cells.map((c) => [c.source].flat().join("")), marker: cells.some((c) => /^cocalc-refused/.test(c.id)), left: !!t.button("Overwrite"), unsaved: t.store.unsynced() };
+    out.note[how] = { ...res, file: cells.map((c) => [c.source].flat().join("")), sameIds: cells.map((c) => c.id).join() === t.nb.cells().map((c) => c.id).join(), left: !!t.button("Overwrite"), unsaved: t.store.unsynced() };
     t.done();
   }
   // (the file reopened while shown, typed meanwhile, its save landed before the old read answers; and the file gone and
@@ -424,4 +424,41 @@ window.run = async () => {
   }
   return out;
 };
+
+// (after Overwrite the cell in the editor and the one in the file are one cell: a later edit from outside replaces its text,
+//  the next edit here is saved, and so is the cell emptied. Typed over the "Can't open" note and asked by a check ("poll")
+//  or by a reopen ("reopen", "asked twice": Cancel, then Overwrite), or a plain edit ("plain"); "emptied": no edit from
+//  outside, and no other here, before the cell is emptied. All at once, each with its own project)
+window.runAfter = async () => Object.fromEntries(await Promise.all(["poll", "reopen", "asked twice", "emptied", "plain"].map(async (how) => {
+  const t = await setup({ writes: true });
+  const cellsOf = (text) => JSON.parse(text).cells.map((c) => ({ id: c.id, code: [c.source].flat().join("") }));
+  const disk = () => new TextDecoder().decode(t.project.disk.get(PATH).bytes);
+  const look = () => ({ editor: t.nb.cells().map((c) => ({ id: c.id, code: c.ta.value })), file: cellsOf(disk()), state: t.store.state, unsaved: t.store.unsynced(), asked: !!t.button("Overwrite") });
+  const settled = async (code) => { await waitFor(() => cellsOf(disk()).some((c) => c.code === code) && !t.store.unsynced(), 12000); await sleep(700); return look(); };
+  const was = t.project.disk.get(PATH).bytes;
+  if (how === "plain") { t.type("my text"); t.project.touch(PATH, nbText("outside")); await t.store.check(); }
+  else {
+    t.project.disk.delete(PATH);
+    await t.nb.attach(t.store);
+    t.type("my text"); await sleep(700);
+    t.project.touch(PATH, was); t.project.touch(PATH, nbText("outside"));
+    if (how === "poll" || how === "emptied") await t.store.check(); else await t.nb.attach(t.store);
+    if (how === "asked twice") { t.button("Cancel").click(); await sleep(100); }
+  }
+  await waitFor(() => !!t.button("Overwrite") && !t.button("Overwrite").disabled);
+  await sleep(700); // (the autosave answered with the question: nothing is saved but by Overwrite)
+  t.button("Overwrite").click();
+  const res = { overwritten: await settled("my text") };
+  if (how !== "emptied") {
+    const next = JSON.parse(disk());
+    next.cells[0].source = "next version";
+    t.project.touch(PATH, JSON.stringify(next));
+    await t.store.check(); await sleep(700); // (past the autosave's delay: what the editor made of it would be saved)
+    res.outside = await settled("next version");
+    t.type("mine"); res.typed = await settled("mine");
+  }
+  t.type(""); res.emptied = await settled("");
+  t.done();
+  return [how, res];
+})));
 window.ready = true;

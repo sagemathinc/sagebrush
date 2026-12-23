@@ -110,11 +110,20 @@ try {
   for (const how of ["typed", "again", "poll"]) {
     const n = r?.note?.[how];
     check(n?.note && n.cells.join() === "y = 2" && n.before === "outside" && n.asked, `typed in place of the "Can't open" note (${how}): it stays shown, the file isn't written, and the question is asked`, n);
-    check(n?.file.join() === "y = 2" && !n.marker && !n.left && !n.unsaved, `typed in place of the "Can't open" note (${how}): Overwrite writes just that`, n);
+    check(n?.file.join() === "y = 2" && n.sameIds && !n.left && !n.unsaved, `typed in place of the "Can't open" note (${how}): Overwrite writes just that`, n);
   }
   const ro = r?.reopened;
   check(ro?.landed && ro.kept === "x = 2", "typed and saved while the file is read again: it stays shown", ro);
   check(ro?.note && ro.back.join() === "x = 2" && ro.state === "clean", "the file gone and back with the same text: shown again", ro);
+  const after = await ev("window.runAfter()", 90000);
+  for (const how of ["poll", "reopen", "asked twice", "emptied", "plain"]) {
+    for (const [step, code] of [["overwritten", "my text"], ["outside", "next version"], ["typed", "mine"], ["emptied", ""]]) {
+      const x = after?.[how]?.[step];
+      if (how === "emptied" && (step === "outside" || step === "typed")) continue;
+      check(x?.file.length === 1 && x.file[0].code === code && J(x.editor) === J(x.file) && x.file[0].id === after[how].overwritten.file[0].id && !x.unsaved && !x.asked,
+        `after Overwrite (${how}), ${step}: one cell, the same id and text in the editor and the file, all saved`, x);
+    }
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
