@@ -970,6 +970,7 @@ def _split(sess, call, x, split, options, share):
         # (R 4.5.3 reads every pattern, one with no text of its own too)
         if p not in rxs:
             rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", *options, wide=wide, share=share)
+            # (raising this needs regex.py's and rxsame.py's times for a call measured anew: design/rill-regex.md)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
     stack = max((rx.stack for rx in rxs.values() if rx is not None), default=0)
