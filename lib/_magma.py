@@ -3771,6 +3771,13 @@ def _map_set_image(mapping, source_set):
     return image_set
 
 
+def _map_in(x, space):
+    """Whether x is taken as an element of a map's domain or codomain: over
+    the integers and the rationals only their own numbers, as they are (the
+    value x in Integers() finds in another ring would have to be coerced)."""
+    return space._magma_contains(x) if space is _ZZ or space is _QQ else _in(x, space)
+
+
 def _check_map_domain(domain, where):
     # A field element or integer in place of an order element can change the rule's value.
     if isinstance(domain, _MOrder):
@@ -3801,7 +3808,7 @@ def _map_argument(x, space, role, where):
             if "not supported yet" in str(e):
                 raise
         raise MagmaError("Element is not in the %s of the map" % role, where, True, _CALLPOS[-1][0] if _CALLPOS else None)
-    elif _in(x, space):
+    elif _map_in(x, space):
         return x
     raise MagmaError("Element is not in the %s of the map" % role, where)
 
@@ -3850,7 +3857,7 @@ class MMap:
         if isinstance(self.inverse_of, _MCoercionMap):
             # (a coercion map's inverse: its preimage, which takes a sequence or set itself)
             return self.inverse_of._preimage(x, "map application")
-        if isinstance(x, MSet) and (isinstance(self.dom, _MATRIX_SPACES) or _is_perm_group(self.dom) or not _in(x, self.dom)):
+        if isinstance(x, MSet) and (isinstance(self.dom, _MATRIX_SPACES) or _is_perm_group(self.dom) or not _map_in(x, self.dom)):
             return _map_set_image(self, x)
         if isinstance(x, MSeq) and _is_perm_group(self.dom) and _coerce_struct(x, self.dom) is _NOCOERCE:
             # (a sequence of elements, not one element's images: their images, in the codomain)
@@ -3872,7 +3879,7 @@ class MMap:
             # Only sets and explicit sequences can contain a structure.
             # Ranges hold integers and their length need not fit in an index.
             try:
-                element = isinstance(self.dom, (MSet, MSeq)) and _in(x, self.dom)
+                element = isinstance(self.dom, (MSet, MSeq)) and _map_in(x, self.dom)
             except MagmaError:
                 element = False
             if not element:
@@ -3995,7 +4002,7 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
     _check_map_codomain(codomain, where)
     bad_pair = "argument 1 does not yield a pair or a set or sequence of pairs in the map's graph"
     for index, (source, target) in enumerate(graph):
-        if not _in(source, domain):
+        if not _map_in(source, domain):
             raise MagmaError(bad_pair, where)
         try:
             target = _map_graph_target(target, codomain, where)
@@ -4076,7 +4083,7 @@ class _MCoercionMap(MMap):
         """S!x, or a MagmaError: only a coercion into S itself (an element whose parent is S), never a Python error
         (a structure, or an element S!x doesn't take, as Magma's "Illegal coercion")."""
         if isinstance(S, (MSeq, MSet, MRange)):
-            if not _in(x, S):
+            if not _map_in(x, S):
                 raise MagmaError("not an element")
             return x
         if _is_struct(x) or _is_perm_group(x):
@@ -4954,6 +4961,19 @@ def _zx_floor(o, a, b, pos):
 
 
 def _pow(a, b, pos=None, op="^"):
+    if _int(b) and b < 0 and (_num(a) or isinstance(a, MReal) or _is_ff(a) or _zq_poly(a)):
+        # (n ^:= -1 would leave the integers, and f ^:= -1 inverts a unit of the ring; n^-1 is in the rationals)
+        if op == "^:=" and _int(a):
+            raise MagmaError("Argument 2 (%d) should be >= 0" % b, "'^:='", True, pos)
+        if op == "^:=" and _zq_poly(a):
+            if not IsUnit(a):
+                raise MagmaError("Argument 1 is not invertible", "'^:='", True, pos)
+            if a._ring._base is _sp.QQ:
+                a = a._make([_sa._q(1 / _Fraction(a._c[0]))])
+            return _pow(a, -b, pos, op)  # (admitted as every positive power)
+        if not _zq_poly(a) and a == 0:
+            # (Magma 2.18-5's x ^:= -1 of a finite field's zero leaves 0, though its x^-1 is this error: no inverse exists)
+            raise MagmaError("Illegal negative power of zero element", "'%s'" % op, True, pos)
     if _int(a) and _int(b):
         if b < 0:
             return _intdiv(1, a ** -b)
@@ -5068,7 +5088,7 @@ def _rat_pow(a, b, op, pos):
         return MReal.of(a) ** p
     if a == 0:
         if p < 0:
-            raise MagmaError("a negative power of zero is not supported yet", "'%s'" % op, True, pos)
+            raise MagmaError("Illegal negative power of zero element", "'%s'" % op, True, pos)
         return MReal.of(0)
     # (through Exp and Log, with guard digits, then to the default precision)
     g = 40
@@ -5662,10 +5682,11 @@ def _in(x, s, pos=None, op="in"):
         x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
     if isinstance(s, (_MCoeffPoly, _MMPoly, _MMIdeal)):
         raise MagmaError("membership in a polynomial is not supported yet", "'in'", True, pos)
-    if isinstance(x, _MMPoly) and (s is _ZZ or s is _QQ) and x.p.is_constant():
-        if s is x.R.base:
-            return True
-        raise MagmaError("membership of a constant polynomial in this ring is not supported yet", "'in'", True, pos)
+    if s is _ZZ or s is _QQ:
+        r = _in_zq(x, s is _ZZ)
+        if r is None:
+            raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
+        return r
     if hasattr(s, "_magma_contains"):
         try:
             return s._magma_contains(x)
@@ -5785,6 +5806,51 @@ def _in(x, s, pos=None, op="in"):
         if isinstance(x, _Fraction) and x.denominator != 1 and s._base is _sp.ZZ:
             raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
     return x in s
+
+
+def _in_zq(x, integers):
+    """Whether x is in the integers, else in the rationals, or None where
+    Magma has no such membership ("Bad argument types"): x's value decides,
+    whatever ring it is in, a constant polynomial of Q[x] or a residue; but
+    only rings that Q contains or that contain Q compare with it, and no
+    real is one of its elements (all checked against Magma 2.18-5)."""
+    if _int(x):
+        return True
+    if isinstance(x, _Fraction):
+        return not integers or x.denominator == 1
+    if isinstance(x, MReal):
+        return integers and (x.m == 0 or x.e >= 0 or x.m % (1 << -x.e) == 0)
+    if _zq_poly(x):
+        if not integers and x._ring._base is _sp.ZZ:
+            return None
+        return x.degree() < 1 and (x.is_zero() or _in_zq(x._c[0], integers))
+    if isinstance(x, _MFFPoly) or _is_ff(x) or isinstance(x, _MResElt):
+        if not integers:
+            return None
+        if isinstance(x, _MFFPoly):
+            return x.p.degree() < 1 and (not x.p._c or _in_zq(x.p._c[0], True))
+        return isinstance(x, _MResElt) or _ffsub.prime_value(x) is not None
+    if isinstance(x, _MMPoly):
+        if not integers and x.R.base is not _QQ:
+            return None
+        return x.p.is_constant() and _in_zq(x.p.constant_coefficient(), integers)
+    if isinstance(x, _MNFElt):
+        c = x.list()
+        return not any(c[1:]) and _in_zq(c[0], integers)
+    if isinstance(x, (_MFunRatElt, _sfrac.FractionFieldElement)):
+        # (a FractionFieldElement: a quotient of two polynomials over Z or Q)
+        v, ground = (x.v, x.F._ground) if isinstance(x, _MFunRatElt) else (x, _QQ)
+        if ground is not _ZZ and ground is not _QQ and not integers:
+            return None
+        n, d = v.numerator(), v.denominator()
+        if not v:
+            return True
+        if n.degree() > 0 or d.degree() > 0:
+            return False
+        return True if isinstance(ground, _MFinField) else _in_zq(_Fraction(n.leading_coefficient()) / _Fraction(d.leading_coefficient()), integers)
+    if isinstance(x, (_smat.Matrix, _MFFMat)):
+        return False
+    return None
 
 
 def _notin(x, s, pos=None):
@@ -9675,8 +9741,19 @@ def Evaluate(*args):
     if len(args) < 2 or not (isinstance(args[0], (_MFunRatElt, _MFFPoly)) or callable(args[0]) and not isinstance(args[0], type)):
         raise _bad_types("Evaluate", args)
     f, x = args
-    if isinstance(f, (_sp.Polynomial, _MFFPoly)) and isinstance(x, (MSeq, MRange)):
+    if isinstance(f, (_sp.Polynomial, _MFFPoly)) and (isinstance(x, (MSeq, MRange, MSet, MTuple, MList, _MVector, _MPerm)) or _is_ring(x) or
+                                                      isinstance(x, (_smat.Matrix, _MFFMat)) and x.nrows() != x.ncols()):
         raise _bad_types("Evaluate", args)
+    if _zq_poly(f):
+        if f._ring._base is _sp.QQ:
+            # (the point's ring must hold the rationals' images: a constant or zero f is no exception)
+            if _is_ff(x) or isinstance(x, (_MResElt, _MFFPoly, _MFFMat)) or (_zq_poly(x) and x._ring._base is _sp.ZZ) or \
+                    (isinstance(x, _MFunRatElt) and isinstance(x.F._ground, _MFinField)):
+                raise MagmaError("Incompatible rings", "'Evaluate'", True, _located("Evaluate"))
+        elif isinstance(x, (_MFFPoly, _MFFMat)):
+            # (f's integers taken into the finite field)
+            R = x.R if isinstance(x, _MFFPoly) else _MFFPolyRing(x.F)
+            return _ffp_eval(_MFFPoly(R, R.P([R.F.K(c) for c in f._c])), x, "'Evaluate'")
     if isinstance(f, _MFunRatElt):
         budget = _FunBudget()
         D = _fun_admit_fraction(f.F, f.v, False, budget, "evaluation input", normalize=False)
@@ -10267,10 +10344,9 @@ def _ffpoly_check(op, a, b, pos):
             if y < 0 and op == "^:=" and x.p.degree() != 0:
                 # (f ^:= -1 asks for an inverse, which a polynomial of
                 # positive degree (or 0) doesn't have: Magma's words there
-                # differ from f^-1's, #2961; a nonzero constant's stay
-                # f^-1's below)
+                # differ from f^-1's, #2961; a nonzero constant has one)
                 raise MagmaError("Argument 1 is not invertible", "'^:='", True, pos)
-            if y < 0:
+            if y < 0 and op != "^:=":
                 raise MagmaError("Argument 2 (%d) should be >= 0" % y, "'%s'" % o, True, pos)
             return
         if isinstance(y, _Fraction):
@@ -11137,7 +11213,17 @@ def IsSquare(n):
     if isinstance(n, _MResElt):
         r = _res_sqrt(n.v, n.R.m)
         return _no_root() if r is None else _multi([True, _MResElt(r, n.R)])
-    return _no_root()
+    if _num(n):
+        return _no_root()  # (a negative integer or rational)
+    if isinstance(n, MReal):
+        return _no_root() if n.m < 0 else _multi([True, _rsqrt(n)])
+    if _zq_poly(n) or isinstance(n, (_MFFPoly, _MFunRatElt, _sfrac.FractionFieldElement)):
+        import _magma_coeffpoly
+        r = _magma_coeffpoly.square_root(n, "IsSquare")
+        return _no_root() if r is None else _multi([True, r])
+    if isinstance(n, _smat.Matrix) and n.nrows() == n.ncols():
+        raise _arg_error("IsSquare", "Cannot take square roots for this ring")
+    raise _bad_types("IsSquare", (n,))
 
 
 # A residue's square root's 2-part is Magma's own past 2^5 (its choice of the four roots is not modelled)
@@ -11440,6 +11526,12 @@ def Sqrt(x):
         return _ff_sqrt(x)
     if isinstance(x, MReal):
         return _rsqrt(x)
+    if _zq_poly(x) or isinstance(x, (_MFFPoly, _MFunRatElt, _sfrac.FractionFieldElement)):
+        import _magma_coeffpoly
+        r = _magma_coeffpoly.square_root(x, "Sqrt")
+        if r is None:
+            raise _arg_error("Sqrt", "Argument has no square root")
+        return r
     return _rsqrt(MReal.of(x))
 
 
@@ -11464,7 +11556,7 @@ _CALL_POS_NAMES = frozenset((
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
     "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent "
-    "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField"
+    "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField IsSquare IsUnit Sqrt"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
 
@@ -12211,6 +12303,18 @@ def IsUnit(x):
             return False
         c = x.leading_coefficient()
         return c in (1, -1) if x.parent().base_ring() == _sp.ZZ else c != 0
+    if isinstance(x, _MFFPoly):
+        return x.p.degree() == 0
+    if isinstance(x, MReal):
+        return x.m != 0
+    if isinstance(x, (_MFunRatElt, _sfrac.FractionFieldElement)):
+        return bool(x)
+    if isinstance(x, (_smat.Matrix, _MFFMat)):
+        if x.nrows() != x.ncols():
+            raise _arg_error("IsUnit", "Argument 1 is not square")
+        return IsUnit(Determinant(x))
+    if not _int(x):
+        raise _bad_types("IsUnit", (x,))
     return x in (1, -1)
 
 
@@ -16236,7 +16340,10 @@ _FF_SIGS = {
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)
-    "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], (_MFFPoly, _MFFMat)) or _held(1) is None)) or None,
+    "Evaluate": lambda a: (len(a) == 2 and (isinstance(a[0], _MFFPoly) and (isinstance(a[1], (_MFFPoly, _MFFMat)) or _held(1) is None) or
+                                            _zq_poly(a[0]) and isinstance(a[1], (_MFFPoly, _MFFMat)))) or None,
+    "IsSquare": lambda a: _P1(a) or None, "Sqrt": lambda a: _P1(a) or None,
+    "IsUnit": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFMat)) or None,
     "Matrix": _ff_matrix_sig,
     "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
     "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),

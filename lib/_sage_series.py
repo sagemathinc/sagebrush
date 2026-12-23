@@ -2188,6 +2188,8 @@ class Series:
             sage: g == g, g == g + 9, g == g + 3, S([Qp(3, 5)(0, 2)], 3) == 0
             (True, True, False, True)
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if not (isinstance(o, Series) and o._R is self._R):
             if isinstance(o, Series) and o._R._name != self._R._name:
                 return False  # (no common parent, as Sage: the constants 1 of QQ[[t]] and QQ[[u]] too)
@@ -2228,7 +2230,8 @@ class Series:
         return True
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # equality is at the common precision, so u + O(u^2) equals u + u^2
