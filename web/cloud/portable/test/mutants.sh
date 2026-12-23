@@ -36,7 +36,7 @@ open(p, "w").write(s.replace(a, b, 1))
 EOF
   rm -rf "$run/$name"
   local test=durability.ts
-  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
+  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
   if (cd "$here" && bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
     echo "MUTANT $name: SURVIVED ($scenarios passed)"; failures=$((failures+1))
   else
@@ -119,5 +119,44 @@ src=$here/web/cloud/portable/r2-disk.ts
 cp "$src" "$orig"
 mutant disk-sha-not-checked r2:disk 'if (opts.sha256 !== undefined && opts.sha256.toLowerCase() !== createHash("sha256").update(bytes).digest("hex")) throw new R2ChecksumError(key);' 'void createHash;'
 mutant disk-range-ignored r2:disk '      return new PortableR2ObjectBody(this.object(r, rg), file.slice(rg.offset, rg.offset + rg.length).stream());' '      return new PortableR2ObjectBody(this.object(r, rg), file.stream());'
+restore
+src=$here/web/cloud/portable/disk-compare.ts
+cp "$src" "$orig"
+mutant disk-not-compared disk-gate ' || Buffer.compare(disk.subarray(0, want), cached.subarray(0, want)) !== 0' ''
+mutant fsync-errors-ignored disk-gate 'r.lost.push(`${p}: ${e.message}`);' ''
+mutant cached-answer-believed disk-gate 'if (to - from < want && to - from < notZero(disk.subarray(0, want)))' 'if (false)'
+mutant moving-file-believed disk-gate 'if (after.size !== before.size || after.ctimeNs !== before.ctimeNs)' 'if (false)'
+mutant logs-not-compared disk-gate '(-wal|-journal)?' ''
+mutant any-file-system disk-gate 'if (type !== EXT4 && type !== XFS)' 'if (false)'
+mutant clock-believed disk-gate '(now - at) / 1000 < up - armed.up - 30' 'false'
+mutant folders-forgotten disk-gate 'new Set([...files, ...what.folders])' 'new Set(files)'
+mutant no-write-tried disk-gate 'if (bad) return "lost" in bad' 'if (false) return "lost" in bad!'
+mutant probe-not-read-directly disk-gate 'to - from >= PROBE' 'true'
+mutant probe-bytes-not-looked-at disk-gate ' || !into.every((x) => x === PROBE_BYTE)' ''
+mutant probe-fsync-not-a-loss disk-gate 'e instanceof SyncFailed || (e as { code?: string }).code === "EIO"' 'false'
+mutant probe-left-compared disk-gate 'if (!(dirname(f) === b && isProbe(basename(f)))) files.add(f)' 'files.add(f)'
+mutant direct-read-error-passed disk-gate '            r.lost.push(`${f}: ${(e as Error).message}`);' ''
+mutant written-meanwhile-a-loss disk-gate 'if (now.size !== before.size || now.ctimeNs !== before.ctimeNs)' 'if (false)'
+mutant ext4-without-a-journal disk-gate 'if (type === EXT4 && !(seams.journal ?? ownJournal)(path))' 'if (false)'
+restore
+src=$here/web/cloud/portable/disk-gate.ts
+cp "$src" "$orig"
+mutant clock-back-not-seen disk-gate '    this.watchClock();
+    if (!this.timer)' '    if (!this.timer)'
+mutant clock-back-noted-after-the-write disk-gate '    this.watchClock();
+    if (!this.timer)' '    setTimeout(() => this.watchClock());
+    if (!this.timer)'
+mutant clock-back-seen-only-at-writes disk-gate '      this.watchClock();
+    } catch {' '    } catch {'
+mutant poisoned-recovered-in-the-same-boot disk-gate 'if (r?.state !== "armed" || !compare)' 'if (!compare)'
+mutant lost-write-not-recorded disk-gate 'at: new Date().toISOString(), reason });
+      } catch (e) {
+        unsaid' 'at: new Date().toISOString(), reason: "", ...{ state: "armed" } });
+      } catch (e) {
+        unsaid'
+mutant no-record-compared disk-gate 'if (r?.state !== "armed" || !compare) return refused();
+    const c = compare({ at: r.at, up: r.up });' 'if ((r && r.state !== "armed") || !compare) return refused();
+    const c = compare({ at: r?.at ?? "", up: r?.up });'
+mutant cannot-tell-served disk-gate 'if (c.cannot !== null)' 'if (false)'
 echo "mutants surviving: $failures"
 exit $failures

@@ -383,13 +383,25 @@ The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site
 
 A server stopped with `systemctl stop` (or `docker stop`) records "clean".
 
-**When it won't start.** If the record isn't "clean" when the server starts, then a write's outcome on disk is unknown. This happens after a disk error, or after the server was killed while armed (`kill -9`, running out of memory, a crash, a power cut). The operating system may still hold data the disk never received, or have lost some. So:
-- **In the same boot,** `serve` refuses to start and says to reboot.
-- **After a reboot,** `serve` first runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size. All good: the record becomes "clean" and the site serves. Anything wrong: it refuses, naming what failed. Restore from a backup (section 12).
+**After the server was killed** (`kill -9`, running out of memory, a crash), it starts again by itself, checked first. If it was killed while the record was "armed", `serve`:
+1. tries a write in each data directory, writes out what the operating system still holds, and compares every database, and every recently changed file in the bucket (every file, if the clock was set back meanwhile, even if it is right again), with what the disk itself has;
+2. runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size;
+3. makes the record "clean" and serves.
+
+This takes about a second on a small site and minutes on a large one: it reads every database from the disk two or three times. `journalctl -u sagebrush` shows its progress. Don't reboot meanwhile: that only starts it over.
+
+**When it won't start.** It refuses, and says why:
+- **After a disk error,** seen while it ran or found by the comparison ("the disk lost a write"): fix the cause first (below), then reboot. After a reboot, `serve` runs step 2 and serves if all is well.
+- **When the comparison can't be made here** ("couldn't be compared without a reboot"): reboot. It needs a file system known to let a program read past the operating system's cache:
+  - **ext4 and XFS** work, with their usual options (ext4 with its own journal, as it is made by default), on a local or cloud disk. ext4 is what we test every time.
+  - **Docker** works when the data is in a volume, as in QUICKSTART.md, and the host's own file system is one of these.
+  - **Everything else can't,** and is refused as before: ZFS, btrfs, ext4 mounted with `data=journal`, `tmpfs`, network file systems, and a Docker container's own layer. There a kill while the record is "armed" still needs a reboot, or a restart of the container's host.
+  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see.
+- **When a check finds a problem,** it names it. Restore from a backup (section 12).
 
 Before rebooting after a disk error, fix its cause: free space, raise a quota, or replace a failing disk. `journalctl -u sagebrush` and `check` show the reason recorded.
 
-**Don't delete the record to get going again.** A missing or unreadable record counts as unclean. If a database changed since this boot began, it is refused the same way. A record is only a record: whether the disk holds what the server last wrote is decided by the reboot and the check, not by the file.
+**Don't delete the record to get going again.** A missing or unreadable record counts as unclean. If a database changed since this boot began, it is refused the same way. A record is only a record: whether the disk holds what the server last wrote is decided by the comparison or the reboot, and the check, not by the file.
 
 `check`, offline `admin` and `backup` all read the record:
 - `check` reports it;
@@ -399,7 +411,7 @@ Before rebooting after a disk error, fix its cause: free space, raise a quota, o
 
 - **A disk that hangs.** If a write never returns, the server hangs with it rather than stopping with a disk error: there is no watchdog yet. Restart the machine.
 - **Checkpoints.** SQLite folds each database's write-ahead log back into it automatically, inside a commit. SQLite normally retains the WAL until a checkpoint completes; checkpoint failures are not explicitly checked here. A later operation that reports a classified disk error poisons the site.
-- **Same-boot recovery.** There is none yet: after a disk error, or a kill while armed, the machine has to restart.
+- **After a disk error** the machine has to restart, even when the cause is gone: only then does the operating system read everything from the disk again.
 
 ## 14. The relay
 
