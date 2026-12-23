@@ -1354,3 +1354,165 @@ def _irrational(v):
         if None not in cs and any(algebraic(k) != 0 for k in d.list(t)):
             return True
     return False
+
+
+def _gaussian_op(self, op, other, rev):
+    """op of the element self of the Gaussian field and a real, complex or algebraic number, in the field where they meet."""
+    import operator
+    import sage_all as sa
+    from _sage_expr import _algebraic
+    from _sage_real import RealNumberMP
+    if op == "pow" and not rev and (_algebraic(other) or isinstance(other, (float, RealNumberMP))):
+        if not other:
+            return self ** 0
+        if other.is_integer():
+            raise NotImplementedError("non-integral exponents not supported")
+        if _algebraic(other):
+            raise TypeError("exponent must be an integer")
+    if _algebraic(other):
+        if other.parent() is sa.AA:
+            symbol = {"add": "+", "sub": "-", "mul": "*", "div": "/", "pow": "^"}[op]
+            fields = (sa.QuadraticField(-1, "I"), sa.AA)
+            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" %
+                            ((symbol,) + (fields[::-1] if rev else fields)))
+        z = sa.QQbar(self)
+    else:
+        z, other = self._gaussian_pair(other)
+    f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
+         "div": operator.truediv, "pow": operator.pow}[op]
+    return f(other, z) if rev else f(z, other)
+
+
+# (the length, serialized, past which the exact parts of a product or a power give way to doubles)
+_EXACT_PARTS_SIZE = 4000
+
+
+def _exact_parts(e):
+    """The exact real and imaginary parts of a constant built by sums, products and integer powers from real
+    constants and Gaussian rationals, as Sage's: those of sqrt(2) + I are sqrt(2) and 1, where a double lost the
+    exact value. None for anything else."""
+    from _sage_expr import _arc_hyp_parts, _is_real, _py_number
+    t = e._op()[0]
+    zero = Expression("n0/1;")
+    if e._s.startswith("z"):
+        return e.real(), e.imag()
+    if e.is_numeric():
+        return (e, zero) if e._s.startswith("n") else None
+    if t in ("add", "mul"):
+        a, b = (zero, zero) if t == "add" else (Expression("n1/1;"), zero)
+        for o in e.operands():
+            p = _exact_parts(o)
+            if p is None:
+                return None
+            a, b = (a + p[0], b + p[1]) if t == "add" else (a*p[0] - b*p[1], a*p[1] + b*p[0])
+            if len(a._s) + len(b._s) > _EXACT_PARTS_SIZE:
+                return None
+        return a, b
+    if _is_real(e):
+        return e, zero
+    if t == "pow":
+        x, n = e.operands()
+        n = _py_number(n._s) if n._s.startswith("n") else None
+        p = _exact_parts(x) if n is not None and n.denominator == 1 and abs(n) <= 64 else None
+        if p is None:
+            return None
+        c, d = p
+        if n < 0:
+            m = (c*c + d*d).expand()
+            c, d = c / m, -d / m
+        a, b = Expression("n1/1;"), zero
+        for _ in range(abs(int(n))):
+            a, b = (a*c - b*d).expand(), (a*d + b*c).expand()
+            if len(a._s) + len(b._s) > _EXACT_PARTS_SIZE:
+                return None
+        return a, b
+    return _arc_hyp_parts(e)
+
+
+def _field_special(name, a, real_function):
+    """Field-specific special values, before conversion to machine numbers."""
+    import math as _m
+    from _sage_expr import _Keep, _UnsignedInfinity, _bare, _call, _special_value, _to_s
+    from _sage_rdf import RDF, CDF
+    from _sage_real import ComplexField, ComplexNumberMP, RealNumberMP, _cc_mp, _cc_from_mp
+    R = a.parent()
+    if R is RDF:
+        if a.is_infinity() or a.is_NaN():
+            if name == "gamma":
+                return RDF(0 if a < 0 else _m.inf)
+            if name == "zeta":
+                return RDF(1 if a > 0 else _m.inf)
+            if name == "log_gamma" and not a > 0:
+                return CDF(_m.nan, _m.nan)
+            return RDF(_m.nan)
+        if name == "gamma" and a <= 0 and a.is_integer():
+            return RDF(_m.nan)
+        return None
+    if isinstance(a, (float, RealNumberMP)):
+        # RR and RealField(p) handle signed zero and wide results themselves,
+        # including calls through factorial and CC, without requiring numpy.
+        if name == "gamma":
+            return a.gamma()
+        if a.is_infinity() or a.is_NaN():
+            if name == "log_gamma" and a < 0:
+                return ComplexField(a.prec())(_m.nan, _m.nan)
+            if a > 0 and name != "psi":
+                return R(1) if name == "zeta" else a
+            if a.is_NaN() and name == "psi":
+                return _bare(_call("fun", name, _to_s(a))[0])
+            return R(_m.nan)
+        return None
+
+    if a.is_infinity() or a.is_NaN():
+        x, y = a.real(), a.imag()
+        if R is CDF and (name == "zeta" or name == "gamma" and y != 0):
+            from _sage_numfun import PariError
+            raise PariError("non-finite argument to %s" % name)
+        if name == "zeta":
+            if (x.is_NaN() and y == 0) or (x == 1 and y.is_NaN()):
+                return Expression("cu")
+            raise ValueError("cannot convert non-finite number to integer")
+        if name == "psi" and x == 0 and y.is_infinity():
+            half_pi = (RDF if R is CDF else x.parent()).pi() / 2
+            return R(_m.inf, -half_pi if y < 0 else half_pi)
+        # In an MP complex field a NaN imaginary part compares as zero.
+        # CDF instead distinguishes a non-finite imaginary component here.
+        if y != 0 and (R is CDF or not y.is_NaN()):
+            return R(_m.nan, _m.nan)
+        if x.is_positive_infinity():
+            return R(_m.inf if name == "gamma" else _m.nan)
+        if x.is_NaN() or x.is_infinity() or x <= 0 and x.is_integer():
+            return R(_m.nan, _m.nan) if name == "log_gamma" else R(_m.nan)
+        return R(real_function(x))
+    if not a.imag():
+        x = a.real()
+        if x <= 0 and x.is_integer():
+            if name == "gamma":
+                return Expression("cu")
+            if name == "log_gamma":
+                return R(_m.nan, _m.nan)
+            if name == "psi":
+                return R(_m.nan)
+        if name == "zeta" and x == 1:
+            return Expression("cu")
+        if name == "gamma":
+            # CC's exponent range is wider than a machine double.
+            if isinstance(a, ComplexNumberMP):
+                return R(x.gamma())
+            C = _cc_mp()
+            v = C._R(x).gamma()
+            if R is CDF:
+                if not _m.isfinite(float(v)):
+                    from _sage_numfun import PariError
+                    raise PariError("gamma outside the double range")
+                return CDF(float(v))
+            return _cc_from_mp(C(v), allow_wide=True)
+        if isinstance(a, ComplexNumberMP):
+            return R(real_function(x))
+    if R is CDF:
+        try:
+            v = _special_value(name, [complex(a)])
+        except _Keep:
+            raise NotImplementedError("cannot evaluate %s in CDF" % name) from None
+        return Expression("cu") if v is _UnsignedInfinity else R(v)
+    return None

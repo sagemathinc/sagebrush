@@ -84,6 +84,21 @@
   "owner": "Sage kernel",
   "reason": "bool() of algebraic constants: the exact conversion's degree cap (32, from the tree's bound, before anything is built) bounds the automatic proof's work; past it the relation stays undecided (bool False), as it was before the exact path existed; nothing raises (or a docstring/except line of it)"
  },
+ "lib/_sage_expr_more.py :: _field_special :: raise NotImplementedError(\"cannot evaluate %s in CDF\" % name) from None #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The numeric evaluator has no value for this special function in CDF."
+ },
+ "lib/_sage_expr_more.py :: _gaussian_op :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage rejects this pair of parents or exponent for arithmetic in the Gaussian field."
+ },
+ "lib/_sage_expr_more.py :: _gaussian_op :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage rejects this pair of parents or exponent for arithmetic in the Gaussian field."
+ },
  "lib/_sage_expr_more.py :: _irrational.algebraic :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel",

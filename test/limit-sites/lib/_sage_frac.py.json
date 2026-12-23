@@ -4,11 +4,6 @@
   "owner": "number theory",
   "reason": "dispatch for the maximal ideal predicate in ZZ, no resource check"
  },
- "lib/_sage_frac.py :: _approximate_meet :: except (TypeError, ValueError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "fractions",
-  "reason": "no common field (another variable, another kind of number): the caller's own rules decide, as Sage's coercion; not a resource limit"
- },
  "lib/_sage_frac.py :: QuotientElement.__invert__ :: raise NotImplementedError(\"inversion requires a unit leading coefficient\") #0": {
   "class": "coverage",
   "owner": "number theory",
