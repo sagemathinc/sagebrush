@@ -465,7 +465,7 @@ const CONTROLS = [
   ["K-7v", [["A", "  if (!(o.v === 1 && o.day === 1 && (o.week === 0 || o.week === 1) && (o.month === 0 || o.month === 1))) return no(400); // M-values\n", ""]], ["T-B1.values", "T-B1.version.zero", "T-B1.version.two", "T-B1.version.str"]],
   ["K-7ver", [["A", "  if (!(o.v === 1 && o.day === 1 &&", "  if (!(o.day === 1 &&"]], ["T-B1.version.zero", "T-B1.version.two", "T-B1.version.str"]],
   ["K-7l", [["A", '  if (o.client !== "web") return no(400); // M-client\n', ""]], ["T-B1.client"]],
-  ["K-8", [["A", "    who = await sessionOf(req, env);\n", "    who = (await sessionOf(req, env)) && null;\n"]], ["T-B2"]],
+  ["K-8", [["A", "    who = await sessionOf(req, env);\n", "    who = (await sessionOf(req, env)) && null;\n"]], ["T-B2", "T-B5"]],
   ["K-9", [["A", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return no(429); // M-rate\n", ""]], ["T-B3"]],
   ["K-10", [["A", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return no(429); // M-rate\n", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return Response.json({ as: \"b\", nd: 1, nw: 1, nm: 1 }); // M-rate\n"]], ["T-B3"]],
   ["K-11", [["A", "  let v: unknown;\n", "  console.log(\"ping\", text);\n  let v: unknown;\n"]], ["T-B4"]],
