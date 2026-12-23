@@ -548,10 +548,11 @@ export class Machine {
       const t = this.nextRaw();
       if (t === null) { this.d("E-INCOMPLETE-IF"); return "eof"; }
       if (!isCs(t)) continue;
+      this.skipSaw?.(t);
       const m = this.mean(t);
       if (!m || m.type !== "xprim") continue;
       if (m.cond) { depth++; continue; }
-      if (m.name === "fi") { if (depth === 0) { this.conds.pop(); return "fi"; } depth--; continue; }
+      if (m.name === "fi") { if (depth === 0) { this.conds.pop(); this.condPopped?.(); return "fi"; } depth--; continue; }
       if (depth === 0 && m.name === "else" && stopAtElse) return "else";
       if (depth === 0 && m.name === "or" && orCount !== undefined) { if (--orCount.n === 0) return "or"; }
     }
@@ -684,7 +685,7 @@ export class Machine {
     this.finishUnit(this.checkpoints.length);
     const ck = {
       A: this.A, C: this.C,
-      groups: this.groups.map((g) => ({ kind: g.kind, env: g.env, saved: new Map(g.saved), after: g.after.slice() })),
+      groups: this.groups.map((g) => ({ kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice() })),
       // complete reader state (§7.2): an outer file may be mid-line (e.g. after "\input{x}"); keep its line state
       readers: this.stack.filter((f) => f.kind === "file").map((f) => ({ path: f.path, pos: f.pos, lineStart: f.lineStart ?? f.pos, li: f.li, st: f.st, partial: !this.atLineStart(f), endinput: !!f.endinput })),
       mainPos: this.mainPos(), docLevel: this.docLevel, inBody: this.inBody,
@@ -706,7 +707,7 @@ export class Machine {
   restore(ck, files, delta = 0) {
     this.files = files;
     this.A = ck.A; this.C = ck.C;
-    this.groups = ck.groups.map((g) => ({ kind: g.kind, env: g.env, saved: new Map(g.saved), after: g.after.slice() }));
+    this.groups = ck.groups.map((g) => ({ kind: g.kind, env: g.env, raw: g.raw, bm: g.bm, saved: new Map(g.saved), after: g.after.slice() }));
     this.stack = [];
     for (const r of ck.readers) {
       const text = files.get(r.path);
@@ -791,11 +792,12 @@ export class Machine {
     C("iftrue", () => true); C("iffalse", () => false);
     C("ifnum", function () { const a = this.scanInt(); const r = this.skipSpacesX(); const b = this.scanInt(); const op = r === null ? 61 : codeOf(r); return op === 60 ? a < b : op === 62 ? a > b : a === b; });
     C("ifodd", function () { return (this.scanInt() & 1) === 1; });
-    C("ifx", function () { const a = this.nextRaw(), b = this.nextRaw(); return this.sameMeaning(a, b); });
+    C("ifx", function () { const a = this.nextRaw(), b = this.nextRaw(); for (const t of [a, b]) if (t !== null && isCs(t) && this.mean(t) === undefined && !/^@?undefined$/.test(this.intern.name(t))) this.condUnsure?.(); return this.sameMeaning(a, b); });
     C("if", function () { const a = this.nextXNonCs(), b = this.nextXNonCs(); return a.code === b.code; });
     C("ifcat", function () { const a = this.nextXNonCs(), b = this.nextXNonCs(); return a.cat === b.cat; });
-    C("ifdefined", function () { const t = this.nextRaw(); const m = t === null ? undefined : this.mean(t); return m !== undefined && !(m.type === "prim" && m.name === "relax" && false); });
-    C("ifcsname", function () { let s = ""; for (;;) { const t = this.nextX(); if (t === null) break; if (isCs(t)) { if (this.intern.name(t) === "endcsname") break; continue; } s += String.fromCodePoint(codeOf(t)); } return this.getS("m:" + s) !== undefined; });
+    // (a name with no meaning here may be one LaTeX defines (\item, \pdfoutput): the answer is a guess, said to condUnsure)
+    C("ifdefined", function () { const t = this.nextRaw(); const m = t === null ? undefined : this.mean(t); if (m === undefined && t !== null && isCs(t)) this.condUnsure?.(); return m !== undefined && !(m.type === "prim" && m.name === "relax" && false); });
+    C("ifcsname", function () { let s = ""; for (;;) { const t = this.nextX(); if (t === null) break; if (isCs(t)) { if (this.intern.name(t) === "endcsname") break; continue; } s += String.fromCodePoint(codeOf(t)); } const d = this.getS("m:" + s) !== undefined; if (!d) this.condUnsure?.(); return d; });
     P.xprim("ifcase", function () {
       const n = this.scanInt(); this.pushCond("case");
       if (n === 0) return;
@@ -809,7 +811,7 @@ export class Machine {
     });
     P.xprim("else", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-ELSE"); return; } this.skipBranch(false); });
     P.xprim("or", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-OR"); return; } this.skipBranch(false); });
-    P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); });
+    P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
     // --- unexpandable
     P.prim("relax", function () {});
     P.prim("par", function (t) { this.emit(t); });
