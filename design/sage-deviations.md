@@ -4,6 +4,16 @@ The places where Sagebrush's Sage preparser and Sage mode knowingly differ from 
 oracle), each by a ruling, with the reason and the test that pins both texts.  Anything else that differs from Sage
 is a bug.
 
+## A number right after a keyword
+
+`x if y else.5` and `return.5` are valid Python: the number `.5` after a keyword. Sage 10.10's preparser reads the keyword
+as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the line runs. A keyword has no generators, so
+Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
+`test/sagepre-statements.test.ts`.
+
+A name may also end in a combining mark: with `R̂ = QQ['x']`, `R̂.0` is the generator `x`. Sage 10.10 writes
+`R̂RealNumber('.0')`, a call of an unknown name. Pinned by `GENERATORS` in the same file.
+
 ## A literal after a comment inside an f-string field is preparsed
 
 In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the
@@ -430,6 +440,44 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
+## `factor` of NaN and of an infinity
+
+A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
+every element of RR, RDF and CC that isn't 0, and so returns NaN and the infinities as units. A unit u has an inverse,
+u * u^-1 = 1. For NaN and for an infinity that product is NaN (in Sage too), so neither is a unit, and neither has a
+factorization. Sagebrush raises the error Sage has for 0, and has itself for `CDF(NaN)`.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `factor(RR('NaN'))`, `factor(RDF('NaN'))`, `factor(float('nan'))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `factor(RR(oo))`, `factor(RDF(oo))`, `factor(float('inf'))` | `+infinity` | `ArithmeticError: factorization of +infinity is not defined` |
+| `factor(RR(-oo))` | `-infinity` | `ArithmeticError: factorization of -infinity is not defined` |
+| `factor(CC(RR('NaN')))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `is_squarefree(RR('NaN'))`, `is_squarefree(RR(oo))`, `is_squarefree(CC(1, RR('NaN')))` | `True` | `False`, as in Sage for `CDF('NaN')` and 0 |
+
+Ruling: December 22, 2026 (where Sage's answer is wrong and the right one can be proved, Sagebrush gives the right
+one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned against Sage 10.10 by
+`sage-tests/test_factor_inexact.sage`.
+
+## `euler_phi` of a complex number that isn't real
+
+`euler_phi(n)` counts the integers from 1 to n that are prime to n, so it needs a real n. Sage 10.10 first compares n with
+0 and 2, and its order on CC and CDF goes by the real part, then the imaginary part.
+Below 2 it therefore gives a number, and above 2 it raises PARI's error. Sagebrush raises that error for every complex number that isn't real, and Sage's error for a real NaN
+where a part is NaN or an infinity (for CDF its PARI error, `overflow in dbltor [NaN or Infinity]`). For real numbers of CC and CDF both agree.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `euler_phi(CC(0, 1))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(-3, 5))` | `0` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(RR('NaN')))` | `0` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(CC(1, RR('NaN')))` | `1` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(numpy.complex128(1 + 1j))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(2, 1))` | `PariError: incorrect type in eulerphi (t_COMPLEX)` | the same |
+
+Ruling: December 22, 2026 (be better than Sage where the right answer is provable). Pinned by
+`test/sage-deviations.test.ts`.
+
 ## Roots that Sage rounds below its own precision
 
 For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.
@@ -542,3 +590,13 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
+
+## Modular forms: equal forms and forms of other levels
+
+| Input | Sage 10.10 | Sagebrush | Why |
+| --- | --- | --- | --- |
+| `f == h`, with `f = CuspForms(11).0`, `h = Newforms(11)[0]` | `False` | `True` | Sage has `h == f`. They are the same form, and equality is symmetric. |
+| `CuspForms(2, 2)(CuspForms(44, 2).basis()[-1])` | `0` | `ValueError` | The form is not 0. Sage compares only up to the Sturm bound of level 2. Forms of levels M and N are equal when they agree to the Sturm bound of the least common multiple, a level both have. |
+| `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
+
+Pinned by `engine/py/test_modular_forms.py`.

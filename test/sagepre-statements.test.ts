@@ -287,3 +287,61 @@ test("the CPython package's preparser agrees on nested f-strings, also before Py
   assert.deepEqual(run(""), NESTED.map(([, , py]) => py));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), NESTED.map(([, , py, old]) => old ?? py));
 });
+
+// R.0 is R.gen(0) whatever follows it: a word (M.0 in M was a SyntaxError), a call, or nothing. The rows are Sage
+// 10.10's own output; .5 and 0.5 stay numbers, and so does a .0 after a space.
+const GENERATORS: [string, string][] = [
+  ["M.0 in M", "M.gen(0) in M"],
+  ["M.0 not in N", "M.gen(0) not in N"],
+  ["[M.0 for M in L]", "[M.gen(0) for M in L]"],
+  ["x = M.0 if y else M.12", "x = M.gen(0) if y else M.gen(12)"],
+  ["M.0 and M.1 or M.2 is M.3", "M.gen(0) and M.gen(1) or M.gen(2) is M.gen(3)"],
+  ["M.0(x, y)", "M.gen(0)(x, y)"],
+  ["M.0 (x)", "M.gen(0) (x)"],
+  ["QQ['x'].0 in M", "QQ['x'].gen(0) in M"],
+  ["(a).0\tin M", "(a).gen(0)\tin M"],
+  ["α.0 in M", "α.gen(0) in M"],
+  ["x1.0 in M", "x1.gen(0) in M"],
+  ["M.0 in M  # M.0 in M", "M.gen(0) in M  # M.0 in M"],
+  ["'M.0 in M'", "'M.0 in M'"],
+  [".5 in M", "RealNumber('.5') in M"],
+  ["0.5 in M", "RealNumber('0.5') in M"],
+  ["M .0 in M", "M RealNumber('.0') in M"],
+  // (names that start with a letter number, words with no space before them, and raw suffixes)
+  ["\u2163A.0 in \u2163A", "\u2163A.gen(0) in \u2163A"],
+  // (identifiers that end like a keyword: a middle dot and combining marks continue a name)
+  ["print(a\u00b7in.0)", "print(a\u00b7in.gen(0))"],
+  ["print(R\u0302in.0)", "print(R\u0302in.gen(0))"],
+  ["R\u0302.0 in R\u0302", "R\u0302.gen(0) in R\u0302"],
+  ["M.0l in M", "M.gen(0) in M"],
+  ["M.0in M", "M.gen(0)in M"],
+  ["[M.0for M in L]", "[M.gen(0)for M in L]"],
+  ["M.0if x else M.12", "M.gen(0)if x else M.gen(12)"],
+  ["M.0in M.1or M.2", "M.gen(0)in M.gen(1)or M.gen(2)"],
+  ["M.0r in M", "M.gen(0) in M"],
+  // (a debug field shows its text: the index is a plain 0, as Sage's)
+  ["f'{M.0 in M=}'", "f'{M.gen(0) in M=}'"],
+  ["f'{M.0=}'", "f'{M.gen(0)=}'"],
+];
+
+// Not Sage's: a keyword has no generators, so these are the numbers Python reads. Sage 10.10 writes return.gen(5).
+const KEYWORDS: [string, string][] = [
+  ["return.5", "return RealNumber('.5')"],
+  ["x if y else.5", "x if y else RealNumber('.5')"],
+  ["x if y else.5e3", "x if y else RealNumber('.5e3')"],
+  ["x in.5, y", "x in RealNumber('.5'), y"],
+];
+
+test("preparse: R.0 before a word or a call is R.gen(0), as Sage, in both preparsers", () => {
+  const rows = [...GENERATORS, ...KEYWORDS];
+  for (const [src, want] of rows) assert.equal(preparse(src), want, src);
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
+  const script = "import importlib.util, json, sys\n" +
+    "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
+    "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.buffer.read())]))\n";
+  const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(rows.map(([s]) => s)), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), rows.map(([, want]) => want));
+});

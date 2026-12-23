@@ -461,8 +461,21 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     try { onSignedOut(); } catch {}
   };
 
+  // (the sign-out under way, whichever button started it, until it is done or refused)
+  let leaving = null;
+  for (const b of [signOut, discard]) {
+    const run = b.onclick;
+    b.onclick = () => {
+      const p = run();
+      if (signingOut && !leaving) leaving = Promise.resolve(p).catch(() => {}).finally(() => { leaving = null; });
+      return p;
+    };
+  }
+
   return {
     el, setHistory,
+    /** The sign-out under way, as a promise of its end (done or refused), or null. */
+    signingOut: () => leaving,
     /** The page's current document: its project path (Open in CoCalc goes to that file), or "" for a document not
      *  from the project (Open in CoCalc goes to the project). */
     setPath(p) { open.href = session.cocalcUrl(typeof p === "string" ? p : ""); },
