@@ -82,3 +82,15 @@ with warnings.catch_warnings(record=True) as w:
     L.lu_factor(np.array([[1.0, 2], [2, 4]]))
     L.lu_factor(np.zeros((2, 2, 2)))
     print([(x.category.__name__, str(x.message)) for x in w])
+
+# a singular matrix in single precision: a pivot that is only rounding error is 0, with the warning, and no finite
+# "solution" comes back
+for dt in ("i1", "u1", "i2", "u2", "f4"):
+    for k in (0, 1, 5):
+        A = np.arange(1 + k, 10 + k).astype(dt).reshape(3, 3)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            F = L.lu_factor(A)
+        x = L.lu_solve(F, A[:, 0].copy())
+        print("singular", dt, k, [(c.category.__name__, str(c.message)) for c in w], F[0].dtype, F[0][2, 2].tolist(), F[1].tolist(),
+              x.dtype, bool(np.isfinite(x).all()))

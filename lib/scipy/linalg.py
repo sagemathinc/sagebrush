@@ -11,7 +11,9 @@ Written for Sagebrush and matched to SciPy 1.18.1 by its behaviour, not its
 code.  Results agree with SciPy's to rounding, and to the last bit for
 small matrices; SciPy calls LAPACK's own routines (and picks a solver by the
 matrix's structure), so from about 3 x 3 on the last bits can differ.
-float32 matrices are computed in float64 and given back as float32.  expm
+float32 matrices are computed in float64 and given back as float32; where
+that shows a pivot of lu_factor to be 0 to single precision, it is given
+back as 0, with LinAlgWarning, also where SciPy's rounding hides it.  expm
 is the scaling and squaring method with Pade approximants (N. J. Higham,
 SIAM J. Matrix Anal. Appl. 26, 2005).  What is not here (generalized
 eigenproblems, LAPACK driver choices, assume_a's banded structures, qr's
@@ -550,11 +552,22 @@ def _lu_factor_one(a, check_finite):
         ri, rj = cur[i], cur[j]
         cur[i], cur[j] = rj, ri
         where[rj], where[ri] = i, j
+    single = _lu_single(a)
+    if single:
+        # (f was computed in double.  A pivot that cancelled to below 2**-40 of the terms it is the sum of is 0 to single
+        #  precision, whose rounding of the factors alone changes that sum by up to 2**-24 of them: given back as 0, with
+        #  the warning, not as the rounding error it is, which would solve a singular system to large wrong numbers)
+        K = min(M, N)
+        d = np.abs(np.diag(f)[:K])
+        terms = d + (np.abs(np.tril(f, -1)[:K, :K]) * np.abs(np.triu(f, 1)[:K, :K]).T).sum(axis=1)
+        for i in np.flatnonzero(d < terms * 2.0 ** -40).tolist():
+            f[i, i] = 0.0
+    f = _back(f, single)
     for i in range(min(M, N)):
         if f[i, i] == 0:
             _warnings.warn("Diagonal number %d is exactly zero. Singular matrix." % (i + 1), LinAlgWarning, stacklevel=3)
             break
-    return _back(f, _lu_single(a)), np.array(piv, dtype=np.int32)
+    return f, np.array(piv, dtype=np.int32)
 
 
 def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
