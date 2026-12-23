@@ -3968,6 +3968,41 @@ def _refused_entries(xs):
     return bool(fractions) and all(_refused_fraction(x) for x in fractions)
 
 
+def _fraction_entries(ring, entries):
+    """The vector of entries over a field of rational functions over a number field, ring or the first entry's
+    (with no ring), each of them in the field, so that ~v[1] is 1/3 for a 3; None where there is no such field,
+    or one with an embedding beside symbolic entries."""
+    from _sage_frac import FractionFieldElement, _FractionField
+    F = ring if isinstance(ring, _FractionField) and _is_nf(ring.ring().base_ring()) else None
+    if ring is None:
+        F = next((x.parent() for x in entries if isinstance(x, FractionFieldElement) and _is_nf(x._num.base_ring())), None)
+    if F is None:
+        return None
+    if ring is None:
+        from _sage_nf import _nf_embedded
+        symbolic = any(isinstance(x, _sa()._Expr) for x in entries)
+        if symbolic or any(isinstance(x, (float, complex)) or _inexact_parent(x) is not None for x in entries):
+            # (they meet by the embedding of the number field, or nowhere)
+            if not _nf_embedded(F.ring().base_ring()):
+                raise TypeError("unable to find a common ring for all elements")
+            if symbolic:
+                return None
+            raise NotImplementedError("vectors of rational functions over %r and decimals are not available in sagebrush yet"
+                                      % (F.ring().base_ring(),))
+    if ring is not None:
+        return Vector([F(x) for x in entries])
+    values = []
+    for x in entries:
+        try:
+            y = x + F(0)  # (by coercion: a function of another variable has no common ring)
+            if not isinstance(y, FractionFieldElement) or y.parent() != F:
+                raise TypeError
+        except TypeError:
+            raise TypeError("unable to find a common ring for all elements")
+        values.append(y)
+    return Vector(values)
+
+
 def _fraction_field_vector(*args, **kwds):
     raise NotImplementedError("vectors over univariate fraction fields are not available in sagebrush yet")
 
@@ -4259,6 +4294,9 @@ def vector(*args, **kwds):
     # test, then empty)
     entries = _bounded_list(args[0])
     sa = _sa()
+    fractions = _fraction_entries(ring, entries)
+    if fractions is not None:
+        return fractions
     if ring is sa.SR and any(_refused_fraction(x) for x in entries):
         entries = [sa.SR(x) for x in entries]
     if ring is sa.ZZ or ring is sa.QQ:

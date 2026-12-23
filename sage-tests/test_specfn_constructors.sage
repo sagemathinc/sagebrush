@@ -255,3 +255,33 @@ constant_result("I repeated", (n*(n*(n**2-n+1)+n-1)+1).subs(n,-I))
 constant_result("I in call", u(n*(n**2-n+1)-1).subs(n,-I))
 constant_result("I rebuilt cube", ((n**2-n+4)**3).subs(n,2*I))
 constant_result("I rebuilt inverse", (n/(n**2+n+1)).subs(n,I))
+
+# An undefined function keeps the assumptions of its argument's symbols.
+from sympy import symbols
+for s in symbols('p', positive=True), symbols('r', real=True), symbols('q'):
+    print("function of", s, u(s).diff(s), u(s).subs(s,2), u(s+1).subs(s,2), u(n).subs(n,s).diff(s))
+    try:
+        print("times it", (s*u(s)).diff(s))
+    except NotImplementedError:
+        print("times it", False)
+# The powers of I after a substitution, reduced as the substitution's own are.
+z = n.subs(n,I)
+print("powers of I", [z**k for k in range(-4,6)], z**2 == -1, (z**2).subs(I,3), (n*z)**2, (n*z)**3, (z**n)**2, (z+1)**2)
+# A vector over a field of rational functions has its entries there.
+G = (1/Y).parent()
+for w in vector({0:c/Y,1:3}), vector(G,[1,3]), vector(G,{1:3}), vector([Y,3,1/Y]), 3*vector([1/Y,1]), vector([c,Y])/Y:
+    print("entries", w, ~w[-1], w[-1]*~w[-1] == 1, [e.parent() == G for e in w], [e.parent() == G for e in w + w], 1/w[-1])
+X = SR.var('X')
+for f in (lambda: vector([1/Y,0.5]), lambda: vector([1/Y,X]), lambda: vector([1/Y,1/polygen(QQ,'V')]), lambda: vector([1/Y,3])*X, lambda: ~G(0), lambda: ~vector(G,[1,0])[1]):
+    try:
+        print(f())
+    except Exception as exc:
+        print("no entries", type(exc).__name__)
+# A symbolic operand of a rational function is not its variable.
+for k in QQ, QuadraticField(2,'g'), CyclotomicField(3), c.parent(), GF(7):
+    T = polygen(k,'T')
+    for name, f in (("sum", lambda: 1/T+X), ("reflected sum", lambda: X+1/T), ("difference", lambda: 1/T-X), ("product", lambda: 1/T*X), ("reflected product", lambda: X*(1/T)), ("quotient", lambda: (1/T)/X), ("reflected quotient", lambda: X/(1/T)), ("number", lambda: 1/T+SR(2)), ("equal", lambda: (bool(1/T == X), bool(T^2/T == SR.var('T')), bool(1/T != X)))):
+        try:
+            print("symbolic", name, f())
+        except TypeError:
+            print("symbolic", name, "TypeError")

@@ -161,3 +161,67 @@ I repeated 0 True False
 I in call u(0) False True
 I rebuilt cube 8*I False True
 I rebuilt inverse 1 False True
+function of p Derivative(u(p), p) u(2) u(3) Derivative(u(p), p)
+times it p*Derivative(u(p), p) + u(p)
+function of r Derivative(u(r), r) u(2) u(3) Derivative(u(r), r)
+times it r*Derivative(u(r), r) + u(r)
+function of q Derivative(u(q), q) u(2) u(3) Derivative(u(q), q)
+times it q*Derivative(u(q), q) + u(q)
+powers of I [1, I, -1, -I, 1, I, -1, -I, 1, I] True -1 -n**2 -I*n**3 I**(2*n) (1 + I)**2
+entries (a/Y, 3) 1/3 True [True, True] [True, True] 1/3
+entries (1, 3) 1/3 True [True, True] [True, True] 1/3
+entries (0, 3) 1/3 True [True, True] [True, True] 1/3
+entries (Y, 3, 1/Y) Y True [True, True, True] [True, True, True] Y
+entries (3/Y, 3) 1/3 True [True, True] [True, True] 1/3
+entries (a/Y, 1) 1 True [True, True] [True, True] 1
+no entries TypeError
+no entries TypeError
+no entries TypeError
+no entries TypeError
+no entries ZeroDivisionError
+no entries ZeroDivisionError
+symbolic sum X + 1/T
+symbolic reflected sum X + 1/T
+symbolic difference -X + 1/T
+symbolic product X/T
+symbolic reflected product X/T
+symbolic quotient 1/(T*X)
+symbolic reflected quotient T*X
+symbolic number 1/T + 2
+symbolic equal (False, True, True)
+symbolic sum X + 1/T
+symbolic reflected sum X + 1/T
+symbolic difference -X + 1/T
+symbolic product X/T
+symbolic reflected product X/T
+symbolic quotient 1/(T*X)
+symbolic reflected quotient T*X
+symbolic number 1/T + 2
+symbolic equal (False, True, True)
+symbolic sum X + 1/T
+symbolic reflected sum X + 1/T
+symbolic difference -X + 1/T
+symbolic product X/T
+symbolic reflected product X/T
+symbolic quotient 1/(T*X)
+symbolic reflected quotient T*X
+symbolic number 1/T + 2
+symbolic equal (False, True, True)
+symbolic sum TypeError
+symbolic reflected sum TypeError
+symbolic difference TypeError
+symbolic product TypeError
+symbolic reflected product TypeError
+symbolic quotient TypeError
+symbolic reflected quotient TypeError
+symbolic number TypeError
+symbolic equal (False, False, True)
+symbolic sum TypeError
+symbolic reflected sum TypeError
+symbolic difference TypeError
+symbolic product TypeError
+symbolic reflected product TypeError
+symbolic quotient TypeError
+symbolic reflected quotient TypeError
+symbolic number TypeError
+symbolic equal (False, False, True)

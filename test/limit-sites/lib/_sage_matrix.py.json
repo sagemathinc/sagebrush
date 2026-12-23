@@ -405,6 +405,11 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _fraction_entries :: raise NotImplementedError(\"vectors of rational functions over %r and decimals are not available in sagebrush yet\" #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "A field of rational functions over a number field with an embedding meets no numerical field yet."
+ },
  "lib/_sage_matrix.py :: _fraction_field_vector :: raise NotImplementedError(\"vectors over univariate fraction fields are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

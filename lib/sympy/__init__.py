@@ -2138,7 +2138,7 @@ class Expr(object):
         if mod is not None:
             return _mod_power(self, o, mod)
         if isinstance(o, int) and "P{" not in self._e._s and "abs1" not in self._e._s:
-            return _wrap(self._e ** int(o), self._kinds)
+            return _wrap(_reduce_i(self._e ** int(o)), self._kinds)
         x = None if isinstance(o, _Float53) else _number(o)
         if isinstance(x, float) and _finite(x) and x != 0 and not self._e.variables() and self._e.is_numeric():
             q = _frac(self._e)
@@ -2178,7 +2178,7 @@ class Expr(object):
         if n is None:
             return NotImplemented
         kinds = _kinds_of(self, o)
-        return _wrap(_power(self._e, n, kinds or {}), kinds)
+        return _wrap(_reduce_i(_power(self._e, n, kinds or {})), kinds)
 
     def __rpow__(self, o, mod=None):
         if mod is not None or isinstance(o, _Float53):
@@ -2600,7 +2600,7 @@ class _UndefinedFunction:
         e = _function_arg(args[0])
         if e is None:
             raise _not_covered("Function(%r) with this argument" % name)
-        return _wrap(_E._one("fun", _UNDEFINED + name, e._s))
+        return _wrap(_E._one("fun", _UNDEFINED + name, e._s), _kinds_of(args[0]))
 
 
 class Symbol(Expr):
