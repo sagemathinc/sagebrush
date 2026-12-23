@@ -1091,7 +1091,15 @@ class Expression:
                 r = other._binop(self, {"add": "+", "sub": "-", "mul": "*", "div": "/"}[op], not rev)
                 if r is not NotImplemented:
                     return r
-            other = other._mixed_symbolic()
+            try:
+                other = other._mixed_symbolic()
+            except NotImplementedError:
+                # (AA(2)^(1/3) has no exact expression here: beside an algebraic one, sqrt(2) but not pi or x,
+                # the answer is an algebraic number)
+                e = other._coerce(self)
+                if e is None:
+                    raise
+                return other._binop(e, {"add": "+", "sub": "-", "mul": "*", "div": "/"}[op], not rev)
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
