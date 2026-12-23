@@ -279,3 +279,12 @@ for hint in (1.6, -0.6):
     L = NumberField(x^2-x-1, 't', embedding=CC(hint))
     check(lambda: (K.gen() == L.gen(), L.gen() == K.gen(), 2*K.gen()+1 != 2*L.gen()+1))
 check(lambda: NumberField(x^3-2, 'u', embedding=QQbar(1)).gen() == NumberField(x^3-2, 'u', embedding=AA(1)).gen())
+
+# A number of SR and an algebraic number meet as numbers (the parents of the irrational results: test_numeric_coercion.deviations.md)
+s, i, S = AA(5).sqrt(), QQbar(I), AA(3).sqrt()
+check(lambda: (SR(2) + s, s - SR(2), SR(1/2)*s, s/SR(2), SR(I)*QQbar(3), SR(2)/s, i*SR(2), parent(i*SR(2)), parent(AA(2) + SR(3))))
+check(lambda: (SR(1.5) - s, s*SR(RR(2)), SR(RDF(2))/s, parent(SR(1.5) + s)))
+check(lambda: (s*SR(I), SR(I) - S))
+check(lambda: (parent(SR(2) + s), parent(s*SR(I))))
+check(lambda: s/SR(0))
+check(lambda: (matrix(SR, [[2]])*matrix(AA, [[s]]), matrix(SR, [[i]])*s, matrix(SR, [[s, 2], [2, s]]).det()))

@@ -1085,16 +1085,12 @@ class Expression:
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
         if _algebraic(other) and op != "pow":
-            # An exact complex coefficient in SR still meets AA when
-            # combining numeric terms, except for the additive and
-            # multiplicative identities eliminated before that operation.
-            if self._s.startswith("z") and other.parent()._real:
-                if op in ("add", "sub") and other:
-                    return self._gaussian_op("add", other, rev)
-                if op == "div" and not rev and not other:
-                    raise ZeroDivisionError("division by zero")
-                if op in ("mul", "div") and other != 1:
-                    return self._gaussian_op("mul", other, rev)
+            # (a number of SR and an algebraic number are two numbers: SR(2) + AA(5).sqrt() is 4.236067977499789?,
+            # as Sage; with sqrt(2), pi or x the sum is an expression)
+            if self.is_numeric():
+                r = other._binop(self, {"add": "+", "sub": "-", "mul": "*", "div": "/"}[op], not rev)
+                if r is not NotImplemented:
+                    return r
             other = other._mixed_symbolic()
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:

@@ -1092,7 +1092,13 @@ class AlgebraicNumber:
             import _sage_expr
             from _sage_nf import NumberFieldElement
             if isinstance(o, _sage_expr.Expression):
-                return NotImplemented
+                c = None if o._gaussian or not o.is_numeric() else self._coerce(o)
+                if c is None:
+                    return NotImplemented
+                # (over SR as Sage where SR has the number: SR(2)/AA(1) is SR's 2)
+                r = self._binop(c, op, rev)
+                v = r._symbolic_()
+                return r if v is None else _sage_expr._expr(v)
             if isinstance(o, NumberFieldElement):
                 if not self.parent().has_coerce_map_from(o.parent()):
                     return NotImplemented
