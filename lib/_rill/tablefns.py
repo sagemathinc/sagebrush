@@ -110,7 +110,23 @@ def call_of(sess, f, e, args, table):
     if handler is None:
         name = e.fn.name if isinstance(e.fn, Sym) else None
         raise NotSupported("%s of %s" % ("%s()" % name if name else "this call", "a table" if table else "an array"))
-    return (lambda sess, call, args: handler(sess, f, call, args, known)), args
+    return (lambda sess, call, args: _guarded(handler, sess, f, call, args, known)), args
+
+
+_running = []
+
+
+def _guarded(handler, sess, f, call, args, known):
+    """The handler's call; refused when the handler has handed the same arrays on to the same builtin, which would come
+    back here without end."""
+    key = (f, [id(v) for _, v in args if is_array(v)])
+    if key in _running:
+        raise NotSupported("%s of an array" % ("%s()" % call.fn.name if isinstance(call.fn, Sym) else "this call"))
+    _running.append(key)
+    try:
+        return handler(sess, f, call, args, known)
+    finally:
+        _running.pop()
 
 
 def _on(sess, f, call, args):
@@ -345,7 +361,7 @@ def _index(sess, f, call, args, known=()):
     table = is_table(x)
     b = bare(x)
     if not is_array(x) and not table:
-        return _on(sess, f, call, [(name, bare(v)) for name, v in args])
+        return _on(sess, f, call, [(name, _flat(bare(v))) for name, v in args])
     if table and not is_array(x):
         # (no longer an array: its names, and still a table, even of one element)
         if x.attrs["class"].data != ["table"] or "names" not in x.attrs:
@@ -382,6 +398,11 @@ def _index(sess, f, call, args, known=()):
             err.call, err.frames = method_call(call, "[.default"), ["[", "[.table", "NextMethod"]
         raise
     return marked(out, None) if table and is_array(out) else out
+
+
+def _flat(i):
+    """A subscript of anything but an array, as its elements: only a matrix's shape could count there."""
+    return _loose(i) if is_array(i) and len(dim_of(i)) != 2 else i
 
 
 def _loose(i):
@@ -507,6 +528,8 @@ def _index2(sess, f, call, args, known=()):
         raise NotSupported("[[ of a table with a named argument")
     if is_array(x) and len(subs) > 1:
         return one_cell(x, subs, call)
+    if not is_array(x):
+        subs = [_flat(v) for v in subs]
     if is_array(x) and len(subs) == 1 and len(dim_of(x)) > 1:
         x = RVector(x.type, x.data)
     return _on(sess, f, call, [(None, x)] + [(None, v) for v in subs])
@@ -536,6 +559,10 @@ def _assign(sess, f, call, args, known=()):
         one_cell(bare(x), [bare(v) for _, v in args[1:-1]], call)
         f = sess.builtins["[<-"]
     b, subs = bare(x), [(name, bare(v)) for name, v in args[1:-1]]
+    if not is_array(b):
+        subs = [(name, _flat(v)) for name, v in subs]
+        if (b is NULL or isinstance(b, RVector)) and "[<-" in known:
+            value = _flat(value)
     if one_extent(b):
         out = assign_one(sess, f, call, [(None, b)] + subs + [("value", value)], "[[<-" in known)
     elif is_array(b) and len(dim_of(b)) > 2 and len(subs) > 1:

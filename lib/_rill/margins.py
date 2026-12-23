@@ -408,6 +408,8 @@ def _sweep(sess, call, vals):
         b = bare(x)
     if not is_array(b) or set(b.attrs) - {"names", "dim", "dimnames"}:
         raise NotSupported("sweep() of a value that isn't an array")
+    if is_table(x) and not x.data:
+        raise NotSupported("sweep() of an empty table")
     if isinstance(margin, RVector) and margin.type != "character" and any(
             m is not None and m > len(dim_of(b)) for m in margin.data):
         raise NotSupported("sweep(MARGIN =) of a dimension x doesn't have")
@@ -477,6 +479,9 @@ def scale(sess, call, args):
     if not isinstance(x, RVector) or x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:
         raise NotSupported("scale() of this kind of value")
     if x.type == "character":
+        center = _arg(args, "center")
+        if center is not MISSING and not (isinstance(center, RVector) and center.data == [True]):
+            raise NotSupported("scale() of strings without their means")
         raise _own("'x' must be numeric or complex")
     if x.type == "complex" or not x.data:
         raise NotSupported("scale() of this kind of value")
@@ -718,6 +723,8 @@ def summary_table(sess, x):
                     e = e.mul(shares[k][rest % d])
                     rest //= d
                 e = n * e.to_double() if n else math.nan
+                # (approx.ok: every expected count at least 5.  R 4.5.3 fixes the limit from both sides, in
+                # rill-tests/table/test_12.R summary-approx: TRUE at exactly 5, FALSE at 4.9995)
                 least = least and e >= 5
                 parts.append(_divided((o - e) ** 2, e))
             stat = _total(sess, "double", parts).data[0]
@@ -753,12 +760,15 @@ def _upper_chisq(stat, df):
     steps = df // 2
     if not steps:
         return first
-    # (from the largest term both ways: x^a e^-x / gamma(a + 1), a/x and x/a of each to the next)
+    # (from the largest term both ways, its logarithm first where a factor could leave the doubles: gamma(a) does past
+    # a = 171.6 and exp(-x) past x = 745, and up to the limits here, 100 and 500, no factor or product of them does,
+    # 500^100 being 8e269: x^a e^-x / gamma(a + 1), a/x and x/a of each to the next)
     top = steps - 1 + half
     peak = min(steps - 1, int(x)) + half
     most = math.exp(peak * math.log(x) - x - math.lgamma(peak + 1)) if x > 500 or peak > 100 else \
         x ** peak * math.exp(-x) / math.gamma(peak + 1)
     total, a, term = [], peak, most
+    # (down to a = 0 for an even df, to 1/2 for an odd one: the next, -1 or -1/2, is below any bound between -1/2 and 0)
     while a > -0.25 and term:
         total.append(term)
         term *= a / x

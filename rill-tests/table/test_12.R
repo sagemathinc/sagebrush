@@ -177,3 +177,69 @@ marginSums(1:3)
 margin.table(c(a = 1.5, b = 2))
 margin.table(table(c("a", "b", "a")))
 tryCatch(margin.table(c(TRUE, NA)), error = function(e) conditionMessage(e))
+#-- array-subscript
+a <- array(1:8, c(2, 2, 2))
+v <- 1:8
+v[a == 8]
+v[a > 2]
+v[a]
+v[-a]
+v[[array(2, c(1, 1, 1))]]
+letters[1:8][a > 2]
+NULL[a > 2]
+factor(letters[1:8])[a > 6]
+(as.Date("2026-01-01") + 0:7)[a > 6]
+as.list(1:8)[a > 7]
+d <- data.frame(x = 1:8, y = letters[1:8])
+d$x[a > 6]
+d[a > 6, ]
+#-- array-subscript-table
+x <- table(c(1, 2, 1, 2), c("u", "v", "v", "u"), c("p", "p", "q", "q"))
+names(x)[x == max(x)]
+(1:8)[x > 0]
+(1:8)[x]
+t1 <- table(c("a", "b", "a"))
+names(t1)[t1 == max(t1)]
+c(a = 1, b = 2)[t1 > 1]
+#-- array-subscript-one
+w <- c(a = 1, b = 2, c = 3)
+o <- array(1:3, 3)
+w[o > 1]
+w[o]
+as.list(w)[o > 2]
+letters[1:3][o > 1]
+w[array("a", 1)]
+w[o > 1] <- 0
+w
+n <- array(1:3, 3, dimnames = list(c("x", "y", "z")))
+w[n > 2]
+names(n)[n > 1]
+#-- array-subscript-assign
+a <- array(1:8, c(2, 2, 2))
+v <- 1:8
+v[a == 8] <- 0L
+v
+v[a] <- 9L
+v
+x <- letters[1:8]
+x[a > 6] <- "z"
+x
+x <- NULL
+x[a > 6] <- 1
+x
+x <- as.list(1:8)
+x[a > 6] <- list(0)
+unlist(x)
+d <- data.frame(x = 1:8)
+d$x[a > 6] <- 0L
+d[a < 3, "x"] <- 5L
+d$x
+v[1:8] <- a
+v
+#-- summary-approx
+summary(as.table(matrix(c(200, 200, 5, 5), 2)))$approx.ok
+summary(as.table(matrix(c(200, 200, 5, 4.999), 2)))$approx.ok
+#-- sweep-empty-refused
+sweep(table(factor(character(0))), 1, 2)
+#-- scale-strings-refused
+tryCatch(scale(data.frame(s = c("x", "y")), center = FALSE), error = function(e) conditionMessage(e))

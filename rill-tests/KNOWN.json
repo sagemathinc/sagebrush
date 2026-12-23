@@ -835,6 +835,16 @@
    "reason": "tail() of a table that lost its dim (R 4.5.3 prints all of it for n = 1): refused (A3: table methods)",
    "sha256": "9e1d244829d00567901e13c550d3e7a5dde84716a5173fba1a3fed55fd983730"
   },
+  "rill-tests/table/test_12.R#sweep-empty-refused": {
+   "class": "not-implemented",
+   "reason": "sweep() of an empty table: refused (A3: table methods)",
+   "sha256": "c3e5a9fa2b9ba66ac3367ce5a5a7558e4a27509c61f9d57f9e10b69ba742ec27"
+  },
+  "rill-tests/table/test_12.R#scale-strings-refused": {
+   "class": "not-implemented",
+   "reason": "scale() of strings without their means, R's error under another call: refused (A3: table methods)",
+   "sha256": "b5cf17188209585bc17a6046dd7ef9e6154715bc670c29422957a241614c0a9c"
+  },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",

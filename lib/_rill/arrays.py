@@ -35,7 +35,7 @@ from .values import NULL, RList, RVector, Sym
 MAX_PRINT = 100000
 
 
-def check_builtin(sess, f, e, v):
+def check_builtin(sess, f, e, v, args):
     """An array of one dimension or of three and more reaches only the builtins whose results on one have been
     checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim.
     True for one dimension with dimnames, which group.one_extent_call() decides, and for three and more, which
@@ -47,6 +47,9 @@ def check_builtin(sess, f, e, v):
         n = len(v.attrs["dim"].data)
         if n > 2 or n == 1 and "dimnames" in v.attrs and not (name == "which" and len(e.args) > 1):
             # (one dimension: as a named vector; which(x, arr.ind = TRUE) gives a matrix, R 4.5.3)
+            return True
+        if n == 1 and args[0][1] is not v and any(sess.builtins[g] is f for g in ("[", "[[", "[<-", "[[<-")):
+            # (as a subscript: its elements)
             return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
     return False

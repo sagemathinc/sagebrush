@@ -1977,8 +1977,8 @@ class Session:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
                 from .arrays import check_builtin
-                if check_builtin(self, f, e, v):
-                    if len(v.attrs["dim"].data) > 2:
+                if check_builtin(self, f, e, v, args):
+                    if len(v.attrs["dim"].data) > 2 or "dimnames" not in v.attrs:
                         from .tablefns import call_of
                         f, args = call_of(self, f, e, args, False)
                         break
