@@ -10,7 +10,7 @@ INTERNAL_ATTRS = frozenset((
     # (the datasets' own: Puromycin's reference, ...; datasets.py)
     "reference", "automatic",
     # (regexpr()'s and gregexpr()'s, values.MATCH_ATTRS; textfns.py)
-    "match.length", "index.type", "useBytes",
+    "match.length", "index.type", "useBytes", "capture.start", "capture.length", "capture.names",
     # (try()'s value's condition, tries.py; warnings()'s dots, warnings.py)
     "condition", "dots"))
 # the classes Rill's own code makes or treats as its own, and the implicit ones

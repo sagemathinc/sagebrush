@@ -50,8 +50,10 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
-# the attributes of regexpr()'s and gregexpr()'s match vectors (textfns.py)
-MATCH_ATTRS = frozenset(("match.length", "index.type", "useBytes", "capture.start", "capture.length", "capture.names"))
+# the attributes of regexpr()'s and gregexpr()'s match vectors (textfns.py), and with perl = TRUE those of a pattern's
+# groups too
+PLAIN_MATCH = frozenset(("match.length", "index.type", "useBytes"))
+MATCH_ATTRS = PLAIN_MATCH | {"capture.start", "capture.length", "capture.names"}
 
 
 def unmatched(v):
