@@ -9380,27 +9380,47 @@ def _gz_bytes(data):
 
 
 def _read_lines(fname):
-    """fname's lines, each with its end, where the file itself ends them, as NumPy takes them: an open file's by its own
-    newline setting (\\n alone for a default StringIO, \\r too with newline=""), a path's, a .gz one's too, at \\n, \\r\\n and \\r"""
-    if hasattr(fname, "read"):
-        # (read whole, which is faster: only a str with a \\r in it can have other lines than those ended by \\n, and is
-        # then read again line by line)
-        again = hasattr(fname, "__iter__") and hasattr(fname, "seekable") and fname.seekable()
-        at = fname.tell() if again else 0
-        t = fname.read()
-        if isinstance(t, bytes):
-            t = t.decode()
-        elif again and "\r" in t:
-            fname.seek(at)
-            return list(fname)
-    else:
+    """fname's lines, each with its end, where the file itself ends them, as NumPy takes them: an open file's are those
+    its iteration gives (so its own newline setting's), bytes read as latin1; a path's, a .gz one's too, end at \\n,
+    \\r\\n and \\r"""
+    if not hasattr(fname, "read"):
         t = _read_text(fname)
         if str(fname).endswith(".gz"):
             t = t.replace("\r\n", "\n").replace("\r", "\n")
+    else:
+        t = _read_whole(fname)
+        if t is None:
+            if hasattr(fname, "__iter__"):
+                return [l.decode("latin1") if isinstance(l, bytes) else l for l in fname]
+            t = fname.read()
+            if isinstance(t, bytes):
+                t = t.decode("latin1")
     lines = t.split("\n")
     last = lines.pop()
     lines = [l + "\n" for l in lines]
     return lines + [last] if last else lines
+
+
+def _read_whole(f):
+    """The rest of an open file read at once, which is faster, where its lines are surely those ended by \\n; else None,
+    the file where it was. Only for io's own classes: a subclass may iterate as it likes"""
+    import io
+    kind = type(f)
+    if kind is io.BytesIO or kind is io.BufferedReader:
+        return f.read().decode("latin1")
+    if kind is not io.StringIO and kind is not io.TextIOWrapper:
+        return None
+    try:
+        at = f.tell()
+    except OSError:
+        return None  # (not seekable, or its iteration has begun)
+    t = f.read()
+    # (a text without \r: a StringIO's lines end at \n whatever its newline setting, which its text went through; a
+    # file's do if it looks for every newline (newline None or ""), which its newlines then tells)
+    if "\r" not in t and (kind is io.StringIO or "\n" not in t or f.newlines is not None):
+        return t
+    f.seek(at)
+    return None
 
 
 def _read_text(fname):
@@ -9457,11 +9477,21 @@ def _loadtxt_field(t, conv, dtype, row, col):
 
 
 def _loadtxt_complex(t):
-    """complex(t) for loadtxt: NumPy's C reader takes a lower-case j only, and a number before it ("j", "1J" are errors)"""
-    k = t.find("j")
-    if "J" in t or k == 0 or k > 0 and t[k - 1] in "+-( ":
+    """The complex number of a field as NumPy's C reader reads it (to_complex_int): a number, a number and j, or two with
+    a sign between (+ and then the second's own sign too: 1+-2j, 1++2j), parentheses around it, whitespace only inside
+    and outside those"""
+    import re
+    t = t.strip()
+    if t[:1] == "(":
+        if t[-1] != ")":
+            raise ValueError
+        t = t[1:-1].strip()
+    num = r"([+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[iI][nN][fF](?:[iI][nN][iI][tT][yY])?|[nN][aA][nN]))"
+    m = re.fullmatch(num + r"(?:(j)|(?:\+|(?=-))" + num + "j)?", t)
+    if m is None:
         raise ValueError
-    return complex(t)
+    a, j, b = m.groups()
+    return complex(0.0, float(a)) if j else complex(float(a), float(b) if b else 0.0)
 
 
 def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecols=None, unpack=False, ndmin=0):
@@ -9486,28 +9516,34 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
     for i, line in enumerate(lines):
         if i < skiprows:
             continue
-        if line[-1:] == "\n":
-            line = line[:-1]
-        if "\r" in line and "\r" in (line := line[:-1] if line[-1] == "\r" else line):
-            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
+        # (the comment first, which ends the line whatever follows it, then the line's one end)
         if comments:
             line = line.split(comments, 1)[0]
+        if line[-1:] == "\n":
+            line = line[:-1]
+        if line[-1:] == "\r":
+            line = line[:-1]
+        if "\r" in line or "\n" in line:
+            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
         parts = line.split(delimiter) if line else []
         if not parts:
             continue
         if ncols is None:
             ncols = len(parts)
+        width = len(parts)
         if usecols is not None:
             parts = [parts[c] for c in usecols]
-        elif len(parts) != ncols:
-            raise ValueError("the number of columns changed from %d to %d at row %d; use `usecols` to select a subset and avoid this error" % (ncols, len(parts), len(rows) + 1))
+        elif width != ncols:
+            raise ValueError("the number of columns changed from %d to %d at row %d; use `usecols` to select a subset and avoid this error" % (ncols, width, len(rows) + 1))
         try:
             # (float() also reads underscores and Unicode digits, and doesn't strip \x1c-\x1f: _loadtxt_field)
             if "_" in line or not line.isascii():
                 raise ValueError
             rows.append([conv(p) for p in parts])
         except ValueError:
-            rows.append([_loadtxt_field(p, conv, _self.dtype(dtype), len(rows), j) for j, p in enumerate(parts)])
+            # (the column in the file, which usecols may count from its end)
+            at = range(width) if usecols is None else [c + width if c < 0 else c for c in usecols]
+            rows.append([_loadtxt_field(p, conv, _self.dtype(dtype), len(rows), j) for j, p in zip(at, parts)])
     a = array(rows, dtype=dtype)
     # NumPy: squeeze extra dimensions, then at least ndmin of them
     if a.ndim > ndmin:
@@ -9581,7 +9617,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     skip_footer = skip_footer if skip_footer > 0 else 0
     listed = isinstance(fname, (list, tuple)) or (not hasattr(fname, "read") and not isinstance(fname, (str, bytes)) and hasattr(fname, "__iter__"))
     # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
-    lines = [l.decode() if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname)
+    lines = [l.decode("latin1") if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname)
     nl = [l.endswith("\n") for l in lines]
     lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
     if isinstance(dtype, (list, tuple, dict)):
@@ -9626,9 +9662,11 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             line = line.strip("\r\n")
             fields = [line[i:i + delimiter] for i in range(0, len(line), delimiter)]
         else:
-            # (a blank line is a row of missing fields, as NumPy's, whose
-            # line keeps its newline: only a comment's or a bare one is nothing)
-            if not line and (cut or not nl[k]):
+            # (the line keeps its newline, as NumPy's, so a field that reaches it has it, which a converter sees, and
+            # a blank line is a row of missing fields: only a comment's or a bare one is nothing)
+            if nl[k] and not cut:
+                line += "\n"
+            if not line:
                 continue
             fields = [line[a:b] for a, b in slices]
         if not fields:
@@ -9649,12 +9687,14 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     if isinstance(usecols, int):
         usecols = [usecols]
     ncols = len(rows[0][1])
+    # (usecols as NumPy normalizes it: a negative column counted from the end of the first row)
+    cols = [c + ncols if c < 0 else c for c in usecols] if usecols is not None else list(range(ncols))
     # a row of another number of columns: an error, or skipped (invalid_raise=False)
     errors, kept = [], []
     for ln, fields in rows:
         if usecols is not None:
             try:
-                fields = [fields[c] for c in usecols]
+                fields = [fields[c] for c in cols]
             except IndexError:
                 errors.append("    Line #%d (got %d columns instead of %d)" % (ln, len(fields), len(usecols)))
                 continue
@@ -9669,8 +9709,6 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             raise ValueError(msg)
         import warnings
         warnings.warn(_ConversionWarning(msg), stacklevel=2)
-    # (usecols as NumPy normalizes it: a negative column counted from the end of the first row)
-    cols = [c + ncols if c < 0 else c for c in usecols] if usecols is not None else list(range(ncols))
     width = len(cols)
     # a dictionary key's slot, as NumPy's: a column usecols selects is its
     # position there; any other key is a position itself (negative from the end)

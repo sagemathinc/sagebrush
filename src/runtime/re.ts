@@ -150,7 +150,11 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
         continue;
       }
       if (c === "#") {
-        while (i < p.length && p[i] !== "\n") i++;
+        // (by CPython's tokens: an escaped newline doesn't end the comment)
+        while (i < p.length && p[i] !== "\n") {
+          if (p[i] === "\\" && i + 1 === p.length) perr("bad escape (end of pattern)", i);
+          i += p[i] === "\\" ? 2 : 1;
+        }
         continue;
       }
     }
@@ -439,10 +443,17 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
             last = "item";
             continue;
           }
-          if ((g = at(/\(\?#[^)]*\)/y))) {
+          if ((g = at(/\(\?#(?:[^)\\]|\\[^])*\)/y))) {
             i += g[0].length;
             last = before;
             continue;
+          }
+          if (p.startsWith("(?#", i)) {
+            // (it never ends: a lone \\ at the pattern's end is refused first)
+            let k = i + 3;
+            while (k < p.length) k += p[k] === "\\" ? 2 : 1;
+            if (k > p.length) perr("bad escape (end of pattern)", p.length - 1);
+            perr("missing ), unterminated comment", i);
           }
           if ((g = at(/\(\?(=|!|<=|<!)/y))) {
             // (a look-behind: the groups before it, for CPython's
@@ -851,7 +862,7 @@ const ownBuffer = (repl: any): boolean => {
 // too; the view given back by its release, PyBuffer_Release, when the caller is done with it)
 // (the bytes read from the export's memory when asked, read(): a join acquires every export first and reads them after, so
 // an export whose memory a later one changes is read as it is then, as CPython's join reads its buffers)
-function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void } {
+export function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void } {
   const view = O.lookupSpecial(repl, "__buffer__")(repl, flags);
   if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
   const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);

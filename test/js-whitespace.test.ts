@@ -13,7 +13,7 @@ const ROOT = join(__dirname, "../..");
 const CLI = join(__dirname, "../src/cli.js");
 const INPUT = "\ufeffabc\ufeff\n\x1cx \n\xa0y\r\n  z";
 
-for (const [name, least] of [["js_whitespace_cases", 120], ["js_whitespace_numpy_cases", 60]] as const) {
+for (const [name, least] of [["js_whitespace_cases", 190], ["js_whitespace_numpy_cases", 380]] as const) {
   const cases = join(ROOT, `test/${name}.py`), out = join(ROOT, `test/${name}.out`);
   test(`${name}: whitespace as CPython 3.14.10`, () => {
     const want = readFileSync(out, "utf8").split("\n");
@@ -38,11 +38,23 @@ test("the browser's input() keeps a line's own U+FEFF, as the CLI's and CPython'
   assert.equal(waitForLine(buffer, new Int32Array(new SharedArrayBuffer(8)), 5), "\ufeffabc\ufeff ");
 });
 
-// (IPython 9.15's TransformerManager strips these with str.strip())
-test("a magic's arguments are stripped as str.strip() does", () => {
+// (IPython 9.15.0's TransformerManager: the end by str.rstrip(); at the start only blanks go, IPython's own one space)
+test("a magic's arguments end as str.rstrip() ends them, and keep their first character", () => {
   const call = (src: string) => /__pyjs_(?:cell_)?magic__\((.*)\)/.exec(magicSyntax(src))?.[1];
   for (const src of ["!echo a", "%cd a", "x = !echo a"]) {
     for (const c of ["\x1c", "\x1f", "\x85", "\xa0", "\u3000", " \t"]) assert.equal(call(src + c), call(src), JSON.stringify(src + c));
     for (const c of ["\ufeff", "\u200b"]) assert.equal(call(src + c), call(src)!.replace(/"$/, `${c}"`), JSON.stringify(src + c));
   }
+  for (const c of ["\x1c", "\x1f", "\x85", "\xa0", "\u3000", "\ufeff"]) {
+    for (const [head, name] of [["%cd ", "cd"], ["x = %cd ", "cd"], ["%%bash ", "bash"], ["!", "system"], ["x = !", "system"]]) {
+      const got = magicSyntax(`${head}${c}a ${c === "\ufeff" ? "" : c}\n`);
+      const args = /magic__\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")/.exec(got);
+      assert.deepEqual(args?.slice(1).map((s) => JSON.parse(s.replace(/\\x(..)/g, "\\u00$1"))), [name, `${c}a`], JSON.stringify(got));
+    }
+  }
+});
+
+test("an assignment's target loses only Python's blanks: another space beside it is Python's syntax error", () => {
+  assert.match(magicSyntax("\t x \t= %cd a"), /^\t x = __pyjs_magic__\("cd", "a"\)/);
+  for (const c of ["\x1f", "\xa0"]) assert.ok(magicSyntax(`x${c} = %cd a`).startsWith(`x${c} =`));
 });

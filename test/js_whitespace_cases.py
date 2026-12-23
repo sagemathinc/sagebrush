@@ -117,3 +117,26 @@ for p in [r"(?x)(a)\1 2", r"(a)\1(?#c)2", r"(a)\1\x32", r"(a)\1[2]", "(?x)(a)\\1
     except re.error as e:
         r = str(e)
     print(p.encode(), r)
+
+# a verbose comment ends at a newline, not at an escaped one; an escaped ) doesn't end (?#...)
+for p in ["a+#\\\n?", "a#b\\\nc\nb", "a#\\\\\nb", "a#b\\", r"(?#a\)b)ab", r"a(?#\\)b", r"(?#a\)", "a(?#b", "a(?#b\\"]:
+    for flags in (re.X, 0):
+        try:
+            r = re.findall(p, "aaab ab", flags)
+        except re.error as e:
+            r = str(e)
+        print(ascii(p), int(flags), r)
+
+
+# bytes.fromhex names a str's first character past ASCII, whatever comes before it; a str subclass is a str
+class S(str):
+    pass
+
+
+for s in ["zz\xa0", "0\u2028", "00 1\xe9 zz", S("41 42"), S("4\xa0"), "zz", b"zz\xa0"]:
+    for f in (bytes.fromhex, bytearray.fromhex, binascii.unhexlify, binascii.a2b_hex, binascii.a2b_base64):
+        try:
+            r = f(s)
+        except Exception as e:
+            r = "%s: %s" % (type(e).__name__, e)
+        print(f.__name__, ascii(s), r)

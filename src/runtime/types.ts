@@ -5144,7 +5144,11 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     // (a str, or any bytes-like object read byte by byte, as CPython 3.14's: bytes, bytearray, a memoryview, an
     // array; a byte past ASCII is a non-hexadecimal one at its position)
     if (typeof s !== "string" && isinstance(s, T.str)) s = unbox(s);
-    if (typeof s !== "string") {
+    if (typeof s === "string") {
+      // (a str's first character past ASCII is refused before anything else is read, as CPython's)
+      const bad = s.search(/[^\x00-\x7f]/);
+      if (bad >= 0) raise(T.ValueError, `non-hexadecimal number found in fromhex() arg at position ${bad}`);
+    } else {
       // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE: a strided memoryview CPython's BufferError; a
       // Python-level exporter (PEP 688) through its __buffer__(0), the view released after with __release_buffer__)
       let buf: Uint8Array | undefined = s instanceof PyBytes ? s.a.subarray(0, s.n) : O.bufferViewOf(s);

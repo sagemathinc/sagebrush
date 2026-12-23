@@ -104,3 +104,64 @@ for d in ["ab", ", ", "", "\n", "\r", b",", ",", 5, (3,)]:
     except Exception as e:
         r = "%s: %s" % (type(e).__name__, e)
     print("delimiter", repr(d), r)
+
+# loadtxt's complex grammar is its C reader's own: a sign after the +, parentheses, whitespace beside those only
+for s in ["1+-2j", "1++2j", "1--2j", "1-+2j", "(\vj)", "(\fj)", "( 1j )", "(1)", " (1+2j) ", "( 1+2j", "1+2j)", "()", "(", "1 +2j", "1+ 2j", "1+2", "1e2j", "1e",
+          ".5-.5j", ".j", "inf+nanj", "-Infinityj", "infinit", "1_0j", "\u0661j", "1.j", "((1))", "-1j", "1j2"]:
+    try:
+        r = repr(np.loadtxt(io.StringIO(s), dtype=complex, delimiter=","))
+    except Exception as e:
+        r = "%s: %s" % (type(e).__name__, e)
+    print("loadtxt complex", ascii(s), r)
+
+
+# whatever ends an open file's lines ends them here: its class's iteration, its newline setting
+class Unseekable(io.StringIO):
+    def seekable(self):
+        return False
+
+
+class Upper(io.StringIO):
+    def __next__(self):
+        return super().__next__().replace("x", "1")
+
+
+def begun(f):
+    next(f)
+    return f
+
+
+for data in ["1 2\r3 4\r", "1 2\n3 4\n", "1 2\r\n3 4\r\n", "1 2\n3 4\r5 6\n", "x 2\nx 4\n", ""]:
+    with open(path, "w", newline="") as f:
+        f.write(data)
+    sources = [("unseekable", lambda: Unseekable(data, newline="")), ("upper", lambda: Upper(data))]
+    sources += [("open %r" % n, lambda n=n: open(path, newline=n)) for n in (None, "", "\n", "\r", "\r\n")]
+    sources += [("StringIO %r" % n, lambda n=n: io.StringIO(data, newline=n)) for n in (None, "", "\n", "\r", "\r\n")]
+    if data:
+        sources += [("begun file", lambda: begun(open(path))), ("begun StringIO", lambda: begun(io.StringIO(data))), ("begun rb", lambda: begun(open(path, "rb")))]
+    for name, source in sources:
+        for reader in [np.loadtxt, np.genfromtxt]:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    r = reader(source()).tolist()
+                except Exception as e:
+                    r = type(e).__name__
+            print(reader.__name__, repr(data), name, r)
+
+# a comment ends its line, a \r in it too; an error names the file's column; bytes are latin1; a fixed-width field keeps the newline it reaches
+for text, kw in [("# first\r# second\n42", {}), ("1 # a\rb\n2", {}), ("1\r2 # a\n", {}), ("a\rb\n1", {"skiprows": 1}),
+                 ("1,2,x", {"delimiter": ",", "usecols": [2]}), ("1,2,x", {"delimiter": ",", "usecols": [0, -1]}), ("x,2,3", {"delimiter": ",", "usecols": -3}),
+                 ("1,2\n3,4,x\n", {"delimiter": ",", "usecols": [-1]})]:
+    show("loadtxt %a %r" % (text, kw), lambda c: load(text, **kw), [32])
+for data in [b"1\xa02\n", b"1 2 # \xe9\n"]:
+    print(data, np.loadtxt(io.BytesIO(data)).tolist(), np.genfromtxt(io.BytesIO(data)).tolist(), np.genfromtxt([data]).tolist())
+for text, kw in [("1\n2\n", {"delimiter": [2]}), ("1\n2\n", {"delimiter": [2], "autostrip": True}), ("1\n2", {"delimiter": [2]}), ("1#c\n2\n", {"delimiter": [2]}),
+                 ("12\n34\n", {"delimiter": [1, 1]}), ("1\r\n2\r\n", {"delimiter": [3]}), ("1\n2\n", {"delimiter": 2}), ("1\n\n2\n", {"delimiter": [2]})]:
+    seen = []
+    np.genfromtxt(io.StringIO(text, newline=""), converters={0: lambda s: seen.append(s) or float(len(s))}, **kw)
+    print("genfromtxt converter", repr(text), kw, seen)
+
+# a negative usecols is counted from the end of the first row, for every row
+for text, u in [("1 2\n3 4 5\n", -1), ("1 2\n3 4 5\n", (0, -1)), ("1 2 3\n4 5 6 7\n", (-1, -3)), ("1 2 3\n4 5\n", -1), ("1\n2 3\n", -1)]:
+    show("genfromtxt %a usecols=%r" % (text, u), lambda c: gen(text, usecols=u), [32])

@@ -12,7 +12,7 @@ const cases = join(ROOT, "test/base64_cases.py"), out = join(ROOT, "test/base64_
 test("base64 and binascii as CPython 3.14.10: padding, validate, alphabets, argument types", () => {
   const want = readFileSync(out, "utf8").split("\n");
   const got = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), cases], { encoding: "utf8" }).split("\n");
-  assert.ok(want.length > 400, "the recording has every case");
+  assert.ok(want.length > 560, "the recording has every case");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `line ${i + 1} of the output`);
 });
 

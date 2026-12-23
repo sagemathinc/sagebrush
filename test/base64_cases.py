@@ -69,3 +69,68 @@ for n in range(4000):
     h = zlib.crc32((a + b).encode(), h)
     if n % 100 == 0:
         print(s, a, b, h)
+
+
+# a buffer is asked for once and given back, also when the call fails; the data is what it is after the flag's truth
+class Exporter:
+    def __init__(self, data):
+        self.data, self.busy, self.log = data, False, []
+
+    def __buffer__(self, flags):
+        if self.busy:
+            raise BufferError("busy")
+        self.busy = True
+        self.log.append("get")
+        return memoryview(self.data)
+
+    def __release_buffer__(self, view):
+        self.busy = False
+        self.log.append("release")
+
+
+class Fails:
+    def __bool__(self):
+        raise KeyError("truth")
+
+
+class Writes:
+    def __init__(self, b):
+        self.b = b
+
+    def __bool__(self):
+        self.b[0:1] = b"Z"
+        try:
+            self.b.append(1)
+        except BufferError as e:
+            print("BufferError", e)
+        return False
+
+
+for f in [binascii.a2b_base64, binascii.b2a_base64, binascii.hexlify, binascii.b2a_hex, binascii.unhexlify, binascii.a2b_hex, binascii.crc32,
+          zlib.crc32, zlib.adler32, zlib.compress, zlib.decompress, base64.b64encode, base64.b64decode, base64.standard_b64decode,
+          base64.urlsafe_b64encode, base64.urlsafe_b64decode, base64.b16encode, base64.b16decode]:
+    for data in [b"YQ==", b"4142", b"Y", b"", bytearray(b"YWJj"), memoryview(b"YxQx=x=x")[::2]]:
+        x = Exporter(data)
+        got = r(f, x)
+        print(f.__name__, bytes(data), got if f is not zlib.compress or "Error" in got else zlib.decompress(zlib.compress(data)), x.log, x.busy)
+for f in [base64.encodebytes, base64.decodebytes]:
+    x = Exporter(b"YQ==")
+    print(f.__name__, r(f, x), x.log, x.busy)
+for f, kw in [(binascii.a2b_base64, "strict_mode"), (binascii.b2a_base64, "newline")]:
+    x = Exporter(b"YQ==")
+    print(r(f, x, **{kw: Fails()}), x.log)
+    b = bytearray(b"YWJj")
+    print(r(f, b, **{kw: Writes(b)}), b)
+    b.append(1)
+m = memoryview(b"YQ==")
+m.release()
+for f in [binascii.a2b_base64, binascii.b2a_base64, binascii.unhexlify, binascii.hexlify]:
+    print(f.__name__, r(f, m), r(f, None))
+
+
+class S(str):
+    pass
+
+
+for f in [binascii.a2b_base64, binascii.unhexlify, binascii.hexlify, base64.b64decode, base64.b16decode, base64.b64encode, base64.urlsafe_b64decode]:
+    print(f.__name__, r(f, S("4142")), r(f, S("4\xe9")))

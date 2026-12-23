@@ -7,30 +7,53 @@ import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } fr
 import { newBuiltinModule, importModule } from "./modules";
 import { admitWork, ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin, callObj, getattr, isinstance, unexpectedKeyword } from "./object";
+import { sig, builtin, callObj, getattr, isinstance, unbox, unexpectedKeyword } from "./object";
+import { acquireExport } from "./re";
 import * as O from "./ops";
 
 let ZlibError: any;
 
-// (any buffer, as CPython's y*: bytes and bytearray, a memoryview, an array.  A str is not one: zlib.compress("a") and
-// binascii.hexlify("a") are TypeErrors)
-// (a memoryview with steps is refused as CPython does, not copied; a decoder, `ascii`, has its own words for both)
-function bytesOf(b: any, ascii = false): Uint8Array {
-  if (b instanceof PyBytes) return b.a.subarray(0, b.n);
-  let view: any;
-  if (b !== null && typeof b === "object") {
-    try {
-      view = callObj(T.memoryview, [b]);
-    } catch (e) {
-      if (!isinstance(e, T.TypeError)) throw e;
-    }
+// f with a reader of b's bytes, b's buffer asked for once, held while f runs and released on every path, as CPython's
+// Py_buffer argument (y*, PyBUF_SIMPLE): bytes and bytearray, a memoryview, an array, a Python class's __buffer__
+// (PEP 688).  A str is none (zlib.compress("a") and binascii.hexlify("a") are TypeErrors) but for a decoder, `ascii`,
+// which takes one of ASCII characters (a subclass's too) and has its own words for all it refuses (ascii_buffer_converter)
+function withBuffer<R>(b: any, ascii: boolean, f: (read: () => Uint8Array) => R): R {
+  if (ascii && isinstance(b, T.str)) {
+    const s: string = unbox(b);
+    if (/[^\x00-\x7f]/.test(s)) raise(T.ValueError, "string argument should contain only ASCII characters");
+    const bytes = new TextEncoder().encode(s);
+    return f(() => bytes);
   }
-  const contiguous = view !== undefined && O.truth(getattr(view, "c_contiguous"));
-  if (view !== undefined && !contiguous && !ascii) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-  if (!contiguous) raise(T.TypeError, `${ascii ? "argument should be bytes, buffer or ASCII string" : "a bytes-like object is required"}, not '${typeName(b)}'`);
-  const copy = callObj(getattr(view, "tobytes"), []);
-  return copy.a.subarray(0, copy.n);
+  const own = Ty.pyExporter(b);
+  if (!own && b instanceof PyBytes) return withExport(b, () => f(() => b.a.subarray(0, b.n)));
+  let held: { read: () => Uint8Array; release: () => void };
+  try {
+    if (own) held = acquireExport(b, 0);
+    else {
+      // (a memoryview with steps is refused, as CPython does, not copied)
+      const view = callObj(T.memoryview, [b]);
+      if (!O.truth(getattr(view, "c_contiguous"))) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+      held = {
+        read: () => {
+          const copy = callObj(getattr(view, "tobytes"), []);
+          return copy.a.subarray(0, copy.n);
+        },
+        release: () => void callObj(getattr(view, "release"), []),
+      };
+    }
+  } catch (e) {
+    if (ascii && isinstance(e, T.Exception)) raise(T.TypeError, `argument should be bytes, buffer or ASCII string, not '${typeName(b)}'`);
+    if (!own && isinstance(e, T.TypeError)) raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+    throw e;
+  }
+  try {
+    return f(held.read);
+  } finally {
+    held.release();
+  }
 }
+// (b's bytes, its buffer released: a bytes' or bytearray's own storage, else a copy)
+const bytesOf = (b: any, ascii = false): Uint8Array => withBuffer(b, ascii, (read) => read());
 
 // ------------------------------------------------------------------ inflate
 
@@ -1010,12 +1033,6 @@ export function b64decode(a: Uint8Array, strict = false): Uint8Array | string {
   return out.subarray(0, o);
 }
 
-// (a decoder's argument, as CPython's ascii_buffer_converter: a str of ASCII characters only)
-function asciiOf(data: any): Uint8Array {
-  if (typeof data !== "string") return bytesOf(data, true);
-  if (/[^\x00-\x7f]/.test(data)) raise(T.ValueError, "string argument should contain only ASCII characters");
-  return new TextEncoder().encode(data);
-}
 const hexDigit = (c: number) => (c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : c >= 65 && c <= 70 ? c - 55 : -1);
 newBuiltinModule("binascii", (m) => {
   m.Error = objectType("Error", [T.ValueError], new Map(), "binascii");
@@ -1028,12 +1045,13 @@ newBuiltinModule("binascii", (m) => {
   const b2a = (data: any, newline: any = true) => {
     // (as CPython: the buffer first, then newline's truth, which may run
     // Python code, then the encoding, of the buffer as it is then, CORR-644-1)
-    // (a bytearray's buffer is exported meanwhile, as CPython's: newline's
-    // __bool__ may write it but not re-size it, and the encoding reads the
+    // (the buffer is held meanwhile, as CPython's: newline's __bool__ may
+    // write a bytearray but not re-size it, and the encoding reads the
     // storage as it is after, CORR-59A-1, -2)
-    bytesOf(data);
-    const nl = withExport(data, () => O.truth(newline)); // (Python's truth: newline=[] is false, and __bool__'s errors propagate)
-    const e = b64encode(bytesOf(data));
+    const [e, nl] = withBuffer(data, false, (read) => {
+      const nl = O.truth(newline); // (Python's truth: newline=[] is false, and __bool__'s errors propagate)
+      return [b64encode(read()), nl];
+    });
     if (!nl) return new PyBytes(e);
     const out = new Uint8Array(e.length + 1);
     out.set(e);
@@ -1047,9 +1065,11 @@ newBuiltinModule("binascii", (m) => {
     return b2a(pos[0], names.includes("newline") ? values[names.indexOf("newline")] : true);
   };
   const a2b = (data: any, strictMode: any = false) => {
-    asciiOf(data); // (the argument's type first, then strict_mode's truth, which may run Python code, then the data as it is then)
-    const strict = withExport(data, () => O.truth(strictMode));
-    const got = b64decode(asciiOf(data), strict);
+    // (the argument first, then strict_mode's truth, which may run Python code, then the data as it is then)
+    const got = withBuffer(data, true, (read) => {
+      const strict = O.truth(strictMode);
+      return b64decode(read(), strict);
+    });
     return typeof got === "string" ? raise(m.Error, got) : new PyBytes(got);
   };
   fn("a2b_base64", (data: any) => a2b(data));
@@ -1071,7 +1091,7 @@ newBuiltinModule("binascii", (m) => {
   fn("hexlify", hexlify());
   fn("b2a_hex", hexlify());
   const unhexlify = () => (data: any) => {
-    const a = asciiOf(data);
+    const a = bytesOf(data, true);
     if (a.length % 2) raise(m.Error, "Odd-length string");
     const out = new Uint8Array(a.length / 2);
     for (let i = 0; i < out.length; i++) {

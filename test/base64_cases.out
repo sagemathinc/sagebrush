@@ -439,3 +439,130 @@ b'+/=Y' Error: Incorrect padding Error: Discontinuous padding not allowed 304265
 b'Q' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 2662489430
 b'Q_+/+\xffQ+=' Error: Incorrect padding Error: Only base64 data is allowed 612530771
 b'9/9/ ' b'\xf7\xff\x7f' Error: Only base64 data is allowed 2052071469
+a2b_base64 b'YQ==' b'a' ['get', 'release'] False
+a2b_base64 b'4142' b'\xe3^6' ['get', 'release'] False
+a2b_base64 b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+a2b_base64 b'' b'' ['get', 'release'] False
+a2b_base64 b'YWJj' b'abc' ['get', 'release'] False
+a2b_base64 b'YQ==' TypeError: argument should be bytes, buffer or ASCII string, not 'Exporter' ['get'] True
+b2a_base64 b'YQ==' b'WVE9PQ==\n' ['get', 'release'] False
+b2a_base64 b'4142' b'NDE0Mg==\n' ['get', 'release'] False
+b2a_base64 b'Y' b'WQ==\n' ['get', 'release'] False
+b2a_base64 b'' b'\n' ['get', 'release'] False
+b2a_base64 b'YWJj' b'WVdKag==\n' ['get', 'release'] False
+b2a_base64 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+hexlify b'YQ==' b'59513d3d' ['get', 'release'] False
+hexlify b'4142' b'34313432' ['get', 'release'] False
+hexlify b'Y' b'59' ['get', 'release'] False
+hexlify b'' b'' ['get', 'release'] False
+hexlify b'YWJj' b'59574a6a' ['get', 'release'] False
+hexlify b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b2a_hex b'YQ==' b'59513d3d' ['get', 'release'] False
+b2a_hex b'4142' b'34313432' ['get', 'release'] False
+b2a_hex b'Y' b'59' ['get', 'release'] False
+b2a_hex b'' b'' ['get', 'release'] False
+b2a_hex b'YWJj' b'59574a6a' ['get', 'release'] False
+b2a_hex b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+unhexlify b'YQ==' Error: Non-hexadecimal digit found ['get', 'release'] False
+unhexlify b'4142' b'AB' ['get', 'release'] False
+unhexlify b'Y' Error: Odd-length string ['get', 'release'] False
+unhexlify b'' b'' ['get', 'release'] False
+unhexlify b'YWJj' Error: Non-hexadecimal digit found ['get', 'release'] False
+unhexlify b'YQ==' TypeError: argument should be bytes, buffer or ASCII string, not 'Exporter' ['get'] True
+a2b_hex b'YQ==' Error: Non-hexadecimal digit found ['get', 'release'] False
+a2b_hex b'4142' b'AB' ['get', 'release'] False
+a2b_hex b'Y' Error: Odd-length string ['get', 'release'] False
+a2b_hex b'' b'' ['get', 'release'] False
+a2b_hex b'YWJj' Error: Non-hexadecimal digit found ['get', 'release'] False
+a2b_hex b'YQ==' TypeError: argument should be bytes, buffer or ASCII string, not 'Exporter' ['get'] True
+crc32 b'YQ==' 3368017692 ['get', 'release'] False
+crc32 b'4142' 140090682 ['get', 'release'] False
+crc32 b'Y' 3233089245 ['get', 'release'] False
+crc32 b'' 0 ['get', 'release'] False
+crc32 b'YWJj' 1497598152 ['get', 'release'] False
+crc32 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+crc32 b'YQ==' 3368017692 ['get', 'release'] False
+crc32 b'4142' 140090682 ['get', 'release'] False
+crc32 b'Y' 3233089245 ['get', 'release'] False
+crc32 b'' 0 ['get', 'release'] False
+crc32 b'YWJj' 1497598152 ['get', 'release'] False
+crc32 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+adler32 b'YQ==' 51511589 ['get', 'release'] False
+adler32 b'4142' 33620172 ['get', 'release'] False
+adler32 b'Y' 5898330 ['get', 'release'] False
+adler32 b'' 1 ['get', 'release'] False
+adler32 b'YWJj' 57344357 ['get', 'release'] False
+adler32 b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+compress b'YQ==' b'YQ==' ['get', 'release'] False
+compress b'4142' b'4142' ['get', 'release'] False
+compress b'Y' b'Y' ['get', 'release'] False
+compress b'' b'' ['get', 'release'] False
+compress b'YWJj' b'YWJj' ['get', 'release'] False
+compress b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+decompress b'YQ==' error: Error -3 while decompressing data: incorrect header check ['get', 'release'] False
+decompress b'4142' error: Error -3 while decompressing data: unknown compression method ['get', 'release'] False
+decompress b'Y' error: Error -5 while decompressing data: incomplete or truncated stream ['get', 'release'] False
+decompress b'' error: Error -5 while decompressing data: incomplete or truncated stream ['get', 'release'] False
+decompress b'YWJj' error: Error -3 while decompressing data: incorrect header check ['get', 'release'] False
+decompress b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b64encode b'YQ==' b'WVE9PQ==' ['get', 'release'] False
+b64encode b'4142' b'NDE0Mg==' ['get', 'release'] False
+b64encode b'Y' b'WQ==' ['get', 'release'] False
+b64encode b'' b'' ['get', 'release'] False
+b64encode b'YWJj' b'WVdKag==' ['get', 'release'] False
+b64encode b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b64decode b'YQ==' b'a' ['get', 'release'] False
+b64decode b'4142' b'\xe3^6' ['get', 'release'] False
+b64decode b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+b64decode b'' b'' ['get', 'release'] False
+b64decode b'YWJj' b'abc' ['get', 'release'] False
+b64decode b'YQ==' b'a' ['get', 'release'] False
+standard_b64decode b'YQ==' b'a' ['get', 'release'] False
+standard_b64decode b'4142' b'\xe3^6' ['get', 'release'] False
+standard_b64decode b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+standard_b64decode b'' b'' ['get', 'release'] False
+standard_b64decode b'YWJj' b'abc' ['get', 'release'] False
+standard_b64decode b'YQ==' b'a' ['get', 'release'] False
+urlsafe_b64encode b'YQ==' b'WVE9PQ==' ['get', 'release'] False
+urlsafe_b64encode b'4142' b'NDE0Mg==' ['get', 'release'] False
+urlsafe_b64encode b'Y' b'WQ==' ['get', 'release'] False
+urlsafe_b64encode b'' b'' ['get', 'release'] False
+urlsafe_b64encode b'YWJj' b'WVdKag==' ['get', 'release'] False
+urlsafe_b64encode b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+urlsafe_b64decode b'YQ==' b'a' ['get', 'release'] False
+urlsafe_b64decode b'4142' b'\xe3^6' ['get', 'release'] False
+urlsafe_b64decode b'Y' Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4 ['get', 'release'] False
+urlsafe_b64decode b'' b'' ['get', 'release'] False
+urlsafe_b64decode b'YWJj' b'abc' ['get', 'release'] False
+urlsafe_b64decode b'YQ==' b'a' ['get', 'release'] False
+b16encode b'YQ==' b'59513D3D' ['get', 'release'] False
+b16encode b'4142' b'34313432' ['get', 'release'] False
+b16encode b'Y' b'59' ['get', 'release'] False
+b16encode b'' b'' ['get', 'release'] False
+b16encode b'YWJj' b'59574A6A' ['get', 'release'] False
+b16encode b'YQ==' BufferError: memoryview: underlying buffer is not C-contiguous ['get'] True
+b16decode b'YQ==' Error: Non-base16 digit found ['get', 'release'] False
+b16decode b'4142' b'AB' ['get', 'release'] False
+b16decode b'Y' Error: Non-base16 digit found ['get', 'release'] False
+b16decode b'' b'' ['get', 'release'] False
+b16decode b'YWJj' Error: Non-base16 digit found ['get', 'release'] False
+b16decode b'YQ==' Error: Non-base16 digit found ['get', 'release'] False
+encodebytes TypeError: object of type 'Exporter' has no len() ['get', 'release'] False
+decodebytes b'a' ['get', 'release', 'get', 'release'] False
+KeyError: 'truth' ['get', 'release']
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' bytearray(b'ZWJj')
+KeyError: 'truth' ['get', 'release']
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' bytearray(b'ZWJj')
+a2b_base64 TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview' TypeError: argument should be bytes, buffer or ASCII string, not 'NoneType'
+b2a_base64 ValueError: operation forbidden on released memoryview object TypeError: a bytes-like object is required, not 'NoneType'
+unhexlify TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview' TypeError: argument should be bytes, buffer or ASCII string, not 'NoneType'
+hexlify ValueError: operation forbidden on released memoryview object TypeError: a bytes-like object is required, not 'NoneType'
+a2b_base64 b'\xe3^6' ValueError: string argument should contain only ASCII characters
+unhexlify b'AB' ValueError: string argument should contain only ASCII characters
+hexlify TypeError: a bytes-like object is required, not 'S' TypeError: a bytes-like object is required, not 'S'
+b64decode b'\xe3^6' ValueError: string argument should contain only ASCII characters
+b16decode b'AB' ValueError: string argument should contain only ASCII characters
+b64encode TypeError: a bytes-like object is required, not 'S' TypeError: a bytes-like object is required, not 'S'
+urlsafe_b64decode b'\xe3^6' ValueError: string argument should contain only ASCII characters

@@ -144,3 +144,56 @@ b'(?P<n>a)|(?P<n>b)' redefinition of group name 'n' as group 2; was group 1 at p
 b'(?P<n>a)(?P<n>b)' redefinition of group name 'n' as group 2; was group 1 at position 12
 b'(?P<n>a)|b(?P<m>c)|(?P<n>d)' redefinition of group name 'n' as group 3; was group 1 at position 23
 b'(?P<n>a)|(?P<m>b)' [('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('', 'b')]
+'a+#\\\n?' 64 ['aaa', 'a']
+'a+#\\\n?' 0 []
+'a#b\\\nc\nb' 64 ['ab', 'ab']
+'a#b\\\nc\nb' 0 []
+'a#\\\\\nb' 64 ['ab', 'ab']
+'a#\\\\\nb' 0 []
+'a#b\\' 64 bad escape (end of pattern) at position 3
+'a#b\\' 0 bad escape (end of pattern) at position 3
+'(?#a\\)b)ab' 64 ['ab', 'ab']
+'(?#a\\)b)ab' 0 ['ab', 'ab']
+'a(?#\\\\)b' 64 ['ab', 'ab']
+'a(?#\\\\)b' 0 ['ab', 'ab']
+'(?#a\\)' 64 missing ), unterminated comment at position 0
+'(?#a\\)' 0 missing ), unterminated comment at position 0
+'a(?#b' 64 missing ), unterminated comment at position 1
+'a(?#b' 0 missing ), unterminated comment at position 1
+'a(?#b\\' 64 bad escape (end of pattern) at position 5
+'a(?#b\\' 0 bad escape (end of pattern) at position 5
+fromhex 'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 2
+fromhex 'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 2
+unhexlify 'zz\xa0' ValueError: string argument should contain only ASCII characters
+a2b_hex 'zz\xa0' ValueError: string argument should contain only ASCII characters
+a2b_base64 'zz\xa0' ValueError: string argument should contain only ASCII characters
+fromhex '0\u2028' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+fromhex '0\u2028' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+unhexlify '0\u2028' ValueError: string argument should contain only ASCII characters
+a2b_hex '0\u2028' ValueError: string argument should contain only ASCII characters
+a2b_base64 '0\u2028' ValueError: string argument should contain only ASCII characters
+fromhex '00 1\xe9 zz' ValueError: non-hexadecimal number found in fromhex() arg at position 4
+fromhex '00 1\xe9 zz' ValueError: non-hexadecimal number found in fromhex() arg at position 4
+unhexlify '00 1\xe9 zz' ValueError: string argument should contain only ASCII characters
+a2b_hex '00 1\xe9 zz' ValueError: string argument should contain only ASCII characters
+a2b_base64 '00 1\xe9 zz' ValueError: string argument should contain only ASCII characters
+fromhex '41 42' b'AB'
+fromhex '41 42' bytearray(b'AB')
+unhexlify '41 42' Error: Odd-length string
+a2b_hex '41 42' Error: Odd-length string
+a2b_base64 '41 42' b'\xe3^6'
+fromhex '4\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+fromhex '4\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+unhexlify '4\xa0' ValueError: string argument should contain only ASCII characters
+a2b_hex '4\xa0' ValueError: string argument should contain only ASCII characters
+a2b_base64 '4\xa0' ValueError: string argument should contain only ASCII characters
+fromhex 'zz' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+fromhex 'zz' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+unhexlify 'zz' Error: Non-hexadecimal digit found
+a2b_hex 'zz' Error: Non-hexadecimal digit found
+a2b_base64 'zz' Error: Incorrect padding
+fromhex b'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+fromhex b'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+unhexlify b'zz\xa0' Error: Odd-length string
+a2b_hex b'zz\xa0' Error: Odd-length string
+a2b_base64 b'zz\xa0' Error: Incorrect padding

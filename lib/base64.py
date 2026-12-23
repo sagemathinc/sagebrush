@@ -17,7 +17,8 @@ def _data(s):
     if isinstance(s, (bytes, bytearray)):
         return s
     try:
-        return memoryview(s).tobytes()
+        with memoryview(s) as m:
+            return m.tobytes()
     except TypeError:
         raise TypeError("argument should be a bytes-like object or ASCII string, not %r" % type(s).__name__) from None
 
@@ -73,10 +74,11 @@ def _check_bytes(s):
         m = memoryview(s)
     except TypeError as err:
         raise TypeError("expected bytes-like object, not %s" % type(s).__name__) from err
-    if m.format not in ("c", "b", "B"):
-        raise TypeError("expected single byte elements, not %r from %s" % (m.format, type(s).__name__))
-    if m.ndim != 1:
-        raise TypeError("expected 1-D data, not %d-D data from %s" % (m.ndim, type(s).__name__))
+    with m:
+        if m.format not in ("c", "b", "B"):
+            raise TypeError("expected single byte elements, not %r from %s" % (m.format, type(s).__name__))
+        if m.ndim != 1:
+            raise TypeError("expected 1-D data, not %d-D data from %s" % (m.ndim, type(s).__name__))
 
 
 def encodebytes(s):
