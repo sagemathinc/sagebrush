@@ -5,7 +5,7 @@
 //   bun host/test/test-openmodel.mjs
 // ci: checks.1 order=58 runner=bun
 import { execSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
@@ -766,6 +766,18 @@ H.stop();
     W.models.set(wm.id, { ghReads: false });
     appendFileSync(join(box, "log.txt"), "UNSAID own\n");
     ok(await said(id, /are off for the model this conversation uses now/) && !/UNSAID/.test(hostSaid(id)) && W.watches.list(id).every((w) => w.state === "ended"), "GitHub reads off: the watches that came with them end, with a plain note", hostSaid(id));
+
+    // (a wake, its host killed as the model's provider got its request: not asked again, and the person is told)
+    const id5 = chat(), D5 = join(H2, ".state5"), asked = () => seen.filter((x) => /wake KILL/.test(textOf(lastUser(x.body)))).length;
+    let copied = false;
+    mkdirSync(join(opts.dir, "chats", id5, "agent"), { recursive: true }); writeFileSync(join(opts.dir, "chats", id5, "agent", "openmodel-session.json"), "not a session"); // (its turn says so before the request: that isn't its answer)
+    script = (b) => { if (/wake KILL/.test(lastUser(b)) && !copied) { copied = true; cpSync(opts.dir, D5, { recursive: true }); } return { text: "ok" }; };
+    W.watches.wake(id5, "wake KILL");
+    await until(async () => { await step(id5); return asked() === 1; }, 20_000); await idle(id5); W.stop();
+    W = startHost({ ...opts, dir: D5 });
+    await new Promise((r) => setTimeout(r, 300)); await step(id5); await step(id5);
+    const notes = W.chats.get(id5).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+    ok(copied && asked() === 1 && notes.length === 1 && /may not have been answered/.test(notes[0]), "an open model: the host killed as the provider got a wake's request: the next start doesn't ask again, and says so", { copied, asked: asked(), notes });
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 }
 server.stop(true);

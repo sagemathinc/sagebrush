@@ -68,26 +68,25 @@ export class WakeBudget {
   }
   /** Is this wake (its message's id) the conversation's last one counted, in the last 24 hours? */
   paid(chat: string, id: string) { return this.st.last?.[chat] === id && this.used(chat) > 0; }
-  /** A wake counted already is going again (the host stopped before its agent had it): its count is now's. */
-  again(chat: string, id: string) {
-    if (!this.paid(chat, id)) return;
-    const wakes = [...this.st.wakes], i = wakes.findLastIndex((w) => w.chat === chat), n = wakes[i].n ?? 1;
-    if (n > 1) wakes[i] = { ...wakes[i], n: n - 1 }; else wakes.splice(i, 1);
-    this.st = { ...this.st, wakes, last: { ...this.st.last, [chat]: "" } };
-    this.record(chat, id);
-  }
-  /** A wake was sent (counted, once for its message's `id`). Its count is best effort: a failed write is logged, never a
-   *  reason to hold the wake. */
-  record(chat: string, id?: string) {
-    if (id !== undefined && this.paid(chat, id)) return;
-    const s = this.pruned(this.st), t = this.now(), last = s.wakes.at(-1);
+  /** A wake was sent at `at` (counted, once for its message's `id`: the conversation's last one said again, after a crash
+   *  or because it went again, is counted at the time said now). Its count is best effort: a failed write is logged,
+   *  never a reason to hold the wake. */
+  record(chat: string, id?: string, at = this.now()) {
+    const s = this.pruned(this.st), t = this.now(), wakes = [...s.wakes];
+    if (id !== undefined && s.last?.[chat] === id) {
+      const i = wakes.findLastIndex((w) => w.chat === chat), n = wakes[i]?.n ?? 1;
+      if (n > 1) wakes[i] = { ...wakes[i], n: n - 1 }; else if (i >= 0) wakes.splice(i, 1);
+    }
     // (a conversation's wakes within a minute: one entry with a count (the file stays small however big the budget))
-    const from = last?.from ?? last?.at ?? 0;
-    const wakes = last && last.chat === chat && t - from < 60_000 ? [...s.wakes.slice(0, -1), { ...last, from, at: Math.max(last.at, t), n: (last.n ?? 1) + 1 }] : [...s.wakes, { at: t, chat }];
+    const last = wakes.at(-1), from = last?.from ?? last?.at ?? 0;
+    if (t - at < DAY) {
+      if (last && last.chat === chat && at >= from && at - from < 60_000) wakes[wakes.length - 1] = { ...last, from, at: Math.max(last.at, at), n: (last.n ?? 1) + 1 };
+      else wakes.push({ at, chat });
+    }
     const { [chat]: _, ...others } = s.last ?? {};
-    const last1 = id === undefined ? s.last : Object.fromEntries([...Object.entries(others), [chat, id]].slice(-MAX_LAST));
-    try { this.commit({ ...s, wakes, last: last1 }); }
-    catch (e) { this.st = { ...s, wakes, last: last1 }; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
+    const next = { ...s, wakes, last: id === undefined ? s.last : Object.fromEntries([...Object.entries(others), [chat, id]].slice(-MAX_LAST)) };
+    try { this.commit(next); }
+    catch (e) { this.st = next; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
   }
   /** The person's: a daily number (null: the formula again), or +50 for 24 hours. Throws if it can't be written. */
   set(p: { daily?: number | null; raise?: boolean }) {
