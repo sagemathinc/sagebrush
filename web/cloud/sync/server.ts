@@ -501,7 +501,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     // sign-in was confirmed recently; cancelled from any of the person's sessions
     if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
       const cancel = p.match(/^\/api\/sync\/v1\/e2e\/enroll-cli\/([a-z2-7]{25}[aeimquy4])\/cancel$/);
-      if (!joinOn(env) || m !== "POST" || !(cancel || p.endsWith("/enroll-cli"))) return err(404, "not found");
+      if (!joinOn(env) || m !== "POST" || !(cancel || p === "/api/sync/v1/e2e/enroll-cli")) return err(404, "not found");
       const codes = stub as unknown as Pick<CloudAccount, "cliOpen" | "cliCancel">;
       if (cancel) return answer(await codes.cliCancel({ account: who.id, bind, session: cancel[1] }), json);
       if (!freshCovers(who.reauthMs)) return freshRefusal();

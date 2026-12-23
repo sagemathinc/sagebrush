@@ -432,8 +432,7 @@ export class E2EStore {
       if (this.sql.exec("SELECT 1 AS x FROM e2e_mailbox WHERE session = ? AND phase = ?", session, phase).toArray().length) throw new SyncError("exists", "that phase was posted already");
       let expires: number;
       if (phase === 1) {
-        const live = Number((this.sql.exec("SELECT COUNT(DISTINCT session) AS n FROM e2e_mailbox WHERE expires > ?", now).toArray()[0] as Row).n);
-        if (live >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
+        if (this.sessions(now) >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
         expires = now + E2E.sessionMs;
       } else {
         if (!first) throw new SyncError("missing", "no such session");
@@ -454,6 +453,12 @@ export class E2EStore {
     return r ? { msg: r.msg as string, expires: Number(r.expires) } : null;
   }
 
+  /** The enrollments going on: each session with a message, and each code for a command-line device not used yet. A code
+   * has its place from when it is made, so using it never adds one. */
+  private sessions(now: number): number {
+    return Number((this.sql.exec("SELECT COUNT(*) AS n FROM (SELECT session FROM e2e_mailbox WHERE expires > ? UNION SELECT session FROM e2e_cli_joins WHERE until > ? AND state != 'cancelled')", now, now).toArray()[0] as Row).n);
+  }
+
   // ---- a command-line device's one-time code (cli-join.mjs): made by a browser, used once, with message 1
 
   private joinRow(session: string): { access: string; until: number; state: "open" | "used" | "cancelled"; first: string | null } | null {
@@ -472,6 +477,7 @@ export class E2EStore {
       if (this.joinRow(session) || this.sql.exec("SELECT 1 AS x FROM e2e_mailbox WHERE session = ?", session).toArray().length) throw new SyncError("exists", "that session was opened already");
       const live = Number((this.sql.exec("SELECT COUNT(*) AS n FROM e2e_cli_joins WHERE until > ? AND state != 'cancelled'", now).toArray()[0] as Row).n);
       if (live >= E2E.cliCodes) throw new SyncError("limit", "too many open codes: cancel one, or wait", { max: E2E.cliCodes });
+      if (this.sessions(now) >= E2E.sessions) throw new SyncError("limit", "too many enrollments at once", { max: E2E.sessions });
       const expires = now + E2E.sessionMs;
       this.sql.exec("INSERT INTO e2e_cli_joins (session, access, until, state) VALUES (?, ?, ?, 'open')", session, access, expires);
       return { expires };

@@ -7,11 +7,14 @@
 // nothing else; the chain and the account's email only after the person approved the device in the browser.
 //
 //   node web/cloud/sync/test-cloud-cli-join.mjs
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { startCloud } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
-import { keyFromSeed } from "../../workspace/fleet/core/ed25519.mjs";
+import { keyFromSeed, keyId } from "../../workspace/fleet/core/ed25519.mjs";
 import { b64 as b64u, idOfBytes, newId, random } from "../../workspace/fleet/core/bytes.mjs";
+import { canonText } from "../../workspace/fleet/core/canonical.mjs";
 import * as E from "../../workspace/e2e/core/index.mjs";
 import { cliTokenMessage } from "../../workspace/e2e/cli-token.mjs";
 import { CliJoinChannel, newCliCode, readCliCode } from "../../workspace/e2e/cli-join.mjs";
@@ -19,7 +22,7 @@ import { hpkeDouble as hpke } from "../../workspace/e2e/hpke-double.mjs";
 
 useCrypto(webCrypto());
 const id = (n) => `c3c3c3c3-00${n}-4c3c-8c3c-c3c3c3c3c3${n}`;
-const A = id(11), B = id(12), NEVER = id(13), UNLISTED = id(14), PURGED = id(15), NOBODY = "00000000-0000-4000-8000-000000000000";
+const A = id(11), B = id(12), NEVER = id(13), UNLISTED = id(14), PURGED = id(15), BUSY = id(16), NOBODY = "00000000-0000-4000-8000-000000000000";
 let count = 0, failures = 0;
 function ok(cond, what, detail) {
   count++;
@@ -34,6 +37,8 @@ const rate = (ns, limit) => ({ namespace_id: ns, simple: { limit, period: 60 } }
 const limits = { CLOUD_DEVICE_IP: rate("71201", 60), CLOUD_DEVICE_FAIL: rate("71202", 5) };
 const on = { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1" };
 const J = JSON.stringify;
+// (the messages' own parser and digits, as the page has them: TypeScript, so built first)
+const { parsePhase, phaseText, commitOf, shortCode } = await import("data:text/javascript;base64," + execFileSync("bun", ["build", fileURLToPath(new URL("../../workspace/e2e/enroll-wire.ts", import.meta.url)), "--format", "esm", "--target", "node"], { maxBuffer: 64 << 20 }).toString("base64"));
 
 // ---- off unless its own switch is on too, with everything the sign-in needs
 await Promise.all([
@@ -56,7 +61,7 @@ await Promise.all([
   } finally { await h.stop(); }
 }));
 
-const h = await startCloud({ accounts: [A, B, NEVER, PURGED], cloud: true, bindings: on, limits });
+const h = await startCloud({ accounts: [A, B, NEVER, PURGED, BUSY], cloud: true, bindings: on, limits });
 try {
   let addr = 0;
   // (each request from an address of its own, unless it names one: the limits are per address)
@@ -70,7 +75,7 @@ try {
   };
   const cloud = (token, method, path, o = {}) => req(method, "/api/cloud/v1/" + path, { ...o, token });
   const cookies = {};
-  for (const a of [A, B, PURGED]) { cookies[a] = await h.signIn(a); ok((await h.enable(cookies[a])).status === 200, "sync on"); }
+  for (const a of [A, B, PURGED, BUSY]) { cookies[a] = await h.signIn(a); ok((await h.enable(cookies[a])).status === 200, "sync on"); }
   await h.signIn(NEVER);
   const db = await h.mf.getD1Database("SHARE_DB", "sync");
   const objects = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), object = (a) => objects.get(objects.idFromName("acct:" + hashOf(a)));
@@ -123,6 +128,8 @@ try {
       ok((await open(c, { body })).status === 400, `a code with ${what}: 400`);
     { const r = await req("POST", "/api/sync/v1/e2e/enroll-cli", { headers: { origin: h.url }, json: { session: c.session, access_hash: c.accessHash } }); ok(r.status === 401, "nor without a session", r); }
     ok((await req("GET", "/api/sync/v1/e2e/enroll-cli", { cookie: cookies[A] })).status === 404, "only POST");
+    for (const p of ["enroll-cli/enroll-cli", "enroll-cli/", "enroll-cli/x/enroll-cli", `enroll-cli/${c.session}`, `enroll-cli/${c.session}/cancel/enroll-cli`])
+      ok((await req("POST", "/api/sync/v1/e2e/" + p, { cookie: cookies[A], json: { session: c.session, access_hash: c.accessHash } })).status === 404 && (await object(A).testCodes()).length === 0, `no such route: ${p}`);
     const r = await open(c);
     ok(r.status === 201 && Math.abs(r.expires - Date.now() - 600_000) < 5000, "a recent sign-in: a code, for 10 minutes", r);
     ok((await open(c)).code === "exists" && (await open(await fresh(), { body: { session: c.session } })).code === "exists", "its id is opened once");
@@ -265,6 +272,21 @@ try {
     await cancel(c); await cancel(c3);
   }
 
+  // ---- 16 enrollments at once in an account, in whatever order: a code has its place from when it is made
+  {
+    await chainOf(BUSY);
+    const start = async (n) => { const got = []; for (let i = 0; i < n; i++) got.push((await req("POST", `/api/sync/v1/e2e/enroll/${newId()}/1`, { cookie: cookies[BUSY], json: { msg: "ordinary" } })).status); return got.join(); };
+    const c = await opened(BUSY), k = await opened(BUSY);
+    ok((await start(15)) === Array(14).fill(201).concat(413).join(), "two codes and 14 browsers: no fifteenth browser");
+    ok((await join(c)).status === 200 && (await start(1)) === "413", "a code used: it has its place, and takes no other");
+    ok((await open(await fresh(BUSY))).status === 413, "nor another code");
+    await cancel(c);
+    ok((await start(2)) === "201,413", "a used code cancelled makes room for one");
+    await cancel(k);
+    const again = await opened(BUSY);
+    ok((await start(1)) === "413" && (await join(again)).status === 200, "so does an unused one, and a code may take the place");
+  }
+
   // ---- "Delete my synced data" ends every code, open or used
   {
     const open1 = await opened(PURGED), used1 = await opened(PURGED), t = (await join(used1)).token;
@@ -282,24 +304,32 @@ try {
     ok((await open(inBrowser)).status === 201, "the browser opens a code; the person pastes it");
     const cli = await device("build server", "cli"), nN = random(32), nE = random(32), ctx = { aud: inTerminal.aud, account: e2eIdOf(inTerminal.account) };
     const T = new CliJoinChannel(inTerminal, "device"), P = new CliJoinChannel(inBrowser, "browser");
-    const token = (await join(inTerminal, await T.seal(J({ account: ctx.account, device: cli.rec, commit: sha(nN) })))).token;
-    const m1 = JSON.parse(await P.open((await box(inBrowser, 1)).msg));
-    await box(inBrowser, 2, await P.seal(J({ device: { id: W.d.id, sign: W.d.rec.sign }, head: { seq: W.state.seq, hash: W.state.head }, nE: b64u(nE) })));
-    const m2 = JSON.parse(await T.open((await get(token, "message/2")).msg));
-    await put(token, 3, await T.seal(J({ nN: b64u(nN) })));
-    ok(JSON.parse(await P.open((await box(inBrowser, 3)).msg)).nN === b64u(nN) && m1.device.id === cli.id && m2.device.id === W.d.id, "three messages: each side has the other's keys and nonce");
+    // (every message is what the page's own parser takes, as it leaves and as it arrives)
+    const token = (await join(inTerminal, await T.seal(phaseText({ v: 1, account: ctx.account, device: cli.rec, commit: await commitOf(cli.rec, nN) })))).token;
+    const m1 = parsePhase(1, await P.open((await box(inBrowser, 1)).msg), "cli");
+    await box(inBrowser, 2, await P.seal(phaseText({ v: 1, device: { id: W.d.id, sign: W.d.rec.sign }, head: { seq: W.state.seq, hash: W.state.head }, nE: b64u(nE) })));
+    const m2 = parsePhase(2, await T.open((await get(token, "message/2")).msg));
+    await put(token, 3, await T.seal(phaseText({ v: 1, nN: b64u(nN) })));
+    const m3 = parsePhase(3, await P.open((await box(inBrowser, 3)).msg)), theirs = Uint8Array.from(Buffer.from(m3.nN, "base64url"));
+    ok(m1.account === ctx.account && m1.commit === (await commitOf(m1.device, theirs)) && m1.device.id === cli.id && m2.device.id === W.d.id, "three messages: each side has the other's keys and nonce, and the terminal's nonce opens its commitment");
+    const digits = [await shortCode(inBrowser.session, m1.device, { id: W.d.id, sign: W.d.rec.sign }, theirs, nE), await shortCode(inTerminal.session, cli.rec, m2.device, nN, Uint8Array.from(Buffer.from(m2.nE, "base64url")))];
+    ok(digits[0] === digits[1] && /^\d{6}$/.test(digits[0]), "both show the same six digits", digits);
     // (the person compares the digits, in the browser, and approves)
     const draft = E.nextBody(W.state, W.ctx, "add", { device: m1.device, pop: null }), pre = await E.preEntryHash(draft), ch = await E.challenge(hpke, cli.kem.publicRaw, pre);
-    await box(inBrowser, 4, await P.seal(J({ draft, enc: b64u(ch.enc) })));
-    const m4 = JSON.parse(await T.open((await get(token, "message/4")).msg));
+    await box(inBrowser, 4, await P.seal(phaseText({ v: 1, draft, enc: b64u(ch.enc) })));
+    const m4 = parsePhase(4, await T.open((await get(token, "message/4")).msg));
     const seen = await get(token, "chain?from=0");
     const at = await E.replayFrom(seen.entries.map((e) => new TextEncoder().encode(e)), ctx, {});
     const by = at.devices.get(m2.device.id), want = E.nextBody(at, ctx, "add", { device: cli.rec, pop: null });
-    ok(by?.removed === null && b64u(by.sign) === m2.device.sign && at.head === m2.head.hash && J(Object.entries(want).sort()) === J(Object.entries(m4.draft).sort()), "the terminal: the chain verifies, the browser is in it with that key, its head is message 2's, and the draft is this device's own add");
-    const wantPre = await E.preEntryHash(want), mac = await E.respond(hpke, cli.kem, ch.enc, wantPre);
-    // (the countersignature is over the final entry: made here as the core makes it, with the browser's signature)
-    const entry = await E.sealEntry(W.d.signer, { ...want, pop: { enc: b64u(ch.enc), mac: b64u(mac) } }, W.d.sign, { device: cli.sign });
-    ok((await put(token, 5, await T.seal(J({ mac: b64u(mac), entry: sha(entry) })))).status === 201 && JSON.parse(await P.open((await box(inBrowser, 5)).msg)).entry === sha(entry), "message 5");
+    ok(by?.removed === null && b64u(by.sign) === m2.device.sign && at.head === m2.head.hash && canonText(m4.draft) === canonText(want), "the terminal: the chain verifies, the browser is in it with that key, its head is message 2's, and the draft is this device's own add");
+    // (the terminal answers the challenge, and countersigns the final entry under the browser's name)
+    const mac = await E.respond(hpke, cli.kem, Uint8Array.from(Buffer.from(m4.enc, "base64url")), await E.preEntryHash(want)), final = { ...want, pop: { enc: m4.enc, mac: b64u(mac) } };
+    const cosig = await cli.sign.sign(E.signedBytes(E.CHAIN_TYPE, E.deviceSigner(m2.device.id, { key: await keyId("ed25519", Uint8Array.from(Buffer.from(m2.device.sign, "base64url"))) }), final));
+    ok((await put(token, 5, await T.seal(phaseText({ v: 1, mac: b64u(mac), cosig: b64u(cosig) })))).status === 201, "message 5");
+    // (the browser checks the answer, and signs what the terminal countersigned)
+    const m5 = parsePhase(5, await P.open((await box(inBrowser, 5)).msg));
+    await E.checkResponse(ch.secret, ch.enc, pre, Uint8Array.from(Buffer.from(m5.mac, "base64url")));
+    const entry = await E.sealEntry(W.d.signer, { ...draft, pop: { enc: b64u(ch.enc), mac: m5.mac } }, W.d.sign, { device: { sign: async () => Uint8Array.from(Buffer.from(m5.cosig, "base64url")) } });
     ok((await cloud(null, "POST", "device/challenge", { json: { account: A, device: cli.id } })).status === 200 && (await get(token, "chain?from=1")).entries.length === 0, "not added yet: the terminal waits by reading the chain");
     await signedIn(A, null);
     ok((await W.append(entry, [{ kind: "device", id: cli.id }])).code === "fresh_auth_required", "the add itself needs a recent sign-in too");
