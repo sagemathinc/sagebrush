@@ -78,6 +78,24 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
   const bare = (x) => (x?.type === "macro" && !x.delims.length && !x.pre.length) || (x?.type === "lmacro" && x.n === 0);
   // (a name of letters, digits, signs and spaces only: said as it is, not run)
   const plain = (x) => bare(x) && x.body.every((t) => t >= 0 && [CAT.LETTER, CAT.OTHER, CAT.SPACE].includes(catOf(t)));
+  // (whether ts, or what the macros in it stand for, has a command whose name passes f)
+  const uses = (m, ts, f, seen = new Set()) => ts.some((t) => {
+    if (t >= 0 || seen.has(t)) return false;
+    seen.add(t);
+    const n = m.intern.name(t), x = m.getS("m:" + n);
+    return f(n) || (/^l?macro$/.test(x?.type) && uses(m, x.body, f, seen));
+  });
+  const ACTS = /^(?:(?:ref)?stepcounter|(?:set|addto|new)(?:counter|length)|[gx]def|global|label|index|sage\w*|py\w*|magma\w*|write|footnote|cite\w*)$/;
+  // (a title's or a date's names as they are where \maketitle prints it: the title again before it, if they have changed)
+  const namesIn = (m, ts) => CAPS.filter((nm) => uses(m, ts, (n) => n === nm)).map((nm) => nm + ":" + m.getS("m:" + nm)?.vh).join();
+  const TITLES = ["title", "date"];
+  const again = (m, t) => {
+    const out = TITLES.flatMap((n) => { const x = m.getS("sb:said" + n)?.data; return x && x.at !== namesIn(m, x.a) ? [x.t, ...titleArgs(m, n, x)] : []; });
+    if (!out.length) return false;
+    m.setS("sb:retitle", 1, true); m.pushList([...out, m.csTok("sb@retitled"), t]);
+    return true;
+  };
+  const titleArgs = (m, n, { o, a }, main) => [...(o ? [OPT, ...o, END] : []), open, ...(main ? [m.csTok("sb@mainlang")] : []), m.csTok("sb@saidtitle"), open, ...m.str2toks(n), close, ...a, close];
   // (the language in force, for the renderer's \today)
   const langNow = (m) => { const l = m.getS("sb:lang") ?? ""; if (l !== (m.getS("sb:saidlang") ?? "")) { m.mark({ k: "nm", name: "", lang: l }); m.setS("sb:saidlang", l, true); } };
   const say = (m, nm, cap, ts) => { m.mark({ k: "nm", name: nm, cap }); for (const t of ts) m.emit(t); m.mark({ k: "eot" }); };
@@ -105,13 +123,17 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
     const old = m.getS("sb:autos")?.data ?? {};
     for (const nm of AUTOS.concat(m.nameMore)) {
       const x = m.getS("m:" + nm), auto = nm.endsWith("autorefname"), p = plain(x);
-      if (!/^l?macro$/.test(x?.type) || (!auto && !p && !(bare(x) && m.counterReg(nm.slice(0, -4)) >= 0)) || (p && Object.hasOwn(NAMES, nm) && m.toks2str(x.body) === NAMES[nm])) continue;
+      // (hyperref's next choice, \lemmaname, only where it has no \lemmaautorefname; one with commands, of an environment or a
+      //  counter)
+      const k = nm.slice(0, -4), next = !auto && !Object.hasOwn(NAMES, k + "autorefname") && m.getS("m:" + k + "autorefname") === undefined && (p || (bare(x) && (m.counterReg(k) >= 0 || m.getS("sb:thm:" + k))));
+      if (!/^l?macro$/.test(x?.type) || !(auto || next) || (p && Object.hasOwn(NAMES, nm) && m.toks2str(x.body) === NAMES[nm])) continue;
       now[nm] = p ? x.vh : -1;
       if (p && old[nm] === x.vh) continue;
       const num = [m.intern.tok("\u0001~"), mkChar(CAT.OTHER, NUM.charCodeAt(0))];
       if (p) say(m, nm, false, [...x.body, ...num]);
-      // (one that tests its number, \ifnum#1=1, can't be run without it)
-      else if (!bare(x) && x.body.some((t) => t < 0 && /^if(?!f$)/.test(I.name(t)))) m.mark({ k: "nm", name: nm, lang: "?" });
+      // (one that tests its number, \ifnum#1=1, can't be run without it; nor one that does more than print, for its kind of
+      //  label may be none of those referred to)
+      else if ((!bare(x) && x.body.some((t) => t < 0 && /^if(?!f$)/.test(I.name(t)))) || uses(m, x.body, (n) => ACTS.test(n))) m.mark({ k: "nm", name: nm, lang: "?" });
       // (as hyperref runs it, so \def\equationautorefname~#1\null{(#1)\null} takes the number)
       else out.push(...run(m, nm, false, [...num, m.csTok("null")]));
     }
@@ -179,13 +201,24 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
       const n = m.intern.name(t);
       if (n === "tableofcontents") return machine.first(m, n, t);
       if (n === "today" || n === "maketitle" || n === "titlepage") langNow(m);
+      if ((n === "maketitle" || n === "titlepage") && again(m, t)) return true;
+      // (a theorem's environment, for \autoref's next choice of a name)
+      if (n === "newtheorem") {
+        const s = m.skipSpacesRaw(), a = (s === star ? next(m) === open : (s !== null && m.back(s), s === open)) ? m.readArgRaw() : null;
+        if (a) m.setS("sb:thm:" + m.toks2str(a).trim(), 1, true);
+        m.pushList([...(s === star ? [s] : []), ...(a ? [open, ...a, close] : [])]);
+      }
       if (n === "appendix") m.setS("sb:apx", 1, true);
       // (a title given in the preamble is printed by \maketitle, in the document's language)
-      if (/^(title|author|date)$/.test(n) && m.getS("sb:main") && !m.getS("sb:indoc")) {
+      if (/^(title|author|date)$/.test(n)) {
+        if (m.getS("sb:retitle")) return false;
         if (m.getS("sb:intitle")) { m.setS("sb:intitle", 0, true); return false; }
-        const o = m.readOptRaw(), a = m.readArgRaw();
+        const main = m.getS("sb:main") && !m.getS("sb:indoc"), at = next(m);
+        if (!main && at !== OPT && at !== open) return false;
+        const o = m.readOptRaw(), a = m.readArgRaw(), kept = n !== "author" && namesIn(m, a) !== "";
+        if (n !== "author") m.setS("sb:said" + n, meaning("data", { data: kept ? { t, o, a, at: "" } : null }), true);
         m.setS("sb:intitle", 1, true);
-        m.pushList([t, ...(o ? [OPT, ...o, END] : []), open, m.csTok("sb@mainlang"), ...a, close]);
+        m.pushList([t, ...(kept ? titleArgs(m, n, { o, a }, main) : [...(o ? [OPT, ...o, END] : []), open, ...(main ? [m.csTok("sb@mainlang")] : []), ...a, close])]);
         return true;
       }
       return false;
@@ -194,6 +227,8 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
       m.prim("sb@nm", function () { const s = this.readArgString(); this.setS("sb:inname", 1, true); this.mark({ k: "nm", name: s.slice(1), cap: s[0] === "+" }); });
       m.prim("sb@eon", function () { this.setS("sb:inname", 0, true); this.mark({ k: "eot" }); });
       m.prim("sb@nmsaid", function () { this.setS("sb:nmsaid", 1, true); });
+      m.prim("sb@saidtitle", function () { const k = "sb:said" + this.readArgString(), x = this.getS(k)?.data; if (x) this.setS(k, meaning("data", { data: { ...x, at: namesIn(this, x.a) } }), true); });
+      m.prim("sb@retitled", function () { this.setS("sb:retitle", 0, true); });
       m.prim("sb@mainlang", function () { useLang(this, this.getS("sb:main")); });
       for (const nm of ["selectlanguage", "otherlanguage"]) m.prim("sb@" + nm, function () { useLang(this, this.readArgString()); });
       m.prim("sb@endotherlanguage", function () {});

@@ -37,6 +37,8 @@ const RENAMED = ["Fig. 1: x", "Tab. 1: y", "Inhalt", "Summary a", "Lit [1] b"], 
   check(own.endsWith("R [section 1][1][Theorem 1][Equation 1]"), "\\autoref without the chunk", own.slice(-120));
 }
 installDocNames(names); installBeamer(beamer);
+// (today, as the document prints it)
+const NOW = new Date(), DAY_DE = names.LANGS.ngerman.today(NOW), DAY_EN = NOW.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
 // ---- redefined
 has("", ALL, ENGLISH, "as they are");
@@ -131,8 +133,8 @@ for (const [what, cls, pre, body, want] of [
   ["proof1", "article", "\\usepackage{amsthm}\\renewcommand{\\proofname}{Solution:}", "\\begin{proof}q\\end{proof}", "Solution: q"],
   ["proof2", "article", "\\usepackage{amsthm}\\renewcommand{\\proofname}{Proof.}", "\\begin{proof}q\\end{proof}", "Proof. q"],
   ["proof3", "article", "\\usepackage{amsthm}\\renewcommand{\\proofname}{Really?}", "\\begin{proof}q\\end{proof}\\begin{proof}[Answer.]q\\end{proof}\\begin{proof}[Sol!]q\\end{proof}\\begin{proof}[A,]q\\end{proof}", "Really? q Answer. q Sol! q A,. q"],
-  ["date1", "article", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}\\date\\today", "\\maketitle", "T A 22. Dezember 2026"],
-  ["date2", "article", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}\\date{\\today}", "\\maketitle", "T A 22. Dezember 2026"],
+  ["date1", "article", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}\\date\\today", "\\maketitle", "T A " + DAY_DE],
+  ["date2", "article", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}\\date{\\today}", "\\maketitle", "T A " + DAY_DE],
   ["est", "article", "\\usepackage[ngerman,estonian]{babel}", "X\\begin{figure}[h]\\caption{x}\\end{figure}", "X Joonis 1: x"],
   ["txt2", "article", "\\usepackage[ngerman]{babel}", "\\section*{\\contentsname} Q \\selectlanguage{english}\\figurename", "Inhaltsverzeichnis Q Figure"],
 ].map((r) => (/^date/.test(r[0]) ? [...r.slice(0, 4), "T A " + new Date().toLocaleDateString("de", { year: "numeric", month: "long", day: "numeric" })] : r))) {
@@ -159,7 +161,7 @@ installAlgorithms(await import("./engine/algorithms.mjs")); installNatbib(await 
 for (const [k, pre, body, want, cls] of [
   ["f2", "\\newcounter{q}\\renewcommand{\\tablename}{\\stepcounter{q}Tab}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}Count \\arabic{q}", "Figure1:xFigure2:xCount0"],
   ["f2b", "\\newcounter{q}\\renewcommand{\\figurename}{\\stepcounter{q}Fig}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\begin{figure}[h]\\caption{x}\\end{figure}Count \\arabic{q}", "Fig1:xFig2:xCount2"],
-  ["f3", "\\renewcommand{\\figurename}{Plate \\today}", "\\begin{figure}[h]\\caption{x}\\end{figure}DONE", "PlateDecember23,20261:xDONE"],
+  ["f3", "\\renewcommand{\\figurename}{Plate \\today}", "\\begin{figure}[h]\\caption{x}\\end{figure}DONE", "Plate" + DAY_EN.replace(/ /g, "") + "1:xDONE"],
   ["f4", "", "\\ifdefined\\captionsetup Yes\\else No\\fi", "No"],
   ["f4b", "\\newcommand{\\captionsetup}[1]{Mine}", "\\captionsetup{x} \\figurename", "MineFigure"],
   ["f5", "\\let\\xspace\\relax{\\usepackage{xspace}}", "\\ifx\\xspace\\relax REL\\else DEF\\fi", "REL"],
@@ -175,9 +177,22 @@ for (const [k, pre, body, want, cls] of [
   ["f15", "\\usepackage[english]{babel}\\usepackage{caption}\\captionsetup{figurename=Plate}", "\\begin{figure}[h]\\caption{x}\\end{figure}\\figurename", "Plate1:xPlate"],
   ["f16", "\\usepackage[ngerman,english]{babel}", "\\let\\en\\figurename\\selectlanguage{ngerman}\\en, \\figurename", "Figure,Abbildung"],
   ["f18", "\\usepackage[ngerman]{babel}\\title{\\figurename}\\author{A}\\date{}", "\\maketitle", "AbbildungA"],
-  ["f18b", "\\usepackage[ngerman]{babel}\\title{T \\figurename}\\author{A \\tablename}\\date{\\today}", "\\maketitle \\figurename", "TAbbildungATabelle23.Dezember2026Abbildung"],
-  ["f18c", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}", "\\maketitle", "TA23.Dezember2026"],
+  ["f18b", "\\usepackage[ngerman]{babel}\\title{T \\figurename}\\author{A \\tablename}\\date{\\today}", "\\maketitle \\figurename", "TAbbildungATabelle" + DAY_DE.replace(/ /g, "") + "Abbildung"],
+  ["f18c", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}", "\\maketitle", "TA" + DAY_DE.replace(/ /g, "")],
   ["f19", "\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\setcounter{ALG@line}{9}\\label{l}\\State x\\end{algorithmic}Label \\ref{l}", "1:a10:xLabel9"],
+  ["g1", "\\usepackage{hyperref}\\newcounter{q}\\newcommand{\\sectionname}{\\stepcounter{q}Z}", "\\section{A}\\label{s}See \\autoref{s} Count \\arabic{q}", "1ASeesection1Count0"],
+  ["g1b", "\\usepackage{hyperref}\\newcommand{\\sectionname}{\\textbf{Z}}", "\\section{A}\\label{s}See \\autoref{s}", "1ASeesection1"],
+  ["g2", "\\usepackage[english,ngerman]{babel}\\title{\\figurename~1}\\author{A}\\date{}", "\\selectlanguage{english}\\maketitle", "Figure1A"],
+  ["g2b", "\\usepackage[english,ngerman]{babel}\\title{\\figurename~1}\\author{A}\\date{}", "\\maketitle\\selectlanguage{english}", "Abbildung1A"],
+  ["g2c", "\\usepackage[english,ngerman]{babel}\\title{\\figurename~1}\\author{A}\\date{}", "\\begin{otherlanguage}{english}\\maketitle\\end{otherlanguage}", "Figure1A"],
+  ["g2d", "\\usepackage[english,ngerman]{babel}\\title{\\figurename~1}\\author{A}\\date{}", "\\begin{otherlanguage}{english}x\\end{otherlanguage}\\maketitle", "xAbbildung1A"],
+  ["g2e", "\\usepackage[english,ngerman]{babel}\\title{\\figurename~1}\\author{A}\\date{}", "\\renewcommand{\\figurename}{Bild}\\maketitle", "Bild1A"],
+  ["g2f", "\\usepackage[english,ngerman]{babel}\\author{A}\\date{}", "\\title{\\figurename~1}\\selectlanguage{english}\\maketitle", "Figure1A"],
+  ["g2g", "\\usepackage[english,ngerman]{babel}\\author{A}\\date{}", "\\selectlanguage{english}\\title{\\figurename~1}\\selectlanguage{ngerman}\\maketitle", "Abbildung1A"],
+  ["g2h", "\\title{\\figurename~1}\\author{A}\\date{}\\newcommand{\\w}{\\figurename}", "\\renewcommand{\\figurename}{Bild}\\maketitle", "Bild1A"],
+  ["g3", "\\usepackage{hyperref}\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{\\textbf{Lemma}}", "\\begin{lem}x\\label{x}\\end{lem}See \\autoref{x}", "Lemma1xSeeLemma1"],
+  ["g3c", "\\usepackage{amsthm,hyperref}\\newtheorem*{lem}{Lemma}\\newtheorem{ex}{Ex}[section]\\newcommand{\\exname}{\\emph{Example}}", "\\begin{lem}y\\end{lem}\\begin{ex}x\\label{x}\\end{ex}See \\autoref{x}", "Lemma.yEx0.1.xSeeExample0.1"],
+  ["g3b", "\\usepackage{hyperref}\\newtheorem{lem}{Lemma}\\newcommand{\\word}{Lemma}\\newcommand{\\lemname}{\\word}", "\\begin{lem}x\\label{x}\\end{lem}See \\autoref{x}", "Lemma1xSeeLemma1"],
   ["f19b", "\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\refstepcounter{ALG@line}\\label{l}\\State x\\end{algorithmic}Label \\ref{l}", "1:a3:xLabel2"],
   ["f19c", "\\usepackage{algorithmic}", "\\begin{algorithmic}[1]\\STATE a\\setcounter{ALC@line}{9}\\label{l}\\STATE x\\end{algorithmic}Label \\ref{l}", "1:a10:xLabel9"],
   ["f21", "\\usepackage{algpseudocode}\\let\\algorithmicrequire\\algorithmicensure", "\\begin{algorithmic}[1]\\Require X\\State Y\\end{algorithmic}", "Ensure:X1:Y"],
@@ -220,6 +235,9 @@ for (const [k, pre, body, want, cls] of [
   ["proof-stops", "\\usepackage{amsthm}", "\\begin{proof}[ab:]x\\end{proof} \\begin{proof}[ab,]x\\end{proof} \\begin{proof}[ab.]x\\end{proof} \\begin{proof}[ab;]x\\end{proof} \\begin{proof}[ab?]x\\end{proof} \\begin{proof}[ab!]x\\end{proof} \\begin{proof}[ab)]x\\end{proof} \\begin{proof}[ab.)]x\\end{proof} \\begin{proof}[ab'']x\\end{proof} \\begin{proof}[ab.'']x\\end{proof} \\begin{proof}[A.B.]x\\end{proof} \\begin{proof}[AB..]x\\end{proof} \\begin{proof}[a1.]x\\end{proof} \\begin{proof}[\\textbf{ab:}]x\\end{proof} \\begin{proof}[$x$.]x\\end{proof} \\begin{proof}[ab.\\,]x\\end{proof} \\begin{proof}[ab:~]x\\end{proof} \\begin{proof}[\\'E.]x\\end{proof}", "ab:xab,xab.xab;xab?xab!xab).xab.)xab”.xab.”xA.B..xAB..xa1.xab:xx.xab.xab:xÉ..x"],
 ]) { const m = /^(.*)\]\{(.*)$/.exec(cls ?? ""), r = new Engine().update("\\documentclass" + (m ? "[" + m[1] + "]" : "") + "{" + (m ? m[2] : cls ?? "article") + "}" + pre + "\\begin{document}" + body + "\\end{document}", { cold: true }), t = plain({ chunks: r.chunks.map((c) => c.replace(/<math[^]*?<\/math>/g, "")) }).replace(/[\s\u200b\u220e]+/g, "").replaceAll("\u2019", "'").normalize("NFKC"); check(t === want.replaceAll("\u2019", "'").normalize("NFKC"), "as pdfLaTeX: " + k, [t, want]); }
 // (a name that isn't printed runs nothing: no code to run, no counter stepped)
+for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\section{A}\\label{s}See \\autoref{s}."], ["\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{\\sage{1+1}Lemma}", "\\section{A}\\label{s}See \\autoref{s}."]]) {
+  const r = new Engine().update(doc("\\usepackage{hyperref}" + pre, body), { cold: true }); check(r.sageItems.length === 0 && plain(r).endsWith("See section 1."), "a name \\autoref doesn't print is not run", [r.sageItems.length, plain(r)]);
+}
 { const r = new Engine().update(doc("\\renewcommand{\\tablename}{\\sage{1+1}Tab}", FIG + FIG), { cold: true }); check(r.sageItems.length === 0, "an unused name's code isn't an item", r.sageItems.length); }
 { const r = new Engine().update(doc("\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\addtocounter{ALG@line}{\\value{ALG@line}}\\State b\\end{algorithmic}"), { cold: true }); check(r.problems.some((p) => p.name === "value"), "a line number's \\value is said", r.problems); }
 
