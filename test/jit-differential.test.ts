@@ -106,7 +106,7 @@ function compare(m: any, f: any, args: any[], expect = "compile") {
   refused += 1 - hit - undo;
   const count = m._njit.bigints(f) - prev;
   if (count) wide++;
-  if (expect === "corpus") return;
+  if (expect === "corpus" || expect === "any") return;
   if (expect === "refuse") assert.equal(hit + undo, 0, label);
   else if (expect === "undo") assert.equal(undo, 1, label);
   else {
@@ -157,6 +157,48 @@ function edges(): Row[] {
     ["for i in range(len(a)):\n    x *= 3\n    a[i] = x\nreturn x, a", "np.zeros(4), 2**52, 0", "wide"],
     ["for i in range(y):\n    x *= 3\nreturn x, x / 2., -x, abs(x), bool(x)", "np.zeros(0), -2**52, 5", "wide"],
     ["print(x, y)\nreturn x", "np.zeros(0), 1, 2", "refuse"],
+    ["return ~x, x << y, y << 60, 1 << 1100", "None, 2**53-2, 2"],
+    ["return x & y, x | y, x ^ y", "None, True, False"],
+    ["s = 0\nfor i in range(y):\n    x = (1103515245 * x + 12345) & 0x7fffffff\n    s ^= x >> 3\nreturn s, x", "None, 1, 50"],
+    // the elements of a[i][j], a row that is kept, and one stored through
+    ["return a[1][2], a[-1][-2], a[x][y]", "np.arange(12.).reshape(3,4)[:, ::-1], 0, 3"],
+    ["a[1][2] = x\na[-1][-y] += x\nr = a[0]\nr[1] = x\nreturn r[y], a", "np.arange(12.).reshape(3,4), 7.5, 2"],
+    ["s = 0.0\nr = a[0]\nfor i in range(a.shape[0]):\n    r = a[i]\n    for j in range(a.shape[1]):\n        s += r[j] * a[i][j]\nreturn s, r", "np.arange(12.).reshape(3,4).T, 0, 0"],
+    ["r = a[x]\na[x] = a[y]\nreturn r", "np.arange(12.).reshape(3,4), 0, 1", "refuse"],
+  );
+  const bits = ["0", "1", "-1", "5", "-6", "2**31-1", "2**31", "-2**31", "-2**31-1", "2**32", "2**40+12345", "-2**45-777", "2**53-1", "-2**53+1", "2**53", "2**70+3", "-2**70-1"];
+  for (const x of bits) for (const y of bits) rows.push(["return x & y, x | y, x ^ y", `None, ${x}, ${y}`]);
+  for (const x of bits) rows.push([`return x >> 0, x >> 3, x >> 40, x >> y, x << 5${x === "2**53-1" ? "" : ", ~x"}`, `None, ${x}, 80`]);
+  for (const x of bits) for (const y of ["3", "-7", "2**52+1", "2**70+9"]) rows.push(
+    ["return (x * y + 12345) & 0xffffffff, (x * y - x) & 0x7fff, (-x * x) % 2**32, (x ^ (x << 13) ^ y) & 0xffffffff, x & 0, x % 1, 255 & y", `None, ${x}, ${y}`],
+    ["return ((x + y) * (x - y) | (x << 40)) % 1024, (x * x) & 2**33, x & 2**32 - 1, (x << 3) % 2**31, -x % 8", `None, ${x}, ${y}`],
+    // an overflow between the parts goes on with integers: nothing it needs may be missing
+    ["return (x * y + (x * x * y // 7)) & 0xffff, (x * 5 + float(x) * 0) , ((x * 3) & 255) + x * y", `None, ${x}, ${y}`]);
+  // Compiled code calls the module's own kernels: the same bits for every ordinary argument, and its errors.
+  const points = ["0.0", "-0.0", "5e-324", "1e-300", "0.1", "-0.3", "0.5", "1.0", "-1.0", "1.5", "-2.5", "3.0", "-3.0", "20.25", "171.7", "710.0", "-746.0", "1e22", "1e300", "-1e300",
+    "float('inf')", "-float('inf')", "float('nan')", "2", "-1", "0", "True", "2**53+1"];
+  for (const f of ["exp", "expm1", "exp2", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
+    "asinh", "acosh", "atanh", "erf", "erfc", "gamma", "lgamma", "cbrt", "degrees", "radians", "sqrt", "fabs", "floor", "ceil", "trunc", "isnan", "isinf", "isfinite", "ulp"])
+    for (const x of points) rows.push([`return math.${f}(x)`, `None, ${x}, 0`, "any"]);
+  for (const f of ["atan2", "hypot", "pow", "fmod", "copysign", "log", "remainder", "nextafter"])
+    for (const x of points) for (const y of ["0.0", "-0.0", "1", "2.5", "-3.0", "0.1", "1e300", "float('inf')", "float('nan')"])
+      rows.push([`return math.${f}(x, y)`, `None, ${x}, ${y}`, "any"]);
+  for (const f of ["sqrt", "abs", "exp", "log", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "log2", "log10", "log1p", "expm1",
+    "exp2", "cbrt", "floor", "ceil", "isnan", "isinf", "isfinite"])
+    for (const x of [...points, ...["0.0", "-0.7", "3.75", "-746.0", "1e-310"].map(p => `np.float64(${p})`), "np.int64(7)", ...(f.startsWith("is") ? [] : ["np.True_"])])
+      rows.push([`return np.${f}(x)`, `None, ${x}, 0`, "any"]);
+  rows.push(
+    ["return math.gcd(x, y), math.gcd(-x, y), math.isqrt(x), math.factorial(y)", "None, 84, 18"],
+    ["return math.gcd(x, y)", "None, 2**70, 2**40*3"],
+    ["return math.factorial(x), math.comb(x, 12) + 1, math.lcm(x, y)", "None, 60, 7"],
+    ["return math.frexp(x)", "None, 1.5, 0", "refuse"],
+    ["s = 0.0\nfor i in range(3):\n    s += np.float64(i + 1) if i > x else 1.5\nreturn np.sqrt(s), math.exp(s), np.sin(s)", "None, 0, 0", "refuse"],
+    ["s = 0.0\nfor v in a:\n    s += v\nreturn np.sqrt(s), math.exp(s), np.sin(s), math.isfinite(s)", "np.array([.5, .25]), 0, 0"],
+    ["s = 0.0\nfor v in a:\n    s += v\nreturn np.sqrt(s)", "np.zeros(0), 0, 0"],
+    ["return np.sum(x), np.mean(x)", "None, np.arange(1000.)[::3]**0.5, 0"],
+    ["return np.mean(x)", "None, np.arange(1000)[::3], 0"],
+    ["return np.mean(x)", "None, (np.arange(1000) % 3 == 0)[::7], 0"],
+    ["return np.sum(x), np.mean(x)", "None, (np.arange(3000.).reshape(300, 10)**0.5)[:, 3], 0"],
   );
   // Every failing operation follows a visible store and a draw. Compare
   // exceptions too, including the argument state at the point of failure.
@@ -167,27 +209,22 @@ function edges(): Row[] {
     ["return x[np.random.randint(0, 2, -1)]", "np.arange(2.), 0"],
     ["return np.median(x[np.random.randint(0,1,3)])", "np.array([np.nan]), 0"],
     ["return float(x)", "2**1100, 0"],
-    ["return x << y", "2**52, 2"],
-    ["return x >> y", "2**70+3, 64"],
-    ["return x | y", "2**70, 3"],
     ["return x == y", "2**53+1, np.float64(2**53)"],
     ["return x == y", "10**400, float('inf')"],
     ["return x.sum()", "np.frombuffer(bytearray([2,4]),dtype=bool), 0"],
-    ["return ~x", "2**53-1, 0"],
     ["return x + y", "np.int64(2**52), 2**52"],
     ["return np.abs(x)", "True, 0"],
-    ["return math.frexp(x)", "1.5, 0"],
     ["return a[x]", "9, 0"], ["raise ValueError('bad')", "0, 0"],
     ["for i in range(0, 5, y):\n    pass\nreturn x", "1, 0"],
     ["return np.zeros(x)", "-1, 3"], ["return np.random.randint(x, y)", "4, 2"],
     ["return np.median(x)", "np.array([]), 0"], ["return np.median(x)", "np.array([np.nan]), 0"],
     ["return np.median(x)", "np.array([0.]), 0"], ["return np.median(x)", "np.array([0.,1.]), 0"],
     ["return np.mean(x)", "np.array([]), 0"], ["return np.mean(x)", "np.arange(0), 0"],
-    ["return np.sum(x)", "np.arange(5.)[::2], 0"], ["return np.sum(x)", "np.arange(5)[::2], 0"],
+    ["return np.sum(x)", "np.arange(5.)[::-2], 0"], ["return np.sum(x)", "np.arange(5)[::2], 0"],
     ["return np.sum(x)", "np.array([2**52, 2**52]), 0"], ["return x[0]", "np.array([2**53]), 0"],
     ["return math.sqrt(x)", "-1., 0"], ["return int(x)", "float('inf'), 0"],
-    ["return int(x)", "1e40, 0"], ["return x & y", "2**40, 1"],
-    ["return x << y", "1, -1"], ["return x >> y", "1, -1"], ["return x << y", "1, 54"],
+    ["return int(x)", "1e40, 0"],
+    ["return x << y", "1, -1"], ["return x >> y", "1, -1"],
     ["return x ** y", "float('inf'), 2."], ["return x ** y", "0., -1."],
     ["return x ** y", "-1., 0.5"], ["return x ** y", "1e200, 2."],
     ["return x ** y", "np.float64(-1.), 0.5"], ["return x ** y", "np.float64(0.), -1."],
@@ -311,7 +348,6 @@ a = np.ones(1)
   const reasons = new Set([...String(changed._njit.report()).matchAll(/deopt x\d+: (.+)/g)].map(m => m[1]));
   assert.deepEqual([...reasons].sort(), [
     "NaN in a median",
-    "a bitwise operation past 32 bits",
     "a complex power",
     "a float NaN with a payload",
     "a float power out of range",
@@ -323,6 +359,9 @@ a = np.ones(1)
     "an np.float64 power the interpreter answers",
     "an np.int64 past 2**53",
     "empty or boolean median",
+    "exception: OverflowError",
+    "exception: ValueError",
+    "exception: ZeroDivisionError",
     "expected MT19937",
     "float division by zero",
     "float floor division by zero",
@@ -348,7 +387,6 @@ a = np.ones(1)
     "randint bounds",
     "shapes that do not broadcast",
     "sqrt of a negative number or NaN",
-    "unexpected runtime result",
     "wide integer comparison",
     "zero median element",
     "zero range step",

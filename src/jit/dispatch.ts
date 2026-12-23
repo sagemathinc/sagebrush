@@ -19,7 +19,8 @@ export function rememberNumpy(m: any, path: string | null) {
   const prefix = random ? "np.random" : "np";
   known.set(m, prefix);
   const names = random ? "randint random random_sample rand" :
-    "float64 int64 bool_ median sum mean copy sort empty zeros ones abs sqrt exp log sin cos floor ceil isnan isinf isfinite";
+    "float64 int64 bool_ median sum mean copy sort empty zeros ones abs sqrt exp log sin cos floor ceil isnan isinf isfinite " +
+    "tan arcsin arccos arctan sinh cosh tanh log2 log10 log1p expm1 exp2 cbrt";
   for (const n of names.split(" ")) {
     const v = m[n];
     if (v && (!random || v.$self === m._global)) known.set(v, prefix + "." + n);
@@ -44,15 +45,23 @@ function dispatcher(py: any) {
   if (typeof py !== "function" || !py.$pyfn || py.$self !== undefined)
     return Obj.raise(Obj.T.TypeError, "njit() takes a Python function");
   if (disabled()) return py;
-  const d: Dispatcher = { py, specs: new Map(), jit: 0, python: 0, deopts: 0, bigints: 0, why: new Map() };
+  const d: Dispatcher = { py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, bigints: 0, why: new Map() };
   const ref = new WeakRef(d);
   all.add(ref);
   remove.register(d, ref);
   const f: any = (...args: any[]) => {
-    if (enabled && args.length === py.$sig?.args.length) {
+    if (enabled && !d.undoing && args.length === py.$sig?.args.length) {
       if (compiler === undefined) compiler = loadCompiler();
-      const result = compiler?.tryCall(d, args);
+      const before = d.deopts, result = compiler?.tryCall(d, args);
       if (result) return result.value;
+      if (d.deopts !== before) {
+        // The interpreter repeats this call with the calls it makes of the
+        // same function: each compiled again, a recursion would be undone at
+        // every level.
+        d.python++;
+        d.undoing = true;
+        try { return py(...args); } finally { d.undoing = false; }
+      }
     }
     d.python++;
     return py(...args);

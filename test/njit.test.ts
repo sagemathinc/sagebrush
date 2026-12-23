@@ -633,7 +633,7 @@ print(product(2), _njit.stats(product))
 `), ["1 1", "aa (0, 1, 0)", "6 (1, 1, 0)"]);
 });
 
-test("wide bit operations deopt with a compiler reason", () => {
+test("wide bit operations are compiled", () => {
   assert.deepEqual(regression(`
 @njit
 def shift(x):
@@ -646,18 +646,94 @@ def invert(x):
     return ~x
 for f in (shift, mask, invert):
     show(f, 2**70+3)
-print(_njit.report().count("deopt x1: a bitwise operation past 32 bits"))
-`), ["64", "3", "-1180591620717411303428", "3"]);
+print([_njit.stats(f) for f in (shift, mask, invert)])
+`), ["64", "3", "-1180591620717411303428", "[(1, 0, 0), (1, 0, 0), (1, 0, 0)]"]);
 });
 
-test("recursive specialization falls back and reports the recursion at its origin", () => {
+test("a function that always rolls back stops being tried, and is tried again now and then", () => {
+  assert.deepEqual(regression(`
+@njit
+def reciprocal(x):
+    return 1 / x
+for _ in range(1000):
+    try: reciprocal(0)
+    except ZeroDivisionError: pass
+jit, python, deopts = _njit.stats(reciprocal)
+print(jit, python, deopts)
+while not _njit.stats(reciprocal)[0]: reciprocal(2)
+n = _njit.stats(reciprocal)[0]
+for _ in range(10): reciprocal(4)
+print(_njit.stats(reciprocal)[0] - n)
+`), ["0 1000 16", "10"]);
+});
+
+test("a recursive function is compiled, and refused where its types cannot be known", () => {
   assert.deepEqual(regression(`
 @njit
 def rec(n):
     if n: return rec(n-1) + 1
     return 0
 print(rec(3), _njit.stats(rec), _njit.signatures(rec))
-`), ["3 (0, 4, 0) [('int', False, 'callee: recursion')]"]);
+@njit
+def halves(x, y):
+    if x < 1.0: return y
+    return halves(x / 2, y + 1) + 0.5
+print(halves(9.0, 2), type(halves(0.5, 2)).__name__, _njit.stats(halves), _njit.signatures(halves)[0][2])
+@njit
+def quick(a, lo, hi):
+    if lo >= hi: return
+    p, i = a[hi], lo
+    for j in range(lo, hi):
+        if a[j] < p:
+            a[i], a[j] = a[j], a[i]
+            i += 1
+    a[i], a[hi] = a[hi], a[i]
+    quick(a, lo, i - 1)
+    quick(a, i + 1, hi)
+v = np.array([3., 1., 2., 5., 4., 0.])
+print(quick(v, 0, 5), v.tolist(), _njit.stats(quick))
+# a rollback inside undoes the stores of every level
+@njit
+def countdown(a, n):
+    a[n] += 1.0
+    if n == 0: return a[7]
+    return countdown(a, n - 1)
+v = np.zeros(4)
+try: countdown(v, 3)
+except IndexError as e: print(e, v.tolist(), _njit.stats(countdown))
+@njit
+def forever(n):
+    return forever(n + 1)
+@njit
+def endless(n):
+    if n < 0: return n
+    return endless(n + 1)
+for f in (forever, endless):
+    try: f(0)
+    except RecursionError as e: print(e)
+    print(_njit.signatures(f)[0][1:], _njit.stats(f)[2] > 0)
+@njit
+def even(n):
+    if n == 0: return True
+    return odd(n - 1)
+@njit
+def odd(n):
+    if n == 0: return False
+    return even(n - 1)
+print(even(10), _njit.stats(even)[0], _njit.signatures(even))
+@njit
+def widen(n):
+    if n == 0: return 0
+    return widen(n / 2 if n > 1 else 0)
+print(widen(8), _njit.signatures(widen))
+`), ["3 (1, 0, 0) [('int', True, 'int')]",
+    "8.0 int (2, 0, 0) float | int",
+    "None [0.0, 1.0, 2.0, 3.0, 4.0, 5.0] (1, 0, 0)",
+    "index 7 is out of bounds for axis 0 with size 4 [1.0, 1.0, 1.0, 1.0] (0, 4, 1)",
+    "maximum recursion depth exceeded", "(False, '%3 (call) has no type') False",
+    "maximum recursion depth exceeded", "(True, 'int') True",
+     "True 0 [('int', False, 'callee: callee: recursion through another function')]",
+    "0 [('int', False, 'a recursive call with arguments of other types'), ('float', False, 'a recursive call with arguments of other types')]"]);
 });
 
 test("recursive specialization at a global read falls back only for the inner call", async () => {

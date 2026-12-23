@@ -31,6 +31,24 @@ Each generated case checks both the result and the expected execution path.
 | Dispatcher lifetime and fallback | njit counts weakly held captures after five collections and checks shadowing, recursion, changed bindings, range registration and decoration after import. |
 | Random programs and prototype cases | jit-differential reuses the NumPy corpus and generates 300 programs by default, seeded with `0x1a51`. |
 
+## What compiles
+
+`node dist/src/cli.js bench/njit/coverage.py` runs 58 ordinary functions unmarked and marked and prints
+[coverage.md](coverage.md): compiled or refused, the reason, and the two times. Update the table with every change to
+what compiles. `test/njit-coverage.test.ts` runs the same functions and fails if a result differs, if one that
+compiled no longer does, or if a marked function is slower than the unmarked one beyond the noise.
+
+Rules that keep marking free of cost:
+
+- `math` and scalar NumPy functions call the runtime's own kernels on plain numbers. If the result is not finite (for
+  NumPy also zero or subnormal), the ordinary function is called instead, which raises or warns.
+- A refusal is kept per signature, and found again without making the argument types when all are Python scalars.
+- A function may call itself with arguments of the same types. Recursion through a second function is refused.
+- After eight rollbacks in a row a signature is tried only once in 2, 4, ... 1024 calls. While the interpreter
+  repeats a call that was rolled back, the calls the function makes of itself are interpreted too.
+- `a[i][j]` of a 2-D array is `a[i, j]` when the row has no other use.
+- In `(a * x + c) & mask` and `% 2**k`, up to 32 bits, the inner operations are done in 32-bit arithmetic.
+
 ## Paired resampling benchmark
 
 Build both CLI bundles and a numba package set for each. Pass the two pairs of files to

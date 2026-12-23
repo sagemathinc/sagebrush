@@ -228,6 +228,11 @@ export const H = {
   // Integer continuation. Operands can be from either copy, including
   // constants and values that dominated the failing instruction.
   wide(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
+    if (typeof a === "number" && typeof b === "number") {
+      const r = op === "add" ? a + b : op === "sub" ? a - b : op === "mul" ? a * b : Infinity;
+      if (r <= SAFE && r >= -SAFE) return r + 0;
+      if (b !== 0 && (op === "mod" || op === "fdiv")) return op === "mod" ? O.mod(a, b) : O.floordiv(a, b);
+    }
     c.bigints++;
     const x = BigInt(a), y = BigInt(b);
     switch (op) {
@@ -255,8 +260,17 @@ export const H = {
     if (typeof x === "bigint" && (numpy || !Number.isFinite(Number(x)))) bail("wide integer comparison");
     return x;
   },
-  bitArg(x: number | bigint): number {
-    return typeof x === "bigint" ? bail("a bitwise operation past 32 bits") : x;
+  wideBit(c: Ctx, op: string, a: number | bigint, b: number | bigint) {
+    if ((op === "shl" || op === "shr") && b < 0) return bail("a negative shift count");
+    const r = op === "band" ? O.and(a, b) : op === "bor" ? O.or(a, b) : op === "bxor" ? O.xor(a, b) :
+      op === "shl" ? O.lshift(a, b) : O.rshift(a, b);
+    if (typeof r === "bigint") c.bigints++;
+    return r;
+  },
+  /** a << b, past the exact range only as large as it is: compiled code then does it again on integers. */
+  shiftUp(a: number, b: number): number {
+    if (b < 0) return bail("a negative shift count");
+    return a === 0 ? 0 : a * 2 ** b;
   },
   intDiv(a: any, b: any): number {
     if (b === 0) return bail("float division by zero");
@@ -284,6 +298,7 @@ export const H = {
     return b === 0 ? bail("integer division by zero") : O.floordiv(a, b);
   },
   imod(a: number, b: number): number {
+    if (a >= 0 && b > 0) return a % b;
     return b === 0 ? bail("integer modulo by zero") : O.mod(a, b);
   },
 
@@ -291,10 +306,14 @@ export const H = {
   inv(a: number): number {
     return H.ia(0 - a, -1);
   },
-  // the bitwise operations on ints: JS's are 32-bit, so only operands within int32 are answered here
+  // The bitwise operations on ints. JS's are 32-bit: two halves past that, the high one with the sign.
   bit(op: string, a: number, b: number): number {
-    if ((a | 0) !== a || (b | 0) !== b) bail("a bitwise operation past 32 bits");
-    return op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    if ((a | 0) === a && (b | 0) === b) return op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    const x = Math.floor(a / 4294967296), y = Math.floor(b / 4294967296);
+    const hi = op === "band" ? x & y : op === "bor" ? x | y : x ^ y;
+    const lo = op === "band" ? a & b : op === "bor" ? a | b : a ^ b;
+    // (exact, down to -2**53, which the emitted check sends on to integers)
+    return hi * 4294967296 + (lo >>> 0);
   },
   shl(a: number, b: number): number {
     if (b < 0) bail("a negative shift count");
@@ -419,6 +438,7 @@ export const H = {
   },
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
+    if (a.ndim === 1 && a.strides[0] > 0) return 0 + NS.pairwise(a.data, a.offset, a.size, a.strides[0]);
     if (!a.isC()) bail("a strided sum");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)

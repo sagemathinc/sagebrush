@@ -61,7 +61,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   }
   const recursive = active.has(d);
   try {
-    if (recursive) return refuse("recursion");
+    if (recursive) return refuse("recursion through another function");
     active.add(d);
     const { def, bound } = definition(d.py);
     const fn = lower(def, types, bound, {
@@ -82,6 +82,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
           return unboxValue(ty, v);
         } };
       },
+      self: f => dispatchers.get(f) === d,
       callee(f, ts) {
         const s = specialize(dispatchers.get(f)!, ts);
         guards.push(...s.guards);
@@ -101,13 +102,44 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   return spec;
 }
 
+const holds = (s: Spec) => {
+  for (const check of s.guards) if (!check()) return false;
+  return true;
+};
+// Plain Python scalars as a small number, so that a call of a function of a
+// few of them finds its specialization without making its types. Zero: the
+// general way.
+function quickKey(args: any[]): number {
+  if (args.length > 4) return 0;
+  let key = 1;
+  for (const x of args) {
+    const k = typeof x === "number" ? (Number.isInteger(x) ? 1 : 2) : typeof x === "boolean" ? 3 :
+      x === null ? 4 : x instanceof Obj.FloatBox ? 2 : 0;
+    if (!k) return 0;
+    key = key * 5 + k;
+  }
+  return key;
+}
+// A signature that rolls back again and again would run twice each time. Its
+// calls go to the interpreter, except one in 2, 4, ... up to 1024.
+const PATIENCE = 8;
+
 export function tryCall(d: Dispatcher, args: any[]) {
-  const ts = args.map(typeOf);
-  if (!ts.every((t): t is Ty => t !== null)) return;
-  const s = specialize(d, ts);
-  if (!s.code || !s.guards.every(check => check())) return;
+  const key = quickKey(args);
+  let s = key ? d.quick.get(key) : undefined;
+  if (!s || !holds(s)) {
+    const ts = args.map(typeOf);
+    if (!ts.every((t): t is Ty => t !== null)) return;
+    s = specialize(d, ts);
+    if (key) d.quick.set(key, s);
+    if (s.code && !holds(s)) return;
+  }
+  if (!s.code) return;
+  if (s.rest) { s.rest--; return; }
   const r = invoke(s.code, args, d);
-  if (r.ok) { d.jit++; return r; }
+  if (r.ok) { d.jit++; s.undone = 0; return r; }
+  s.undone = (s.undone ?? 0) + 1;
+  if (s.undone >= PATIENCE) s.rest = 2 ** Math.min(10, s.undone - PATIENCE + 1) - 1;
   d.deopts++;
   d.why.set(r.why, 1 + (d.why.get(r.why) ?? 0));
 }
