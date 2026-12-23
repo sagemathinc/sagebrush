@@ -1948,6 +1948,8 @@ class NumberFieldElement(_RationalValue):
         return hash(tuple(self._c))
 
     def __eq__(self, other):
+        if type(other).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         ideals = _sys.modules.get("_sage_nf_ideal")
         if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
             return NotImplemented
@@ -2034,7 +2036,8 @@ class NumberFieldElement(_RationalValue):
         return self._compare(other) >= 0
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def _coerce(self, other):
         # K(v) reads coordinates and K(f) evaluates at the generator.
