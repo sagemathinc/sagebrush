@@ -443,6 +443,52 @@ The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the p
 
 Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
 
+## Inverses modulo a polynomial with rational coefficients
+
+`f.inverse_mod(m)` over GF(q)[x], q not a prime, converts a modulus over QQ into the ring first. (Over a prime field Sage refuses a modulus with a denominator, and so does Sagebrush.) For a modulus with a denominator, Sage 10.10 returns 0 even when `f` has a nonzero inverse, or none.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `f = x^3 + 2*x + 1` over GF(49), `f.inverse_mod(q/3 + 1)` with `q = QQ['x'].gen()` | `0` | `5` |
+| the same over GF(8) | `0` | `ArithmeticError: element is non-invertible` |
+
+**Proof.** Over GF(49), 1/3 = 5, so the modulus is 5*x + 1, whose root is x = 4. Since f(4) = 64 + 8 + 1 = 3 in GF(7), the inverse is 1/3 = 5, and 5*f - 1 is divisible by the modulus. Zero can't be an inverse modulo a polynomial of positive degree. Over GF(8), 1/3 = 1, so the modulus is x + 1, and f(1) = 1 + 0 + 1 = 0: f is divisible by it and has no inverse. The first case is pinned by a doctest of `inverse_mod`.
+
+## A series at a series over a ring that maps to its coefficients
+
+`f(x)` with `f` over `GF(7)` and `x` over `ZZ` (or the other way around) is the value over `GF(7)` with both taken there first. Sage 10.10 looks at `x` before it is reduced, and so it refuses some values and gives others to a lower precision than is known. With `r`, `s` the generators of `ZZ[['t']]` and `GF(7)[['t']]`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(1 + s + O(s^3))(7 + r)` | `ValueError` | `1 + t + O(t^3)` |
+| `(s^-1)(7 + r)` | `ValueError: constant term 7 is not a unit` | `t^-1` |
+| `(1 + s + O(s^3))(7*r + r^2)` | `1 + t^2 + O(t^3)` | `1 + t^2 + O(t^6)` |
+| `(1 + 7*r + r^2 + O(r^3))(s)` | `1 + t^2 + O(t^4)` | `1 + t^2 + O(t^3)` |
+| `(1 + s + O(s^3))(7*r)` | `1 + O(t^3)` | `1` |
+| `(1 + s^-1)(3)` | `TypeError` | `6` |
+| `(1 + s^-1 + O(s^3))(y)`, `y` the generator of `ZZ['t']` | `TypeError` | `t^-1 + 1 + O(t^3)` |
+| `(1 + s^-1)(7*r)`, `(1 + s^-1)(7)` | `TypeError` | `ZeroDivisionError` |
+| `(v^-1/2)(7*r)`, `v` the generator of `LaurentSeriesRing(QQ, 't')` | `TypeError` | `1/14*t^-1` |
+
+The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb{F}_7[[t]]$, and an operation between the two rings takes place in $\mathbb{F}_7[[t]]$ (in Sage as well: `(1 + s)(7 + r)` is `1 + t` there). So $f(x)=f(\varphi(x))$, with $\varphi(7+t)=t$ and $\varphi(7t+t^2)=t^2$, and $f=1+s+O(s^3)$ at $t^2$ is $1+t^2+O(t^6)$. In the last row Sage's answer is wrong: $1+7r+r^2+r^3$ is one of the series that $1+7r+r^2+O(r^3)$ stands for, and its value is $1+t^2+t^3$, which `1 + t^2 + O(t^4)` excludes.
+
+The new rows are the same rule: $\varphi(7t)=0$ and $\varphi(7)=0$, where a series without negative powers has its constant term as its value and one with a pole has none; $3$ is a unit of $\mathbb{F}_7$ with inverse $5$; and $7t$ has the inverse $\tfrac17t^{-1}$ in $\mathbb{Q}((t))$, the ring where the two meet.
+
+Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`).
+
+## Roots that Sage rounds below its own precision
+
+For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `x = QQ['x'].gen(); (x - QQ(1)/2**125).roots(RR)` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+| the same with `CC` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+
+The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the polynomial's only root.
+
+Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
+
 ## Square roots modulo n
 
 When `Mod(a, n)` has several square roots, `sqrt()` returns one of them, and Sage's choice is not documented.

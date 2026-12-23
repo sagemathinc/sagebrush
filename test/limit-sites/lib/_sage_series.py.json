@@ -54,6 +54,21 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
+ "lib/_sage_series.py :: Series._residue_target :: TypeError: unsupported operand parent(s) for +: 'Power Series Ring in t over Rational Field' and 'Power Series Ring in t over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "Sage's own coercion error: series over QQ or a number field and over residues, or over residues of two characteristics, have no common parent; not a limit Sagebrush adds"
+ },
+ "lib/_sage_series.py :: Series._residue_target :: raise NotImplementedError(\"a series in %s with a polynomial in %s is not supported yet\" % ( #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "A polynomial in several variables with a series is not supported at any size."
+ },
+ "lib/_sage_series.py :: Series._residue_target.refuse :: return TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ( #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "Sage's own coercion error: series over QQ or a number field and over residues, or over residues of two characteristics, have no common parent; not a limit Sagebrush adds"
+ },
  "lib/_sage_series.py :: Series._slice :: raise NotImplementedError(\"slices of Laurent series\") #0": {
   "class": "coverage",
   "owner": "series rings",

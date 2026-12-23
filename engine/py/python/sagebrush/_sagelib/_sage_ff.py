@@ -5054,10 +5054,16 @@ class Polynomial_ff:
             if b._ring is R or b._ring == R:
                 return b
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
-        if getattr(R._base, "_use_generic_polynomials", False) and _has_coefficients(b):
+        if isinstance(b, (list, tuple)) or _has_coefficients(b):
+            # (never R._base(b) of these: an extension field converts a list or a polynomial to one element, its value
+            # at the generator, which made f % g zero; only a polynomial over ZZ in this variable has a coercion)
             if not hasattr(b, "variable_name") or b.variable_name() != R._name:
                 return None
-            return R(b)
+            import _sage_poly
+            if not R._base.characteristic() or _sage_poly._is_polynomial(b) and b.base_ring() is _sage_poly.ZZ:
+                # (over a number field, one over QQ too)
+                return R(b)
+            return None
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -5084,12 +5090,46 @@ class Polynomial_ff:
             a, c = self._pair(b, "+")
         except TypeError:
             c = None
+        if resultant and c is not None and a._ring is not self._ring and isinstance(self._ring._base, FiniteField_ext):
+            # (over an extension field Sage only coerces into self's own ring)
+            c = None
         if c is None:
+            if not resultant and self._outer_parent(b) is not None:
+                raise NotImplementedError("this operation on a polynomial and a %s" % type(b).__name__)
             theirs = repr(type(b)) if b is None or isinstance(b, str) else _parent_name(b)
             if resultant and isinstance(self._ring._base, FiniteField_ext):
                 raise TypeError("no canonical coercion from %s to %r" % (theirs, self._ring))
             raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._ring, theirs))
         return a, c
+
+    def _outer_parent(self, b):
+        """The series ring or fraction field, over the common coefficient
+        ring, that holds self and b, for b a series or a fraction in the same
+        variable; None for anything else, and without such a ring."""
+        import _sage_frac, _sage_series
+        if isinstance(b, _sage_series.Series):
+            S = b.parent()
+            A, name = S._base, S._name
+        elif isinstance(b, _sage_frac.FractionFieldElement):
+            S = None
+            T = b.parent().ring()
+            A, name = T.base_ring(), T.variable_name()
+        else:
+            return None
+        if name != self._ring._name or not _is_ff_base(self._ring._base):
+            return None
+        import sage_all
+        try:
+            # (the ring where a polynomial over b's coefficients meets self)
+            C = self._common(sage_all.PolynomialRing(A, name)(0))[0]._ring
+        except TypeError:
+            return None
+        if not C.is_integral_domain():
+            return None
+        if S is None:
+            return _sage_frac._FractionField(C)
+        make = sage_all.LaurentSeriesRing if S._laurent else sage_all.PowerSeriesRing
+        return make(C._base, name, default_prec=S._dp, sparse=S._sparse)
 
     def _pair(self, b, op, rev=False):
         """Find a common parent before converting a scalar. Explicit
@@ -5350,8 +5390,38 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^3 + 1).quo_rem(x + 2)
             (x^2 + 5*x + 4, 0)
+
+        A divisor over ZZ is reduced into this ring::
+
+            sage: K.<a> = GF(49); S.<x> = K[]; f = x^3 + a*x + 1; g = ZZ['x'].gen()^2 + 3
+            sage: f.quo_rem(g), f % g, f.inverse_mod(g)
+            ((x, (a + 4)*x + 1), (a + 4)*x + 1, (6*a + 4)*x + 4*a + 2)
+
+        Over different residue rings both move to their common one, and a
+        power series in x divides as in the ring of series::
+
+            sage: g.parent(), (x^2 + 1).quo_rem(GF(7)['x'].gen())
+            (Univariate Polynomial Ring in x over Integer Ring, (x, 1))
+            sage: s = K[['x']].gen(); (x^2 + 1).quo_rem(s), (x^2 + 1) % s
+            ((0, 1 + x^2), 1 + x^2)
+            sage: (x^2 + 1).quo_rem(1/x), (x % (1/x)) + 7
+            ((x^3 + x, 0), 7)
         """
-        b = self._coerce(b)
+        if not (isinstance(b, Polynomial_ff) and b._ring is self._ring):
+            P = self._outer_parent(b)
+            if P is not None:
+                f, g = P(self), P(b)
+                if not g:
+                    raise ZeroDivisionError("Euclidean division by the zero element not defined")
+                power = getattr(P, "_laurent", None) is False
+                if power and f.valuation() < g.valuation():
+                    return P(0), f
+                q = f / g
+                if hasattr(P, "_laurent"):
+                    return (P(q) if power else q), P(0)
+                # (the integer 0, as Sage's: 7 added to it is 7, not the field's 0)
+                return q, 0
+            self, b = self._common(b)
         la, lb = _flen(self), _flen(b)
         if not lb:
             raise ZeroDivisionError("division by zero polynomial")
@@ -5378,6 +5448,11 @@ class Polynomial_ff:
         return Polynomial_ff(self._ring, q), Polynomial_ff(self._ring, a[:db])
 
     def __floordiv__(self, b):
+        import _sage_series
+        if isinstance(b, _sage_series.Series):
+            # (Sage's series have no //, though quo_rem and % take them)
+            P = self._outer_parent(b)
+            raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % ((P, P) if P is not None else (self._ring, b.parent())))
         return self.quo_rem(b)[0]
 
     def __mod__(self, b):
@@ -5462,6 +5537,9 @@ class Polynomial_ff:
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
+        S = _sys.modules.get("_sage_series")
+        if S is not None and isinstance(x, S.Series):
+            S._check_point(self._ring._base, x)
         r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
         for c in reversed(self._c):
             r = r * x + c
@@ -5504,9 +5582,22 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
+
+        With a zero operand it is the other one as it is, as Sage's (monic only
+        over a prime field past a machine word)::
+
+            sage: R(0).gcd(3*x + 3), R(3).gcd(7*x)
+            (3*x + 3, 3)
         """
         a, b = self._common(b)
+        if not a or not b:
+            g, B = a or b, a._ring._base
+            return g.monic() if isinstance(B, IntegerModRing_) and B._n >> 64 and B.is_field() else g
         B = a._ring._base
+        if not B.is_field() and any(len(v._c) == 1 and v._c[0].is_unit() for v in (a, b)):
+            return a._ring(1)
+        if len(a._c) < len(b._c):
+            a, b = b, a
         p = _engine_prime(B) if b is not None and isinstance(B, IntegerModRing_) else None
         la, lb = (_flen(a), _flen(b)) if p else (0, 0)
         if la and lb:
@@ -5551,6 +5642,8 @@ class Polynomial_ff:
             x^2 + 6
         """
         a, b = self._common(b)
+        if not a or not b:
+            return a._ring(0)
         return (a * b // a.gcd(b)).monic()
 
     def inverse_mod(self, m):
@@ -5560,11 +5653,187 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x + 1).inverse_mod(x^2 + 1)
             3*x + 4
+
+        The modulus is converted into this ring, and the inverse is in it::
+
+            sage: r = (x + 1).inverse_mod(GF(49)['x'].gen()); r, r.parent() is R
+            (1, True)
+            sage: z = Zmod(14)['x'].gen(); z.inverse_mod(x + 1), (z + 1).inverse_mod(2*z + 1)
+            (13, 2)
+            sage: R(3).inverse_mod(7*x)
+            5
+
+        Over Z/n the modulus needs no unit as its leading coefficient. An
+        inverse is then not unique; f times it is 1 plus a multiple of m::
+
+            sage: v = Zmod(8)['v'].gen(); f = 2*v + 1; m = 2*v^2 + v
+            sage: d = f*f.inverse_mod(m) - 1; d in [m*c for c in (0, 2, 4, 6, 4*v, 4*v + 4)]
+            True
+
+        Over an extension field a modulus with denominators is reduced too.
+        (Sage 10.10 gives 0 for the last one, which is no inverse: 5*f = 1
+        modulo x/3 + 1 = 5*x + 1)::
+
+            sage: K.<a> = GF(49); S.<x> = K[]; f = x^3 + 2*x + 1; q = QQ['x'].gen()
+            sage: f.inverse_mod(q^2 + 3), f.inverse_mod(q + 1)
+            (2*x + 2, 3)
+            sage: f.inverse_mod(q/3 + 1)  # sagebrush only
+            5
+            sage: (5*f) % S([1, 5])
+            1
         """
-        g, s, t = self.xgcd(m)
-        if g.degree() != 0:
-            raise ValueError("the polynomials are not coprime")
-        return s % self._coerce(m)
+        R, B = self._ring, self._ring._base
+        m = self._modulus(m)
+        f = self
+        if len(f._c) == 1 and (not m or not B.is_field()):
+            # (a unit is one modulo anything)
+            try:
+                return R(1 / f._c[0])
+            except ZeroDivisionError:
+                pass
+        if not m:
+            if B.is_field():
+                raise ArithmeticError("element is non-invertible")
+            # (2*x + 1 is a unit of Z/4[x])
+            return self._inverse_mod_composite(m)
+        try:
+            g, s, t = f.xgcd(m)
+        except ZeroDivisionError:
+            if not isinstance(B, IntegerModRing_):
+                raise
+            return self._inverse_mod_composite(m)
+        if len(g._c) != 1:
+            raise ArithmeticError("element is non-invertible")
+        return s if len(s._c) < len(m._c) else s % m
+
+    def _constant_modulus(self, m):
+        """The moduli that Sage takes through the ring of coefficients: None is 0; a list or tuple, and a
+        polynomial in another variable over ZZ, QQ or the prime field, are elements of an extension field,
+        by their value at its generator; a constant polynomial is its constant, an exact series the
+        polynomial it is. None for any other modulus.
+
+        EXAMPLES::
+
+            sage: t = GF(49, 'a')['t'].gen(); t.inverse_mod([1, 1]), t.inverse_mod(ZZ['x'].gen() + 1)
+            (0, 0)
+            sage: (t + 1).inverse_mod(ZZ[['t']].gen()), GF(7)['t'].gen().inverse_mod(QQ['x'](1/3))
+            (1, 0)
+        """
+        import _sage_poly
+        R, B = self._ring, self._ring._base
+        ext = isinstance(B, FiniteField_ext)
+        if m is None:
+            return R(0)
+        if type(m).__name__ == "Series":
+            if m._prec is not None or m._v < 0 or m._R._name != R._name and m._v + len(m._c) > 1:
+                return None
+            return R([B(c) for c in [0] * m._v + list(m._c)]) if m._c else R(0)
+        if isinstance(m, (list, tuple)):
+            if len(m) > 1 and not ext:
+                return None
+            cs = m
+        elif isinstance(m, Polynomial_ff) or _sage_poly._is_polynomial(m):
+            P = m.parent()
+            S, cs = P.base_ring(), m.list()
+            p = 0 if S is _sage_poly.ZZ or S is _sage_poly.QQ else int(S.characteristic())
+            if P.variable_name() == R._name or p and p != int(B.characteristic()) or len(cs) > 1 and (
+                    not ext or isinstance(S, FiniteField_ext)):
+                return None
+        else:
+            return None
+        v = B(0)
+        try:
+            for c in reversed(cs):
+                v = v * B.gen() + B(c) if ext else B(c)
+        except (TypeError, ValueError):
+            return None
+        return R(v)
+
+    def _modulus(self, m):
+        """m converted into this ring, for inverse_mod. Sage converts here,
+        and doesn't coerce: a polynomial over another ring too, if it has an
+        image."""
+        R = self._ring
+        if isinstance(m, Polynomial_ff) and m._ring is R:
+            return m
+        import _sage_poly
+        c = self._constant_modulus(m)
+        if c is not None:
+            return c
+        try:
+            if isinstance(m, str):
+                return R(m)
+            if isinstance(m, Polynomial_ff) or _sage_poly._is_polynomial(m):
+                P = m.parent()
+                fractional = (P.base_ring() is _sage_poly.QQ and m.degree() > 0 and not isinstance(R._base, FiniteField_ext)
+                              and any(c.denominator() != 1 for c in m.list()))
+                if P.variable_name() == R._name and not fractional:
+                    return R(m)
+                if P.base_ring() is _sage_poly.QQ and isinstance(R._base, FiniteField_ext):
+                    for c in m.list():
+                        R._base(c)
+            else:
+                c = self._coerce(m)
+                if c is not None:
+                    return c
+                if isinstance(m, _F):
+                    R._base(m)
+        except (TypeError, ValueError):
+            # (a ZeroDivisionError goes on: a denominator that the characteristic divides)
+            pass
+        raise TypeError("Could not find a mapping of the passed element to this ring.")
+
+    def _inverse_mod_composite(self, m):
+        """The inverse modulo m over Z/n where Euclid's algorithm meets a
+        leading coefficient that is no unit: one modulo each prime p of n,
+        lifted to p's power, and combined.
+
+        If f*s = 1 + t*m + p*u, then f*s*(2 - f*s) = 1 - (f*s - 1)^2, whose
+        distance from 1 lies in the ideal of m and p^2.
+
+        EXAMPLES::
+
+            sage: x = Zmod(8)['x'].gen(); f = 2*x + 1; m = 2*x^2 + x
+            sage: f*f._inverse_mod_composite(m) - 1 in [m*c for c in (0, 2, 4, 6, 4*x, 4*x + 4)]
+            True
+            sage: (x + 1)._inverse_mod_composite(Zmod(8)['x'](2))
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: element is non-invertible
+        """
+        R = self._ring
+        n = R._base._n
+        if n.bit_length() > 128:
+            raise NotImplementedError("inverse_mod with a leading coefficient that is no unit, modulo a number past 2^128")
+        import sage_all as sa
+        out, N = [], 1
+        for p, k in sa.factor(sa.ZZ(n)):
+            p, k = int(p), int(k)
+            F = sa.PolynomialRing(sa.GF(p), R._name)
+            f, h = (F([int(c) for c in v._c]) for v in (self, m))
+            if h:
+                g, s, t = f.xgcd(h)
+            else:
+                g, s = f, F(1 / f._c[0]) if len(f._c) == 1 else f
+            if len(g._c) != 1:
+                raise ArithmeticError("element is non-invertible")
+            P = sa.PolynomialRing(sa.Zmod(p ** k), R._name)
+            f, s = P([int(c) for c in self._c]), P([int(c) for c in s._c])
+            e = 1
+            while e < k:
+                s, e = s * (2 - f * s), 2 * e
+            q = p ** k
+            new = [int(c) for c in s._c]
+            size = max(len(new), len(out))
+            new, out = new + [0] * (size - len(new)), out + [0] * (size - len(out))
+            u = pow(N, -1, q) if q > 1 else 0
+            out = [a + N * ((b - a) * u % q) for a, b in zip(out, new)]
+            N *= q
+        s = R(out)
+        try:
+            return s % m if len(s._c) >= len(m._c) else s
+        except ZeroDivisionError:
+            return s
 
     def divides(self, b):
         """Whether self divides b.
