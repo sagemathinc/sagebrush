@@ -77,18 +77,18 @@ class _AnimationHTML(str):
 
 
 def _freeze_limits(fig):
-    """Fix each axes' limits as they are now (matplotlib does not rescale
-    the axes while it animates); returns what to restore."""
-    saved = []
+    """Each axes' limits kept as they are now, whatever autoscaling is asked for (matplotlib does not rescale the axes
+    while it animates); returns the axes, for _thaw_limits."""
     for ax in fig.axes:
-        old = {k: ax._opts.get(k) for k in ("xmin", "xmax", "ymin", "ymax")}
-        saved.append((ax, old))
-        if None in old.values():
-            (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
-            for k, v in (("xmin", x0), ("xmax", x1), ("ymin", y0), ("ymax", y1)):
-                if ax._opts.get(k) is None:
-                    ax._opts[k] = v
-    return saved
+        ax._unstale()
+    for ax in fig.axes:
+        ax._frozen = True
+    return list(fig.axes)
+
+
+def _thaw_limits(axes):
+    for ax in axes or ():
+        ax._frozen = False
 
 
 class FuncAnimation(Animation):
@@ -116,10 +116,7 @@ class FuncAnimation(Animation):
             if saved is None:
                 saved = _freeze_limits(self._fig)
             out.append(self._fig._frame())
-        for ax, old in saved or []:
-            for key, v in old.items():
-                if v is None:
-                    ax._opts.pop(key, None)
+        _thaw_limits(saved)
         return out
 
 
@@ -150,10 +147,7 @@ class ArtistAnimation(Animation):
             out.append(self._fig._frame())
         for p in prims:
             p.options["hidden"] = before[id(p)]
-        for ax, old in saved or []:
-            for key, v in old.items():
-                if v is None:
-                    ax._opts.pop(key, None)
+        _thaw_limits(saved)
         return out
 
 

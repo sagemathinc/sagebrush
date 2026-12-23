@@ -56,7 +56,14 @@ _NOT_3D = ("plot", "scatter", "bar", "barh", "bar3d", "hist", "hist2d", "fill", 
            "tripcolor", "triplot", "plot_trisurf", "plot3D", "scatter3D", "text3D", "contour3D", "contourf3D",
            "voxels", "twinx", "twiny", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
            "invert_zaxis", "set_xscale", "set_yscale", "set_zscale", "set_xticklabels", "set_yticklabels",
-           "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type")
+           "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type",
+           "set_xmargin", "set_ymargin", "get_xmargin", "get_ymargin", "set_autoscale_on", "set_autoscalex_on",
+           "set_autoscaley_on")
+
+
+def _view_keys(a):
+    """a 2-D Axes' view of its a axis, among its options (pyplot's Axes)"""
+    return ["_" + a + k for k in ("view", "auto", "stale")]
 
 
 class _NotIn3D:
@@ -158,9 +165,7 @@ class Axes3D(Axes):
                 for a in _AXES if len(self._shared3[a]) > 1 and self.__dict__.get("_lead3", {}).get(a) is not None}
         # (and a 2-D Axes sharing this follower's axis keeps its view: Matplotlib's cla of a follower shares again
         # with its leader, emit=False)
-        kept2 = {a: [(ax, {k: ax._opts[k] for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
-                           or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
-                                                                      "_" + a + "off")})
+        kept2 = {a: [(ax, {k: ax._opts.get(k) for k in _view_keys(a)})
                      for ax in {id(g): g for ax3 in self._shared3[a] for g in ax3._group(a)}.values()
                      if ax is not self and not isinstance(ax, Axes3D)]
                  for a in ("x", "y") if self.__dict__.get("_lead3", {}).get(a) is not None}
@@ -168,11 +173,11 @@ class Axes3D(Axes):
         self._init3d()
         for a, axes in kept2.items():
             for ax, opts in axes:
-                for k in [k for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
-                          or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
-                                                                     "_" + a + "off")]:
-                    ax._opts.pop(k, None)
-                ax._opts.update(opts)
+                for k, v in opts.items():
+                    if v is None:
+                        ax._opts.pop(k, None)
+                    else:
+                        ax._opts[k] = v
         for a, others in kept.items():
             for ax, lim, auto in others:
                 ax._lim[a] = lim

@@ -1,8 +1,7 @@
 # What autoscales an axis, and what leaves its view: autoscaling off, a plot not scaling it, ticks set, tight views.
 # First, autoscale(False) after the view was read: plot, a limit read, autoscaling off (both axes, x, y), then more
 # data. The view the read resolved is kept on the axes turned off, and the others autoscale to the new data, as Matplotlib's.
-# test/mpl-autoscale-off.test.ts compares the output with Matplotlib's. (Turned off with no read since the data came,
-# Matplotlib keeps the view last resolved, Sagebrush the data's: design/python-deviations.md, issue #7354.)
+# test/mpl-autoscale-off.test.ts compares the output with Matplotlib's.
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -159,3 +158,173 @@ ax.plot([0, 10], [0, 10])
 ax.contourf(Z)
 ax.autoscale_view()
 print("one Axes, plot, contourf, autoscale_view()", r(ax.get_xlim()), r(ax.get_ylim()))
+
+# The limits as Matplotlib keeps them: a view resolved when read, by autoscaling the axes asked to, nothing else moving
+# it; each case with x and y swapped where it has one axis' part. (A case prints the limits of its Axes, or the error.)
+
+
+def state(label, f, mode="data"):
+    plt.rcParams["axes.autolimit_mode"] = mode
+    try:
+        out = f()
+        out = [r(a.get_xlim() + a.get_ylim()) for a in out] if isinstance(out, tuple) else out
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    plt.rcParams["axes.autolimit_mode"] = "data"
+    print("state,", label, out)
+    plt.close("all")
+
+
+one = lambda: plt.subplots()[1]
+for v, w in ("xy", "yx"):
+    # (v the axis scaled or read, w the other; at: the data given in that order)
+    at = lambda p, q: (p, q) if v == "x" else (q, p)
+    get = lambda a, k: getattr(a, "get_%slim" % k)()
+    lines = lambda a, k: a.axvline if k == "x" else a.axhline
+    fixed = lambda a, k, t: getattr(a, "set_%sticks" % k)(t)
+    scale = lambda a, k, s: getattr(a, "set_%sscale" % k)(s)
+    no = lambda k: {"scale" + k: False}
+
+    def tight(other):
+        a = one()
+        a.plot(*at([2, 4], [1, 3]))
+        get(a, v)
+        a.autoscale_view(tight=True, **no(v), **({} if other else no(w)))
+        return a,
+
+    def empty_then():
+        a = one()
+        a.autoscale()
+        a.autoscale_view()
+        a.plot(*at([2, 4], [89, 142]), **no(w))
+        return a,
+
+    def sticky_off():
+        a = one()
+        a.contourf(Z)
+        a.plot(*at([0, 10], [0, 10]))
+        a.autoscale(False, axis=v)
+        return a,
+
+    def reference_line():
+        a, b = plt.subplots(2, **{"share" + v: True})[1]
+        a.plot(*at([2, 4], [1, 3]), **no(v))
+        lines(b, v)(.5)
+        a.plot(*at([10, 20], [10, 20]), **no(w))
+        return a, b
+
+    def fixed_log():
+        a = one()
+        a.contourf(Z)
+        scale(a, v, "log")
+        fixed(a, v, [1, 2])
+        a.plot(*at([3, 35], [4, 5]))
+        return a,
+
+    def unread_off():
+        a = one()
+        a.plot([0, 5], [0, 5])
+        a.autoscale(False, axis=v)
+        a.plot([1, 10], [1, 20])
+        return a,
+
+    def linear_again():
+        a = one()
+        a.plot(*at([2, 4], [1, 3]))
+        fixed(a, v, [3])
+        a.autoscale_view()
+        scale(a, v, "linear")
+        return a,
+
+    def margin():
+        a = one()
+        a.plot([2, 4], [1, 3])
+        a.margins(.1)
+        out = [r(get(a, v))]
+        getattr(a, "set_%smargin" % v)(.2)
+        return out + [r(get(a, v)), r(get(a, w)), a.margins(), getattr(a, "get_%smargin" % v)()]
+
+    def set_auto():
+        a = one()
+        getattr(a, "set_%slim" % v)(2, 4, auto=True)
+        a.plot([1, 10], [1, 10], **no(v))
+        out = [r(get(a, v))]
+        a.plot([1, 10], [1, 10])
+        return out + [r(get(a, v))]
+
+    def cleared():
+        a, b = plt.subplots(2, **{"share" + v: True})[1]
+        a.plot([0, 5], [0, 5])
+        b.plot([1, 9], [2, 3])
+        a.cla()
+        return a, b
+
+    def log_cleared(then):
+        # (the locator the Axes share is a linear scale's again, the other's scale still logarithmic)
+        a, b = plt.subplots(2, **{"share" + v: True})[1]
+        a.plot([1, 5], [1, 5])
+        scale(a, v, "log")
+        a.cla()
+        then(b)
+        return a, b
+
+    for name, f, mode in (
+            ("tight, the other scaled", lambda: tight(True), "round_numbers"),
+            ("tight, nothing scaled", lambda: tight(False), "round_numbers"),
+            ("autoscaled empty, then data", empty_then, "data"), ("contourf, off unread", sticky_off, "data"),
+            ("a reference line on the shared axis", reference_line, "data"), ("log, fixed ticks", fixed_log, "data"),
+            ("off unread", unread_off, "data"), ("the linear scale again", linear_again, "round_numbers"),
+            ("margins", margin, "data"), ("limits set, auto=True", set_auto, "data"),
+            ("a shared Axes cleared", cleared, "data"),
+            ("a log one cleared, one value", lambda: log_cleared(lambda b: b.plot([3], [3])), "data"),
+            ("a log one cleared, data", lambda: log_cleared(lambda b: b.plot([3, 70], [3, 70])), "data"),
+            ("a log one cleared, data, rounded", lambda: log_cleared(lambda b: b.plot([3, 70], [3, 70])),
+             "round_numbers")):
+        state(v + ", " + name, f, mode)
+
+
+def twin_log():
+    a = one()
+    b = a.twinx()
+    b.contourf(Z)
+    a.set_xscale("log")
+    b.plot([2, 4], [89, 142], scaley=False)
+    return a, b
+
+
+def bad_margin():
+    one().margins(-.5)
+
+
+def inverted():
+    a = one()
+    a.plot([2, 4], [1, 3])
+    a.invert_xaxis()
+    a.plot([0, 9], [1, 3])
+    return a,
+
+
+def view_of(f, mode="data"):
+    def g():
+        a = one()
+        f(a)
+        return a,
+    return g
+
+
+state("a twin's log scale", twin_log)
+state("a margin refused", bad_margin)
+state("inverted, more data", inverted)
+state("no data, autoscaled", view_of(lambda a: a.autoscale_view()))
+state("no data, tight", view_of(lambda a: a.axis("tight")), "round_numbers")
+state("contourf, plot, tight", view_of(lambda a: (a.contourf(Z), a.plot([0, 10], [0, 10]), a.axis("tight"))))
+state("equal without data", view_of(lambda a: a.axis("equal")))
+
+
+def trans_data():
+    a = one()
+    a.plot([2, 4], [1, 3])
+    return r(a.transData.transform((0, 0)))
+
+
+state("transData, the view not read", trans_data)

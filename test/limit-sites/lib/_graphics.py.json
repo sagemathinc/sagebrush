@@ -67,10 +67,10 @@
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
  },
- "lib/_graphics.py :: Panel.ranges :: if o.get(a + \"min\") is not None or o.get(a + \"max\") is not None: #0": {
+ "lib/_graphics.py :: Panel.ranges :: if o.get(a + \"min\") is not None or o.get(a + \"max\") is not None or o.get(a + \"ticks\") is not None \\ #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+  "reason": "axis view and data limits (what autoscales an axis), not a resource cap"
  },
  "lib/_graphics.py :: Quiver._eps :: axes' data limits\"\"\" #0": {
   "class": "none",
@@ -106,6 +106,16 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_autoscale_fixed :: \"\"\"matplotlib's autoscaling of a log axis with its ticks set, from its data limits (None: no data) and their #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view and data limits (what autoscales an axis), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_autoscale_fixed :: smallest positive value: the fixed locator's nonsingular is a linear axis's, so a limit at or below 0 is no #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view and data limits (what autoscales an axis), not a resource cap"
  },
  "lib/_graphics.py :: _mpl_log_format :: \"\"\"matplotlib's LogFormatterSciNotation (base 10, its defaults) of the ticks locs with the view vmin..vmax, as #0": {
   "class": "none",

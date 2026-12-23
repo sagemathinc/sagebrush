@@ -1008,6 +1008,12 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
+`lib/matplotlib/pyplot.py`'s limits (`Axes._request`, `_unstale`, `autoscale_view`, `_autoscale_axis`, `_set_lim`,
+`margins` and what they use) follow matplotlib 3.11.1's `_AxesBase` (`_request_autoscale_view`, `_unstale_viewLim`,
+`autoscale_view`, `margins`, `set_xmargin`, `cla`) and `Axis._set_lim`, and `lib/_graphics.py`'s
+`_mpl_log_autoscale_fixed` its log locator's `nonsingular` for an axis with fixed ticks: which axes are stale, what
+autoscales them, sticky edges and the Axes sharing them. The changes made: rewritten in plain Python for Sagebrush's
+primitives, without units.
 `lib/matplotlib/pyplot.py`'s `_fill_between_rings` is ported from matplotlib 3.11.1's `fill_between`
 (`FillBetweenPolyCollection._make_verts`, `_get_data_mask`, `_validate_shapes`, `_make_verts_for_region`,
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
