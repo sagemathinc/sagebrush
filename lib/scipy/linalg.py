@@ -17,12 +17,12 @@ __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh",
            "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm", "solve_triangular",
            "solve_banded", "solveh_banded", "pinv", "pinvh", "diagsvd", "cho_factor", "cho_solve", "rq", "schur",
            "rsf2csf", "hessenberg", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm", "null_space", "orth",
-           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion"]
+           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion", "dft"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
 _NOT_YET = ("bandwidth", "cdf2rdf", "cho_solve_banded", "cholesky_banded", "clarkson_woodruff_transform",
-            "convolution_matrix", "coshm", "cossin", "dft", "eig_banded", "eigh_tridiagonal", "eigvals_banded",
+            "convolution_matrix", "coshm", "cossin", "eig_banded", "eigh_tridiagonal", "eigvals_banded",
             "eigvalsh_tridiagonal", "expm_cond", "expm_frechet", "fiedler", "fiedler_companion",
             "fractional_matrix_power", "hadamard", "helmert", "invpascal", "ishermitian", "issymmetric",
             "khatri_rao", "ldl", "leslie", "matmul_toeplitz", "matrix_balance", "ordqz", "orthogonal_procrustes",
@@ -43,6 +43,21 @@ def __getattr__(name):
 
 def __dir__():
     return sorted(list(globals()) + list(_NOT_YET))
+
+
+def dft(n, scale=None):
+    """Return the matrix of the n-point discrete Fourier transform."""
+    if scale not in (None, "sqrtn", "n"):
+        raise ValueError(f"scale must be None, 'sqrtn', or 'n'; {scale!r} is not valid.")
+    if n < 0 and scale == "sqrtn":
+        raise ValueError(f"expected a nonnegative input, got {float(n)}")
+    if n <= 0:
+        return np.empty((0, 0), complex)
+    k = np.arange(n)
+    matrix = np.exp((-2j * np.pi / n) * k[:, None]) ** k
+    if scale is not None:
+        matrix /= _math.sqrt(n) if scale == "sqrtn" else n
+    return matrix
 
 
 def _unsupported(what):

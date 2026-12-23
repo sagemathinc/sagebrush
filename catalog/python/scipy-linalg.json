@@ -1029,5 +1029,20 @@
     "tags": [
       "linear algebra"
     ]
+  },
+  {
+    "name": "scipy.linalg.dft",
+    "kind": "function",
+    "signature": "(n, scale=None)",
+    "summary": "Matrix of the n-point discrete Fourier transform with optional scaling.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import dft\ndft(2)",
+        "expected": "array([[ 1.+0.0000000e+00j,  1.-0.0000000e+00j],\n       [ 1.+0.0000000e+00j, -1.-1.2246468e-16j]])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
   }
 ]
