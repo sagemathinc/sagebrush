@@ -142,8 +142,10 @@
         "expected": "\nans =\n\n    '2B1A'\n\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "An int64 or uint64 result that no double equals is refused."
+    ],
+    "status": "partial",
     "see_also": [
       "bitshift"
     ],

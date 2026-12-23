@@ -152,7 +152,7 @@
     "kind": "function",
     "signature": "B = topkrows(X, k)\nB = topkrows(X, k, col)\nB = topkrows(X, k, col, direction)\nB = topkrows(___, 'ComparisonMethod', method)\n[B, I] = topkrows(___)",
     "summary": "The first k rows of a matrix in sorted order, descending by default.",
-    "doc": "NaN goes last in both directions.",
+    "doc": "NaN and other missing values go last in both directions. The method is 'auto', 'real' or 'abs'.",
     "examples": [
       {
         "code": "[B, I] = topkrows([1 2; 3 4; 3 1; 2 9], 2)",
@@ -160,7 +160,7 @@
       }
     ],
     "differs": [
-      "Tables, complex data with NaN and missing strings are refused."
+      "Tables, categorical arrays and sparse matrices are not supported."
     ],
     "status": "partial",
     "see_also": [
@@ -184,8 +184,10 @@
         "expected": "\nans =\n\n     1     2\n\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "Data with NaN, infinite data without DataScale, and PreserveRange together with ByRows are refused."
+    ],
+    "status": "partial",
     "see_also": [
       "unique",
       "ismembertol"
@@ -206,8 +208,10 @@
         "expected": "\nans =\n\n  1×2 logical array\n\n   1   0\n\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "Infinite data without DataScale is refused."
+    ],
+    "status": "partial",
     "see_also": [
       "ismember",
       "uniquetol"
@@ -229,7 +233,7 @@
       }
     ],
     "differs": [
-      "Tables are not supported."
+      "Tables, categorical and calendarDuration arrays are not supported."
     ],
     "status": "partial",
     "see_also": [
@@ -247,7 +251,7 @@
     "kind": "function",
     "signature": "Y = splitapply(func, X, G)\nY = splitapply(func, X1, ..., XN, G)\n[Y1, ..., YM] = splitapply(___)",
     "summary": "A function applied to each group of the data, one row (or column) of the result for each.",
-    "doc": "G holds group numbers, as findgroups gives them; elements with NaN are left out.",
+    "doc": "G holds group numbers, as findgroups gives them; elements with NaN are left out. A matrix gives func the group's rows as one matrix (its columns, when G is a row).",
     "examples": [
       {
         "code": "splitapply(@mean, [10 20 30 40]', [1 2 2 1]')",

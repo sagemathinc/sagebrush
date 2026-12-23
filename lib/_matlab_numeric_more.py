@@ -565,7 +565,7 @@ def _ratio(num, den, k, root):
 
 
 def _exact_spread(a, u, want):
-    """the mean of the finite values a with the weights u, or their "var" or "std", from exact sums"""
+    """the mean of the finite values a with the weights u, or their "var", "std" or "rms", from exact sums"""
     def whole(x):
         q = [t.as_integer_ratio() for t in x.tolist()]
         e = max(d.bit_length() for _, d in q) - 1
@@ -579,6 +579,8 @@ def _exact_spread(a, u, want):
         m = [_ratio(s, T, -e, False) for s, e in S]
         return complex(*m) if len(m) == 2 else m[0]
     top = max(e for _, e in S)
+    if want == "rms":
+        return _ratio(sum(sum(w * x * x for w, x in zip(U, X)) << 2 * (top - e) for X, e in parts), T, -2 * top, True)
     # (T sum(w x^2) - sum(w x)^2 over T^2, the parts brought to one unit, 2^-top)
     n = sum((T * sum(w * x * x for w, x in zip(U, X)) - s * s) << 2 * (top - e) for (X, e), (s, _) in zip(parts, S))
     return _ratio(n, T * T, -2 * top, want == "std")
@@ -586,7 +588,7 @@ def _exact_spread(a, u, want):
 
 def _weighted_spread(A, U, ax, want):
     """along ax, the weighted mean sum(U A)/sum(U), or for "var" and "std" the weighted mean of abs(A - mean)^2 and its
-    square root. A finite value of weight 0 counts for nothing"""
+    square root; for "rms" the root of the weighted mean of abs(A)^2. A finite value of weight 0 counts for nothing"""
     with np.errstate(all="ignore"):
         A = np.where((U == 0) & np.isfinite(A), 0, A)
         B, ka = _in_range(A, ax, False)
@@ -598,7 +600,9 @@ def _weighted_spread(A, U, ax, want):
             # (rounded, still between the least and greatest value: equal values don't vary)
             return np.minimum(np.maximum(m, np.min(np.where(W > 0, B, _math.inf), axis=ax, keepdims=True)),
                               np.max(np.where(W > 0, B, -_math.inf), axis=ax, keepdims=True))
-        if m.dtype.kind == "c":
+        if want == "rms":
+            m = np.zeros(m.shape)
+        elif m.dtype.kind == "c":
             m = np.array(m)
             m.real, m.imag = between(m.real, B.real), between(m.imag, B.imag)
         else:
@@ -608,7 +612,7 @@ def _weighted_spread(A, U, ax, want):
         else:
             dev = np.where((W == 0) & np.isfinite(B) & np.isfinite(m), 0.0, np.abs(B - m))
             r = np.sum(W * dev ** 2, axis=ax, keepdims=True) / t
-            r = _times2(np.sqrt(r), ka) if want == "std" else _times2(r, 2 * ka)
+            r = _times2(np.sqrt(r), ka) if want != "var" else _times2(r, 2 * ka)
         # (weights so far apart that their products leave the range even so: those vectors from exact sums)
         far = np.any((U > 0) & (W < 2.0 ** -200), axis=ax, keepdims=True) & \
             np.all(np.isfinite(A) & np.isfinite(U), axis=ax, keepdims=True)

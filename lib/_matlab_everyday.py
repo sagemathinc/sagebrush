@@ -115,18 +115,23 @@ def shiftdim_(nargout, A, n=None):
         k = 0 if k == nd else k
         B = _call("reshape", A, _row((d[k:] + [1, 1])[:max(nd - k, 2)])) if k else _m.cp(A)
         return B if nargout < 2 else [B, float(k)]
-    if not _isinstance_num(n) or _scalar(n) != _math.floor(_scalar(n)) or abs(_scalar(n)) > 1000:
+    if not _isinstance_num(n) or not _math.isfinite(_scalar(n)) or _scalar(n) != _math.floor(_scalar(n)):
         raise _err("shiftdim: n must be an integer.")
     if nargout > 1:
         raise _err("shiftdim: the second output goes with shiftdim(A), without n.")
     k = int(_scalar(n))
     if k < 0:
+        if nd - k > 64:
+            raise _err("shiftdim: an array of more than 64 dimensions is not supported in Sagebrush.")
         return _call("reshape", A, _row([1] * -k + d))
     k %= nd
     return _call("permute", A, _row(list(range(k + 1, nd + 1)) + list(range(1, k + 1)))) if k else _m.cp(A)
 
 
 # ------------------------------------------------------------------ text
+
+_WHITE = " \t\n\v\f\r\0"
+
 
 @_bs("strjust")
 def strjust_(s, side=None):
@@ -140,17 +145,20 @@ def strjust_(s, side=None):
         if t is None:
             return None
         if way == "right":
-            u = t.rstrip(" \0")
-            return " " * (len(t) - len(u)) + u
-        u = t.lstrip(" \0")
+            u = t.rstrip(_WHITE)
+            return t[len(u):] + u
+        u = t.lstrip(_WHITE)
         if way == "left":
-            return u + " " * (len(t) - len(u))
-        u = u.rstrip(" \0")
+            return u + t[:len(t) - len(u)]
+        u = u.rstrip(_WHITE)
         w = len(t) - len(u)
         if w % 2:
             raise _err("strjust: an odd number of spaces to center is not supported in Sagebrush: its page doesn't say "
                        "which side gets one more.")
-        return " " * (w // 2) + u + " " * (w // 2)
+        # (the white space in its order, half on each side)
+        e = t.index(u) if u else 0
+        b = t[:e] + t[e + len(u):]
+        return b[:w // 2] + u + b[w // 2:]
     t = type(s)
     if t is Char:
         return _m._rows_char([one(r) for r in s.rows()]) if _numel(s) else _m.cp(s)
@@ -185,29 +193,39 @@ def strvcat_(*args):
 
 # ------------------------------------------------------------------ rms, rmse, iqr
 
-def _split_flag(args, name):
-    rest, flag = [], None
-    for a in args:
-        if _istext(a) and _text(a).lower() in ("omitnan", "omitmissing", "includenan", "includemissing"):
-            flag = "omitnan" if _text(a).lower().startswith("omit") else "includenan"
-        else:
-            rest.append(a)
-    if len(rest) > 1:
-        raise _err("%s: too many input arguments." % name)
-    return rest, [] if flag is None else [Char(flag)]
+for _n in ("rms", "rmse", "iqr"):
+    _m._REDUCE_FLAGS[_n] = _m._NANFLAG
 
 
-def _root_mean(E, rest, flag):
-    """sqrt(mean(abs(E).^2)), the largest value brought near 1 by a power of 2 first, so that no square overflows"""
-    a = _call("abs", E)
-    M = _farr(a)
-    top = float(np.max(np.where(np.isfinite(M), M, 0.0))) if M.size else 0.0
-    s = 2.0 ** (-_math.frexp(top)[1]) if top > 1e150 or 0 < top < 1e-150 else 1.0
-    if s != 1.0 and _math.isfinite(s):
-        # (in two steps: 2^1074 itself is no double)
-        a = _m.times(a, s)
-    b = _call("sqrt", _call("mean", _m.times(a, a), *rest, *flag))
-    return _m.rdivide(b, s) if s != 1.0 and _math.isfinite(s) else b
+def _root_mean(E, args, name, W=None):
+    """sqrt(sum(W abs(E)^2)/sum(W)) over the dimensions args name, W ones by default, each vector's largest value brought
+    near 1 by a power of 2 first, so that no square overflows or underflows"""
+    from _matlab_numeric_more import _weighted_spread
+    dim, flags = _m._dim_arg(args, _dims(E), name)
+    omit = "omitnan" in flags
+    d = _dims(E)
+    if W is not None:
+        if not _isnumlike(W) or class_(W) not in ("double", "single") or type(W) is Sparse or _arr(W).dtype.kind == "c":
+            raise _err("%s: the weights must be a real double or single array." % name)
+        if dim == "all" or type(dim) is list:
+            raise _err("%s: Weights goes with one dimension." % name)
+        w = _farr(W).astype(np.float64)
+        if np.any((w < 0) | np.isinf(w)):
+            raise _err("%s: the weights must be nonnegative and finite." % name)
+        if _dims(W) != d and not (_m._isvec(W) and _numel(W) == (d[dim - 1] if dim <= len(d) else 1)):
+            raise _err("%s: Weights must have the size of F - A, or be a vector as long as the dimension." % name)
+
+    def f(A, ax):
+        if A.shape[ax] == 0:
+            return _m._nanfull(A, ax)
+        U = np.ones(A.shape) if W is None else w.reshape(A.shape) if _dims(W) == d else \
+            w.reshape([-1 if k == ax else 1 for k in range(A.ndim)]) * np.ones(A.shape)
+        if omit:
+            bad = np.isnan(A) | np.isnan(U)
+            A, U = np.where(bad, 0, A), np.where(bad, 0.0, U)
+        return _weighted_spread(A, U, ax, "rms")
+    cls = "single" if "single" in (class_(E), "" if W is None else class_(W)) else "double"
+    return _m._reduce(E, args, f, name, empty_value=_math.nan, out_cls=cls)
 
 
 @_bs("rms")
@@ -215,39 +233,64 @@ def rms_(x, *args):
     """rms(x), rms(x, dim), rms(x, vecdim), rms(x, 'all'), with a missing-value flag: the root of the mean of abs(x)^2"""
     if not _isnumlike(x) or class_(x) not in ("double", "single", "logical", "char") or type(x) is Sparse:
         raise _err("rms: the input must be a full double, single, logical or char array.")
-    rest, flag = _split_flag(args, "rms")
-    return _root_mean(_m.uplus(x) if class_(x) in ("logical", "char") else x, rest, flag)
+    return _root_mean(_m.uplus(x) if class_(x) in ("logical", "char") else x, args, "rms")
 
 
 @_bs("rmse")
 def rmse_(F, A, *args):
-    """rmse(F, A), with a dimension, vecdim, 'all' and a missing-value flag: the root of the mean of abs(F - A)^2"""
+    """rmse(F, A), with a dimension, vecdim, 'all', a missing-value flag and Weights=W: the root of the (weighted) mean of
+    abs(F - A)^2"""
     for v in (F, A):
         if not _isnumlike(v) or class_(v) not in ("double", "single") or type(v) is Sparse:
             raise _err("rmse: the inputs must be full double or single arrays.")
-    if any(_istext(a) and _text(a).lower() == "weights" for a in args):
-        raise _err("rmse: Weights is not supported in Sagebrush.")
-    rest, flag = _split_flag(args, "rmse")
-    return _root_mean(_m.minus(F, A), rest, flag)
+    W = None
+    if len(args) > 1 and _istext(args[-2]) and _text(args[-2]).lower() == "weights":
+        args, W = args[:-2], args[-1]
+    return _root_mean(_m.minus(F, A), args, "rmse", W)
 
 
 @_bi("iqr")
 def iqr_(nargout, A, dim=None):
-    """[r, q] = iqr(A), iqr(A, dim), iqr(A, 'all'): the 75th percentile less the 25th, and the two quartiles"""
-    _real_float("iqr", A)
-    if dim is not None and _istext(dim):
-        if _text(dim).lower() != "all":
-            raise _err("iqr: the dimension must be a positive integer or 'all'.")
-        A, k = _call("reshape", A, _row([_numel(A), 1])), 1
+    """[r, q] = iqr(A), iqr(A, dim), iqr(A, vecdim), iqr(A, 'all'): the 75th percentile less the 25th, and the two
+    quartiles, along the first of the dimensions"""
+    from _matlab_data import _quantiles
+    dates = getattr(A, "mclass", None)
+    if dates in ("datetime", "duration"):
+        cls, M = "double", np.transpose(A.a.reshape(tuple(reversed(A.shape))))
     else:
-        k = _first(_dims(A)) if dim is None else _dim(dim)
-    if np.any(np.isnan(_farr(A))):
-        raise _err("iqr of data with NaN is not supported in Sagebrush: its page doesn't say whether they are left out.")
-    q = _call("quantile", A, _row([0.25, 0.75]), float(k))
-    if dim is None and _numel(A) and min(_dims(A)) == 1 and len(_dims(A)) == 2:
-        q = _call("reshape", q, _row([1, 2] if k == 2 else [2, 1]))
-    r = _call("diff", q, 1.0, float(k))
-    return r if nargout < 2 else [r, q]
+        cls, M = _real_float("iqr", A), np.transpose(_farr(A)).astype(np.float64)
+    if dim is not None and _istext(dim) and _text(dim).lower() != "all":
+        raise _err("iqr: the dimension must be positive integers or 'all'.")
+    if np.any(np.isnan(M)):
+        raise _err("iqr of data with %s is not supported in Sagebrush: its page doesn't say whether they are left out." % (
+            "NaT" if dates == "datetime" else "NaN"))
+    k, _ = _m._dim_arg(() if dim is None else (dim,), _dims(A), "iqr")
+    ax = list(range(M.ndim)) if k == "all" else [t - 1 for t in (k if type(k) is list else [k])]
+    if ax[-1] >= 64:
+        raise _err("iqr: an array of more than 64 dimensions is not supported in Sagebrush.")
+    M = M.reshape(M.shape + (1,) * (ax[-1] + 1 - M.ndim))
+    rest = [t for t in range(M.ndim) if t not in ax]
+    left = [M.shape[t] for t in rest]
+    F = np.transpose(M, ax + rest).reshape((_m._prod([M.shape[t] for t in ax]), _m._prod(left)))
+    Q = np.zeros((2, F.shape[1]))
+    for c in range(F.shape[1]):
+        Q[:, c] = _quantiles(np.sort(F[:, c]), np.array([0.25, 0.75]))
+    shape = [1 if t in ax else n for t, n in enumerate(M.shape)]
+    with np.errstate(over="ignore", invalid="ignore"):
+        r = (Q[1] - Q[0]).reshape(shape)
+    q = np.moveaxis(Q.reshape([2] + shape[:ax[0]] + shape[ax[0] + 1:]), 0, ax[0])
+
+    def back(V, like):
+        if like is None:
+            return _out(V, cls)
+        S = _m._contig(np.transpose(V))
+        return like._like(S.reshape(-1), _m._canon_dims(V.shape))
+    if dates == "datetime":
+        from _matlab_datetime import Duration
+        res = [back(r, Duration(np.zeros(0), (0, 0))), back(q, A)]
+    else:
+        res = [back(r, A if dates else None), back(q, A if dates else None)]
+    return res[0] if nargout < 2 else res
 
 
 # ------------------------------------------------------------------ polygons
@@ -257,8 +300,11 @@ def polyarea_(x, y, dim=None):
     """polyarea(x, y), polyarea(x, y, dim): the area of the polygon with the vertices (x, y), one for each vector
     along dim"""
     cls = _real_float("polyarea", x, y)
+    if dim is None and _m._isvec(x) and _m._isvec(y) and _numel(x) == _numel(y):
+        # (two vectors, whichever way each lies)
+        x, y = [_call("reshape", v, _row([_numel(v), 1])) for v in (x, y)]
     if _dims(x) != _dims(y):
-        raise _err("polyarea: x and y must have the same size.")
+        raise _err("polyarea: x and y must have the same size, or be vectors of the same length.")
     ax = (_first(_dims(x)) if dim is None else _dim(dim)) - 1
     X, Y = np.transpose(_farr(x)).astype(np.float64), np.transpose(_farr(y)).astype(np.float64)
     if ax >= X.ndim or X.shape[ax] < 1:
@@ -307,6 +353,11 @@ def inpolygon_(nargout, xq, yq, xv, yv):
     edges = [(p[0], p[1], q[0], q[1]) for lp in loops for p, q in zip(lp, lp[1:] + lp[:1])]
     inside, on = [], []
     for x, y in zip(qx, qy):
+        if not (_math.isfinite(x) and _math.isfinite(y)):
+            # (no such point is in the polygon)
+            inside.append(False)
+            on.append(False)
+            continue
         wind, edge = 0, False
         for ax, ay, bx, by in edges:
             if min(ay, by) <= y <= max(ay, by):
@@ -328,18 +379,58 @@ def inpolygon_(nargout, xq, yq, xv, yv):
 
 # ------------------------------------------------------------------ rows and tolerances
 
+def _ranks(vals):
+    """each value's rank among the distinct ones, None last"""
+    at = {v: float(i) for i, v in enumerate(sorted(set(v for v in vals if v is not None)))}
+    return np.array([_math.nan if v is None else at[v] for v in vals], dtype=np.float64)
+
+
+def _row_keys(X, method):
+    """a function giving column j of X as sort keys, first to last, NaN where it is missing"""
+    t = type(X)
+    m = _dims(X)[0]
+    if t in (Str, StrArr) or getattr(X, "mclass", None) in ("datetime", "duration"):
+        if method is not None:
+            raise _err("topkrows: 'ComparisonMethod' goes with numeric data.")
+        if isinstance(X, _m.ValueObj):
+            return lambda j: [X.a[j * m:(j + 1) * m]]
+        S = _m._strings_of(X)
+        return lambda j: [_ranks([None if v is None else _m._utf16_key(v) for v in S[j * m:(j + 1) * m]])]
+    if not _isnumlike(X) or t is Sparse:
+        raise _err("topkrows: X must be a numeric, logical, char, string, datetime or duration matrix in Sagebrush.")
+    A = _arr(X)
+    A = A.reshape((-1, m)) if m else A
+    if method is None or method == "auto":
+        method = "abs" if A.dtype.kind == "c" else "real"
+    if A.dtype.kind not in "fc":
+        # (whole numbers exactly, by their ranks)
+        def ints(j):
+            v = [int(x) for x in A[j].tolist()]
+            return [_ranks(v)] if method == "real" else [_ranks([abs(x) for x in v]), _ranks([x < 0 for x in v])]
+        return ints
+
+    def floats(j):
+        v = A[j].astype(np.complex128 if A.dtype.kind == "c" else np.float64)
+        bad = np.isnan(v)
+        if method == "real":
+            keys = [v.real, v.imag] if A.dtype.kind == "c" else [v]
+        else:
+            keys = [np.abs(v), np.arctan2(v.imag, v.real)] if A.dtype.kind == "c" else [np.abs(v), (v < 0).astype(np.float64)]
+        return [np.where(bad, _math.nan, k) for k in keys]
+    return floats
+
+
 @_bi("topkrows")
 def topkrows_(nargout, X, k, *args):
     """[B, I] = topkrows(X, k), topkrows(X, k, col), with directions and 'ComparisonMethod': the first k rows of X in
-    descending order (sortrows's order)"""
+    descending order, equal rows in their own order and missing values last"""
     if not _isinstance_num(k) or not 0 <= _scalar(k) < _math.inf or _scalar(k) != _math.floor(_scalar(k)):
         raise _err("topkrows: k must be a nonnegative integer.")
     if len(_dims(X)) != 2:
         raise _err("topkrows: X must be a matrix.")
     args = list(args)
-    ncol = _dims(X)[1]
-    col = None
-    if args and not _istext(args[0]) and type(args[0]) is not Cell:
+    m, ncol = _dims(X)
+    if args and not _istext(args[0]) and type(args[0]) not in (Cell, StrArr):
         col = args.pop(0)
         c = _farr(col).reshape(-1).tolist() if _isnumlike(col) else [0]
         if not c or not all(v == _math.floor(v) and 1 <= v <= ncol for v in c):
@@ -347,32 +438,27 @@ def topkrows_(nargout, X, k, *args):
     else:
         c = list(range(1, ncol + 1))
     way = ["descend"] * len(c)
-    if args and (type(args[0]) is Cell or type(args[0]) is StrArr or _text(args[0]).lower() in ("ascend", "descend")):
+    if args and (type(args[0]) in (Cell, StrArr) or _text(args[0]).lower() in ("ascend", "descend")):
         w = args.pop(0)
-        w = [_text(e).lower() for e in w.a] if type(w) is Cell else [t.lower() for t in _m._strings_of(w)]
+        w = [_text(e).lower() for e in w.a] if type(w) is Cell else [(t or "").lower() for t in _m._strings_of(w)]
         way = w * len(c) if len(w) == 1 else w
         if len(way) != len(c) or not set(way) <= {"ascend", "descend"}:
             raise _err("topkrows: give 'ascend' or 'descend' once, or for each column sorted.")
-    signed = _row([v if w == "ascend" else -v for v, w in zip(c, way)])
-    n = min(int(_scalar(k)), _dims(X)[0])
-    top = _row(range(1, n + 1)) if n else np.zeros((0, 0))
-    if _isnumlike(X) and type(X) is not Sparse and np.any(np.isnan(_farr(X))):
-        # (missing values are last here in a descending order too: sorted by whether each is one, then by value)
-        if _arr(X).dtype.kind == "c" or args:
-            raise _err("topkrows: complex data with NaN, or 'ComparisonMethod' with NaN, is not supported in Sagebrush.")
-        M = np.transpose(_farr(X)).astype(np.float64)
-        K = []
-        for v in c:
-            col = M[:, int(v) - 1]
-            K += [np.isnan(col).astype(np.float64), np.where(np.isnan(col), 0.0, col)]
-        key = _out(np.stack(K, axis=1))
-        signed = _row([s for i, w in enumerate(way) for s in (2 * i + 1, (2 * i + 2) * (1 if w == "ascend" else -1))])
-        I = _call("sortrows", key, signed, nargout=2)[1]
-    else:
-        if type(X) is StrArr and None in X.a:
-            raise _err("topkrows of missing strings is not supported in Sagebrush.")
-        I = _call("sortrows", X, signed, *args, nargout=2)[1]
-    I = _call("reshape", _m.index(I, [top]), _row([n, 1]))
+    method = None
+    if args:
+        if len(args) != 2 or not all(_istext(a) for a in args) or _text(args[0]).lower() != "comparisonmethod" or \
+                _text(args[1]).lower() not in ("auto", "real", "abs"):
+            raise _err("topkrows: after the directions comes 'ComparisonMethod', 'auto', 'real' or 'abs'.")
+        method = _text(args[1]).lower()
+    keys, idx = _row_keys(X, method), np.arange(m, dtype=np.int64)
+    # (stable sorts, the last key first)
+    for v, w in reversed(list(zip(c, way)) if m else []):
+        for key in reversed(keys(int(v) - 1)):
+            u = key[idx]
+            idx = idx[np.argsort(u if w == "ascend" else -u, kind="stable")]
+    n = min(int(_scalar(k)), m)
+    I = _row([float(i) + 1 for i in idx[:n].tolist()]) if n else np.zeros((0, 0))
+    I = _call("reshape", I, _row([n, 1]))
     B = _m.index(X, [I, _m.COLON])
     return B if nargout < 2 else [B, I]
 
@@ -391,13 +477,16 @@ def _tol_args(args, single, name, words=()):
         if key in words:
             got.append(key)
             continue
-        if key not in ("byrows", "datascale", "outputallindices") or not args:
-            raise _err("%s: the options are 'DataScale', 'ByRows' and 'OutputAllIndices' in Sagebrush." % name)
+        if key not in ("byrows", "datascale", "outputallindices") + (("preserverange",) if words else ()) or not args:
+            raise _err("%s: the options are 'DataScale', 'ByRows'%s 'OutputAllIndices'." % (
+                name, ", 'PreserveRange' and" if words else " and"))
         v = args.pop(0)
         if key == "byrows":
             rows = _m._flag_arg(v, "ByRows")
         elif key == "outputallindices":
             every = _m._flag_arg(v, "OutputAllIndices")
+        elif key == "preserverange":
+            got += ["preserverange"] if _m._flag_arg(v, "PreserveRange") else []
         else:
             scale = [float(x) for x in _farr(v).reshape(-1).tolist()] if _isnumlike(v) and not _istext(v) else []
             if not scale or not all(x > 0 for x in scale):
@@ -447,17 +536,15 @@ def _colvec(vals):
 
 @_bi("uniquetol")
 def uniquetol_(nargout, A, *args):
-    """[C, IA, IC] = uniquetol(A, tol), with 'highest', 'ByRows', 'DataScale' and 'OutputAllIndices': A's elements, or
-    rows, no two within tol*max(abs(A(:))) of each other, taken from the lowest up"""
+    """[C, IA, IC] = uniquetol(A, tol), with 'highest', 'ByRows', 'DataScale', 'OutputAllIndices' and 'PreserveRange':
+    A's elements, or rows, no two within tol*max(abs(A(:))) of each other, taken from the lowest up"""
     cls = _real_float("uniquetol", A)
     tol, scale, rows, every, got = _tol_args(args, cls == "single", "uniquetol", ("lowest", "highest"))
     M = _tol_rows(A, rows, "uniquetol")
     n, m = M.shape
-    if rows and "highest" in got:
-        raise _err("uniquetol: 'highest' with 'ByRows' is not supported in Sagebrush.")
-    if rows and scale is None:
-        # (each column's own largest magnitude)
-        pass
+    keep = "preserverange" in got
+    if rows and keep:
+        raise _err("uniquetol: 'PreserveRange' with 'ByRows' is not supported in Sagebrush.")
     step = _tol_steps(tol, scale, m, [M], "uniquetol")
     if np.any(np.isnan(M)):
         raise _err("uniquetol of data with NaN is not supported in Sagebrush.")
@@ -472,6 +559,16 @@ def uniquetol_(nargout, A, *args):
             else:
                 pick.append(i)
                 groups.append([i])
+        if keep and pick and v[pick[-1]] != v[order[-1]]:
+            # (the other end of the range in place of the last one taken, whose elements are all within s of it too;
+            # beside it when that is the only one)
+            last = [i for i in order if v[i] == v[order[-1]]]
+            if len(pick) > 1:
+                pick[-1] = last[0]
+            else:
+                pick.append(last[0])
+                groups[0] = [i for i in groups[0] if i not in set(last)]
+                groups.append(last)
     else:
         left = np.ones(n, dtype=bool)
         for i in order:
@@ -489,6 +586,11 @@ def uniquetol_(nargout, A, *args):
             ic[i] = k
     # (C's elements are the ones each group began with; IA is where it is first)
     first = [min(j for j in g if (M[j] == M[p]).all()) for p, g in zip(pick, groups)]
+    if every and nargout > 1:
+        # (every element within the tolerance of C's, though it is another's too)
+        if n * m * len(pick) > _TOL_WORK:
+            raise _err("uniquetol: 'OutputAllIndices' for %d values is not supported in Sagebrush: too much work." % n)
+        groups = [np.nonzero(_near(M, M[p], step))[0].tolist() for p in pick]
     C = M[np.array(pick, dtype=np.int64), :] if pick else np.zeros((0, m))
     d = _dims(A)
     if not rows:
@@ -531,7 +633,7 @@ def _group_keys(v):
     """a grouping variable's elements as keys, None for a missing one"""
     t = type(v)
     if t in (Str, StrArr):
-        return [None if x is None or x == "" else x for x in _m._strings_of(v)]
+        return list(_m._strings_of(v))
     if t is Cell and all(type(e) is Char for e in v.a):
         return [e.text() or None for e in v.a]
     if getattr(v, "mclass", None) in ("datetime", "duration"):
@@ -578,7 +680,8 @@ def findgroups_(nargout, *args):
 @_bi("splitapply")
 def splitapply_(nargout, func, *args):
     """[Y1, ...] = splitapply(func, X1, ..., XN, G): func of each group's data, in the order of the group numbers G
-    (NaN: in no group), its results one below the other, or side by side when G is a row"""
+    (NaN: in no group), its results one below the other, or side by side when G is a row. A matrix gives func the
+    group's rows (columns when G is a row) as one matrix: func takes N arguments"""
     if len(args) < 2:
         raise _err("Not enough input arguments.")
     if not _m._iscallable(func):
@@ -610,6 +713,8 @@ def splitapply_(nargout, func, *args):
         r = _m._fn_arg(func).call(nargout, part)
         r = r if nargout > 1 else [r]
         for o, v in zip(outs, r):
+            if _dims(v)[1 if row else 0] != 1 or len(_dims(v)) > 2:
+                raise _err("splitapply: func must return a scalar or a %s vector for each group." % ("column" if row else "row"))
             if o and class_(v) != class_(o[0]):
                 raise _err("splitapply: func's output must have the same class for every group.")
             o.append(v)
@@ -629,7 +734,8 @@ def pagetranspose_(X):
 @_bs("pagectranspose")
 def pagectranspose_(X):
     """pagectranspose(X): each page's complex conjugate transpose"""
-    return _call("conj", pagetranspose_(X))
+    Y = pagetranspose_(X)
+    return _call("conj", Y) if _isnumlike(Y) and _arr(Y).dtype.kind == "c" else Y
 
 
 @_bs("pagemtimes")
@@ -667,8 +773,11 @@ def pagemtimes_(X, *args):
     A = np.transpose(_farr(X)).reshape(dx[:2] + px)
     B = np.transpose(_farr(Y)).reshape(dy[:2] + py)
     cplx = np.iscomplexobj(A) or np.iscomplexobj(B)
+    _m._admit_bytes(_m._prod([dx[0], dy[1]] + pages) * 32, "pagemtimes")
     out = np.zeros([dx[0], dy[1]] + pages, dtype=np.complex128 if cplx else np.float64)
-    _m._admit_bytes(out.size * 32, "pagemtimes")
+    if not out.size or not dx[1]:
+        # (no element, or each an empty sum)
+        return _out(out, cls)
     for at in np.ndindex(*pages):
         i = tuple(0 if a == 1 else k for a, k in zip(px, at))
         j = tuple(0 if b == 1 else k for b, k in zip(py, at))
@@ -692,15 +801,17 @@ def swapbytes_(X):
     if cls in ("int64", "uint64"):
         for r in b:
             v = int.from_bytes(r.tobytes(), "little", signed=cls == "int64")
-            if abs(v) > 2 ** 53:
+            if int(float(v)) != v:
                 raise _err("swapbytes: the result needs all of an %s's digits, which Sagebrush doesn't keep." % cls)
     r = np.frombuffer(_m._contig(b).tobytes(), dtype=A.dtype).copy().reshape(A.shape)
     return _box(r) if cls == "double" else r
 
 
-def _colours(name, c, ints):
+def _colours(name, c, ints, bools=False):
     """a colormap (c-by-3) or image (m-by-n-by-3) as rows of three, and how to give the result its shape"""
     cls = class_(c) if _isnumlike(c) else ""
+    if bools and cls == "logical":
+        c, cls = _m.uplus(c), "double"
     if cls not in ("double", "single") + (("uint8", "uint16") if ints else ()) or type(c) is Sparse or _arr(c).dtype.kind == "c":
         raise _err("%s: the colours must be a real double or single array%s." % (name, ", or uint8 or uint16" if ints else ""))
     d = _dims(c)
@@ -732,7 +843,7 @@ def rgb2hsv_(c):
 @_bs("hsv2rgb")
 def hsv2rgb_(c):
     """hsv2rgb(HSV): the red, green and blue of hue, saturation and value"""
-    M, back = _colours("hsv2rgb", c, False)
+    M, back = _colours("hsv2rgb", c, False, True)
     h, s, v = M[:, 0] * 6, M[:, 1], M[:, 2]
     i = np.floor(h)
     f = h - i

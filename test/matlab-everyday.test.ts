@@ -11,7 +11,7 @@ const CLI = join(__dirname, "..", "src", "cli.js");
 function values(cases: [string, string][]): void {
   const code = cases.map(([c]) => {
     const [pre, ex] = c.includes(" :: ") ? c.split(" :: ") : ["", c];
-    return `try, ${pre} x = ${ex}; if iscell(x), x = [x{:}]; end, if isstring(x), x = char(strjoin(x, '|')); end, fprintf('@%s %s\\n', class(x), mat2str(x, 6)); catch e, fprintf('@! %s\\n', e.message); end`;
+    return `try, ${pre} x = ${ex}; if iscell(x), x = [x{:}]; end, c = class(x); if isstring(x), x = char(strjoin(x, '|')); end, fprintf('@%s %s\\n', c, mat2str(x, 6)); catch e, fprintf('@! %s\\n', e.message); end`;
   });
   const got = execFileSync(process.execPath, [CLI, "--matlab", "-c", code.join("\n")], { encoding: "utf8" })
     .split(/^@/m).slice(1).map(s => s.trim());
@@ -33,7 +33,7 @@ test("ipermute undoes permute; shiftdim's three forms", () => values([
 ]));
 
 test("strjust and strvcat", () => values([
-  ["strjust([\"Skylab\" \"Mir   \"])", "char 'Skylab|   Mir'"],
+  ["strjust([\"Skylab\" \"Mir   \"])", "string 'Skylab|   Mir'"],
   ["strjust({'Euler    ', '    Gauss'}, 'center')", "char '  Euler    Gauss  '"],
   ["strjust(['a  '; 'bb '])", "char ['  a';' bb']"],
   ["strjust('ab ', 'center')", "! strjust: an odd number of spaces to center is not supported in Sagebrush: its page doesn't say which side gets one more."],
@@ -110,4 +110,85 @@ test("histcounts' integer bins cover the finite values", () => values([
   ["[N, E, B] = histcounts([0 Inf], 'BinMethod', 'integers'); :: {N, E, B}", "double [1 -0.5 0.5 1 0]"],
   ["histcounts([0 Inf -Inf], [0 1 Inf])", "double [1 1]"],
   ["histcounts([1 2 NaN -Inf], 'BinMethod', 'integers')", "double [1 1]"],
+]));
+
+test("rms, rmse and iqr: each column's own scale, single and subnormal values, weights, several dimensions, durations", () => values([
+  ["[rms([1e151 1e-20; 1e151 1e-20]); rmse([1e151 1e-20; 1e151 1e-20], 0)]", "double [1e+151 1e-20;1e+151 1e-20]"],
+  ["[rms(single(1e20)) rms(single(1e-30))]", "single [1e+20 1e-30]"],
+  ["rms(1e-310) == 1e-310", "logical true"],
+  ["rms([3 4; 0 0], [1 2])", "double 2.5"],
+  ["rms([Inf 1 NaN; 1 1 1], 2)", "double [NaN;1]"],
+  ["[rms([]) rms(zeros(0, 2)) rms(5, 3)]", "double [NaN NaN NaN 5]"],
+  ["rms([1 2], 'omit')", "! rms: invalid option 'omit'."],
+  ["rmse([2; 10; 13], [1; 9; 10], Weights=[.5; .25; .25])", "double 1.73205"],
+  ["rmse([1 2; 3 4], 0, 2, Weights=[1 3])", "double [1.80278;3.77492]"],
+  ["rmse([1 2; 3 4], 0, Weights=[1 0; 1 2])", "double [2.23607 4]"],
+  ["rmse([1 NaN 3], 0, 'omitnan', Weights=[1 1 0])", "double 1"],
+  // (sqrt(1e-600 1e600))
+  ["rmse([0 1e300], 0, Weights=[1e300 1e-300])", "double 1"],
+  ["rmse([1 2; 3 4], 0, 'all', Weights=[1 3])", "! rmse: Weights goes with one dimension."],
+  ["rmse([1 2 3], 0, Weights=[1 3])", "! rmse: Weights must have the size of F - A, or be a vector as long as the dimension."],
+  ["iqr(reshape(1:24, [3 4 2]), [2 3])", "double [12;12;12]"],
+  ["[r, q] = iqr(reshape(1:24, [3 4 2]), [2 3]); :: [size(q) q(3, :)]", "double [3 2 7.5 19.5]"],
+  ["[r, q] = iqr(reshape(1:24, [3 4 2]), [1 2]); :: {r(:)', size(q)}", "double [6 6 2 1 2]"],
+  ["[r, q] = iqr(seconds(1:4)); :: seconds([r q])", "double [2 1.5 3.5]"],
+  ["[r, q] = iqr(datetime(2024, 1, 1:4)); :: {days(r), day(q)}", "double [2 1 3]"],
+]));
+
+test("topkrows: directions as strings, comparison methods, dates, strings, and int64 exactly", () => values([
+  ["topkrows([3 2; 3 1; 1 4], 1, [\"descend\" \"ascend\"])", "double [3 1]"],
+  ["topkrows([1+2i; 2; 3i], 1, 'ComparisonMethod', 'real')", "double 2"],
+  ["topkrows([1+2i; 2; 3i], 3)", "double [0+3i;1+2i;2+0i]"],
+  ["topkrows([1; -5; NaN; 5; -5], 5, 'ComparisonMethod', 'abs')", "double [-5;-5;5;1;NaN]"],
+  ["topkrows([1; NaN; 3], 3, 'ascend', 'ComparisonMethod', 'real')", "double [1;3;NaN]"],
+  ["topkrows([1i; complex(NaN, 1); 3], 3)", "double [3+0i;0+1i;NaN+1i]"],
+  ["seconds(topkrows(seconds([1; 3; 2]), 2))", "double [3;2]"],
+  ["topkrows([\"a\" \"b\"; \"c\" \"d\"; string(missing) \"e\"], 2)", "string 'c|a|d|b'"],
+  ["[B, i] = topkrows(int64([5; -7; 7]), 3, 'ComparisonMethod', 'abs'); :: i", "double [2;3;1]"],
+]));
+
+test("uniquetol: overlapping groups, the whole range, the highest rows", () => values([
+  ["[C, I] = uniquetol([0 .75 1.5], 1, DataScale=1, OutputAllIndices=true); :: {C, I{1}', I{2}'}", "double [0 1.5 1 2 2 3]"],
+  ["uniquetol([0 1], 2, PreserveRange=true)", "double [0 1]"],
+  ["uniquetol([0 1.5 2 2.4], 1, DataScale=1)", "double [0 1.5]"],
+  ["[C, IA, IC] = uniquetol([0 1.5 2 2.4], 1, DataScale=1, PreserveRange=true); :: {C, IA', IC'}", "double [0 2.4 1 4 1 2 2 2]"],
+  ["uniquetol([0 .4 .9 2.4], 1, 'highest', DataScale=1, PreserveRange=true)", "double [0 2.4]"],
+  ["uniquetol([5 5 5], 1, PreserveRange=true)", "double 5"],
+  ["uniquetol([1 2; 1.1 2], .2, 'highest', ByRows=true)", "double [1.1 2]"],
+  ["uniquetol([1 2; 1.1 2], .2, PreserveRange=true, ByRows=true)", "! uniquetol: 'PreserveRange' with 'ByRows' is not supported in Sagebrush."],
+]));
+
+test("findgroups of empty strings and durations; splitapply's matrices and output shapes", () => values([
+  ["findgroups([\"\" \"b\" \"a\" \"\"])", "double [1 3 2 1]"],
+  ["findgroups([string(missing) \"b\" \"\"])", "double [NaN 2 1]"],
+  ["findgroups({'', 'b', 'a'})", "double [NaN 2 1]"],
+  ["[G, ID] = findgroups(seconds([1 2 2])); :: {G, seconds(ID)}", "double [1 2 2 1 2]"],
+  // (a matrix: the group's rows as one argument)
+  ["splitapply(@(x) sum(x, 1), [1 2; 3 4; 5 6; 7 8], [1; 1; 2; 2])", "double [4 6;12 14]"],
+  ["splitapply(@(x, y) sum(x + y), [1; 3; 5; 7], [2; 4; 6; 8], [1; 1; 2; 2])", "double [10;26]"],
+  ["splitapply(@(x) [min(x); max(x)], [1; 2; 3; 4], [1; 2; 1; 2])", "! splitapply: func must return a scalar or a row vector for each group."],
+  ["splitapply(@(x) [min(x) max(x)], [1 2 3 4], [1 2 1 2])", "! splitapply: func must return a scalar or a column vector for each group."],
+]));
+
+test("cells, strings and dates moved about; large shifts; empty pages", () => values([
+  ["C = {1, 2}; :: [size(ipermute(C, [2 1])) size(shiftdim(C, 1)) size(pagetranspose(C)) size(pagectranspose(C))]", "double [2 1 2 1 2 1 2 1]"],
+  ["C = permute({1, 2; 3, 4}, [2 1]); :: [C{:}]", "double [1 2 3 4]"],
+  ["permute([\"a\" \"b\"; \"c\" \"d\"], [2 1])", "string 'a|b|c|d'"],
+  ["s = permute(struct('v', {1, 2, 3}), [2 1]); :: [size(s) s.v]", "double [3 1 1 2 3]"],
+  ["permute(\"a\", [2 1])", "string 'a'"],
+  ["size(permute({1, 2}, [3 1 2]))", "double [1 1 2]"],
+  ["seconds(permute(seconds([1 2; 3 4]), [2 1]))", "double [1 3;2 4]"],
+  ["seconds(reshape(seconds(1:4), 2, 2))", "double [1 3;2 4]"],
+  ["size(shiftdim(ones(2, 3), 1001))", "double [3 2]"],
+  ["size(pagemtimes(zeros(0, 1, 1000), ones(1, 2, 1, 1000)))", "double [0 2 1000 1000]"],
+  ["Z = pagemtimes(zeros(2, 0, 2), ones(0, 1)); :: [size(Z) Z(:)']", "double [2 1 2 0 0 0 0]"],
+]));
+
+test("points without a place, vectors both ways, logical colours, exact swaps, tabs", () => values([
+  ["inpolygon([NaN 1 Inf 1], [1 1 1 -Inf], [0 2 2 0], [0 0 2 2])", "logical [false true false false]"],
+  ["polyarea([0 1 1 0], [0; 0; 1; 1])", "double 1"],
+  ["squeeze(hsv2rgb(cat(3, false, true, true)))", "double [1;0;0]"],
+  ["isequal(swapbytes(uint64(1)), uint64(72057594037927936))", "logical true"],
+  ["find(strjust(['a' char(9)]) == 'a')", "double 2"],
+  ["double(strjust([char(9) 'a '], 'center'))", "double [9 97 32]"],
 ]));

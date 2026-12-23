@@ -987,9 +987,9 @@
   {
     "name": "rmse",
     "kind": "function",
-    "signature": "E = rmse(F, A)\nE = rmse(F, A, 'all')\nE = rmse(F, A, dim)\nE = rmse(F, A, vecdim)\nE = rmse(___, nanflag)\nE = rmse(___, Weight=W)",
+    "signature": "E = rmse(F, A)\nE = rmse(F, A, 'all')\nE = rmse(F, A, dim)\nE = rmse(F, A, vecdim)\nE = rmse(___, nanflag)\nE = rmse(___, Weights=W)",
     "summary": "The root mean square error between a forecast and the actual values.",
-    "doc": "The two sizes must be compatible.",
+    "doc": "The two sizes must be compatible. W has the size of F - A, or is a vector as long as the dimension.",
     "examples": [
       {
         "code": "rmse([1 2; 10 5; 9 10], [1; 9; 10])",
@@ -1018,8 +1018,10 @@
         "expected": "\nr =\n\n    4.5000\n\n\nq =\n\n    2.0000\n    6.5000\n\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "Data with NaN or NaT is refused: whether they are left out is not documented."
+    ],
+    "status": "partial",
     "see_also": [
       "prctile",
       "quantile",

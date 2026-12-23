@@ -167,7 +167,7 @@
   {
     "name": "rgb2hsv",
     "kind": "function",
-    "signature": "HSV = rgb2hsv(RGB)\n[H, S, V] = rgb2hsv(R, G, B)",
+    "signature": "HSV = rgb2hsv(RGB)\nhsvmap = rgb2hsv(rgbmap)",
     "summary": "Red, green and blue to hue, saturation and value.",
     "doc": "A matrix of three columns, or an image of three pages, with values from 0 to 1.",
     "examples": [
@@ -191,7 +191,7 @@
   {
     "name": "hsv2rgb",
     "kind": "function",
-    "signature": "RGB = hsv2rgb(HSV)\n[R, G, B] = hsv2rgb(H, S, V)",
+    "signature": "RGB = hsv2rgb(HSV)\nrgbmap = hsv2rgb(hsvmap)",
     "summary": "Hue, saturation and value to red, green and blue.",
     "doc": "",
     "examples": [
