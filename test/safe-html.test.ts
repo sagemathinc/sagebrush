@@ -254,3 +254,12 @@ test("safeHtml: a tag or entity named for a property every object has (construct
   assert.equal(ent, "a&constructor;b&toString;c");
   assert.ok(!/function|native code/.test(ent));
 });
+
+test("Markdown: text after inline code goes through the same path as other text", () => {
+  for (const [src, html] of [
+    ['<code><b "">x', '<p><code>&lt;b &quot;&quot;&gt;x</p>\n'],
+    ['<kbd>a < b &lt; c &amp; d & e', '<p><kbd>a &lt; b &lt; c &amp; d &amp; e</p>\n'],
+    ["<code>a **b** \"c\"</code> 'd'", "<p><code>a <strong>b</strong> &quot;c&quot;</code> &#39;d&#39;</p>\n"],
+    ["a < b &lt; c & \"d\"", "<p>a &lt; b &lt; c &amp; &quot;d&quot;</p>\n"],
+  ]) assert.equal(render(src!), html);
+});

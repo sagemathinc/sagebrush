@@ -207,3 +207,16 @@ for x, y in ((f, g), (f, g.astype(float)), (np.stack([f, f * 2]).T, np.stack([g,
             print(alt, level, ci.low.dtype, ci.high.dtype, np.shape(ci.low), np.shape(ci.high))
             single = ci.low.dtype == np.float32
             check("interval %s %r" % (alt, level), [q for q in np.ravel(ci).tolist() if math.isfinite(q)], 1e-5 if single else 1e-10, 1e-5 if single else 0.0)
+
+# Integers beyond 2**53 in the other functions with float64 arithmetic; and shapiro's, whose first step subtracts the
+# integers themselves: SciPy's value, or refused, never the statistic of the rounded sample.
+W = [2 ** 53 + i * i for i in range(1, 10)]
+for f in (stats.normaltest, stats.skewtest, stats.kurtosistest):
+    out("%s(big)" % f.__name__, lambda: f(W), P, 1e-9)
+check("sem(big)", [stats.sem(W)], 1e-12)
+try:
+    right = abs(stats.shapiro(W).statistic - 0.9248146093286026) < 1e-9
+except NotImplementedError:
+    right = True
+print("shapiro(big)", right)
+check("kendalltau of objects", list(stats.kendalltau(np.array([1.0, 2.0, 3.0, 5.0, 9.0, 2.5], object), [1.0, 2.0, 4.0, 8.0, 9.0, 3.0])), 1e-12)

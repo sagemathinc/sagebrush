@@ -44,10 +44,30 @@
   "owner": "python",
   "reason": "an unsupported feature (Boost's Lanczos hypergeometric path; r x c tables and methods), not a cap"
  },
+ "lib/_scipy_stats_py.py :: _ks_prob :: \"\"\"Two-sided CDF or survival function. n=None denotes the limiting distribution.\"\"\" #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the docstring describes the limiting Kolmogorov distribution"
+ },
  "lib/_scipy_stats_py.py :: _linregress :: raise NotImplementedError(\"scipy.stats.linregress: %s samples are not supported in Sagebrush (give float32 or \" #0": {
   "class": "coverage",
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
+ },
+ "lib/_scipy_stats_py.py :: _mgc_scale :: \"\"\"Largest four-connected region above the global correlation and beta threshold.\"\"\" #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the significance threshold selects a region of the MGC map"
+ },
+ "lib/_scipy_stats_py.py :: _mgc_scale :: def _mgc_scale(corr, threshold): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the significance threshold selects a region of the MGC map"
+ },
+ "lib/_scipy_stats_py.py :: _mgc_scale :: mask = (corr > max(threshold, stat)).ravel().tolist() #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the significance threshold selects a region of the MGC map"
  },
  "lib/_scipy_stats_py.py :: _pearsonr_1d :: if not (_math.isfinite(xmax) and _math.isfinite(ymax)): #0": {
   "class": "none",
@@ -89,10 +109,25 @@
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, SciPy's near-constant threshold, docstrings) that refuses nothing"
  },
+ "lib/_scipy_stats_py.py :: _sample :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "catches NumPy's refusal of integers beyond 2**53 (a sample of them computed in float64); refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: anderson :: raise NotImplementedError(\"scipy.stats.anderson: only dist='norm' is supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "scipy.stats",
+  "reason": "anderson supports the normal distribution"
+ },
  "lib/_scipy_stats_py.py :: describe :: \"\"\"(nobs, (min, max), mean, variance (ddof), skewness, kurtosis (Fisher's)), as SciPy's: the smallest and largest #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: describe :: raise NotImplementedError(\"scipy.stats.describe: nan_policy='omit' for complex samples with NaNs is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an unsupported combination (scipy.stats.mstats' masked complex arithmetic), not a cap"
  },
  "lib/_scipy_stats_py.py :: fisher_exact :: if np.abs(pexact - pmode) / np.maximum(pexact, pmode) <= epsilon: #0": {
   "class": "none",
@@ -103,6 +138,16 @@
   "class": "coverage",
   "owner": "python",
   "reason": "an unsupported feature (Boost's Lanczos hypergeometric path; r x c tables and methods), not a cap"
+ },
+ "lib/_scipy_stats_py.py :: multiscale_graphcorr :: threshold = float(_sc.betaincinv(t, t, 1 - 0.02/(n-1))) * 2 - 1 #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the significance threshold selects a region of the MGC map"
+ },
+ "lib/_scipy_stats_py.py :: multiscale_graphcorr.statistic :: value, scale = _mgc_scale(corr, threshold) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the significance threshold selects a region of the MGC map"
  },
  "lib/_scipy_stats_py.py :: pearsonr :: nconst_x = np.any(normxm < threshold * np.abs(xmean), axis=-1) #0": {
   "class": "none",

@@ -206,7 +206,7 @@
     "examples": [
       {
         "code": "from scipy.stats import spearmanr\nspearmanr([1, 2, 3, 4], [1, 3, 2, 4])",
-        "expected": "SignificanceResult(statistic=np.float64(0.7999999999999999), pvalue=np.float64(0.19999999999999998))\n"
+        "expected": "SignificanceResult(statistic=np.float64(0.7999999999999999), pvalue=np.float64(0.2000000000000001))\n"
       },
       {
         "code": "from scipy.stats import spearmanr\nspearmanr(['2', '10', '3'], [1, 3, 2])",
@@ -235,7 +235,7 @@
     "examples": [
       {
         "code": "from scipy.stats import kendalltau\nkendalltau([1, 1, 2], [1, 2, 3])",
-        "expected": "SignificanceResult(statistic=np.float64(0.816496580927726), pvalue=np.float64(0.22067136191984682))\n"
+        "expected": "SignificanceResult(statistic=np.float64(0.816496580927726), pvalue=np.float64(0.22067136191984693))\n"
       },
       {
         "code": "from scipy.stats import kendalltau\nkendalltau([1, 2, 3, 4, 5], [2, 1, 4, 3, 5], alternative='greater')",
@@ -262,7 +262,7 @@
     "examples": [
       {
         "code": "from scipy.stats import linregress\nlinregress([0, 1, 2, 3], [1, 3, 4, 7])",
-        "expected": "LinregressResult(slope=np.float64(1.9), intercept=np.float64(0.9000000000000004), rvalue=np.float64(0.9811557810392123), pvalue=np.float64(0.018844218960787685), stderr=np.float64(0.264575131106459), intercept_stderr=np.float64(0.4949747468305832))\n"
+        "expected": "LinregressResult(slope=np.float64(1.9), intercept=np.float64(0.9000000000000004), rvalue=np.float64(0.9811557810392123), pvalue=np.float64(0.018844218960787695), stderr=np.float64(0.264575131106459), intercept_stderr=np.float64(0.4949747468305832))\n"
       },
       {
         "code": "from scipy.stats import linregress\nlinregress([0, 1, 2, 3], [1, 3, 4, 7]).intercept_stderr",
@@ -298,6 +298,8 @@
     ],
     "differs": [
       "With nan_policy='omit' and NaNs, samples are computed in float64 (a float32 sample's results are float64).",
+      "With nan_policy='omit', a complex sample with NaNs is refused.",
+      "Along an axis, samples of integers beyond 2**53 are refused; a flat sample of them gives exact extrema.",
       "axis is an int or None: a tuple is refused.",
       "With nan_policy='omit' and NaNs, what SciPy masks (an empty slice, a variance with count <= ddof) is NaN.",
       "Checked against SciPy 1.18.1 by scipy-tests/test_stats_audit_b1408.py (its arguments, axes, NaN policies, dtypes and result objects), not line by line."
