@@ -312,4 +312,4 @@ unavailable("view dtype", lambda: np.ones(1).view(np.int64).shape, (1,),
 unavailable("buffer export", lambda: memoryview(np.array([2, 3], "q")).format, "q",
             "NumPy ndarray buffer export is not supported yet")
 unavailable("subarray", lambda: np.empty(0, "(1,)q").shape, (0, 1),
-            "NumPy subarray dtypes are not supported yet")
+            "subarray dtype is not supported yet")
