@@ -156,7 +156,7 @@ print(all(x >= 0))
 f <- function() {on.exit(cat("left\n")); system.time(stop("inside"))}
 cat(gsub("[0-9.]+", "N", capture.output(tryCatch(f(), error = function(e) cat("caught\n")), type = "message")), sep = "\n")
 #-- direct-5
-x <- capture.output(system.time(1 + 1), type = "message")
+x <- capture.output(y <- system.time(1 + 1), type = "message")
 print(length(x))
 #-- direct-6
 x <- system.time(Sys.sleep(0.05))
