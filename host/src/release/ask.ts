@@ -1,0 +1,133 @@
+// Asking the host that runs on a folder, from the command line on the same computer: where its admin endpoint is
+// (admin.ts), what of it is trusted, and each answer checked before anything in it is printed or acted on.
+//   - The endpoint is a Unix socket in a folder only this user can enter: <dir>/state, or, where that path is too long
+//     for a socket (about 104 bytes on macOS, 108 on Linux) or its file system has none, $XDG_RUNTIME_DIR/sagebrush-host,
+//     then ~/.sagebrush-host-run. Never a TCP port: while a host restarts, any user of the computer could take its port
+//     and answer for it (a pairing link of their own, say). <dir>/state/admin.json (0600) names the socket, with a token
+//     new at each start as a second check.
+//   - Before the socket is used: admin.json is this user's own file and nobody else can read or write it; the socket is a
+//     socket of this user's, and the folder it's in is a real folder (no symlink) of this user's that nobody else can
+//     enter.
+//   - A host from before this wrote a TCP port there instead. It's never asked anything: all that's believed is what this
+//     user's own files say, that there is one, its process and its version (bin/current).
+//   - An answer: its numbers are numbers in range, its versions versions, its link an http(s) link of the shape
+//     link/pair-link.ts makes, and its texts are cut to a length with no control characters in them.
+import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, type Stats } from "node:fs";
+import { homedir, uptime } from "node:os";
+import { dirname, isAbsolute, join } from "node:path";
+import { VERSION_RE, layout, linkVersion } from "./upgrade.ts";
+
+const uid = () => process.getuid?.() ?? 0;
+const lstat = (p: string): Stats | null => { try { return lstatSync(p); } catch { return null; } };
+/** A real folder of this user's that nobody else can enter. */
+export const isPrivateFolder = (p: string) => { const s = lstat(p); return !!s && s.isDirectory() && s.uid === uid() && (s.mode & 0o077) === 0; };
+/** A folder made private, or false: a symlink, another user's, or one that can't be. */
+export function makePrivateFolder(p: string): boolean {
+  try {
+    mkdirSync(p, { recursive: true, mode: 0o700 });
+    const s = lstatSync(p);
+    if (!s.isDirectory() || s.uid !== uid()) return false;
+    if (s.mode & 0o077) chmodSync(p, 0o700);
+  } catch { return false; }
+  return isPrivateFolder(p);
+}
+/** The longest socket path every system here takes (macOS: 104 bytes, its last a zero). */
+export const SOCKET_MAX = 103;
+const SOCKET_RE = /^admin-[0-9a-f]{8}\.sock$/;
+/** The folders a host's socket may go in, the first choice first. */
+export function socketFolders(dir: string, env: Record<string, string | undefined> = process.env, home = homedir()): string[] {
+  const run = env.XDG_RUNTIME_DIR;
+  return [join(dir, "state"), ...(run && isAbsolute(run) && isPrivateFolder(run) ? [join(run, "sagebrush-host")] : []), join(home, ".sagebrush-host-run")];
+}
+/** Does nothing listen there any more (a socket file whose host was killed, a port let go)? */
+export const nobodyAt = (at: { unix: string } | { hostname: string; port: number }) => new Promise<boolean>((done) => {
+  const gone = (e: any) => done(e?.code === "ECONNREFUSED" || e?.code === "ENOENT");
+  Bun.connect({ ...at, socket: { open(s: { end(): void }) { s.end(); done(false); }, data() {}, connectError(_s: unknown, e: any) { gone(e); } } } as any).catch(gone);
+});
+/** Sockets in `folder` that nothing listens on any more (their host was killed), removed. */
+export async function clearStaleSockets(folder: string, mine: string) {
+  let names: string[] = [];
+  try { names = readdirSync(folder).filter((n) => SOCKET_RE.test(n)); } catch {}
+  for (const n of names) {
+    const p = join(folder, n);
+    if (p === mine || !lstat(p)?.isSocket()) continue;
+    if (await nobodyAt({ unix: p })) try { unlinkSync(p); } catch {}
+  }
+}
+
+/** A process of this user's that's alive (another user's isn't this user's host). */
+const mineAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+/** Written before this computer's last start, left by a power cut: the pid in it is some other program's by now. */
+export const beforeBoot = (file: string) => statSync(file).mtimeMs < Date.now() - uptime() * 1000 - 5000;
+type AdminFile = { socket?: unknown; port?: unknown; token?: unknown; pid?: unknown };
+/** admin.json, if it's this user's own private file. */
+function adminFile(dir: string): AdminFile | null {
+  const f = layout(dir).admin, s = lstat(f);
+  if (!s?.isFile() || s.uid !== uid() || (s.mode & 0o077) !== 0) return null;
+  try { const a = JSON.parse(readFileSync(f, "utf8")); return a && typeof a === "object" ? a : null; } catch { return null; }
+}
+/** A host from before the socket, running on `dir`: known from this user's own files alone, and never asked. */
+export function oldHost(dir: string): { pid: number; version: string | null } | null {
+  const a = adminFile(dir);
+  if (!a || a.socket !== undefined || !Number.isInteger(a.port) || !Number.isSafeInteger(a.pid) || (a.pid as number) < 2) return null;
+  try { if (beforeBoot(layout(dir).admin)) return null; } catch { return null; }
+  return mineAlive(a.pid as number) ? { pid: a.pid as number, version: linkVersion(layout(dir).current) } : null;
+}
+
+// ---- the answers
+export type HostStatus = {
+  version: string; dir: string; pid: number; service: boolean; installed: boolean; status: string; started: number; turns: number;
+  /** its loopback port, once it's up */
+  port?: number;
+  /** not up yet: why, and the port it waits for (main.ts) */
+  waiting?: { why: string; port?: number };
+  ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number }; note?: { text: string };
+};
+export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number };
+/** Text from an answer, or a file, on one line for a terminal: no control characters, and not endless. */
+export const plain = (s: unknown, max = 600) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, max);
+const bad = (what: string): never => { throw new Error(`the host's answer has no usable ${what}`); };
+const int = (x: unknown, what: string, min = 0, max = Number.MAX_SAFE_INTEGER) => (Number.isSafeInteger(x) && (x as number) >= min && (x as number) <= max ? (x as number) : bad(what));
+const version = (x: unknown) => (typeof x === "string" && VERSION_RE.test(x) ? x : bad("version"));
+const map = (x: unknown): Record<string, unknown> => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : bad("fields"));
+const portOf = (x: unknown) => int(x, "port", 1, 65535);
+const LINK_RE = /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9a-f:]+\])(?::\d{1,5})?\/agents\/#pair=[A-Z2-7]{16,64}&host=[A-Za-z0-9._%+-]{1,200}&key=[A-Za-z0-9_-]{43}(?:&relay=[A-Za-z0-9._%*+-]{1,2000})?(?:&port=(\d{1,5}))?$/;
+export function checkStatus(x: unknown): HostStatus {
+  const a = map(x), d = a.draining === undefined ? null : map(a.draining), w = a.waiting === undefined ? null : map(a.waiting);
+  return {
+    version: version(a.version), dir: plain(a.dir), pid: int(a.pid, "process", 1), service: a.service === true, installed: a.installed === true, status: plain(a.status),
+    started: int(a.started, "start time"), turns: int(a.turns, "number of turns"),
+    ...(a.port === undefined ? {} : { port: portOf(a.port) }),
+    ...(w ? { waiting: { why: plain(w.why), ...(w.port === undefined ? {} : { port: portOf(w.port) }) } } : {}),
+    ...(a.ready === undefined ? {} : { ready: version(a.ready) }),
+    ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns") } } : {}),
+    ...(a.note === undefined ? {} : { note: { text: plain(map(a.note).text) } }),
+  };
+}
+export function checkPair(x: unknown): PairAnswer {
+  const a = map(x), link = typeof a.link === "string" ? a.link : bad("link"), m = LINK_RE.exec(link);
+  if (!m) bad("link");
+  const port = a.port === undefined ? undefined : portOf(a.port);
+  if ((m![1] === undefined ? undefined : Number(m![1])) !== port) bad("port");
+  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}) };
+}
+export type Done = { ok: true; to?: string; waiting?: number } | { ok: false; error: string };
+export function checkDone(x: unknown): Done {
+  const a = map(x);
+  if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
+  return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }) };
+}
+const CHECKS = { status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
+
+/** The host running on `dir`, asked; null: none answers there, or not as one would. */
+export async function adminCall<K extends keyof Answers>(dir: string, path: K, body: unknown = {}, timeoutMs = 10_000): Promise<Answers[K] | null> {
+  const a = adminFile(dir), p = a?.socket;
+  if (!a || typeof p !== "string" || typeof a.token !== "string" || !isAbsolute(p)) return null;
+  const s = lstat(p);
+  if (!s?.isSocket() || s.uid !== uid() || !isPrivateFolder(dirname(p))) return null;
+  try {
+    const res = await fetch(`http://sagebrush-host/admin/${path}`, { unix: p, method: "POST", headers: { authorization: `Bearer ${a.token}`, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) } as RequestInit);
+    return res.ok ? (CHECKS[path](await res.json()) as Answers[K]) : null;
+  } catch { return null; }
+}

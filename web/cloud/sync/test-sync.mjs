@@ -100,6 +100,15 @@ const N14 = "c6c6c6c6-0014-4c6c-8c6c-c6c6c6c6c614"; // allowlisted; a legacy acc
 const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled with no plan to be had
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
 const AP = "5e5e7e7e-00a1-4e5e-8e5e-5e5e7e7e00a1"; // allowlisted; one object synced, then an account deletion's purge recorded before the account object got it
+const AQ = "5e5e7e7e-00a2-4e5e-8e5e-5e5e7e7e00a2"; // allowlisted; as AP, with sync's part of the purge failing once, then with no hook at all
+const AR = "5e5e7e7e-00a3-4e5e-8e5e-5e5e7e7e00a3"; // allowlisted; as AQ, sync's part failing once, with a sharing-only purge already draining
+const AS = "5e5e7e7e-00a4-4e5e-8e5e-5e5e7e7e00a4"; // allowlisted; as AR, with no hook at all
+const AT = "5e5e7e7e-00a5-4e5e-8e5e-5e5e7e7e00a5"; // allowlisted; synced data still being deleted when sharing's part of the purge is over
+const AU = "5e5e7e7e-00a6-4e5e-8e5e-5e5e7e7e00a6"; // allowlisted; a sharing-only purge alone: its synced data stays
+const AV = "5e5e7e7e-00a7-4e5e-8e5e-5e5e7e7e00a7"; // allowlisted; an 'active' row in D1 for an account object that never existed, then an account deletion
+const AW = "5e5e7e7e-00a8-4e5e-8e5e-5e5e7e7e00a8"; // allowlisted; a row of a newer generation than its account object retired, then an account deletion
+const AX = "5e5e7e7e-00a9-4e5e-8e5e-5e5e7e7e00a9"; // never turned sync on, then an account deletion
+const AY = "5e5e7e7e-00b0-4e5e-8e5e-5e5e7e7e00b0"; // allowlisted; a registration held before its D1 row (SYNC_TEST_HOLD_ENABLE), resumed after an account deletion
 const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then "Delete my synced data"
 
 let failures = 0;
@@ -130,6 +139,14 @@ const sync = (storage, reads, rows = 8) => ({ storage_bytes: storage, max_file_b
 plans.set(A, sync(16 << 20, 60_000));
 plans.set(B, sync(1 << 20, 1 << 20));
 plans.set(AP, sync(1 << 20, 1 << 20));
+plans.set(AQ, sync(1 << 20, 1 << 20));
+plans.set(AR, sync(1 << 20, 1 << 20));
+plans.set(AS, sync(1 << 20, 1 << 20));
+plans.set(AT, sync(1 << 20, 1 << 20));
+plans.set(AU, sync(1 << 20, 1 << 20));
+plans.set(AV, sync(1 << 20, 1 << 20));
+plans.set(AW, sync(1 << 20, 1 << 20));
+plans.set(AY, sync(1 << 20, 1 << 20));
 plans.set(D, sync(1 << 20, 1 << 20));
 plans.set(E, sync(1 << 20, 1 << 20));
 plans.set(F, { ...sync(1000, 1 << 20), issued: 10 });
@@ -187,7 +204,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${AQ}, ${AR}, ${AS}, ${AT}, ${AU}, ${AV}, ${AW}, ${AY}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K},${AY}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -454,6 +471,7 @@ const payloads = (item) => {
   ok(ej.status === 200 && bj.state === "active" && bj.held === undefined, "a Worker without the test entry ignores the seams' bindings: the hold-enable seam bound for this account does nothing");
   const pj = await fetchAt("https://plain.test", "/api/sync/v1/status", { headers: { cookie: sj, origin: "https://plain.test" } });
   const pjb = await pj.json();
+  ok(pjb.marks === 40, "status says how many marks a hello may have: " + pjb.marks);
   ok(Number.isSafeInteger(pjb.limit_bytes) && Number.isSafeInteger(pjb.used_bytes) && pj.headers.get("x-sync-test-sharing-read") === null, "…and the sharing-read failure seam bound for it does nothing either: status gives its storage line (" + JSON.stringify({ limit_bytes: pjb.limit_bytes, used_bytes: pjb.used_bytes }) + ")");
   const sn = await signIn(A, "https://nolimit.test");
   r = await fetchAt("https://nolimit.test", "/api/sync/v1/enable", { method: "POST", headers: { cookie: sn, origin: "https://nolimit.test", "content-type": "application/json" }, body: "{}" });
@@ -525,6 +543,29 @@ const dev2 = "device-two-0002";
   const s2 = await socket(sa);
   const h2 = await hello(s2, dev2, 0);
   ok(h2.welcome.next_dseq === 1 && h2.index.ops.length === 3, "another device gets the whole log, and its own dseq");
+  // (marks.ts: a device proves its place in the log; one that sends none sees no `common`)
+  {
+    // (the digests computed here again, without marks.ts's code: none of these ops has nested fields)
+    const COVERED = ["device", "dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent", "head", "adds", "releases", "chain_gen", "signer", "sig"];
+    let upTo = "";
+    const [m1, m2, m3] = h2.index.ops.map((o) => ({ seq: o.seq, digest: (upTo = createHash("sha256").update("sagebrush sync mark 1\n" + upTo + "\n" + JSON.stringify([o.seq, ...COVERED.map((k) => o[k] ?? null)])).digest("hex")) }));
+    const asked = async (marks, index_after = 0) => {
+      const x = await socket(sa);
+      x.send({ t: "hello", v: 3, device: dev2, name: "test", index_after, marks });
+      const r = await x.next((m) => m.t === "welcome" || m.t === "error");
+      x.ws.close();
+      return r;
+    };
+    const none = "0".repeat(64);
+    ok(!("common" in h2.welcome) && !("place" in h2.welcome), "no marks sent: welcome has no common and no place");
+    ok((await asked([m3, m1])).common === 3, "marks of entries as the page gave them: common is the newest");
+    ok((await asked([{ ...m3, digest: none }, { ...m2, digest: none }, m1])).common === 1, "other entries at the newest marks' seqs: common is the next one's");
+    ok((await asked([{ seq: 9, digest: m3.digest }, m1])).common === 1, "a mark past the log's end: common is the next one's");
+    ok((await asked([{ ...m3, digest: m1.digest }])).common === 0, "none of them there: 0");
+    const [p0, p2, p9] = [await asked([]), await asked([], 2), await asked([], 9)];
+    ok(p0.common === 0 && !("place" in p0) && p2.place === m2.digest && !("place" in p9), "place: the digest at index_after, and none at 0 or past the end");
+    ok((await asked([m1, m3])).code === "invalid" && (await asked("x")).code === "invalid" && (await asked(Array.from({ length: 41 }, (_, i) => ({ seq: 41 - i, digest: none })))).code === "limit", "marks out of order, not a list, or more than 40: refused");
+  }
   const a2 = await s2.ask({ t: "ops", ops: [op(1, { op: "mkdir", path: "/E" })] });
   ok(a2?.ops?.[0].seq === 4, "the server's seq orders both devices' ops");
   s.ws.close();
@@ -654,8 +695,8 @@ const docA = "0123456789ab";
   const wide = JSON.stringify({ t: "x", req: 2, pad: "é".repeat(max / 2) });
   ok(wide.length < max && Buffer.byteLength(wide) > max, "(a message under the limit in characters, over it in bytes)");
   s.ws.send(wide);
-  await new Promise((r) => setTimeout(r, 500));
-  ok(s.closed === 1009, "is closed with 1009: the limit is in UTF-8 bytes");
+  const code = await s.whenClosed();
+  ok(code === 1009, "is closed with 1009: the limit is in UTF-8 bytes: " + code);
 }
 
 // ---- blobs: upload, reads, pins (§4.3, §5.4)
@@ -691,6 +732,19 @@ async function resendLate(send, settled, tries = 5) {
     r = await send();
     if (!reserveLate(r) || i === tries - 1) break;
     await settled();
+  }
+  return r;
+}
+/**
+ * A batch from a section that sends many for one account: 20 at once, then 4 a second (LIMITS.batchBurst, batchRate), so
+ * a fast machine uses them up where a slow one doesn't. A `rate` refusal is waited out as its answer says, at most
+ * three times; any other answer is the answer. (30 s for each: a machine slow for more than 3 s isn't a lost answer.)
+ */
+async function askRate(s, m) {
+  let r = await s.ask(m, { wait: 30_000 });
+  for (let i = 0; i < 3 && r?.code === "rate"; i++) {
+    await new Promise((ok) => setTimeout(ok, Number(r.detail?.retry_after ?? 1000) + 50));
+    r = await s.ask(m, { wait: 30_000 });
   }
   return r;
 }
@@ -987,7 +1041,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(typeof etag === "string" && etag.length > 0 && etag.length <= 64, "(the blob's etag)");
   const ck = "0123456789abcdef0123456789abcdef";
   const dayOf = (ms) => { const d = new Date(ms); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
-  const today = dayOf(Date.now()), yesterday = dayOf(Date.now() - 86_400_000);
+  const today = dayOf(Date.now()), yesterday = () => dayOf(Date.now() - 86_400_000);   // (asked for when it is used: the run may cross midnight)
   const cid = "c".repeat(64);
   const grant = (o = {}) => ({ course_key: ck, day: today, exp: Date.now() + 300_000, cid, sha256: sha(blob), etag, key, ...o });
   const seal = async (g) => (await (await dispatch(mf, `${SITE}/__test/seal-blob-token`, { method: "POST", body: JSON.stringify(g) })).json());
@@ -1039,7 +1093,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(r.status === 200 && r.headers.get("content-length") === String(blob.length), "HEAD answers the length");
   r = await read(t.token, { headers: { range: "bytes=2-5" } });
   ok(r.status === 206 && Buffer.from(await r.arrayBuffer()).equals(blob.subarray(2, 6)), "a range reads its bytes");
-  r = await read((await seal(grant({ day: yesterday }))).token);
+  r = await read((await seal(grant({ day: yesterday() }))).token);
   ok(r.status === 200, "yesterday's key is accepted (a URL issued before midnight)");
   // refused: 403, never a redirect, never the /p/<key> form
   const refused = async (token, what, code = 403) => { const x = await read(token, { redirect: "manual" }); ok(x.status === code && !x.headers.get("location"), `${what}: ${code}, no redirect (${x.status})`); };
@@ -1749,8 +1803,10 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, hashOf(AP), AP, Math.floor(Date.now() / 1000)).run();
   // (the control: recorded, and nothing has run it yet: sync still active, its object there)
   ok((await syncRow())?.state === "active" && (await objects()) === 1, "an admin purge recorded as pending, before the account object got it: sync still active, its one object there: " + JSON.stringify(await syncRow()));
+  // (sharing's purge is done only at a run after sync's deletion finished, so both are waited for)
+  const sharingDone = async () => (await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first())?.status === "done";
   let st = null;
-  for (let w = 0; w < 80 && st !== "purged"; w++) {
+  for (let w = 0; w < 80 && !(st === "purged" && (await sharingDone())); w++) {
     await fetchAt(SITE, "/__test/share-scheduled");
     await new Promise((res) => setTimeout(res, 250));
     st = (await syncRow())?.state;
@@ -1760,6 +1816,170 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const sharing = await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
   ok(st === "purged" && (await objects()) === 0 && rec?.kind === "admin" && rec.request_id === rid && !!tomb && sharing?.status === "done",
     "after sharing's scheduled jobs: sync purged (kind admin, the purge's own request id), zero objects, a tombstone, sharing's purge done: " + JSON.stringify({ rec, objects: await objects(), tomb: !!tomb, sharing }));
+}
+
+// ---- the same purge when sync's part fails: it throws once, so sharing's purge stays running and the
+// next run completes it; and with no hook registered at all while sync is bound (an entry that never imported
+// sync/server.ts), it fails closed: sharing's purge never finishes with the synced data left behind
+{
+  const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  const sP = `s/${hashOf(AQ).slice(0, 32)}/`;
+  const objects = async () => (await bucket.list({ prefix: sP })).objects.length;
+  const syncRow = async () => db.prepare("SELECT state, kind, request_id FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(AQ)).first();
+  const sharing = (rid) => db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
+  // (a run's lease ended, as the scheduled job would find it once its time passed: the next run may take it over)
+  const leaseEnds = (rid) => db.prepare("UPDATE purges SET lease = 0 WHERE request_id = ?1 AND status = 'running'").bind(rid).run();
+  const sq = await signIn(AQ);
+  ok((await post(sq, "/api/sync/v1/enable", {})).status === 200, "(AQ turns sync on)");
+  ok((await put(sq, Buffer.from("AQ's one synced object"))).status === 201, "(and uploads one object)");
+  const rid = crypto.randomUUID();
+  // (no hook: the purge must not finish)
+  await fetchAt(SITE, "/__test/purge-hook?mode=off");
+  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, hashOf(AQ), AQ, Math.floor(Date.now() / 1000)).run();
+  for (let w = 0; w < 6; w++) { await leaseEnds(rid); await fetchAt(SITE, "/__test/share-scheduled"); await new Promise((res) => setTimeout(res, 250)); }
+  const held = await sharing(rid);
+  ok(held?.status !== "done" && (await objects()) === 1, "with sync bound and no purge hook registered, sharing's admin purge doesn't finish, and the synced object stays for it: " + JSON.stringify({ held, objects: await objects() }));
+  // (sync's part fails once: still not done; then the next runs complete it)
+  await fetchAt(SITE, "/__test/purge-hook?mode=fail-once");
+  let st = null, sawRunning = false;
+  for (let w = 0; w < 80 && !(st === "purged" && (await sharing(rid))?.status === "done"); w++) {
+    await leaseEnds(rid);
+    await fetchAt(SITE, "/__test/share-scheduled");
+    await new Promise((res) => setTimeout(res, 250));
+    if ((await sharing(rid))?.status !== "done" && (await syncRow())?.state !== "purged") sawRunning = true;
+    st = (await syncRow())?.state;
+  }
+  ok(sawRunning && st === "purged" && (await objects()) === 0 && (await sharing(rid))?.status === "done",
+    "sync's part failing once leaves sharing's purge running; a later run completes it: sync purged, zero objects, sharing done: " + JSON.stringify({ sawRunning, st, objects: await objects(), sharing: await sharing(rid) }));
+  await fetchAt(SITE, "/__test/purge-hook?mode=on");
+}
+
+// ---- an account deletion's purge beside a sharing-only one of the same account ("Delete my shared data") already
+// draining: the sharing-only one finishes, and must not finish the account deletion whose sync
+// part failed (AR) or was never registered (AS): that one keeps its lease, isn't retried before the lease ends,
+// is retried after, and only then is done.  AT: sync's part accepted but its deletion still running: not done until it
+// is.  AU: a sharing-only purge alone finishes and leaves the synced data
+{
+  const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  const objects = async (id) => (await bucket.list({ prefix: `s/${hashOf(id).slice(0, 32)}/` })).objects.length;
+  const syncState = async (id) => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first())?.state;
+  const purgeOf = (id, kind) => db.prepare("SELECT request_id, status, lease, collections FROM purges WHERE account_hash = ?1 AND kind = ?2").bind(hashOf(id), kind).first();
+  const hook = async (mode) => (await fetchAt(SITE, "/__test/purge-hook" + (mode ? `?mode=${mode}` : ""))).json();
+  const tick = () => fetchAt(SITE, "/__test/share-scheduled");
+  const leaseEnds = (id) => db.prepare("UPDATE purges SET lease = 0 WHERE account_hash = ?1 AND status = 'running'").bind(hashOf(id)).run();
+  const adminPurge = (id) => db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(crypto.randomUUID(), hashOf(id), id, Math.floor(Date.now() / 1000)).run();
+  const synced = async (id, name) => {
+    const s = await signIn(id);
+    ok((await post(s, "/api/sync/v1/enable", {})).status === 200 && (await put(s, Buffer.from(`${name}'s one synced object`))).status === 201, `(${name} turns sync on and uploads one object)`);
+    return s;
+  };
+  // (the sharing-only purge, by its route, held at its files by an upload still running, and then let go)
+  const deleteShared = async (id, s, name) => {
+    await db.prepare("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES (?1, ?2, 1, ?1, ?3)").bind(`res-${name}`, id, Math.floor(Date.now() / 1000) + 3600).run();
+    ok((await post(s, "/api/share/delete-everything", { confirm: "delete" })).status === 200, `(${name}: Delete my shared data)`);
+    ok(await until(async () => (await purgeOf(id, "self"))?.status === "files"), `(${name}'s sharing-only purge is draining: ${JSON.stringify(await purgeOf(id, "self"))})`);
+    await db.prepare("DELETE FROM reservations WHERE id = ?1").bind(`res-${name}`).run();
+  };
+  for (const [id, name, mode, calls] of [[AR, "AR", "fail-once", 1], [AS, "AS", "off", 0]]) {
+    const how = mode === "off" ? "no hook registered" : "sync's part failing once";
+    await deleteShared(id, await synced(id, name), name);
+    await adminPurge(id);
+    await hook(mode);
+    await tick();
+    const t = Math.floor(Date.now() / 1000);
+    const [self, admin] = [await purgeOf(id, "self"), await purgeOf(id, "admin")];
+    ok(self?.status === "done" && admin?.status === "running" && admin.lease > t && (await hook()).calls === calls && (await objects(id)) === 1 && (await syncState(id)) === "active",
+      `${how}, beside a sharing-only purge: that one is done, the account deletion still running under its lease, the synced object there: ` + JSON.stringify({ self, admin, t, objects: await objects(id), sync: await syncState(id) }));
+    // (a run before the lease ends: with the real hook in place now, a call would be counted, and would delete)
+    if (mode === "off") await hook("on");
+    await tick();
+    const early = await purgeOf(id, "admin");
+    ok(early?.status === "running" && early.lease === admin?.lease && (await hook()).calls === calls && (await objects(id)) === 1 && (await syncState(id)) === "active",
+      `${how}: a run before the lease ends makes no further call and changes nothing: ` + JSON.stringify({ early, hook: await hook(), objects: await objects(id), sync: await syncState(id) }));
+    await leaseEnds(id);
+    await tick();
+    ok((await hook()).calls === calls + 1, `${how}: the first run after the lease ends calls sync's part again: ` + JSON.stringify(await hook()));
+    ok(await until(async () => { await tick(); return (await purgeOf(id, "admin"))?.status === "done"; }) && (await objects(id)) === 0 && (await syncState(id)) === "purged",
+      `${how}: and the account deletion is then done, with no synced object left: ` + JSON.stringify({ admin: await purgeOf(id, "admin"), objects: await objects(id), sync: await syncState(id) }));
+  }
+  await hook("on");
+  // AT: one shared collection, so the record's count is seen to outlive the runs that wait
+  {
+    const s = await synced(AT, "AT");
+    ok((await post(s, "/api/share/collections", { title: "AT's" })).status === 201, "(AT has one shared collection)");
+    const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(AT)));
+    await acct.holdPurge({ on: true });
+    await adminPurge(AT);
+    for (let i = 0; i < 3; i++) await tick();
+    const admin = await purgeOf(AT, "admin");
+    ok(admin && admin.status !== "done" && (await objects(AT)) === 1 && (await syncState(AT)) === "deleting", "an account deletion isn't done while sync's part, accepted, is still deleting: " + JSON.stringify({ admin, objects: await objects(AT), sync: await syncState(AT) }));
+    await acct.holdPurge({ on: false });
+    ok(await until(async () => { await tick(); return (await purgeOf(AT, "admin"))?.status === "done"; }) && (await objects(AT)) === 0 && (await syncState(AT)) === "purged" && (await purgeOf(AT, "admin")).collections === 1,
+      "and is done once it has, its record still counting the shared collection: " + JSON.stringify({ admin: await purgeOf(AT, "admin"), objects: await objects(AT), sync: await syncState(AT) }));
+  }
+  // AU
+  await hook("on");
+  await deleteShared(AU, await synced(AU, "AU"), "AU");
+  await tick();
+  ok((await purgeOf(AU, "self"))?.status === "done" && (await hook()).calls === 0 && (await objects(AU)) === 1 && (await syncState(AU)) === "active" && (await fetchAt(SITE, "/api/share/me", { headers: { cookie: await signIn(AU) } })).status === 200,
+    "a sharing-only purge alone is done without sync's part: the synced object stays, and the account can sign in again: " + JSON.stringify({ self: await purgeOf(AU, "self"), hook: await hook(), objects: await objects(AU), sync: await syncState(AU) }));
+  // an account deletion always ends, whatever row D1 has.  AV: a row for an account object that never existed; its mark
+  // is held while the account asks to turn sync on, which the object refuses, being marked deleted
+  const deletionDone = (id) => until(async () => { await tick(); return (await purgeOf(id, "admin"))?.status === "done"; }, 5000);
+  const seen = async (id) => JSON.stringify({ admin: await purgeOf(id, "admin"), row: await db.prepare("SELECT state, generation, kind FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first() });
+  const rowAt = (id, generation) => db.prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) VALUES (?1, substr(?1, 1, 32), 'active', 1, ?2) ON CONFLICT(account_hash) DO UPDATE SET state = 'active', generation = ?2").bind(hashOf(id), generation).run();
+  const gateNone = (on) => fetchAt(SITE, `/__test/gate?name=record-none&on=${on ? 1 : 0}`, { method: "POST" });
+  {
+    const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(AV)));
+    await rowAt(AV, 1);
+    await adminPurge(AV);
+    await gateNone(true);
+    const run = tick();
+    const fenced = await until(async () => (await acct.lifecycle())?.deleted, 5000);
+    const e = await acct.enable({ account: AV, hash: hashOf(AV) });
+    ok(fenced && e?.error?.code === "forbidden" && (await purgeOf(AV, "admin")).status === "running", "turning sync on between the account object's answer and its record in D1 is refused: " + JSON.stringify({ fenced, e }) + " " + (await seen(AV)));
+    await gateNone(false);
+    await run;
+    ok((await deletionDone(AV)) && (await syncState(AV)) === "purged", "an account deletion ends though D1 has an active row its account object never knew: " + (await seen(AV)));
+  }
+  // AW
+  {
+    const s = await synced(AW, "AW");
+    ok((await post(s, "/api/sync/v1/delete", { confirm: "delete", generation: 1 })).status === 202 && (await until(async () => (await syncState(AW)) === "purged")), "(AW: Delete my synced data, generation 1)");
+    await rowAt(AW, 5);
+    await adminPurge(AW);
+    ok((await deletionDone(AW)) && (await syncState(AW)) === "purged" && (await objects(AW)) === 0, "and though the row's generation is newer than any its account object retired: " + (await seen(AW)));
+  }
+  // AX
+  await signIn(AX);
+  await adminPurge(AX);
+  await tick();
+  ok((await purgeOf(AX, "admin"))?.status === "done" && (await syncState(AX)) === undefined, "the deletion of an account that never turned sync on is done in one run, sync bound: " + (await seen(AX)));
+  // AY
+  {
+    const held = await (await post(await signIn(AY), "/api/sync/v1/enable", {})).json();
+    ok(held.held === 1 && (await syncState(AY)) === undefined, "(AY's registration held: its account object has it, D1 has no row): " + JSON.stringify(held));
+    await adminPurge(AY);
+    ok(await deletionDone(AY), "(AY's account deletion ends): " + (await seen(AY)));
+    const late = await fetchAt(SITE, `/__test/register?account=${AY}&generation=1`, { method: "POST" });
+    ok(late.status === 409 && (await syncState(AY)) === undefined, `a registration going on after the account's deletion writes no row (${late.status}): ` + (await seen(AY)));
+  }
+  // the job takes 20 purges a run: 20 account deletions whose synced data is never done (the hook accepts and does
+  // nothing) come back every run, and one recorded after them still gets its turn
+  {
+    const stuck = Array.from({ length: 20 }, () => crypto.randomUUID()), last = crypto.randomUUID();
+    await hook("skip");
+    for (const id of stuck) {
+      await rowAt(id, 1);
+      await adminPurge(id);
+    }
+    await adminPurge(last);
+    for (let i = 0; i < 3; i++) await tick();
+    const waiting = (await Promise.all(stuck.map((id) => purgeOf(id, "admin")))).filter((p) => p.status !== "done").length;
+    ok(waiting === 20 && (await purgeOf(last, "admin")).status === "done", `20 account deletions waiting for sync don't keep a later one from its turn: ${waiting} waiting, ` + (await seen(last)));
+    for (const id of stuck) for (const t of ["purges", "sync_accounts", "tombstones"]) await db.prepare(`DELETE FROM ${t} WHERE account_hash = ?1`).bind(hashOf(id)).run();
+    await hook("on");
+  }
 }
 
 // ---- "Delete my synced data" of an account with documents, a blob and a shared file (purge kind self; once also the
@@ -3092,15 +3312,9 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(A)));
   const s = await socket(sa);
   await hello(s, dev1);
-  // (the account's batch rate is per account and A has sent many by now: a `rate` refusal is waited out, once)
-  const askR = async (m) => {
-    let r = await s.ask(m);
-    if (r?.code === "rate") {
-      await new Promise((ok) => setTimeout(ok, Number(r.detail?.retry_after ?? 1000) + 50));
-      r = await s.ask(m);
-    }
-    return r;
-  };
+  // (the account's batch rate is per account and A has sent so many by now that one more or none may be left: every
+  // batch below goes through this)
+  const askR = (m) => askRate(s, m);
   const X = "client2bXX", Y = "client2bYY";
   const db1 = "c4a1200000b1";
   const envOf = (m) => m.patches;
@@ -3113,13 +3327,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(Number(ins?.doc?.bytes) === rc.total, "2a-ii: the account records the document's total from the answer: " + JSON.stringify(ins?.doc));
   // an existing client: no second clients row; a new client: one
   m = batch(db1, 1, [[3, pid(300, X), [pid(200, X)], "x3"], [1, pid(400, Y), [pid(300, X)], "y1"]]);
-  a = await s.ask(m);
+  a = await askR(m);
   const c2 = rowC(envOf(m), 4) + rangeC([pid(300, X)]) + rangeC([pid(400, Y)]) + clientsC(Y, "session:" + dev1, pid(400, Y));
   rc = await recountOf(docOf(db1));
   ok(a?.t === "ack" && rc.do_bytes === META + c1 + c2 && rc.recount === rc.do_bytes, "2a-ii: a batch of an existing and a new client: two ranges rows, one clients row: " + JSON.stringify({ rc, want: META + c1 + c2 }));
   // a mixed resend: charged for its stored subset only
   m = batch(db1, 1, [[3, pid(300, X), [pid(200, X)], "x3"], [4, pid(500, X), [pid(400, Y)], "x4"]]);
-  a = await s.ask(m);
+  a = await askR(m);
   const c3 = rowC([m.patches[1]], 2) + rangeC([pid(500, X)]);
   rc = await recountOf(docOf(db1));
   ok(a?.batch?.new === 1 && rc.do_bytes === META + c1 + c2 + c3 && rc.recount === rc.do_bytes, "2a-ii: a mixed resend is charged its stored subset: " + JSON.stringify({ rc, want: META + c1 + c2 + c3 }));
@@ -3131,7 +3345,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct.testGateAlarm({ on: true });
   await d.testFreezeExpiry({ on: true });
   await d.hold({ name: `before:${pid(600, X)}` });
-  const pending = s.ask(m);
+  const pending = askR(m);
   await waitsAt(d, `before:${pid(600, X)}`);
   let bg = await acct.budget();
   ok(bg.holds === 1 && bg.held === hold, "2a-ii: while the document holds the batch, the account holds its whole charge (row + ranges + a clients row): " + JSON.stringify({ held: bg.held, holds: bg.holds, want: hold }));
@@ -3145,23 +3359,23 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // a document at its cap: refused `limit doc_bytes` before anything is written; the hold given back
   // (each call below that passes rc on is skipped when there was no document to recount: that check has already failed)
   if (rc !== NO_RECOUNT) await d.testSetCaps({ do_bytes: rc.do_bytes + 100, total: 1 << 30 });
-  a = await s.ask(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
+  a = await askR(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
   bg = await acct.budget();
   const rc2 = await recountOf(d);
   ok(a?.t === "error" && a.code === "limit" && a.detail?.limit === "doc_bytes", "2a-ii: over the cap: `limit doc_bytes`: " + JSON.stringify(a));
   ok(rc2.do_bytes === rc.do_bytes && rc2.recount === rc.do_bytes && bg.holds === 0 && bg.held === 0, "2a-ii: …nothing written, and the hold given back exactly once: " + JSON.stringify({ rc2, bg }));
   if (rc !== NO_RECOUNT) await d.testSetCaps({ do_bytes: 1 << 30, total: rc.total + 100 });
-  a = await s.ask(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
-  ok(a?.t === "error" && a.code === "limit" && a.detail?.limit === "doc_bytes", "2a-ii: over the total's cap: refused the same way");
+  a = await askR(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
+  ok(a?.t === "error" && a.code === "limit" && a.detail?.limit === "doc_bytes", "2a-ii: over the total's cap: refused the same way: " + JSON.stringify(a));
   await d.testSetCaps(null);
   a = await askR(batch(db1, 1, [[6, pid(700, X), [pid(600, X)], "x".repeat(200)]]));
   ok(a?.t === "ack", "2a-ii: the same batch under the caps commits: " + JSON.stringify(a?.batch ?? a));
   // a malformed batch is refused before any hold (fail closed): nothing held
   const badm = batch(db1, 1, [[7, pid(800, X), [pid(700, X)], "z"]]);
   badm.patches[0].size = 5;
-  a = await s.ask(badm);
+  a = await askR(badm);
   bg = await acct.budget();
-  ok(a?.t === "error" && a.code === "invalid" && bg.holds === 0 && bg.held === 0, "2a-ii: a malformed batch is refused, holding nothing");
+  ok(a?.t === "error" && a.code === "invalid" && bg.holds === 0 && bg.held === 0, "2a-ii: a malformed batch is refused, holding nothing: " + JSON.stringify({ a, bg }));
   // clear: the old epoch is retired, its rows still charged; the root charged with them (2b-4: the alarm then deletes
   // the old rows in steps, below)
   rc = await recountOf(d);
@@ -3202,14 +3416,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(A)));
   const s = await socket(sa);
   await hello(s, dev1);
-  const askR = async (m) => {
-    let r = await s.ask(m);
-    if (r?.code === "rate") {
-      await new Promise((ok) => setTimeout(ok, Number(r.detail?.retry_after ?? 1000) + 50));
-      r = await s.ask(m);
-    }
-    return r;
-  };
+  const askR = (m) => askRate(s, m);
   // CORR-SYNC13-2: the account installs a total only by a newer revision, at any head; stale ones change nothing
   const dr = "c4a1200000c1", R = "client2cRR";
   let a = await askR(batch(dr, 1, [[1, pid(100, R), [], "r1"]], { kind: "board" }));
@@ -3450,7 +3657,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const k = await socket(keep);
   await hello(k, "fence-keep-0001");
   const signOut = async (session) => (await fetchAt(SITE, "/auth/logout", { method: "POST", headers: { cookie: session, origin: SITE } })).status;
-  const sendBig = (m) => k.ask(m, { wait: 30_000 });
+  const sendBig = (m) => askRate(k, m);
   const ids = async (doc) => {
     const r = await k.ask({ t: "pull", doc, epoch: 1, after: 0 }, { wait: 15_000 });
     return r?.t === "batches" ? r.items.flatMap((it) => it.patches.map((e) => e.id)) : null;
@@ -3465,11 +3672,11 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const s = await signIn(FN);
     const w = await socket(s);
     await hello(w, "fence-acct-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN01"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN01"), [], "seed"]], { kind: "board" }));
     const refs0 = await refsF();
     const held = pid(2, "clientFN01");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN01")], "late", [sha(blobF)]]]));
+    const p = askRate(w, batch(doc, 1, [[2, held, [pid(1, "clientFN01")], "late", [sha(blobF)]]]));
     await waitsAt(docOf(doc), `before:${held}`);
     ok((await signOut(s)) === 200, "(S07: the batch's session signs out while the batch waits at its document)");
     await docOf(doc).open({ name: `before:${held}` });
@@ -3489,12 +3696,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     await hello(w, "fence-acct-0002");
     // (seeded by the other session: this session has forwarded nothing to this document, so no fence can reach it there,
     // and only the account object's own check can refuse the batch)
-    await k.ask(batch(doc, 1, [[1, pid(1, "clientFN06"), [], "seed"]], { kind: "board" }));
+    await askRate(k, batch(doc, 1, [[1, pid(1, "clientFN06"), [], "seed"]], { kind: "board" }));
     const gateF = (on) => fetchAt(SITE, `/__test/gate?name=forward-checks&on=${on ? 1 : 0}`, { method: "POST" });
     // (its own patchflow client: the seed's belongs to the other session's device)
     const held = pid(2, "clientFN6B");
     await gateF(true);
-    const p = w.ask(batch(doc, 1, [[1, held, [pid(1, "clientFN06")], "late"]]));
+    const p = askRate(w, batch(doc, 1, [[1, held, [pid(1, "clientFN06")], "late"]]));
     await new Promise((r) => setTimeout(r, 200));
     ok((await signOut(s)) === 200, "(S07: the batch's session signs out before its forward leaves)");
     await gateF(false);
@@ -3509,13 +3716,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const s = await signIn(FN);
     const w = await socket(s);
     await hello(w, "fence-docs-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN02"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN02"), [], "seed"]], { kind: "board" }));
     const t = await w.ask({ t: "ticket", doc });
     const d = await socket(s, SITE, `/api/sync/v1/doc/${hashOf(FN)}/${doc}?ticket=${t.ticket}`);
     ok(d.status === 101, "(S07: a document socket open)");
     const held = pid(2, "clientFN02");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN02")], "late"]]));
+    const p = askRate(d, batch(doc, 1, [[2, held, [pid(1, "clientFN02")], "late"]]));
     await waitsAt(docOf(doc), `before:${held}`);
     ok((await signOut(s)) === 200, "(S07: the document socket's session signs out while its batch waits)");
     await docOf(doc).open({ name: `before:${held}` });
@@ -3530,7 +3737,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const s = await signIn(FN);
     const w = await socket(s);
     await hello(w, "fence-clr-00001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN03"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN03"), [], "seed"]], { kind: "board" }));
     const root = pid(9, "clientFN03");
     await docOf(doc).hold({ name: `clear:${root}` });
     const p = w.ask({ t: "clear", doc, expect_head: { epoch: 1, seq: 1 }, root: { patches: [{ cseq: 1, id: root, parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
@@ -3617,10 +3824,10 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-time-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN08"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN08"), [], "seed"]], { kind: "board" }));
     const held = pid(2, "clientFN08");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN08")], "late"]]));
+    const p = askRate(w, batch(doc, 1, [[2, held, [pid(1, "clientFN08")], "late"]]));
     await endWhileHeld(doc, held, until);
     ok((await p)?.code === "forbidden", "the document refused the held write at session expiry");
     await docOf(doc).testSessionAt({ at: null });
@@ -3632,13 +3839,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-time-0002");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN09"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN09"), [], "seed"]], { kind: "board" }));
     const t = await w.ask({ t: "ticket", doc });
     const d = await socket(s, SITE, `/api/sync/v1/doc/${hashOf(FN)}/${doc}?ticket=${t.ticket}`);
     ok(d.status === 101, "(S07: a document socket open, its session ending in seconds)");
     const held = pid(2, "clientFN09");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN09")], "late"]]));
+    const p = askRate(d, batch(doc, 1, [[2, held, [pid(1, "clientFN09")], "late"]]));
     await endWhileHeld(doc, held, until);
     ok((await p)?.code === "forbidden", "the document refused the held write at session expiry");
     await docOf(doc).testSessionAt({ at: null });
@@ -3676,12 +3883,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-edge-0001");
-    await w.ask(batch(doc, 1, [[1, pid(1, "clientFN0b"), [], "seed"]], { kind: "board" }));
+    await askRate(w, batch(doc, 1, [[1, pid(1, "clientFN0b"), [], "seed"]], { kind: "board" }));
     const end = until * 1000;
     await docOf(doc).testSessionAt({ at: end });
-    const atEnd = await w.ask(batch(doc, 1, [[2, pid(2, "clientFN0b"), [pid(1, "clientFN0b")], "at the end"]]));
+    const atEnd = await askRate(w, batch(doc, 1, [[2, pid(2, "clientFN0b"), [pid(1, "clientFN0b")], "at the end"]]));
     await docOf(doc).testSessionAt({ at: end - 1 });
-    const before = await w.ask(batch(doc, 1, [[2, pid(3, "clientFN0b"), [pid(1, "clientFN0b")], "just before"]]));
+    const before = await askRate(w, batch(doc, 1, [[2, pid(3, "clientFN0b"), [pid(1, "clientFN0b")], "just before"]]));
     await docOf(doc).testSessionAt({ at: null });
     const got = await ids(doc);
     ok(atEnd?.t === "error" && atEnd.code === "forbidden" && !got?.includes(pid(2, "clientFN0b")), "a write at exactly its session's end is refused (forbidden), not committed: " + JSON.stringify(atEnd));
@@ -3692,14 +3899,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (control: the same hold with no sign-out commits, so the rows above are the sign-out's doing)
   {
     const doc = "fe5c00000004";
-    await k.ask(batch(doc, 1, [[1, pid(1, "clientFN04"), [], "seed"]], { kind: "board" }));
+    const seed = await askRate(k, batch(doc, 1, [[1, pid(1, "clientFN04"), [], "seed"]], { kind: "board" }));
+    ok(seed?.batch?.new === 1, "(S07: the control's document made: " + JSON.stringify(seed)?.slice(0, 200) + ")");
     const held = pid(2, "clientFN04");
     await docOf(doc).hold({ name: `before:${held}` });
-    const p = k.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN04")], "kept"]]));
+    const p = askRate(k, batch(doc, 1, [[2, held, [pid(1, "clientFN04")], "kept"]]));
     await waitsAt(docOf(doc), `before:${held}`);
     await docOf(doc).open({ name: `before:${held}` });
     const r = await p;
-    ok(r?.batch?.new === 1 && (await ids(doc))?.includes(held), "control: the same held batch, its session kept, is committed");
+    ok(r?.batch?.new === 1 && (await ids(doc))?.includes(held), "control: the same held batch, its session kept, is committed: " + JSON.stringify(r)?.slice(0, 200));
   }
   k.ws.close();
 }
@@ -4759,7 +4967,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok((await dd(da).purge({ expires: later() }))?.ok?.state === "deleting", "2b-5: (A's document still deleting, its alarm held)");
     // (an account restart mid-purge: its rows are durable, and it goes on)
     await acct().crash().catch(() => {});
-    await acct().holdPurge({ on: true });
+    await until(async () => (await acct().lifecycle().catch(() => null)) !== null);
+    await acct().wakeNow();
+    const woke = Date.now();
+    // (an alarm that finds the account deleting sets the next one as it ends: one set for later than this means it ran)
+    ok(await until(async () => ((await acct().lifecycle())?.alarm ?? 0) > woke), "2b-5: (the restarted account's alarm ran)");
+    ok((await acct().purgeStepTimes()).length === 0 && (await acct().lifecycle())?.state === "deleting", "2b-5: a held purge stays held through the restart: its alarm took no step, the account still deleting");
     ok(await until(async () => { await acct().purgeStepOnce(); return (await acct().inspect({ doc: db2 }))?.doc == null; }), "2b-5: after an account restart, B's document answers done and its row goes, in the transaction that records it");
     ok((await acct().inspect({ doc: da }))?.doc?.deleted != null, "2b-5: …while A's row stays deleting: it hasn't answered done");
     await dd(da).testHoldAlarm({ on: false });
@@ -4930,6 +5143,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(b2.outbox === 3 * M && b2.outbox_rows.every((r) => r.bytes === null), "2b-6: with R2's delete and HEAD failing, the rows stay unknown and still count MAX_PUT each: never under: " + JSON.stringify(b2.outbox_rows));
   // ---- a restart mid-backfill; then HEAD works (delete still failing): sizes learned, absent objects' rows gone
   await acct().crash().catch(() => {});
+  // (its first alarm comes while R2 still fails, as before it: nothing deleted, nothing learned)
+  await until(async () => (await acct().budget().catch(() => null)) !== null, 8_000);
+  await acct().wakeNow();
+  // (alarms: counted at an alarm's end, from 0 in the restarted object)
+  ok(await until(async () => (await acct().inspect({})).alarms > 0), "2b-6: (the restarted object's first alarm ran to its end)");
+  const br = await acct().budget();
+  ok(br.outbox === 3 * M && br.outbox_rows.length === 3 && br.outbox_rows.every((r) => r.bytes === null) && (await bucket.head("s/test/0")) !== null, "2b-6: after a restart, with R2 still failing, the rows and the object stay: " + JSON.stringify({ outbox: br.outbox, rows: br.outbox_rows }));
   await acct().testFailR2({ delete: true, head: false });
   await acct().wakeNow();
   // (rows listed again and all sized: an empty list, before the backfill has relisted them, isn't done)
@@ -6051,7 +6271,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     return { sha256: sha(b), bytes: b.length };
   };
   await acct.testSnapshots({ on: true });
-  await acct.testReserveMs({ ms: 300 });
+  // (no row here waits on real time for a hold: the reservation, pin and upload windows (10 min, 10 min, 1 h) outlast any
+  // step, so a slow box can't have a reservation refused as late, or a forward as expired, in a row about something else;
+  // the final reconcile runs as of each hold's due time (gone))
+  await acct.testReserveMs({ ms: 600_000 });
+  await acct.testPinMs({ ms: 600_000 });
+  await acct.testRealUploadWindow({ on: true });
   const doc = "c0a200000021", D = stub(doc);
   const ids = [];
   for (let i = 1; i <= 6; i++) {
@@ -6121,7 +6346,11 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     return out;
   };
   const holdsOf = async (d) => ((await acct.testCkHolds()) ?? []).filter((h) => h.doc === d);
-  const gone = (d) => until(async () => { await acct.testSettleCks(); return (await holdsOf(d)).length === 0; });
+  /** `d`'s hold settled and reconciled away, as of its due time (called once its request has been answered) */
+  const gone = (d) => until(async () => {
+    for (const h of await holdsOf(d)) await acct.testSettleCks({ at: Number(h.due) });
+    return (await holdsOf(d)).length === 0;
+  });
   const inTime = (d, send) => resendLate(send, () => gone(d));
   // ---- CK-3: a snapshot's declared bytes are its blob's size: under or over, by either request, refused before any
   // hold, pin or candidate; at its true size, registered
@@ -6172,15 +6401,18 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await D2.testArmAlarm();
   ok(await until(async () => (await D2.testCk()).debt.length === 0 && (await acct.testCkPins({ doc: d2 })).pins.length === 3), "BH-0a-2 CK-2: …the debt and its pin go with the account's acknowledgment");
   const U = "f".repeat(64);
+  // (the document's alarm held meanwhile: a run still due from the steps above would hand the release back and drop it)
+  await D2.testHoldAlarm({ on: true });
   await D2.testQueueRelease({ epoch: 1, ref: "snapshot:9", sha256: U });
   const O5 = await blob("ck2 old 5"), O6 = await blob("ck2 new 6");
   x = await ask(s, { t: "snapshot", doc: d2, at_seq: 5, ...O5 });
   const y = await inTime(d2, () => ask(s, { t: "snapshot", doc: d2, at_seq: 6, ...O6, cut_patch: i2[5] }));
-  ok(x?.detail?.why === "checkpoint_store_draining" && y?.detail?.why === "checkpoint_store_draining", "BH-0a-2 CK-2: a queued snapshot release with no debt row: the old request and a checkpoint both wait, draining: " + JSON.stringify([x?.detail, y?.detail]));
+  ok(x?.detail?.why === "checkpoint_store_draining" && y?.detail?.why === "checkpoint_store_draining", "BH-0a-2 CK-2: a queued snapshot release with no debt row: the old request and a checkpoint both wait, draining: " + JSON.stringify([x?.detail ?? x?.t, y?.detail ?? y?.t]));
   ok(await gone(d2), "BH-0a-2 CK-2: (the refused checkpoint's row reconciled away)");
   await D2.testDropReleases({ n: 10 });
   x = await ask(s, { t: "snapshot", doc: d2, at_seq: 5, ...O5 });
-  ok(x?.t === "ack", "BH-0a-2 CK-2: …once it is gone, admitted: " + JSON.stringify(x?.code ?? x?.t));
+  ok(x?.t === "ack", "BH-0a-2 CK-2: …once it is gone, admitted: " + JSON.stringify(x?.t === "ack" ? "ack" : x));
+  await D2.testHoldAlarm({ on: false });
 
   // ---- CK-4: a session revoked while its checkpoint waits (at the reservation, or at the forward) commits nothing and
   // leaves no pin or candidate; and the document refuses a fenced session's commit at the effect
@@ -6351,40 +6583,62 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   }
   // ---- N17: a session that expires while its checkpoint waits for the pin: the pin's compare-and-set refuses it (the
   // hold never pinned, no pin); N16: a blob whose size changed meanwhile, likewise
-  // (the windows below outlast a session's expiry, so the hold's own expiry can't be what refuses it: the account's pin
-  // window set past it (testPinMs), and the reconcile then waited for longer)
-  const goneLong = (d) => until(async () => { await acct.testSettleCks(); return (await holdsOf(d)).length === 0; }, 60_000);
-  const atPin = async (label, d, base, H, sock, during) => {
+  // (the hold's own window outlasts both, so its expiry can't be what refuses them; the session's end is a step of the
+  // account's checkpoint clock, testCkSessionSkew, not a wait)
+  const session3h = async () => {
+    const st = await signIn(CK4);
+    const sess = createHash("sha256").update(decodeURIComponent(st.split("=")[1])).digest("hex");
+    const exp = Math.floor(Date.now() / 1000) + 3 * 3600;
+    await db.prepare("UPDATE sessions SET expires = ? WHERE token_hash = ?").bind(exp, sess).run();
+    const so = await socket(st);
+    await hello(so, dev1);
+    return { so, expMs: exp * 1000 };
+  };
+  /** Until `f` holds, or `pend` (a request's answer) has come without it: false then */
+  const beforeAnswer = async (pend, f) => {
+    let over = false;
+    pend.then(() => (over = true));
+    for (;;) {
+      if (await f()) return true;
+      if (over) return false;
+      await sleep(50);
+    }
+  };
+  /** `o`'s checkpoint session clock at the moment `t` while `f` runs; the real clock again however it goes (the account is shared by later rows) */
+  const atSessionTime = async (o, t, f) => {
+    await o.testCkSessionSkew({ ms: t - Date.now() });
+    try {
+      return await f();
+    } finally {
+      await o.testCkSessionSkew({ ms: 0 });
+    }
+  };
+  /** `sock`'s checkpoint held at the account's pin, then let on by `letOn(open)`: refused there as `refusal`, before the forward */
+  const atPin = async (label, d, base, H, sock, letOn, refusal) => {
     const ix = await mk6(d, base);
-    await ask(sock, { t: "pull", doc: d, epoch: 1, after: 0 });
+    await sock.ask({ t: "pull", doc: d, epoch: 1, after: 0 }, { wait: 30_000 });
     await acct.testCkHold({ name: `pin:${d}` });
     await acct.testCkHold({ name: `forward:${d}` });
-    const pend = sock.ask({ t: "snapshot", doc: d, at_seq: 2, ...H, cut_patch: ix[1] }).catch(() => null);
-    ok(await until(async () => (await holdsOf(d)).some((h) => h.state === "intent")), `BH-0a-2 (${label}): (held at the pin)`);
-    await during();
-    await acct.testCkOpen({ name: `pin:${d}` });
-    await sleep(1000);
+    const pend = sock.ask({ t: "snapshot", doc: d, at_seq: 2, ...H, cut_patch: ix[1] }, { wait: 120_000 }).catch(() => null);
+    ok(await beforeAnswer(pend, () => acct.testCkWaiting({ name: `pin:${d}` })) && (await holdsOf(d))[0]?.state === "intent", `BH-0a-2 (${label}): (held at the pin)`);
+    // (answered, or at the forward's gate, which a refusal at the pin never reaches)
+    const reached = await letOn(async () => {
+      await acct.testCkOpen({ name: `pin:${d}` });
+      return beforeAnswer(pend, () => acct.testCkWaiting({ name: `forward:${d}` }));
+    });
     const hs = (await holdsOf(d)).map((h) => h.state), ps = (await acct.testCkPins({ doc: d })).pins;
     await acct.testCkOpen({ name: `forward:${d}` });
-    await pend;
-    ok(!hs.includes("pinned") && !hs.includes("intent") && ps.every((p) => p.sha256 !== H.sha256), `BH-0a-2 (${label}): refused at the pin's compare-and-set: the hold never pinned, no pin: ` + JSON.stringify({ holds: hs, pins: ps.length }));
-    ok(await goneLong(d), `BH-0a-2 (${label}): (nothing left)`);
+    const a = await pend;
+    ok(!reached && a?.t === "error" && refusal(a) && JSON.stringify(hs) === '["settled"]' && ps.every((p) => p.sha256 !== H.sha256), `BH-0a-2 (${label}): refused at the pin's compare-and-set: the hold never pinned, no pin: ` + JSON.stringify({ reached, answer: a, holds: hs, pins: ps.length }));
+    ok(await gone(d), `BH-0a-2 (${label}): (nothing left)`);
   };
   {
-    const st17 = await signIn(CK4);
-    const sess17 = createHash("sha256").update(decodeURIComponent(st17.split("=")[1])).digest("hex");
-    const exp17 = Math.floor(Date.now() / 1000) + 10;
-    await db.prepare("UPDATE sessions SET expires = ? WHERE token_hash = ?").bind(exp17, sess17).run();
-    const s17 = await socket(st17);
-    await hello(s17, dev1);
-    const H17 = await blob("n17");
-    await acct.testPinMs({ ms: 20_000 });
-    await atPin("N17", "c0a200000033", 1900, H17, s17, () => sleep(Math.max(0, exp17 * 1000 - Date.now()) + 300));
-    await acct.testPinMs({ ms: 0 });
+    const { so, expMs } = await session3h(), H17 = await blob("n17");
+    await atPin("N17", "c0a200000033", 1900, H17, so, (open) => atSessionTime(acct, expMs + 1000, open), (a) => a.code === "forbidden" && a.detail?.message === "this session was ended");
   }
   {
     const H16 = await blob("n16");
-    await atPin("N16", "c0a200000034", 2000, H16, s, () => acct.testHoldingSize({ sha256: H16.sha256, size: H16.bytes + 1 }));
+    await atPin("N16", "c0a200000034", 2000, H16, s, async (open) => { await acct.testHoldingSize({ sha256: H16.sha256, size: H16.bytes + 1 }); return open(); }, (a) => a.code === "invalid" && a.detail?.why === "bytes");
   }
   // ---- P2: a forward with no session expiry is refused at the commit (the expiry is required, not only checked)
   await effect("c0a200000035", 2100, "its forward carrying no session expiry", () => sleep(400), 3_600_000, false, { session_expires: undefined });
@@ -6441,54 +6695,54 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok(st14 === "settled" && pb2.length === 1 && pb2[0].state === "held", "BH-0a-2 (N14): …and once a lookup answers: settled, the pin held: " + JSON.stringify({ st14, pins: pb2.map((p) => p.state) }));
     ok(await gone(d), "BH-0a-2 (N14): (nothing left)");
   }
-  // ---- P7 and N18, with a session that expires while its checkpoint waits: P7, held in the document after the account
-  // forwarded it: refused at the commit, so the account forwarded the session's attested expiry; N18, held at the
-  // account's forward: refused there, never forwarded (the document's own gate, held too, never reached)
-  const shortSession = async (sec) => {
-    const st = await signIn(CK4);
-    const sess = createHash("sha256").update(decodeURIComponent(st.split("=")[1])).digest("hex");
-    const exp = Math.floor(Date.now() / 1000) + sec;
-    await db.prepare("UPDATE sessions SET expires = ? WHERE token_hash = ?").bind(exp, sess).run();
-    const so = await socket(st);
-    await hello(so, dev1);
-    return { so, expMs: exp * 1000 };
-  };
+  // ---- P7 and N18, with a session that ends while its checkpoint waits: P7, held in the document after the account
+  // forwarded it: refused at the commit once the session's attested expiry has passed, and committed before it, though
+  // the forward's own deadline has passed on that clock (so the expiry forwarded is the session's, not the pin's); N18,
+  // held at the account's forward: refused there, never forwarded (the document's own gate, held too, never reached).
+  // Neither waits on real time: the session lasts 3 h, and its clock is stepped on the object that judges it (#13335)
   {
     const d = "c0a20000003a", i7 = await mk6(d, 2600), D7 = stub(d), H7 = await blob("p7");
-    const { so, expMs } = await shortSession(10);
-    await acct.testPinMs({ ms: 20_000 });
-    await ask(so, { t: "pull", doc: d, epoch: 1, after: 0 });
-    await D7.hold({ name: "snapshot:2" });
-    const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H7, cut_patch: i7[1] }).catch(() => null);
-    ok(await until(async () => (await holdsOf(d)).some((h) => h.state === "pinned")), "BH-0a-2 (P7): (forwarded, held in the document)");
-    await sleep(Math.max(0, expMs - Date.now()) + 300);
-    await D7.open({ name: "snapshot:2" });
-    await pend;
-    const settled7 = await until(async () => !(await holdsOf(d)).some((h) => h.state === "pinned"));
-    const k7 = await D7.testCk();
-    ok(settled7 && k7.kept.length === 0 && !k7.marker, "BH-0a-2 (P7): its session expired while the forward was held in the document: refused at the commit, nothing committed (the forward carried the attested expiry): " + JSON.stringify({ settled7, kept: k7.kept.length }));
-    await acct.testPinMs({ ms: 0 });
-    ok(await goneLong(d), "BH-0a-2 (P7): (nothing left)");
+    const { so, expMs } = await session3h();
+    await so.ask({ t: "pull", doc: d, epoch: 1, after: 0 }, { wait: 30_000 });
+    // (the same checkpoint twice, held in the document each time while its session's clock is stepped; both answers and holds)
+    const held = async (label, when) => {
+      await D7.hold({ name: "snapshot:2" });
+      const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H7, cut_patch: i7[1] }, { wait: 120_000 }).catch(() => null);
+      ok(await beforeAnswer(pend, async () => (await D7.testWaiting()).includes("snapshot:2")), `BH-0a-2 (P7): (forwarded, held in the document: ${label})`);
+      const h = (await holdsOf(d))[0], t = when(Number(h?.expires));
+      const a = await atSessionTime(D7, t, async () => { await D7.open({ name: "snapshot:2" }); return pend; });
+      const k = await D7.testCk(), hs = (await holdsOf(d)).map((x) => x.state);
+      ok(await gone(d), `BH-0a-2 (P7): (nothing left: ${label})`);
+      return { a, t, pin: Number(h?.expires), kept: k.kept.length, marker: !!k.marker, holds: hs };
+    };
+    const end = await held("past the session's end", () => expMs + 1000);
+    ok(end.a?.t === "error" && end.a.code === "forbidden" && end.a.detail?.message === "this session has expired" && end.kept === 0 && !end.marker && JSON.stringify(end.holds) === '["settled"]', "BH-0a-2 (P7): its session expired while the forward was held in the document: refused at the commit, nothing committed: " + JSON.stringify(end));
+    const live = await held("before the session's end", (pin) => Math.floor((pin + expMs) / 2));
+    ok(live.pin < live.t && live.t < expMs && live.a?.t === "ack" && live.kept === 1, "BH-0a-2 (P7): …and with that clock past the forward's deadline but before the session's end: acknowledged and kept (the forward carried the attested expiry, not its own): " + JSON.stringify(live));
   }
   {
     const d = "c0a20000003b", i18 = await mk6(d, 2700), D18 = stub(d), H18 = await blob("n18");
-    const { so, expMs } = await shortSession(10);
-    await acct.testPinMs({ ms: 20_000 });
-    await ask(so, { t: "pull", doc: d, epoch: 1, after: 0 });
+    const { so, expMs } = await session3h();
+    await so.ask({ t: "pull", doc: d, epoch: 1, after: 0 }, { wait: 30_000 });
     await acct.testCkHold({ name: `forward:${d}` });
     await D18.hold({ name: "snapshot:2" });
-    const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H18, cut_patch: i18[1] }).catch(() => null);
-    ok(await until(async () => (await holdsOf(d)).some((h) => h.state === "pinned")), "BH-0a-2 (N18): (held at the account's forward)");
-    await sleep(Math.max(0, expMs - Date.now()) + 300);
-    await acct.testCkOpen({ name: `forward:${d}` });
-    const settled18 = await until(async () => !(await holdsOf(d)).some((h) => h.state === "pinned"), 3000);
+    const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H18, cut_patch: i18[1] }, { wait: 120_000 }).catch(() => null);
+    ok(await beforeAnswer(pend, () => acct.testCkWaiting({ name: `forward:${d}` })) && (await holdsOf(d))[0]?.state === "pinned", "BH-0a-2 (N18): (held at the account's forward)");
+    // (the account settles the hold before it answers, so the hold is looked at once, after its answer; or once the
+    // document's gate is reached, which a refusal at the account never does)
+    let reached = false;
+    const a18 = await atSessionTime(acct, expMs + 1000, async () => {
+      await acct.testCkOpen({ name: `forward:${d}` });
+      reached = await beforeAnswer(pend, async () => (await D18.testWaiting()).includes("snapshot:2"));
+      return reached ? null : pend;
+    });
     const h18 = (await holdsOf(d)).map((h) => h.state);
     await D18.open({ name: "snapshot:2" });
     await pend;
     const k18 = await D18.testCk();
-    ok(settled18 && k18.kept.length === 0, "BH-0a-2 (N18): its session expired while held at the account's forward: refused there, its hold settled while the document's gate was still held (never forwarded), nothing committed: " + JSON.stringify({ holds: h18, kept: k18.kept.length }));
-    await acct.testPinMs({ ms: 0 });
-    ok(await goneLong(d), "BH-0a-2 (N18): (nothing left)");
+    // (the account's own refusal, not any answer)
+    ok(!reached && a18?.t === "error" && a18.code === "forbidden" && a18.detail?.message === "this session was ended" && JSON.stringify(h18) === '["settled"]' && k18.kept.length === 0, "BH-0a-2 (N18): its session expired while held at the account's forward: refused there, its hold settled while the document's gate was still held (never forwarded), nothing committed: " + JSON.stringify({ reached, answer: a18, holds: h18, kept: k18.kept.length }));
+    ok(await gone(d), "BH-0a-2 (N18): (nothing left)");
   }
   // ---- D18: a commit's reclaim takes a retired epoch's checkpoints before the current epoch's (r9 §6.4 step 2): one
   // checkpoint in epoch 1, a clear (its retirement held), then two in epoch 2 with K = 2: the epoch-1 one goes to debt
@@ -6529,8 +6783,6 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const d7 = "c0a200000029", i7 = await mk6(d7, 900);
   await ask(s, { t: "pull", doc: d7, epoch: 1, after: 0 });
   const Q = await blob("ck1 another attempt");
-  // (pins of 10 s for this trace, not the tests' 1 s: its steps outlast that, and a lapsed pin is decided by the alarm)
-  await acct.testPinMs({ ms: 10_000 });
   await acct.testCkHold({ name: `forward:${d7}` });
   const pend7 = s.ask({ t: "snapshot", doc: d7, at_seq: 2, ...Q, cut_patch: i7[1] }).catch(() => null);
   ok(await until(async () => (await holdsOf(d7)).some((h) => h.state === "pinned")), "BH-0a-2 CK-1: (held at the forward, pinned)");
@@ -6542,7 +6794,6 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(q2.length === 1 && q2[0].state === "pending", "BH-0a-2 CK-1: a settlement drops only its own pin's generation: the one the old request took since stays, pending: " + JSON.stringify(q2));
   await acct.testCkOpen({ name: `forward:${d7}` });
   await pend7;
-  await acct.testPinMs({ ms: 0 });
   ok(await gone(d7), "BH-0a-2 CK-1: (its row reconciled away)");
 
   // ---- r9 §5.3: a revoked owner session's tokens are dead: the same device's other live connection can use one before
@@ -6567,6 +6818,72 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   x = await inTime(d6, () => ask(s, { t: "snapshot", doc: d6, at_seq: 6, ...K2, cut_patch: i6[5] }));
   ok(x?.code === "invalid" && x.detail?.why === "not_materialized", "BH-0a-2 §5.3: after that session is revoked, its token gives no coverage (nor does what was served before): not_materialized: " + JSON.stringify(x?.detail ?? x?.t));
   s.ws.close();
+}
+
+// ---- the marks on a long log: a device proves its place, also where the log went back (marks.ts)
+{
+  const s0 = await signIn(A), acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(A)));
+  const COVERED = ["device", "dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent", "head", "adds", "releases", "chain_gen", "signer", "sig"];
+  const say = async (device, extra, after = 0) => {
+    const x = await socket(s0);
+    x.send({ t: "hello", v: 3, device, name: "test", index_after: after, ...extra });
+    const w = await x.next((m) => m.t === "welcome" || m.t === "error");
+    return { x, w, ix: w.t === "welcome" ? await x.next((m) => m.t === "index") : null };
+  };
+  /** The whole log and its digest at every seq, computed here without marks.ts's code */
+  const read = async () => {
+    const { x, ix } = await say("device-reader-1", {});
+    const ops = [...ix.ops], at = new Map();
+    for (let more = ix.more; more; ) {
+      const p = await x.ask({ t: "pull_index", after: ops.at(-1).seq });
+      ops.push(...p.ops);
+      more = p.more;
+    }
+    x.ws.close();
+    let d = "";
+    for (const o of ops) at.set(o.seq, (d = createHash("sha256").update("sagebrush sync mark 1\n" + d + "\n" + JSON.stringify([o.seq, ...COVERED.map((k) => o[k] ?? null)])).digest("hex")));
+    return { ops, at, head: ops.at(-1)?.seq ?? 0 };
+  };
+  const marksAt = (at, seqs) => seqs.map((seq) => ({ seq, digest: at.get(seq) }));
+  const asked = async (marks, after) => {
+    const { x, w } = await say("device-reader-1", { marks }, after);
+    x.ws.close();
+    return w;
+  };
+  const real = (await read()).head;
+  await acct.testLog({ to: real + 200 });
+  let { at, head } = await read();
+  const some = [head, head - 1, head - 63, head - 64, head - 65, real, 65, 64, 63, 1].filter((x, i, l) => l.indexOf(x) === i && x > 0).sort((a, b) => b - a);
+  let bad = "";
+  for (const q of some) {
+    const w = await asked(marksAt(at, some.filter((x) => x <= q)), q);
+    if (w.common !== q || w.place !== at.get(q)) bad += ` ${q}`;
+  }
+  ok(bad === "", `the digest at any place of a log of ${head} changes is the one a device computes from the pages:${bad}`);
+  // a log longer than one hello reads, as one from before the digests is
+  await acct.testLog({ to: head + 16_384 + 200 });
+  ({ at, head } = await read());
+  const first = await asked(marksAt(at, [head]), head), second = await asked(marksAt(at, [head]), head);
+  ok(first.t === "welcome" && !("common" in first) && !("place" in first) && second.common === head && second.place === at.get(head), "a log not read yet: no common and no place, then both on a later hello: " + JSON.stringify([first.common, second.common, head]));
+  // back to an older copy, then another change, and a change sent again: the same entry at the same seq
+  const send1 = async (device, path, t) => {
+    const { x, w } = await say(device, {}, head);
+    const r = await x.ask({ t: "ops", ops: [{ dseq: w.next_dseq, t, by: "person", op: "mkdir", path, kind: "folder" }] });
+    x.ws.close();
+    return r.ops?.[0].seq;
+  };
+  const base = head;
+  await send1("device-marks-01", "/marks old", 1790000000001);
+  await send1("device-marks-02", "/marks again", 1790000000002);
+  const was = await read(), marks = marksAt(was.at, [base + 2, base + 1, base]);
+  ok((await asked(marks, base + 2)).common === base + 2, "two changes more: in step");
+  await acct.testLog({ seq: base });
+  ok((await asked(marks, base)).common === base, "the server went back: the newest mark it still has");
+  await send1("device-marks-03", "/marks new", 1790000000003);
+  await send1("device-marks-02", "/marks again", 1790000000002);
+  await send1("device-marks-03", "/marks more", 1790000000004);
+  const now = await read(), w = await asked(marks, base + 2);
+  ok(JSON.stringify(now.ops.find((o) => o.seq === base + 2)) === JSON.stringify(was.ops.at(-1)) && w.common === base && w.place === now.at.get(base + 2) && w.place !== was.at.get(base + 2), "a change sent again that got its old seq doesn't hide another one before it: common is the last entry both logs have: " + JSON.stringify([w.common, base]));
 }
 
 // G-3a: the minimums (plan r4): sync JSON 2xx and 4xx

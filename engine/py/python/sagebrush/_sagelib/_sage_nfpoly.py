@@ -24,6 +24,7 @@ is negative (_element_key).
 from fractions import Fraction as _F
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
+from _parents import FactorizationOrder as _FactorizationOrder
 
 
 def _inexact_polynomial(x):
@@ -264,8 +265,22 @@ class PolynomialRing_nf_:
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
 
+    def is_integral_domain(self, proof=None):
+        """A polynomial ring over a number field is a domain.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a')['s'].is_integral_domain()
+            True
+        """
+        return True
+
+    def fraction_field(self):
+        from _sage_frac import FractionField_
+        return FractionField_(self)
+
     def __getitem__(self, names):
-        raise NotImplementedError("iterated polynomial rings over number fields are not available in sagebrush yet")
+        return _sa().PolynomialRing(self, names)
 
     def random_element(self, degree=2):
         """A random polynomial of the given degree (random coefficients from
@@ -546,7 +561,7 @@ class Polynomial_nf:
 
     # ---- printing
     def __repr__(self):
-        from _sage_modular import _poly_repr
+        from _sage_poly import _poly_repr
         return _poly_repr([repr(c) if c else 0 for c in self._c], self._ring._name, atomic=False)
 
     __str__ = __repr__
@@ -594,6 +609,9 @@ class Polynomial_nf:
     # ---- arithmetic
     def _coerce(self, b):
         R = self._ring
+        import _sage_nf
+        if _sage_nf._is_container(b):
+            return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
@@ -607,9 +625,9 @@ class Polynomial_nf:
                 return None
             return Polynomial_nf(R, b.list())
         # (an element of another number field doesn't coerce, though K(x)
-        # converts a rational one: mixed arithmetic is coercion, as Sage)
-        import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base:
+        # converts a rational one: mixed arithmetic is coercion, as Sage;
+        # an element of a cyclotomic field inside R's does)
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])
@@ -685,6 +703,10 @@ class Polynomial_nf:
         if mod is not None:
             mod = self._coerce_strict(mod, "pow")
             b = b % mod
+        elif e > 1 and len(self._c) > 1:
+            from _sage_poly import _admit_terms
+            d = (len(self._c) - 1) * e
+            _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
         while e:
             if e & 1:
                 r = r * b
@@ -773,6 +795,8 @@ class Polynomial_nf:
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
+        if _sage_nf._is_container(b):
+            return NotImplemented
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             return NotImplemented
         # (nor anything over another number field, a series over K say: its
@@ -794,7 +818,7 @@ class Polynomial_nf:
             if b is None:
                 return NotImplemented
         elif b._ring is not self._ring and b._ring != self._ring:
-            if len(self._c) > 1 or len(b._c) > 1:
+            if self.variable_name() != b.variable_name() or len(self._c) > 1 or len(b._c) > 1:
                 return False
             if not (self._ring._base == b._ring._base):
                 return NotImplemented
@@ -1209,6 +1233,10 @@ def _element_key(K):
     # coefficients h_i (-1)^(n - i).)
     s = -1 if K._uf[-1] < 0 else 1
     n = len(K._f) - 1
+    if n == 2 and K._embedding_key is not None:
+        # The chosen image supersedes the default root. The algebraic
+        # roots are ordered by real part, then by imaginary part.
+        s = 1 if K._embedding_key[1] else -1
     f = [_F(t) * s ** (n - i) for i, t in enumerate(K._f)]
 
     def co(x):
@@ -1263,7 +1291,7 @@ def _cmp_factor(s, t, cmp):
     return 0
 
 
-class NFFactorization(list):
+class NFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a number field: (factor,
     exponent) pairs and a unit, printed as Sage prints it.
 
@@ -1303,7 +1331,7 @@ class NFFactorization(list):
                     s = "(" + s + ")"
             parts.append(s if e == 1 else "%s^%d" % (s, e))
         out = " * ".join(parts)
-        if self._unit != 1:
+        if self._unit != 1 or not parts:
             out = "(%r) * " % (self._unit,) + out if parts else repr(self._unit)
         return out
 
