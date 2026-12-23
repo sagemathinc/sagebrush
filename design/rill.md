@@ -626,6 +626,8 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `pnorm` between half the smallest double and that double | `pnorm(-38.48)` | `0` | `4.940656e-324` (the nearest double) |
 | `pnorm` in the last digits: up to 5 units in the last place from R | `sprintf("%.17g", pnorm(-2.790989601076314))` | `"0.002627358025099071"` | `"0.0026273580250990728"` (exact here; largest error found in Rill: 3.8 units) |
 | `qnorm` of probabilities below `exp(-729)`: up to 2 units from R | `sprintf("%.17g", qnorm(-3.100935266679676e+125, log.p = TRUE))` | `"-7.8751955743075704e+62"` | `"-7.8751955743075686e+62"` (exact here; largest error found in Rill: 0.71 units) |
+| The last places of `qnorm` of a log probability | `sprintf("%.17g", qnorm(-443.52, log.p = TRUE))` | `"-29.638180203292194"` (5 units in the last place off) | `"-29.63818020329221"` (within 4 units; here the nearest double) |
+| `qnorm` of a log probability next to log(1/2) | `qnorm(-0.6931471805599452, log.p = TRUE)` | `2.782916e-16` (exactly 1.682108e-16) | `1.391458e-16` (nearer; one last place of `p` moves it by 1.4e-16) |
 | The log of an F density next to 1 | `df(1e-20, 2, 10, log = TRUE)` | `-1e-20` | `-1.2e-20` (exact) |
 | `pt`, `pf`, `dt`, `df` in the last digits | `sprintf("%.17g", pf(40, 3, 28, lower.tail = FALSE))` | `"2.9595879507409857e-10"` | `"2.9595879507409888e-10"` (the nearest double) |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |

@@ -1724,6 +1724,11 @@
    "class": "r-inexact",
    "reason": "exact: 1.7748443057223354e-30 (mpmath, 900 bits); R gives 0",
    "sha256": "bf42304519c8b8d5206a2038d3bf7a99518fed4507bdca341095272b738aa357"
+  },
+  "rill-tests/distributions/test_8.R#d8-qnorm-log-centre": {
+   "class": "r-inexact",
+   "reason": "the second quantile is exactly 1.6821e-16: Rill's value is 0.2 of what one last place of p moves it by off, R's 0.8 (design/rill.md section 14)",
+   "sha256": "353f935c3fb4c444c1070eefb1a3c8c2623850c9f816666e4a191f5249fcaf38"
   }
  },
  "format": 1

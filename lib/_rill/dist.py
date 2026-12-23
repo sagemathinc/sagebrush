@@ -8,7 +8,7 @@ argument gives NA if any argument is NA, else NaN; and a NaN computed from argum
 The numerics, on Python's math module (each function says its formulas and errors): the normal density by its formula,
 with z and its square in two doubles; the exponential functions by theirs, with rate x in two doubles; the normal tail
 by exp(-x^2/2) times the Taylor series or, far out, the asymptotic series of the rest (DLMF 7.12.1); the normal
-quantile by Wichura's AS 241 (PPND16) and by Newton's steps beyond its range; the binomial and Poisson probabilities
+quantile by Wichura's AS 241 (PPND16), refined in the tails for a log probability, and by Newton's steps beyond its range; the binomial and Poisson probabilities
 by Loader's saddle-point formulas, in doubles where a bound of a few ulps holds and otherwise in integers (their
 section says how).  The runtime's special functions (lib/_special.py) import NumPy at load, so they are not used here.
 """
@@ -413,27 +413,43 @@ def _qnorm_far(lp):
     return z
 
 
+def _qnorm_tail(ltail):
+    """The z >= 0 with log P(Z > z) = ltail, for exp(ltail) < 0.075."""
+    # (AS 241's error passes 1e-14 by r = 30, against mpmath)
+    r = math.sqrt(-ltail)
+    return _as241(None, r) if r <= 27.0 else _qnorm_far(ltail)
+
+
+def _qnorm_log(p, lower):
+    """The standard normal quantile of a probability given by its natural log, -Inf < p < 0: z with log P(Z <= z) = p, or
+    log P(Z > z) = p when not lower."""
+    # P = exp(p), and q = P - 1/2, from expm1 or exp, whichever is below 1/2 in size: an ulp of it is at most 2^-54, and that is
+    # what p's last place moves P by near z = 0.  AS 241's centre is |q| <= 0.425
+    q = math.expm1(p) + 0.5 if p > -LN2 else math.exp(p) - 0.5
+    if abs(q) <= 0.425:
+        z = abs(_as241(q, None))
+    else:
+        ltail = p if q < 0 else _log1mexp(p)
+        z = _qnorm_tail(ltail)
+        if z >= 2.8284271247461903 and ltail >= -729.0:
+            # (_qnorm_tail is AS 241 alone to -ltail = 27^2.  From z = sqrt(8) on, one step of ltail = log(_scaled_tail(z)) - z^2 / 2,
+            # solved for the z of the square, divides AS 241's error by z^2 >= 8.  Against mpmath, 1,500 points a range: at most
+            # 2 units in the last place with the step, 6.2 without; the centre and the tail below sqrt(8) at most 3.8, also beside
+            # the switches.  A Newton step on the fixed-point tail gives 0.5, at 20 to 200 microseconds instead of 3)
+            z = math.sqrt(2.0) * math.sqrt(math.log(_scaled_tail(z)) - ltail)
+    return -z if (q < 0) == lower else z
+
+
 def _qnorm_std(p, lower, log_p):
     """The standard normal quantile; p in range (boundaries handled by the caller)."""
     if log_p:
-        # (exp(p) decides only the side and the centre, |q| <= 0.425: there it is within 2^-54 of the probability, about what an
-        # ulp of p changes it by where q is near 0 (test_8.R, d8-qnorm-log-centre).  The tails take the logs themselves)
-        prob, lp, l1mp = math.exp(p), p, _log1mexp(p)
-    else:
-        # (the upper tail's log as log(1 - p), not log1p(-p): R 4.5.3's last bit in the tails, #16131.  It is only
-        # taken for p > 0.5, where 1 - p is exact)
-        prob, lp, l1mp = p, _ln(p), _ln(1.0 - p)
-    q = (prob - 0.5) if lower else (0.5 - prob)
+        return _qnorm_log(p, lower)
+    q = (p - 0.5) if lower else (0.5 - p)
     if abs(q) <= 0.425:
         return _as241(q, None)
-    # (the smaller tail's log: of the lower tail when q < 0, of the upper otherwise)
-    if q < 0:
-        ltail = lp if lower else l1mp
-    else:
-        ltail = l1mp if lower else lp
-    r = math.sqrt(-ltail)
-    # (AS 241's error passes 1e-14 by r = 30, against mpmath)
-    z = _as241(None, r) if r <= 27.0 else _qnorm_far(ltail)
+    # (the smaller tail's log.  log(1 - p), not log1p(-p): R 4.5.3's last bit in the tails, #16131.  It is only taken for p > 0.5,
+    # where 1 - p is exact)
+    z = _qnorm_tail(_ln(p) if p < 0.5 else _ln(1.0 - p))
     return -z if q < 0 else z
 
 
