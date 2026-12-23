@@ -13,6 +13,7 @@ import { registerWorkersShim } from "../workers-shim";
 import { PortableRuntime } from "../runtime";
 import { ActorRefused, type FaultPhase, type GroupInfo } from "../actor";
 import { PortableD1, gatedD1 } from "../d1";
+import { DiskGate, setGate } from "../disk-gate";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,7 +29,9 @@ async function serve(dir: string): Promise<void> {
   exitWithParent();
   registerWorkersShim();
   (globalThis as { __SAGEBRUSH_LTI_TEST__?: boolean }).__SAGEBRUSH_LTI_TEST__ = true;
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(dir, "state"), { recursive: true });
+  // (as a served site: every database through the disk gate)
+  setGate(new DiskGate(join(dir, "state")));
   const content = new PortableD1(join(dir, "lti-content.sqlite"));
   if (!content.db.query("SELECT 1 FROM sqlite_master WHERE name = 'gate_calls'").get()) {
     const migrations = join(dirname(import.meta.path), "../../lti/migrations/content");
@@ -183,10 +186,10 @@ function gateDb<T>(dir: string, f: (db: Database) => T): T {
     db.close();
   }
 }
-const indexRows = (dir: string): Row[] => {
+const indexRows = (dir: string, table = "object_alarms"): Row[] => {
   const db = new Database(join(dir, "state", "runtime.sqlite"), { readonly: true });
   try {
-    return db.query("SELECT class, name, at FROM alarms").all() as Row[];
+    return db.query(`SELECT class, name, at FROM ${table}`).all() as Row[];
   } finally {
     db.close();
   }
@@ -359,31 +362,42 @@ async function failing(root: string): Promise<Row> {
 }
 
 async function renamed(root: string): Promise<Row> {
-  // (the runtime's table by its name before December 23, 2026, alone, or beside the new one as after an older build ran
-  // again: the alarm it holds is kept, and runs)
+  // (the runtime's tables by their names before December 23, 2026: "old": a first upgrade, the data an older build's;
+  // "both": an older build ran again on newer data and set an alarm of its own; "unseen": it ran again, opened the
+  // object, didn't see the newer build's alarm and removed its own index's entry.  Each alarm runs, with the disk gate on)
   const out: Row = {};
-  for (const both of [false, true]) {
-    const dir = join(root, `renamed-${both}`);
+  for (const how of ["old", "both", "unseen"]) {
+    const dir = join(root, `renamed-${how}`);
     let s = await primed(dir, 60_000);
     await kill(s);
     const objects = join(dir, "objects", GATE);
     const db = new Database(join(objects, readdirSync(objects).find((f) => f.endsWith(".sqlite"))!));
-    const due = Date.now() + 1000;
-    db.run("ALTER TABLE _cf_portable_alarm RENAME TO _portable_alarm");
-    db.query("UPDATE _portable_alarm SET at = ?").run(due);
-    if (both) db.run("CREATE TABLE _cf_portable_alarm (id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0); INSERT INTO _cf_portable_alarm VALUES (1, 4102444800000, 0)");
-    db.close();
-    // (what the index knows of it: due with the rest, as an older build's own commit left it)
     const index = new Database(join(dir, "state", "runtime.sqlite"));
-    index.query("UPDATE alarms SET at = ?").run(due);
+    const due = Date.now() + 1000;
+    const table = "(id INTEGER PRIMARY KEY CHECK (id = 1), at INTEGER NOT NULL, retries INTEGER NOT NULL DEFAULT 0)";
+    if (how === "old") {
+      db.run("ALTER TABLE _cf_portable_alarm RENAME TO _portable_alarm");
+      db.query("UPDATE _portable_alarm SET at = ?").run(due);
+      index.run("DROP TABLE object_alarms");
+    } else if (how === "both") {
+      db.run(`CREATE TABLE _portable_alarm ${table}`);
+      db.query("INSERT INTO _portable_alarm VALUES (1, ?, 0)").run(due);
+    } else {
+      db.run(`CREATE TABLE _portable_alarm ${table}`);
+      db.query("UPDATE _cf_portable_alarm SET at = ?").run(due);
+      index.query("UPDATE object_alarms SET at = ?").run(due);
+    }
+    if (how !== "unseen") index.query("INSERT INTO alarms VALUES (?, ?, ?)").run(GATE, NAME, due);
+    db.close();
     index.close();
     s = await start(dir);
-    await until(async () => { const h = await health(s); return h.alarmLog.find((l: Row) => l.outcome === "ran") ? h : undefined; }, "the alarm of the old table ran", 20_000);
+    await until(async () => { const h = await health(s); return h.alarmLog.find((l: Row) => l.outcome === "ran") ? h : undefined; }, `the alarm ran (${how})`, 20_000);
     const calls = await chain(s);
     await kill(s);
     const tables = gateDb(dir, (d) => (d.query("SELECT name FROM sqlite_master WHERE name LIKE '%portable_alarm'").all() as Row[]).map((r) => r.name));
-    check(calls.some((c) => c.kind === "checkpoint") && tables.join() === "_cf_portable_alarm", "the old table's alarm did its work, and only the new table is left", { calls, tables });
-    out[both ? "both" : "old"] = tables;
+    const older = indexRows(dir, "alarms");
+    check(calls.some((c) => c.kind === "checkpoint") && tables.join() === "_cf_portable_alarm" && older.length === 0, "the alarm did its work, only the new table is left, and nothing in the older index", { how, calls, tables, older });
+    out[how] = tables;
   }
   return out;
 }

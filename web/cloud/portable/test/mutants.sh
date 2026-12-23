@@ -89,9 +89,11 @@ mutant index-not-widened alarm-index '  private widenAlarm(cls: string, name: st
     if (at === null) return;' '  private widenAlarm(cls: string, name: string, at: number | null): void {
     return;'
 mutant widen-deletes alarm-index '    if (at === null) return;
-    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")' '    if (at === null) { this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name); return; }
-    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")'
-mutant widen-moves-later alarm-index 'DO UPDATE SET at = min(at, excluded.at)' 'DO UPDATE SET at = excluded.at'
+    this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")' '    if (at === null) { this.index.query("DELETE FROM object_alarms WHERE class = ? AND name = ?").run(cls, name); return; }
+    this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")'
+mutant widen-moves-later alarm-index 'VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)' 'VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = excluded.at'
+mutant older-index-not-read alarms:renamed '    this.index.run("INSERT INTO object_alarms (class, name, at) SELECT' '    void ("INSERT INTO object_alarms (class, name, at) SELECT'
+mutant older-index-entry-kept alarms:renamed '    this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);' ''
 mutant no-startup-discovery alarms:overdue '  start(): void {
     this.schedule();' '  start(): void {'
 mutant stub-not-gated contract:outbound '      caller?.beforeOutbound(what);

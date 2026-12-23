@@ -197,7 +197,7 @@ function renameAlarm(db: Database): void {
   db.transaction(() => {
     db.run("INSERT OR REPLACE INTO _cf_portable_alarm (id, at, retries) SELECT id, at, retries FROM _portable_alarm");
     db.run("DROP TABLE _portable_alarm");
-  }).immediate();
+  })();
 }
 
 export class PortableActor {

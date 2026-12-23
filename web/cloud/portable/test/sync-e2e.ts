@@ -190,7 +190,8 @@ async function main(root: string): Promise<Row> {
   const d2 = await Socket.open(s.url, cookie2);
   d2.ws.send(JSON.stringify(hello));
   const welcome2 = await d2.wait((m) => m.t === "welcome");
-  check(en3.generation > en2.generation && welcome2.next_dseq === 1 && !JSON.stringify(d2.msgs).includes("/gone"), "sync turned on again: a new registration, with nothing of the deleted one", { en3, welcome2 });
+  const index2 = await d2.wait((m) => m.t === "index");
+  check(en3.generation > en2.generation && welcome2.next_dseq === 1 && index2.ops.length === 0 && !JSON.stringify(d2.msgs).includes("/gone"), "sync turned on again: a new registration, with nothing of the deleted one", { en3, welcome2, index2 });
 
   // (a sign-out whose revocation can't be recorded fails (503), and the session stays.  A failed BEGIN is a disk error:
   // the whole site stops (disk-gate.ts), so the session is read from the database itself; this is the run's last step)
