@@ -44,7 +44,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, HiddenCall, Lang, Missing, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, HiddenCall, Lang, Missing, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -345,7 +345,8 @@ def _identical(x, y):
             if x.type != y.type or len(x.data) != len(y.data) or not _same_elements(x.type, x.data, y.data):
                 return False
         elif isinstance(x, RList) and isinstance(y, RList):
-            if len(x.data) != len(y.data):
+            # (a pairlist isn't a list: R 4.5.3, identical(x, as.list(x)) is FALSE for formals)
+            if len(x.data) != len(y.data) or isinstance(x, RPairlist) != isinstance(y, RPairlist):
                 return False
             todo.extend(zip(x.data, y.data))
         elif type(x) is Lang and type(y) is Lang:

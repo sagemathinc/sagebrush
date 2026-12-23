@@ -254,9 +254,8 @@ def with_(sess, call, args):
             if len(sess.stacks) == 1 and (sess.handlers or sess.restarts):
                 from .errors import frame_names
                 outer, whole = frame_names(sess, sess.stacks[0])
-                if whole:
-                    raise NotSupported("an error inside with() in a condition's handler")
-                frames = outer + frames
+                # (under suppressWarnings() and in a running handler R's line stops above with(): call_context)
+                frames = outer if whole else outer + frames
             from .errors import _calls_line
             if _calls_line(frames) is None:
                 raise NotSupported("an already shortened \"Calls:\" line inside with()")

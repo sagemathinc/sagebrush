@@ -122,6 +122,9 @@ def _force(value, call):
     if (isinstance(value, RVector) and value.attrs and "dim" in value.attrs and "class" in value.attrs
             and "table" in value.attrs["class"].data):
         raise NotSupported("%s() of a table" % call.fn.name)
+    if isinstance(value, RPairlist):
+        from .language import refuse_pairlist
+        refuse_pairlist(getattr(call.fn, "name", None))
     return value
 
 
@@ -953,6 +956,9 @@ def ifelse(sess, call):
             if vals.get(name, MISSING) is MISSING:
                 raise RError('argument "%s" is missing, with no default' % name, call)
             value = yield vals[name]
+            if isinstance(value, RPairlist):
+                from .language import refuse_pairlist
+                refuse_pairlist("ifelse")
             if value is NULL:
                 # (R repeats the branch, which warns, then finds nothing to put there, R 4.5.3)
                 from .dates import _bare

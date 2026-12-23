@@ -173,6 +173,36 @@
    "status": 1,
    "stderr": "Error in g.default(structure(1, class = \"a\"), sqrt(4)) : \n  unused argument (b)\nCalls: g -> g.a -> NextMethod\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "handler-sees-list-comparison-warnings-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "longer object length is not a multiple of shorter object length \nW longer object length is not a multiple of shorter object length \nW NAs introduced by coercion \n[1]    NA  TRUE FALSE\nW longer object length is not a multiple of shorter object length \nlist(\"a\", 2, 3) == c(1, 2)\n[1]    NA  TRUE FALSE\nreached\nreached\n[1]    NA  TRUE FALSE\n"
+  },
+  {
+   "id": "handler-called-once-for-rep-times",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W NAs introduced by coercion \nE invalid 'times' argument \n"
+  },
+  {
+   "id": "error-in-with-under-suppressWarnings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n[1] \"object 'nosuch' not found\"\n[1] \"on\"\n"
+  },
+  {
+   "id": "tapply-missing-function-not-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "tapply-unknown-function-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'noSuchFun' of mode 'function' was not found\"\n"
   }
  ],
  "file": "rill-tests/conditions/test_5.R",

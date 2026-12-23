@@ -59,3 +59,35 @@ g <- function(x, ...) UseMethod("g"); g.a <- function(x) 1; g(structure(1, class
 g <- function(x, ...) UseMethod("g"); g.a <- function(x) 1; h <- function(...) g(structure(1, class = "a"), ..., 1 + 1); h(k = sqrt(4))
 #-- nextmethod-unused-argument
 g <- function(x, b) UseMethod("g"); g.a <- function(x, b) NextMethod(); g.default <- function(x) 1; g(structure(1, class = "a"), sqrt(4))
+
+#-- handler-sees-list-comparison-warnings-in-order
+tryCatch(list("a", 2, 3) == c(1, 2), warning = function(w) cat(conditionMessage(w), "\n"))
+r <- withCallingHandlers(list("a", 2, 3) == c(1, 2), warning = function(w) { cat("W", conditionMessage(w), "\n"); invokeRestart("muffleWarning") })
+print(r)
+tryCatch(list(list(1, 2), 2, 3) == c(1, 2), warning = function(w) cat("W", conditionMessage(w), "\n"), error = function(e) cat("E", conditionMessage(e), "\n"))
+f <- function() { r <- list("a", 2, 3) == c(1, 2); r }
+w <- tryCatch(f(), warning = function(w) w)
+print(conditionCall(w))
+x <- withCallingHandlers(suppressWarnings(list("a", 2, 3) == c(1, 2)), warning = function(w) cat("not reached\n"))
+print(x)
+x <- suppressWarnings(withCallingHandlers(list("a", 2, 3) == c(1, 2), warning = function(w) cat("reached\n")))
+print(x)
+
+#-- handler-called-once-for-rep-times
+tryCatch(withCallingHandlers(rep(1:2, times = c("a", "b")), warning = function(w) { cat("W", conditionMessage(w), "\n"); invokeRestart("muffleWarning") }), error = function(e) cat("E", conditionMessage(e), "\n"))
+
+#-- error-in-with-under-suppressWarnings
+r <- suppressWarnings(tryCatch(with(data.frame(a = 1), a + "b"), error = function(e) "caught"))
+print(r)
+r <- tryCatch(suppressWarnings(with(list(a = 1), nosuch)), error = function(e) conditionMessage(e))
+print(r)
+suppressWarnings(try(with(data.frame(a = 1), a + "b"), silent = TRUE))
+print("on")
+
+#-- tapply-missing-function-not-caught
+r <- tryCatch(tapply(c(1, 2, 4), c(1, 1, 2), "anyNA"), error = function(e) "no")
+print(as.vector(r))
+
+#-- tapply-unknown-function-caught
+r <- tryCatch(tapply(c(1, 2, 4), c(1, 1, 2), "noSuchFun"), error = function(e) conditionMessage(e))
+print(r)

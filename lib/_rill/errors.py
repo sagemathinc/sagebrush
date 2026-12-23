@@ -1,6 +1,8 @@
 """What an error or a warning needs, loaded at the first of them: the call R shows it under, the frames its "Calls:"
 line lists, its text, and the report of an error whose exit expressions a jump leaves."""
 
+import contextlib
+
 from . import fmt
 from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, EnvFrame, NotSupported, RError, Shortened, _aliased,
                    _DefaultCall, _is_forcing, is_plain, method_call)
@@ -184,6 +186,31 @@ def warn(sess, message, call, caller):
         if warned(sess, message if caller is None else clipped(full), call, caller is False):
             return
     sess.queue_warning(message, call)
+
+
+@contextlib.contextmanager
+def signalled_after(sess):
+    """For a step whose warnings Rill's code puts in R's order, drops or renames in sess.warnings after raising them: a
+    handler is given them as they are left there, when the step is done, and before an error that ends it."""
+    if sess.handlers is None:
+        yield
+        return
+    handlers, queued = sess.handlers, sess.warnings
+    sess.handlers, sess.warnings = None, []
+    refused = False
+    try:
+        yield
+    except NotSupported:
+        refused = True
+        raise
+    finally:
+        raised = sess.warnings
+        sess.handlers, sess.warnings = handlers, queued
+        if not refused and not handlers[0].suppresses():
+            from .conditions import warned
+            for call, message in raised:
+                if not warned(sess, message, call, False):
+                    sess.queue_warning(message, call)
 
 
 def _running(sess, frame):

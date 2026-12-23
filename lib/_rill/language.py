@@ -1003,13 +1003,48 @@ for _f in ("is.character", "is.numeric", "is.logical", "is.double", "is.integer"
     ADAPTED[_f] = _no
 
 
+# the builtins that give R 4.5.3's value or error for a pairlist among their arguments, seven calls of each compared
+# (f(x), f(x, 1), f(1, x), f(x, x), f(list(1, 2), x), and with a function before or after x), and those that only pass
+# a value on or keep it
+_TAKES_PAIRLISTS = frozenset((
+    "Filter", "Map", "Reduce", "[", "[[", "[[<-", "$", "$<-", "all.names", "as.call", "as.character", "as.complex",
+    "as.double", "as.expression", "as.integer", "as.list", "as.logical", "as.numeric", "attributes", "c", "class", "deparse",
+    "deparse1", "dim", "dimnames", "expression", "identical", "identity", "interaction", "invisible", "lapply", "length", "levels",
+    "list", "message", "mode", "names", "names<-", "ncol", "nrow", "oldClass", "paste", "paste0", "print", "sapply", "vapply",
+    "seq_along", "simpleCondition", "simpleError", "simpleMessage", "simpleWarning", "errorCondition", "warningCondition",
+    "storage.mode", "structure", "summary", "typeof", "unclass", "unlist", "==", "!=", "isTRUE", "isFALSE", "array",
+    "is.array", "is.call", "is.character", "is.complex", "is.double", "is.environment", "is.expression", "is.factor",
+    "is.function", "is.integer", "is.language", "is.list", "is.logical", "is.matrix", "is.name", "is.null", "is.numeric", "is.object",
+    "is.ordered", "is.pairlist", "is.symbol", "is.vector", "is.data.frame", "inherits",
+    "assign", "get", "get0", "exists", "eval", "evalq", "eval.parent", "local", "with", "try", "tryCatch", "withCallingHandlers",
+    "withRestarts", "suppressWarnings", "suppressMessages", "suppressPackageStartupMessages", "stop", "warning", "signalCondition",
+    "return", "force", "Recall", "Tailcall", "Exec", "function", "body", "formals", "args", "substitute", "bquote", "delayedAssign",
+    "attr", "attr<-", "is.primitive", "callCC", "on.exit", "missing", "nargs", "invokeRestart"))
+
+
+def refuse_pairlist(name, always=False):
+    """Refuse a pairlist given to builtin name, unless it takes one as R does.  It passes for a list, being one of ours,
+    where R's functions differ on the two: head(x) keeps it a pairlist, rep(x), match(1, x) and lengths(x) are errors,
+    and a data frame's column of it stays one."""
+    if always or name not in _TAKES_PAIRLISTS:
+        raise NotSupported("%s() of a pairlist, such as a function's formals" % name)
+
+
 def adapt(sess, f, name, call, args):
     """The value of builtin f, named name, on arguments with a language object among them; None to run f itself."""
     if name in ("<-", "=", "<<-"):
         # (a replacement function runs under the assignment's own call)
         name = next((n for n in ("[[<-", "$<-", "[<-", "names<-") if sess.builtins.get(n) is f), None)
+    pairlist = any(isinstance(a, RPairlist) for _, a in args)
+    if pairlist and name in ("$<-", "[[<-"):
+        from .frames import is_df
+        if is_df(args[0][1]):
+            refuse_pairlist(name, True)
     run = ADAPTED.get(name)
-    return run(sess, f, call, args) if run is not None and args else None
+    v = run(sess, f, call, args) if run is not None and args else None
+    if v is None and pairlist:
+        refuse_pairlist(name)
+    return v
 
 
 ENTRIES = {"substitute": substitute, "bquote": bquote, "deparse": deparse, "deparse1": deparse1, "expression": expression,

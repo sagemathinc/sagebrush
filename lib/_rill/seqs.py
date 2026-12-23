@@ -600,16 +600,18 @@ def _times(sess, v):
             "closure" if isinstance(v, RClosure) else v.typeof if hasattr(v, "typeof") else "builtin"))
     else:
         raise NotSupported("rep() with this kind of times")
+    from .errors import signalled_after
     out = []
     for p in parts:
-        seen = len(sess.warnings)
-        if p.type == "character":
-            out.extend(first_number(sess, RVector("character", [e])) for e in p.data)
-        elif p.type == "complex":
-            out.extend(real_part(sess, e) for e in p.data)
-        else:
-            out.append(p.data[0])
-        del sess.warnings[seen + 1:]
+        with signalled_after(sess):
+            seen = len(sess.warnings)
+            if p.type == "character":
+                out.extend(first_number(sess, RVector("character", [e])) for e in p.data)
+            elif p.type == "complex":
+                out.extend(real_part(sess, e) for e in p.data)
+            else:
+                out.append(p.data[0])
+            del sess.warnings[seen + 1:]
     return out
 
 

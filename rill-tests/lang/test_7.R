@@ -24,3 +24,36 @@ k <- function(f) length(deparse(call("{", call(f, quote(if (a) b else c), 1, 1, 
 k <- function(f) length(deparse(call("{", call(f, quote(if (a) b else c), 1, 1, 1)))); n <- vapply(c("expm1", "expression", "floor", "forceAndCall", "gamma", "gc.time", "globalenv", "interactive", "invisible", "is.array", "is.atomic", "is.call", "is.character", "is.complex", "is.double", "is.environment", "is.expression", "is.finite", "is.function", "is.infinite", "is.integer", "is.language", "is.list", "is.logical", "is.matrix", "is.na", "is.name", "is.nan", "is.null", "is.numeric", "is.object", "is.pairlist", "is.raw", "is.recursive", "is.single", "is.symbol", "isS4", "lazyLoadDBfetch", "length", "length<-", "levels<-", "lgamma", "list", "log", "log10", "log1p", "log2", "max", "min", "missing", "names", "names<-", "nargs", "next", "nzchar", "oldClass", "oldClass<-", "on.exit", "pos.to.env", "proc.time", "prod", "quote", "range", "rep", "retracemem", "return", "round", "seq.int", "seq_along", "seq_len", "sign", "signif", "sin", "sinh", "sinpi", "sqrt", "standardGeneric", "storage.mode<-", "substitute", "sum", "switch", "tan", "tanh", "tanpi", "tcrossprod", "tracemem", "trigamma", "trunc", "unCfillPOSIXlt", "unclass", "untracemem", "xtfrm", "|", "||", "~"), function(f) tryCatch(k(f), error = function(e) 0L), 1L); table(n); cat(seq_along(n)[n != 3], "\n")
 #-- deparse-if-in-braces-others
 k <- function(f) length(deparse(call("{", call(f, quote(if (a) b else c), 1, 1, 1)))); n <- vapply(c("%*%", "%o%", "%in%", "%/%", "%x%", "%foo%", "%||%", "g", "paste", "identical", "lapply", "mean", "cat", "stop"), k, 1L); cat(n, length(deparse(call("{", call("%*%", quote(if (a) b else c))))), "\n")
+
+#-- pairlist-in-list-code
+x <- formals(function(a = 1, b = 2) 1)
+print(identical(x, as.list(x)))
+print(identical(x, x))
+print(identical(as.list(x), list(a = 1, b = 2)))
+print(tryCatch(split(as.list(x), 1:2)[["2"]]$b, error = function(e) "error"))
+l <- list()
+l$k <- x
+l[["m"]] <- x
+print(length(l))
+print(is.pairlist(l$k))
+print(sapply(x, function(v) v + 1))
+
+#-- pairlist-refused-head
+x <- formals(function(a = 1, b = 2) 1)
+y <- head(x, 1)
+print(y$a)
+
+#-- pairlist-refused-match
+x <- formals(function(a = 1, b = 2) 1)
+r <- tryCatch(1 %in% x, error = function(e) "an error")
+print(r)
+
+#-- pairlist-refused-ifelse
+x <- formals(function(a = 1, b = 2) 1)
+r <- tryCatch(ifelse(TRUE, x, 1), error = function(e) "an error")
+print(r)
+
+#-- pairlist-refused-split
+x <- formals(function(a = 1, b = 2) 1)
+r <- tryCatch(split(x, 1:2), error = function(e) "an error")
+print(r)

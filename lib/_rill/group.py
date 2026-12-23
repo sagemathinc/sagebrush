@@ -639,7 +639,9 @@ def _tapply(run, args):
             if err.contextualized or "could not find function" not in err.message:
                 raise
             name = (yield from _force(vals["FUN"], call)).data[0]
-            raise run.error("object '%s' of mode 'function' was not found%s" % (name, _later(name)), PLAIN)
+            err = run.error("object '%s' of mode 'function' was not found%s" % (name, _later(name)), PLAIN)
+            err.lacking = bool(_later(name))  # (no handler catches it: errors._lacking)
+            raise err
     if "INDEX" not in vals:
         raise run.error('argument "INDEX" is missing, with no default', call)
     index = yield from _force(vals["INDEX"], call)

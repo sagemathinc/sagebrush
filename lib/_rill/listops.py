@@ -261,14 +261,16 @@ def _is_time(v):
 
 def _within(sess, e, run):
     """run()'s value, its errors and warnings those of code inside one of R's methods: given by their message alone."""
-    before = len(sess.warnings)
-    try:
-        return run()
-    except RError as err:
-        err.call, err.frames, err.bare = None, None, True
-        raise
-    finally:
-        sess.warnings[before:] = [(None if c is e else c, m) for c, m in sess.warnings[before:]]
+    from .errors import signalled_after
+    with signalled_after(sess):
+        before = len(sess.warnings)
+        try:
+            return run()
+        except RError as err:
+            err.call, err.frames, err.bare = None, None, True
+            raise
+        finally:
+            sess.warnings[before:] = [(None if c is e else c, m) for c, m in sess.warnings[before:]]
 
 
 def _compare(sess, name, f, e, args):
@@ -300,20 +302,22 @@ def _compare(sess, name, f, e, args):
         if uneven:
             sess.warn(longer, e)
         raise RError("comparison of these types is not implemented", e)
-    x = a if other is b else b
-    at = len(sess.warnings)
-    try:
-        v = text_of(x, True) if other.type == "character" else numbers_of(sess, x, other.type, names=True)
-    except RError:
-        if uneven:
-            sess.warnings.insert(at, (e, longer))
-        raise
-    mid = len(sess.warnings)
-    r = f(sess, e, [(args[0][0], v), args[1]] if x is a else [args[0], (args[1][0], v)])
-    if mid > at and len(sess.warnings) > mid:
-        # (R warns of the lengths first, then of each element)
-        sess.warnings[at:] = sess.warnings[mid:] + sess.warnings[at:mid]
-    return r
+    from .errors import signalled_after
+    with signalled_after(sess):
+        x = a if other is b else b
+        at = len(sess.warnings)
+        try:
+            v = text_of(x, True) if other.type == "character" else numbers_of(sess, x, other.type, names=True)
+        except RError:
+            if uneven:
+                sess.warnings.insert(at, (e, longer))
+            raise
+        mid = len(sess.warnings)
+        r = f(sess, e, [(args[0][0], v), args[1]] if x is a else [args[0], (args[1][0], v)])
+        if mid > at and len(sess.warnings) > mid:
+            # (R warns of the lengths first, then of each element)
+            sess.warnings[at:] = sess.warnings[mid:] + sess.warnings[at:mid]
+        return r
 
 
 def _arithmetic(sess, name, f, e, args):

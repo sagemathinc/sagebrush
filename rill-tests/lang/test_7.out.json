@@ -71,6 +71,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "3 3 3 3 3 3 3 5 5 5 5 5 5 5 5 \n"
+  },
+  {
+   "id": "pairlist-in-list-code",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] 2\n[1] 2\n[1] TRUE\na b \n2 3 \n"
+  },
+  {
+   "id": "pairlist-refused-head",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "pairlist-refused-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"an error\"\n"
+  },
+  {
+   "id": "pairlist-refused-ifelse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"an error\"\n"
+  },
+  {
+   "id": "pairlist-refused-split",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"an error\"\n"
   }
  ],
  "file": "rill-tests/lang/test_7.R",
