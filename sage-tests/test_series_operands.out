@@ -98,3 +98,7 @@ refused; refused; refused;
 refused; refused; refused; 
 2 + 3*x + 4*x^2 + 3*x^3 + O(x^4); 4 + 3*x^3 + O(x^4); 2 + 6*x + 4*x^2 + 3*x^3 + O(x^4); 
 refused; refused; refused; 
+TypeError
+TypeError
+TypeError
+TypeError

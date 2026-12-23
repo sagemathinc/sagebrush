@@ -251,3 +251,8 @@ for A in (GF(5), GF(9, "a"), GF(7)):
             try: print(f(), end="; ")
             except (TypeError, ValueError, ArithmeticError, RuntimeError): print("refused", end="; ")
         print()
+# a p-adic polynomial and a rational function over a finite field
+for p in (Qp(5, 3)["y"].gen(), Zp(5, 3)["y"].gen()):
+    for q in (1/(1 + GF(7)["y"].gen()), 1/(1 + GF(5)["y"].gen())):
+        try: print(p/q)
+        except TypeError: print("TypeError")
