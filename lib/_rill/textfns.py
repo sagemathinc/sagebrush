@@ -666,34 +666,37 @@ def strsplit(sess, call, a):
             rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", fixed, perl, fold, wide=wide, share=share)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
-    stack = max([rx.stack for rx in rxs.values() if rx is not None], default=0)
-    for i, s in enumerate(x.data):
-        p = split[i % k]
-        if s is None or p is None:
-            count += 1
-        elif rxs[p] is not None:
-            count += sum(1 for _ in rxs[p].pieces(s))
-            chars += len(s)
-        else:
-            count += s.count(p) + 1 if p else len(s)
-            chars += len(s)
-    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n + stack):
-        out = []
+    # (a matcher that keeps its states keeps them to the end)
+    stacks = [(rx.keeps, rx.stack) for rx in rxs.values() if rx is not None]
+    stack = max([v for keeps, v in stacks if not keeps], default=0) + sum(v for keeps, v in stacks if keeps)
+    with mem.reserve(0, "character", extra_bytes=stack):
         for i, s in enumerate(x.data):
-            p = split[i % len(split)]
+            p = split[i % k]
             if s is None or p is None:
-                parts = [s]
+                count += 1
             elif rxs[p] is not None:
-                parts = [s[b:e] for b, e in rxs[p].pieces(s)]
-            elif not p:
-                parts = list(s)
+                count += sum(1 for _ in rxs[p].pieces(s))
+                chars += len(s)
             else:
-                # (R 4.5.3 drops one empty piece at the end, never one at the start: ",a," is "" "a")
-                parts = s.split(p)
-                if not parts[-1]:
-                    parts.pop()
-            out.append(chr_(parts))
-        return RList(out, _name_attrs(_names(x)))
+                count += s.count(p) + 1 if p else len(s)
+                chars += len(s)
+        with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n):
+            out = []
+            for i, s in enumerate(x.data):
+                p = split[i % len(split)]
+                if s is None or p is None:
+                    parts = [s]
+                elif rxs[p] is not None:
+                    parts = [s[b:e] for b, e in rxs[p].pieces(s)]
+                elif not p:
+                    parts = list(s)
+                else:
+                    # (R 4.5.3 drops one empty piece at the end, never one at the start: ",a," is "" "a")
+                    parts = s.split(p)
+                    if not parts[-1]:
+                        parts.pop()
+                out.append(chr_(parts))
+            return RList(out, _name_attrs(_names(x)))
 
 
 # ---------------------------------------------------------------- operators on a match vector

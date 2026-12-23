@@ -242,7 +242,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
-  | text functions and regular expressions (grepl, sub, gsub, strsplit, strtoi, chartr): `_rill/textfns.py`, `_rill/regex.py` | `rill-text` |
+  | text functions and regular expressions (grepl, sub, gsub, strsplit, strtoi, chartr): `_rill/textfns.py`, `_rill/regex.py`, `_rill/rxfollow.py` | `rill-text` |
   | any other `_rill/**` | `rill-more` |
 
 - **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.

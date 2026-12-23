@@ -233,6 +233,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[[1]]\n[1] \"\"   \"bb\"\n\n[[2]]\n[1] \"abc\"\n\n[[1]]\n[1] \"\"  \"\"  \"b\"\n\n[[1]]\n[1] \"\" \"\"\n\n"
+  },
+  {
+   "id": "regex-two-ways",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\" \"\"    \"\"   \n[1] \"c\"\n[1] \"N and N or N\"\n[[1]]\n[1] \"\"  \"x\"\n\n[1] \"<>x\"\n"
+  },
+  {
+   "id": "regex-two-ways-grepl",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",
