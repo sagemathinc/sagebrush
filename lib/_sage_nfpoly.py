@@ -778,22 +778,21 @@ class Polynomial_nf:
 
     def __rtruediv__(self, b):
         _refuse_inexact(self, b, "/", True)
-        # (another number field's element is refused, as the other operations;
-        # anything else by the ring's conversion, as before: u / L['u'].gen()
-        # with u a series over QQ is 1, in the fraction field)
-        import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
-            return NotImplemented
-        # (nor anything over another number field, a series over K say: its
-        # rational coefficients would convert, as master never did)
-        try:
-            k = b.parent().base_ring()
-        except Exception:
-            k = None
-        if k is not None and k is not self._ring._base and type(k).__name__.startswith("NumberField") and not _is_zero_elt(b):
+        if type(b).__name__ == "Series":
+            # by the coercion rule, not the ring's conversion (which reads a series as a
+            # polynomial): in the series variable the quotient is a series over the number field,
+            # in another variable it is refused, as Sage. (QQ[['s']].gen()/K['t'].gen() was 1)
+            S, K = b._R, self._ring._base
+            sa = _sa()
+            if S._name != self._ring._name or not (S._base is K or S._base is sa.QQ or S._base is sa.ZZ):
+                return NotImplemented
+            b = b._over(K)
+            return b / b._R(self)
+        b = self._coerce(b)
+        if b is None:
             return NotImplemented
         import _sage_frac
-        return _sage_frac.FractionFieldElement(self._ring(b), self)
+        return _sage_frac.FractionFieldElement(b, self)
 
     def __eq__(self, b):
         if _inexact_number(b):

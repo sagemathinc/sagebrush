@@ -1,0 +1,416 @@
+Rational Field s
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+Rational Field t
+1 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t - t^3 + t^5 - t^7 + t^9 - t^11 + t^13 - t^15 + t^17 - t^19 + O(t^21) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^3 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + t^20 - t^22 + O(t^24) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^4 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^4 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+3*t^-1 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3 - 3*t^2 + 3*t^4 - 3*t^6 + 3*t^8 - 3*t^10 + 3*t^12 - 3*t^14 + 3*t^16 - 3*t^18 + O(t^20) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2*a | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+2*t^-1 + 1 + O(t^2) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2 + t - 2*t^2 + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1 + 1/2*t + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a + 1/2*a*t + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^3 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + t^20 - t^22 + O(t^24) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^4 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^4 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^-3 + t^-1 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^-2 + O(t^18) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^-2 + 1/2 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^-2 + 1/2*a | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^-2 + O(t^2) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^-1 - t + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^-1 + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^-1 + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+(t^3, 0) | Vector space of dimension 2 over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^3 | Power Series Ring in t over Cyclotomic Field of order 5 and degree 4
+(t^3, 0) | Vector space of dimension 2 over Laurent Series Ring in t over Cyclotomic Field of order 5 and degree 4
+Integer Ring s
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+Integer Ring t
+1 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t - t^3 + t^5 - t^7 + t^9 - t^11 + t^13 - t^15 + t^17 - t^19 + O(t^21) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^3 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + t^20 - t^22 + O(t^24) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^4 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^4 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+3*t^-1 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3 - 3*t^2 + 3*t^4 - 3*t^6 + 3*t^8 - 3*t^10 + 3*t^12 - 3*t^14 + 3*t^16 - 3*t^18 + O(t^20) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2*a | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+2*t^-1 + 1 + O(t^2) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2 + t - 2*t^2 + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1 + 1/2*t + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a + 1/2*a*t + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^3 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + t^20 - t^22 + O(t^24) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^4 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^4 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^-3 + t^-1 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^-2 + O(t^18) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^-2 + 1/2 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^-2 + 1/2*a | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^-2 + O(t^2) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^-1 - t + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^-1 + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^-1 + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+(t^3, 0) | Vector space of dimension 2 over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^3 | Power Series Ring in t over Cyclotomic Field of order 5 and degree 4
+(t^3, 0) | Vector space of dimension 2 over Laurent Series Ring in t over Cyclotomic Field of order 5 and degree 4
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? s
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? t
+1 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t - t^3 + t^5 - t^7 + t^9 - t^11 + t^13 - t^15 + t^17 - t^19 + O(t^21) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^3 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + t^20 - t^22 + O(t^24) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^4 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^4 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+3*t^-1 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3 - 3*t^2 + 3*t^4 - 3*t^6 + 3*t^8 - 3*t^10 + 3*t^12 - 3*t^14 + 3*t^16 - 3*t^18 + O(t^20) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2 | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2*a | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+2*t^-1 + 1 + O(t^2) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2 + t - 2*t^2 + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1 + 1/2*t + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a + 1/2*a*t + O(t^3) | Power Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^3 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^4 - t^6 + t^8 - t^10 + t^12 - t^14 + t^16 - t^18 + t^20 - t^22 + O(t^24) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^4 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^4 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^-3 + t^-1 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^-2 + O(t^18) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^-2 + 1/2 | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^-2 + 1/2*a | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t^-2 + O(t^2) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^-1 - t + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^-1 + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a*t^-1 + O(t^3) | Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+(t^3, 0) | Vector space of dimension 2 over Laurent Series Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+TypeError
+TypeError
+Finite Field of size 7 s
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+Finite Field of size 7 t
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[True, True, True, True, True, True, True, True]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(1/t, 2/t) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1/(t^2 + 1), 2/(t^2 + 1)) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(1/2, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+3/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/(t^2 + 1) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2 | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+2/3/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2/3/(t^2 + 1) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/3 | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+a/t | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a/(t^2 + 1) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*a | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+1 | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t/(t^2 + 1) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^2/(t^2 + 1) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^2 | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
+t | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+t^2/(t^2 + 1) | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2*t^2 | Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZeroDivisionError
