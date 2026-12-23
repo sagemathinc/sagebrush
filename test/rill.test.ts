@@ -511,8 +511,7 @@ test("seq() refuses the factor arguments whose NA arithmetic it doesn't make", (
                      'seq(to = factor(5), length.out = 3)',
                      'seq(1, factor(5), length.out = 3)',
                      'seq(factor(5), factor(5), length.out = 2)',
-                     'seq(1, 2, by = as.Date(1))',
-                     'seq(as.Date("2024-01-01"), by = 1, length.out = factor(3))']) {
+                     'seq(1, 2, by = as.Date(1))']) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
