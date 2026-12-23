@@ -96,6 +96,7 @@ test("each backlog fix has a row that fails without it", () => {
   const mutants: [string, string, string, string][] = [
     ["20756 ", "numpy/__init__.py", "full_ = [(x - low) % span + low for x in full_]", "pass"],
     ["20757 s.lfil", "scipy/signal/_filter.py", "raise np.exceptions.AxisError(axis, x.ndim)", "pass"],
+    ["21051 ", "scipy/linalg.py", "[[a.real, -a.imag], [a.imag, a.real]]", "[[a.real, a.imag], [a.imag, a.real]]"],
     ["21052 s.conv", "scipy/signal/_filter.py", "fill = _discard_imag(fill)", "_refuse_fill(dtype)"],
     ["21052 s.conv", "scipy/signal/_filter.py", "not info.min <= int(fill) <= info.max", "False"],
     ["21052 s.conv", "scipy/signal/_filter.py", "info.min <= int(fill) <= info.max", "info.min <= fill <= info.max"],
@@ -107,6 +108,8 @@ test("each backlog fix has a row that fails without it", () => {
     ["2 ", "scipy/signal/_filter.py", 'if dtype.kind == "u" and isinstance(fill, np.generic)', "if False and isinstance(fill, np.generic)"],
     ["2 ", "scipy/signal/_filter.py", "(int if dtype.kind in", "(float if dtype.kind in"],
     ["2 ", "scipy/signal/_filter.py", "    if isinstance(fill, np.ndarray):\n", "    if len(np.atleast_1d(fill)) > 1:\n        raise ValueError(\"`fillvalue` must be scalar or an array with one element.\")\n    if isinstance(fill, np.ndarray):\n"],
+    ["3 (e", "scipy/linalg.py", "s = _expm_squarings(A, nrm)", "s = max(0, int(_math.ceil(_math.log2(nrm / _THETA13_NORM))))"],
+    ["3 (e", "scipy/linalg.py", "_expm_diagonals(R, A *", "abs(A *"],
     ["4 s.symiirorder1", "scipy/signal/_splines.py", "abs(weight) ** 2 <= precision * precision", "abs(weight) <= precision"],
     ["4 s.symiirorder2", "scipy/signal/_splines.py", "if r <= -1:", "if False:"],
     ["4 s.symiirorder2", "scipy/signal/_splines.py", "if c0 else math.inf * cssq", "if c0 else 0.0"],

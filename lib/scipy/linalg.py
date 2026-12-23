@@ -1305,6 +1305,105 @@ def _keep_wide_sums(R, sums, k, d):
     return R if kept is plain else _Wide(R.m * np.where(plain != 0, kept / np.where(plain != 0, plain, 1.0), 1.0), R.e)
 
 
+# (the largest 1-norm the degree 13 approximant is used for: Higham 2005)
+_THETA13_NORM = 5.371920351148152e0
+
+
+def _pade_solve(a, b):
+    """a @ x = b for complex matrices a and b, as the real system of twice the size"""
+    n = len(a)
+    x = np.linalg.solve(np.block([[a.real, -a.imag], [a.imag, a.real]]), np.vstack((b.real, b.imag)))
+    return x[:n] + 1j * x[n:]
+
+
+def _expm_squarings(A, nrm):
+    """For a complex A, the number of squarings for the degree 13 approximant.
+
+    The 1-norm alone overscales a matrix with large entries off the diagonal,
+    [[a, 1e18], [0, 0]] say, and squaring then loses the small ones: use the
+    norms of powers (Al-Mohy and Higham, SIAM J. Matrix Anal. Appl. 31, 2009)."""
+    most = max(0, int(_math.ceil(_math.log2(nrm / _THETA13_NORM))))
+    if most < 2:
+        return most
+    with np.errstate(all="ignore"):
+        A2 = A @ A
+        A4 = A2 @ A2
+        A6 = A4 @ A2
+        d = [float(np.abs(p).sum(axis=0).max()) ** (1 / k) for k, p in ((4, A4), (6, A6), (8, A4 @ A4), (10, A4 @ A6))]
+        if not all(map(_math.isfinite, d)):
+            return most
+        eta = min(max(d[0], d[1]), max(d[1], d[2]), max(d[2], d[3]))
+        s = max(0, int(_math.ceil(_math.log2(eta / _THETA13_NORM)))) if eta else 0
+        # More where rounding errors in the powers would still show
+        scaled = np.abs(A) / 2.0 ** s
+        row = np.ones(len(A))
+        for _ in range(27):
+            row = row @ scaled
+        alpha = float(row.max()) / (nrm / 2.0 ** s) / 113250775606021113483283660800000000.0
+    if not _math.isfinite(alpha):
+        return most
+    if alpha:
+        s += max(0, int(_math.ceil(_math.log2(alpha * 2.0 ** 53) / 26)))
+    return min(s, most)
+
+
+def _expm_diagonals(R, A):
+    """Set the diagonal of R = expm(A), A complex and upper triangular, and the one above it from their closed forms.
+
+    Squaring loses them when A has much larger entries further up (Al-Mohy
+    and Higham's Code Fragment 2.1)."""
+    d = np.diag(A).tolist()
+    e = np.exp(np.diag(A)).tolist()
+    for i in range(len(d)):
+        R[i, i] = e[i]
+        if i + 1 < len(d):
+            half = (d[i + 1] - d[i]) / 2
+            if abs(half) < 0.5:
+                # exp(mean) * sinh(half) / half
+                term, ratio, k = 1.0, 1.0, 1
+                while abs(term) > 1e-17:
+                    term *= half * half / ((k + 1) * (k + 2))
+                    ratio += term
+                    k += 2
+                ratio *= complex(np.exp((d[i] + d[i + 1]) / 2))
+            else:
+                ratio = (e[i + 1] - e[i]) / (2 * half)
+            R[i, i + 1] = A[i, i + 1] * ratio
+
+
+def _expm_complex(A):
+    """exp(A) of a complex A, finite and not diagonal: scaling and squaring by the norm and the powers' norms"""
+    n = A.shape[0]
+    I = np.eye(n, dtype=A.dtype)
+    nrm = float(np.abs(A).sum(axis=0).max())
+    for m in (3, 5, 7, 9):
+        if nrm <= _THETA[m]:
+            b = _PADE[m]
+            P = [I, A @ A]
+            while len(P) < (m + 1) // 2:
+                P.append(P[-1] @ P[1])
+            U = A @ sum(b[2 * k + 1] * P[k] for k in range(len(P)))
+            V = sum(b[2 * k] * P[k] for k in range(len(P)))
+            return _pade_solve(V - U, V + U)
+    upper = not np.tril(A, -1).any()
+    if not upper and not np.triu(A, 1).any():
+        return _expm_complex(A.T).T
+    s = _expm_squarings(A, nrm)
+    A = A / 2.0 ** s
+    b = _PADE[13]
+    A2 = A @ A
+    A4 = A2 @ A2
+    A6 = A4 @ A2
+    U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
+    V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
+    R = _pade_solve(V - U, V + U)
+    for i in range(s):
+        R = R @ R
+        if upper:
+            _expm_diagonals(R, A * 2.0 ** (i + 1))
+    return R
+
+
 def _expm_one(A, below, above, finite):
     """exp(A), told whether A has nonzero entries below and above its diagonal,
     and only finite ones"""
@@ -1312,10 +1411,10 @@ def _expm_one(A, below, above, finite):
         return np.diag(np.exp(np.diag(A))).astype(A.dtype)
     if not finite:
         return np.full(A.shape, np.nan, dtype=A.dtype)
-    if not above and A.dtype.kind != "c":
-        return _expm_one(A.T, above, below, finite).T
     if A.dtype.kind == "c":
-        raise _unsupported("expm of a complex matrix that isn't diagonal")
+        return _expm_complex(A) if A.imag.any() else _expm_one(A.real, below, above, True)
+    if not above:
+        return _expm_one(A.T, above, below, finite).T
     triangular = not below
     if A.shape[0] == 2 and not triangular:
         R = _expm_2x2(*A.ravel().tolist())
