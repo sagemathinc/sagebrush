@@ -19,7 +19,7 @@ What to write instead (each gives the same in Sage):
 ## Refused here, computed by Sage
 
 - `.real()`, `.imag()` and `.numerator()` of a value. Sage refuses them only over Q(zeta_2), where they are an AttributeError in both. Over larger fields Sage computes: `p(2).real()` is 0, `p(2).imag()` is 1, `DirichletGroup(7)[0](2).numerator()` is 1. Here they are an AttributeError over every cyclotomic field. The functions `real(p(2))` and `imag(p(2))` work.
-- Modular symbols and modular forms with a character whose values lie in a finite field.
+- Modular symbols with a character whose values lie in a finite field (Sage refuses modular forms and cusp forms with one, as we do).
 - `DirichletGroup(5, RR)`.
 - A polynomial or power series over Q(zeta_6) times an element of Q(zeta_12): no common field is made for the coefficients.
 
