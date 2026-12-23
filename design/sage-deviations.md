@@ -546,15 +546,15 @@ The values are equal: the golden ratio is $(1 + \sqrt5)/2$. The numbers and equa
 
 `Integer(x)` and `ZZ(x)` of a symbolic constant give an integer only when the constant is proved equal to it, and a
 TypeError otherwise, never a truncation. Sagebrush also proves equalities that Sage 10.10 refuses to look for, and it
-takes a number of another Python library (`decimal.Decimal`, `fractions.Fraction`, `mpmath.mpf`, `sympy.Integer`)
+takes a number of another Python library (`fractions.Fraction`, `mpmath.mpf`, `sympy.Integer`)
 when it equals an integer.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `Integer((sqrt(2) + 1)^2 - 2*sqrt(2))` | TypeError | `3` |
 | `Integer(log(12)/log(2) - log(3)/log(2))` | TypeError | `2` |
-| `Integer(Decimal('2'))` | TypeError | `2` |
-| `Integer(Decimal('2.5'))`, `Integer(pi)` | TypeError | TypeError |
+| `Integer(Fraction(4, 2))` | TypeError | `2` |
+| `Integer(pi)` | TypeError | TypeError |
 
 The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. An irrational constant is compared with an integer up to 16384 bits; a
 larger one is a TypeError unless it simplifies to an integer. Pinned by
