@@ -8,6 +8,7 @@ Ours is a value where Sage raises:
 - `3^c(1)`, `3^c(2)`, `power_mod(c(2), 3, 5)`. Sage: NotImplementedError twice, TypeError. Ours: 3, 1/3, 4. Proof: c(1) = 1, c(2) = -1 and (-1)^3 = 4 mod 5.
 - `c(2).digits()`, `c(2).valuation(2)`. Sage: AttributeError, TypeError. Ours: those of the integer -1.
 - `(x^2 + 1)//a` for x in QQ[]. Sage: TypeError, though it computes a//x and x % a. Ours: 1/2*a*x^2 + 1/2*a, the quotient over Q(a).
+- `1/x + a`, `a*(1/x)`, `(1/x)/p(2)` for x in QQ[]. Sage: TypeError, though it computes x + a and x/a. Ours: (a*x + 1)/x, a/x, -zeta4/x, in the fraction field over the number field.
 
 Ours is a different value:
 
