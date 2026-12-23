@@ -1783,6 +1783,11 @@ def _usig_meet(a, b):
         for p, q in ((a, b), (b, a)):
             if q[1] is p[1] or q[1] is _ZZ or (isinstance(p[1], _MMRing) and q[1] is p[1].base):
                 return p
+        P, Q = a[1], b[1]
+        if isinstance(P, _MFinField) and isinstance(Q, _MFinField) and P.p == Q.p:
+            # (an emptied row's field, whose elements _ff_universe didn't see: they meet in the compositum)
+            n = P.n * Q.n // _math.gcd(P.n, Q.n)
+            return a if P.n == n else b if Q.n == n else ("n", GF(P.p, n))
         raise _NoUniverse()
     return a
 
@@ -1859,36 +1864,50 @@ def _stands_for(x):
     return getattr(x, "_wit", None) if y is _UNDEF or y is None else y
 
 
-def _decided(x):
-    """Whether the value x, an element of a sequence, has a universe all the way down: not for [] or [[], []].  The
-    rows of a sequence have one universe (_share_universe), so its first row tells."""
+_KNOWN = 1 << 30
+
+
+def _row_depth(x):
+    """What the value x, an element of a sequence, tells of the universe of its rows: _KNOWN when it has one all the way
+    down, else how many levels of sequences are known below it ([] 0, [[], []] 1).  The rows of a sequence have one
+    universe (_share_universe), so its first row tells."""
+    n = 0
     while isinstance(x, MSeq):
         if x.universe is not None or getattr(x, "_inf", None) not in (None, _NOINF):
-            return True
+            return _KNOWN
         x = _stands_for(x)
         if x is None:
-            return False
-    return True
+            return n
+        n += 1
+    return _KNOWN
 
 
 def _share_universe(items):
-    """The rows of a sequence of sequences, those of no universe yet given the others' as Magma's have it: S[1] in
-    [[], [1/2]] is an empty sequence over the rationals.  The items as they are when none or all have one."""
-    return _more().filled(items) if any(isinstance(x, MSeq) and not _decided(x) for x in items) else items
+    """The rows of a sequence of sequences, those that know less of their universe given the others' as Magma's have
+    it: S[1] in [[], [1/2]] is an empty sequence over the rationals, in [[], [[]]] one of sequences.  The items as they
+    are when all know the same."""
+    if not any(isinstance(x, MSeq) for x in items):
+        return items
+    seen = {}
+    for x in items:
+        if x is not _UNDEF and id(x) not in seen:
+            seen[id(x)] = _row_depth(x)
+    return items if len(set(seen.values())) < 2 else _more().filled(items)
 
 
 def _row_written(s, k, was):
-    """s[k] was written, was: whether the rows of s had a universe before (their first one, or s[k] itself, when
-    written into): if they get it now, the others get it too."""
-    if was or s.universe is not None or not isinstance(s[k], (MSeq, MRange)) or not _decided(s[k]):
+    """s[k] was written, was: the level (_row_depth) of the rows of s before (their first one's, or that of s[k] itself, when
+    written into): if it knows more now, the others get it too."""
+    if s.universe is not None or not isinstance(s[k], (MSeq, MRange)) or _row_depth(s[k]) <= was:
         return
     s[:] = _share_universe(list(s))
     s.sample = s._wit = s[k]
 
 
-def _rows_decided(s, x):
-    """_row_written's was, before the row x is put in s."""
-    return not isinstance(x, (MSeq, MRange)) or not isinstance(s, MSeq) or s.universe is not None or _decided(_first_defined(s))
+def _rows_level(s):
+    """_row_written's was, before a row is put in s."""
+    c = _first_defined(s) if isinstance(s, MSeq) and s.universe is None else None
+    return _KNOWN if c is None else _row_depth(c)
 
 
 def _nested_universe(items, kind):
@@ -2532,7 +2551,8 @@ def _remember(s):
             continue
         if isinstance(s, MSeq) and s.sample is None:
             s.sample = y  # (a sequence made from a hole on: S := []; S[3] := [1])
-        if isinstance(y, (_NFElt, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN) or _is_ff(y):
+        if (isinstance(y, (_NFElt, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN) or _is_ff(y)
+                or isinstance(s, MSet) and isinstance(y, MSeq)):
             s._wit = y
         return
 
@@ -2640,7 +2660,7 @@ def _keep_wit(t, s):
     wit = getattr(s, "_wit", None)
     if wit is None and not len(t) and isinstance(s, MSeq):
         y = _stands_for(s)
-        wit = y if isinstance(y, (MSeq, MRange)) else None  # (none of the rows selected: their universe kept)
+        wit = None if _fixed_universe(s) is not None else y  # (nothing selected: its elements' universe kept)
     if wit is not None:
         t._wit = wit
     return t
@@ -3091,6 +3111,14 @@ def _like(c, val, refuse, depth=2):
             inner = _first_defined(c) if isinstance(c, MSeq) else next(iter(c.items), None)
             if inner is None and isinstance(c, MSeq):
                 inner = c.sample
+                if inner is None and u is None:
+                    return _as_seq(val)  # (c empty, with no universe: anything goes in, and keeps its own)
+            if inner is not None and u is None and isinstance(val, MSeq) and not len(val) and _row_depth(inner) < _KNOWN:
+                x = _stands_for(val)
+                if isinstance(x, MSeq):  # ([[1/2]] emptied, put beside [[]]: its rows' universe stays)
+                    t = MSeq([], c.universe, _like(inner, x, refuse, depth + 1))
+                    t._inf = getattr(c, "_inf", None)
+                    return t
         out = []
         for x in list(val):  # (a multiset's elements as often as they occur)
             if x is _UNDEF:
@@ -3107,7 +3135,8 @@ def _like(c, val, refuse, depth=2):
             else:
                 out.append(x)  # (c empty, with no universe: anything goes in)
         if isinstance(c, MSeq):
-            t = MSeq(out, c.universe, getattr(c, "sample", None))
+            # (an empty val beside [GF(5)!2]: a row over GF(5), c's first element stands for it)
+            t = MSeq(out, c.universe, getattr(c, "sample", None) if out or c.sample is not None else inner)
         else:
             # (of val's own class when c is of it: an orbit put in a sequence of orbits stays a GSet, in one of
             # indexed sets it is an indexed set, as Magma's)
@@ -3358,10 +3387,10 @@ def _assign_path(obj, path, val):
             if val is not _DELETE and isinstance(obj.universe, _MVectorSpace):
                 _vspace_admit(obj.universe, max(len(obj), i), ":=")  # (its length after the write)
             new = val if val is _DELETE else _own(_admit_element(obj, val, pos))
-            was = _rows_decided(obj, new)
+            was = _rows_level(obj)
         else:
             child = obj[i - 1] if i <= len(obj) else _UNDEF
-            was = not isinstance(child, MSeq) or _decided(child)
+            was = _row_depth(child)
             if child is _UNDEF and path[1][0] != "attr":
                 # (an index into an element that isn't there: Magma's words)
                 empty = not len(obj) and obj.universe is None
@@ -6045,6 +6074,12 @@ def _compatible(x, y):
 def _set_operands(op, a, b, pos, message):
     """The operands of a set operation, checked (_set_pair) and put into one universe where Sagebrush knows it: matrices'
     algebra, so that 1 and the identity are one element, or the numbers' or fields' (_set_sides), as (a, b, A, B, w)."""
+    if (isinstance(a, MSet) and isinstance(b, MSet) and a.items and b.items and a.universe is b.universe is None
+            and isinstance(a.items[0], MSeq) and "multi" not in (a.kind, b.kind)):
+        rows = a.items + b.items  # ({[]} join {[1]}: [] is a row of integers in both)
+        out = _share_universe(rows)
+        if out is not rows:
+            a, b = MSet(out[:len(a.items)], a.kind), MSet(out[len(a.items):], b.kind)
     if isinstance(a, MSet) and isinstance(b, MSet) and (a.kind == "multi") == (b.kind == "multi"):
         if _matrix_algebra(a) is not None or _matrix_algebra(b) is not None:
             r = _matalg().set_operands(op, a, b, pos, message)
@@ -13305,7 +13340,7 @@ def Append(s, x):
         return MTuple(tuple(s) + (_own(x),))
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
-    was = _rows_decided(s, x)
+    was = _rows_level(s)
     s.append(x)
     _settle(s)
     _row_written(s, -1, was)
@@ -13421,7 +13456,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                     return x
                 raise MagmaError(cannot, "'%s'" % name)
             raise MagmaError("No equality algorithm for sequence elements", "'%s'" % name)
-        if isinstance(s, MSeq) and not len(s) and isinstance(e, MSeq) and not len(e):
+        if isinstance(s, MSeq) and not len(s) and _row_depth(e) == 0:
             # the universe of a sequence emptied of [] takes anything
             if isinstance(x, MRec) and name in ("Include", "Exclude"):
                 raise MagmaError("No equality algorithm for sequence elements", "'%s'" % name)
@@ -13441,13 +13476,12 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                   or (kx in ("set", "mset") and ke in ("set", "mset") and not (kx == "mset" and ke == "set"))
                   or (kx == ke == "map") or (kx == ke == "grp")
                   or (kx == ke == "tup" and len(x) == len(e)))
-            if ke == "seq" and not len(e) and name == "Index" and not (kx == "seq" and not len(x)):
+            if ke == "seq" and _row_depth(e) == 0 and name == "Index" and not (kx == "seq" and not len(x)):
                 raise MagmaError(cannot, "'%s'" % name)
             if ke == "seq" and kx != "seq" and not len(e):
                 raise MagmaError("Sequence mutation failed", "'%s'" % name)
-            if kx == ke == "seq" and isinstance(s, MSeq) and not _decided(e) and _decided(x):
-                # (a sequence not made by a literal, Setseq({[], [1]}): another row may have the universe)
-                e = next((y for y in s if y is not _UNDEF and _decided(y)), e)
+            if kx == ke == "seq" and isinstance(s, MSet) and name == "Include" and _row_depth(x) > _row_depth(e):
+                raise MagmaError("Illegal coercion", "'Include'", False)  # ({[]} is a set of [], of no universe)
             if ok and ke in ("set", "mset", "tup") or kx == ke == "seq":
                 # a collection goes in made like the elements, all the way
                 # down: into their kind of set, their universes (CORR-400-2)
@@ -13494,7 +13528,7 @@ def Include(s, x):
         return t
     s = _own(_as_seq(s))
     if not any(_cmpeq(x, y) for y in s):
-        was = _rows_decided(s, x)
+        was = _rows_level(s)
         s.append(x)
         _settle(s)
         _row_written(s, -1, was)
@@ -13555,7 +13589,7 @@ def Insert(s, i, x):
         if len(s) + pad + 1 > _COLLECT_MAX:
             raise _collect_refusal()
         s.extend([_UNDEF] * pad)
-    was = _rows_decided(s, x)
+    was = _rows_level(s)
     s.insert(i - 1, x)
     _settle(s)
     _row_written(s, i - 1, was)

@@ -174,7 +174,10 @@ def _stands(x):
 def _kept(x):
     """An element of the universe an empty sequence has (from its declaration, or kept when it was emptied), or None."""
     u = _m._fixed_universe(x)
-    return 0 if u is _ZZ else _qelt(0) if u is _QQ else _m._stands_for(x)
+    if u is None:
+        return _m._stands_for(x)
+    y = 0 if u is _ZZ else _coerce_struct(0, u)
+    return _m._stands_for(x) if y is _NOCOERCE else y
 
 
 def _nested(items):
@@ -230,23 +233,27 @@ def _nested(items):
 
 
 def filled(items, rep=None):
-    """The rows of a sequence of sequences, those of no universe given the row rep's (the first that has one), all the
-    way down; a row held many times is made once.  The items as they are when none has one, or some are no sequences."""
+    """The rows of a sequence of sequences, those that know less of their universe given the row rep's (one that knows
+    most), all the way down; a row held many times is made once.  The items as they are when some are no sequences."""
     if rep is None:
+        n = -1
         for x in items:
             if x is not _UNDEF:
                 if not isinstance(x, (MSeq, MRange)):
                     return items
-                if rep is None and _m._decided(x):
-                    rep = x
+                if x is not rep and _m._row_depth(x) > n:
+                    rep, n = x, _m._row_depth(x)
         if rep is None:
             return items
+    n = _m._row_depth(rep)
     memo = {}
     out = []
     for x in items:
-        if x is not _UNDEF and not _m._decided(x):
+        if x is not _UNDEF:
             y = memo.get(id(x))
-            x = memo[id(x)] = _filled(x, rep) if y is None else y
+            if y is None:
+                y = memo[id(x)] = _filled(x, rep) if _m._row_depth(x) < n else x
+            x = y
         out.append(x)
     return out
 

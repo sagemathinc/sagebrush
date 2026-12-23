@@ -117,3 +117,58 @@ test("rows made by Setseq, in a set, or emptied of reals or a finite field's ele
     ["S := [[],[1]]; T := S; Append(~T[1],5); S; T; S[1] eq []; S[1] cat [1/2];", "[ [], [ 1 ] ] [ [ 5 ], [ 1 ] ] true [ 1/2 ]"],
   ]);
 });
+
+test("a sequence of sequences that was emptied keeps its rows' universe, a first empty row's too", () => {
+  rows([
+    ["S := [[],[1/2]]; S := S[[Integers()|]]; Append(~S,[1]); Universe(S[1]);", "Rational Field"],
+    ["S := [[],[1]]; Remove(~S,1); Remove(~S,1); Append(~S,[1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["S := [[],[1/2]]; S := Exclude(S,[]); S := Exclude(S,[1/2]); Append(~S,[1]); Universe(S[1]);", "Rational Field"],
+    ["S := [[],[GF(5)!1]]; S := S[[Integers()|]]; Append(~S,[7]); S;", "[ [ 2 ] ]"],
+    ["S := [[],[[1/2]]]; S := S[[Integers()|]]; Append(~S,[[1]]); Type(S[1][1][1]);", "FldRatElt"],
+    ["A := [GF(5)!1]; A := A[[Integers()|]]; S := [A,[7]]; S; Universe(S[1]);", "[ [], [ 2 ] ] Finite field of size 5"],
+    ["A := [GF(5)!1]; A := A[[Integers()|]]; Universe(A); A[1] := 7; A;", "Finite field of size 5 [ 2 ]"],
+    ["A := [1.5]; A := A[[Integers()|]]; S := [A,[1]]; Type(S[2][1]);", "FldReElt"],
+  ]);
+});
+
+test("an empty row that has a universe gives it to the others when it is written among them", () => {
+  rows([
+    ["A := [1/2]; Remove(~A,1); S := [[],[]]; S[2] := A; S[1][1] := 2; Type(S[1][1]);", "FldRatElt"],
+    ["S := [[],[]]; Append(~S,A); S[1][1] := 2; Type(S[1][1]);", "FldRatElt"],
+    ["S := [[],[]]; Insert(~S,1,[Rationals()|]); S[3][1] := 2; Type(S[3][1]);", "FldRatElt"],
+    ["A := [GF(5)!1]; Remove(~A,1); S := [[],[]]; S[2] := A; S[1][1] := 7; S;", "[ [ 2 ], [] ]"],
+    ["S := [[],[]]; S[1][1] := GF(5)!2; A := [1]; Remove(~A,1); S[2] := A; S[2][1] := 7; S;", "[ [ 2 ], [ 2 ] ]"],
+    ["S := [[[]]]; A := [[1/2]]; Remove(~A,1); S[1] := A; S; S[1][1] := [1]; Type(S[1][1][1]);", "[ [] ] FldRatElt"],
+    ["S := [[RealField(10)|],[1]]; Universe(S[1]); Universe(S[2]);", "Real field of precision 10 Real field of precision 10"],
+    ["S := [[Integers(5)|],[7]]; S;", "[ [], [ 2 ] ]"],
+  ]);
+});
+
+test("rows of one more level are known before their scalars are", () => {
+  rows([
+    ["S := [[],[[]]]; S[1][1] := 1;", "Runtime error in :=: Sequence mutation failed"],
+    ["S[2][1][1] := 2; S;", "[ [], [ [ 2 ] ] ]"],
+    ["S := [[],[[]]]; S[1] := [1];", "Runtime error in :=: Sequence mutation failed"],
+    ["S := [[],[]]; S[1] := [[]]; S[2][1] := 1;", "Runtime error in :=: Sequence mutation failed"],
+    ["S := [[],[]]; S[1] := [[]]; Append(~S,[[1/2]]); S[2][1] := [1]; Type(S[2][1][1]);", "FldRatElt"],
+  ]);
+});
+
+test("{[]} takes no [1], and rows of two sets meet in one universe", () => {
+  rows([
+    ["S := {[]}; Include(~S,[1]);", "Runtime error in 'Include': Illegal coercion"],
+    ["S;", "{ [] }"],
+    ["T := Sort(Setseq({[]} join {[1]})); T[1][1] := 1/2;", "Runtime error in :=: Sequence mutation failed"],
+    ["T := Setseq({@ [] @} join {@ [GF(5)!1] @}); T[1][1] := 7; T;", "[ [ 2 ], [ 1 ] ]"],
+    ["T := Setseq({[]} meet {[],[1]}); T[1][1] := 1/2;", "Runtime error in :=: Sequence mutation failed"],
+    ["S := {[],[1/2]}; Exclude(~S,[]); Exclude(~S,[1/2]); Include(~S,[1]); T := Setseq(S); Type(T[1][1]);", "FldRatElt"],
+  ]);
+});
+
+test("the field of an emptied row meets the others' in the field that contains both", () => {
+  rows([
+    ["A := [GF(5)!1]; Remove(~A,1); Universe([A,[GF(25)!1]][1]);", "Finite field of size 5^2"],
+    ["A := [GF(4)!1]; Remove(~A,1); Universe([A,[GF(8)!1]][1]);", "Finite field of size 2^6"],
+    ["A := [[GF(5)!1]]; Remove(~A,1); S := [A,[[GF(25)!1]]]; Append(~S[1],[7]); S; Universe(S[1][1]);", "[ [ [ 2 ] ], [ [ 1 ] ] ] Finite field of size 5^2"],
+  ]);
+});
