@@ -309,6 +309,18 @@ try {
   await ev("localStorage.clear(), 1");
   check(await goto(save("j.html", carries)), "...the file opens");
   await works("from such a site");
+  // (downloaded again, from the file, as its menu does it)
+  const carriesAgain = await ev("window.sagebrush.board.exportHtml()");
+  check(/data-sb-engine="sagebrush-worker\.js"/.test(carriesAgain), "...a file downloaded again from that file carries it too");
+  await ev("localStorage.clear(), 1");
+  check(await goto(save("k.html", carriesAgain)), "...and opens");
+  await works("from such a site, downloaded again");
+  await ev("localStorage.clear(), 1");
+  // (a file there whose board got its code only later: no engine in it, and none to be had; it is still downloaded)
+  const bare = carries.replace(/<script type="application\/octet-stream" data-sb-engine="[^"]*">[\w+/=]*<\/script>\n?/g, "");
+  check(bare.length < carries.length / 2 && (await goto(save("l.html", bare))), "...a file without it opens");
+  const bareAgain = await ev("window.sagebrush.board.exportHtml().catch((e) => 'failed: ' + e)");
+  check(/^<!doctype html>/i.test(bareAgain) && !/<script[^>]* data-sb-engine="sagebrush/.test(bareAgain), "...and is downloaded again without it: " + bareAgain.slice(0, 80));
   await ev("localStorage.clear(), 1");
 
   // long texts: exporting doesn't render those that can't show a picture, and gives the page its turn between the others
@@ -329,6 +341,9 @@ try {
   const fromFrame = await ev("window.sagebrush.board.exportHtml()");
   check(inlineScripts(fromFrame).every((s) => policyOf(fromFrame)?.includes(hash(s))) && !/data-sb-from="parent">/.test(fromFrame), "a file downloaded from the frame states its own");
   check(await goto(save("f.html", fromFrame), EMPTY) && !(await refusals()).length, "...and opens");
+  await goto(`${site.replace("127.0.0.1", "my_host")}frame/board/`, EMPTY);
+  await ev(`window.sagebrush.board.load(${JSON.stringify(board)}).then(() => 1)`);
+  check(/<script[^>]* data-sb-engine="sagebrush-worker\.js"/.test(await ev("window.sagebrush.board.exportHtml()")), "...one from the frame at a site whose name a policy can't hold carries the engine");
 } catch (e) {
   fails.push(`at ${at}: ${e?.stack ?? e}`);
 } finally {

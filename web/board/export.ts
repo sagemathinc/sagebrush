@@ -163,24 +163,30 @@ export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?:
   const ref: EngineRef | null = ex ? named : named ?? (OWN_ENGINE ? { site: inDesktopApp() ? PUBLIC_ENGINE_SITE : site.href, id: OWN_ENGINE.id } : null);
   // (the desktop app's engine not known to be on the public site, unpublished or not checkable: a board with code
   // carries it, so that its code runs, and the caller says so (`carried`); and so does one from a site a downloaded file
-  // can't fetch from (`carried` given its host))
-  if (!o.python && !ex && ref && OWN_ENGINE && /"code"\s*:/.test(JSON.stringify(doc))) {
-    const far = !nameable(ref.site);
-    if (far || (ref.site === PUBLIC_ENGINE_SITE && inDesktopApp() && !(await published(OWN_ENGINE.id)))) {
-      o = { ...o, python: true };
-      o.carried?.(far ? new URL(ref.site).host : undefined);
-    }
-  }
+  // can't fetch from (`carried` given its host), a file's or the frame's own page there too)
   const engine: string[] = [];
+  let unasked = false, far = false;
+  if (!o.python && ref && OWN_ENGINE && /"code"\s*:/.test(JSON.stringify(doc))) {
+    far = !nameable(ref.site);
+    unasked = far || (!ex && ref.site === PUBLIC_ENGINE_SITE && inDesktopApp() && !(await published(OWN_ENGINE.id)));
+  }
   if (ref) engine.push(`<script type="application/json" id="sb-engine-ref">${JSON.stringify(ref).replace(/</g, "\\u003c")}</script>`);
-  if (ref && o.python && OWN_ENGINE) {
+  if (ref && (o.python || unasked) && OWN_ENGINE) {
     // (from the files beside this page, this build's, each checked against
     // its SHA-256; else, a page older than the site's files, from the engine's
     // own address: an engine not published there can still be carried)
     const local = checked(fetched(site.href), OWN_ENGINE.files), published = checked(fetched(new URL(`engine/${OWN_ENGINE.id}/`, ref.site).href), OWN_ENGINE.files);
     const have = embeddedText(), get = (name: string) => (ex ? published(name) : local(name).catch(() => published(name)));
     // (every part, the Sage library too: a file's board may change its language, William)
-    for (const name of engineFiles(true, Object.keys(OWN_ENGINE.files))) engine.push(`<script type="application/octet-stream" data-sb-engine="${name}">${have.get(name) ?? (await pack(await get(name)))}</script>`);
+    const parts: string[] = [];
+    try {
+      for (const name of engineFiles(true, Object.keys(OWN_ENGINE.files))) parts.push(`<script type="application/octet-stream" data-sb-engine="${name}">${have.get(name) ?? (await pack(await get(name)))}</script>`);
+      engine.push(...parts);
+      if (unasked) o.carried?.(far ? new URL(ref.site).host : undefined);
+    } catch (e) {
+      // (a file that has no engine and may not fetch one is still exported, and says why its code can't run)
+      if (!(unasked && ex)) throw e;
+    }
   }
   // (the slow items' outputs, keyed by what produced them: outcache.ts, carriedOutputs())
   const outputs = o.outputs?.length ? JSON.stringify(o.outputs.map(({ where: _w, ...e }) => e)).replace(/</g, "\\u003c") : null;
