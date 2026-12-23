@@ -1,0 +1,9 @@
+[
+  {"id": "read-text", "code": ["print(open('note.txt', encoding='utf8').read(), end='')"], "compare": "exact-text", "files": {"note.txt": "π and λ\n"}},
+  {"id": "path-read", "code": ["from pathlib import Path\nPath('input.txt').read_text()"], "compare": "exact-text", "files": {"input.txt": "sample"}},
+  {"id": "listdir", "code": ["import os\nsorted(f for f in os.listdir('.') if f.endswith('.dat'))"], "compare": "exact-text", "files": {"a.dat": "a", "b.dat": "b"}},
+  {"id": "write-text", "code": ["with open('answer.txt', 'w') as f:\n    f.write('42')", "open('answer.txt').read()"], "compare": "exact-text", "writes": ["answer.txt"]},
+  {"id": "append", "code": ["with open('log.txt', 'a') as f:\n    f.write('after')", "open('log.txt').read()"], "compare": "exact-text", "files": {"log.txt": "before "}, "writes": ["log.txt"]},
+  {"id": "binary", "code": ["with open('bytes.bin', 'wb') as f:\n    f.write(bytes(range(8)))", "list(open('bytes.bin', 'rb').read())"], "compare": "exact-text", "writes": ["bytes.bin"]},
+  {"id": "missing", "code": ["open('absent.txt')"], "compare": "error-class"}
+]
