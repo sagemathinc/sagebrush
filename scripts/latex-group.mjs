@@ -251,7 +251,8 @@ export const LATEX_LAZY_CAPS = {
   //  document uses one, loads babel, or gives caption a name=; 13,598 raw / 5,908 gzip measured + 64)
   //  17,269 / 7,312: Dec 23, a title's names as they are where \maketitle prints it, \autoref's own next choice of a name,
   //  run only for its label's kind (17,205 / 7,248 measured + 64)
-  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17269, gzip: 7312 },
+  //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
+  DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
   //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
   //  level 9) measured + 64)

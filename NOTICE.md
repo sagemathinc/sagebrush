@@ -1075,8 +1075,9 @@ from their paper ("Significant digit computation of the incomplete beta
 function ratios", ACM TOMS 18, 1992): the cancellation-free prefactor, the
 expansion for large a and the continued fraction in lambda, derived from the
 mathematics and written in Sagebrush's own form, not translated from the
-paper's Fortran (Algorithm 708). The inverses are Sagebrush's, with Numerical
-Recipes' starting values (invbetai, invgammp), formulas only.
+paper's Fortran (Algorithm 708). The inverses are Sagebrush's. Their starting
+values are from A&S 26.2.12, 26.2.23, 26.2.29 and 26.4.17, DLMF 5.5.2, 5.7.3,
+5.11, 8.7.1, 8.9.2, 8.11.2 and 8.17.7, and from derivations given beside them.
 
 ```
 BSD 3-Clause License
@@ -1901,7 +1902,14 @@ generator accepts MPL-2.0 for the app only (decided: fine for the app, as are
 the AppImage's LGPL system libraries; README.md's table says which
 distribution contains what). The app uses the platform's web
 view; the Linux AppImage also bundles the build system's shared libraries
-(GTK, WebKitGTK, ..., LGPL), which that file does not list.
+(GTK, WebKitGTK, ..., LGPL), which that file does not list. The AppImage
+begins with the AppImage runtime, type2-runtime 20251108 (MIT, Copyright (c)
+2004-23 probonopd), used unmodified: a static program that contains musl,
+squashfuse, zstd, zlib and mimalloc, and libfuse 3.15.0, which is LGPL-2.1.
+Its source and build scripts are
+https://github.com/AppImage/type2-runtime/tree/20251108. The tools that only
+build the AppImage (linuxdeploy, its AppImage plugin and appimagetool, all MIT)
+are not in it.
 
 ### Plotly.js 3.1.0 (MIT)
 
