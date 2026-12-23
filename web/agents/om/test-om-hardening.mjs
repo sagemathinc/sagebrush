@@ -48,7 +48,7 @@ const stub = createServer((req, res) => {
     if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } })); }
     if (!/^\/(api|own)\/v1\/chat\/completions$/.test(url) || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
-    const last = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join(""))).at(-1)?.split("\n").at(-1) ?? "";
+    const last = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join(""))).at(-1)?.replace(/\n\n\[Sagebrush: [\s\S]*\]$/, "").split("\n").at(-1) ?? "";
     // (a provider whose error repeats the request's key back, as some proxies do)
     if (/ECHO/.test(last)) {
       const auth = req.headers.authorization ?? "";
@@ -97,7 +97,8 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   const open = async (query, setup = "") => {
-    const url = `${origin}/agents/?speed=20${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     if (setup !== null) await ev(`(() => { localStorage.clear(); ${setup} })()`);

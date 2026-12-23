@@ -1383,6 +1383,8 @@ class Expression:
         return f(other, z) if rev else f(z, other)
 
     def _bin(self, op, other, rev=False):
+        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
+            return NotImplemented
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
         # (a power evaluates its base to an integer only, not its exponent, as
@@ -1576,6 +1578,11 @@ class Expression:
                 equal = self._mp_log_equal(other)
                 if equal is not None:
                     return equal == (op == "==")
+            raise
+        except TypeError:
+            # An element of a number field without an embedding is not in SR.
+            if op in ("==", "!=") and hasattr(other, "_K"):
+                return op == "!="
             raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
@@ -3865,6 +3872,20 @@ class _SymbolicRing:
 
     def __repr__(self):
         return "Symbolic Ring"
+
+    def is_integral_domain(self, proof=True):
+        """Whether SR is a domain.
+
+        EXAMPLES::
+
+            sage: SR.is_integral_domain(), Frac(SR)
+            (True, Symbolic Ring)
+        """
+        return True
+
+    def __getitem__(self, names):
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
 
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)

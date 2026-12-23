@@ -264,8 +264,22 @@ class PolynomialRing_nf_:
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
 
+    def is_integral_domain(self, proof=None):
+        """A polynomial ring over a number field is a domain.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a')['s'].is_integral_domain()
+            True
+        """
+        return True
+
+    def fraction_field(self):
+        from _sage_frac import FractionField_
+        return FractionField_(self)
+
     def __getitem__(self, names):
-        raise NotImplementedError("iterated polynomial rings over number fields are not available in sagebrush yet")
+        return _sa().PolynomialRing(self, names)
 
     def random_element(self, degree=2):
         """A random polynomial of the given degree (random coefficients from
@@ -643,11 +657,11 @@ class Polynomial_nf:
             if b.degree() > 0 and b.variable_name() != R._name:
                 return None
             return Polynomial_nf(R, b.list())
-        # (an element of another number field coerces by the embeddings only,
-        # though K(x) converts a rational one: mixed arithmetic is coercion, as
-        # Sage)
+        # (an element of another number field coerces by the embeddings or by an
+        # inclusion of cyclotomic fields only, though K(x) converts a rational
+        # one: mixed arithmetic is coercion, as Sage)
         import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base:
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
             b = self._embedded_scalar(b)
             if b is None:
                 return None
