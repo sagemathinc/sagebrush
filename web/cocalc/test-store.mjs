@@ -2006,15 +2006,114 @@ for (const bad of ["invalid", "missing", "read error"]) for (const answer of ["R
   ok(await next === "saved" && t.p.text.includes("later"), `made on a refusal (${say}): later edits save again`);
   t.store.close();
 }
-// the file gone and back unchanged, seen by a check: shown again, or, with an edit on the refusal, the page is asked
+// the file gone and back unchanged, seen by a check: shown again, or, with an edit made meanwhile, left for the next open
 for (const edited of [false, true]) {
   const t = await open(nb("first"), { writes: true });
   t.p.missing = true; await t.store.load();
   if (edited) { t.store.markEdited(); await t.store.save(docOf("typed")).catch(() => {}); }
   t.p.missing = false; await t.store.check(); await t.c.advance(MIN_GAP * 2);
-  ok(!t.p.count("write") && (edited ? t.store.state === "diskChanged" && t.store.newestOwn().cells[0].code === "typed" && !t.docs.length
+  ok(!t.p.count("write") && (edited ? t.store.state === "missing" && !t.docs.length && (await t.store.load()).cells[0].code === "typed" && t.store.state === "diskChanged"
     : t.store.state === "clean" && t.docs.at(-1)?.cells[0].code === "first"), `the file back under its refusal${edited ? ", edited" : ""}: ${t.store.state}, ${t.p.count("write")} writes`);
   t.store.close();
+}
+
+// ... whatever happens meanwhile: a lapse, a save queued or still to come, a write pending when the read failed
+for (const how of ["lapse", "lapse in a check", "queued", "queued, then saved late", "queued, then refused", "typed while the read is out"]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store;
+  const d = docOf("typed"), stamp = st.stamp();
+  if (how === "typed while the read is out") {
+    const g = gated(), r = t.p.files.read; let hold = true;
+    t.p.files.read = async (...a) => { if (hold) { hold = false; await g.gate; throw new Error("offline"); } return r(...a); };
+    const l = st.load(); await t.c.settle(); t.p.files.writeIfUnchanged = ((w) => async (...a) => { await t.c.settle(); return w(...a); })(t.p.files.writeIfUnchanged);
+    st.lastWrite = t.c.now; // (inside the write gap, so the save is still pending when the read fails)
+    st.markEdited(); st.save(d, { stamp }).catch(() => {}); g.release(); await l;
+  } else {
+    if (how.startsWith("lapse")) t.p.missing = true; else t.p.edit("{bad");
+    await st.load();
+    if (!how.startsWith("queued")) st.markEdited();
+    if (how.startsWith("queued")) st.noteQueued(d, stamp); else await st.save(d, { stamp }).catch(() => {});
+    if (how === "queued, then refused") await st.save(d, { stamp }).catch(() => {});
+    if (how === "lapse") t.s.emit("authLapse");
+    if (how === "lapse in a check") { t.p.fail.versions = [Object.assign(new Error("lapsed"), { code: "AUTH_LAPSED" })]; await st.check(); }
+    t.p.missing = false; if (how.startsWith("queued")) t.p.edit(nb("new on disk"));
+    if (how.startsWith("lapse")) { t.s.emit("reconnected"); ok(st.state === "missing" && /isn't in the project/.test(st.problem), `made on a refusal (${how}): reconnected, the refusal stands until the file opens: ${st.state}`); await t.c.settle(); }
+  }
+  await t.c.advance(60_000);
+  const quiet = t.p.count("write"), shown = (await st.load()).cells[0].code, state = st.state;
+  if (how === "queued, then saved late") await st.save(d, { stamp }).catch(() => {});
+  await t.c.advance(MIN_GAP * 2);
+  const unasked = t.p.count("write");
+  const p = st.overwrite(docOf("typed")); await t.c.advance(MIN_GAP); const over = await p;
+  st.markEdited(); const next = st.save(docOf("later")); await t.c.advance(MIN_GAP);
+  ok(!quiet && !unasked && shown === "typed" && state === "diskChanged" && over === "saved" && await next === "saved" && t.p.text.includes("later") && !st.unsynced(),
+    `made on a refusal (${how}): shown, asked, never written unasked, and saving goes on: ` + JSON.stringify({ quiet, unasked, shown, state, over, unsynced: st.unsynced() }));
+  st.close();
+}
+// the file gone and back changed under its refusal (moved too: the page is asked), then edits save again
+for (const moved of [false, true]) {
+  const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store;
+  t.p.missing = true; await st.load();
+  if (moved) { t.s.rev = "r2"; t.s.emit("placementChanged"); await t.c.settle(); }
+  t.p.missing = false; t.p.edit(nb("second")); await st.check();
+  const asked = st.state, doc = moved ? st.reload() : t.docs.at(-1);
+  st.markEdited(); const p = st.save(docOf("mine")); p.catch(() => {}); await t.c.advance(MIN_GAP);
+  ok(asked === (moved ? "diskChanged" : "clean") && doc?.cells[0].code === "second" && t.p.text.includes("mine") && !st.unsynced(), `the file back changed under its refusal${moved ? ", moved" : ""}: ${asked}, and edits save again`);
+  st.close();
+}
+// access lost while the refusal is shown: the file is shown read-only, with no question it couldn't answer, the draft kept
+{
+  const kv = memKv(), t = await openWithDrafts(kv, "t1", nb("first"), { writes: true }), st = t.store;
+  t.p.edit("{bad"); await st.load();
+  st.markEdited(); await st.save(docOf("typed")).catch(() => {}); await t.c.settle();
+  t.s.caps.write = false; t.p.edit(nb("mended"));
+  const shown = (await st.load()).cells[0].code;
+  ok(shown === "mended" && st.state === "readOnly" && !st.asking && st.unsynced() && (await kv.get(t.drafts.key))?.doc.cells[0].code === "typed", `access lost under a refusal: ${shown}, ${st.state}, the draft kept`);
+  st.close();
+}
+// ... and in random orders (seeded): nothing is written while the refusal is shown, the newest edit is always in the file or
+// shown by the next open, and the store never sticks
+{
+  const bad = [];
+  for (let seed = 1; seed <= 400; seed++) {
+    let z = seed * 0x9e3779b9;
+    const rnd = (n) => { z = Math.imul(z ^ (z >>> 15), z | 1); z ^= z + Math.imul(z ^ (z >>> 7), z | 61); return ((z ^ (z >>> 14)) >>> 0) % n; };
+    const t = await openWithDrafts(memKv(), "t1", nb("first"), { writes: true }), st = t.store, log = [];
+    let latest = null, n = 0, away = false, wrote = false;
+    const w = t.p.files.writeIfUnchanged;
+    // (an edit that reached the file is safe, whatever is written there from outside after it)
+    t.p.files.writeIfUnchanged = async (...a) => { wrote ||= st.placeholderShown; const r = await w(...a); if (latest && new TextDecoder().decode(a[1]).includes(`"${latest}"`)) latest = null; return r; };
+    const answer = async () => {
+      if (!st.asking) return;
+      if (rnd(2)) { if (st.reload()) latest = null; } else { const o = st.newestOwn(); if (o) { const p = st.overwrite(structuredClone(o)).catch(() => {}); await t.c.advance(MIN_GAP); void p; } }
+    };
+    const acts = {
+      type: async () => { latest = "e" + ++n; st.markEdited(); st.save(docOf(latest), { stamp: st.stamp() }).catch(() => {}); await t.c.settle(); },
+      queue: async () => { latest = "e" + ++n; const d = docOf(latest), stamp = st.stamp(); st.markEdited(); st.noteQueued(d, stamp); if (rnd(2)) st.save(d, { stamp }).catch(() => {}); },
+      undo: async () => { if (st.placeholderShown) { st.markEdited(); await st.save({ name: "lab1", mode: "python", cells: [structuredClone(st.refusedShown.cells[0])] }).catch(() => {}); } },
+      gone: async () => { t.p.missing = true; }, back: async () => { t.p.missing = false; },
+      damage: async () => { t.p.edit("{bad"); }, outside: async () => { t.p.edit(nb("o" + ++n)); },
+      fail: async () => { t.p.fail.read = [new Error("offline")]; }, load: async () => { await st.load(); },
+      lapse: async () => { if (!away) { away = true; t.s.emit("authLapse"); } }, reconnect: async () => { if (away) { away = false; t.s.emit("reconnected"); await t.c.settle(); } },
+      archived: async () => { t.p.fail.write = [{ err: Object.assign(new Error("archived"), { code: "ARCHIVED" }) }]; },
+      move: async () => { t.s.rev = "r" + ++n; t.s.emit("placementChanged"); await t.c.settle(); }, cancel: async () => { if (st.asking) st.hold(); },
+      check: async () => { await st.check(); }, wait: async () => { await t.c.advance(11_000); }, answer,
+    };
+    const names = Object.keys(acts);
+    try {
+      for (let i = 0; i < 14; i++) { const a = names[rnd(names.length)]; log.push(a); await acts[a](); }
+      // (a reconnect at the end always: an archived project's saves resume only then)
+      t.p.missing = false; t.p.fail.read = []; t.p.fail.write = []; if (t.p.text === "{bad") t.p.edit(nb("mended"));
+      await t.c.settle(); away = true; await acts.reconnect();
+      await t.c.advance(40_000);
+      const shown = (await st.load()).cells[0].code;
+      const kept = latest === null || shown === latest || t.p.text.includes(`"${latest}"`);
+      if (st.asking) { const p = st.overwrite(docOf("answer")).catch(() => {}); await t.c.advance(MIN_GAP * 2); void p; }
+      st.markEdited(); st.save(docOf("final")).catch(() => {}); await t.c.advance(40_000);
+      if (wrote || !kept || !t.p.text.includes("final") || st.unsynced()) bad.push({ seed, wrote, kept, latest, shown, state: st.state, unsynced: st.unsynced(), log: log.join(" ") });
+    } catch (e) { bad.push({ seed, error: String(e?.stack ?? e).slice(0, 200), log: log.join(" ") }); }
+    st.close();
+  }
+  ok(!bad.length, `random orders around a failed open: ${bad.length} of 400 failed, first ${JSON.stringify(bad.slice(0, 3))}`);
 }
 
 // 1: edits made while a write is out, saved one after another as the notebook does: the newest reaches the file
