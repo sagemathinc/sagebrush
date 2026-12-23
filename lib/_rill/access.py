@@ -141,6 +141,17 @@ def index(sess, call, args):
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
         return x
+    if x.attrs and "dim" in x.attrs and x.attrs.keys() <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1:
+        # (one subscript of a matrix or an array: its elements in column order, without names, R 4.5.3)
+        extents = x.attrs["dim"].data
+        x = RVector(x.type, x.data)
+        shape = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
+        if shape is not None and len(shape.data) == 2 and shape.data[1] == len(extents):
+            if i.type == "character":
+                raise NotSupported("indexing a matrix by a matrix of its dimnames")
+            if i.type in ("integer", "double"):
+                with mem.reserve(shape.data[0], "integer"):
+                    return index(sess, call, [(None, x), (None, _cells(i, extents, call))])
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
@@ -309,6 +320,27 @@ def _matrix_index(x, subscripts, call):
             attrs["dimnames"] = RList([NULL if part_r is None else part_r, NULL if part_c is None else part_c],
                                       dict(dn.attrs) if dn.attrs else None)
         return RVector(x.type, data, attrs)
+
+
+def _cells(i, extents, call):
+    """The positions, from 1, that the rows of matrix i name, a subscript for each of the extents in each row: a row
+    with a zero names none, one with an NA an NA (R 4.5.3)."""
+    n, out = len(i.data) // len(extents), []
+    for r in range(n):
+        subs = [i.data[r + k * n] for k in range(len(extents))]
+        subs = [None if e is None or e != e else int(e) for e in subs]
+        if any(e is not None and e < 0 for e in subs):
+            raise RError("negative values are not allowed in a matrix subscript", call)
+        if any(e is not None and e > m for e, m in zip(subs, extents)):
+            raise RError("subscript out of bounds", call)
+        if 0 in subs:
+            continue
+        at, step = 0, 1
+        for e, m in zip(subs, extents):
+            at = None if at is None or e is None else at + (e - 1) * step
+            step *= m
+        out.append(None if at is None else at + 1)
+    return RVector("integer", out)
 
 
 def _dim_bound(sub, extent):

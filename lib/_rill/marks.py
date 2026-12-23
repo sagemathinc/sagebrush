@@ -19,7 +19,7 @@ INTERNAL_CLASSES = frozenset((
     "terms", "lm", "glm", "summary.lm", "summaryDefault", "table", "AsIs", "difftime", "htest", "integer",
     "numeric", "double", "character", "logical", "complex", "list", "function", "matrix", "array", "NULL",
     "environment", "call", "name", "raw", "simple.list", "tbl_df", "tbl", "grouped_df", "rlang_data_pronoun",
-    "ts", "mts", "dist", "hclust", "density", "ecdf", "stepfun", "anova", "aov", "nls", "qr", "rle", "by",
+    "ts", "mts", "dist", "hclust", "density", "ecdf", "stepfun", "anova", "aov", "nls", "qr", "by",
     "packageVersion", "numeric_version", "Rcpp", "S4", "expression", "dataframe", "listof", "warning", "error",
     "condition", "simpleError", "simpleWarning", "simpleCondition", "simpleMessage", "message", "try-error",
     # (connections, conns.py: each is c(kind, "connection"); the kinds R's ?connections documents)
@@ -59,7 +59,7 @@ R_METHOD_CLASSES = frozenset((
     "object_size", "octmode", "package_version", "packageDescription", "packageInfo", "packageIQR", "packageStatus",
     "pairwise.htest", "person", "POSIXct", "POSIXlt", "POSIXt", "power.htest", "ppr", "prcomp", "princomp",
     "proc_time", "pval", "raster", "Rconcordance", "Rd", "recordedplot", "restart", "RGBcolorConverter", "RGlyphFont",
-    "rle", "roman", "sessionInfo", "simple.list", "smooth.spline", "srcfile", "srcref", "stepfun", "stl",
+    "roman", "sessionInfo", "simple.list", "smooth.spline", "srcfile", "srcref", "stepfun", "stl",
     "StructTS", "subdir_tests", "summarize_CRAN_check_status", "summary.aov", "summary.aovlist", "summary.ecdf",
     "summary.glm", "summary.lm", "summary.loess", "summary.manova", "summary.nls", "summary.packageStatus",
     "summary.ppr", "summary.prcomp", "summary.princomp", "summary.table", "summary.warnings", "summaryDefault",

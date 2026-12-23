@@ -59,27 +59,27 @@ def _drop0(s):
     return mant + (e + exp if e else "")
 
 
-def _numbers(vals, scipen):
-    """Numbers as str writes them (R 4.5.3): formatted together at 3 significant digits, then each trimmed; in
+def _numbers(vals, scipen, digits=3):
+    """Numbers as str writes them (R 4.5.3): formatted together at 3 significant digits (digits), then each trimmed; in
     fixed notation their trailing zeros dropped, in scientific notation kept, and a value whose exponent is 0
     written without it when it has decimals ("1.00e+00" 1.00, "2e+00" as it is)."""
-    strs = [s.strip() for s in fmt.format_real(vals, 3, scipen)]
+    strs = [s.strip() for s in fmt.format_real(vals, digits, scipen)]
     if not any("e" in s for s in strs if s not in ("Inf", "-Inf", "NaN", "NA")):
         return [_drop0(s) for s in strs]
     return [s[:-4] if s.endswith("e+00") and "." in s else s for s in strs]
 
 
-def _complexes(vals, scipen):
+def _complexes(vals, scipen, digits=3):
     """Complex numbers as str writes them (R 4.5.3): their real parts written together as _numbers writes numbers,
     and their imaginary parts' magnitudes likewise, each value the two joined with its imaginary part's sign and "i"
     ("1.23e-03+1i 1.00e+02+0.5i 0.00+3i"); NA for one with a missing part, as R prints it."""
     from .values import cplx_parts
     parts = [cplx_parts(z) for z in vals]
     present = [(a, b) for a, b in parts if a is not None and b is not None]
-    re = iter(_numbers([a for a, _ in present], scipen))
+    re = iter(_numbers([a for a, _ in present], scipen, digits))
     # (the imaginary parts written by their magnitudes, each sign apart: R 4.5.3 chooses fixed or scientific notation
     # for them unsigned, str(c(-6+89031.2749i, -6511-2.1144i)) writing 8.90e+04i and 2.11e+00i)
-    im = iter(_numbers([abs(b) for _, b in present], scipen))
+    im = iter(_numbers([abs(b) for _, b in present], scipen, digits))
     out = []
     for a, b in parts:
         if a is None or b is None:
@@ -90,7 +90,7 @@ def _complexes(vals, scipen):
     return out
 
 
-def _short(vals):
+def _short(vals, digits=3):
     """Whether each of these numbers that isn't NA is 0, or between 1e-10 and 1e10 and the same at 3 significant
     digits (R 4.5.3's str shows 10 of a vector whose first 10 are, else 5)."""
     for e in vals:
@@ -99,7 +99,7 @@ def _short(vals):
         a = abs(e)
         if a == 0:
             continue
-        if not (1e-10 < a < 1e10) or abs(a - float("%.3g" % a)) > 1e-15 * a:
+        if not (1e-10 < a < 1e10) or abs(a - float("%.*g" % (digits, a))) > 1e-15 * a:
             return False
     return True
 
@@ -145,7 +145,7 @@ def _chr_budget(n, named, width):
     return width - 5 - len(words)
 
 
-def _values(v, nested, scipen, budget=None):
+def _values(v, nested, scipen, budget=None, digits=3):
     """The values str shows of an atomic vector, as one string, " ..." after it when some are left out.  Inside a
     list or data frame, or as an attribute, a character vector shows its first 4; at the top, its values while they
     fit the budget (_chr_budget; a value too long for what is left isn't escaped at all).  Numbers are written together, each then trimmed."""
@@ -170,12 +170,12 @@ def _values(v, nested, scipen, budget=None):
         return " ".join(out) + (" ..." if len(out) < n else "")
     k = min(n, SHOWN[t])
     if t == "complex":
-        return _clipped(" ".join(_complexes(v.data[:k], scipen))) + (" ..." if k < n else "")
-    if t == "double" and not _short(v.data[:k]):
+        return _clipped(" ".join(_complexes(v.data[:k], scipen, digits))) + (" ..." if k < n else "")
+    if t == "double" and not _short(v.data[:k], digits):
         k = min(n, SHOWN_LONG)
     head = RVector(t, v.data[:k])
     if t == "double":
-        strs = _numbers(head.data, scipen)
+        strs = _numbers(head.data, scipen, digits)
     else:
         strs = [s.strip() for s in fmt.format_elements(head, False)]
     return _clipped(" ".join(strs)) + (" ..." if k < n else "")
@@ -186,7 +186,7 @@ def _names_lead(depth):
     return " - attr" if depth == 0 else "  " + ".. " * (depth - 1) + "..- attr"
 
 
-def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
+def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False, digits=3):
     """The line of an atomic vector without its leading space ("num [1:3] 1.5 2 3"), and the lines after it.  An
     attribute's values (its names) are shown as a nested vector's are, whatever the depth."""
     t = TYPE.get(v.type)
@@ -211,13 +211,13 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
     nested = depth > 0 or attribute or in_df
     budget = _chr_budget(n, names is not None, width)
     if in_df:
-        line = t + (" " if n > 1 else "") + " " + (_values(v, nested, scipen, budget) if n else "")
+        line = t + (" " if n > 1 else "") + " " + (_values(v, nested, scipen, budget, digits) if n else "")
     elif n == 0:
         line = t + "(0) "
     elif n == 1:
-        line = t + " " + _values(v, nested, scipen, budget)
+        line = t + " " + _values(v, nested, scipen, budget, digits)
     else:
-        line = t + " [1:%d] " % n + _values(v, nested, scipen, budget)
+        line = t + " [1:%d] " % n + _values(v, nested, scipen, budget, digits)
     after = []
     if names is not None:
         line = "Named " + line
