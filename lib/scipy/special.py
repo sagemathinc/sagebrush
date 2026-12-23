@@ -439,7 +439,9 @@ def zeta(x, q=None, out=None):
 
 
 # (zeta(x) - 1, real x only, as SciPy's loops; nan at -inf)
-zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _S._zetac1(x) if x != -_INF else _NAN, pole=lambda x: _INF))
+# (below 1/2 zeta itself, whose native kernel is closer than _special's)
+zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _NAN if x == -_INF else _zeta_real(x) - 1.0 if x < 0.5 else _S._zetac1(x),
+                                  pole=lambda x: _INF))
 
 
 def _gamma_sign(x):

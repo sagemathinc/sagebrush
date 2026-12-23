@@ -877,7 +877,8 @@ def zeta(s):
 
 def zetac(x):
     """zeta(x) - 1 for real x: from x = 1/2 up the sum over k >= 2 itself by Euler-Maclaurin (DLMF 25.2.9), so it
-    keeps its relative accuracy as it goes to 0 like 2^-x; below, zeta(x) - 1.  0 at +inf, PoleError at 1"""
+    keeps its relative accuracy as it goes to 0 like 2^-x; below, zeta(x) - 1, which near its zeros at negative x
+    (-18.0677..., ...) keeps only zeta's absolute accuracy.  0 at +inf, PoleError at 1"""
     return _elementwise(_zetac1, x)
 
 

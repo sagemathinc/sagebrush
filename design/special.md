@@ -92,9 +92,10 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `stats.t.entropy(1.1e-308)` (1/df is still finite) | inf | 9.09e307 |
 | `poch(1e4, 0.5)`, `poch(9000, -54.3)` (an order that is not an integer) | 1.9e-12, 3e-11 relative off | within a few units in the last place (mpmath) |
 | `poch(1e-300, 200.5)`, `poch(-52260240925733.6, -8.39507275642334)` (Gamma overflows on the way; a + m only rounds to a pole) | inf, nan | 5.57e73, 6.14e-114 (mpmath's, of the binary64 arguments) |
-| `poch(-3, 1e-20)`, `poch(-1e300, m)` for infinite m or one that is not an integer (1/Gamma(a) is 0) | nan | 0 |
+| `poch(-3, 1e-20)` (1/Gamma(a) is 0), `poch(-1e13, m)` for infinite m (SciPy's test for a pole ends at 1e13, below it both give 0) | nan | 0 |
+| `poch(-10000000000.5, inf)` (its sign is Gamma(a)'s, which SciPy loses from 1e10), `poch(1e-310, inf)` (subnormal a) | inf, nan | -inf, inf |
 | `poch(a, nan)` for a = 0, -1, -2, ... | 0 | nan: the value depends on m, `poch(-3, 1)` is -3 |
-| `zetac(x)` = zeta(x) - 1 from x = 127 up | 0 | about 2^-x: `zetac(130)` = 7.346839692639297e-40 |
+| `zetac(x)` = zeta(x) - 1 from x = 127 up | 0 | about 2^-x: `zetac(130)` = 7.346839692639297e-40; below x = 1/2 it is zeta(x) less 1, right to 3 units in the last place of max(1, abs(zeta(x))) (SciPy's: 334, found over 3,000 arguments from -265 up), so near its zeros there (-18.0677, ...) not to its own last places |
 | `rgamma(171.7)` (Gamma overflows first; 1/Gamma is a subnormal) | 0 | 3.77039886193425e-309, mpmath's 1/Gamma of the binary64 argument, rounded once; past the subnormals, e.g. `rgamma(180.0)`, both 0 |
 | `y1(x)` for large x (Cephes's y1) | 1.2e-8 relative off at 3.8e8, -6.5e-151 for 7.9e-151 at 1e300 | within a few units in the last place of mpmath's |
 | `betainc` and its inverses near the ends of the unit interval | up to 1.1e-12 off (`betainc(0.5, 0.5, 1 - 1e-9)`) | mpmath's values |

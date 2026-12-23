@@ -336,10 +336,22 @@ class rv_continuous(_Dist):
     def entropy(self, *args, **kwds):
         """the differential entropy, the integral of -pdf log(pdf), in nats: the standard one's plus log(scale)"""
         args, loc, scale = self._parse(args, kwds)
-        shape, arrs = _flat(loc, scale, *args)
-        loc, scale = arrs[:2]
+        # (what cannot be ordered or is not real is refused here: made a float64 below, it would lose its imaginary part
+        # or be read as text.  loc only has to equal itself)
+        for v in args:
+            v = np.asarray(v)
+            if v.dtype.kind == "c":
+                raise TypeError("'>=' not supported between instances of 'complex' and 'int'")
+            v > 0
+        scale = np.asarray(scale)
+        if scale.dtype.kind == "c":
+            raise TypeError("Cannot cast array data from dtype('complex128') to dtype('float64') according to the rule 'safe'")
+        scale > 0
+        loc = np.asarray(loc)
+        shape, arrs = _flat(loc == loc, scale, *args)
+        ok, scale = arrs[:2]
         shp = arrs[2:]
-        ok = (scale > 0) & self._argcheck(*shp) & (loc == loc)
+        ok = (ok != 0) & (scale > 0) & self._argcheck(*shp)
         with np.errstate(all="ignore"):
             h = self._entropy(*shp) + np.log(scale)
         return _done(np.where(ok, h, _NAN), shape)

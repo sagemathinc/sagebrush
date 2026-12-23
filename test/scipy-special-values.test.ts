@@ -11,7 +11,7 @@ from math import inf, nan
 from scipy import special as sc, stats
 def close(name, got, right, ulps):
     got = float(got)
-    if not (got == right or abs(got - right) <= ulps * math.ulp(right)):
+    if not (got == right or math.isfinite(got) and math.isfinite(right) and abs(got - right) <= ulps * math.ulp(right)):
         print(name, got, right)
 ${code}
 print("done")`], { encoding: "utf8" });
@@ -33,6 +33,10 @@ for a, m, v in (
     # (1/Gamma(a) is 0: SciPy's nan)
     (-3.0, 1e-20, 0.0), (-1e300, 0.5, 0.0)):
     close("poch(%r, %r)" % (a, m), sc.poch(a, m), v, 120 if v < 1e-305 else 16)
+# (infinite orders: 0 where 1/Gamma(a) is 0, SciPy's nan from |a| = 1e13; else Gamma(a)'s sign, which SciPy loses from
+# 1e10, and its nan for subnormal a)
+print([float(sc.poch(a, m)) for a in (-3.0, -1e13, -17592186044416.0, -1e300) for m in (inf, -inf)])
+print([float(sc.poch(a, inf)) for a in (-0.5, -1.5, -10000000000.5, -10000000001.5, 1e-310, -1e-310, 0.5, 1e300)])
 # (still a pole where a + m is exactly one)
 print(sc.poch(1.5, -1.5), sc.poch(2.5, -4.5), sc.poch(-0.5, 0.5))
 # (the recurrence (a)_(m+1) = (a + m) (a)_m, across the methods' borders)
@@ -45,7 +49,7 @@ for i in range(400):
         s = math.fsum((a, m))
         if abs(q - s * p) > 5e-14 * abs(q):
             print("recurrence", a, m, q, s * p)
-`), "inf inf inf\ndone\n");
+`), "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]\n[-inf, inf, -inf, inf, inf, -inf, inf, inf]\ninf inf inf\ndone\n");
 });
 
 test("scipy.special.zetac keeps its relative accuracy where zeta(x) rounds to 1 (SciPy: 0 from x = 127 up)", () => {
@@ -54,6 +58,10 @@ for x, v in ((30.0, 9.313274324196682e-10), (60.0, 8.673617380119933e-19), (130.
              (992.0004829837627, 2.3883551587598804e-299), (1.000000001, 999999916.8368515), (0.5, -2.4603545088095866),
              (-3.5, -0.9955589886645205), (1e300, 0.0)):
     close("zetac(%r)" % x, sc.zetac(x), v, 8)
+# (near a zero at negative x: a few units in the last place of zeta itself, which is near 1)
+for x, v in ((-18.06775073175031, 3.485491664217209e-14), (-18.06775, -1.1552786626610951e-05)):
+    if abs(sc.zetac(x) - v) > 4 * math.ulp(1.0):
+        print("zetac(%r)" % x, sc.zetac(x), v)
 `), "done\n");
 });
 

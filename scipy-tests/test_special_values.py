@@ -62,3 +62,17 @@ for k in ({"scale": 3}, {"scale": 0}, {"scale": -1}, {"loc": nan}, {"loc": 5}, {
     out("norm.entropy %r" % k, lambda: st.norm.entropy(**k))
 out("norm.entropy", lambda: st.norm.entropy())
 out("norm(0, 2).entropy", lambda: st.norm(0, 2).entropy())
+
+# (the parameters' types: what is not real or has no order is refused; loc is only compared with itself. Text has NumPy's
+# words for it, so only the error's kind. SciPy's logarithm of a float32 scale is single precision)
+for name, v in (("complex", 2 + 1j), ("complex array", np.array([2 + 1j])), ("complex128", np.complex128(2)), ("complex64", np.array([2], np.complex64)),
+                ("str", "2"), ("str array", np.array(["2"])), ("str list", ["2"]), ("none", None), ("none array", np.array([None])),
+                ("int", 2), ("bool", True), ("float32", np.float32(2)), ("list", [1, 2]), ("object", object())):
+    for f, k in ((st.t.entropy, "df"), (st.t.entropy, "loc"), (st.t.entropy, "scale"), (st.norm.entropy, "loc"), (st.norm.entropy, "scale")):
+        kw = {k: v} if f == st.norm.entropy else {"df": 2.0, **{k: v}}
+        try:
+            f(**kw)
+        except TypeError as e:
+            print("entropy", name, k, "TypeError", e if "complex" in name else "")
+            continue
+        out("entropy %s %s" % (name, k), lambda: f(**kw), 1e-8 if name == "float32" else 1e-12)
