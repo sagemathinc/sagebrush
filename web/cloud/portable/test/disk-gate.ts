@@ -14,7 +14,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, re
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type CompareSeams } from "../disk-compare";
-import { databasesUnder, DiskGate, DiskPoisoned, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
+import { databasesUnder, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
 
@@ -52,7 +52,8 @@ async function child(mode: string, dir: string): Promise<void> {
     process.kill(process.pid, "SIGKILL");
   }
   const state = join(dir, "state");
-  const g = new DiskGate(state);
+  const hooks: GateTestHooks = {};
+  const g = new DiskGate(state, hooks);
   setGate(g);
   const db = g.open(join(dir, "data", "c.sqlite"));
   db.run("PRAGMA journal_mode=WAL");
@@ -87,6 +88,51 @@ async function child(mode: string, dir: string): Promise<void> {
   if (mode === "left-alone-running") {
     keepStopped(g);
     setTimeout(() => { throw new Error("a bug, on a running site"); });
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+    process.kill(process.pid, "SIGKILL");
+  }
+  if (mode === "refused-object" || mode === "refused-object-running") {
+    // (one object with several callbacks waiting, as a document's queued presence updates are: two timers and a promise
+    // left alone; and one of an instance that was reset before.  Then a write meets a full disk, or, on the running
+    // site, the object alone is refused)
+    keepStopped(g);
+    const { PortableActor } = await import("../actor");
+    const open = async (name: string) => {
+      const a = new PortableActor({ name, file: join(dir, "objects", name + ".sqlite"), stateDir: state, construct: (st) => (st.storage.sql.exec("CREATE TABLE IF NOT EXISTS t (x)"), {}) });
+      await a.open();
+      return a;
+    };
+    const a = await open("one"), b = await open("two"), of = a.stateObject, before = b.stateObject;
+    const met: string[] = [];
+    const read = (st: typeof of) => {
+      try {
+        st.storage.sql.exec("SELECT x FROM t");
+        met.push("read");
+      } catch (e) {
+        met.push((e as Error).constructor.name);
+        throw e;
+      }
+    };
+    if (mode === "refused-object-running") {
+      setTimeout(() => read(of), 100);
+      a.refuse("refused alone (test)");
+      await sleep(300);
+      process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+      process.kill(process.pid, "SIGKILL");
+    }
+    (b as unknown as { reset(why: string): void }).reset("a reset (test)");
+    await sleep(100);
+    for (const ms of [100, 101]) setTimeout(() => read(of), ms);
+    void sleep(102).then(() => read(of));
+    setTimeout(() => read(before), 103);
+    hooks.fault = (_, sql) => {
+      if (sql?.startsWith("INSERT")) throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
+    };
+    const write = await a.submit("write", () => void of.storage.sql.exec("INSERT INTO t VALUES (1)")).then(() => "written", (e) => (e as Error).constructor.name);
+    await sleep(400);
+    process.stdout.write(JSON.stringify({ alive: true, write, met, objects: [a.state, b.state], state: readRecord(state)?.state }) + "\n");
+    void Promise.reject(new Error("a bug, not the disk"));
     await sleep(300);
     process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
     process.kill(process.pid, "SIGKILL");
@@ -149,6 +195,12 @@ async function leftAlone(root: string) {
   ok(/a bug, not the disk/.test(a.out) && !/"outlived"/.test(a.out) && a.signal === "SIGKILL", `…another error does, with no database closed (${a.code} ${a.signal})`);
   const b = await runChild("left-alone-running", dir("left-alone-running"));
   ok(/a bug, on a running site/.test(b.out) && !/"outlived"/.test(b.out) && b.code === 1, `on a running site an error left to itself is printed and ends the process (${b.code} ${b.signal})`);
+  const c = await runChild("refused-object", dir("refused-object"));
+  ok(/"alive":true,"write":"DiskPoisoned"/.test(c.out) && /"objects":\["refused","ready"\],"state":"poisoned"/.test(c.out), `several callbacks waiting on one object when a write meets a full disk: none of them ends the process (${c.out.slice(-300)})`);
+  ok((c.out.match(/"ActorRefused"/g)?.length ?? 0) >= 2 && /"ActorRetry"\]/.test(c.out), "…refused by the object itself, once it is refused, and by an instance that was reset");
+  ok(/a bug, not the disk/.test(c.out) && !/"outlived"/.test(c.out) && c.signal === "SIGKILL", `…another error does (${c.code} ${c.signal})`);
+  const d = await runChild("refused-object-running", dir("refused-object-running"));
+  ok(/one is refused: refused alone/.test(d.out) && !/"outlived"/.test(d.out) && d.code === 1, `on a running site a refused object's callback is printed and ends the process, as before (${d.code} ${d.signal})`);
 }
 
 async function armAndClear(root: string) {

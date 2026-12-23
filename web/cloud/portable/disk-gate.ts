@@ -32,9 +32,13 @@ export interface DiskRecord {
   reason?: string;
 }
 
-/** The site stopped after a disk error: every request is refused (503) until a reboot and a clean integrity check. */
-export class DiskPoisoned extends Error {
+/** Work refused before it ran, by the stopped site or by one of its objects (actor.ts: ActorRefused, ActorRetry) */
+export class Refused extends Error {
   readonly retryable = true;
+}
+
+/** The site stopped after a disk error: every request is refused (503) until a reboot and a clean integrity check. */
+export class DiskPoisoned extends Refused {
   constructor(readonly reason: string) {
     super(`the site stopped after a disk error: ${reason}`);
   }
@@ -310,13 +314,14 @@ process.on("exit", () => {
 });
 /**
  * Work nobody waits for (a timer, a promise left alone) that meets the stopped site must not end the process: it goes on
- * answering 503, as the runbook says, until the machine is restarted.  Any other error left to itself ends it, as it
- * would without these listeners.
+ * answering 503, as the runbook says, until the machine is restarted.  Only the first such work of an object may meet
+ * the disk gate: that refuses the object, and whatever else it had waiting is refused by the object itself.  Any other
+ * error left to itself ends the process, and on a running site a refusal does too, as without these listeners.
  */
 export function keepStopped(g: DiskGate): void {
   let said = false;
   const left = (e: unknown) => {
-    if (!g.poisoned || !(e instanceof DiskPoisoned)) {
+    if (!g.poisoned || !(e instanceof Refused)) {
       console.error(e);
       process.exit(1);
     }

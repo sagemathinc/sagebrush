@@ -33,6 +33,7 @@
 //   - Construction (its blockConcurrencyWhile included) commits as one unit
 //     or not at all: a constructor that throws is rolled back and refused.
 
+import { Refused } from "./disk-gate";
 import { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
@@ -99,8 +100,7 @@ export interface RuntimeHooks {
 }
 
 /** An object that can't take requests now; the client may retry later. */
-export class ActorRefused extends Error {
-  readonly retryable = true;
+export class ActorRefused extends Refused {
   constructor(
     readonly actor: string,
     readonly reason: string,
@@ -110,9 +110,7 @@ export class ActorRefused extends Error {
 }
 
 /** A clean, retryable failure: a lock conflict, or an event of an instance that was reset. */
-export class ActorRetry extends Error {
-  readonly retryable = true;
-}
+export class ActorRetry extends Refused {}
 
 /** What the transport gives the runtime for one connected socket. */
 export interface RawSocket {

@@ -172,9 +172,11 @@ mutant no-record-compared disk-gate 'if (r?.state !== "armed" || !compare) retur
     const c = compare({ at: r.at, up: r.up });' 'if ((r && r.state !== "armed") || !compare) return refused();
     const c = compare({ at: r?.at ?? "", up: r?.up });'
 mutant cannot-tell-served disk-gate 'if (c.cannot !== null)' 'if (false)'
-mutant left-alone-ends-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof DiskPoisoned))' 'if (true)'
-mutant any-error-kept-on-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof DiskPoisoned))' 'if (!g.poisoned)'
-mutant any-error-kept-on-a-running-site disk-gate 'if (!g.poisoned || !(e instanceof DiskPoisoned))' 'if (false)'
+mutant left-alone-ends-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (true)'
+mutant only-the-gate-s-own-refusal-kept disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (!g.poisoned || !(e instanceof DiskPoisoned))'
+mutant refusals-kept-on-a-running-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (!(e instanceof Refused))'
+mutant any-error-kept-on-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (!g.poisoned)'
+mutant any-error-kept-on-a-running-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (false)'
 restore
 src=$here/web/cloud/portable/daily.ts
 cp "$src" "$orig"
