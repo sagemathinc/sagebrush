@@ -121,7 +121,7 @@ Its test vectors are JSON, so the server's adoption of it (the auth agent, later
   - Nothing is made again before the log is read to its end. A write that comes in it later, made from the text here, came back as a copy of its own, so the older text goes, whichever page of the log each is in.
   - A folder another device made again and then deleted is made again only with something in it that no device had: under its own identity, so it is there once.
   - A device whose bytes are older than the text deleted doesn't make it again. The file stays deleted until a device that has the text connects.
-  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since. But what the person here has brought back by a `restore` the server hasn't had yet, or had only after the deletion, counts as in place: it stays, and is made again.
+  - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since. But what the person here has brought back by a `restore` the server hasn't had yet, or had only after the deletion, counts as in place: it stays, and is made again. So does what was in Trash with it, wherever it has been moved here since. A rename alone brings nothing back: what is only renamed goes, once that rename is echoed.
 
 **The connection:**
 - one same-origin WebSocket to `/api/sync/v1/account`, authenticated by sharing's session cookie (`__Host-sb_session`);
