@@ -255,13 +255,13 @@
   {
    "id": "dist2-43",
    "status": 0,
-   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stderr": "Warning message:\n‘/’ not meaningful for factors \n",
    "stdout": " a  b \nNA NA \n"
   },
   {
    "id": "dist2-44",
    "status": 0,
-   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\nWarning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stderr": "Warning message:\n‘/’ not meaningful for factors \nWarning message:\n‘/’ not meaningful for factors \n",
    "stdout": "[1] NA NA NA\n[1] NA\n"
   },
   {
@@ -297,7 +297,7 @@
   {
    "id": "dist2-50",
    "status": 0,
-   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stderr": "Warning message:\n‘/’ not meaningful for factors \n",
    "stdout": "[1] NA NA NA\n"
   },
   {

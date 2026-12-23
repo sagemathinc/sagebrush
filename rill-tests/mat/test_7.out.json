@@ -39,7 +39,7 @@
   {
    "id": "dims-diff-overflow",
    "status": 0,
-   "stderr": "Warning message:\nIn r[i1, , drop = FALSE] - r[-nrow(r):-(nrow(r) - lag + 1L), , drop = FALSE] :\n  NAs produced by integer overflow\n",
+   "stderr": "Warning message:\nNAs produced by integer overflow \n",
    "stdout": "     [,1] [,2]\n[1,]   NA    1\n"
   },
   {

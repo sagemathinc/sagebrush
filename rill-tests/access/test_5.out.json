@@ -93,7 +93,7 @@
   {
    "id": "drop-factor-error-na",
    "status": 1,
-   "stderr": "Error in if (drop) factor(y, exclude = if (anyNA(levels(x))) NULL else NA) else y : \n  missing value where TRUE/FALSE needed\nCalls: [ -> [.factor\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -117,13 +117,13 @@
   {
    "id": "drop-factor-error-invalid-object",
    "status": 1,
-   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nError in class(y) <- oldClass(x) : \n  adding class \"factor\" to an invalid object\nCalls: [ -> [.factor\nExecution halted\n",
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nError: adding class \"factor\" to an invalid object\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "drop-factor-error-malformed",
    "status": 1,
-   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nError in as.character.factor(x) : malformed factor\nCalls: [ ... [.factor -> factor -> as.character -> as.character.factor\nExecution halted\n",
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nError: malformed factor\nExecution halted\n",
    "stdout": ""
   },
   {

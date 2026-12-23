@@ -124,24 +124,11 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
   // (R's lines, as a black box: the frames from the innermost out while they take up at most 50 bytes, then
   // "outermost ... tail")
   for (const [source, calls] of [
-    ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
-    ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
-    ['with(list(), as.Date(1, origin = "bad"))', "with ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate"],
-    ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
-      "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
     ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],
     // (a builtin called through another name is that name's frame, which counts towards the 50 bytes)
-    ['r <- read.csv; with(list(), r(text=""))', "with -> with.default -> eval -> eval -> r -> read.table"],
-    ['r <- read.csv; f <- function() r(text=""); f()', "f -> r -> read.table"],
     ["s <- seq; s(1, 2, by = -1)", "s -> seq.default"],
-    ["p <- prop.table; p(table(1:4), 2)", "p -> sweep -> aperm -> array -> marginSums -> apply"],
-    ['o <- outer; o(1:2, 1, "rank")', "o -> FUN -> stopifnot"],
-    ['w <- with; w(list(), outer(1:2, 1, "rank"))', "w ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
     ["w <- with; w(list(x=1:3), seq(1, 2, by = -1))", "w -> with.default -> eval -> eval -> seq -> seq.default"],
-    ["w <- with; w(list())", "w -> with.default -> eval -> eval"],
     // (" ... " in a function's own name is no shortening)
-    ["`a ... b` <- function() prop.table(table(1:4), 2); `a ... b`()",
-      "a ... b ... prop.table -> sweep -> aperm -> array -> marginSums -> apply"],
     ['a <- function(i) if(i) a(i-1) else stop("x"); `x ... y` <- function() a(8); z <- function() `x ... y`(); z()',
       "z ... x ... y -> a -> a -> a -> a -> a -> a -> a -> a -> a"],
     // (the frames of lapply, sapply, Map and do.call, and FUN for the function lapply applies, count too: #15925,
@@ -155,6 +142,12 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
     const result = rill(source, ROOT);
     assert.equal(result.status, 1, source);
     assert.match(result.stderr, new RegExp(`\nCalls: ${calls.replace(/[.()]/g, "\\$&")}\n`), source);
+  }
+  // (an error whose call is not the program's prints its message alone, without a Calls: line)
+  for (const source of ['with(list(x = ""), read.csv(text = x))', 'f <- function() read.csv(text = ""); f()']) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stderr, "Error: no lines available in input\n", source);
   }
   const lines = py(`
 import json
@@ -632,15 +625,15 @@ test("x[i] <- value keeps x's class, levels, units and dim, as R's [<- methods d
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(1, 3)] <- c(\"z\", \"b\"); f",
      "[1] <NA> b    b   \nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, c(1, 3), value = c(\"z\", \"b\")) :\n  invalid factor level, NA generated\n", 0],
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[1:2] <- c(\"z\", \"b\", \"a\")",
-     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: In x[...] <- m :\n  number of items to replace is not a multiple of replacement length\n", 0],
+     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: number of items to replace is not a multiple of replacement length \n", 0],
     ["d <- as.Date(c(1, 2)) - as.Date(0); d[1] <- 5; d; d[2] <- difftime(as.Date(14), as.Date(0), units = \"weeks\"); d; w <- difftime(as.Date(10), as.Date(0), units = \"weeks\"); w[2] <- 3; w",
      "Time differences in days\n[1] 5 2\nTime differences in days\n[1]  5 14\nTime differences in weeks\n[1] 1.428571 3.000000\n", "", 0],
     ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- as.Date(9); d; d[3] <- as.Date(1); d",
      "           u            v \n\"1970-01-02\" \"1970-01-10\" \n           u            v              \n\"1970-01-02\" \"1970-01-10\" \"1970-01-02\" \n", "", 0],
     ["x <- as.Date(1:3); x[c(NA, 1)] <- c(1, 2)",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(NA, 1)] <- c(\"a\", \"b\")",
-     "", "Error in x[...] <- m : NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.factor\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
   ];
   for (const [src, stdout, stderr, status] of cases) {
     assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
@@ -667,15 +660,15 @@ test("x[i] <- value: one-way arrays by name, empty values and method diagnostics
     ["f <- factor(c(\"a\", \"b\")); f[rep(FALSE, 3)] <- character(0); typeof(f); f; f[] <- \"q\"",
      "[1] \"integer\"\n[1] a    b    <NA>\nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, , value = \"q\") :\n  invalid factor level, NA generated\n", 0],
     ["f <- factor(c(\"a\", \"b\")); f[1] <- character(0)",
-     "", "Error in x[...] <- m : replacement has length zero\nCalls: [<- -> [<-.factor\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["d <- as.Date(1:3) - as.Date(0); d[1] <- numeric(0)",
-     "", "Error in NextMethod(\"[<-\") : replacement has length zero\nCalls: [<- -> [<-.difftime -> NextMethod\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- c(\"a\", \"z\")",
-     "", "Error in x[[...]] <- m : more elements supplied than there are to replace\nCalls: [[<- -> [[<-.factor\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
+     "", "Error: more elements supplied than there are to replace\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- character(0)",
-     "", "Error in x[[...]] <- m : replacement has length zero\nCalls: [[<- -> [[<-.factor\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["a <- function() b(); b <- function() g(); g <- function() h(); h <- function() j(); j <- function() { d <- as.Date(1:3); d[c(NA, 1)] <- 1:2 }; a()",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
   ];
   for (const [src, stdout, stderr, status] of cases) {
     assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);

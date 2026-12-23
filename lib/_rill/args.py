@@ -16,7 +16,7 @@ the evaluator evaluates nothing until it has that plan.
 """
 
 from .eval import RError
-from .values import MISSING, Lang, sym
+from .values import MISSING
 
 DOTS = "..."
 
@@ -160,8 +160,8 @@ def check_required(call, sig, plan):
                 if frames[1] is not None:
                     # (the method's header takes the call's arguments as written: a closure's forwarded `...`
                     # stays `...`, R 4.5.3: f <- function(...) median(...); f() is "Error in median.default(...)")
-                    from .values import written_args
-                    err.call = Lang(sym(frames[1]), written_args(call))
+                    from .eval import method_call
+                    err.call = method_call(call, frames[1])
             raise err
 
 

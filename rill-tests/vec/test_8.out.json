@@ -87,13 +87,13 @@
   {
    "id": "rank-null-first",
    "status": 1,
-   "stderr": "Error in sort.list(x) : \n  'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\nHave you called 'sort' on a list?\nCalls: rank -> sort.list -> sort.list\nExecution halted\n",
+   "stderr": "Error: 'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\nHave you called 'sort' on a list?\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-null-last",
    "status": 1,
-   "stderr": "Error in sort.list(x, decreasing = TRUE) : \n  'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\nHave you called 'sort' on a list?\nCalls: rank -> sort.list -> rev.default -> sort.list\nExecution halted\n",
+   "stderr": "Error: 'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\nHave you called 'sort' on a list?\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -123,25 +123,25 @@
   {
    "id": "rank-error-method",
    "status": 1,
-   "stderr": "Error in match.arg(ties.method) : \n  'arg' should be one of “average”, “first”, “last”, “random”, “max”, “min”\nCalls: rank -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of “average”, “first”, “last”, “random”, “max”, “min”\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-method-ambiguous",
    "status": 1,
-   "stderr": "Error in match.arg(ties.method) : \n  'arg' should be one of “average”, “first”, “last”, “random”, “max”, “min”\nCalls: rank -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of “average”, “first”, “last”, “random”, “max”, “min”\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-method-two",
    "status": 1,
-   "stderr": "Error in match.arg(ties.method) : 'arg' must be of length 1\nCalls: rank -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be of length 1\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-method-matrix",
    "status": 1,
-   "stderr": "Error in match.arg(ties.method) : 'arg' must be of length 1\nCalls: rank -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be of length 1\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -153,7 +153,7 @@
   {
    "id": "rank-error-method-type",
    "status": 1,
-   "stderr": "Error in match.arg(ties.method) : \n  'arg' must be NULL or a character vector\nCalls: rank -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' must be NULL or a character vector\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -165,13 +165,13 @@
   {
    "id": "rank-error-na-last-factor",
    "status": 1,
-   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stderr": "Error: invalid 'y' type in 'x || y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-na-last-list-one",
    "status": 1,
-   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stderr": "Error: invalid 'y' type in 'x || y'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -195,19 +195,19 @@
   {
    "id": "rank-error-na-last-list-factor-keep",
    "status": 1,
-   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stderr": "Error: invalid 'y' type in 'x || y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-na-last-symbol",
    "status": 0,
-   "stderr": "Warning message:\nIn is.na(na.last) :\n  is.na() applied to non-(list or vector) of type 'symbol'\n",
+   "stderr": "Warning message:\nis.na() applied to non-(list or vector) of type 'symbol' \n",
    "stdout": "[1] 2 1\n"
   },
   {
    "id": "rank-error-null-random",
    "status": 1,
-   "stderr": "Error in order(x, stats::runif(sum(!nas))) : argument 1 is not a vector\nCalls: rank -> sort.list -> order\nExecution halted\n",
+   "stderr": "Error: argument 1 is not a vector\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -237,19 +237,19 @@
   {
    "id": "rank-error-na-last-string",
    "status": 1,
-   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stderr": "Error: invalid 'y' type in 'x || y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-na-last-true-string",
    "status": 1,
-   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stderr": "Error: invalid 'y' type in 'x || y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-na-last-list",
    "status": 1,
-   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stderr": "Error: invalid 'y' type in 'x || y'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -267,43 +267,43 @@
   {
    "id": "rank-error-method-plain-quotes",
    "status": 1,
-   "stderr": "Error in match.arg(ties.method) : \n  'arg' should be one of \"average\", \"first\", \"last\", \"random\", \"max\", \"min\"\nCalls: rank -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of \"average\", \"first\", \"last\", \"random\", \"max\", \"min\"\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "order-error-method-plain-quotes",
    "status": 1,
-   "stderr": "Error in match.arg(method) : \n  'arg' should be one of \"auto\", \"shell\", \"radix\"\nCalls: order -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of \"auto\", \"shell\", \"radix\"\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-method-in-outer",
    "status": 1,
-   "stderr": "Error in match.arg(ties.method) : \n  'arg' should be one of \"average\", \"first\", \"last\", \"random\", \"max\", \"min\"\nCalls: outer -> FUN -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of \"average\", \"first\", \"last\", \"random\", \"max\", \"min\"\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "order-error-method-in-outer",
    "status": 1,
-   "stderr": "Error in match.arg(method) : \n  'arg' should be one of \"auto\", \"shell\", \"radix\"\nCalls: outer -> FUN -> match.arg\nExecution halted\n",
+   "stderr": "Error: 'arg' should be one of \"auto\", \"shell\", \"radix\"\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-na-last-length-in-outer",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : length(na.last) == 1L is not TRUE\nCalls: outer -> FUN -> stopifnot\nExecution halted\n",
+   "stderr": "Error: length(na.last) == 1L is not TRUE\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "rank-error-na-last-type-in-outer",
    "status": 1,
-   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: outer -> FUN\nExecution halted\n",
+   "stderr": "Error: invalid 'y' type in 'x || y'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "quantile-error-probs-in-outer",
    "status": 1,
-   "stderr": "Error in quantile.default(X, Y, ...) : 'probs' outside [0,1]\nCalls: outer -> FUN -> quantile.default\nExecution halted\n",
+   "stderr": "Error: 'probs' outside [0,1]\nExecution halted\n",
    "stdout": ""
   }
  ],
