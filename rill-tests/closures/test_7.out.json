@@ -233,6 +233,24 @@
    "status": 1,
    "stderr": "Error in f(1, na.rm = , 2) : argument is missing, with no default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "parent-frame-through-recall",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\"\n[1] \"f\"\n[1] \"zz\"\n[1] 5\n[1] \"f\" \"h\"\n"
+  },
+  {
+   "id": "named-empty-forwarded-to-a-function-applied",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 6 7\n[1] 2 3\n[1] TRUE TRUE\n[1] TRUE TRUE\n"
+  },
+  {
+   "id": "named-empty-first-in-rep",
+   "status": 1,
+   "stderr": "Error in f(times = , 1:2, 3) : argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/closures/test_7.R",

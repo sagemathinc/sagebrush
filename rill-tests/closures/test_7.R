@@ -150,3 +150,13 @@ f <- function(...) matrix(...); f(1:4, nrow = , ncol = 2)
 f <- function(...) mean(...); f(c(1, 2, 30), trim = , 0.4)
 #-- named-empty-forwarded-to-sum
 f <- function(...) sum(...); f(1, na.rm = , 2)
+#-- parent-frame-through-recall
+f <- function(n) if (n) Recall(n - 1) else ls(parent.frame()); f(0); f(3)
+h <- function(zz) f(2); h(1)
+f <- function(n) if (n) Recall(n - 1) else assign("w", 5, envir = parent.frame()); h <- function(zz) { f(1); w }; h(1)
+f <- function(n, e = parent.frame()) if (n) Recall(0) else ls(e); f(1)
+#-- named-empty-forwarded-to-a-function-applied
+f <- function(...) sapply(1:2, function(x, y = 5) x + y, ...); f(y = , 1); f(y = ); f(1)
+f <- function(...) sapply(1:2, function(x, y) missing(y), ...); f(y = ); f()
+#-- named-empty-first-in-rep
+f <- function(...) rep(...); f(times = , 1:2, 3)

@@ -897,7 +897,8 @@ class Session:
             for (tag, arg), name in zip(actuals, plan):
                 if name is None:
                     frame.dots.append((tag, arg))
-                elif arg is not MISSING:
+                elif arg is not MISSING and arg.expr is not EMPTY_DOT:
+                    # (EMPTY_DOT: an empty argument a builtin passes on, sapply(x, f, ...))
                     frame.missing.remove(name)
                     frame.bindings[name] = arg
             if self.options.get("warnPartialMatchArgs"):

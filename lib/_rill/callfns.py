@@ -53,8 +53,9 @@ def named_empty(name, e, sig, args, plan):
         return e, args, plan
     first = sig.formals[0]
     kept, kept_plan = supplied(args, plan)
-    if name == "rep" and plan.count(first) > kept_plan.count(first):
-        # (its first is evaluated, being what it dispatches on: f <- function(...) rep(...); f(x = , 1:2, 2) is an error)
+    if name == "rep" and _is_empty(args[0][1]):
+        # (rep() evaluates the argument written first, whatever its name, being what it dispatches on: f <-
+        # function(...) rep(...); f(times = , 1:2) is an error)
         return e, args, plan
     if name not in EMPTY_FIRST and plan.count(first) > kept_plan.count(first):
         # (R dispatches on the empty argument, so on the default method, whatever replaced it: f <-

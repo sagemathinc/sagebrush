@@ -679,7 +679,7 @@ def _calling(sess, call, what):
                     raise NotSupported("%s of -1 in a function a builtin called" % what)
                 if i and konts[i - 1][0] == "handler":
                     raise unknown
-                return k[2]
+                return _caller(sess, k[1]) if k[1].via_recall else k[2]
             if k[0] in ("promise", "environment"):
                 here = k[2] if k[0] == "promise" else k[1]
                 continue
@@ -1047,13 +1047,18 @@ def parent_frame(sess, call, args):
 
 
 def _caller(sess, frame):
-    """The environment frame's function was called from: its closure's entry on the evaluator's stacks."""
+    """The environment frame's function was called from: its closure's entry on the evaluator's stacks; for one
+    Recall() called, that of the function calling Recall() (R 4.5.3: f <- function(n) if (n) Recall(n - 1) else
+    parent.frame(); f(3) is the global environment)."""
     if not isinstance(frame, _Frame):
         raise NotSupported("parent.frame() in an environment that isn't a function's")
     for konts in reversed(sess.stacks):
         for i in range(len(konts) - 1, -1, -1):
             k = konts[i]
             if k[0] in ("closure", "closure_exit") and k[1] is frame:
+                if frame.via_recall:
+                    frame = k[2]
+                    continue
                 if i and konts[i - 1][0] == "callback":
                     # (R's apply functions are closures: their frame would be FUN's parent)
                     raise NotSupported("parent.frame() of a function a builtin called")
