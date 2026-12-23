@@ -1,0 +1,151 @@
+{
+ "cases": [
+  {
+   "id": "text-call-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"f\"        \"2\"        \"1:3\"      \"c(a = 1)\" \"1e+05\"    \"100000\"  \n [7] \"0.1\"      \"TRUE\"     \"NA\"       \"NULL\"     \"s\"        \"0+1i\"    \n[13] \"-2\"      \n [1] \"f\"            \"c(1, 2)\"      \"1:3\"          \"c(2, 5)\"      NA            \n [6] \"NA\"           \"c(NA, 1)\"     \"c(\\\"a\\\", NA)\" \"a\"            \"character(0)\"\n[1] \"f\" \"1\"\n[1] \"a b\"         \"`+`\"         \"`if`\"        \"g(`a b`, 2)\" \"x$`a b`\"    \n[6] \"3\"          \n[1] \"+\" \"a\" \"2\"\n[1] \"~\"     \"y\"     \"x + 2\"\n[1] \"f\"          \"list(1, 2)\" \"list(1)\"    \"g(1:2, 1)\" \n"
+  },
+  {
+   "id": "text-paste-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\"       \"x\"       \"2\"       \"c(1, 2)\" \"a\"      \n[1] \"f|\"       \"x|\"       \"2|\"       \"c(1, 2)|\" \"a|\"      \n[1] \"f x 2 c(1, 2) a\"\n[1] \"f(x, 2, k = c(1, 2), \\\"a\\\")\" \"1\"                          \n[1] \"x 1\"       \"2 2\"       \"c(1, 2) 3\" \"a 1\"      \n[1] \"if\" \"a\"  \"1\"  \"2\" \n[1] \"{\" \"x\" \"2\"\n[1] \"[\" \"x\" \"1\"\n"
+  },
+  {
+   "id": "text-lapply-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"f\"\n\n[[2]]\n[1] \"x\"\n\n[[3]]\n[1] \"2\"\n\n[[4]]\n[1] \"a b\"\n\n[[5]]\n[1] \"g\" \"3\"\n\n[1] \"f\"   \"x\"   \"2\"   \"a b\" \"g\"   \"3\"  \n[1] \"f\"     \"x\"     \"2L\"    \"a b\"   \"g(3L)\"\n[1] \"f\"   \"x\"   \"2\"   \"a b\" \"g/3\"\n"
+  },
+  {
+   "id": "text-expression-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"     \"`a b`\" \"2\"     \"f(1)\"  \"s\"     \"`+`\"  \n[1] \"2\"     \"x + 2\"\n[1] \"g(k = c(a = 1))\"\n[1] \"c(a = 1)\"\n[1] \"a\"\n[1] \"c(a = 1, b = 2)\"\n[1] NA\n[1] \"a + 1\" \"`a b`\"\n[[1]]\n[1] \"+\" \"a\" \"1\"\n\n[[2]]\n[1] \"2\"\n\n"
+  },
+  {
+   "id": "text-list-of-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"               \"`a b`\"           \"`+`\"             \"f(2, k = \\\"s\\\")\"\n[5] \"2\"               \"1:3\"             \"c(a = 1)\"        \"~x + 1\"         \n[1] \"f(c(a = 1), 1:2)\"     \"expression(a, k = 2)\"\n[1] \"{\\n    a\\n    1\\n}\"\n"
+  },
+  {
+   "id": "text-function-definition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 24\n[1] \"x\"\n[1] 17\n"
+  },
+  {
+   "id": "text-long-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   1 726\n[1] 2\n[1] 502 223\n[1] TRUE\n"
+  },
+  {
+   "id": "text-call-without-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"       \"`a b`\"   \"c(1, 2)\"\n[1] \"1\"       \"`a b`\"   \"c(1, 2)\"\n[1] \"pairlist(1, `a b`, k = c(1, 2))\"\n[1] \"pairlist(1, `a b`, k = c(1, 2))\"\n[1] 1\n"
+  },
+  {
+   "id": "operator-count-changed-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "operator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \n3 arguments passed to '&' which requires 2 \n3 arguments passed to '|' which requires 2 \nunused argument (3) \n1 \n-1 \ninvalid unary operator \ninvalid unary operator \ninvalid unary operator \ninvalid unary operator \ninvalid unary operator \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \noperator needs two arguments \n1 argument passed to '&' which requires 2 \n1 argument passed to '|' which requires 2 \nargument \"table\" is missing, with no default \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs one or two arguments \noperator needs two arguments \noperator needs two arguments \n0 arguments passed to '&' which requires 2 \n0 arguments passed to '|' which requires 2 \nargument \"x\" is missing, with no default \n[1] \"operator needs one or two arguments\"\n"
+  },
+  {
+   "id": "operator-count-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs two arguments\"\n[1] \"1 argument passed to '&' which requires 2\"\n[1] \"3 arguments passed to '|' which requires 2\"\n[1] \"operator needs one or two arguments\"\n[1] \"operator needs two arguments\"\n[1] 5\n[1] -5\n[1] 3\n[1] \"operator needs one or two arguments\"\n[1] \"operator needs two arguments\"\n[1] \"operator needs one or two arguments\"\n[1] \"invalid unary operator\"\n[1] \"operator needs two arguments\"\n[1] \"3 arguments passed to '&' which requires 2\"\n[1] \"operator needs one or two arguments\"\n[1] \"operator needs one or two arguments\"\n[1] 1\n[1] 3\n[1] \"operator needs one or two arguments\"\n[1] \"invalid argument to unary operator\"\n[1] \"invalid complex unary operator\"\n[1] \"invalid argument to unary operator\"\n[1] \"invalid argument to unary operator\"\na b c [1] \"operator needs one or two arguments\"\n"
+  },
+  {
+   "id": "operator-count-in",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument \\\"table\\\" is missing, with no default\"\n[1] \"unused argument (3)\"\n[1] \"unused arguments (3, 4)\"\n[1] \"unused argument (a = 3)\"\n[1] \"argument \\\"x\\\" is missing, with no default\"\n[1] \"unused argument (2)\"\n[1] FALSE FALSE FALSE  TRUE  TRUE\n[1] TRUE\n[1] \"argument \\\"x\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "operator-count-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"one *\"\n[1] \"one <\"\n[1] \"one -\"\n[1] \"one &\"\n[1] \"two *\"\n"
+  },
+  {
+   "id": "brace-empty-statement",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument is missing, with no default\"\n[1] \"argument is missing, with no default\"\na [1] \"argument is missing, with no default\"\na [1] \"argument is missing, with no default\"\n[1] \"argument is missing, with no default\"\n[1] \"argument is missing, with no default\"\n[1] 2\n"
+  },
+  {
+   "id": "function-definition-part-added",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"   \"\"   \"\"   \"\"   \"nn\"\n[1] 5\n[1] 1\n                                                    nn \n    \"name\" \"pairlist\"  \"numeric\"     \"NULL\"  \"logical\" \n[1] \"\"  \"\"  \"\"  \"\"  \"k\"\n[1] \"function\" \"+\"        \"a\"        \"b\"        \"u\"       \n[1] \"a\" \"b\" \"u\"\n[1] 6\n[1] 5\n[1] 5\n[1] 5\n[1] 9\n[1] TRUE\n[1] FALSE\n[1] \"\"  \"u\" \"v\" \"\" \n[1] 1\n"
+  },
+  {
+   "id": "function-definition-part-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] FALSE\n[1] 3\n[1] TRUE\n[1] 3\n[1] 7\n[1] 4\n[1] 3\n[1] TRUE\n"
+  },
+  {
+   "id": "call-part-past-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(1, NULL, b)\n[1] 4\nf(1, 3)\nm(NULL)\nexpression(a, NULL, NULL, b)\nexpression(a, 2)\n[1] \"\"  \"k\" \"\"  \"\" \n[1] \"subscript out of bounds\"\n[1] \"subscript out of bounds\"\n"
+  },
+  {
+   "id": "expression-part-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"incompatible types (from expression to list) in [[ assignment\"\n[1] \"incompatible types (from expression to environment) in subassignment type fix\"\n[1] \"incompatible types (from expression to closure) in subassignment type fix\"\n"
+  },
+  {
+   "id": "call-without-function-list-part",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n[[2]]\n[[2]][[1]]\n[1] 1\n\n[[2]]$k\n[1] 2 3\n\n\n"
+  },
+  {
+   "id": "replacement-value-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"could not find function \\\"f\\\"\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"SubAssignArgs: invalid number of arguments\"\n[1] \"invalid subscript type 'double'\"\n[1] \"invalid subscript type 'double'\"\n"
+  },
+  {
+   "id": "empty-argument-attribute",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "unused-argument-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (2)\"\n[1] \"unused arguments (c(2, 3), k = 1:2)\"\n[1] \"unused arguments (-1, \\\"a\\\")\"\n[1] \"unused argument (2)\"\n[1] \"unused argument (g(1, `a b`))\"\n"
+  },
+  {
+   "id": "names-of-call-value-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error\"\n[1] \"error\"\n[1] \"error\"\n[1] \"error\"\n[1] \"error\"\n[1] \"error\"\n"
+  },
+  {
+   "id": "arithmetic-count-classed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (2)\"\n[1] \"unused argument (2)\"\n[1] \"unused argument (2)\"\n"
+  },
+  {
+   "id": "call-without-function-in-nested-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list(pairlist(1))\"\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}

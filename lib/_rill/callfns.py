@@ -19,9 +19,9 @@ MATCH_EMPTY = {"log", "rep", "round", "signif"}
 # ---------------------------------------------------------------- arguments
 
 def deparse_args(call, idx, multiline):
-    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them."""
-    from .deparse import deparse, deparse_call_line
-    render = deparse if multiline else deparse_call_line
+    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them, but 2L as 2 (R 4.5.3)."""
+    from .deparse import deparse_lines
+    render = lambda e: "\n".join(deparse_lines(e, first_only=not multiline, text="call"))
     args = [(tag, MISSING if v is EMPTY_DOT else v) for tag, v in (call.args[i] for i in idx)]
     # (with an empty one among them, R 4.5.3 shows them as alist()'s: f <- function() 1; f(x = ) is
     # "unused argument (alist(x = ))")

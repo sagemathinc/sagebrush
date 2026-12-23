@@ -1487,17 +1487,17 @@
   },
   "rill-tests/env/test_3.R#env3-local-error-in-function-call": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (clean room), the message the same",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out, the message the same",
    "sha256": "45cefb09a170cd8928bbb25c643751c8458beca0d9e3ddb083159b324cd87bbd"
   },
   "rill-tests/env/test_3.R#env3-local-error-builtin": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (clean room), the message the same",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out, the message the same",
    "sha256": "56cf3f92e9510b17f0f48ba6eb28376e474ed5345186b78a56fb102377c03809"
   },
   "rill-tests/env/test_3.R#env3-codex-recall-local": {
    "class": "internal-call",
-   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (clean room), the message the same",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out, the message the same",
    "sha256": "f3860a3adabb324eacd8212db5813e132db4c1209a9044e60a3a408c05c96a60"
   },
   "rill-tests/lang/test_8.R#lang-get-missing": {
@@ -1519,6 +1519,16 @@
    "class": "not-implemented",
    "reason": "withCallingHandlers() with a handler that isn't a function: R's error names its own code's call, so it is refused (A3: conditions)",
    "sha256": "6ee88b56c0985a23ca71aac14debb3be0080ff3d88aa8f6705b3c7f9ac17589f"
+  },
+  "rill-tests/lang/test_11.R#arithmetic-count-classed": {
+   "class": "not-implemented",
+   "reason": "an arithmetic or comparison operator called with one or three arguments, one of them a date, a data frame or a difftime: the class method answers in R, refused (A3: language objects)",
+   "sha256": "1948c490f7a38b76bdc57553e354c4b63adf81be059408ff5508fcd2ca9652f6"
+  },
+  "rill-tests/lang/test_11.R#call-without-function-in-nested-list": {
+   "class": "not-implemented",
+   "reason": "as.character() of a list whose lists hold a pairlist (a call without its function): R writes pairlist(1) there, refused (A3: language objects)",
+   "sha256": "5293fc2195f2d249254fe7dea5b86e651ecb7c282529247a2d75498702f71171"
   }
  },
  "format": 1

@@ -11,8 +11,8 @@ from . import fmt, mem
 from .eval import (EMPTY_DOT, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _dot_index, _Literal, _Promise,
                    plain_error)
 from .parse import CONTEXT_LINE_BYTES, ParseError, Parser
-from .values import (EMPTY_ENV, MISSING, NULL, UNKNOWN_FIELD, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
-                     Sym, TaggedCall, check_name, chr_, int_, lgl, sym, written_args)
+from .values import (EMPTY_ENV, MISSING, NULL, UNKNOWN_FIELD, BareFormals, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
+                     Sym, TaggedCall, check_name, chr_, int_, lgl, sym, user_marked, written_args)
 
 # the functions in whose arguments deparse keeps an if on one line inside braces (R 4.5.3, each tried:
 # rill-tests/lang/test_7.R, deparse-if-in-braces-*)
@@ -118,7 +118,12 @@ def call_of(lst, attrs=None):
         if f is not NULL and (not f.attrs or "names" not in f.attrs or not all(f.attrs["names"].data)):
             # (an error where it is evaluated, R 4.5.3)
             return _call(parts, attrs)
-        args = [(None, Formals([] if f is NULL else list(zip(f.attrs["names"].data, f.data))))] + args[1:2]
+        if len(args) == 3 and args[2][0] is None and args[2][1] is NULL:
+            args = args[:2]
+            kind = Formals
+        else:
+            kind = BareFormals if len(args) == 2 else Formals
+        args = [(args[0][0], kind([] if f is NULL else list(zip(f.attrs["names"].data, f.data))))] + args[1:]
     return _call([(parts[0][0], fn)] + args, attrs)
 
 
@@ -163,7 +168,7 @@ def rewrite(root, leaf, splice):
         else:
             stack.pop()
             if isinstance(node, Formals):
-                made = Formals(out)
+                made = type(node)(out)
             elif node.fn is DOTS and splice(DOTS) is not None:
                 # (what was a call of ... is no call: substitute(...()) is a pairlist of the arguments, R 4.5.3)
                 made = _named_list(out, RPairlist) if out else NULL
@@ -637,12 +642,13 @@ def as_call(sess, call, args):
 
 
 def as_expression(sess, call, args):
-    """as.expression(x): a list's elements with their names; an atomic vector's without; NULL is one element (R 4.5.3)."""
+    """as.expression(x): a list's elements with their names; an atomic vector's without; NULL or a pairlist is one element (R
+    4.5.3)."""
     x = args[0][1]
     if isinstance(x, RExpr):
         return x
-    if x is NULL:
-        return RExpr([NULL])
+    if x is NULL or isinstance(x, RPairlist):
+        return RExpr([x])
     if isinstance(x, RVector) and not set(x.attrs or ()) - {"names"}:
         with mem.hold(_element_bytes(x) + len(x.data) * SLOT, len(x.data)):
             return RExpr([RVector(x.type, [e]) for e in x.data])
@@ -915,12 +921,27 @@ def element_text(type_, e):
     return e if type_ == "character" else coerce_elt(e, type_, "character")
 
 
+def part_text(e, kind):
+    """A part of a call (kind "call"), or a call in a list or an expression vector ("list"), as as.character() writes it:
+    lines past 500 columns broken (R 4.5.3, rill-tests/lang/test_11.R)."""
+    text = fmt.deparse_lines(e, cutoff=500, text=kind)
+    if any(fmt.UNSHOWN in s for s in text) and fmt.unshown(fmt.pieces(e, False)):
+        raise NotSupported("as.character() of a call holding this kind of part")
+    return "\n".join(text)
+
+
 def as_character(v):
     """as.character()'s strings: a symbol's name, a call's or expression's parts each as text."""
     if v is MISSING:
         return [""]
     if isinstance(v, Sym):
         return [v.name]
+    if isinstance(v, RExpr):
+        from .listops import _Keep, text_of
+        try:
+            return text_of(v).data
+        except _Keep:
+            raise NotSupported("as.character() of an expression holding this kind of part")
     out = []
     for k, e in enumerate(items(v).data):
         if e is MISSING:
@@ -928,13 +949,11 @@ def as_character(v):
         elif isinstance(e, Sym):
             # (a call's function bare, its other symbols as deparsed: quote(`a b`(`+`)) is "a b" "`+`", R 4.5.3)
             out.append(e.name if k == 0 and isinstance(v, Lang) else fmt.deparse_symbol(e.name))
-        elif isinstance(e, RVector) and len(e.data) == 1 and not e.attrs:
-            out.append("NA" if e.data[0] is None else element_text(e.type, e.data[0]))
+        elif isinstance(e, RVector) and len(e.data) == 1:
+            # (its names and other attributes don't matter)
+            out.append((None if e.type == "character" else "NA") if e.data[0] is None else element_text(e.type, e.data[0]))
         else:
-            text = fmt.deparse_lines(e)
-            if len(text) > 1 or fmt.UNSHOWN in text[0]:
-                raise NotSupported("as.character() of a call holding this kind of part")
-            out.append(text[0])
+            out.append(part_text(e, "call"))
     return out
 
 
@@ -1012,8 +1031,17 @@ def _placed(x, i, call):
 
 def _put(x, i, value, call):
     """items(x) with element i replaced, added, or removed by NULL."""
+    if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist):
+        # (R 4.5.3)
+        if isinstance(value, RBuiltin):
+            raise NotSupported("[[<- of an expression vector with one of R's own functions")
+        raise RError("incompatible types (from expression to %s) in %s" % (
+            value.type if not isinstance(value, REnv) else "environment",
+            "[[ assignment" if isinstance(value, RList) else "subassignment type fix"), call)
     lst = items(x)
     k, name = _placed(lst, i, call)
+    if value is NULL and name is None and k >= len(lst.data) and isinstance(x, (Lang, RPairlist)):
+        raise RError("subscript out of bounds", call)
     with mem.reserve(max(len(lst.data), k) + 1, "list"):
         data = list(lst.data)
         names = list(lst.attrs["names"].data) if lst.attrs else None
@@ -1040,7 +1068,7 @@ def _removed(x, i, call):
     """Call x without its part i."""
     lst = items(x)
     k = _placed(lst, i, call)[0]
-    if k >= len(lst.data):
+    if k >= len(lst.data) and i.type == "character":
         raise NotSupported("removing a part a call doesn't have")
     left = _put(x, i, NULL, call)
     if k or not left.data:
@@ -1051,7 +1079,12 @@ def _removed(x, i, call):
     return RPairlist(left.data, left.attrs)
 
 
+TOO_FEW = "SubAssignArgs: invalid number of arguments"
+
+
 def _setter(sess, f, call, args):
+    if len(args) < 2:
+        raise RError(TOO_FEW, call)
     x, i, value = args[0][1], args[1][1], args[-1][1]
     if not _holds(x, value):
         return None
@@ -1064,6 +1097,8 @@ def _setter(sess, f, call, args):
 
 def _dollar_setter(sess, f, call, args):
     x = args[0][1]
+    if len(args) != 3:
+        raise count_error("$<-", len(args), call)
     if not _holds(x, args[-1][1]):
         return None
     lst = _put(x, args[1][1], args[-1][1], call)
@@ -1078,22 +1113,26 @@ def _index_setter(sess, f, call, args):
     x, value = args[0][1], args[-1][1]
     if not isinstance(x, CONTAINERS):
         return None
+    if len(args) < 2:
+        raise RError(TOO_FEW, call)
     lst = items(x)
     if len(args) != 3 or not isinstance(value, (RList, RExpr, RVector)) or not isinstance(args[1][1], RVector) or \
             args[1][1].type == "character":
         raise NotSupported("[<- of a language object with these arguments")
     new = [v for _, v in elements(value)]
     at = _positions(args[1][1], lst, call)
-    if None in at or not new or len(at) % len(new) or max(at, default=0) > len(lst.data):
+    # (a subscript past the end makes the parts before it NULL, and a logical one longer than x makes x as long, R 4.5.3)
+    n = max(max(at, default=-1) + 1 if None not in at else 0, len(args[1][1].data) if args[1][1].type == "logical" else 0)
+    if None in at or not new or len(at) % len(new):
         raise NotSupported("[<- of a language object with this subscript or value")
-    with mem.reserve(len(lst.data) + len(at), "list"):
+    with mem.reserve(len(lst.data) + len(at) + n, "list"):
         data = list(lst.data)
         names = list(lst.attrs["names"].data) if lst.attrs else None
+        more = max(n - len(data), 0)
+        data.extend([NULL] * more)
+        if names is not None:
+            names.extend([""] * more)
         for j, k in enumerate(at):
-            if k == len(data):
-                data.append(NULL)
-                if names is not None:
-                    names.append("")
             data[k] = new[j % len(new)]
         lst = RList(data, {"names": chr_(names)} if names is not None else None)
         # (a pairlist becomes a list, R 4.5.3)
@@ -1102,6 +1141,8 @@ def _index_setter(sess, f, call, args):
 
 def _names_setter(sess, f, call, args):
     x, value = args[0][1], args[-1][1]
+    if len(args) != 2:
+        raise count_error("names<-", len(args), call)
     if not isinstance(x, CONTAINERS):
         return None
     lst = items(x)
@@ -1178,7 +1219,7 @@ def _compared(v):
 
 
 def _pasted(v):
-    return None if isinstance(v, RPairlist) else chr_(as_character(v))
+    return chr_(as_character(v))
 
 
 def _cat(sess, f, call, args):
@@ -1312,6 +1353,49 @@ def refuse_pairlist(name, always=False):
     and a data frame's column of it stays one."""
     if always or name not in _TAKES_PAIRLISTS:
         raise NotSupported("%s() of a pairlist, such as a function's formals" % name)
+
+
+# the operators that take one argument or two, those that take two, and those that say how many they got (R 4.5.3)
+_ONE_OR_TWO, _TWO = frozenset(("+", "-", "*", "/", "^", "%%", "%/%")), frozenset(("==", "!=", "<", ">", "<=", ">="))
+
+
+def count_error(name, n, call):
+    """R's error for operator (or names<- or $<-) name given n arguments, a number it doesn't take."""
+    if name in _ONE_OR_TWO:
+        return RError("invalid unary operator" if n == 1 else "operator needs one or two arguments", call)
+    if name in _TWO:
+        return RError("operator needs two arguments", call)
+    return RError("%d argument%s passed to '%s' which requires %s" % (
+        n, "" if n == 1 else "s", name, "at least 2" if name == "%*%" else "3" if name == "$<-" else "2"), call)
+
+
+def wrong_count(sess, f, name, call, args):
+    """Operator name called with other than two arguments, as in `+`(1, 2, 3), do.call("<", list(1)) or a changed
+    call: R's error, after its arguments have run and a class's own method has had its turn; None to go on."""
+    n = len(args)
+    if n == 1 and name in ("+", "-"):
+        return None
+    if any(getattr(v, "attrs", None) and user_marked(v) for _, v in args):
+        from .s3 import checked
+        args = checked(sess, f, name, args, call)
+        if not isinstance(args, list):
+            return args
+    if name == "%in%":
+        from .args import Closure, match
+        plan = match(call, Closure("x", "table"), name)
+        raise RError('argument "%s" is missing, with no default' % ("table" if "x" in plan else "x"), call)
+    if name == "%*%" and n > 2:
+        return sess._apply(f, call, args[:2])
+    if name != "%*%" and any(getattr(v, "attrs", None) and "class" in v.attrs for _, v in args):
+        # (R's own method for a date, a factor or a data frame answers, each in its own way)
+        raise NotSupported("%s of a classed value with %d argument%s" % (name, n, "" if n == 1 else "s"))
+    if n == 1 and name in _ONE_OR_TWO:
+        v = args[0][1]
+        if not isinstance(v, RVector) or v.type == "character":
+            raise RError("invalid argument to unary operator", call)
+        if v.type == "complex":
+            raise RError("invalid complex unary operator", call)
+    raise count_error(name, n, call)
 
 
 def adapt(sess, f, name, call, args):

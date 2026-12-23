@@ -388,12 +388,13 @@ def _identical(x, y):
             if x.name != y.name:
                 return False
             continue
-        elif type(x) is Formals and type(y) is Formals:
+        elif isinstance(x, Formals) and type(x) is type(y):
             if [k for k, _ in x.items] != [k for k, _ in y.items]:
                 return False
             todo.extend((a, b) for (_, a), (_, b) in zip(x.items, y.items))
             continue
-        elif isinstance(x, _KINDS) and isinstance(y, _KINDS) and type(x) is not type(y):
+        elif isinstance(x, Formals) and isinstance(y, Formals) or \
+                isinstance(x, _KINDS) and isinstance(y, _KINDS) and type(x) is not type(y):
             return False
         elif isinstance(x, _LANGUAGE) or isinstance(y, _LANGUAGE):
             if x is MISSING or y is MISSING or isinstance(x, Sym) or isinstance(y, Sym) or \

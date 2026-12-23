@@ -203,8 +203,8 @@ def _attr_args(args):
     rest = iter(v for name, v in args if name is None)
     for f in ATTR_FORMALS:
         if f not in got:
-            v = next(rest, MISSING)
-            if v is not MISSING:
+            v = next(rest, None)
+            if v is not None:
                 got[f] = v
     return got
 
@@ -226,7 +226,7 @@ def attr(sess, call, args):
     if len(which.data) != 1:
         raise RError("exactly one attribute 'which' must be given", call)
     w = which.data[0]
-    if isinstance(x, (Sym, RClosure, RBuiltin)) or x is NULL or w is None:
+    if isinstance(x, (Sym, RClosure, RBuiltin)) or x is NULL or x is MISSING or w is None:
         return NULL
     if isinstance(x, REnv):
         from .envs import attributes

@@ -315,6 +315,12 @@ class Formals:
         return "Formals(%r)" % (self.items,)
 
 
+class BareFormals(Formals):
+    """The formals of a `function` call of three parts, one without the fourth that a function literal has (its source
+    reference): z <- quote(function(a) 1); z[[4]] <- NULL has length 3, R 4.5.3."""
+    __slots__ = ()
+
+
 class Placeholder:
     """The pipe placeholder `_` (R 4.2), legal only as a named argument in a
     pipe's right-hand side; R shows it as "_" in its errors."""

@@ -1501,7 +1501,8 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
             err.call = fun_call
             raise _in_outer(err)
     if name in OPERATORS and extra:
-        raise _in_outer(RError("operator needs one or two arguments", fun_call))
+        from .language import count_error
+        raise _in_outer(count_error(name, 2 + len(extra), fun_call))
     if name == ":" and extra:
         raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
     actual = [(None, xr), (None, yr)] + extra

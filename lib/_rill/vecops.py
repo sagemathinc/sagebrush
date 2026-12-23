@@ -684,6 +684,10 @@ def _match(sess, call, args, x, table):
 
 
 def in_(sess, call, args):
+    if args[0][0] is not None or args[1][0] is not None:
+        from .args import Closure, match
+        plan = match(call, Closure("x", "table"), "%in%")
+        args = sorted(((plan[j], v) for j, (_, v) in enumerate(args)), key=lambda a: a[0] == "table")
     x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
     with _label_reserve(x, table):
         return _in(*_both_labels(x, table))

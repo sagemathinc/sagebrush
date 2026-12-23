@@ -150,10 +150,12 @@ FIRST_LINE_ELEMENTS = 200
 class _Style:
     """backtick: names that aren't syntactic in backticks, not bare (a symbol) or in double quotes (a vector's
     names); attributes: a value's attributes in structure(), which print() and an error's header leave out (R 4.5.3);
-    limit: the elements of a vector to write."""
-    __slots__ = ("scipen", "backtick", "attributes", "limit")
+    limit: the elements of a vector to write; text: as as.character() writes a part of a call ("call") or an element of a
+    list ("list"), integers without their L and any NA as NA, and in a call values without their names (R 4.5.3)."""
+    __slots__ = ("scipen", "backtick", "attributes", "limit", "text")
 
-    def __init__(self, scipen=None, backtick=True, attributes=False, limit=None):
+    def __init__(self, scipen=None, backtick=True, attributes=False, limit=None, text=None):
+        self.text = text
         self.scipen = scipen
         self.backtick = backtick
         self.attributes = attributes
@@ -284,7 +286,8 @@ def _expand(e, style, braces=False, follow=None):
         if f == "(":
             return ["(", args[0][1], ")"]
         if f in ("[", "[["):
-            if isinstance(args[0][1], RVector) and args[0][1].type == "complex" and args[0][1].data[:1] != [None]:
+            if isinstance(args[0][1], RVector) and args[0][1].type == "complex" and len(args[0][1].data) == 1 and \
+                    args[0][1].data != [None]:
                 # (a complex constant is bracketed before a subscript, R 4.5.3: (0+1i)[[2]])
                 return ["(", args[0][1], ")", f, GROUP] + _arg_parts(args[1:], style) + [END, "]" if f == "[" else "]]"]
             return _left(args[0][1], _EXTRACT) + [f, GROUP] + _arg_parts(args[1:], style) + [END, "]" if f == "[" else "]]"]
@@ -389,6 +392,8 @@ def _vector_parts(v, style):
     """A vector, list or expression as the call that makes it: 1:3, c(a = 1, b = 2), list(x, y), structure(...)."""
     attrs = dict(v.attrs) if v.attrs else {}
     names = attrs.pop("names", None)
+    if style.text == "call" and v.type != "pairlist":
+        names = None
     data = v.data
     if v.type == "pairlist":
         return _pairlist_parts(list(zip(names.data if names is not None else [""] * len(data), data)), style)
@@ -422,7 +427,11 @@ def _data_parts(v, data, attrs, names, style):
                     if tags is not None and tags[i]:
                         parts += [style.tag(tags[i]), " = "]
                     # (an integer NA beside others is NA, a real one too)
-                    parts.append("NA" if x is None and bare and v.type != "complex" else _element(v, x, style.scipen))
+                    if x is None and (style.text or bare and v.type != "complex"):
+                        parts.append("NA")
+                    else:
+                        x = _element(v, x, style.scipen)
+                        parts.append(x[:-1] if style.text and v.type == "integer" else x)
                 if len(data) > 1 or tags is not None:
                     # (R 4.5.3 may break before the ")" too, but c(a = 1) is one piece)
                     parts = ["c("] + parts + ([ELEMENT, ")"] if len(data) > 1 else [")"])
@@ -449,7 +458,7 @@ def _data_parts(v, data, attrs, names, style):
 
 
 def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None, backtick=True, attributes=False,
-                  most=None):
+                  most=None, text=None):
     """e's deparse as lines, broken as R breaks them; most, the number of lines wanted (widths are counted in
     bytes, R 4.5.3)."""
     if first_only:
@@ -462,7 +471,7 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None, backt
     width = 0
     level = 0
     broken = []
-    for p in _pieces(e, _Style(scipen, backtick, attributes, limit)):
+    for p in _pieces(e, _Style(scipen, backtick, attributes, limit, text)):
         if held > checked:
             # (the text so far, and as much again to join it, within the memory there is: braces in braces indent their
             # lines by more than their code)
