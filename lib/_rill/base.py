@@ -1200,8 +1200,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
             return
         if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
             raise NotSupported("printing an array longer than max.print")
-    if right and isinstance(v, RVector) and v.attrs and set(v.attrs) == {"dim"} and len(v.attrs["dim"].data) == 1:
-        # (an array of one extent without dimnames is justified as its vector is)
+    if right and isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames"} and \
+            "dim" in v.attrs and len(v.attrs["dim"].data) == 1 and ("dimnames" not in v.attrs or v.attrs["dimnames"].data[0] is NULL):
+        # (an array of one extent without names is justified as its vector is)
         v = RVector(v.type, v.data)
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts, right=bool(right)) is None:

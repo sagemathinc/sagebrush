@@ -152,6 +152,27 @@ def _own_expression(sess, expr, data, what):
     return expr.expr
 
 
+class _DataScope:
+    """scope, a data argument's values, as the innermost scope while its expression runs.  A callback's (alone) is
+    enclosed by the global environment, as lapply's own frame is: with(batch, sapply(frames, with, sum(x > cutoff)))
+    finds the global cutoff, never batch's (R 4.5.3), nor a dplyr verb's columns."""
+    __slots__ = ("sess", "scope", "alone", "held")
+
+    def __init__(self, sess, scope, alone):
+        self.sess, self.scope, self.alone = sess, scope, alone
+
+    def __enter__(self):
+        sess = self.sess
+        self.held = sess.scopes, sess.data_columns
+        if self.alone:
+            sess.scopes, sess.data_columns = [], None
+        sess.scopes.append((self.scope, len(sess.stacks)))
+
+    def __exit__(self, *error):
+        self.sess.scopes.pop()
+        self.sess.scopes, self.sess.data_columns = self.held
+
+
 def _uses(e, names):
     """Whether e has a symbol among names, or one like ..1."""
     if isinstance(e, Lang):
@@ -196,9 +217,9 @@ def with_(sess, call, args):
         if isinstance(scope, dict):
             # (an element named like syntax is a binding R's call lookup sees: eval.SYNTAX_CALLS)
             sess.note_bindings(scope)
-        sess.scopes.append((scope, len(sess.stacks)))
         try:
-            return sess.evaluate(expr)
+            with _DataScope(sess, scope, expr is not given):
+                return sess.evaluate(expr)
         except (RError, _LoopJump) if expr is not given else ():
             # (R's frames begin with the callback's: lapply -> FUN -> with.default)
             raise NotSupported("an error inside with() called by lapply() or another function's callback")
@@ -226,8 +247,6 @@ def with_(sess, call, args):
             err.frames = tuple(frames)
             err.pending = None
             raise
-        finally:
-            sess.scopes.pop()
 
 
 # ---------------------------------------------------------------- transform()
@@ -276,7 +295,8 @@ def transform_(sess, call, args):
     if not is_df(data):
         raise NotSupported("transform() of something other than a data frame")
     dots = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "_data"]
-    dots = [(n, _own_expression(sess, e, data, "transform")) for n, e in dots]
+    given, dots = dots, [(n, _own_expression(sess, e, data, "transform")) for n, e in dots]
+    alone = any(a is not b for (_, a), (_, b) in zip(given, dots))
     names = list(data.attrs["names"].data)
     if any(n is None for n, _ in dots):
         raise NotSupported("transform() with an unnamed argument")
@@ -290,13 +310,11 @@ def transform_(sess, call, args):
     n = nrow_of(data)
     with mem.reserve(len(data.data), "character"):
         scope = TransformScope(_scope(data))
-        sess.scopes.append((scope, len(sess.stacks)))
         try:
-            values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
+            with _DataScope(sess, scope, alone):
+                values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
         except (RError, _LoopJump):
             raise NotSupported("an error inside transform()")
-        finally:
-            sess.scopes.pop()
     cols, cnames = list(data.data), list(names)
     for tag, v in values:
         if not isinstance(v, RVector) or (v.attrs and not is_factor(v) and set(v.attrs) - {"names"}):

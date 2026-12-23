@@ -527,6 +527,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "  v z\n1 1 2\n2 2 4\n"
+  },
+  {
+   "id": "with-callback-inside-a-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    v  z\n1 100  3\n2 200 10\n   z\n1 13\n"
   }
  ],
  "file": "rill-tests/dplyr/test_6.R",

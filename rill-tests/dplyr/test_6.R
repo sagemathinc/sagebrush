@@ -287,3 +287,7 @@ k <- 2; mutate(data.frame(v = 1:2), w = !!k)
 #-- embrace-refused
 library(dplyr, warn.conflicts = FALSE)
 f <- function(x) mutate(data.frame(v = 1:2), z = {{ x }}); f(v * 2)
+#-- with-callback-inside-a-verb
+library(dplyr, warn.conflicts = FALSE)
+l <- list(data.frame(v = 1:2), data.frame(w = 1)); v <- 10; d <- data.frame(v = c(100, 200))
+mutate(d, z = sapply(l, with, sum(v))); summarise(d, z = sum(sapply(l, with, sum(v))))

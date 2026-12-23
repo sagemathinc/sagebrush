@@ -258,3 +258,28 @@ g <- function() apply(matrix(1:4, 2), 1, function(r) { warning("z"); r }); g()
 x <- apply(matrix(1:4, 2), 1, data.frame); names(x[[1]])
 #-- apply-data-frame-error
 apply(matrix(1:4, 2), 1, data.frame, 1:3)
+#-- with-callback-inside-with
+cutoff <- 5; batch <- list(cutoff = 8, d = data.frame(x = 1:10), samples = list(data.frame(x = 1:10, cutoff = 5), data.frame(x = 1:10)))
+with(batch, sapply(samples, with, sum(x > cutoff)))
+#-- with-callback-inside-with-vapply
+cutoff <- 5; batch <- list(cutoff = 8, d = data.frame(x = 1:10), samples = list(data.frame(x = 1:10, cutoff = 5), data.frame(x = 1:10)))
+with(batch, vapply(samples, with, 0, sum(x > cutoff)))
+#-- transform-callback-inside-with
+cutoff <- 5; batch <- list(cutoff = 8, d = data.frame(x = 1:10), samples = list(data.frame(x = 1:10, cutoff = 5), data.frame(x = 1:10)))
+with(batch, lapply(samples, transform, above = x > cutoff))[[2]]$above
+#-- with-inside-with-keeps-the-outer-data
+cutoff <- 5; batch <- list(cutoff = 8, d = data.frame(x = 1:10), samples = list(data.frame(x = 1:10, cutoff = 5), data.frame(x = 1:10)))
+with(batch, with(d, sum(x > cutoff))); with(batch, do.call(with, list(d, quote(sum(x > cutoff)))))
+#-- with-callback-restores-the-outer-data
+cutoff <- 5; batch <- list(cutoff = 8, d = data.frame(x = 1:10), samples = list(data.frame(x = 1:10, cutoff = 5), data.frame(x = 1:10)))
+with(batch, sapply(samples, with, sum(x > cutoff)) + cutoff); r <- with(batch, lapply(samples, transform, x = x + cutoff, y = cutoff)); r[[2]]; cutoff
+#-- with-callback-inside-with-twice
+cutoff <- 5; batch <- list(cutoff = 8, d = data.frame(x = 1:10), samples = list(data.frame(x = 1:10, cutoff = 5), data.frame(x = 1:10)))
+with(batch, sapply(samples, with, sapply(list(data.frame(q = 1), data.frame(q = 2)), with, q + cutoff)))
+#-- with-callback-inside-subset
+l <- list(data.frame(v = 1:2), data.frame(w = 1)); v <- 10; subset(data.frame(v = c(5, 200)), v > sum(sapply(l, with, sum(v))))
+#-- print-table-left
+print(table(x = rep(1:2, 10), y = rep(1:2, 10)), right = FALSE)
+print(table(x = rep(1:3, c(100, 10, 1)), yy = rep(c("a", "b", "cccccc"), c(100, 10, 1))), right = FALSE)
+#-- print-array-right-empty-dimnames
+print(array(c("a", "long"), 2, list(NULL)), right = TRUE)

@@ -388,7 +388,8 @@ def print_table(sess, v, opts, max_print=None, gap=1, left=False):
         empty = [all(e is None or (v.type == "double" and e != e) for e in v.data[j * nr:(j + 1) * nr])
                  for j in range(nc)]
         widths = [fmt.width(h) if empty[j] else max(cw, fmt.width(h)) for j, h in enumerate(heads)]
-        cells = ["" if empty[k // nr] else c for k, c in enumerate(cells)]
+        # (justified left, a count keeps the padding of the table's common width: " 0" under "10", R 4.5.3)
+        cells = ["" if empty[k // nr] else c.rjust(cw) if left else c for k, c in enumerate(cells)]
         # A single column always prints, even when its gap alone exceeds width.
         # Otherwise wrap whole columns into consecutive blocks, repeating labels.
         start, blocks = 0, 0
