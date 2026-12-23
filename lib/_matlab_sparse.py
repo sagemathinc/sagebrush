@@ -499,7 +499,7 @@ def assign(S, args, v):
     allv = np.concatenate([ov, new])
     r = make(m, n, keys % m if m else keys, keys // m if m else keys, allv, combine="last")
     r = _cast(r, cls) if cls != "logical" else r
-    r.cap = max(S.cap, nnz(r))  # (spalloc's reservation lasts)
+    r.cap = max(nzmax(S), nnz(r))  # (the storage lasts: an element set to zero does not release it)
     return r
 
 
@@ -2570,17 +2570,14 @@ def sparse_(nargout, *args):
     n = len(args)
     if n == 1:
         return from_full(args[0])
-    typename = _m._text(args[2]) if n == 3 and _m._istext(args[2]) else None
-    if n == 2 or typename is not None:
+    args, cls = _typename(args)
+    if len(args) == 2:
         # (sparse(m, n) and sparse(m, n, typename): all zero)
-        if typename not in (None, "double", "single", "logical"):
-            raise _err("sparse: the data type must be \"double\", \"single\" or \"logical\".")
-        m, nn = _int(_scalar_arg(args[0], "Sparse matrix sizes"), "Sparse matrix sizes"), _int(_scalar_arg(args[1], "Sparse matrix sizes"), "Sparse matrix sizes")
+        m, nn = (_int(_scalar_arg(a, "Sparse matrix sizes"), "Sparse matrix sizes") for a in args)
         _size_limit(m, nn)
-        S = zeros(m, nn)
-        if typename == "logical" or typename == "single":
-            S.pr = S.pr.astype(bool if typename == "logical" else np.float32)
-        return S
+        return _zeros_of(m, nn, cls)
+    if len(args) < n:
+        raise _err("sparse takes a class name only after two sizes: sparse(m, n, typename).")
     if n not in (3, 5, 6):
         raise _err("Too many input arguments." if n > 6 else "Not enough input arguments.")
     if _m.class_(args[0]) != _m.class_(args[1]):
@@ -2659,14 +2656,34 @@ def _size_args(args, name):
     return _int(args[0], "Size inputs", True), _int(args[1], "Size inputs", True)
 
 
+def _typename(args):
+    """the arguments without a trailing class name, and that class ("double" when there is none)"""
+    if not args or not _m._istext(args[-1]):
+        return args, "double"
+    cls = _m._text(args[-1])
+    if cls not in ("double", "single", "logical"):
+        raise _err('sparse: the data type must be "double", "single" or "logical".')
+    return args[:-1], cls
+
+
+_DTYPES = {"double": np.float64, "single": np.float32, "logical": bool}
+
+
+def _zeros_of(m, n, cls):
+    return _new(m, n, np.zeros(n + 1, dtype=_I), np.zeros(0, dtype=_I), np.zeros(0, dtype=_DTYPES[cls]))
+
+
 def speye_(nargout, *args):
+    args, cls = _typename(args)
+    if len(args) > 2:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     m, n = _size_args(args, "speye")
     k = np.arange(min(m, n), dtype=_I)
-    return make(m, n, k, k, np.ones(k.size))
+    return make(m, n, k, k, np.ones(k.size, dtype=_DTYPES[cls]))
 
 
-def spalloc_(nargout, m, n, nzmax=None):
-    S = zeros(_int(m), _int(n))
+def spalloc_(nargout, m, n, nzmax=None, typename=None):
+    S = _zeros_of(_int(m), _int(n), "double" if typename is None else _typename([typename])[1])
     if nzmax is not None:
         S.cap = _int(nzmax, "nzmax")
     return S
@@ -2789,7 +2806,7 @@ _NATIVE = {
 # class, or pass it on
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
 isnumeric isfloat islogical isinteger ischar iscell isstruct isstring iscellstr isobject is_function_handle
-disp display feval struct cell deal isfield whos exist clear jsonencode
+disp display feval struct cell deal isfield whos exist clear jsonencode anynan typecast
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
 pcg minres gmres bicgstab lsqr eigs""".split())
