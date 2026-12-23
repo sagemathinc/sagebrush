@@ -76,6 +76,7 @@ const mutants = [
   ["recurrences: the variances' own rounding ignored", K, "NOISE = 2 ** -50;", "NOISE = 0;"],
   ["infinity: a polynomial at b = -inf", K, "|| x === 0 || pole(a) ? 1 : NaN;", "|| x === 0 ? 1 : NaN;"],
   ["U at zero: polynomial by gammas", K, "if (pole(a) && a >= -30) {", "if (false) {"],
+  ["asymptotic M: exponent not normalized", K, "[p, pl] = two(p0, tail(a, -b, p0) + low)", "[p, pl] = [p0, tail(a, -b, p0) + low]"],
   ["big: cancellation not measured", B, "const size = lg(S) - F, got = size - err;", "const size = lg(S) - F, got = prec;"],
   ["big: tail bound ignores the sign change of b", B, "if (!(bv[0] + j > 0)) return late", "if (!(bv[0] + j > 0)) return true || late"],
   ["big: exact zero not recognized", B, "return { m: 0n, e: 0 };\n    F +=", "return null;\n    F +="],
