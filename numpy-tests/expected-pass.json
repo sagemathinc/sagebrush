@@ -118,6 +118,7 @@
   "test_search_examples_fixes.py",
   "test_searchsorted_nan.py",
   "test_shape.py",
+  "test_shortcut_paths.py",
   "test_sklearn_draws.py",
   "test_stack_append.py",
   "test_str_nul_scalars.py",

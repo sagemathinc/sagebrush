@@ -439,7 +439,7 @@ class float64(float, floating):
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
-        if isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
+        if not isinstance(v, float) and not isinstance(v, int) and isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
             # (as NumPy: a sequence gives an array, a 0-d array a scalar, of the subclass asked for)
             r = asarray(v, float64)
             if r.ndim:
@@ -661,7 +661,7 @@ class bool(int, generic):
     _pyjs_not_an_index = "numpy.bool"
 
     def __new__(cls, v=False):
-        if isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
+        if not isinstance(v, int) and not isinstance(v, float) and isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
             # (a sequence or an array: the array of its elements' truths, as NumPy's)
             r = array(v, dtype=bool_)
             if r.ndim:
@@ -1263,6 +1263,8 @@ def _creation_dtype(dt):
         d = _QUICK_DTYPES.get(dt)
         if d is not None:
             return d
+    elif isinstance(dt, _dtype_of) and dt.kind in "biufc":
+        return dt
     # Array creation accepts a DType class as its default descriptor, even
     # though np.dtype(the_class) gives object. StrDType needs a width.
     if isinstance(dt, type) and issubclass(dt, _dtype_of):
@@ -1336,12 +1338,21 @@ def _fill_shape(v, dims):
     src = v.shape
     while len(src) > len(dims) and src[0] == 1:
         src = src[1:]
-    padded = (1,) * (len(dims) - len(src)) + src
-    if _builtins.any(n < 0 for n in dims):
-        raise ValueError("negative dimensions are not allowed")
-    if len(src) > len(dims) or _builtins.any(m not in (1, n) for m, n in zip(padded, dims)):
+    lead = len(dims) - len(src)
+    # (plain loops: a generator expression costs more than the fill of a small array)
+    for n in dims:
+        if n < 0:
+            raise ValueError("negative dimensions are not allowed")
+    fits, i = lead >= 0, lead
+    if fits:
+        for m in src:
+            if m != 1 and m != dims[i]:
+                fits = False
+                break
+            i += 1
+    if not fits:
         raise ValueError(f"could not broadcast input array from shape {_shape_text(src)} into shape {_shape_text(dims)}")
-    return padded
+    return (1,) * lead + src
 
 
 _SEQ = "setting an array element with a sequence."
@@ -1382,7 +1393,8 @@ def _seq_items(items, dtype):
 
 
 def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
-    _check_like(like)
+    if like is not None:
+        _check_like(like)
     given = dtype is not None
     if not given:
         # (NumPy reads the fill value first, and once, when it gives the
@@ -1391,7 +1403,7 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         # scalar)
         fill_value = asarray(fill_value)
         dtype = fill_value.dtype
-        if fill_value.ndim == 0 and dtype != object:
+        if fill_value.ndim == 0 and dtype.kind != "O":
             fill_value = fill_value[()]
     dims = _np.shape_dims(shape)
     dtype = _creation_dtype(dtype)
@@ -1433,7 +1445,7 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         # an object one into object as itself, its items never read again;
         # a list fill's object items into a string dtype each as its str, as
         # NumPy's cast from object)
-        if many and v.dtype == object and dtype != object:
+        if many and v.dtype.kind == "O" and dtype.kind != "O":
             # (an object array cast item by item as astype from object casts it, into a numeric or bool dtype with
             # something to fill (an empty destination casts nothing, as NumPy's); into a string dtype as before:
             # bytes decoded, not str() of them)
@@ -1614,6 +1626,9 @@ def _scalar_arg(x):
 
 
 def arange(start, stop=None, step=None, dtype=None, *, like=None):
+    if step is None and type(start) is int and (stop is None or type(stop) is int and -2 ** 53 < stop < 2 ** 53) \
+            and -2 ** 53 < start < 2 ** 53:
+        return _np.arange(start, stop, None, dtype)
     # (the runtime takes 0-d arrays themselves: a complex one is not converted as a complex scalar is)
     a, b, c = _scalar_arg(start), _scalar_arg(stop), _scalar_arg(step)
     if _arange_object(a) or _arange_object(b) or _arange_object(c):
@@ -2683,11 +2698,17 @@ def _method_result(a, result):
 
 
 def _reduction_result(a, result, out):
+    if out is None and type(a) is ndarray:
+        return result
     if out is Ellipsis:
         result = asarray(result)
     if out is None or out is Ellipsis:
         return _wrapped(_array_wrap(a), result, scalar=out is None)
     return result
+
+
+# (ufuncs of two real arrays of one dtype whose loop is that dtype's: true_divide only of floats)
+_SAME_LOOP = frozenset(["add", "subtract", "multiply", "true_divide", "maximum", "minimum"])
 
 
 class ufunc:
@@ -2718,7 +2739,8 @@ class ufunc:
                 if r is not _NOOVR:
                     return r
                 r = self._apply(args)
-            return _ufunc_result(self, args, r)
+            p = _np.plain_result(args, r)
+            return p if p is not NotImplemented else _ufunc_result(self, args, r)
         given = (out, dtype, where, casting, signature)
         if out is _omitted:
             out = None
@@ -2738,7 +2760,17 @@ class ufunc:
                 if r is not _NOOVR:
                     return r
                 r = self._apply(args)
-            return _ufunc_result(self, args, r)
+            p = _np.plain_result(args, r)
+            return p if p is not NotImplemented else _ufunc_result(self, args, r)
+        # (a real array into an out= of the operands' own dtype, the loop's too: computed, then stored; no cast, hook,
+        # mask or override to ask about)
+        if (type(out) is ndarray and dtype is _omitted and signature is _omitted and where is True and given[3] is _omitted
+                and not kw and len(args) == self.nin == 2 and self._op in _SAME_LOOP and type(args[0]) is ndarray
+                and type(args[1]) is ndarray and args[0].dtype is args[1].dtype is out.dtype
+                and (out.dtype.kind == "f" or out.dtype.kind == "i" and self._op != "true_divide")
+                and args[0].shape == args[1].shape == out.shape and out.ndim and _writeable(out)):
+            _store(out, self._apply(args), self.__name__)
+            return out
         # (any other call: NumPy's __array_ufunc__ override (NEP 13), one native check of the operands and outputs, the
         # arguments as given)
         o, w = given[0], given[2]
@@ -3112,6 +3144,8 @@ class ufunc:
         return res
 
     def reduce(self, a, axis=_omitted, dtype=_omitted, *args, **kw):
+        if not args and not kw:
+            return self._reduce_args(a, axis, dtype)
         _positional_out("reduce", args, kw)
         return self._reduce_args(a, axis, dtype, *args, **kw)
 
@@ -3134,10 +3168,12 @@ class ufunc:
             keepdims = False
         if where is _omitted:
             where = True
-        axis = _axis_ints(axis)
+        if type(axis) is not _builtins.int:
+            axis = _axis_ints(axis)
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
         # ufunc's own identity serves)
-        where = _where_once(where)
+        if where is not True:
+            where = _where_once(where)
         r = self._reduce(asarray(a), axis, dtype, None if out is Ellipsis else out, keepdims, initial, where)
         return _reduction_result(a, r, out)
 
@@ -3507,6 +3543,8 @@ class ufunc:
         return out
 
     def accumulate(self, a, axis=_omitted, dtype=_omitted, *args, **kw):
+        if not args and not kw:
+            return self._accumulate_args(a, axis, dtype)
         _positional_out("accumulate", args, kw)
         return self._accumulate_args(a, axis, dtype, *args, **kw)
 
@@ -4053,7 +4091,8 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     # (NumPy's clip with one bound is maximum or minimum, and its warning and refusal name that ufunc)
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
-    _out_cast(name, asarray(r).dtype, out, casting)
+    if out is not None:
+        _out_cast(name, asarray(r).dtype, out, casting)
     where = kw.get("where", True)
     if where is not True and out is not None:
         # (where=: a masked-out element of out keeps its value, as the ufunc's; the mask broadcast to out, never past it)
@@ -4612,6 +4651,8 @@ def _sum0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValu
 
 
 def sum(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValue, where=_NoValue):
+    if _type(a) is ndarray and out is None:
+        return _sum0(a, axis, dtype, None, keepdims, initial, where)
     if _type(a) is not ndarray and _own(a, out):
         r = _wrapreduction(a, "sum", axis, dtype, out, keepdims=keepdims, initial=initial, where=where)
         if r is not _NOMETHOD:
@@ -7431,6 +7472,11 @@ def union1d(a, b):
 
 
 def setdiff1d(a, b, assume_unique=False):
+    a, b = asarray(a), asarray(b)
+    if assume_unique is False and a.size + b.size < 1000 and a.dtype is b.dtype and a.dtype.kind in "biuf":
+        # (small arrays of one real dtype: a set of the values; a NaN equals nothing, so it is kept)
+        held = set(b.ravel().tolist())
+        return unique(array([v for v in a.ravel().tolist() if v != v or v not in held], dtype=a.dtype))
     if assume_unique:
         a = asarray(a).ravel()
     else:
@@ -8165,6 +8211,8 @@ def _dot2(a, b):
 def _dot_args(a, b):
     # (NumPy's dot, inner and vdot convert each operand twice: once for the type of the product, a copy, then to that
     # type; seen only by an object whose own __array__ does the converting)
+    if type(a) is ndarray and (type(b) is ndarray or type(b) is float or type(b) is int):
+        return a, b if type(b) is ndarray else asarray(b)
     if (type(a) is ndarray or not hasattr(type(a), "__array__")) and (type(b) is ndarray or not hasattr(type(b), "__array__")):
         return asarray(a), asarray(b)
     own = lambda x: not isinstance(x, (ndarray, generic)) and hasattr(type(x), "__array__")
@@ -8193,6 +8241,10 @@ def matmul(*args, out=_NoValue, **kw):
     if len(args) not in (2, 3):
         raise TypeError("matmul() takes from 2 to 3 positional arguments but %d %s given"
                         % (len(args), "was" if len(args) == 1 else "were"))
+    if out is _NoValue and not kw and len(args) == 2 and type(args[0]) is ndarray and type(args[1]) is ndarray:
+        r = _np.matmul(args[0], args[1])
+        p = _np.plain_result(args, r)
+        return p if p is not NotImplemented else _ufunc_result(matmul, args, r)
     subok, axes = kw.pop("subok", _omitted), kw.pop("axes", _omitted)
     if kw:
         raise TypeError("matmul() got an unexpected keyword argument '%s'" % next(iter(kw)))
@@ -9316,6 +9368,12 @@ def _same_value(a, dt):
         raise TypeError("Cannot cast %s from %r to %r according to the rule 'same_value'" % ("array data" if a.ndim else "scalar", src, dt))
     if src == dt or "b" in (src.kind, dt.kind) or not a.size:
         return
+    if _np.holds_values(a, dt):
+        if src.kind == "c" and dt.kind != "c":
+            import warnings
+            warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=3)
+        return
+    # (an element is lost: which one, for NumPy's message)
     parts = [a.real, a.imag] if src.kind == "c" else [a]
     lost = []
     for x in parts:
@@ -9344,27 +9402,43 @@ def _same_value(a, dt):
                                                                     ": imag is not 0" if only_imag else ""))
 
 
+def _astype_check(self, dtype, casting):
+    dtype = _np_dtype(dtype)
+    if not can_cast(self.dtype, dtype, casting=casting):
+        raise TypeError(f"Cannot cast {'array data' if self.ndim else 'scalar'} from {self.dtype!r} to {dtype!r} according to the rule {casting!r}")
+    return dtype
+
+
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    dtype = _array_dtype(dtype)
+    d = _QUICK_DTYPES.get(dtype) if type(dtype) is type or type(dtype) is str else None
+    if d is not None:
+        dtype = d
+    elif isinstance(dtype, type):
+        dtype = _array_dtype(dtype)
+    if type(order) is not str or order != "K":
+        order = _array_order(order)
     if casting == "unsafe":
         pass
+    elif type(casting) is str and (casting == "safe" or casting == "same_kind"):
+        # (NotImplemented unless dtype is the array's own, which every rule allows)
+        r = _np.astype(self, dtype, order, copy, True)
+        if r is not NotImplemented:
+            return r
+        dtype = _astype_check(self, dtype, casting)
     elif casting in ("same_value", b"same_value"):
         dtype = _np_dtype(dtype)
         _same_value(self, dtype)
         if self.dtype.kind == "c" and dtype.kind in "iuf":
             # (the warning given, the imaginary parts all 0: a cast, never a view of the real parts; order A is F for an
             # F-ordered array)
-            order = _array_order(order)
             if order == "A":
                 order = "F" if self.flags.fnc else "C"
             self, copy = self.real, True
     else:
-        dtype = _np_dtype(dtype)
-        if not can_cast(self.dtype, dtype, casting=casting):
-            raise TypeError(f"Cannot cast {'array data' if self.ndim else 'scalar'} from {self.dtype!r} to {dtype!r} according to the rule {casting!r}")
+        dtype = _astype_check(self, dtype, casting)
     # (copy=False: self where its dtype is the one asked for and its layout satisfies the order, as NumPy's, never
     # an error; copy taken by its truth, as NumPy's astype takes it; order None is K)
-    return _np.astype(self, dtype, _array_order(order), copy)
+    return _np.astype(self, dtype, order, copy)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
@@ -9410,9 +9484,9 @@ def _m_repeat(self, repeats, axis=None):
 
 
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
-    if axis is None and out is None and mode == "raise" and type(indices) is list and self.ndim and self.size:
-        ind = asarray(indices, dtype=int64)
-        if ind.ndim:
+    if axis is None and out is None and mode == "raise" and self.ndim and self.size:
+        ind = asarray(indices, dtype=int64) if type(indices) is list else indices
+        if type(ind) is ndarray and ind.dtype.kind == "i" and ind.ndim or type(ind) is int:
             return (self if self.ndim == 1 else self.ravel())[ind]
     # A rank-zero operand is treated as a length-one vector, even with an explicit axis.
     a = self.ravel() if axis is None or not self.ndim else self
@@ -9447,10 +9521,8 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
     n = a.shape[ax]
     if not n and ind.size:
         raise IndexError("cannot do a non-empty take from an empty axes.")
-    if mode == "wrap" and n:
-        ind = ind % n
-    elif mode == "clip" and n:
-        ind = clip(ind, 0, n - 1)
+    if mode != "raise" and n:
+        ind = _np.bound_index(ind, n, mode == "wrap")
     idx = [slice(None)] * a.ndim
     idx[ax] = ind.item() if ind.ndim == 0 else ind
     r = a[tuple(idx)]
