@@ -95,6 +95,8 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
+# (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
+DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
 EMPTY_DOT = object()
 # (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
@@ -1778,6 +1780,8 @@ class Session:
         if name in UNEVALUATED or getattr(f, "unevaluated", False):
             # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
             return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
+        if name in DRAW_ARGS:
+            return self._apply_now(f, e, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
         if name in CALLBACK_DOTS or name in PROMISED_ARGS:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
