@@ -507,6 +507,17 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   await migrate(udb);
   ok((await mine(ungated, await seed(udb, "dev"))).status === 401, "K-M3 DEV's gates off: a stale /auth/dev session no longer counts (no sign-in provider)");
   await ungated.dispose();
+  // ("Sign out everywhere…" is offered only with its own switch, in DEV, where sign-in is WorkOS's: else /api/share/me says
+  //  nothing of it)
+  const offers = {};
+  await Promise.all(Object.entries({ all: {}, "no switch": { SIGN_OUT_EVERYWHERE: "" }, "another value": { SIGN_OUT_EVERYWHERE: "true" }, "not DEV": { SHARE_DEV: "0" }, "no provider": { AUTH_PROVIDER: "" } }).map(async ([name, b]) => {
+    const w = worker({ ...bindings, SIGN_OUT_EVERYWHERE: "1", ...b }), d = await w.getD1Database("SHARE_DB");
+    await migrate(d);
+    const r = await fetchSite(w, "/api/share/me", { headers: { cookie: await seed(d, name === "no provider" ? "dev" : "workos", { abs: nowS() + 86400 }) } }), body = await r.json();
+    offers[name] = r.status === 200 && "sign_out_everywhere" in body ? body.sign_out_everywhere : r.status;
+    await w.dispose();
+  }));
+  ok(JSON.stringify(Object.entries(offers).sort()) === JSON.stringify(Object.entries({ all: true, "no switch": 200, "another value": 200, "not DEV": 200, "no provider": 200 }).sort()), `K-M5 sign out everywhere is offered only with its switch, in DEV, with WorkOS's sign-in (${JSON.stringify(offers)})`);
   const wUngated = worker(without("DEV_AUTH_TOKEN"));
   const wdb = await wUngated.getD1Database("SHARE_DB");
   await migrate(wdb);

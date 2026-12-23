@@ -1,0 +1,319 @@
+// ci: web-sync.13 order=63 chrome
+// "Sign out everywhere…" (web/workspace/account.ts and sign-out-everywhere.ts), in headless Chromium with real WebCrypto
+// and IndexedDB, against the site's sign-in and sync server in Miniflare. The page is the account's menu itself, with the
+// key chunk as the site builds it; the account's command-line devices are real ones, whose access is asked for after each step:
+//   - offered only where the site says so; every sign-in of the account ends, and no other account's;
+//   - the command-line devices are listed and stay signed in unless the box, off at first, is ticked; or one by one;
+//   - ticked, they go first: if one can't be removed, nobody is signed out, the dialog names it, and the person can try
+//     again or go on without it; when what happened isn't known, it says that;
+//   - Stop, a page that must keep its edits, a server that fails: nothing is signed out that isn't said to be;
+//   - a browser that isn't one of the account's devices, or a key chain that can't be read: no list, and it says so.
+//   CHROME=google-chrome node web/cloud/sync/test-sign-out-everywhere-page.mjs        (SHOTS=dir: also some states as PNGs)
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browser } from "../../agents/a14-cases.mjs";
+import { startCloud } from "./test-harness.mjs";
+import { startTerminal } from "./cli-terminal.mjs";
+
+const ws = join(dirname(fileURLToPath(import.meta.url)), "../../workspace"), J = JSON.stringify;
+let failures = 0, count = 0;
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 900) : "")); if (!c) failures++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const build = (file) => execFileSync("bun", ["build", file, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
+
+// (accounts with encrypted sync: each may have four device setups at once, so there are three; one without; a bystander)
+const A = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", A2 = "c4c4c4c4-0024-4c4c-8c4c-c4c4c4c4c424", A3 = "c4c4c4c4-0025-4c4c-8c4c-c4c4c4c4c425", PLAIN = "c4c4c4c4-0022-4c4c-8c4c-c4c4c4c4c422", OTHER = "c4c4c4c4-0023-4c4c-8c4c-c4c4c4c4c423";
+const hashOf = (account) => createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
+const rate = (ns) => ({ namespace_id: ns, simple: { limit: 1_000_000, period: 60 } });
+const h = await startCloud({ accounts: [A, A2, A3, PLAIN, OTHER], cloud: true, bindings: { SYNC_E2E: "1", CLOUD_CLI: "1", CLOUD_CLI_JOIN: "1", AUTH_PROVIDER: "workos", SIGN_OUT_EVERYWHERE: "1" }, limits: { CLOUD_DEVICE_IP: rate("71303"), CLOUD_DEVICE_FAIL: rate("71304") } });
+const { ask, terminal } = startTerminal(h);
+
+const dir = mkdtempSync(join(tmpdir(), "sb-sign-out-")), entry = join(dir, "entry.ts");
+writeFileSync(entry, [`export { mountAccount } from ${J(join(ws, "account.ts"))};`, `export * as W from ${J(join(ws, "sign-out-everywhere.ts"))};`, `export { e2eAccountOf } from ${J(join(ws, "e2e-here.ts"))};`].join("\n"));
+const js = build(entry), chunk = build(join(ws, "e2e-start.ts"));
+rmSync(dir, { recursive: true, force: true });
+const html = `<!doctype html><meta name="viewport" content="width=device-width"><body><div id="slot" style="float:right"></div><script type="module">import * as m from "/s.js"; Object.assign(window, m);
+window.T = { confirms: [], answer: true, saved: 0, save: true };
+window.confirm = (t) => { T.confirms.push(t); return T.answer; };
+window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
+window.click = (label, n = 0) => { const b = [...document.querySelectorAll("button")].filter((x) => x.textContent === label && x.getClientRects().length)[n]; if (!b) throw new Error("no button " + label); if (b.disabled) throw new Error("disabled: " + label); b.click(); return true; };
+window.look = () => dlg() && ({ text: dlg().innerText, names: [...dlg().querySelectorAll("li span")].map((x) => x.textContent), box: dlg().querySelector("input")?.checked ?? null,
+  buttons: [...dlg().querySelectorAll("button")].map((b) => b.textContent + (b.disabled ? " (off)" : "")), focus: document.activeElement?.textContent ?? null, inside: dlg().contains(document.activeElement) });
+window.idle = () => !!dlg() && ![...dlg().querySelectorAll("button")].some((b) => b.disabled) && !dlg().innerText.includes("Checking for them");
+await mountAccount(document.getElementById("slot"), { beforeNavigate: async () => { T.saved++; return T.save; } }).ready;
+window.ready = true;</script>`;
+// (what the page asks: `log`, the posts that end or change something; `lie`, the answers that differ from the server's)
+let cookie = null, log = [];
+const honest = { offer: true, sign: null, chainPost: null, chainGet: null };
+const lie = { ...honest };
+const server = createServer(async (req, res) => {
+  const u = new URL(req.url, "http://x");
+  if (u.pathname === "/s.js" || u.pathname === "/sagebrush-e2e.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(u.pathname === "/s.js" ? js : chunk);
+  if (!/^\/(api|auth)\//.test(u.pathname)) return res.writeHead(200, { "content-type": "text/html" }).end(html);
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const isChain = u.pathname === "/api/sync/v1/e2e/chain", post = req.method === "POST";
+  if (post && (isChain || u.pathname.startsWith("/auth/"))) log.push(u.pathname);
+  const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.() : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : null;
+  if (said) return res.writeHead(said, { "content-type": "application/json" }).end(said === 200 ? `{"entries":[]}` : `{"error":"no"}`);
+  const r = await h.fetchAt(h.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: h.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+  let body = await r.text();
+  if (u.pathname === "/api/share/me" && !lie.offer) { const { sign_out_everywhere, ...rest } = JSON.parse(body); body = J(rest); }
+  res.writeHead(r.status, { "content-type": "application/json" }).end(body);
+});
+await new Promise((r) => server.listen(0, r));
+const port = server.address().port, HOME = `http://127.0.0.1:${port}/`;
+// (the same server by another name: another browser's storage, so no keys)
+const ELSEWHERE = `http://localhost:${port}/`;
+
+const signedIn = async (c) => (await h.fetchAt(h.url, "/api/share/me", { headers: { cookie: c, origin: h.url } })).status === 200;
+const bystander = await h.signIn(OTHER);
+
+const B = await browser();
+let P = null;
+/** `account` signed in twice, in the page's browser and in another one, and the page loaded; the other's session */
+const open = async (account, url = HOME) => {
+  Object.assign(lie, honest);
+  cookie = await h.signIn(account);
+  const second = await h.signIn(account);
+  log = [];
+  await P.send("Page.navigate", { url });
+  await P.until(`window.ready === true && location.href === ${J(url)}`, 15000);
+  return { mine: cookie, second };
+};
+const EVERY = "Sign out everywhere", ITEM = EVERY + "…";
+const menu = async () => { await P.ev(`(document.querySelector(".sbacct-btn").click(), true)`); return P.ev(`[...document.querySelectorAll(".sbacct-menu button")].map((b) => b.textContent)`); };
+const dialog = async (settled = true) => { await menu(); await P.ev(`click(${J(ITEM)})`); await P.until(settled ? `idle()` : `!!dlg()`, 15000); return look(); };
+const look = () => P.ev(`look()`);
+const reloaded = async (click) => { await P.ev(`(window.before = true)`); await P.ev(click); await P.until(`window.ready === true && !window.before && !!document.querySelector("a.sbacct-in")`, 20000); };
+const both = async (s) => [await signedIn(s.mine), await signedIn(s.second)];
+const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + ".png"), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+try {
+  P = await B.tab();
+  await P.send("Page.enable");
+  await open(PLAIN);
+  const W = await P.ev(`Object.fromEntries(Object.entries(W).filter(([, v]) => typeof v === "string"))`);
+  const words = (f, ...a) => P.ev(`W[${J(f)}](...${J(a)})`);
+
+  // ---- where it is offered, and an account without command-line devices
+  {
+    lie.offer = false;
+    await P.send("Page.navigate", { url: HOME });
+    await P.until(`window.ready === true`, 15000);
+    ok(J(await menu()) === J(["Account…", "Sign out"]), "a site that doesn't offer it: not in the menu");
+    const s = await open(PLAIN), items = await menu();
+    ok(J(items) === J(["Account…", "Sign out", ITEM]), "offered: in the menu, after Sign out", items);
+    await P.ev(`(document.querySelector(".sbacct-btn").click(), true)`);
+    const v = await dialog().then(look);
+    ok(v.text.includes(W.INTRO) && v.box === null && !/command-line/i.test(v.text) && J(v.buttons) === J(["Cancel", EVERY]) && v.focus === "Cancel", "no encrypted sync: what it does, no devices, and Cancel has the focus", v);
+    await P.ev(`click("Cancel")`);
+    await P.until(`!dlg() && !document.querySelector("dialog")`, 5000);
+    ok((await P.ev(`!dlg() && document.activeElement.className === "sbacct-btn"`)) && J(await both(s)) === J([true, true]) && !log.length, "Cancel: nothing signed out");
+    await dialog();
+    await reloaded(`click(${J(EVERY)})`);
+    ok(J(await both(s)) === J([false, false]) && (await signedIn(bystander)) && J(log) === J(["/auth/logout-everywhere"]), "chosen: this browser and the other are signed out, no other account is, and the page loads again signed out", log);
+  }
+
+  // ---- what stops it: the page's edits, and a server that can't
+  {
+    const s = await open(PLAIN);
+    await P.ev(`(T.save = false, true)`);
+    await dialog();
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`T.saved === 1 && idle()`, 10000);
+    ok(!log.length && J(await both(s)) === J([true, true]), "the page can't save its edits yet: nothing is asked of the server");
+    await P.ev(`(T.save = true, true)`);
+    lie.sign = () => 503;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_FAILED)`, 10000);
+    ok(J(await both(s)) === J([true, true]) && !(await P.ev(`!!document.querySelector("a.sbacct-in")`)), "the server couldn't: the dialog stays, and says that it didn't finish");
+    lie.sign = () => 401;
+    await P.ev(`click(${J(EVERY)})`);
+    ok(await P.until(`idle() && dlg().innerText.includes(W.POST_SIGNED_OUT)`, 10000).then(() => true, () => false), "signed out here already: it doesn't claim that the others are");
+    let go;
+    lie.sign = () => new Promise((r) => { go = () => r(null); });
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`dlg().innerText.includes("Signing out…")`, 10000);
+    await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    const v = await look();
+    ok(v && v.inside && v.buttons.every((b) => b.endsWith("(off)")), "while the sign-out is asked, the dialog stays and keeps the keys", v);
+    go();
+    await P.until(`window.ready === true && !!document.querySelector("a.sbacct-in")`, 20000);
+    ok(J(await both(s)) === J([false, false]), "and it goes through once the server can");
+  }
+
+  // ---- the account's keys, and two command-line devices
+  let hashA;
+  const keysFor = async (account) => {
+    await open(account);
+    hashA = hashOf(account);
+    await h.enable(cookie);
+    await P.ev(`(async () => { const K = window.K = await import("/sagebrush-e2e.js"); const r = await K.DeviceKeys.create("laptop", e2eAccountOf(${J(hashA)})); await r.confirm(); return true; })()`);
+  };
+  await keysFor(A);
+  /** a command-line device added from this browser: whether its own signature signs it in now */
+  const device = async (name) => {
+    const code = await P.ev(`(async () => { const K = await import("/sagebrush-e2e.js"); window.inv = await (await K.DeviceKeys.load(e2eAccountOf(${J(hashA)}))).inviteCli(); return inv.code; })()`);
+    await P.ev(`(window.done = (async () => { const a = await inv.approval(); await a.code(); await a.approve(); await a.complete(); return true; })(), true)`);
+    const t = await terminal(code, name);
+    await t.digits();
+    await t.answer();
+    const at = await t.finish(20000);
+    await P.ev(`done`);
+    if (!at?.opened) throw new Error("the device wasn't added");
+    return { ...t, access: async () => { const r = await ask(at.token, "GET", "device/wrapper"); return r.status === 200 ? true : r.error?.code; } };
+  };
+  const BUILD = "build server", SLOW = "slow <b>box</b>";
+  let build1 = await device(BUILD), slow = await device(SLOW);
+  const access = async () => [await build1.access(), await slow.access()];
+
+  // ---- they stay signed in, unless the person asks
+  {
+    const s = await open(A);
+    const v = await dialog().then(look);
+    ok(J(v.names) === J([BUILD, SLOW]) && v.text.includes(W.STAY) && v.box === false && !v.text.includes(W.GO_NOTE) && J(v.buttons) === J(["Sign out…", "Sign out…", "Cancel", EVERY]), "both devices are listed as staying signed in, their names as text, and the box is off", v);
+    await shot("listed");
+    await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: true });
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    const t = await look(), wide = await P.ev(`({ page: document.documentElement.scrollWidth, box: dlg().scrollWidth - dlg().clientWidth, seen: innerWidth })`);
+    await shot("ticked-phone");
+    ok(t.box === true && t.text.includes(W.GO_TOO) && !t.text.includes(W.STAY) && t.text.includes(W.GO_NOTE) && wide.page <= wide.seen && wide.box <= 0, "ticked: the dialog says that they go too, and it fits a phone", { t, wide });
+    await P.send("Emulation.clearDeviceMetricsOverride");
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    await reloaded(`click(${J(EVERY)})`);
+    ok(J(await both(s)) === J([false, false]) && J(await access()) === J([true, true]) && J(log) === J(["/auth/logout-everywhere"]), "not ticked: the browsers are signed out, and both devices still have their access", [await access(), log]);
+  }
+
+  // ---- one by one
+  {
+    const s = await open(A);
+    await dialog();
+    await P.ev(`(T.answer = false, click("Sign out…"))`);
+    await sleep(300);
+    ok((await P.ev(`T.confirms.at(-1)`)) === (await words("oneConfirm", BUILD)) && !log.length && (await look()).names.length === 2, "one device's own button asks first: not confirmed, nothing happens");
+    lie.chainPost = () => 403;
+    await P.ev(`(T.answer = true, click("Sign out…"))`);
+    await P.until(`idle() && dlg().innerText.includes("Still signed in")`, 15000);
+    ok((await look()).text.includes(await words("stillIn", [BUILD])) && (await look()).names.length === 2 && J(await access()) === J([true, true]), "refused: it says that this one is still signed in, and only this one", await look());
+    lie.chainPost = null;
+    await P.ev(`click("Sign out…")`);
+    await P.until(`idle() && dlg().innerText.includes("Signed out “")`, 15000);
+    const v = await look();
+    ok(v.text.includes(await words("oneDone", BUILD)) && J(v.names) === J([SLOW]) && J(await access()) === J(["removed", true]) && J(await both(s)) === J([true, true]), "confirmed: that device's access has ended, the other's hasn't, and no browser is signed out", { v, a: await access() });
+    await P.ev(`click("Cancel")`);
+    build1 = await device(BUILD);
+  }
+
+  // ---- all of them: first the devices, then the browsers; and when one can't be removed
+  {
+    const s = await open(A);
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    // (the first removal goes through, the second is refused)
+    let n = 0;
+    lie.chainPost = () => (n++ ? 403 : null);
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("Still signed in")`, 20000);
+    const v = await look(), left = v.names[0], gone = left === BUILD ? SLOW : BUILD;
+    await shot("one-left");
+    ok(v.names.length === 1 && v.text.includes(`${await words("stillIn", [left])} ${W.NOBODY_YET}`) && !v.text.includes(gone) && J(v.buttons) === J(["Sign out…", "Cancel", EVERY + " without them", "Try again"]) && v.focus === "Try again", "one couldn't be removed: it is named, and the person chooses", v);
+    ok(!log.includes("/auth/logout-everywhere") && J(await both(s)) === J([true, true]) && J((await access()).map((x) => x === true)) === J([left === BUILD, left === SLOW]), "no browser is signed out yet, and the access is as the dialog says", await access());
+    lie.sign = () => 503;
+    await P.ev(`click(${J(EVERY + " without them")})`);
+    await P.until(`idle() && dlg().innerText.includes(W.POST_FAILED)`, 15000);
+    const w = await look();
+    ok(w.box === false && w.text.includes(W.STAY) && !w.text.includes(W.DEVICES_OUT) && w.names[0] === left, "without it, and the sign-out fails: the device is said to stay signed in", w);
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    lie.chainPost = null;
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes(W.DEVICES_OUT)`, 20000);
+    const x = await look();
+    ok(!x.names.length && x.text.includes(W.POST_FAILED) && J(await access()) === J(["removed", "removed"]) && J(await both(s)) === J([true, true]), "the device goes, the sign-out fails again: both are said", x);
+    lie.sign = null;
+    await reloaded(`click(${J(EVERY)})`);
+    ok(J(await both(s)) === J([false, false]), "and then every browser is signed out");
+  }
+
+  // ---- all of them, straight through; one closed halfway; and one whose end isn't known
+  {
+    await keysFor(A2);
+    let s = await open(A2);
+    [build1, slow] = [await device(BUILD), await device(SLOW)];
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    let release, asked = 0;
+    lie.chainPost = () => new Promise((r) => { asked++; release = () => r(null); });
+    log = [];
+    await P.ev(`click(${J(EVERY)})`);
+    for (let i = 0; !asked && i < 100; i++) await sleep(100);
+    const v = await look();
+    ok(v.buttons.includes("Stop") && v.buttons.includes(EVERY + " (off)") && v.inside, "while a device is being removed: Stop, and no second start", v);
+    await P.ev(`click("Stop")`);
+    release();
+    await sleep(2500);
+    ok(asked === 1 && log.length === 1 && J(await both(s)) === J([true, true]) && (await access()).filter((x) => x === true).length === 1 && (await P.ev(`!dlg()`)), "Stop: the one under way ends, no other is removed, and nobody is signed out", { asked, log });
+
+    // (the removal's answer and every later reading of the chain lost)
+    lie.chainPost = () => { lie.chainGet = () => 500; return 500; };
+    const u = (await dialog().then(look)).names[0];
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    await P.ev(`click(${J(EVERY)})`);
+    await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
+    ok((await look()).text.includes(`${await words("unsure", [u])} ${W.NOBODY_YET}`) && J(await both(s)) === J([true, true]), "the chain can't be read afterwards: it says that it isn't known", await look());
+    Object.assign(lie, honest);
+    await reloaded(`click("Try again")`);
+    ok(J(await both(s)) === J([false, false]) && J(await access()) === J(["removed", "removed"]), "Try again: the device, then the browsers");
+
+    s = await open(A2);
+    [build1, slow] = [await device(BUILD), await device(SLOW)];
+    await dialog();
+    await P.ev(`(dlg().querySelector("input").click(), true)`);
+    log = [];
+    await reloaded(`click(${J(EVERY)})`);
+    ok(J(log) === J(["/api/sync/v1/e2e/chain", "/api/sync/v1/e2e/chain", "/auth/logout-everywhere"]) && J(await both(s)) === J([false, false]) && J(await access()) === J(["removed", "removed"]) && (await signedIn(bystander)), "ticked: both devices, one after another, then every browser", log);
+  }
+
+  // ---- no list: the chain unread, a server that says there is none, and a browser that has no keys
+  {
+    await keysFor(A3);
+    let s = await open(A3);
+    build1 = await device(BUILD);
+    for (const [what, answer] of [["the chain can't be read", 500], ["the server says there is no chain, and this browser has keys for one", 200]]) {
+      lie.chainGet = () => answer;
+      const v = await dialog().then(look);
+      ok(v.text.includes(W.UNREAD) && v.box === null && !v.names.length && J(v.buttons) === J(["Check again", "Cancel", EVERY]), `${what}: it says that they stay signed in, and can check again`, v);
+      if (answer === 500) await P.ev(`click("Cancel")`);
+    }
+    lie.chainGet = null;
+    await P.ev(`click("Check again")`);
+    await P.until(`idle()`, 15000);
+    ok(J((await look()).names) === J([BUILD]), "checked again: listed", await look());
+
+    s = await open(A3, ELSEWHERE);
+    let go;
+    lie.chainGet = () => new Promise((r) => { go = () => r(null); });
+    const c = await dialog(false).then(look);
+    ok(c.text.includes(W.CHECKING) && J(c.buttons) === J(["Cancel", EVERY]), "while it checks, it already says so, and signing out needn't wait", c);
+    lie.chainGet = null;
+    go();
+    await P.until(`idle()`, 15000);
+    const v = await look();
+    ok(v.text.includes(W.NOT_HERE) && v.box === null && !v.names.length && !v.text.includes(BUILD), "a browser that isn't one of the account's devices: no list, no box, and it says where to go", v);
+    await reloaded(`click(${J(EVERY)})`);
+    ok(J(await both(s)) === J([false, false]) && (await build1.access()) === true, "it signs every browser out, and the device stays, as it said");
+  }
+} catch (e) {
+  ok(false, "the test ran to its end: " + (e?.stack ?? e), await P?.ev(`look()`).catch(() => null));
+} finally {
+  await B.close?.();
+  server.close();
+  await h.stop();
+}
+console.log(failures ? `${count - failures}/${count} passed` : `all ${count} passed`);
+process.exit(failures ? 1 : 0);

@@ -1,7 +1,7 @@
 // The account, at the top right of the notebook and board pages' bars, beside Share: the one place it is. Signed out,
 // "Sign in", to the site's sign-in and back to this page; signed in, the account's initial, with a menu (who is signed
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
-// them, Sign out); for any other answer (another status, a parse or network
+// them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 
@@ -11,7 +11,7 @@ export const ACCOUNT_URL = "/api/share/me";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
-export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string };
+export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean };
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
@@ -19,18 +19,19 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
     const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", signal });
     if (r.status === 401) return { state: "out" };
     if (!r.ok) return { state: "none" };
-    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown } | null);
+    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown } | null);
   } catch {
     return { state: "none" };
   }
 }
 
-const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } | null): AccountState => {
+const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
   const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || "Your account";
   // (the server's own id for the signed-in account, shown only to that account, in Account…)
   const id = typeof a?.account_id === "string" ? a.account_id : "";
-  return { state: "in", name, email, id };
+  // (whether this site offers "Sign out everywhere…": only when its server says so)
+  return { state: "in", name, email, id, everywhere: a?.sign_out_everywhere === true && !!id };
 };
 
 /** The account, from the page's own sharing check of the same endpoint (bounded by shareStatus's own timeout): an
@@ -80,8 +81,17 @@ const CSS = `
 .sbacct-dlg button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; cursor: pointer;
   border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--code, var(--board-hover, #f3f2ec)); color: inherit; }
 @media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
-.sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }
-.sbacct-dlg .sbacct-foot button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+.sbacct-dlg .sbacct-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding-top: 6px; }
+.sbacct-dlg .sbacct-foot button:not(.sbacct-plain) { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+.sbacct-dlg button:disabled { opacity: .55; cursor: default; }
+.sbacct-out p, .sbacct-said { margin: 0 0 10px; overflow-wrap: anywhere; }
+.sbacct-out ul { list-style: none; margin: 0 0 10px; padding: 0; max-height: 40vh; overflow: auto; }
+.sbacct-out li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 4px 0; }
+.sbacct-out li span { min-width: 0; overflow-wrap: anywhere; }
+.sbacct-out li button { flex: none; }
+.sbacct-out label { display: block; margin: 0 0 10px; }
+.sbacct-said:empty { display: none; }
+.sbacct-bad { color: var(--err, #b3261e); }
 `;
 
 /** One row of the Account dialog: a label, its value, and an optional copy button for the value. */
@@ -91,19 +101,40 @@ const accountSections = (a: { email: string; id: string }): Row[][] => [
   [{ label: "Email", value: a.email || "None on file" }, { label: "Account id", value: a.id || "Unknown", mono: true, copy: !!a.id }],
 ];
 
-/** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
- * button); Escape, Done or the backdrop closes it, and it is removed when closed, focus back on `returnFocus`.  It is
- * placed in `parent` (the account control itself, inside the page's own root), so a page that holds its keys and
- * clipboard while one of its dialogs is open (the board: dialog[open] in its root) holds them for this one too.
+/** A modal dialog of the account's, with its title: Escape or the backdrop closes it (unless `mayClose` says not now),
+ * and it is removed when closed, focus back on `returnFocus`.  It is placed in `parent` (the account control itself,
+ * inside the page's own root), so a page that holds its keys and clipboard while one of its dialogs is open (the board:
+ * dialog[open] in its root) holds them for this one too.
  * (Plain divs, never footer or section: a page's own rules for those, the notebook's while it loads, don't reach it.) */
-export function openAccountDialog(a: { email: string; id: string }, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): HTMLDialogElement {
+function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}, mayClose = () => true): HTMLDialogElement {
   const dlg = document.createElement("dialog");
   dlg.className = "sbacct-dlg";
   dlg.setAttribute("aria-labelledby", "sbacct-dlg-title");
   const h = document.createElement("h2");
   h.id = "sbacct-dlg-title";
-  h.textContent = "Account";
+  h.textContent = title;
   dlg.append(h);
+  const shut = () => { if (mayClose()) dlg.close(); };
+  // (a click on the backdrop, outside the dialog's box, closes it; one inside its padding doesn't)
+  dlg.addEventListener("click", (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) shut();
+  });
+  // (the dialog's keys are its own: Escape closes it (the browser's cancel too), and none reaches the page behind it)
+  dlg.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); shut(); }
+  });
+  dlg.addEventListener("cancel", (e) => { if (e.target === dlg && !mayClose()) e.preventDefault(); });
+  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
+  (opts.parent ?? document.body).append(dlg);
+  return dlg;
+}
+
+/** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
+ * button); Escape, Done or the backdrop closes it. */
+export function openAccountDialog(a: { email: string; id: string }, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): HTMLDialogElement {
+  const dlg = accountDialog("Account", opts);
   for (const rows of accountSections(a)) {
     const sec = document.createElement("div");
     sec.className = "sbacct-sec";
@@ -141,18 +172,6 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
   done.onclick = () => dlg.close();
   foot.append(done);
   dlg.append(foot);
-  // (a click on the backdrop, outside the dialog's box, closes it; one inside its padding doesn't)
-  dlg.addEventListener("click", (e) => {
-    const r = dlg.getBoundingClientRect();
-    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
-  });
-  // (the dialog's keys are its own: Escape closes it (the browser's cancel too), and none reaches the page behind it)
-  dlg.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-    if (e.key === "Escape") { e.preventDefault(); dlg.close(); }
-  });
-  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
-  (opts.parent ?? document.body).append(dlg);
   dlg.showModal();
   done.focus();
   return dlg;
@@ -228,6 +247,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
     item("Sign out", () => void navigate(signOut));
+    if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       menu.hidden = false;
@@ -276,6 +296,21 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
 const SITE_KEY_DB = "sagebrush-site-key-v1";
 async function signOut(): Promise<void> {
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  await leaveHere();
+}
+/** What this browser does once signed out: its site keys go, and the page loads again. */
+async function leaveHere(): Promise<void> {
   await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
   location.reload();
+}
+
+/** "Sign out everywhere…": its dialog (sign-out-everywhere.ts), in the chunk that also has the account's keys. */
+async function everywhere(account: string, at: { parent: HTMLElement; returnFocus: HTMLElement }, leave: (go: () => Promise<void>) => Promise<void>): Promise<void> {
+  let m: typeof import("./e2e-start");
+  try {
+    m = await import(/* @vite-ignore */ new URL("/sagebrush-e2e.js", location.href).href);
+  } catch {
+    return alert("Sign out everywhere didn't load, so nothing was signed out. Check your connection and try again.");
+  }
+  if (at.parent.isConnected) m.openSignOutEverywhere({ account, leave, signedOut: leaveHere, dialog: (title, mayClose) => accountDialog(title, at, mayClose) });
 }
