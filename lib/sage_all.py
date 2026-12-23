@@ -5020,6 +5020,10 @@ def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpo
         sage: [parent(t) for t in srange(1, 2, 1/2, coerce=False)]
         [Integer Ring, Rational Field]
     """
+    if type(start) is type(step) is int and step and universe is None and (end is None or type(end) is int):
+        if end is None:
+            start, end = 0, start
+        return list(range(start, end + (0 if not include_endpoint else 1 if step > 0 else -1), step))
     from _sage_lang import _steps
     return list(_steps(*_srange_args(start, end, step, universe, coerce), include_endpoint, endpoint_tolerance))
 

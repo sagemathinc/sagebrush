@@ -371,3 +371,15 @@ for q in rows.split("\n"):
             print(q, "|", sage_eval(q, locals=names))
         except Exception as ex:
             print(q, "|", type(ex).__name__)
+# 0 times a series vector is the exact 0, whatever the precision of its entries, and so is a series times an entry 0
+for B in (QQ, ZZ, GF(5)):
+    R = PowerSeriesRing(B, 't'); t = R.gen(); s = 1 + t + O(t^3); v = vector(R, [s, t]); w = vector(R, [t^4, 0])
+    for c in (0, 0r, B(0), R(0), False):
+        u = w + c*v
+        print(c*v, v*c, u, w + v*c, bool(u), u == 0, [e.prec() for e in c*v])
+    print(O(t^4)*v, w + O(t^4)*v, s*vector(B, [0, 1]), vector(B, [0, 1])*s, sum([0*v, w]), 0*v + 1*w, 5*v)
+    v *= 0; print(v)
+# an element of a number field and a symbolic matrix
+K = QuadraticField(2, 'a'); L = NumberField(polygen(QQ)^3 - 2, 'c')
+for M in (matrix(SR, 2, [1, 2, 3, 4]), matrix(SR, 2, [x, 2, 3, 4]), matrix(SR, 2, [1, 0, 0, 1]), matrix(SR, 1, [1]), matrix(SR, 2, 2), matrix(SR, 1, 2, [1, 2])):
+    print([(e == M, M == e, e != M, e in [M]) for e in (K.gen(), K(1), K(0), L.gen(), L(1))])

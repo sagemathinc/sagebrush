@@ -1,5 +1,5 @@
 # Generated from ../test_ring_vectors.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3)# Vectors over power series rings and fraction fields, and ranges whose step is a symbolic multiple with a
+_sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_0 = Integer(0)# Vectors over power series rings and fraction fields, and ranges whose step is a symbolic multiple with a
 # floating-point coefficient (values from Sage 10.10)
 x = var('x'); y = var('y')
 t = QQ['t'].gen(); s = QQ['s'].gen(); g = GF(_sage_const_5 )['g'].gen()
@@ -372,3 +372,15 @@ for q in rows.split("\n"):
             print(q, "|", sage_eval(q, locals=names))
         except Exception as ex:
             print(q, "|", type(ex).__name__)
+# 0 times a series vector is the exact 0, whatever the precision of its entries, and so is a series times an entry 0
+for B in (QQ, ZZ, GF(_sage_const_5 )):
+    R = PowerSeriesRing(B, 't'); t = R.gen(); s = _sage_const_1  + t + O(t**_sage_const_3 ); v = vector(R, [s, t]); w = vector(R, [t**_sage_const_4 , _sage_const_0 ])
+    for c in (_sage_const_0 , 0 , B(_sage_const_0 ), R(_sage_const_0 ), False):
+        u = w + c*v
+        print(c*v, v*c, u, w + v*c, bool(u), u == _sage_const_0 , [e.prec() for e in c*v])
+    print(O(t**_sage_const_4 )*v, w + O(t**_sage_const_4 )*v, s*vector(B, [_sage_const_0 , _sage_const_1 ]), vector(B, [_sage_const_0 , _sage_const_1 ])*s, sum([_sage_const_0 *v, w]), _sage_const_0 *v + _sage_const_1 *w, _sage_const_5 *v)
+    v *= _sage_const_0 ; print(v)
+# an element of a number field and a symbolic matrix
+K = QuadraticField(_sage_const_2 , 'a'); L = NumberField(polygen(QQ)**_sage_const_3  - _sage_const_2 , 'c')
+for M in (matrix(SR, _sage_const_2 , [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]), matrix(SR, _sage_const_2 , [x, _sage_const_2 , _sage_const_3 , _sage_const_4 ]), matrix(SR, _sage_const_2 , [_sage_const_1 , _sage_const_0 , _sage_const_0 , _sage_const_1 ]), matrix(SR, _sage_const_1 , [_sage_const_1 ]), matrix(SR, _sage_const_2 , _sage_const_2 ), matrix(SR, _sage_const_1 , _sage_const_2 , [_sage_const_1 , _sage_const_2 ])):
+    print([(e == M, M == e, e != M, e in [M]) for e in (K.gen(), K(_sage_const_1 ), K(_sage_const_0 ), L.gen(), L(_sage_const_1 ))])

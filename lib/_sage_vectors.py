@@ -133,7 +133,26 @@ def times(c, v):
     z = c * (_F(1, 2) if B is QQ else B(1))
     if type(z).__name__ != "Series":
         return NotImplemented
-    return ring_vector([c * a for a in v], z.parent())
+    return _multiples(c, v, z.parent(), True)
+
+
+def _multiples(c, v, P, left):
+    """The vector of the c*a (a*c unless left) for the entries a of v, over P.
+
+    In a series ring both factors are moved to P first, where a 0 is exact:
+    0*(1 + O(t^3)) is O(t^3) for the number 0 and 0 for the series 0, and
+    these are products of series, as in Sage.
+
+    EXAMPLES::
+
+        sage: R = PowerSeriesRing(QQ, 't'); t = R.gen(); s = 1 + t + O(t^3); v = vector(R, [s, t])
+        sage: 0*v, v*0, vector(R, [t^4, 0]) + 0*v, s*vector(QQ, [0, 1])
+        ((0, 0), (0, 0), (t^4, 0), (0, 1 + t + O(t^3)))
+    """
+    if type(P).__name__ == "SeriesRing_":
+        z = P(0)
+        c, v = z + c, [z + a for a in v]
+    return ring_vector([c * a if left else a * c for a in v], P)
 
 
 class _RingVector(Vector):
@@ -230,7 +249,7 @@ class _RingVector(Vector):
         z = (c * z if left else z * c)
         if type(z).__name__ not in ("FractionFieldElement", "Series"):
             _refuse(*((c, self) if left else (self, c)), "*")
-        return ring_vector([c * a if left else a * c for a in self], z.parent())
+        return _multiples(c, self, z.parent(), left)
 
     def __mul__(self, other):
         if isinstance(other, (list, tuple)) or _is_ffvector(other):
