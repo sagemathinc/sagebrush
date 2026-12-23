@@ -1871,7 +1871,10 @@ class Matrix:
         if _is_ffvector(right):
             right = _ffmat().FFMatrix(right._base, [[x] for x in right], 1)
         if _joins(self, right):
-            return _ffmat()._joined(self, right, "augment")
+            m = _ffmat()._joined(self, right, "augment")
+            if subdivide:
+                m._subdiv = ([], [self.ncols()])
+            return m
         if not isinstance(right, Matrix):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
@@ -1900,7 +1903,10 @@ class Matrix:
         if _is_ffvector(bottom):
             bottom = _ffmat().FFMatrix(bottom._base, [list(bottom)])
         if _joins(self, bottom):
-            return _ffmat()._joined(self, bottom, "stack")
+            m = _ffmat()._joined(self, bottom, "stack")
+            if subdivide:
+                m._subdiv = ([self.nrows()], [])
+            return m
         if not isinstance(bottom, Matrix):
             try:
                 bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
