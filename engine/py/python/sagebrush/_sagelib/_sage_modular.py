@@ -5946,6 +5946,8 @@ class NewformOrbit:
         """The traces through a_n, computing more when needed (an unknown
         coefficient is never treated as zero)."""
         if n > len(self._traces):
+            from _sage_modforms import _series_space
+            _series_space("Newform coefficients", 2 * n, 1)
             more = newform_orbits(self._chi or self._N, self._k, prec=max(2 * n, 100))
             o = [m for m in more if m._letter == self._letter][0]
             self._traces = o._traces

@@ -486,7 +486,6 @@ def _restore_newform(self, state):
 
 def _newform_coefficients(self, X):
     indices = _form_indices(X, newform=True)
-    _series_space("Newform coefficients", max(indices, default=0) + 1, 1)
     values = self._known(max(indices, default=0))
     return [self._field(values[i - 1]) for i in indices]
 
