@@ -47,3 +47,9 @@ as.numeric(f); as.double(f); is.numeric(f); is.character(f); is.vector(f); is.li
 toupper(f); tolower(f); substr(f, 1, 1); paste0(f, 1); sprintf("%s|", f); format(f); cat(f, "\n"); tabulate(f); rank(f)
 names(f) <- c("p", "q", "r", "s"); f; suppressWarnings(f + 1); t(nchar(f)); t(median(f)); suppressWarnings(mean(f)); t(f$a)
 split(1:4, f, drop = TRUE); split(1:4, f)
+#-- nalev-drop-order
+q <- function(g) { print(levels(g)); print(as.integer(g)) }
+f <- factor(c("a", "q", NA), levels = c(NA, "a"), exclude = NULL)
+q(droplevels(f[1:2])); q(f[1:2, drop = TRUE]); q(droplevels(f)); q(f[2:3, drop = TRUE]); q(droplevels(f[c(1, 3)]))
+o <- ordered(c("a", "q"), levels = c(NA, "a"), exclude = NULL)
+max(droplevels(o)); max(o); range(o[1:2, drop = TRUE])

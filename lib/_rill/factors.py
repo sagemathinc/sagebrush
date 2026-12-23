@@ -122,6 +122,19 @@ def is_ordered(sess, call, args):
     return RVector("logical", ["ordered" in _class(args[0][1])])
 
 
+def used_levels(codes, levels):
+    """The codes whose levels a factor keeps when the unused ones go, in their new order, and the code of the level NA
+    (None without one). A missing code is the level NA when there is one: at its own place when an element has that
+    level, else last (R 4.5.3: f <- factor(c("a", "q"), levels = c(NA, "a"), exclude = NULL); droplevels(f) has levels
+    "a" NA and codes 1 2, but factor(c("a", "q", NA), levels = c(NA, "a"), exclude = NULL) keeps NA first)."""
+    na = levels.index(None) + 1 if None in levels else None
+    seen = set(codes)
+    used = sorted(seen - {None})
+    if na is not None and None in seen and na not in seen:
+        used.append(na)
+    return used, na
+
+
 def droplevels(sess, call, args):
     """droplevels(x): a factor without the levels no element has, the rest in their order."""
     x = _arg(args, "x")
@@ -132,9 +145,7 @@ def droplevels(sess, call, args):
     n = len(x.data)
     with mem.reserve(n, "integer", (len(levels_of(x)), "character")):
         lev = levels_of(x)
-        # (an NA is the level NA when there is one, as in `[`'s drop = TRUE)
-        na = lev.index(None) + 1 if None in lev else None
-        used = sorted({na if c is None else c for c in x.data} - {None})
+        used, na = used_levels(x.data, lev)
         new = {c: k + 1 for k, c in enumerate(used)}
         names = x.attrs.get("names")
         return make([new.get(na if c is None else c) for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),
