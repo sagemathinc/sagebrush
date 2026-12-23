@@ -356,6 +356,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The filters, filter design, windows, splines, linear systems, waveforms
+and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
+`scipy/signal` Python modules, identified at the top of each file.
+The array operations use NumPy, including its FFTs. The compiled signal
+kernels are replaced by Python and NumPy implementations.
+
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
@@ -818,6 +824,40 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
+```
+
+### libmpdec 2.5.1 (BSD 2-Clause), in lib/_pydecimal.py
+
+`lib/_pydecimal.py`'s `Decimal._power_int_libmpdec` ports libmpdec's integer power (`_mpd_qpow_int`, `_mpd_qpow_uint`,
+`_mpd_qpow_mpd`) and its overflow and underflow test (`_qcheck_pow_bounds`, `_lower_bound_zeta`), from
+`Modules/_decimal/libmpdec/mpdecimal.c` as CPython 3.14 bundles it (libmpdec 2.5.1), so that integer powers come out as
+the C `decimal` module's (pinned against CPython 3.14.10 with libmpdec 4.0.0).
+
+```
+Copyright (c) 2008-2020 Stefan Krah. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
 ```
 
 ### mpmath's mpf_mod and from_man_exp (BSD 3-Clause), in lib/sympy and src/runtime/mpcore.ts
