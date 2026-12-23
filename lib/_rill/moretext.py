@@ -29,6 +29,8 @@ from .values import MISSING, NULL, RList, RVector, Sym, chr_, has_class
 
 # (what capture.output() holds is checked in steps of at least this many characters)
 STEP = 1 << 16
+# (how many of its calls can be at work inside each other, R 4.5.3: the next is an error; those for stderr don't count)
+NESTED = 19
 # (its formals after the dots, matched by their whole names)
 _AFTER_DOTS = frozenset(("file", "append", "type", "split"))
 
@@ -38,16 +40,20 @@ def _refuse_type(sess, v, to, call):
     raise RError("cannot coerce type '%s' to vector of type '%s'" % (function_type(sess, v), to), call)
 
 
-def _text(sess, v, call):
-    """v as strings, as as.character() gives them: v itself when it is of strings."""
+def _text(sess, v, what):
+    """v as strings, as as.character() gives them: v itself when it is of strings.  what: the function, for a refusal.
+    (R converts inside the function: its error names a call of R's own, so ours names none)"""
     from .values import RBuiltin, RClosure
     if isinstance(v, (RBuiltin, RClosure)):
-        _refuse_type(sess, v, "character", call)
+        _refuse_type(sess, v, "character", PLAIN)
     if isinstance(v, Sym):
         return chr_([v.name])
     if isinstance(v, RList) and not is_df(v) and (not v.attrs or v.attrs.keys() == {"names"}):
-        from .listops import text_of
-        return text_of(v)
+        from .listops import _Keep, text_of
+        try:
+            return text_of(v)
+        except _Keep:
+            raise NotSupported("%s of a list with this in it" % what) from None
     return v
 
 
@@ -59,8 +65,11 @@ def _integers(sess, v, what, call):
     if v is NULL:
         return []
     if isinstance(v, RList) and not is_df(v):
-        from .listops import numbers_of
-        return numbers_of(sess, v, "integer", call).data
+        from .listops import _Keep, numbers_of
+        try:
+            return numbers_of(sess, v, "integer", call).data
+        except _Keep:
+            raise NotSupported("%s of a list with this in it" % what) from None
     if not isinstance(v, RVector) or isinstance(v, RList):
         raise NotSupported("%s of this kind of value" % what)
     return _to(v, "integer", call, sess, call)
@@ -68,8 +77,8 @@ def _integers(sess, v, what, call):
 
 def _casefold(sess, call, args):
     given = dict(args)
-    upper = yield from flag(call, given, "upper", "casefold", False)
-    x = _text(sess, (yield from needed(given, "x", "casefold", call, own=True)), call)
+    upper = yield from flag(PLAIN, given, "upper", "casefold", False)
+    x = _text(sess, (yield from needed(given, "x", "casefold", call, own=True)), "casefold()")
     # (with what is checked of toupper()'s own argument: a table, a value of class "noquote")
     return sess._apply(sess.builtins["toupper" if upper else "tolower"], call, [("x", x)])
 
@@ -96,7 +105,7 @@ def _cut(s, width):
 
 
 def strtrim(sess, call, args):
-    x = _text(sess, _arg(args, "x"), call)
+    x = _text(sess, _arg(args, "x"), "strtrim()")
     n = len(x.data) if isinstance(x, RVector) else 0
     with mem.reserve(n, "character", (n, "character"),
                      extra_bytes=mem.text_extra(x) if n and x.type != "character" else 0):
@@ -225,6 +234,9 @@ def _captured(sess, args):
         raise RError("cannot split the message connection", PLAIN)
     text, waiting = [], 0
     write = sess.write_out if stream == "output" else sess.write_err
+    level = 1 + (getattr(write, "level", 0) if stream == "output" else 0)
+    if level > NESTED:
+        raise RError("sink stack is full", PLAIN)
 
     size = 0
 
@@ -249,6 +261,7 @@ def _captured(sess, args):
         else:
             sess.write_err = writer
 
+    keep.level = level
     to(keep)
     try:
         for tag, v in args:

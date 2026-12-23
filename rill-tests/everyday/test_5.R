@@ -834,3 +834,21 @@ p <- c(1:767, 4352, 4448, 8203, 12353, 57344, 64110, 65281, 128512, 173824, 1966
 w <- sapply(0:2, function(k) nchar(strtrim(paste0(intToUtf8(p, TRUE), "a"), k)))
 cat(colSums(w), "\n")
 print(p[w[, 2] == 0])
+#-- nested-1
+f <- function(n) if (n == 0) 0 else {capture.output(r <- f(n - 1)); r + 1}
+print(f(19))
+cat(tryCatch(f(20), error = function(e) conditionMessage(e)), "\n")
+print(f(19))
+print(capture.output(cat("still\n")))
+#-- nested-2
+f <- function(n) if (n == 0) 0 else {capture.output(r <- f(n - 1), type = "message"); r + 1}
+print(f(25))
+#-- nested-3
+f <- function(n) if (n == 0) 0 else {capture.output(r <- f(n - 1), split = TRUE); r + 1}
+cat(tryCatch(f(20), error = function(e) conditionMessage(e)), "\n")
+#-- header-1
+casefold("a", NA)
+#-- header-2
+casefold(sum)
+#-- header-3
+strtrim(sum, 1)
