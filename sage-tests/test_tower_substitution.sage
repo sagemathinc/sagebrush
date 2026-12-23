@@ -10,3 +10,21 @@ for n in (0,6):
     A=Zmod(6)['z'] if n else QQ['z']; z=A.gen(); B=A['t']; t=B.gen(); f=4*z*t^3+5*z+1; C=A.fraction_field() if not n else A
     go((n,30),lambda:f(1,t=2)); go((n,31),lambda:f.subs(1,t=2)); go((n,32),lambda:f.subs({t:2},z=1)); go((n,33),lambda:B(0)(z=2)); go((n,34),lambda:B(z)(z=2)); go((n,35),lambda:B(z)(5,z=2)); go((n,36),lambda:f(None)); go((n,37),lambda:f(t)); go((n,38),lambda:f(z=0)); go((n,39),lambda:f(z=0,t=0)); go((n,40),lambda:f.subs()); go((n,41),lambda:f()); go((n,42),lambda:f.substitute(z=3)); go((n,43),lambda:f(t+1,z=z+1)); go((n,44),lambda:f.subs(z=z+1)); go((n,45),lambda:B(0)(2)); go((n,46),lambda:B(3)(z=1))
 R.<x>=Zmod(6)[]; go(50,lambda:(x^2+1)(y=2)); go(51,lambda:(x^2+1)(x=2,y=3)); go(52,lambda:(x^2+1).subs(y=2)); go(53,lambda:(x+1)(2,y=3)); go(56,lambda:(QQ['x'].gen()+1).subs(y=2)); go(57,lambda:(QQ['x'].gen()+1).subs(3,y=2))
+
+# over a field of fractions too the keywords go to the variables of the coefficients; a name of no variable is ignored
+def show(label, f):
+    try:
+        r = f(); print(label, "|", r, "|", parent(r))
+    except Exception as e:
+        print(label, "| ERR", type(e).__name__)
+for name, A in (("QQ", QQ['t']), ("ZZ", ZZ['t']), ("GF(5)", GF(5)['t']), ("two", QQ['s,t'])):
+    K = Frac(A); t = K('t'); z = K['z'].gen(); g = z^2 + t; h = 2*z^2 + t*z + z/(1 + t)
+    show(name, lambda: g.subs(t=3)); show(name, lambda: g.subs(z=2, t=3)); show(name, lambda: h.subs(t=2)); show(name, lambda: h.subs(z=t)); show(name, lambda: h.subs(t=-1))
+    show(name, lambda: g.subs({z: 3})); show(name, lambda: g.subs({z: 3}, t=2)); show(name, lambda: g.subs(5, t=2)); show(name, lambda: g.subs(z=z + 1)); show(name, lambda: g.subs())
+    show(name, lambda: K['z'](0).subs(t=2)); show(name, lambda: K['z'](t).subs(t=2)); show(name, lambda: g(t=3)); show(name, lambda: g(z=2, t=3)); show(name, lambda: g.subs(2, z=3))
+    if name != "two":
+        show(name, lambda: g.subs(t=z)); show(name, lambda: g.subs(q=2)); show(name, lambda: g.subs(z=2, q=2)); show(name, lambda: g(2, 3))
+M = Frac(QQ['a,b']); a, b = M.gens(); y = M['y'].gen()
+show("a, b", lambda: (a*y + b).subs(a=2, b=3)); show("a, b", lambda: (a*y + b).subs(a=2)); show("a, b", lambda: (a*y + b)(y=1, a=2)); show("a, b", lambda: (y/a).subs(a=0))
+for f in (QQ['t']['z'].gen(), QQ['t'].gen()):
+    show("no variable q", lambda: f.subs(q=1))

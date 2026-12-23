@@ -697,8 +697,15 @@ def _derivative_count(args, gen, name):
 
 def _univariate_subs(f, args, kwds, strict=False):
     name = f.parent().variable_name()
-    if not _inner_ring(f):
-        kwds = {name: kwds[name]} if name in kwds else {}
+    if kwds:
+        # (a name of no variable is ignored, as Sage: f.subs(q=2) is f; polynomials in several variables refuse it)
+        names, R = {name}, f.base_ring()
+        while names and _inner_ring_of(R):
+            R = R.ring() if type(R).__name__ == "_FractionField" else R
+            names = None if type(R).__name__.startswith("MPolynomialRing") else names | {R.variable_name()}
+            R = R.base_ring()
+        if names:
+            kwds = {k: v for k, v in kwds.items() if k in names}
     if not args:
         return f(**kwds) if kwds else f
     if (strict or _inner_ring(f)) and name in kwds:
@@ -718,8 +725,15 @@ def _univariate_subs(f, args, kwds, strict=False):
 
 
 def _inner_ring(f):
-    """Whether f's coefficients are polynomials, in which f(2, z=3) and f.subs(z=3) substitute as well."""
-    return type(f.base_ring()).__name__.startswith(("PolynomialRing", "_TowerRing", "MPolynomialRing"))
+    """Whether f's coefficients are polynomials or fractions of them, in which f(2, z=3) and f.subs(z=3) substitute
+    as well."""
+    return _inner_ring_of(f.base_ring())
+
+
+def _inner_ring_of(R):
+    if type(R).__name__ == "_FractionField":
+        R = R.ring()
+    return type(R).__name__.startswith(("PolynomialRing", "_TowerRing", "MPolynomialRing"))
 
 
 def _call_inner(f, args, kwds):

@@ -86,3 +86,81 @@
 53 3 | Ring of integers modulo 6
 56 x + 1 | Univariate Polynomial Ring in x over Rational Field
 57 4 | Rational Field
+QQ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 7 | Rational Field
+QQ | 2*z^2 + 7/3*z | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | ERR ZeroDivisionError
+QQ | t + 9 | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 11 | Rational Field
+QQ | 27 | Rational Field
+QQ | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 0 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 2 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 7 | Rational Field
+QQ | ERR TypeError
+QQ | z^2 + z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ | 7 | Rational Field
+ZZ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 7 | Rational Field
+ZZ | 2*z^2 + 7/3*z | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | ERR ZeroDivisionError
+ZZ | t + 9 | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 11 | Rational Field
+ZZ | 27 | Rational Field
+ZZ | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 0 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 2 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 7 | Rational Field
+ZZ | ERR TypeError
+ZZ | z^2 + z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+ZZ | 7 | Rational Field
+GF(5) | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+GF(5) | 2*z^2 + 4*z | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | ERR ZeroDivisionError
+GF(5) | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 1 | Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+GF(5) | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 0 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+GF(5) | ERR TypeError
+GF(5) | z^2 + z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | t + 4 | Fraction Field of Univariate Polynomial Ring in t over Finite Field of size 5
+GF(5) | 2 | Finite Field of size 5
+two | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 7 | Multivariate Polynomial Ring in s, t over Rational Field
+two | 2*z^2 + 7/3*z | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | (3*t^3 + 3*t^2 + t)/(t + 1) | Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | ERR ZeroDivisionError
+two | t + 9 | Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 11 | Multivariate Polynomial Ring in s, t over Rational Field
+two | 27 | Multivariate Polynomial Ring in s, t over Rational Field
+two | z^2 + 2*z + t + 1 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | z^2 + t | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 0 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 2 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | z^2 + 3 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+two | 7 | Multivariate Polynomial Ring in s, t over Rational Field
+two | ERR TypeError
+a, b | 2*y + 3 | Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field
+a, b | 2*y + b | Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field
+a, b | b + 2 | Multivariate Polynomial Ring in a, b over Rational Field
+a, b | ERR ZeroDivisionError
+no variable q | z | Univariate Polynomial Ring in z over Univariate Polynomial Ring in t over Rational Field
+no variable q | t | Univariate Polynomial Ring in t over Rational Field
