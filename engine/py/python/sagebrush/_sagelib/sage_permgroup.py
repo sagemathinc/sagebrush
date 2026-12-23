@@ -496,6 +496,8 @@ class PermutationGroup:
     """
 
     def __init__(self, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
+        if type(self) is PermutationGroup:
+            self.__class__ = _Generated
         if gens is None:
             gens = []
         if isinstance(gens, PermutationGroup):
@@ -820,7 +822,7 @@ class PermutationGroup:
             if isinstance(self, SymmetricGroup):
                 d = list(self.domain())
                 pairs = [(i + 1, self([(d[i], d[i + 1])])) for i in range(len(d) - 1)]
-            elif type(self) in (PermutationGroup, _Subgroup):
+            elif type(self) in (_Generated, _Subgroup):
                 pairs = [(i, g) for i, g in enumerate(bounded(self.gens()))]
             else:
                 raise NotImplementedError("the default generators of %s's Cayley graph are not Sage's in Sagebrush: give generators=" % type(self).__name__)
@@ -863,6 +865,24 @@ class PermutationGroup:
                 return False
             im = im[:self._n]
         return self._contains_images(im)
+
+    def __reduce_ex__(self, protocol):
+        # A subgroup refers to its ambient group, and the named groups'
+        # __new__ takes a degree: copies are made from the state alone.
+        r = object.__reduce_ex__(self, protocol)
+        if type(self).__module__ == __name__ and getattr(r[0], "__name__", "") == "__newobj__":
+            return (_bare, (type(self),)) + tuple(r[2:])
+        return r
+
+    def __setstate__(self, state):
+        # (pickles made before generated groups had their own class)
+        if type(self) is PermutationGroup:
+            self.__class__ = _Generated
+        # (a subclass with __slots__ has a pair as its state)
+        state, slots = state if isinstance(state, tuple) else (state, None)
+        self.__dict__.update(state or {})
+        for name, value in (slots or {}).items():
+            setattr(self, name, value)
 
     def __eq__(self, other):
         # (the same permutations, whatever the degrees: SymmetricGroup(1) ==
@@ -1255,6 +1275,17 @@ class PermutationGroup:
         if r.get("exact", True):
             return d
         return CycleTypeSample(d, int(samples))
+
+
+def _bare(cls):
+    return object.__new__(cls)
+
+
+class _Generated(PermutationGroup):
+    # Generated groups and named groups must be sibling types: Python
+    # otherwise tries the named subclass first even on the right of ==,
+    # bypassing a left subgroup's ambient comparison.
+    pass
 
 
 class _Subgroup(PermutationGroup):

@@ -136,12 +136,12 @@ def _linear_order(m):
 
 
 def _row_order(group, orders, spectra, rows):
-    from sage_permgroup import DihedralGroup, PermutationGroup
+    from sage_permgroup import DihedralGroup, _Generated
     # Sort first by degree. For linear characters order by the dual
     # coordinates on the generators, keeping the trivial row first.
     axes = []
     gens = group.gens()
-    if type(group) is PermutationGroup or (isinstance(group, DihedralGroup) and group.is_abelian()):
+    if type(group) is _Generated or (isinstance(group, DihedralGroup) and group.is_abelian()):
         gens = sorted(gens, key=lambda g: g._im)
     if sum(len(row[0]) == 1 for row in spectra) == 1:
         gens = []
@@ -165,7 +165,7 @@ def _row_order(group, orders, spectra, rows):
 
 
 def character_data(group):
-    from sage_permgroup import SymmetricGroup, AlternatingGroup, PermutationGroup
+    from sage_permgroup import SymmetricGroup, AlternatingGroup, _Generated
     if isinstance(group, SymmetricGroup):
         _admit_partitions(group._n, True)
     reps = group.conjugacy_classes_representatives()
@@ -179,7 +179,7 @@ def character_data(group):
         raw = _symmetric_rows(n, types)
         K, rows = _values([[(x,) for x in r] for r in raw], 1)
         irr = rows
-        if type(group) is PermutationGroup:
+        if type(group) is _Generated:
             irr = sorted(rows, key=lambda row: (int(row[0]._integer_()), tuple(-x._integer_() for x in row)))
         # Transpositions generate S_n. Their -1 eigenspace has dimension
         # (degree - trace)/2, determining the determinant on every class.
