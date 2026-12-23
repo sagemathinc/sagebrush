@@ -283,13 +283,11 @@ _LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator
 def _scalar_compare(name, self, other):
     """A NumPy number compared with a string or bytes (equal to none, no order), or with a sequence or an object with
     __array__, as its 0-d array is: an array, of one answer for each value."""
-    if isinstance(other, (str, bytes, bytearray)):
-        return False_ if name == "equal" else True_ if name == "not_equal" else NotImplemented
-    if not isinstance(other, (list, tuple, range)):
+    if not isinstance(other, (list, tuple, range, str, bytes, bytearray, memoryview, type)):
         t = type(other)
         if _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
             return NotImplemented
-    return _PYOPS[name](array(self), other)
+    return _np.compare(name, self, other)
 
 
 def _binop(name, rev=False):
@@ -301,7 +299,7 @@ def _binop(name, rev=False):
             if isinstance(other, str):
                 return _scalar_compare(name, self, other)
             if isinstance(other, ndarray) and (other.ndim == 0 or other.dtype.kind == "U"):
-                return pyop(array(self), other)
+                return _np.compare(name, self, other)
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
@@ -2534,9 +2532,25 @@ class ufunc:
             sources = None if pairs is None else [x for x, _ in pairs]
             _np.out_hint(out[0] if isinstance(out, tuple) else out,
                          None if where is True else asarray(where), order, sources)
+        mask = None
+        if pairs is None and self._op in _LOOP_CMP:
+            # (a comparison of objects: the numbers beside them are cast to object, which casting='no' and 'equiv'
+            # refuse, and an element where= leaves out is never compared)
+            if casting in ("no", "equiv"):
+                # (a Python number is weak: it is made an object without a cast)
+                dts = [x.dtype if isinstance(x, (ndarray, generic))
+                       else None if isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) else self._try_dtype(x) for x in args]
+                if _builtins.any(d is not None and d.kind == "O" for d in dts):
+                    for i, (x, d) in enumerate(zip(args, dts)):
+                        if d is not None and (d.kind != "O" or isinstance(x, _builtins.bytes)):
+                            raise _UFuncTypeError("Cannot cast ufunc '%s' input %d from %s to dtype('O') with casting rule '%s'" % (
+                                self.__name__, i, repr(d) if d.kind != "O" else "dtype('S%d')" % _builtins.max(1, _builtins.len(x)), casting))
+            if where is not True:
+                mask = asarray(where)
+                mask = mask if mask.dtype.kind == "b" else None
         try:
             r = (compute_loop(self, pairs, where) if loop is not None
-                 else self._apply_cast(pairs) if pairs is not None else self._apply(args, order=order))
+                 else self._apply_cast(pairs) if pairs is not None else self._apply(args, order=order, where=mask))
         finally:
             if hint:
                 _np.out_hint(None)
@@ -2723,12 +2737,20 @@ class ufunc:
                 raise
             return x
 
-    def _apply(self, args, ufunc=False, order="K"):
+    @staticmethod
+    def _try_dtype(x):
+        # (a list of ints no array here holds is int64 or uint64)
+        try:
+            return asarray(x).dtype
+        except NotImplementedError:
+            return _dtype_of("int64")
+
+    def _apply(self, args, ufunc=False, order="K", where=None):
         # (ufunc: the call's own, NotImplemented where an operand overrides, NEP 13)
         if self.nin == 1:
             return getattr(_np, "u_" + self._op)(args[0], False, ufunc, order)
         try:
-            return _np.binary(self._op, args[0], args[1], False, ufunc, order)
+            return _np.binary(self._op, args[0], args[1], False, ufunc, order, where)
         except NotImplementedError:
             r = _no_string_loop(self, args)
             if r is None:

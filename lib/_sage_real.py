@@ -5045,6 +5045,8 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
@@ -6471,6 +6473,38 @@ class RealIntervalElement:
         except (TypeError, ValueError):
             return True
         return self._hi < o._lo or o._hi < self._lo
+
+    def _beside(self, o):
+        """o as an interval to order self with, or None (an array answers for each of its values)."""
+        if type(o).__name__ == "ndarray" or isinstance(o, (str, bytes)):
+            return None
+        try:
+            return self._o(o)
+        except (TypeError, ValueError):
+            return None
+
+    def __lt__(self, o):
+        """Certainly less, for every pair of numbers of the two intervals, as Sage's; likewise <=, > and >=.
+
+        EXAMPLES::
+
+            sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
+            (True, False, True, True, True)
+        """
+        o = self._beside(o)
+        return NotImplemented if o is None else self._hi < o._lo
+
+    def __le__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._hi <= o._lo
+
+    def __gt__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._lo > o._hi
+
+    def __ge__(self, o):
+        o = self._beside(o)
+        return NotImplemented if o is None else self._lo >= o._hi
 
     def __bool__(self):
         """False only for the interval [0, 0].

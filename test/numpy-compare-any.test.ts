@@ -55,3 +55,19 @@ def svg(c):
 print([b"#ff8000" in svg(c).lower() for c in (np.array([1.0, 0.5, 0.0]), (1.0, 0.5, 0.0), "auto")])
 `), ["[True, True, False]"]);
 });
+
+test("a ComplexField number, an interval, a residue and an algebraic number on the left of an array", () => {
+  assert.deepEqual(run(`
+import numpy as np
+a = np.array([1, 2]); z = ComplexField(100)(1)
+print((z == a).tolist(), (a == z).tolist(), (z != a).tolist())
+for w in (RIF(1), RIF(0, 3), GF(7)(1), QQbar(1)):
+    print((a < w).tolist(), (w < a).tolist(), (a >= w).tolist(), (w >= a).tolist())
+`), [
+    "[True, False] [True, False] [False, True]",
+    "[False, False] [False, True] [True, True] [True, False]",
+    "[False, False] [False, False] [False, False] [False, False]",
+    "[False, False] [False, True] [True, True] [True, False]",
+    "[False, False] [False, True] [True, True] [True, False]",
+  ]);
+});

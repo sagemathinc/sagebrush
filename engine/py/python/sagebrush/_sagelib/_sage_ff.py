@@ -1153,22 +1153,24 @@ class IntegerMod:
         return r if r is NotImplemented else not r
 
     def _cmp_value(self, b):
-        v = self._other(b, "<")
-        if v is None:
-            raise TypeError("cannot compare %r and %r" % (self, b))
-        return v
+        # (None: b has its say, an array one answer for each value; then Python's TypeError)
+        return self._other(b, "<")
 
     def __lt__(self, b):
-        return self._v < self._cmp_value(b)
+        v = self._cmp_value(b)
+        return NotImplemented if v is None else self._v < v
 
     def __le__(self, b):
-        return self._v <= self._cmp_value(b)
+        v = self._cmp_value(b)
+        return NotImplemented if v is None else self._v <= v
 
     def __gt__(self, b):
-        return self._v > self._cmp_value(b)
+        v = self._cmp_value(b)
+        return NotImplemented if v is None else self._v > v
 
     def __ge__(self, b):
-        return self._v >= self._cmp_value(b)
+        v = self._cmp_value(b)
+        return NotImplemented if v is None else self._v >= v
 
     # ---- arithmetic functions
     def additive_order(self):

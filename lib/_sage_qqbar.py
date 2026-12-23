@@ -1222,10 +1222,14 @@ class AlgebraicNumber:
             digits *= 2
         raise ArithmeticError("comparison did not converge")
 
-    def __lt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) < 0
-    def __le__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) <= 0
-    def __gt__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) > 0
-    def __ge__(self, o): return NotImplemented if _symbolic(o) else self._cmp(o) >= 0
+    def _foreign(self, o):
+        # (a symbolic expression, or what is no algebraic number: it has its say, an array one answer for each value)
+        return _symbolic(o) or self._coerce(o) is None
+
+    def __lt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) < 0
+    def __le__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) <= 0
+    def __gt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) > 0
+    def __ge__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) >= 0
 
     # ---- conversions
     def __float__(self):
