@@ -124,3 +124,37 @@ alpha 1 over rc pair [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], []]
 rc color's alpha [[(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')], [(150, 1.0, '#ffbfbf'), (250, 1.0, '#ffbfbf')]]
 rc color's alpha, color [[(150, 1.0, '#bfbfff'), (250, 1.0, '#bfbfff')], [(150, 1.0, '#bfbfff'), (250, 1.0, '#bfbfff')]]
 alpha None after [[(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')], [(150, 4.0, '#ff0000'), (250, 4.0, '#ff0000')]]
+fits 6 False
+fits, minor size 6 False
+fits, major size 10 True
+fits, both sizes 10 True
+fits, size, reset 6 False
+fits, size, minor reset 10 False
+fits, size, y reset 10 True
+fits, reset with size 10 True
+fits, major then minor 10 True
+fits, y size 6 False
+minor beside plain ['#0000ff', '#ffffff']
+both beside plain ['#0000ff', '#0000ff', '#0000ff']
+minor beside, hidden ['#ffffff']
+minor beside, rc ['#0000ff']
+major and minor, no decade 7 ['#ff7f7f']
+major, no decade 0 []
+major and minor, no decade, wide 6 ['#ff7f7f']
+major, no decade, wide 0 []
+major and minor, one decade 6 ['#7f7fff', '#ff7f7f']
+major, one decade 1 ['#7f7fff']
+major and minor, decades 16 ['#7f7fff', '#ff7f7f']
+major, decades 1 ['#7f7fff']
+major and minor, no decade, turned 7 ['#ff7f7f']
+major, no decade, turned 0 []
+plain, no decade 0 []
+set ticks, no decade 7 ['#7f7fff', '#ff7f7f']
+plain False
+rc none, alpha 0.5 [[], []]
+rc none, alpha None [[], []]
+plain, one decade 1
+plain, y 2
+one decade in view 1 #ffffff
+reset, the other kind's lines [False, True]
+reset, the other kind's color ['#ff0000', '#ffffff']
