@@ -237,10 +237,9 @@ def _make_classes():
                 continue
             body = {"__module__": "ast", "__qualname__": name, "_fields": fields, "_attributes": attributes,
                     "_kinds": kinds, "__match_args__": fields}
-            # (an optional field's default and the optional end positions: the class's None, as CPython's; a pattern's
-            # and a type parameter's end positions are required, so those classes have none)
+            # (an optional field's default and the optional end positions: the class's None, as CPython's)
             body.update((f, None) for f, k in zip(fields, kinds) if k == "o")
-            if "end_lineno" in attributes and not {"pattern", "type_param"} & {name, base}:
+            if "end_lineno" in attributes:
                 body["end_lineno"] = body["end_col_offset"] = None
             made[name] = type(name, (made[base],), body)
             del pending[name]
@@ -628,6 +627,8 @@ def _positions(obj, node, owner):
     got = {}
     for attr in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
         v = getattr(obj, attr, _MISSING)
+        if v is None and required and attr not in obj.__dict__:
+            v = _MISSING  # (the class's own None: CPython's has none here)
         optional = attr.startswith("end_") and not required
         if v is _MISSING or (v is None and optional):
             if not optional:

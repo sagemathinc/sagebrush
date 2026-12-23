@@ -152,4 +152,3 @@ for src, at in (("f(a=1)", lambda m: m.value.keywords[0]), ("lambda *a: a", lamb
     at(m).end_lineno = 0
     t("backwards in " + src, lambda: p(ast.Module([m], [])))
 tr("True, stored", ast.Expr(n("True", ast.Store())))
-print([k for k in sorted(vars(ast)) if isinstance(getattr(ast, k), type) and hasattr(getattr(ast, k), "end_lineno")])
