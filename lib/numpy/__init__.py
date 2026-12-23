@@ -1133,12 +1133,16 @@ def can_cast(from_, to, casting="safe"):
 def _array_dtype(dt):
     # A DType class requests its descriptor, not np.dtype(cls) (object).
     # For conversions the string width comes from the data.
+    if dt is None or type(dt) is str:
+        return dt
     if type(dt) is type:
         d = _QUICK_DTYPES.get(dt)
         if d is not None:
             return d
     if isinstance(dt, type) and issubclass(dt, _dtype_of):
         return _dtype_of("U") if dt is type(_dtype_of("U")) else _creation_dtype(dt)
+    if isinstance(dt, (ndarray, bytes, tuple)):
+        return _creation_dtype(dt)
     return dt
 
 
@@ -1165,15 +1169,25 @@ def _array_order(order, default="K"):
     return o
 
 
-def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
+_KEEP = "K"
+
+
+def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndmax=64, like=None):
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
     # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
     # no ndarray subclasses here)
+    if like is not None or ndmax != 64:
+        _check_like(like)
+        from numpy._creation import array_ndmax
+        return array_ndmax(object, _array_dtype(dtype), copy, _array_order(order), ndmin, ndmax)
     return _np.array(object, None if dtype is None else _array_dtype(dtype), copy, ndmin,
-                     "K" if type(order) is str and order == "K" else _array_order(order))
+                     "K" if order is _KEEP else _array_order(order))
 
 
-def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+def asarray(a, dtype=None, order=None, *, device=None, copy=None, like=None):
+    if device is not None or like is not None:
+        _check_like(like)
+        _check_device(device)
     if dtype is None and order is None:
         return _np.asarray(a, None, copy)
     return _np.asarray(a, _array_dtype(dtype), copy, _array_order(order))
@@ -1222,7 +1236,7 @@ def _contiguous(a, forward):
 def ascontiguousarray(a, dtype=None, *, like=None):
     """The array in C order: itself if it is already, else a copy (never a
     strided view, which reshape would then copy, losing writes)."""
-    a = asarray(a, dtype)
+    a = asarray(a, dtype, like=like)
     if a.ndim == 0:
         a = a.reshape(1)
     return a if _contiguous(a, False) else a.copy()
@@ -1230,7 +1244,7 @@ def ascontiguousarray(a, dtype=None, *, like=None):
 
 def asfortranarray(a, dtype=None, *, like=None):
     """The array in Fortran order: itself if it is already, else a copy."""
-    a = asarray(a, dtype)
+    a = asarray(a, dtype, like=like)
     if a.ndim == 0:
         a = a.reshape(1)
     if _contiguous(a, True):
@@ -1280,6 +1294,8 @@ def _creation_dtype(dt):
             dt = bytes.decode(dt, "ascii")
         except UnicodeDecodeError:
             raise TypeError("data type not understood") from None
+    elif isinstance(dt, tuple) and len(dt) != 2:
+        raise TypeError("Tuple must have size 2, but has size %d" % len(dt))
     return _np.empty((0,), dt).dtype
 
 
@@ -1408,6 +1424,32 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
     dims = _np.shape_dims(shape)
     dtype = _creation_dtype(dtype)
     f = _fortran(order, device)
+    plain = type(fill_value) is _builtins.float or type(fill_value) is int and -2 ** 53 < fill_value < 2 ** 53
+    if plain:
+        given = False  # (nothing below reads such a value otherwise)
+    elif given:
+        # (a NumPy scalar into object as its Python value; a sequence other than a list or tuple, and an object with
+        # __array__, as its array; an int past int64 has no truth in a C long)
+        t = type(fill_value)
+        if t is int:
+            if not -2 ** 63 <= fill_value < 2 ** 63:
+                if dtype.kind == "b":
+                    raise OverflowError("Python int too large to convert to C long")
+                if dtype.kind in "fc":
+                    float(fill_value)  # (past a double's range int's OverflowError)
+        elif isinstance(fill_value, generic):
+            if dtype.kind == "O":
+                fill_value = fill_value.item()
+        elif t is not float and fill_value is not None \
+                and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray)):
+            if t is not type and not isinstance(fill_value, dict) \
+                    and (hasattr(t, "__getitem__") and hasattr(t, "__len__") or hasattr(fill_value, "__array__")):
+                v = asarray(fill_value)
+                if v.ndim == 0 and v.dtype.kind == "O" and dtype.kind in "biufc" and not hasattr(fill_value, "__array__"):
+                    v = _np.array(fill_value, dtype)
+                fill_value = v
+            elif dtype.kind in "biufc":
+                fill_value = _np.array(fill_value, dtype)
     if given and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)) \
             and (isinstance(fill_value, dict) or not hasattr(type(fill_value), "__getitem__")) \
             and not hasattr(fill_value, "__array__") and dtype.kind in ("U", "S"):
@@ -1462,7 +1504,10 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
                     v = array(_seq_items(items, dtype), dtype=object).reshape(v.shape)
             cast = (explicit and dtype.kind not in ("U", "S") and 0 not in tuple(dims)
                     and not _builtins.any(isinstance(x, (list, tuple, ndarray)) for x in v.ravel().tolist()))
-            v = v.astype(dtype) if cast or (held and dtype.kind in ("U", "S")) else v.tolist()
+            if cast or (held and dtype.kind in ("U", "S")):
+                v = v.astype(dtype)
+            else:
+                v = v.tolist() if dtype.kind in ("U", "S") or 0 in tuple(dims) else _np.array(v.tolist(), dtype)
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:
@@ -1535,105 +1580,51 @@ def _arange_object(x):
     return not (m.startswith("sage") or m.startswith("_sage"))
 
 
-def _object_arith_operand(x, other):
-    # (an operand as NumPy's object arithmetic meets it beside an object such as a Fraction: a 0-d array its NumPy
-    # scalar; a NumPy float or complex scalar other than float64 and complex128 a Python float or complex, as the
-    # object's own arithmetic receives it (Fraction(1, 10) + np.float32(0.1) is the Python float 0.20000000149011612))
-    if isinstance(x, ndarray) and x.ndim == 0:
-        x = x[()]
-    if isinstance(x, generic) and _arange_object(other) and x.dtype.kind in "fc" and x.dtype not in (float64, complex128):
-        return complex(x) if x.dtype.kind == "c" else float(x)
-    return x
-
-
-def _osub(a, b):
-    return _object_arith_operand(a, b) - _object_arith_operand(b, a)
-
-
-def _oadd(a, b):
-    return _object_arith_operand(a, b) + _object_arith_operand(b, a)
-
-
-def _odiv(a, b):
-    return _object_arith_operand(a, b) / _object_arith_operand(b, a)
-
-
-def _arange_objects(start, stop, step, dtype):
-    # (as NumPy's PyArray_ArangeObj with object operands: the length ceil((stop - start) / step) in the operands' own
-    # arithmetic, so arange(Fraction(1, 10), Fraction(2, 5), Fraction(1, 10)) has 3 samples, never 4; dtype object
-    # unless given; the first two samples start and start + step, set as items; the rest as NumPy's fill: an object
-    # array's by repeated addition of delta = second - start, another dtype's as start + i * delta in it)
-    # (an array operand of one or more dimensions has no length, as NumPy's float() of the quotient says)
-    for x in (start, stop, step):
-        if isinstance(x, ndarray) and x.ndim:
-            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-    if step is None:
-        step = 1
-    if stop is None:
-        stop, start = start, 0
-    dt = _dtype_of(object if dtype is None else dtype)
-    span = _osub(stop, start)
-    nonzero = span != 0
-    q = _odiv(span, step)
-    qzero = q == 0
-    if isinstance(q, complex):
-        raise TypeError("must be real number, not complex")
-    try:
-        v = float(q)
-    except OverflowError:
-        # (a quotient past a double's range, as Fraction(10**400): NumPy's size error, of either sign)
-        raise ValueError("Maximum allowed size exceeded") from None
-    if qzero and nonzero:
-        n = 0 if _math.copysign(1.0, v) < 0 else 1
-    else:
-        if v != v:
-            raise ValueError("arange: cannot compute length")
-        c = _math.ceil(v) if _math.isfinite(v) else v
-        if not -2 ** 63 <= c < 2 ** 63:
-            raise ValueError("Maximum allowed size exceeded")
-        n = _builtins.max(int(c), 0)
-    if n == 0:
-        return empty(0, dt)
-    second = _oadd(start, step)
-    if dt.kind == "b" and n > 2:
-        raise TypeError("arange() is only supported for booleans when the result has at most length 2.")
-    out = empty(n, dt)
-    # (a float dtype's item read once, by float(), as NumPy's setitem reads it)
-    out[0] = float(start) if dt.kind == "f" else start
-    if n > 1:
-        out[1] = float(second) if dt.kind == "f" else second
-    if n > 2:
-        if dt == _dtype_of(object):
-            delta = _osub(second, start)
-            cur = _oadd(start, delta)
-            for i in range(2, n):
-                cur = _oadd(cur, delta)
-                out[i] = cur
-        else:
-            delta = out[1:2] - out[0:1]
-            # (the indices in dt itself when it holds them all exactly, so a narrow output, as uint8, needs no int64
-            # temporary; otherwise int64 ones cast to dt, wrapping as NumPy's fill does)
-            bits = {2: 11, 4: 24}.get(dt.itemsize // (2 if dt.kind == "c" else 1), 53)
-            exact = iinfo(dt).max if dt.kind in "iu" else 2 ** bits
-            idx = arange(2, n, dtype=dt) if n - 1 <= exact else arange(2, n).astype(dt)
-            out[2:] = out[0:1] + idx * delta
-    return out
-
-
 def _scalar_arg(x):
     """An argument read as one number: a 0-d array as its element, anything else as it is"""
     return x[()] if isinstance(x, ndarray) and x.ndim == 0 else x
 
 
-def arange(start, stop=None, step=None, dtype=None, *, like=None):
-    if step is None and type(start) is int and (stop is None or type(stop) is int and -2 ** 53 < stop < 2 ** 53) \
-            and -2 ** 53 < start < 2 ** 53:
-        return _np.arange(start, stop, None, dtype)
-    # (the runtime takes 0-d arrays themselves: a complex one is not converted as a complex scalar is)
-    a, b, c = _scalar_arg(start), _scalar_arg(stop), _scalar_arg(step)
-    if _arange_object(a) or _arange_object(b) or _arange_object(c):
-        return _arange_objects(a, b, c, dtype)
-    return _np.arange(start, stop, step, dtype)
+class _NoValueType:
+    # (NumPy's np._NoValue: the default that tells an omitted argument from an explicit None)
+    def __repr__(self):
+        return "<no value>"
+
+
+_NoValue = _NoValueType()
+
+
+def arange(start=_NoValue, stop=_NoValue, step=None, dtype=None, *, device=None, like=None):
+    # (Python numbers, the usual operands, first: floats, and ints a double holds)
+    if device is None and like is None:
+        a = start
+        t = type(a)
+        if t is int64 and stop is _NoValue:
+            a = _builtins.int(a)
+            t = _builtins.int
+        if (t is _builtins.int and -2 ** 52 < a < 2 ** 52 or t is _builtins.float) and (dtype is None or type(dtype) is type or type(dtype) is str):
+            if stop is _NoValue:
+                if step is None:
+                    return _np.arange(a, None, None, dtype)
+            else:
+                t = type(stop)
+                if t is _builtins.int and -2 ** 52 < stop < 2 ** 52 or t is _builtins.float:
+                    if step is None:
+                        return _np.arange(a, stop, None, dtype)
+                    t = type(step)
+                    if step and (t is _builtins.float or t is _builtins.int and -2 ** 52 < step < 2 ** 52):
+                        return _np.arange(a, stop, step, dtype)
+    else:
+        _check_like(like)
+        _check_device(device)
+    if stop is _NoValue:
+        if start is _NoValue:
+            raise TypeError("arange() requires stop to be specified.")
+        stop = None
+    elif start is _NoValue:
+        start, stop = stop, None
+    from numpy._creation import arange
+    return arange(start, stop, step, dtype)
 
 
 def _linspace_wide(start, stop, dt):
@@ -1647,10 +1638,8 @@ def _linspace_wide(start, stop, dt):
 
 
 def _linspace_step(start, stop, div, step):
-    # (NumPy's step, delta / div in the endpoints' result type: an object endpoint's own arithmetic, as
-    # Fraction(1, 3) for Fraction endpoints; a float32 one's np.float32; the runtime's float64 one otherwise)
-    if _arange_object(start) or _arange_object(stop):
-        return _odiv(_osub(stop, start), div)
+    # (NumPy's step, delta / div in the endpoints' result type: a float32 one's np.float32; the runtime's float64 one
+    # otherwise)
     weak = lambda x: x if isinstance(x, (int, float, complex)) and not isinstance(x, generic) else asarray(x)
     dt = result_type(weak(start), weak(stop), 1.0)
     if dt == float64 and step is not None:
@@ -1660,13 +1649,14 @@ def _linspace_step(start, stop, div, step):
 
 
 def _linspace_kind(x):
-    # (an endpoint as result_type sees it: a NumPy scalar or array itself; a Python number, or a subclass of one, as a
-    # plain one of its type, so a subclass's attributes, a dtype property, are not read; anything else None, object)
+    # (an endpoint as result_type sees it: a NumPy scalar or array itself; a Python number as a plain one of its type,
+    # weak; an instance of a subclass of one as an array of its type, so its attributes, a dtype property, are not read;
+    # anything else None, object)
     if isinstance(x, (generic, ndarray)):
         return x
     for t, v in ((_builtins.bool, False), (_builtins.int, 0), (_builtins.float, 0.0), (_builtins.complex, 0j)):
         if isinstance(x, t):
-            return v
+            return v if type(x) is t else asarray(v)
     return None
 
 
@@ -1692,7 +1682,9 @@ def _inexact_linspace(start, stop, num, endpoint, dt):
     return y, step, div
 
 
-def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
+def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0, *, device=None):
+    if device is not None:
+        _check_device(device)
     # Validate num before converting either endpoint.
     try:
         n = _operator.index(num)
@@ -1705,20 +1697,27 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         raise ValueError("Number of samples, %d, must be non-negative." % n)
     # Convert array-like endpoints once, before reading their rank or
     # inferring the computation dtype. Python numbers stay weak scalars.
-    if isinstance(start, (list, tuple, range)) or (_linspace_kind(start) is None and hasattr(start, "__array__")):
+    if isinstance(start, (list, tuple, range)) or (_linspace_kind(start) is None and (hasattr(start, "__array__") or _arange_object(start))):
         start = asarray(start)
-    if isinstance(stop, (list, tuple, range)) or (_linspace_kind(stop) is None and hasattr(stop, "__array__")):
+    if isinstance(stop, (list, tuple, range)) or (_linspace_kind(stop) is None and (hasattr(stop, "__array__") or _arange_object(stop))):
         stop = asarray(stop)
     s, t = _linspace_kind(start), _linspace_kind(stop)
+    if type(start) is str or type(stop) is str:
+        result_type(asarray(start), asarray(stop), 0.0)  # (no common type: its DTypePromotionError)
     computed = result_type(s, t, 0.0) if s is not None and t is not None else _dtype_of(object)
     # Invalid dtype specifications fail now. For a valid dtype that we
     # cannot cast to, defer the refusal until after subtract and moveaxis.
     unsupported = None
     if dtype is not None:
         try:
-            dtype = _dtype_of(dtype)
+            dtype = _dtype_of(_array_dtype(dtype))
         except NotImplementedError as exc:
             unsupported = exc
+    if computed.kind == "O" and (start is None or stop is None or _builtins.any(
+            isinstance(x, ndarray) and x.dtype.kind == "O" for x in (start, stop))):
+        from numpy._creation import linspace
+        a, step = linspace(start, stop, n, endpoint, dtype, axis)
+        return (a, step) if retstep else a
     _linspace_wide(start, stop, computed)
     # Array subtraction (including its broadcasting errors) precedes the
     # axis move. The scalar runtime casts directly, so check its axis first.
@@ -1775,15 +1774,14 @@ def logspace(start, stop, num=50, endpoint=True, base=10.0, dtype=None, axis=0):
     else:
         y = linspace(start, stop, num, endpoint, axis=axis)
     b = asarray(base)
-    if b.ndim == 0 and (b.dtype == object or _arange_object(base)):
-        # Object power uses Python scalars, including complex exponents.
-        out = empty(y.shape, object)
-        base = base if _arange_object(base) else b.item()
-        for i, v in enumerate(y.ravel().tolist()):
-            out.flat[i] = base ** v
+    if b.dtype.kind == "O" and type(base) is int and y.dtype.kind != "O":
+        base = b = asarray(_builtins.float(base))  # (a Python int past int64 is weak beside the samples)
+    if y.dtype.kind == "O" or b.dtype.kind == "O":
+        from numpy._creation import power as object_power
+        out = object_power(base, y)
     else:
         out = _np._logspace_power(base, y) if y.dtype.kind == "c" else power(base, y)
-    return out if dtype is None else out.astype(dtype, copy=False)
+    return out if dtype is None else out.astype(_array_dtype(dtype), copy=False)
 
 
 def _over_status(label):
@@ -1828,6 +1826,7 @@ def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
     stop = asarray(stop)
     if (start == 0).any() or (stop == 0).any():
         raise ValueError("Geometric sequence cannot include zero")
+    dtype = _array_dtype(dtype)
     dt = result_type(start, stop, float(num), zeros((), dtype))
     dtype = dt if dtype is None else _dtype_of(dtype)
     # (a complex type for real endpoints of one sign: the samples are real, computed in the real type of the same
@@ -1880,12 +1879,15 @@ def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
     return _cast_inexact(result, dtype) if dtype.kind in "fc" else result.astype(dtype)
 
 
-def eye(N, M=None, k=0, dtype=float, order="C", *, like=None):
-    return _np.eye(N, M, k, dtype)
+def eye(N, M=None, k=0, dtype=float, order="C", *, device=None, like=None):
+    if order == "C" and device is None and like is None:
+        return _np.eye(N, M, k, dtype if dtype is _builtins.float else _array_dtype(dtype))
+    from numpy._creation import eye
+    return eye(N, M, k, dtype, order, device, like)
 
 
 def identity(n, dtype=None, *, like=None):
-    return eye(n, dtype=float if dtype is None else dtype)
+    return eye(n, dtype=float if dtype is None else dtype, like=like)
 
 
 def diag(v, k=0):
@@ -1943,10 +1945,12 @@ def _min_int(low, high):
     return int64
 
 
-def tri(N, M=None, k=0, dtype=float):
+def tri(N, M=None, k=0, dtype=float, *, like=None):
     # (as NumPy 2.5's: N, M and k read by operator.index, a value that has none deprecated but kept, so a NumPy
     # integer is a Python int and M - k never wraps in its type (np.tri(1, np.int8(1), -127) has its one column);
     # each range in the smallest integer type holding it)
+    if like is not None:
+        _check_like(like)
     bad = None
     try:
         N = _operator.index(N)
@@ -1967,7 +1971,7 @@ def tri(N, M=None, k=0, dtype=float):
     # matrix as M or -N, held in Sagebrush's exact int64 range: np.tri(2, 3, 2**55) is all ones)
     if not bad and N >= 0 and M >= 0 and -2 ** 63 <= -k < 2 ** 63:
         k = _builtins.max(_builtins.min(k, M), -N)
-    m = greater_equal.outer(arange(N, dtype=_min_int(0, N)), arange(-k, M - k, dtype=_min_int(-k, M - k))).astype(dtype)
+    m = greater_equal.outer(arange(N, dtype=_min_int(0, N)), arange(-k, M - k, dtype=_min_int(-k, M - k))).astype(_array_dtype(dtype))
     if bad:
         import warnings
         warnings.warn("Cannot convert %s safely to an integer.This will raise an error in future versions "
@@ -1976,13 +1980,14 @@ def tri(N, M=None, k=0, dtype=float):
 
 
 def tril(m, k=0):
+    # (of 1-d data the triangle its length gives, as NumPy's)
     m = asarray(m)
-    return where(tri(m.shape[-2], m.shape[-1], k, dtype=bool_), m, zeros(1, m.dtype))
+    return where(tri(*m.shape[-2:], k=k, dtype=bool_), m, zeros(1, m.dtype))
 
 
 def triu(m, k=0):
     m = asarray(m)
-    return where(tri(m.shape[-2], m.shape[-1], k - 1, dtype=bool_), zeros(1, m.dtype), m)
+    return where(tri(*m.shape[-2:], k=k - 1, dtype=bool_), zeros(1, m.dtype), m)
 
 
 def tril_indices(n, k=0, m=None):
@@ -2022,36 +2027,35 @@ def diag_indices_from(arr):
     return diag_indices(arr.shape[0], arr.ndim)
 
 
-def meshgrid(*xi, indexing="xy", sparse=False, copy=True):
-    xs = [asarray(x).ravel() for x in xi]
-    n = len(xs)
-    shape = [len(x) for x in xs]
-    if indexing == "xy" and n >= 2:
-        shape[0], shape[1] = shape[1], shape[0]
-    out = []
-    for i, x in enumerate(xs):
-        s = [1] * n
-        j = i
-        if indexing == "xy" and n >= 2 and i < 2:
-            j = 1 - i
-        s[j] = len(x)
-        out.append(broadcast_to(x.reshape(s), shape).copy())
+def meshgrid(*xi, copy=True, sparse=False, indexing="xy"):
+    # (as NumPy's, a tuple: each vector along its own axis, broadcast unless sparse, then copied unless copy is false)
+    n = len(xi)
+    if indexing not in ["xy", "ij"]:
+        raise ValueError("Valid values for `indexing` are 'xy' and 'ij'.")
+    axes = [1, 0, *range(2, n)] if indexing == "xy" and n > 1 else range(n)
+    out = [asarray(x).reshape((1,) * i + (-1,) + (1,) * (n - 1 - i)) for x, i in zip(xi, axes)]
+    if not sparse:
+        out = broadcast_arrays(*out)
+    return tuple([x.copy() for x in out] if copy else out)
+
+
+def indices(dimensions, dtype=int, sparse=False):
+    dimensions = tuple(dimensions)
+    n = len(dimensions)
+    out = () if sparse else empty((n,) + dimensions, dtype=dtype)
+    for i, d in enumerate(dimensions):
+        x = arange(d, dtype=dtype).reshape((1,) * i + (d,) + (1,) * (n - i - 1))
+        if sparse:
+            out += (x,)
+        else:
+            out[i] = x
     return out
 
 
-def indices(dimensions, dtype=int):
-    out = []
-    n = len(dimensions)
-    for i, d in enumerate(dimensions):
-        s = [1] * n
-        s[i] = d
-        out.append(broadcast_to(arange(d, dtype=dtype).reshape(s), tuple(dimensions)).copy())
-    return array(out)
-
-
 def fromfunction(function, shape, *, dtype=float, **kwargs):
-    grids = indices(shape, dtype=dtype)
-    return function(*grids, **kwargs)
+    # (like=, which NumPy's own signature names, never reaches the function)
+    _check_like(kwargs.pop("like", None))
+    return function(*indices(shape, dtype=dtype), **kwargs)
 
 
 def _fromiter_item_error(d, v):
@@ -2140,7 +2144,7 @@ def fromiter(iter=_FROMITER_NO_ARG, dtype=_FROMITER_NO_ARG, count=_FROMITER_NO_A
         if v is _FROMITER_NO_ARG:
             raise TypeError(f"fromiter() missing required argument '{name}' (pos {pos + 1})")
     # (NumPy's order: the dtype, count, like, the iterator, an unsized string type, the array's size, the items)
-    d = _np_dtype(dtype)
+    d = _np_dtype(dtype if isinstance(dtype, type) else _array_dtype(dtype))
     n = -1 if count is _FROMITER_NO_ARG else count
     if isinstance(n, ndarray) and n.ndim != 0:
         raise TypeError("only integer scalar arrays can be converted to a scalar index")
@@ -2403,15 +2407,6 @@ def _one_out(out):
         raise TypeError("return arrays must be of ArrayType")
     _out_writeable(out)
     return out
-
-
-class _NoValueType:
-    # (NumPy's np._NoValue: the default that tells an omitted argument from an explicit None)
-    def __repr__(self):
-        return "<no value>"
-
-
-_NoValue = _NoValueType()
 
 
 def _pack(v, dt):
@@ -6068,8 +6063,8 @@ def expand_dims(a, axis):
 
 
 def atleast_1d(*arys):
-    res = [asarray(a) if asarray(a).ndim >= 1 else asarray(a).reshape(1) for a in arys]
-    return res[0] if len(res) == 1 else res
+    res = [a if a.ndim >= 1 else a.reshape(1) for a in map(asarray, arys)]
+    return res[0] if len(res) == 1 else tuple(res)
 
 
 def atleast_2d(*arys):
@@ -6077,7 +6072,7 @@ def atleast_2d(*arys):
     for a in arys:
         a = asarray(a)
         res.append(a.reshape(1, 1) if a.ndim == 0 else a.reshape(1, -1) if a.ndim == 1 else a)
-    return res[0] if len(res) == 1 else res
+    return res[0] if len(res) == 1 else tuple(res)
 
 
 def atleast_3d(*arys):
@@ -6091,7 +6086,7 @@ def atleast_3d(*arys):
         elif a.ndim == 2:
             a = a.reshape(a.shape + (1,))
         res.append(a)
-    return res[0] if len(res) == 1 else res
+    return res[0] if len(res) == 1 else tuple(res)
 
 
 def concatenate(arrays, axis=0, out=None, dtype=None):
@@ -9624,12 +9619,17 @@ def _m_ravel(self, order="C"):
     return _np.ravel(_ravel_order(self, order))
 
 
-def frombuffer(buffer, dtype=float, count=-1, offset=0):
+def frombuffer(buffer, dtype=float, count=-1, offset=0, *, like=None):
     """A 1-D array over a copy of the bytes (little-endian unless the dtype
     string starts with '>'): read-only over bytes, writeable over a writeable
     buffer, its base the bytes or a memoryview of the buffer, as NumPy's."""
+    if like is not None:
+        _check_like(like)
     if not isinstance(buffer, (bytes, memoryview)):
-        buffer = memoryview(buffer)
+        try:
+            buffer = memoryview(buffer)
+        except TypeError:
+            raise TypeError("a bytes-like object is required, not '%s'" % type(buffer).__name__) from None
     return _np.frombuffer(buffer, dtype, count, offset)
 
 
@@ -10020,6 +10020,8 @@ def sort_complex(a):
 def vander(x, N=None, increasing=False):
     # as NumPy: repeated multiplication (multiply.accumulate), not power
     x = asarray(x)
+    if x.ndim != 1:
+        raise ValueError("x must be a one-dimensional array or sequence.")
     if N is None:
         N = len(x)
     v = empty((len(x), N), dtype=promote_types(x.dtype, int64))
