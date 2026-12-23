@@ -19,7 +19,7 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolSpec, type Tools, type Usage } from "./harness";
+import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
@@ -38,7 +38,7 @@ export const WEB_TOOL = { type: "openrouter:web_search", parameters: { engine: "
 export const WEB_TURN_MAX = 5;
 
 const OR = "https://openrouter.ai/api/v1";
-const sleep = (ms: number, signal?: AbortSignal | null) => new Promise<void>((res, rej) => { const t = setTimeout(res, ms); signal?.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("stopped", "AbortError")); }, { once: true }); });
+const sleep = (ms: number, signal?: AbortSignal | null) => new Promise<void>((res, rej) => { if (signal?.aborted) return rej(new DOMException("stopped", "AbortError")); const t = setTimeout(res, ms); signal?.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("stopped", "AbortError")); }, { once: true }); });
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK): an error said in our words and thrown (a key's
  *  credit limit, no provider under the data policy, a refused key, a provider's failure with its tries), a passing
@@ -225,6 +225,8 @@ export const REPEAT_PAUSE = 5;
 export type PiRunResult = RunResult & { session: AgentMessage[] };
 
 /** Runs `prompt` on Pi's Agent with our tools (specs: the toolset's, without "final": the answer is the model's text). */
+/** How long a call the model wrote as text may still take once the model has answered (ms). */
+const TEXT_RUN_MS = 3000;
 export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: PiRunOpts & { specs: ToolSpec[]; system: string }): Promise<PiRunResult> {
   const t0 = performance.now();
   const steps: Step[] = [], errors: string[] = [], providers: string[] = [];
@@ -232,7 +234,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
   //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
   const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
-  const byId = new Map<string, Step>();
+  const byId = new Map<string, Step>(), textRuns: { got: (r: ToolOut) => void; done: Promise<void> }[] = [];
   // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
   //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
   const failing = new Map<string, number>();
@@ -251,9 +253,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         if (!go || o.signal.aborted) { repeatStopped = true; agent.abort(); return { content: [{ type: "text", text: "Not run: the person stopped the run." }], details: { images: [] }, isError: true }; }
         streak = 0;
       }
-      const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e) => ({ text: errText(e), isError: true as boolean, images: undefined as string[] | undefined }));
+      const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e): ToolOut => ({ text: errText(e), isError: true }));
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
-      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: { images: r.images ?? [] }, ...(r.isError ? { isError: true } : {}) };
+      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
     },
   }));
   const msgOf = (role: "user" | "assistant", text: string): AgentMessage => role === "user" ? { role: "user", content: text, timestamp: Date.now() } as AgentMessage
@@ -281,7 +283,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         o.onRetract?.(calls);
         const s: Step = { turn: calls, raw: "", ms: 0, tool: tc.name, args: tc.args, note: "written as text: run for it" };
         steps.push(s); o.onCall?.(s);
-        void tools.call(tc.name, tc.args, o.signal).then((r) => { s.result = r; o.onStep?.(s); }, (e) => { s.result = { text: errText(e), isError: true }; o.onStep?.(s); });
+        const got = (r: ToolOut) => { if (s.result) return; s.result = r; o.onStep?.(s); };
+        textRuns.push({ got, done: tools.call(tc.name, tc.args, o.signal).then(got, (e) => got({ text: errText(e), isError: true })) });
         agent.steer({ role: "user", content: TEXT_CALL_NUDGE, timestamp: Date.now() });
         return { action: "continue" };
       }
@@ -289,7 +292,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       // (the step cap: as our harness, a model turn is a step; one turn before it, the same note ours gives)
       if (calls >= o.maxSteps) return { action: "end" };
       if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: ONE_LEFT, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: `The person adds, while you work: ${t}`, timestamp: Date.now() });
+      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER + t, timestamp: Date.now() });
       return undefined;
     },
   });
@@ -345,10 +348,10 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     if (e.type === "tool_execution_end") {
       const s = byId.get(e.toolCallId);
       if (s) {
-        const r = e.result as { content?: { type: string; text?: string }[]; details?: { images?: string[] } };
+        const r = e.result as { content?: { type: string; text?: string }[]; details?: { images?: string[]; saved?: string[] } };
         const text = (r?.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n");
         s.toolMs = Math.round(performance.now() - ((s as any)._t ?? performance.now())); delete (s as any)._t;
-        s.result = { text, ...(e.isError ? { isError: true } : {}), ...(r?.details?.images?.length ? { images: r.details.images } : {}) };
+        s.result = { text, ...(e.isError ? { isError: true } : {}), ...(r?.details?.images?.length ? { images: r.details.images } : {}), ...(r?.details?.saved ? { saved: r.details.saved } : {}) };
         if (e.isError) {
           errors.push(`turn ${s.turn}: ${s.tool} failed`);
           const k = callKey(s.tool!, s.args), n = (failing.get(k) ?? 0) + 1;
@@ -359,8 +362,16 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
     }
   });
-  try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
+  // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
+  if (!o.signal.aborted) try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
+  // (the calls it wrote as text: their rows done before the turn is; one that hasn't answered TEXT_RUN_MS after the model
+  //  has says so, and holds up neither the turn nor what waits for its end)
+  if (textRuns.length) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all(textRuns.map((x) => x.done)), new Promise<void>((r) => { timer = setTimeout(r, TEXT_RUN_MS); })]).finally(() => clearTimeout(timer));
+    for (const x of textRuns) x.got({ text: "It didn't answer.", isError: true });
+  }
   if (o.signal.aborted || repeatStopped) stop = "aborted";
   else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
   if (stop === "cap") errors.push(answer === null && calls < o.maxSteps ? "ended without an answer" : `no final answer in ${o.maxSteps} turns`);
@@ -371,17 +382,19 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
  *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. A person's
  *  message is as Pi records a prompt (its content a list of parts) or as a history's (a string); a steer ("The person
  *  adds …") or one of our own nudges is in the middle of an exchange, never where one starts. */
-const userTextOf = (m: AgentMessage): string | null => {
+export const userTextOf = (m: AgentMessage): string | null => {
   const x = m as { role?: string; content?: unknown };
   if (x.role !== "user") return null;
   if (typeof x.content === "string") return x.content;
   return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
 };
 const NOT_A_START = new Set([EMPTY_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
+/** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
+const STEER = "The person adds, while you work: ";
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
   while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith("The person adds") && !NOT_A_START.has(t); });
+    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); });
     if (next <= 0) return [];
     out = out.slice(next);
   }
@@ -401,17 +414,59 @@ export type JsonStepOpts = {
   /** the whole request at most about this many characters: older results, then older messages, cut first */
   budgetChars?: number;
 };
+/** What introduces the person's new message after the earlier conversation said as one block (a chat that changed
+ *  models, open-model.ts): from it on is the current request, which fitMsgs never cuts. */
+export const NEW_MESSAGE = "The person's new message:\n";
+/** What ends a clone's summary of the chat it came from, before what its own chat said: fitMsgs keeps the summary and
+ *  cuts what's between, while there's room for it. */
+export const SUMMARY_END = "\n\n---\n(That was the other chat. This chat starts here.)\n\n";
 /** The transcript as our backend's messages, fitted: tool results but the last `keep` cut to their first line, then,
- *  over `budget` characters, the oldest messages after the first user message shortened until it fits. */
-export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity): Msg[] {
+ *  over `budget` characters, older turns shortened, then left out, oldest first. `current`: the index of the person's
+ *  latest message (default: the last user message that isn't a tool result). The system prompt and the current request
+ *  (that message, or its part from NEW_MESSAGE on) are never cut: a request is over its budget only if those two alone
+ *  are. */
+export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity, current?: number): Msg[] {
   const out = msgs.map((m) => ({ ...m }));
   const results = out.map((m, i) => (m.role === "user" && /^Result of /m.test(m.content) ? i : -1)).filter((i) => i >= 0);
   for (const i of results.slice(0, Math.max(0, results.length - keep))) {
+    if (i === current) continue;
     out[i].content = out[i].content.replace(/(Result of [^\n]*:\n)([\s\S]*)/g, (_x, head: string, body: string) => body.length > 300 ? `${head}${body.slice(0, 300)}… [older result cut]` : head + body);
   }
   const size = () => out.reduce((a, m) => a + m.content.length, 0);
-  for (let i = 2; i < out.length - 1 && size() > budget; i++) {
-    if (out[i].content.length > 200) out[i].content = `${out[i].content.slice(0, 200)}… [cut to fit the model's context]`;
+  if (size() <= budget) return out;
+  let cur = current ?? out.findLastIndex((m, i) => i > 0 && m.role === "user" && !/^Result of /.test(m.content));
+  if (cur < 1 || cur >= out.length) cur = out.length - 1;
+  // (room kept for the note that says steps were left out)
+  const NOTE = 70;
+  let dropped = 0;
+  const over = () => size() + (dropped ? NOTE : 0) - budget;
+  // 1. the other messages but the last, shortened to their start
+  for (let i = 1; i < out.length - 1 && over() > 0; i++) {
+    if (i !== cur && out[i].content.length > 200) out[i].content = `${out[i].content.slice(0, 200)}… [cut to fit the model's context]`;
+  }
+  // 2. the turns before the current message left out, oldest first (an answer whose question is gone goes with it)
+  while (cur > 1 && over() > 0) { out.splice(1, 1); cur--; dropped++; }
+  while (dropped && cur > 1 && out[1].role === "assistant") { out.splice(1, 1); cur--; dropped++; }
+  // 3. the earlier conversation said before the new message, in the current message: kept to its newest part
+  if (over() > 0) {
+    const c = out[cur].content, k = c.lastIndexOf(NEW_MESSAGE);
+    if (k > 0) {
+      // (a clone's summary at its start: kept whole when what's after it gives the room)
+      const e = c.indexOf(SUMMARY_END), end = e + SUMMARY_END.length, at = e > 0 && end <= k && k - end >= over() + 70 ? end : 0;
+      const head = c.slice(at, k), n = Math.max(0, head.length - over() - 60);
+      out[cur] = { ...out[cur], content: `${c.slice(0, at)}${n > 0 ? `[earlier part cut to fit the model's context] …${head.slice(head.length - n)}` : "[the earlier conversation left out to fit the model's context]\n\n"}${c.slice(k)}` };
+    }
+  }
+  // 4. this turn's steps after the current message, but the last, left out, oldest first
+  while (out.length - 1 > cur + 1 && over() > 0) { out.splice(cur + 1, 1); dropped++; }
+  if (dropped) out[1] = { ...out[1], content: `[${dropped} earlier step${dropped === 1 ? "" : "s"} left out to fit the model's context]\n\n${out[1].content}` };
+  // 5. still over: the other messages kept to their newest part (the last, a step's, to its start and end); never the
+  //    system prompt or the current request
+  for (let i = 1; i < out.length && size() > budget; i++) {
+    if (i === cur) continue;
+    const c = out[i].content, n = Math.max(200, c.length - (size() - budget) - 60);
+    if (n >= c.length) continue;
+    out[i] = { ...out[i], content: i === out.length - 1 ? `${c.slice(0, Math.floor(n / 2))}… [cut to fit the model's context] …${c.slice(c.length - Math.ceil(n / 2))}` : `[earlier part cut to fit the model's context] …${c.slice(c.length - n)}` };
   }
   return out;
 }
@@ -429,8 +484,16 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
       const system = `${getCurrentSystemPrompt(ctx.messages)}\n\nEvery reply is ONE JSON object, one tool call or the final answer:\n{"thought": "<one short sentence>", "tool": "<tool name>", "args": {...}}\nTools:\n${specs.map((t) => `- ${sig(t)}: ${t.doc}.`).join("\n")}`;
       const msgs: Msg[] = [{ role: "system", content: system }];
       const say = (role: Msg["role"], content: string) => { const last = msgs.at(-1)!; if (last.role === role && role === "user") last.content += "\n\n" + content; else msgs.push({ role, content }); };
+      // (the person's latest message: its index, kept whole when the history is fitted to a small context; what they add
+      //  while the turn runs goes with it, so both are kept; our own notes ("one reply left") are never it)
+      let current = -1;
       for (const m of ctx.messages) {
-        if (m.role === "user") say("user", typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n"));
+        if (m.role === "user") {
+          const words = typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n");
+          if (words.startsWith(STEER) && current > 0) { msgs[current].content += "\n\n" + words; continue; }
+          say("user", words);
+          if (!NOT_A_START.has(words)) current = msgs.length - 1;
+        }
         else if (m.role === "assistant") {
           const tc = m.content.find((c): c is ToolCall => c.type === "toolCall");
           const text = m.content.filter((c) => c.type === "text").map((c) => (c as { text: string }).text).join("");
@@ -440,7 +503,7 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
       const usage: Usage = { prompt_tokens: 0, completion_tokens: 0, cost: 0 };
       try {
         for (let tries = 0; ; tries++) {
-          const r = await backend.chat(o.keepResults !== undefined || o.budgetChars !== undefined ? fitMsgs(msgs, o.keepResults, o.budgetChars) : msgs, { schema: stepSchema(specs), maxTokens: Math.max(o.maxTokens, opts?.maxTokens ?? 0), temperature: o.temperature, signal: opts?.signal ?? new AbortController().signal });
+          const r = await backend.chat(o.keepResults !== undefined || o.budgetChars !== undefined ? fitMsgs(msgs, o.keepResults, o.budgetChars, current > 0 ? current : undefined) : msgs, { schema: stepSchema(specs), maxTokens: Math.max(o.maxTokens, opts?.maxTokens ?? 0), temperature: o.temperature, signal: opts?.signal ?? new AbortController().signal });
           usage.prompt_tokens! += r.usage?.prompt_tokens ?? 0; usage.completion_tokens! += r.usage?.completion_tokens ?? 0; usage.cost! += r.usage?.cost ?? 0;
           o.onReply?.(r);
           const p = parseStep(r.content, specs);
