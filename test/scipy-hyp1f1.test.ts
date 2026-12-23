@@ -115,6 +115,16 @@ test("hyperu at zero with a large b", () => {
   for (const [a, b] of [[1.5768853658104372e26, -1.1943161274097093e60], [-9.389005103207144e29, -2.3542990601511135e64]]) assert.ok(Number.isNaN(U(a, b, 0)), String([a, b]));
 });
 
+// c = a - b + 1 past 2^53, in two words: 1/Gamma(c) is 0 at an integer c <= 0, and next to one it is infinite with the
+// sign of the side that c is on.
+test("hyperu at zero where a - b + 1 is no double", () => {
+  for (const [a, b] of [[-1e16, -4], [-1e16, 0], [-1e16, -3], [-1e17, -4], [-1e300, -3], [-3.553831955789966e17, -1.566651094110988e17]]) assert.equal(U(a, b, 0), 0, String([a, b]));
+  for (const [a, b, r] of [
+    [-1e16, -1e-20, -Infinity], [-1e16, 1e-20, Infinity], [-10000000000000002, -1e-20, -Infinity], [-10000000000000002, 1e-20, Infinity],
+    [-1e16, -.5, -Infinity], [-1e17, -1e-16, -Infinity], [-1e17, 1e-16, Infinity],
+  ]) assert.equal(U(a, b, 0), r, String([a, b]));
+});
+
 // Values from mpmath at 2400 digits.
 test("hyperu with a subnormal negative a", () => {
   for (const [a, b, x, r] of [

@@ -83,6 +83,10 @@ would multiply by a and lose its digits.
 At x = 0 with a large b the quotient of two gammas is (1-b)^-a or
 (-1)^n b^n with one correction (DLMF 5.11.13). The logarithms of the gammas
 would cancel. An estimate that is too large refuses the element here too.
+Whether a - b + 1 is an integer <= 0, so that the value is 0, is decided from
+the fractions of a and b: past 2^53 such an integer need not be a double. If
+it is within the third word of an integer, the value is infinite, and that
+word gives the sign.
 
 ## Work
 

@@ -145,9 +145,10 @@ function gammaFactor(z: number, low: number, sign: number) {
     return;
   }
   if (z < 0) {
-    const n = round(z), f = z - n + low;
+    // Past 2^53 the low word has units of its own.
+    const n = round(z), t = z - n + low, k = round(t), f = t - k;
     if (!f) { product.m = sign > 0 ? Infinity : 0; return; }
-    factor((n % 2 ? -1 : 1) * Math.PI / sin(Math.PI * f), sign);
+    factor(((n % 2 + k % 2) % 2 ? -1 : 1) * Math.PI / sin(Math.PI * f), sign);
     const w = two(1, -z);
     gammaFactor(w[0], w[1] - low, -sign);
     return;
@@ -930,10 +931,18 @@ function tinyA(a: number, b: number, x: number): number {
 /** The limit x -> 0+: (-1)^n (b)_n for a = -n, Gamma(1-b)/Gamma(a-b+1)
  * for b < 1, otherwise infinite with the sign of 1/Gamma(a). */
 function atZero(a: number, b: number): number {
-  const s = a - b, sl = tail(a, -b, s), r = s + 1, rl = tail(s, 1, r) + sl, d = two(1, -b);
+  const s = a - b, sl = tail(a, -b, s), r = s + 1, u = tail(s, 1, r), rl = u + sl, d = two(1, -b);
   if (!(b < 1) && !pole(a)) return gammaSign(a) * Infinity;
   const c0 = r + rl, cl = tail(r, rl, c0);
-  if (!cl && pole(c0) && b < 1) return 0;
+  if (b < 1 && c0 <= 0) {
+    // c = a - b + 1 may be an integer that is no double; the fractions tell.
+    const p = a % 1, q = b % 1, f = p - q;
+    if (Number.isInteger(f) && !tail(p, -q, f)) return 0;
+    // An integer in two words, but not in three: a < -2^53, b within 1 of 0,
+    // and 1/Gamma(c) is infinite with the sign of the third word's side.
+    if (Number.isInteger(c0) && Number.isInteger(cl))
+      return ((c0 % 2 + cl % 2) % 2 !== 0) !== (tail(u, sl, rl) < 0) ? -Infinity : Infinity;
+  }
   begin(1, 0, EPS);
   const z = b < 1 ? d[0] : b;
   if (z > 1e15 && a * a < 1e-8 * z) {
