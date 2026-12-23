@@ -74,8 +74,16 @@ def _factor_generator(g):
     return f
 
 
+def _global(R, method):
+    # The answer lies in a ring with a global order, where the ideal has
+    # components away from the origin that a local order doesn't see.
+    if not R._order.is_global():
+        raise TypeError("%s needs a global term order such as 'degrevlex', not %s" % (method, R._order))
+
+
 def triangular(I, algorithm):
     R = _field(I, "triangular_decomposition")
+    _global(R, "triangular_decomposition")
     if algorithm not in (None, "singular:triangL", "singular:triangM", "singular:triangLfak"):
         raise TypeError("algorithm '%s' unknown" % algorithm)
     S = R.change_ring(order="lex")
@@ -132,6 +140,7 @@ def triangular(I, algorithm):
 
 def transformed(I, algorithm, other_ring):
     R = _field(I, "transformed_basis")
+    _global(R, "transformed_basis")
     S = R.change_ring(order="lex")
     if algorithm == "fglm":
         if other_ring is not None:
@@ -363,6 +372,58 @@ def primary(I, algorithm, method):
 
 
 def _components(I, R, method):
+    if not R._order.is_global():
+        return _local_components(I, R, method)
+    return _global_components(I, R, method)
+
+
+def _local_components(I, R, method):
+    """Primary components in the localization at the origin.
+
+    They are the components of the ideal without localization whose
+    associated prime lies in the ideal of the variables: any other one
+    contains a polynomial with a nonzero constant term, a unit here.
+    """
+    try:
+        G = I._groebner()
+    except NotImplementedError:
+        # (a reduced basis can need infinite tails)
+        G = [g for g in I._gens if g]
+    if not G:
+        return [(R.ideal(0), R.ideal(0))]
+    if I.is_one():
+        return []
+    # The components are written as their bases in a global order.
+    S = R.change_ring(order="degrevlex")
+    if len(G) == 1:
+        return [(R.ideal(_primitive(h**m)), R.ideal(_primitive(h))) for h, m in _factors(S(G[0]))
+                if not h.constant_coefficient()]
+    J = S.ideal([S(g) for g in G])
+    powers = {i for e in I._local_exponents() for i, d in enumerate(e) if d and d == sum(e)}
+    active = [x for i, x in enumerate(S.gens()) if any(g.degree(x) for g in J._gens)]
+    if all(S._var_index(x) in powers for x in active):
+        # The leading ideal has a power of every active variable, so the
+        # quotient (over the free variables) has only one prime. Powers
+        # of the variables in the ideal remove the other components.
+        for x in active:
+            k = 1
+            while R(x**k) not in I:
+                k *= 2
+            J += S.ideal(x**k)
+        pairs = [(_component(J), _component(S.ideal(active)))]
+    elif all(g.is_monomial() for g in G):
+        pairs = _global_components(J, S, method)
+    else:
+        try:
+            pairs = list(_global_components(S.ideal([S(g) for g in I._gens]), S, method))
+        except NotImplementedError:
+            # The local basis may have lost components away from the origin.
+            pairs = list(_global_components(J, S, method))
+    return [(R.ideal([R(g) for g in q._gens]), R.ideal([R(g) for g in p._gens])) for q, p in pairs
+            if not any(g.constant_coefficient() for g in p._gens)]
+
+
+def _global_components(I, R, method):
     G = I._groebner()
     if not G:
         return [(R.ideal(0), R.ideal(0))]

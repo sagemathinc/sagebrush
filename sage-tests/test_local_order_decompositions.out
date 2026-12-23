@@ -1,0 +1,80 @@
+neglex ['[y + x]'] ['[y + x]'] False
+True
+neglex ['[x]', '[y, x]'] ['[x]', '[y, x^2]'] False
+True
+neglex ['[x]'] ['[x]'] False
+True
+neglex [] [] False
+neglex [] [] False
+neglex ['[y, x]'] ['[y, x]'] False
+True
+neglex ['[x]', '[y]'] ['[x]', '[y]'] False
+True
+neglex [] [] False
+neglex ['[0]'] ['[0]'] False
+True
+neglex ['[y, x]'] ['[x*y, y^2 + x^2, y^3]'] False
+True
+neglex ['[y]'] ['[y]'] False
+True
+neglex ['[x]'] ['[x]'] False
+True
+neglex ['[x]', '[y, x]'] ['[x]', '[y, x^2]'] False
+True
+negdeglex ['[x + y]'] ['[x + y]'] False
+True
+negdeglex ['[x]', '[y, x]'] ['[x]', '[y, x^2]'] False
+True
+negdeglex ['[x]'] ['[x]'] False
+True
+negdeglex [] [] False
+negdeglex [] [] False
+negdeglex ['[y, x]'] ['[y, x]'] False
+True
+negdeglex ['[x]', '[y]'] ['[x]', '[y]'] False
+True
+negdeglex [] [] False
+negdeglex ['[0]'] ['[0]'] False
+True
+negdeglex ['[y, x]'] ['[x*y, x^2 + y^2, y^3]'] False
+True
+negdeglex ['[y]'] ['[y]'] False
+True
+negdeglex ['[x]'] ['[x]'] False
+True
+negdeglex ['[x]', '[y, x]'] ['[x]', '[y, x^2]'] False
+True
+negdegrevlex ['[x + y]'] ['[x + y]'] False
+True
+negdegrevlex ['[x]', '[y, x]'] ['[x]', '[y, x^2]'] False
+True
+negdegrevlex ['[x]'] ['[x]'] False
+True
+negdegrevlex [] [] False
+negdegrevlex [] [] False
+negdegrevlex ['[y, x]'] ['[y, x]'] False
+True
+negdegrevlex ['[x]', '[y]'] ['[x]', '[y]'] False
+True
+negdegrevlex [] [] False
+negdegrevlex ['[0]'] ['[0]'] False
+True
+negdegrevlex ['[y, x]'] ['[x*y, x^2 + y^2, y^3]'] False
+True
+negdegrevlex ['[y]'] ['[y]'] False
+True
+negdegrevlex ['[x]'] ['[x]'] False
+True
+negdegrevlex ['[x]', '[y, x]'] ['[x]', '[y, x^2]'] False
+True
+['[y, x]', '[z]'] ['[y, x]', '[z]']
+['[y, x]', '[z, y, x]'] ['[x, y^2]', '[z, y^2, x^2]']
+['[y, x]'] ['[y, x]']
+['[z, y, x]'] ['[z, y, x]']
+['[x^2 - y^2 + x^3]'] ['[x^2 - y^2 + x^3]']
+['[b, a]', '[c, a]'] ['[b, a]', '[c, a]']
+['[a]'] ['[a^2]']
+True
+TypeError
+TypeError
+TypeError
