@@ -182,6 +182,20 @@
       "search": "matplotlib"
     },
     {
+      "id": "scipy-fft",
+      "title": "Fourier, cosine and sine transforms (scipy.fft)",
+      "catalog": {
+        "files": [
+          "scipy-fft.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "test/scipy-fft.test.ts"
+      ],
+      "search": "scipy.fft"
+    },
+    {
       "id": "integration",
       "title": "Integrals and differential equations (scipy.integrate)",
       "catalog": {
@@ -255,6 +269,22 @@
         "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.linalg"
+    },
+    {
+      "id": "scipy-image-processing",
+      "title": "Image processing (scipy.ndimage)",
+      "catalog": {
+        "files": [
+          "scipy-ndimage.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_ndimage.py",
+        "scipy-tests/test_ndimage_examples.py",
+        "scipy-tests/test_ndimage_guide.py"
+      ],
+      "search": "scipy.ndimage"
     },
     {
       "id": "physical-constants",

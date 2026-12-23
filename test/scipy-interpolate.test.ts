@@ -18,12 +18,14 @@ x, y = [0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 4.0, 9.0]
 cases = [
     lambda: interp1d(x, y, kind="cubic"),
     lambda: interp1d(x, y, kind=2),
-    lambda: si.make_interp_spline,
+    lambda: si.make_smoothing_spline,
     lambda: si.RegularGridInterpolator,
-    lambda: CubicSpline(x, y).roots(),
-    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0])(0.5),
-    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).integrate(0, 2),
-    lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).antiderivative(),
+    lambda: PPoly([[1.], [0.], [0.], [1.]], [0., 1.]).roots(),
+    lambda: si.BSpline.design_matrix([1, 2, 3], [0.]*4 + [2., 3., 4.] + [6.]*4, k=3),
+    lambda: si.make_lsq_spline(x, y, [0.]*4 + [3.]*4, method="norm-eq"),
+    lambda: si.make_interp_spline(x, [0, 1, 1, 0], bc_type="periodic"),
+    lambda: si.splrep(x, y, per=1, s=0.1),
+    lambda: si.splprep([x, y], per=1, s=0.1),
 ]
 for c in cases:
     try:
@@ -41,12 +43,14 @@ except AttributeError as e:
   assert.equal(out, [
     "NotImplementedError scipy.interpolate.interp1d(kind='cubic')",
     "NotImplementedError scipy.interpolate.interp1d(kind=2)",
-    "AttributeError scipy.interpolate.make_interp_spline",
+    "AttributeError scipy.interpolate.make_smoothing_spline",
     "AttributeError scipy.interpolate.RegularGridInterpolator",
-    "NotImplementedError scipy.interpolate.PPoly.roots",
-    "NotImplementedError scipy.interpolate",
-    "NotImplementedError scipy.interpolate",
-    "NotImplementedError scipy.interpolate",
+    "NotImplementedError scipy.interpolate.PPoly.solve for degree >= 3",
+    "NotImplementedError BSpline.design_matrix requires scipy.sparse.csr_array",
+    "NotImplementedError make_lsq_spline(method='norm-eq') requires cholesky_banded",
+    "NotImplementedError make_interp_spline(bc_type='periodic') requires solve_banded",
+    "NotImplementedError FITPACK per=1 with smoothing or supplied knots",
+    "NotImplementedError FITPACK per=1 with smoothing or supplied knots",
     // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
     "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
     "",
@@ -60,16 +64,16 @@ test("scipy.interpolate: hasattr() of a name not ported is False, and its error 
 import inspect
 import scipy.interpolate as si
 names = [n for n in dir(si) if not n.startswith("_") and n not in si.__all__ and not inspect.ismodule(getattr(si, n, None))]
-print([n for n in ("Akima1DInterpolator", "BSpline", "griddata", "splrep", "RegularGridInterpolator", "interp2d") if n not in names])
-print(len(names) > 40, [n for n in names if hasattr(si, n)])
+print([n for n in ("KroghInterpolator", "NdBSpline", "griddata", "make_splrep", "RegularGridInterpolator", "interp2d") if n not in names])
+print(len(names) > 25, [n for n in names if hasattr(si, n)])
 print(hasattr(si, "Akima1DInterpolator"), hasattr(si, "make_interp_spline"), hasattr(si, "interp1d"), hasattr(si, "no_such_name"))
-print(getattr(si, "BSpline", None), "Akima1DInterpolator" in dir(si), len(inspect.getmembers(si)) > 6)
+print(getattr(si, "NdBSpline", None), "Akima1DInterpolator" in dir(si), len(inspect.getmembers(si)) > 6)
 try:
-    si.Akima1DInterpolator
+    si.KroghInterpolator
 except AttributeError as e:
     print(e.name, e)
 try:
-    from scipy.interpolate import Akima1DInterpolator
+    from scipy.interpolate import KroghInterpolator
 except ImportError as e:
     print(e)
 `);
@@ -77,10 +81,10 @@ except ImportError as e:
   assert.equal(out, [
     "[]",
     "True []",
-    "False False True False",
+    "True True True False",
     "None True True",
-    "Akima1DInterpolator module 'scipy.interpolate' has no attribute 'Akima1DInterpolator': " + hint("Akima1DInterpolator"),
-    "cannot import name 'Akima1DInterpolator' from 'scipy.interpolate': " + hint("Akima1DInterpolator"),
+    "KroghInterpolator module 'scipy.interpolate' has no attribute 'KroghInterpolator': " + hint("KroghInterpolator"),
+    "cannot import name 'KroghInterpolator' from 'scipy.interpolate': " + hint("KroghInterpolator"),
     "",
   ].join("\n"));
 });
@@ -463,4 +467,67 @@ a = np.zeros((4, 3))[::2, :1]
 print(a.reshape(2, 1).strides, a.reshape(2, -1).strides)
 `);
   assert.equal(out, "(0,)\n(0,) (0, 0)\n(0,) (0, 0) (0, 0) (0,) (8,)\n(0,) (1,) (8, 8)\n(48, 8) (48, 48)\n");
+});
+
+test("SciPy 1.18.1 spline coefficients, scalar shapes and distinct FITPACK rounding", () => {
+  const out = py(`
+from scipy.interpolate import make_interp_spline, PPoly, splrep, sproot, splev
+b = make_interp_spline([0, 1, 2, 3], [1, 2, -1, 0])
+print(b.c.tolist(), b(.5).shape, b(.5).tolist())
+print(b.integrate(0, 2, extrapolate=False).shape, b.derivative().k)
+print(PPoly.from_spline(b).derivative().roots(extrapolate=False).tolist())
+tck = splrep([0, 1, 2, 3], [1, 2, -1, 0])
+print(splev(.5, tck).tolist(), sproot(tck).tolist())
+`);
+  assert.equal(out, [
+    "[1.0, 6.666666666666667, -5.666666666666667, 0.0] () 2.5",
+    "() 2",
+    "[0.5871290708247231, 2.4128709291752766]",
+    "2.4999999999999996 [1.6513878188659972]",
+    "",
+  ].join("\n"));
+});
+
+// A deliberate difference from SciPy 1.18.1. When FITPACK refuses its
+// input, full_output=1 returns ier = 10 and, for splrep, coefficient and
+// knot arrays (and in both procedures fp) that were never written: the
+// numbers are whatever the allocator left, and change from run to run. Here
+// they are NaN, with the same shapes, ier and message.
+test("scipy.interpolate: refused FITPACK input with full_output has NaN where SciPy has uninitialised memory", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+from scipy.interpolate import splprep, splrep
+x = np.arange(7.0)
+(t, c, k), fp, ier, msg = splrep(x[::-1], x, full_output=1)
+print(t.shape, c.shape, k, np.isnan(t).all(), np.isnan(c).all(), np.isnan(fp), ier, msg)
+([t, c, k], u), fp, ier, msg = splprep([x, x], s=-1.0, full_output=1)
+print(t.shape, [v.shape for v in c], k, np.isnan(fp), ier, msg)
+`], { encoding: "utf8" });
+  assert.equal(out, "(11,) (11,) 3 True True True 10 Error on input data\n(0,) [(0,), (0,)] 3 True 10 Error on input data\n");
+});
+
+// SciPy 1.18.1's message; not in scipy-tests/test_splines.py, since SciPy itself writes past an array for these knots
+// (the last site beyond the base interval) and its process often ends with a segmentation fault.
+test("scipy.interpolate: make_interp_spline with the last site past the base interval is singular, as in SciPy", () => {
+  const out = py(`
+from scipy.interpolate import make_interp_spline
+try: make_interp_spline([0., 1, 2.5, 3, 4.5, 6, 7], [1., -1, 2, .5, 3, 0, 1], t=[-1]*4 + [2.5, 3, 4] + [6.5, 8, 8, 8])
+except Exception as e: print(type(e).__name__, e)
+`);
+  assert.equal(out, "LinAlgError Colocation matrix is singular.\n");
+});
+
+// A deliberate difference from SciPy 1.18.1, whose construct_fast evaluates the coefficients as powers
+// (design/scipy-deviations.md): the value is 1*(1 - x) + 3*x at x = 1/2, as from the constructor.
+test("scipy.interpolate: BPoly.construct_fast is the Bernstein polynomial of its constructor", () => {
+  const out = py(`
+import numpy as np
+from scipy.interpolate import BPoly
+c, x = np.array([[1., 2.], [3., 4.]]), np.array([0., 1., 2.])
+at = np.linspace(-.5, 2.5, 13)
+p, q = BPoly(c, x), BPoly.construct_fast(c, x)
+print(q(.5), 1*(1 - .5) + 3*.5, q.derivative().c.tolist())
+print(p(at).tolist() == q(at).tolist(), p.integrate(0, 2) == q.integrate(0, 2), p.antiderivative().c.tolist() == q.antiderivative().c.tolist())
+`);
+  assert.equal(out, "2.0 2.0 [[2.0, 2.0]]\nTrue True True\n");
 });

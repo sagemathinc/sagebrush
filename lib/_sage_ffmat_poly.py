@@ -6,12 +6,13 @@ matrices over finite fields only does not hold them."""
 import itertools
 import math
 import random as _random
+import sys as _sys
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, _admit_size, _admitted_rows, _characteristic, _common_field, _echelon, _entries,
-                         _fraction_entry, _has_variables, _poly_base, _poly_fraction, _qq_mpoly, _rhs_entries, _ring_class, _rows_ring, _sa,
-                         _vec_base, _vector_pushout)
+from _sage_ffmat import (FFMatrix, FFVector, _admit_size, _admitted_rows, _by_inverse, _characteristic, _common_field, _echelon, _entries,
+                         _fraction_entry, _has_variables, _poly_base, _poly_fraction, _qq_mpoly, _reciprocal, _rhs_entries, _ring_class, _rows_ring, _sa,
+                         _vec_base, _vector_pushout, _wider)
 
 
 def _ff_poly_work(work):
@@ -38,7 +39,7 @@ def _check_poly_rhs(A, b):
         raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, B))
 
 
-def _poly_solve_right(A, b):
+def _poly_solve_right(A, b, check=True):
     """Solve all right-hand sides together in GF(p)(x), including free columns."""
     m, n = A.dimensions()
     R = A._base
@@ -67,6 +68,8 @@ def _poly_solve_right(A, b):
     aug = [[F(x) for x in itertools.chain(row, br)] for row, br in zip(A._rows, rhs)]
     rows, pivots, _ = _echelon(aug, F, n + k, lim=n)
     if any(any(row[n:]) for row in rows[len(pivots):]):
+        if not check:
+            raise NotImplementedError("solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet" % (R,))
         raise ValueError("matrix equation has no solutions")
     zero = F.zero()
     out = [[zero] * k for _ in range(n)]
@@ -77,12 +80,95 @@ def _poly_solve_right(A, b):
     return FFMatrix(F, out, k)
 
 
-def _mpoly_echelon(A, fraction=False):
-    """Gauss-Jordan with unit pivots, or over the fraction field for rref."""
+def _mpoly_ring(*lines):
+    """The ring K[x, y, ...], K an exact field or ZZ, whose elements, fractions and coefficients the entries of the
+    lines are; None when there is none, or no polynomial."""
+    mp = _sys.modules.get("_sage_mpoly")
+    R, rest = None, []
+    for row in itertools.chain(*lines):
+        for x in row:
+            if isinstance(x, (mp.MPolynomial, mp.MFraction)):
+                S = x._ring if isinstance(x, mp.MPolynomial) else x._num._ring
+                if R is None:
+                    R = S
+                elif S is not R:
+                    return None
+            else:
+                rest.append(x)
+    B = R and R.base_ring()
+    if not R or B is not _sa().ZZ and (not B.is_field() or not getattr(B, "is_exact", lambda: True)()):
+        return None
+    for x in rest:
+        if not (isinstance(x, int) or isinstance(x, _F) and not B.characteristic() or getattr(x, "parent", lambda: None)() is B):
+            return None
+    return R
+
+
+def _mpoly_lines(M):
+    """_mpoly_ring of a matrix: the one it is over, or that of the entries of one over SR."""
+    if isinstance(M, FFMatrix):
+        return M._base if _qq_mpoly(M._base) else None
+    return _mpoly_ring(M._rows)
+
+
+def _mpoly_out(M, F, rows, ncols):
+    """A result over the fraction field F: a matrix over it for one over QQ[x, y, ...], else as M is kept, the
+    polynomials among the entries as such."""
+    if isinstance(M, FFMatrix) or not rows or not ncols:
+        return FFMatrix(F, rows, ncols)
+    return _sa().matrix([[x._num if x._den.is_one() else x for x in row] for row in rows])
+
+
+def _mpoly_reduce(rows, ncols, R):
+    """(F, reduced row echelon form, pivots) of the rows over R's fraction field F."""
+    F = R.fraction_field()
+    rows = [[F(x) for x in row] for row in rows]
+    _mpoly_admit([[y for x in row for y in (x._num, x._den)] for row in rows], len(rows), ncols, R, True)
+    if not rows:
+        return F, [], []
+    return (F,) + tuple(_echelon(rows, F, ncols)[:2])
+
+
+def _mpoly_inverse(M, R):
+    n = M.nrows()
+    F, rows, pivots = _mpoly_reduce([list(row) + [int(i == j) for j in range(n)] for i, row in enumerate(M._rows)], 2 * n, R)
+    if list(pivots) != list(range(n)):
+        raise ZeroDivisionError("input matrix must be nonsingular")
+    return _mpoly_out(M, F, [row[n:] for row in rows], n)
+
+
+def _mpoly_solve(M, b, check=True):
+    """The X with M X = b over the fraction field, the free variables zero; None when the entries of M and b
+    have no ring of polynomials in common."""
+    m, n = M.dimensions()
+    vector = _vec_base(b) is not None or type(b).__name__ == "Vector"
+    if len(b) != m if vector else b.nrows() != m:
+        raise ValueError("number of rows of self must equal %s" % (
+            "degree of right-hand side" if vector else "number of rows of right-hand side"))
+    rhs = [[x] for x in b] if vector else b._rows
+    k = 1 if vector else b.ncols()
+    R = _mpoly_ring(M._rows, rhs)
+    if R is None or isinstance(M, FFMatrix) and R is not M._base:
+        return None
+    F, rows, pivots = _mpoly_reduce([list(row) + list(br) for row, br in zip(M._rows, rhs)], n + k, R)
+    if any(p >= n for p in pivots):
+        if not check:
+            raise NotImplementedError("solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet" % (R,))
+        raise ValueError("matrix equation has no solutions")
+    out = [[F.zero()] * k for _ in range(n)]
+    for i, j in enumerate(pivots):
+        out[j] = rows[i][n:]
+    if not vector:
+        return _mpoly_out(M, F, out, k)
+    if isinstance(M, FFMatrix):
+        return FFVector(F, [row[0] for row in out])
+    return _sa().vector([x._num if x._den.is_one() else x for row in out for x in row])
+
+
+def _mpoly_admit(rows, m, n, R, fraction):
+    """Charge the elimination of m x n rows of polynomials; (work, terms, the check of a further step)."""
     import _limits
     from _sage_matrix import _check_allocation, _allocation_allowance
-    R = A._base
-    m, n = A.dimensions()
     _admit_size(R, m, n, 2)
     available = _limits.finalize()["poly.work"]
 
@@ -92,22 +178,35 @@ def _mpoly_echelon(A, fraction=False):
 
     work = m * n * min(m, n)
     admit(work)
-    terms = sum(len(x._d) for row in A._rows for x in row)
+    terms = sum(len(x._d) for row in rows for x in row)
     term_bytes = 512 + 32 * R._n
     allowance = _allocation_allowance()
     _check_allocation("Multivariate echelon form", terms * term_bytes, allowance, "one matrix")
     if fraction:
         # The reduced entries are ratios of minors. Bound the number of
         # monomials of their total degree in the variables actually used.
-        degree = min(m, n) * max((int(x.degree()) for row in A._rows for x in row), default=0)
-        active = {i for row in A._rows for x in row for e in x._d for i, a in enumerate(e) if a}
+        # (Fractions, given as numerators and denominators: over the rows'
+        # common denominators.)
+        dens = sum(max((int(x.degree()) for x in row[1::2]), default=0) for row in rows) if rows and len(rows[0]) == 2 * n else 0
+        degree = min(m, n) * max((int(x.degree()) for row in rows for x in row), default=0) + n * dens
+        active = {i for row in rows for x in row for e in x._d for i, a in enumerate(e) if a}
         width = 1
         for k in range(1, len(active) + 1):
             width = width * (degree + k) // k
             _check_allocation("Multivariate row reduction", 4 * m * n * width * term_bytes, allowance, "one matrix")
         admit(work * width ** 2 * R._n)
+    return work, terms, admit, lambda t: _check_allocation("Multivariate row elimination", t * term_bytes, allowance, "one matrix")
+
+
+def _mpoly_echelon(A, fraction=False, R=None):
+    """Gauss-Jordan with unit pivots, or over the fraction field for rref."""
+    R, B = R or A._base, None if R is None else R.base_ring()
+    m, n = A.dimensions()
+    rows = A._rows if B is None else [[R(x) for x in row] for row in A._rows]
+    work, terms, admit, admit_terms = _mpoly_admit(rows, m, n, R, fraction)
+    if fraction:
         return _fraction_rref(A)
-    rows = [list(row) for row in A._rows]
+    rows = [list(row) for row in rows]
     r = 0
     for c in range(n):
         if r == m:
@@ -119,7 +218,7 @@ def _mpoly_echelon(A, fraction=False):
         pivot = rows[r]
         # Scale from the pivot on. A skipped nonunit column stays in
         # place, but participates in subsequent row additions.
-        inv = _F(1) / _F(pivot[c].constant_coefficient())
+        inv = _F(1) / _F(pivot[c].constant_coefficient()) if B is None else B(1) / B(pivot[c].constant_coefficient())
         pivot_terms = sum(len(x._d) for x in pivot)
         work += pivot_terms * R._n
         admit(work)
@@ -131,11 +230,11 @@ def _mpoly_echelon(A, fraction=False):
             products = len(f._d) * pivot_terms
             work += products * R._n
             admit(work)
-            _check_allocation("Multivariate row elimination", (terms + products) * term_bytes, allowance, "one matrix")
+            admit_terms(terms + products)
             rows[i] = [x - f * y for x, y in zip(row, pivot)]
             terms += sum(len(x._d) for x in rows[i]) - sum(len(x._d) for x in row)
         r += 1
-    result = FFMatrix(R, rows, n)
+    result = FFMatrix(R, rows, n) if B is None else _sa().matrix(rows)
     result._subdiv = A._subdiv
     result.set_immutable()
     return result
@@ -148,6 +247,19 @@ def _fraction_rref(A):
         rows, _, _ = _echelon(rows, F, A.ncols())
     result = FFMatrix(F, rows, A.ncols())
     result._subdiv = A._subdiv
+    result.set_immutable()
+    return result
+
+
+def _mpoly_echelons(M, R, name):
+    """M.rref(), .echelon_form(), .rank() or .pivots() for a matrix over SR with entries of R or its fractions."""
+    if name == "echelon_form" and R.base_ring() is not _sa().ZZ and all(type(x).__name__ != "MFraction" for row in M._rows for x in row):
+        return _mpoly_echelon(M, R=R)
+    F, rows, pivots = _mpoly_reduce(M._rows, M.ncols(), R)
+    if name in ("rank", "pivots"):
+        return len(pivots) if name == "rank" else tuple(pivots)
+    result = _mpoly_out(M, F, rows, M.ncols())
+    result._subdiv = M._subdiv
     result.set_immutable()
     return result
 
@@ -165,8 +277,14 @@ def _poly_rref(A):
 
 
 def _poly_det(A):
-    """The determinant over GF(p)[x] or QQ[x, y, ...], without divisions
-    (Samuelson and Berkowitz: the characteristic polynomials of the leading
+    """The determinant over GF(p)[x] or QQ[x, y, ...]."""
+    c = _poly_charpoly(A)
+    return c[-1] if len(c) % 2 else -c[-1]
+
+
+def _poly_charpoly(A):
+    """The coefficients of the characteristic polynomial over GF(p)[x] or QQ[x, y, ...], the leading one first,
+    without divisions (Samuelson and Berkowitz: the characteristic polynomials of the leading
     principal submatrices), its work counted by the terms multiplied."""
     import _limits
     R, n = A._base, A.nrows()
@@ -196,7 +314,7 @@ def _poly_det(A):
             if j < k - 1:
                 col = [dot(rows[i][:k], col) for i in range(k)]
         c = [dot([q[i - j] for j in range(max(0, i - k - 1), min(i, k) + 1)], c[max(0, i - k - 1):min(i, k) + 1]) for i in range(k + 2)]
-    return -c[n] if n % 2 else c[n]
+    return c
 
 
 def _random_poly_matrix(S, args, kwds):
@@ -410,74 +528,199 @@ def _poly_images(R, S):
     return image, image, same, None if embedded else (C, names, f or g)
 
 
-def _met(x, R, y, S):
-    """x and y, over R and S, matrices, vectors or scalars, both in the ring
-    of polynomials (or their fractions, or the symbolic ring) where Sage's
-    coercion has the two meet; None where it has none, or one that isn't
-    modelled (over a number field or a real or complex one).  Polynomials
-    with fractions in fewer variables meet in the fractions in all of them
-    (in Sage QQ[x, y] and Frac(QQ[x]) do in Frac(QQ[x])[y]).
+def _meeting(R, S):
+    """(P, the map of R's elements into P, that of S's) for P the ring where
+    Sage's coercion has R and S meet, one of them of polynomials or of their
+    fractions; False where they don't meet.  P is None when it isn't
+    available: fractions in some of its variables only (QQ[x, y] and
+    Frac(QQ[x]) meet in Frac(QQ[x])[y]) or a field's embedding; the maps
+    then go to the polynomials over P's coefficients in the ring's own
+    variables, or are the identity.
+
+    EXAMPLES::
+
+        sage: from _sage_ffmat_poly import _meeting  # sagebrush only
+        sage: w = GF(5)['x'].gen(); L = PolynomialRing(QQ, 'x,y', order='lex')
+        sage: P, f, g = _meeting(ZZ['x'], GF(5)['x,y']); P, f(ZZ['x'].gen() + 7)  # sagebrush only
+        (Multivariate Polynomial Ring in x, y over Finite Field of size 5, x + 2)
+        sage: _meeting(L, ZZ['x'])[0] is L, _meeting(ZZ['x'], ZZ['z']), _meeting(QQ['x,y'], Frac(QQ['x']))[0]  # sagebrush only
+        (True, False, None)
+    """
+    unknown = None, lambda x: x, lambda x: x
+    try:
+        found = _poly_images(R, S)
+    except NotImplementedError:
+        return unknown
+    if found is None:
+        return False
+    if found is NotImplemented:
+        return unknown
+    left, right, _, ring = found
+    sa = _sa()
+    if ring is None:
+        return False if sa.SR in (R, S) else unknown
+    C, names, fractions = ring
+    if C is sa.SR:
+        return C, left, right
+    parts = [(T, *_ring_parts(T)) for T in (R, S)]
+    if fractions and not any(g and set(own) == set(names) for _, _, own, g in parts):
+        return None, *(_reducing(T, C) for T in (R, S))
+    P = next((T for T, B, own, g in parts if B == C and own == names), None)
+    if P is None:
+        try:
+            P = sa.PolynomialRing(C, names[0]) if len(names) == 1 else sa.PolynomialRing(C, names)
+        except (NotImplementedError, TypeError):
+            return unknown
+    Q = P.ring() if type(P).__name__ == "_FractionField" else P
+    P = (P if P is not Q else Q.fraction_field()) if fractions else Q
+
+    def polynomial(d):
+        if len(names) > 1:
+            return Q(d)
+        c = [C(0)] * (1 + max((e for e, in d), default=0))
+        for (e,), v in d.items():
+            c[e] = v
+        return Q(c)
+
+    def into(image):
+        def element(x):
+            n, d = image(x)
+            if fractions and not d:
+                raise ZeroDivisionError("a denominator is zero in %r" % (P,))
+            return P(polynomial(n), polynomial(d)) if fractions else polynomial(n)
+        return element
+    return P, into(left), into(right)
+
+
+def _reducing(R, C):
+    """The map from the polynomials (or fractions) of R to those over C."""
+    B, names, fraction = _ring_parts(R)
+    if B == C or not names:
+        return (lambda x: x) if B == C else C
+    Q = _sa().PolynomialRing(C, names[0]) if len(names) == 1 else _sa().PolynomialRing(C, names)
+    if fraction:
+        Q = Q.fraction_field()
+    return _meeting(R, Q)[1]
+
+
+def _held(P, rows, n, sparse=False):
+    """The matrix with the given rows of elements of P."""
+    if _poly_base(P):
+        return FFMatrix(P, rows, n, sparse)
+    from _sage_matrix import Matrix
+    return Matrix(_sa().SR, rows, n)
+
+
+def _held_vector(P, v):
+    if _poly_base(P):
+        return FFVector(P, v)
+    from _sage_matrix import Vector
+    v = Vector(v)
+    if P is _sa().SR:
+        v._ring = P
+    return v
+
+
+def _met(x, R, y, S, op):
+    """x op y for x over R and y over S, matrices, vectors or a scalar and
+    one of these, of which R or S is a ring of polynomials or of their
+    fractions, and R != S: computed in the ring where the two meet
+    (_meeting), or, when that isn't available, entry by entry.  op is "+",
+    "-", "*", "/", "dot" or "cross".  Matrices and vectors whose rings don't
+    meet are a TypeError; None for a scalar whose ring doesn't.
 
     EXAMPLES::
 
         sage: x = GF(5)['x'].gen(); u = GF(5)['x,y'].gen(1); k = GF(25, 'a')['x'].gen()
-        sage: matrix([[x, 1]]) + matrix([[u, 1]]), matrix(QQ, [[1/2]]) - matrix([[1/x]]), matrix([[x]]).augment(matrix([[k]]))
-        ([x + y     2], [(3*x + 4)/x], [x x])
+        sage: matrix([[x, 1]]) + matrix([[u, 1]]), matrix(QQ, [[1/2]]) - matrix([[1/x]]), matrix([[x]]) * matrix([[k]])
+        ([x + y     2], [(3*x + 4)/x], [x^2])
         sage: matrix([[x], [1]]) * vector([u]), u * matrix([[x, 1]]), vector([x, 1]) * vector([1, 1/ZZ['x'].gen()])
         ((x*y, y), [x*y   y], (x^2 + 1)/x)
+        sage: r = QQ['y,z'].gen(0); q = QQ['x,y'].gen(1); matrix([[r + 1]]) * matrix([[1/q]])
+        [(y + 1)/y]
     """
-    f = _poly_images(R, S)
-    if f is None or f is NotImplemented or f[3] is None:
-        return None
-    left, right, _, (C, names, fractions) = f
-    sa = _sa()
-    if C is sa.SR:
-        P = C
+    met = _meeting(R, S)
+    scalar = not hasattr(x, "_rows") and _vec_base(x) is None or not hasattr(y, "_rows") and _vec_base(y) is None
+    if met is False:
+        if scalar:
+            return None
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (
+            "*" if op in ("dot", "cross") else op, *((R, S) if op in ("dot", "cross") else (x.parent(), y.parent()))))
+    P, left, right = met
 
-        def element(u):
-            return u
-    elif C in (sa.ZZ, sa.QQ) or _ring_class(C) == "mod":
-        Q = sa.PolynomialRing(C, names[0]) if len(names) == 1 else sa.PolynomialRing(C, names)
-        P = Q.fraction_field() if fractions else Q
-
-        def polynomial(d):
-            if len(names) > 1:
-                return Q(d)
-            c = [C(0)] * (1 + max((e for e, in d), default=0))
-            for (e,), v in d.items():
-                c[e] = v
-            return Q(c)
-
-        def element(u):
-            if fractions and not u[1]:
-                raise ZeroDivisionError("a denominator is zero in %r" % (P,))
-            return P(polynomial(u[0]), polynomial(u[1])) if fractions else polynomial(u[0])
-    else:
-        return None
-
-    def over(z, image):
+    def over(z, into):
         if _vec_base(z) is not None:
-            v = [element(image(e)) for e in z]
-            if _poly_base(P):
-                return FFVector(P, v)
-            from _sage_matrix import Vector
-            v = Vector(v)
-            v._ring = sa.SR
-            return v
+            return _held_vector(P, [into(e) for e in list.__iter__(z)] if isinstance(z, list) else [into(e) for e in z])
         if not hasattr(z, "_rows"):
-            return element(image(z))
+            return into(z)
         _admit_size(P, z.nrows(), z.ncols())
-        rows = [[element(image(e)) for e in r] for r in z._rows]
-        if _poly_base(P):
-            return FFMatrix(P, rows, z.ncols(), isinstance(z, FFMatrix) and z.is_sparse())
-        from _sage_matrix import Matrix
-        return Matrix(sa.SR, rows, z.ncols())
+        return _held(P, [[into(e) for e in r] for r in z._rows], z.ncols(), isinstance(z, FFMatrix) and z.is_sparse())
     try:
-        return over(x, left), over(y, right)
+        x, y = over(x, left), over(y, right)
     except TypeError:
-        if P is sa.SR:
+        if P is _sa().SR:
             return None  # (held over SR, with polynomials over a number field: not symbolic)
         raise
+    if P is not _sa().SR and not _poly_base(P):
+        return _entry_by_entry(x, y, op, R, S, P)
+    if op == "+":
+        return x + y
+    if op == "-":
+        return x - y
+    if op == "/":
+        return _by_inverse(x, y)
+    return x * y if op == "*" else x.dot_product(y) if op == "dot" else x.cross_product(y)
+
+
+def _entry_by_entry(x, y, op, R, S, P):
+    """_met's operation on the entries, elements of P, or as they are when P
+    is None."""
+    def rows(z):
+        return z._rows if hasattr(z, "_rows") else None if _vec_base(z) is None else [list(z)]
+
+    def dot(u, v):
+        return sum((a * b for a, b in zip(u, v)), 0 if P is None else P(0))
+    a, b = rows(x), rows(y)
+    va, vb = _vec_base(x) is not None, _vec_base(y) is not None
+    ma, mb = a is not None and not va, b is not None and not vb
+    m, n = (len(a), x.ncols()) if ma else (1, len(a[0])) if va else (0, 0)
+    k, l = (len(b), y.ncols()) if mb else (1, len(b[0])) if vb else (0, 0)
+
+    def back(r, vector, n):
+        return _held_vector(P, r[0]) if vector else _held(P, r, n)
+    try:
+        if op in ("dot", "cross") or op == "*" and va and vb:
+            from _sage_ffmat import _cross
+            return _held_vector(P, _cross(a[0], b[0])) if op == "cross" else dot(a[0], b[0])
+        if op == "*":
+            if b is None:
+                return back([[e * y for e in r] for r in a], va, n)
+            if a is None:
+                return back([[x * e for e in r] for r in b], vb, l)
+            if vb:
+                return _held_vector(P, [dot(r, b[0]) for r in a])
+            _admit_size(_sa().SR if P is None else P, m, l)
+            columns = list(zip(*b)) if b else [()] * l
+            return back([[dot(r, c) for c in columns] for r in a], va, l)
+        if op == "/":
+            c = None if P is None else _reciprocal(P, y)
+            return back([[e / y if c is None else e * c for e in r] for r in a], va, n)
+        if a is None or b is None:  # (a scalar is its multiple of the identity)
+            r, w = (b, l) if a is None else (a, n)
+            if len(r) != w:
+                raise ArithmeticError
+            zero = 0
+            if a is None:
+                a, m, n = [[x if i == j else zero for j in range(w)] for i in range(w)], w, w
+            else:
+                b = [[y if i == j else zero for j in range(w)] for i in range(w)]
+        return back([[e + g if op == "+" else e - g for e, g in zip(u, v)] for u, v in zip(a, b)], va, n)
+    except ArithmeticError as e:
+        if type(e) is not ArithmeticError:
+            raise
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, x.parent(), y.parent())) from None
+    except TypeError:
+        raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S)) from None
 
 
 def _held_ring(R, rows, kinds=("AlgebraicNumber", "AlgebraicReal")):
@@ -490,10 +733,9 @@ def _held_ring(R, rows, kinds=("AlgebraicNumber", "AlgebraicReal")):
             if not isinstance(x, (int, _F)):
                 if not (_has_variables(getattr(x, "_ring", None)) or type(x).__name__ in kinds):
                     return R
-                Q = x.parent()
-                if P is not None and P != Q:
+                P = x.parent() if P is None else _wider(P, x.parent())
+                if P is None:
                     return R
-                P = Q
         R = P or R
     return R
 

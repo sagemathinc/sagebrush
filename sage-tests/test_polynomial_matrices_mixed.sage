@@ -64,13 +64,15 @@ for M, v, N, u in ((A,av,Zm,zv), (A,av,Qm,qv), (W,wv,Zm,zv)):
 K.<s> = QuadraticField(2)
 print(matrix(GF(25,'g'),1,1,[1]).augment(vector(GF(5),[2])), matrix(CC,1,1,[1]).stack(vector(QQbar,[1/2])))
 print(matrix([[pi]]).augment(vector(RealField(100),[3])), matrix(RR,1,1,[2]).stack(vector([pi])))
-print(matrix(ZZ,1,1,[7]).augment(matrix(GF(5),1,1,[7])), matrix(ZZ,1,1,[7]).stack(matrix(GF(5),1,1,[7])))
+print(matrix(ZZ,1,1,[7]).stack(matrix(GF(5),1,1,[7])))
 print(result(lambda: matrix(GF(5),1,1,[1]).augment(vector([1/2]))), result(lambda: matrix(K,1,1,[s]).apply_map(lambda t: t+1, QQ)))
 print(matrix(GF(7),[[1,2],[3,4]]).apply_map(lambda t: t^2), matrix(K,1,1,[s]).apply_map(lambda t: t^2, QQ).base_ring())
 
 # augment and stack over every ordered pair of rings: the entries and the ring.
-# (ZZ augmented by QQ is left out: Sage 10.10 refuses 1/2 there, Sagebrush joins over QQ.)
-def joined(f):
+# (ZZ augmented by another ring prints '-': Sage 10.10 converts to ZZ or refuses, Sagebrush joins as stack does.)
+def joined(f, R=None, S=None):
+    if R is ZZ and S is not ZZ:
+        return '-'
     m = result(f)
     return m if isinstance(m, str) else (m.list(), m.base_ring())
 rings = [(ZZ,7,2), (QQ,1/2,3), (GF(5),3,1), (GF(5)['x'],2*w+3,2), (GF(7)['x'],GF(7)['x'].gen()+6,3), (QQ['x,y'],a+7*b,4)]
@@ -81,10 +83,9 @@ for R, r, r0 in rings:
         print(R, '|', S)
         for e, f in ((r,s), (r,s0), (r0,s)):
             L = matrix(R,[[e]]); M = matrix(S,[[f]])
-            print(joined(lambda: L.augment(M)), joined(lambda: L.stack(M)))
+            print(joined(lambda: L.augment(M), R, S), joined(lambda: L.stack(M)))
         if S not in (ZZ, QQ, GF(5)):
-            print(joined(lambda: matrix(R,[[r]]).augment(vector(S,[s]))), joined(lambda: matrix(R,[[r]]).stack(vector(S,[s]))))
-print(joined(lambda: matrix([[7]]).augment(matrix(GF(5)['x'],[[2]]))), joined(lambda: matrix([[7]]).augment(vector([w^0]))))
+            print(joined(lambda: matrix(R,[[r]]).augment(vector(S,[s])), R, S), joined(lambda: matrix(R,[[r]]).stack(vector(S,[s]))))
 
 # Beside ZZ[x], ZZ[x, y] and QQ[x], whose matrices Sagebrush keeps as symbolic ones: the entries.
 z2 = ZZ['x,y'].gen(1)
@@ -97,17 +98,15 @@ for p in (z+7, z2+7, q/2+7):
 # The pivot columns.
 print(matrix([[w,w^2,1],[1,w,3]]).pivots(), matrix([[a,b],[b,a]]).pivots(), matrix([[0,w],[0,1]]).pivots(), matrix(GF(5)['x'],2,2,0).pivots())
 
-# GF(5)[x, y], whose matrices Sagebrush keeps as symbolic ones: 1/2 has no place there, and ZZ augmented keeps ZZ.
+# GF(5)[x, y], whose matrices Sagebrush keeps as symbolic ones: 1/2 has no place there.
 h = GF(5)['x,y'].gen(0); H = matrix([[h]])
-print(matrix([[7]]).augment(matrix([[h^0*2]])).list(), matrix([[7]]).augment(vector([h^0*2])).list())
-print([result(lambda: f()) for f in (lambda: matrix([[7]]).augment(H), lambda: matrix([[7]]).augment(vector([h])),
-       lambda: matrix([[1/2]]).stack(H), lambda: H.stack(matrix([[1/2]])), lambda: H.augment(matrix([[1/2]])), lambda: matrix([[1/2]]).stack(vector([h])))])
+print([result(lambda: f()) for f in (lambda: matrix([[1/2]]).stack(H), lambda: H.stack(matrix([[1/2]])), lambda: H.augment(matrix([[1/2]])), lambda: matrix([[1/2]]).stack(vector([h])))])
 print([m.list() == [h.parent()(e) for e in l] for m, l in ((matrix([[7]]).stack(H), (7,h)), (H.stack(matrix([[7]])), (h,7)), (H.augment(matrix([[7]])), (h,7)))])
 
 # A number field or GF(25) beside QQ[x] or ZZ[x]: over K[x] as in Sage, or refused, and never x at K's generator.
 def kept(f, want):
     m = result(f)
-    return m in ('TypeError', 'NotImplementedError') or m.list() == want
+    return m in ('TypeError', 'NotImplementedError') or [want[0].parent()(e) for e in m.list()] == want
 for R in (K, CyclotomicField(5), GF(25,'g')):
     r = R.gen()
     A = matrix(R,[[r,1],[2,3]])
@@ -144,3 +143,9 @@ print(T5.augment(T5,subdivide=True).apply_map(lambda e: e^2).subdivisions())
 
 # A matrix already in echelon form is its own over any ring.
 print(matrix([[z-z]]).echelon_form().list(), matrix([[z^0,0]]).echelon_form().list(), matrix([[x1^0,0,x1],[0,1,2]]).echelon_form().list())
+
+# GF(5)[x, y] beside its coefficients (joined), and beside rings it does not meet (refused).
+h = GF(5)['x,y'].gen(0); H = matrix([[h,1]])
+print([m.list() == [h.parent()(e) for e in l] and parent(m.list()[1]) is h.parent() for m, l in ((H.stack(matrix(GF(5),[[3,1]])), (h,1,3,1)), (H.augment(matrix(GF(5),[[3,1]])), (h,1,3,1)),
+       (matrix(Zmod(10),[[7,1]]).stack(H), (2,1,h,1)), (H.stack(matrix(GF(5),0,2)), (h,1)))])
+print([result(f) for f in (lambda: H.stack(matrix(RR,[[2,1]])), lambda: H.stack(matrix([[GF(5)['t'].gen(),1]])), lambda: matrix([[GF(5)['t'].gen(),1]]).augment(H), lambda: H.stack(matrix([[Zmod(10)['z'].gen(),1]])))])

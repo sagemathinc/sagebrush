@@ -7,11 +7,16 @@
 import { Engine, installPythontex, withPythontex } from "./engine/pipeline.mjs";
 import { itemKey, MAX_RESULT, utf8len } from "./engine/sagetex.mjs";
 import * as pythontexCode from "./engine/pythontex.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 // (KaTeX stubbed: each formula drawn as its source)
 setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");
 const { NOT_HERE, NOT_EARLIER, NOT_FROM_DOC } = pythontexCode;
 import { readFileSync } from "node:fs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 900)); };
@@ -222,9 +227,9 @@ installPythontex(pythontexCode);
 // ---- no preview execution: the engine never loads Run's code or a session
 {
   const dir = new URL("./engine/", import.meta.url);
-  const srcs = ["pipeline.mjs", "demo-machine.mjs", "render.mjs", "sagetex.mjs", "tikz.mjs", "tikz-plot.mjs", "tikz-shared.mjs", "figures.mjs", "packages.mjs", "page.mjs"].map((f) => readFileSync(new URL(f, dir), "utf8"));
+  const srcs = ["pipeline.mjs", "demo-machine.mjs", "render.mjs", "sagetex.mjs", "tikz.mjs", "tikz-plot.mjs", "tikz-shared.mjs", "figures.mjs", "picture.mjs", "refnames.mjs", "sageshow.mjs", "frontmatter.mjs", "packages.mjs", "page.mjs"].map((f) => readFileSync(new URL(f, dir), "utf8"));
   const imports = srcs.flatMap((s) => [...s.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]));
-  check("no-preview-execution", imports.length > 0 && imports.every((f) => /^\.\/(incremental-demo|render|demo-machine|sagetex|symbols|shim|tikz|tikz-plot|tikz-shared|figures|packages|page|implied)\.mjs$|^\.\.\/core\//.test(f)) && srcs.every((s) => !/\bsessionOf\(|\.execute\(/.test(s)), imports);
+  check("no-preview-execution", imports.length > 0 && imports.every((f) => /^\.\/(incremental-demo|render|demo-machine|sagetex|symbols|shim|tikz|tikz-plot|tikz-shared|figures|picture|frontmatter|packages|page|implied)\.mjs$|^\.\.\/core\//.test(f)) && srcs.every((s) => !/\bsessionOf\(|\.execute\(/.test(s)), imports);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

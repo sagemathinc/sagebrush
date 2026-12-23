@@ -1,0 +1,382 @@
+QQ A.inverse() ([1, -x, 0, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.inverse() ([y/(x*y - 1), (-1)/(x*y - 1), (-1)/(x*y - 1), x/(x*y - 1)], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.inverse() ZeroDivisionError
+QQ D.inverse() ArithmeticError
+QQ I.inverse() [x*y/(-x + y), (-x)/(-x + y), (-x)/(-x + y), 1/(-x + y)]
+QQ A.rref() ([1, 0, 0, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.rref() ([1, 0, 0, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.rref() ([1, y/x, 0, 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ D.rref() ([1, 0, (-y^2 + x)/(x^2 - y), 0, 1, (x*y - 1)/(x^2 - y)], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ I.rref() [1, 0, 0, 1]
+QQ A.rank() 2
+QQ B.rank() 2
+QQ C.rank() 1
+QQ D.rank() 2
+QQ I.rank() 2
+QQ A.pivots() (0, 1)
+QQ B.pivots() (0, 1)
+QQ C.pivots() (0,)
+QQ D.pivots() (0, 1)
+QQ I.pivots() (0, 1)
+QQ A.nullity() 0
+QQ B.nullity() 0
+QQ C.nullity() 1
+QQ D.nullity() 0
+QQ I.nullity() 0
+QQ A.is_invertible() True
+QQ B.is_invertible() False
+QQ C.is_invertible() False
+QQ D.is_invertible() False
+QQ I.is_invertible() True
+QQ A.subs(x=2) [1, 2, 0, 1]
+QQ B.subs(x=2) [2, 1, 1, y]
+QQ C.subs(x=2) [2, y, 4, 2*y]
+QQ D.subs(x=2) [2, y, 1, 1, 2, y]
+QQ I.subs(x=2) [1/2, 1, 1, y]
+QQ A.det() 1
+QQ B.det() x*y - 1
+QQ C.det() 0
+QQ D.det() ValueError
+QQ I.det() (-x + y)/x
+QQ A.solve_right(vector([0, 1])) ([-x, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.solve_right(vector([0, 1])) ([(-1)/(x*y - 1), x/(x*y - 1)], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.solve_right(vector([0, 1])) ValueError
+QQ D.solve_right(vector([0, 1])) ([(-y)/(x^2 - y), x/(x^2 - y), 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ I.solve_right(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+QQ A.solve_left(vector([0, 1])) ([0, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.solve_left(vector([0, 1])) ([(-1)/(x*y - 1), x/(x*y - 1)], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.solve_left(vector([0, 1])) ValueError
+QQ D.solve_left(vector([0, 1])) ValueError
+QQ I.solve_left(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+QQ A.solve_right(vector([p, 1])) ([0, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.solve_right(vector([p, 1])) ([1, 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.solve_right(vector([p, 1])) ValueError
+QQ D.solve_right(vector([p, 1])) ([1, 0, 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ I.solve_right(vector([p, 1])) [(x^2*y - x)/(-x + y), (-x^2 + 1)/(-x + y)]
+QQ A.solve_right(vector([1/p, 1])) ([(-x^2 + 1)/x, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.solve_right(vector([1/p, 1])) ([(-x + y)/(x^2*y - x), (x^2 - 1)/(x^2*y - x)], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.solve_right(vector([1/p, 1])) ([1/x^2, 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ D.solve_right(vector([1/p, 1])) ([(-y + 1)/(x^2 - y), (x^2 - 1)/(x^3 - x*y), 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ I.solve_right(vector([1/p, 1])) [1, 0]
+QQ A.solve_right(vector([p, p*p])) ([-x^3 + x, x^2], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.solve_right(vector([p, p*p])) ([(-x^2 + x*y)/(x*y - 1), (x^3 - x)/(x*y - 1)], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.solve_right(vector([p, p*p])) ([1, 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ D.solve_right(vector([p, p*p])) ([(-x^2*y + x^2)/(x^2 - y), (x^3 - x)/(x^2 - y), 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ I.solve_right(vector([p, p*p])) [x^2, 0]
+QQ A.solve_right(B) ([0, -x*y + 1, 1, y], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.solve_right(B) ([1, 0, 0, 1], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.solve_right(B) ValueError
+QQ D.solve_right(B) ([1, (-y^2 + x)/(x^2 - y), 0, (x*y - 1)/(x^2 - y), 0, 0], Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field)
+QQ I.solve_right(B) [(x^2*y - x)/(-x + y), 0, (-x^2 + 1)/(-x + y), 1]
+QQ A.solve_right(vector([1])) ValueError
+QQ B.solve_right(vector([1])) ValueError
+QQ C.solve_right(vector([1])) ValueError
+QQ D.solve_right(vector([1])) ValueError
+QQ I.solve_right(vector([1])) ValueError
+QQ A.echelon_form() ([1, 0, 0, 1], Multivariate Polynomial Ring in x, y over Rational Field)
+QQ B.echelon_form() ([1, y, 0, -x*y + 1], Multivariate Polynomial Ring in x, y over Rational Field)
+QQ C.echelon_form() ([x, y, x^2, x*y], Multivariate Polynomial Ring in x, y over Rational Field)
+QQ D.echelon_form() ([1, x, y, 0, -x^2 + y, -x*y + 1], Multivariate Polynomial Ring in x, y over Rational Field)
+QQ I.echelon_form() [1, 0, 0, 1]
+QQ True True True True
+GF5 A.inverse() [1, -x, 0, 1]
+GF5 B.inverse() [y/(x*y - 1), (-1)/(x*y - 1), (-1)/(x*y - 1), x/(x*y - 1)]
+GF5 C.inverse() ZeroDivisionError
+GF5 D.inverse() ArithmeticError
+GF5 I.inverse() [x*y/(-x + y), (-x)/(-x + y), (-x)/(-x + y), 1/(-x + y)]
+GF5 A.rref() [1, 0, 0, 1]
+GF5 B.rref() [1, 0, 0, 1]
+GF5 C.rref() [1, y/x, 0, 0]
+GF5 D.rref() [1, 0, (-y^2 + x)/(x^2 - y), 0, 1, (x*y - 1)/(x^2 - y)]
+GF5 I.rref() [1, 0, 0, 1]
+GF5 A.rank() 2
+GF5 B.rank() 2
+GF5 C.rank() 1
+GF5 D.rank() 2
+GF5 I.rank() 2
+GF5 A.pivots() (0, 1)
+GF5 B.pivots() (0, 1)
+GF5 C.pivots() (0,)
+GF5 D.pivots() (0, 1)
+GF5 I.pivots() (0, 1)
+GF5 A.nullity() 0
+GF5 B.nullity() 0
+GF5 C.nullity() 1
+GF5 D.nullity() 0
+GF5 I.nullity() 0
+GF5 A.is_invertible() True
+GF5 B.is_invertible() False
+GF5 C.is_invertible() False
+GF5 D.is_invertible() False
+GF5 I.is_invertible() True
+GF5 A.det() 1
+GF5 B.det() x*y - 1
+GF5 C.det() 0
+GF5 D.det() ValueError
+GF5 I.det() (-x + y)/x
+GF5 A.solve_right(vector([0, 1])) [-x, 1]
+GF5 B.solve_right(vector([0, 1])) [(-1)/(x*y - 1), x/(x*y - 1)]
+GF5 C.solve_right(vector([0, 1])) ValueError
+GF5 D.solve_right(vector([0, 1])) [(-y)/(x^2 - y), x/(x^2 - y), 0]
+GF5 I.solve_right(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+GF5 A.solve_left(vector([0, 1])) [0, 1]
+GF5 B.solve_left(vector([0, 1])) [(-1)/(x*y - 1), x/(x*y - 1)]
+GF5 C.solve_left(vector([0, 1])) ValueError
+GF5 D.solve_left(vector([0, 1])) ValueError
+GF5 I.solve_left(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+GF5 A.solve_right(vector([p, 1])) [0, 1]
+GF5 B.solve_right(vector([p, 1])) [1, 0]
+GF5 C.solve_right(vector([p, 1])) ValueError
+GF5 D.solve_right(vector([p, 1])) [1, 0, 0]
+GF5 I.solve_right(vector([p, 1])) [(x^2*y - x)/(-x + y), (-x^2 + 1)/(-x + y)]
+GF5 A.solve_right(vector([1/p, 1])) [(-x^2 + 1)/x, 1]
+GF5 B.solve_right(vector([1/p, 1])) [(-x + y)/(x^2*y - x), (x^2 - 1)/(x^2*y - x)]
+GF5 C.solve_right(vector([1/p, 1])) [1/x^2, 0]
+GF5 D.solve_right(vector([1/p, 1])) [(-y + 1)/(x^2 - y), (x^2 - 1)/(x^3 - x*y), 0]
+GF5 I.solve_right(vector([1/p, 1])) [1, 0]
+GF5 A.solve_right(vector([p, p*p])) [-x^3 + x, x^2]
+GF5 B.solve_right(vector([p, p*p])) [(-x^2 + x*y)/(x*y - 1), (x^3 - x)/(x*y - 1)]
+GF5 C.solve_right(vector([p, p*p])) [1, 0]
+GF5 D.solve_right(vector([p, p*p])) [(-x^2*y + x^2)/(x^2 - y), (x^3 - x)/(x^2 - y), 0]
+GF5 I.solve_right(vector([p, p*p])) [x^2, 0]
+GF5 A.solve_right(B) [0, -x*y + 1, 1, y]
+GF5 B.solve_right(B) [1, 0, 0, 1]
+GF5 C.solve_right(B) ValueError
+GF5 D.solve_right(B) [1, (-y^2 + x)/(x^2 - y), 0, (x*y - 1)/(x^2 - y), 0, 0]
+GF5 I.solve_right(B) [(x^2*y - x)/(-x + y), 0, (-x^2 + 1)/(-x + y), 1]
+GF5 A.solve_right(vector([1])) ValueError
+GF5 B.solve_right(vector([1])) ValueError
+GF5 C.solve_right(vector([1])) ValueError
+GF5 D.solve_right(vector([1])) ValueError
+GF5 I.solve_right(vector([1])) ValueError
+GF5 A.echelon_form() [1, 0, 0, 1]
+GF5 B.echelon_form() [1, y, 0, -x*y + 1]
+GF5 C.echelon_form() [x, y, x^2, x*y]
+GF5 D.echelon_form() [1, x, y, 0, -x^2 + y, -x*y + 1]
+GF5 I.echelon_form() [1, 0, 0, 1]
+GF5 True True True True
+K A.inverse() [1, -x, 0, 1]
+K B.inverse() [y/(x*y - 1), (-1)/(x*y - 1), (-1)/(x*y - 1), x/(x*y - 1)]
+K C.inverse() ZeroDivisionError
+K D.inverse() ArithmeticError
+K I.inverse() [x*y/(-x + y), (-x)/(-x + y), (-x)/(-x + y), 1/(-x + y)]
+K A.rref() [1, 0, 0, 1]
+K B.rref() [1, 0, 0, 1]
+K C.rref() [1, y/x, 0, 0]
+K D.rref() [1, 0, (-y^2 + x)/(x^2 - y), 0, 1, (x*y - 1)/(x^2 - y)]
+K I.rref() [1, 0, 0, 1]
+K A.rank() 2
+K B.rank() 2
+K C.rank() 1
+K D.rank() 2
+K I.rank() 2
+K A.pivots() (0, 1)
+K B.pivots() (0, 1)
+K C.pivots() (0,)
+K D.pivots() (0, 1)
+K I.pivots() (0, 1)
+K A.nullity() 0
+K B.nullity() 0
+K C.nullity() 1
+K D.nullity() 0
+K I.nullity() 0
+K A.is_invertible() True
+K B.is_invertible() False
+K C.is_invertible() False
+K D.is_invertible() False
+K I.is_invertible() True
+K A.det() 1
+K B.det() x*y - 1
+K C.det() 0
+K D.det() ValueError
+K I.det() (-x + y)/x
+K A.solve_right(vector([0, 1])) [-x, 1]
+K B.solve_right(vector([0, 1])) [(-1)/(x*y - 1), x/(x*y - 1)]
+K C.solve_right(vector([0, 1])) ValueError
+K D.solve_right(vector([0, 1])) [(-y)/(x^2 - y), x/(x^2 - y), 0]
+K I.solve_right(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+K A.solve_left(vector([0, 1])) [0, 1]
+K B.solve_left(vector([0, 1])) [(-1)/(x*y - 1), x/(x*y - 1)]
+K C.solve_left(vector([0, 1])) ValueError
+K D.solve_left(vector([0, 1])) ValueError
+K I.solve_left(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+K A.solve_right(vector([p, 1])) [0, 1]
+K B.solve_right(vector([p, 1])) [1, 0]
+K C.solve_right(vector([p, 1])) ValueError
+K D.solve_right(vector([p, 1])) [1, 0, 0]
+K I.solve_right(vector([p, 1])) [(x^2*y - x)/(-x + y), (-x^2 + 1)/(-x + y)]
+K A.solve_right(vector([1/p, 1])) [(-x^2 + 1)/x, 1]
+K B.solve_right(vector([1/p, 1])) [(-x + y)/(x^2*y - x), (x^2 - 1)/(x^2*y - x)]
+K C.solve_right(vector([1/p, 1])) [1/x^2, 0]
+K D.solve_right(vector([1/p, 1])) [(-y + 1)/(x^2 - y), (x^2 - 1)/(x^3 - x*y), 0]
+K I.solve_right(vector([1/p, 1])) [1, 0]
+K A.solve_right(vector([p, p*p])) [-x^3 + x, x^2]
+K B.solve_right(vector([p, p*p])) [(-x^2 + x*y)/(x*y - 1), (x^3 - x)/(x*y - 1)]
+K C.solve_right(vector([p, p*p])) [1, 0]
+K D.solve_right(vector([p, p*p])) [(-x^2*y + x^2)/(x^2 - y), (x^3 - x)/(x^2 - y), 0]
+K I.solve_right(vector([p, p*p])) [x^2, 0]
+K A.solve_right(B) [0, -x*y + 1, 1, y]
+K B.solve_right(B) [1, 0, 0, 1]
+K C.solve_right(B) ValueError
+K D.solve_right(B) [1, (-y^2 + x)/(x^2 - y), 0, (x*y - 1)/(x^2 - y), 0, 0]
+K I.solve_right(B) [(x^2*y - x)/(-x + y), 0, (-x^2 + 1)/(-x + y), 1]
+K A.solve_right(vector([1])) ValueError
+K B.solve_right(vector([1])) ValueError
+K C.solve_right(vector([1])) ValueError
+K D.solve_right(vector([1])) ValueError
+K I.solve_right(vector([1])) ValueError
+K A.echelon_form() [1, 0, 0, 1]
+K B.echelon_form() [1, y, 0, -x*y + 1]
+K C.echelon_form() [x, y, x^2, x*y]
+K D.echelon_form() [1, x, y, 0, -x^2 + y, -x*y + 1]
+K I.echelon_form() [1, 0, 0, 1]
+K True True True True
+ZZ A.inverse() [1, -x, 0, 1]
+ZZ B.inverse() [y/(x*y - 1), (-1)/(x*y - 1), (-1)/(x*y - 1), x/(x*y - 1)]
+ZZ C.inverse() ZeroDivisionError
+ZZ D.inverse() ArithmeticError
+ZZ I.inverse() [x*y/(-x + y), (-x)/(-x + y), (-x)/(-x + y), 1/(-x + y)]
+ZZ A.rref() [1, 0, 0, 1]
+ZZ B.rref() [1, 0, 0, 1]
+ZZ C.rref() [1, y/x, 0, 0]
+ZZ D.rref() [1, 0, (-y^2 + x)/(x^2 - y), 0, 1, (x*y - 1)/(x^2 - y)]
+ZZ I.rref() [1, 0, 0, 1]
+ZZ A.rank() 2
+ZZ C.rank() 1
+ZZ A.pivots() (0, 1)
+ZZ C.pivots() (0,)
+ZZ A.nullity() 0
+ZZ C.nullity() 1
+ZZ A.is_invertible() True
+ZZ B.is_invertible() False
+ZZ C.is_invertible() False
+ZZ D.is_invertible() False
+ZZ I.is_invertible() True
+ZZ A.det() 1
+ZZ B.det() x*y - 1
+ZZ C.det() 0
+ZZ D.det() ValueError
+ZZ I.det() (-x + y)/x
+ZZ A.solve_right(vector([0, 1])) [-x, 1]
+ZZ B.solve_right(vector([0, 1])) [(-1)/(x*y - 1), x/(x*y - 1)]
+ZZ C.solve_right(vector([0, 1])) ValueError
+ZZ D.solve_right(vector([0, 1])) [(-y)/(x^2 - y), x/(x^2 - y), 0]
+ZZ I.solve_right(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+ZZ A.solve_left(vector([0, 1])) [0, 1]
+ZZ B.solve_left(vector([0, 1])) [(-1)/(x*y - 1), x/(x*y - 1)]
+ZZ C.solve_left(vector([0, 1])) ValueError
+ZZ D.solve_left(vector([0, 1])) ValueError
+ZZ I.solve_left(vector([0, 1])) [(-x)/(-x + y), 1/(-x + y)]
+ZZ A.solve_right(vector([p, 1])) [0, 1]
+ZZ B.solve_right(vector([p, 1])) [1, 0]
+ZZ C.solve_right(vector([p, 1])) ValueError
+ZZ D.solve_right(vector([p, 1])) [1, 0, 0]
+ZZ I.solve_right(vector([p, 1])) [(x^2*y - x)/(-x + y), (-x^2 + 1)/(-x + y)]
+ZZ A.solve_right(vector([1/p, 1])) [(-x^2 + 1)/x, 1]
+ZZ B.solve_right(vector([1/p, 1])) [(-x + y)/(x^2*y - x), (x^2 - 1)/(x^2*y - x)]
+ZZ C.solve_right(vector([1/p, 1])) [1/x^2, 0]
+ZZ D.solve_right(vector([1/p, 1])) [(-y + 1)/(x^2 - y), (x^2 - 1)/(x^3 - x*y), 0]
+ZZ I.solve_right(vector([1/p, 1])) [1, 0]
+ZZ A.solve_right(vector([p, p*p])) [-x^3 + x, x^2]
+ZZ B.solve_right(vector([p, p*p])) [(-x^2 + x*y)/(x*y - 1), (x^3 - x)/(x*y - 1)]
+ZZ C.solve_right(vector([p, p*p])) [1, 0]
+ZZ D.solve_right(vector([p, p*p])) [(-x^2*y + x^2)/(x^2 - y), (x^3 - x)/(x^2 - y), 0]
+ZZ I.solve_right(vector([p, p*p])) [x^2, 0]
+ZZ A.solve_right(B) [0, -x*y + 1, 1, y]
+ZZ B.solve_right(B) [1, 0, 0, 1]
+ZZ C.solve_right(B) ValueError
+ZZ D.solve_right(B) [1, (-y^2 + x)/(x^2 - y), 0, (x*y - 1)/(x^2 - y), 0, 0]
+ZZ I.solve_right(B) [(x^2*y - x)/(-x + y), 0, (-x^2 + 1)/(-x + y), 1]
+ZZ A.solve_right(vector([1])) ValueError
+ZZ B.solve_right(vector([1])) ValueError
+ZZ C.solve_right(vector([1])) ValueError
+ZZ D.solve_right(vector([1])) ValueError
+ZZ I.solve_right(vector([1])) ValueError
+ZZ True True True True
+GF4 A.inverse() [1, x, 0, 1]
+GF4 B.inverse() [y/(x*y + 1), 1/(x*y + 1), 1/(x*y + 1), x/(x*y + 1)]
+GF4 C.inverse() ZeroDivisionError
+GF4 D.inverse() ArithmeticError
+GF4 I.inverse() [x*y/(x + y), x/(x + y), x/(x + y), 1/(x + y)]
+GF4 A.rref() [1, 0, 0, 1]
+GF4 B.rref() [1, 0, 0, 1]
+GF4 C.rref() [1, y/x, 0, 0]
+GF4 D.rref() [1, 0, (y^2 + x)/(x^2 + y), 0, 1, (x*y + 1)/(x^2 + y)]
+GF4 I.rref() [1, 0, 0, 1]
+GF4 A.rank() 2
+GF4 B.rank() 2
+GF4 C.rank() 1
+GF4 D.rank() 2
+GF4 I.rank() 2
+GF4 A.pivots() (0, 1)
+GF4 B.pivots() (0, 1)
+GF4 C.pivots() (0,)
+GF4 D.pivots() (0, 1)
+GF4 I.pivots() (0, 1)
+GF4 A.nullity() 0
+GF4 B.nullity() 0
+GF4 C.nullity() 1
+GF4 D.nullity() 0
+GF4 I.nullity() 0
+GF4 A.is_invertible() True
+GF4 B.is_invertible() False
+GF4 C.is_invertible() False
+GF4 D.is_invertible() False
+GF4 I.is_invertible() True
+GF4 A.det() 1
+GF4 B.det() x*y + 1
+GF4 C.det() 0
+GF4 D.det() ValueError
+GF4 I.det() (x + y)/x
+GF4 A.solve_right(vector([0, 1])) [x, 1]
+GF4 B.solve_right(vector([0, 1])) [1/(x*y + 1), x/(x*y + 1)]
+GF4 C.solve_right(vector([0, 1])) ValueError
+GF4 D.solve_right(vector([0, 1])) [y/(x^2 + y), x/(x^2 + y), 0]
+GF4 I.solve_right(vector([0, 1])) [x/(x + y), 1/(x + y)]
+GF4 A.solve_left(vector([0, 1])) [0, 1]
+GF4 B.solve_left(vector([0, 1])) [1/(x*y + 1), x/(x*y + 1)]
+GF4 C.solve_left(vector([0, 1])) ValueError
+GF4 D.solve_left(vector([0, 1])) ValueError
+GF4 I.solve_left(vector([0, 1])) [x/(x + y), 1/(x + y)]
+GF4 A.solve_right(vector([p, 1])) [0, 1]
+GF4 B.solve_right(vector([p, 1])) [1, 0]
+GF4 C.solve_right(vector([p, 1])) ValueError
+GF4 D.solve_right(vector([p, 1])) [1, 0, 0]
+GF4 I.solve_right(vector([p, 1])) [(x^2*y + x)/(x + y), (x^2 + 1)/(x + y)]
+GF4 A.solve_right(vector([1/p, 1])) [(x^2 + 1)/x, 1]
+GF4 B.solve_right(vector([1/p, 1])) [(x + y)/(x^2*y + x), (x^2 + 1)/(x^2*y + x)]
+GF4 C.solve_right(vector([1/p, 1])) [1/x^2, 0]
+GF4 D.solve_right(vector([1/p, 1])) [(y + 1)/(x^2 + y), (x^2 + 1)/(x^3 + x*y), 0]
+GF4 I.solve_right(vector([1/p, 1])) [1, 0]
+GF4 A.solve_right(vector([p, p*p])) [x^3 + x, x^2]
+GF4 B.solve_right(vector([p, p*p])) [(x^2 + x*y)/(x*y + 1), (x^3 + x)/(x*y + 1)]
+GF4 C.solve_right(vector([p, p*p])) [1, 0]
+GF4 D.solve_right(vector([p, p*p])) [(x^2*y + x^2)/(x^2 + y), (x^3 + x)/(x^2 + y), 0]
+GF4 I.solve_right(vector([p, p*p])) [x^2, 0]
+GF4 A.solve_right(B) [0, x*y + 1, 1, y]
+GF4 B.solve_right(B) [1, 0, 0, 1]
+GF4 C.solve_right(B) ValueError
+GF4 D.solve_right(B) [1, (y^2 + x)/(x^2 + y), 0, (x*y + 1)/(x^2 + y), 0, 0]
+GF4 I.solve_right(B) [(x^2*y + x)/(x + y), 0, (x^2 + 1)/(x + y), 1]
+GF4 A.solve_right(vector([1])) ValueError
+GF4 B.solve_right(vector([1])) ValueError
+GF4 C.solve_right(vector([1])) ValueError
+GF4 D.solve_right(vector([1])) ValueError
+GF4 I.solve_right(vector([1])) ValueError
+GF4 A.echelon_form() [1, 0, 0, 1]
+GF4 B.echelon_form() [1, y, 0, x*y + 1]
+GF4 C.echelon_form() [x, y, x^2, x*y]
+GF4 D.echelon_form() [1, x, y, 0, x^2 + y, x*y + 1]
+GF4 I.echelon_form() [1, 0, 0, 1]
+GF4 True True True True
+[x 4]
+[4 x] True [  1 4*x]
+[  0   1]
+QQ True True False True False
+QQ [1/x, y, x, y] [x, y, 1/x, x/y] [x, y, 1, 1/y]
+GF5 True True False True False
+GF5 [1/x, y, x, y] [x, y, 1/x, x/y] [x, y, 1, 1/y]
+K True True False True False
+K [1/x, y, x, y] [x, y, 1/x, x/y] [x, y, 1, 1/y]
+ZZ True True False True False
+ZZ [1/x, y, x, y] [x, y, 1/x, x/y] [x, y, 1, 1/y]

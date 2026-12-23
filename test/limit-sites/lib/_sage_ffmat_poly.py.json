@@ -4,6 +4,16 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusal: == where a number field meets another field through its embedding, which is not modelled (only its rational numbers are compared there); not a size or work limit"
  },
+ "lib/_sage_ffmat_poly.py :: _entry_by_entry :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) from None #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "the common ring of the two (such as Frac(QQ[x])[y]) is not available for matrices yet"
+ },
+ "lib/_sage_ffmat_poly.py :: _entry_by_entry :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, x.parent(), y.parent())) from None #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "the two rings have no common ring, a TypeError as in Sage"
+ },
  "lib/_sage_ffmat_poly.py :: _ff_poly_work :: raise NotImplementedError(\"polynomial matrix operation exceeds the ff.work budget\") #0": {
   "class": "3",
   "disposition": {
@@ -13,7 +23,22 @@
   },
   "owner": "Sage polynomial matrices"
  },
- "lib/_sage_ffmat_poly.py :: _mpoly_echelon :: available = _limits.finalize()[\"poly.work\"] #0": {
+ "lib/_sage_ffmat_poly.py :: _meeting :: except (NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "tries the coercion that the two rings may have; the answer where there is none is decided after it"
+ },
+ "lib/_sage_ffmat_poly.py :: _meeting :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "tries the coercion that the two rings may have; the answer where there is none is decided after it"
+ },
+ "lib/_sage_ffmat_poly.py :: _met :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ( #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "the two rings have no common ring, a TypeError as in Sage"
+ },
+ "lib/_sage_ffmat_poly.py :: _mpoly_admit :: available = _limits.finalize()[\"poly.work\"] #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -22,11 +47,11 @@
   },
   "owner": "Sage polynomial matrices"
  },
- "lib/_sage_ffmat_poly.py :: _mpoly_echelon :: import _limits #0": {
+ "lib/_sage_ffmat_poly.py :: _mpoly_admit :: import _limits #0": {
   "class": "none",
   "owner": "Sage polynomial matrices"
  },
- "lib/_sage_ffmat_poly.py :: _mpoly_echelon.admit :: raise NotImplementedError(\"multivariate echelon form exceeds the poly.work budget\") #0": {
+ "lib/_sage_ffmat_poly.py :: _mpoly_admit.admit :: raise NotImplementedError(\"multivariate echelon form exceeds the poly.work budget\") #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -35,7 +60,11 @@
   },
   "owner": "Sage polynomial matrices"
  },
- "lib/_sage_ffmat_poly.py :: _poly_det :: available = _limits.finalize()[\"poly.work\"] if mp else None #0": {
+ "lib/_sage_ffmat_poly.py :: _mpoly_solve :: raise NotImplementedError(\"solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings"
+ },
+ "lib/_sage_ffmat_poly.py :: _poly_charpoly :: available = _limits.finalize()[\"poly.work\"] if mp else None #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -44,11 +73,11 @@
   },
   "owner": "Sage polynomial matrices"
  },
- "lib/_sage_ffmat_poly.py :: _poly_det :: import _limits #0": {
+ "lib/_sage_ffmat_poly.py :: _poly_charpoly :: import _limits #0": {
   "class": "none",
   "owner": "Sage polynomial matrices"
  },
- "lib/_sage_ffmat_poly.py :: _poly_det.dot :: raise NotImplementedError(\"a multivariate determinant exceeds the poly.work budget\") #0": {
+ "lib/_sage_ffmat_poly.py :: _poly_charpoly.dot :: raise NotImplementedError(\"a multivariate determinant exceeds the poly.work budget\") #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -66,6 +95,10 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusal: == where a number field meets another field through its embedding, which is not modelled (only its rational numbers are compared there); not a size or work limit"
+ },
+ "lib/_sage_ffmat_poly.py :: _poly_solve_right :: raise NotImplementedError(\"solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings"
  },
  "lib/_sage_ffmat_poly.py :: _random_poly_matrix :: raise NotImplementedError(\"unsupported polynomial matrix randomization options\") #0": {
   "class": "coverage",
