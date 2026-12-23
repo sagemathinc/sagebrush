@@ -35,3 +35,7 @@ test("a patch's edge is as wide as Matplotlib 3.11.1's, and its dashes as long: 
     assert.ok(Math.abs(ink(got[i]) - ink(line)) <= 0.1 * ink(line), `${name}: ${got[i]}, Matplotlib ${line}`);
   });
 });
+
+test("pies' wedges, shadows, texts and errors, and a patch's dashes are Matplotlib 3.11.1's (test/mpl_pie_rules.out is its output)", () => {
+  assert.equal(run("mpl_pie_rules.py"), read("mpl_pie_rules.out"));
+});

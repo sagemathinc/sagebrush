@@ -2031,6 +2031,9 @@ def _handle_artist(p):
             r._edge_rc = None
         if o.get("lw_rc") is not None:
             r._lw_rc = o["lw_rc"]
+        if o.get("patch_dash") is not None:
+            r._ls, r._dash0 = o["patch_dash"]
+            r._scale_dash()
         r._prim = p
         return r
     if p.kind == "axline":
@@ -2102,7 +2105,7 @@ def _patch_prim(p, face_default, proxy=False):
     rc_edge = getattr(p, "_edge_rc", None if p._fill else "black")
     edge = css(p._edge) if p._edge is not None else (css(rc_edge) if rc_edge is not None else None)
     # (the outline's linestyle: 'none' draws none, a dashed one dashed, as matplotlib's; solid otherwise)
-    ls = getattr(p, "_ls", None)
+    ls = p._ls
     if isinstance(ls, str) and ls in ("none", "None", " ", ""):
         edge = None
     lab = p._label
@@ -2115,8 +2118,9 @@ def _patch_prim(p, face_default, proxy=False):
     if not getattr(p, "_closed", True) and not proxy:
         # (an open Polygon's outline not closed back to its start, as matplotlib's: its face filled as closed)
         opts["open"] = True
-    if not proxy and getattr(p, "_subpaths", None):
-        opts["subpaths"] = p._subpaths()
+    if not proxy and hasattr(p, "_subpaths"):
+        opts["subpaths"], opts["data_bbox"] = p._subpaths(), p._box()
+    opts.update({k: v for k, v in p._show_options().items() if v is not ({"clip": True, "hidden": False}.get(k))})
     if edge is not None:
         opts["edgecolor"] = edge
         # (a negative width drawn as its size, as matplotlib's renderers draw it; in points, drawn in pixels)
@@ -2124,13 +2128,11 @@ def _patch_prim(p, face_default, proxy=False):
         opts["linewidth"], opts["thickness"] = width, abs(width) * PT
         if isinstance(ls, str) and ls in ("--", "dashed", ":", "dotted", "-.", "dashdot"):
             opts["linestyle"] = ls
-        if ls is not None:
-            # (the dashes as long as matplotlib's: its patterns times the width)
-            dash = _patches_mod()._patch_dashes(ls, abs(width))
-            if dash:
-                opts["dash"] = dash
-                if not isinstance(ls, str) and ls[0]:
-                    opts["dash_offset"] = float(ls[0]) * abs(width) * PT
+        dash, off = p._dash_svg()
+        if dash:
+            opts["dash"], opts["patch_dash"] = dash, (ls, p._dash0)
+            if off:
+                opts["dash_offset"] = off
         if p._alpha is not None:
             opts["edge_alpha"] = p._alpha
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
@@ -2580,15 +2582,11 @@ def _pie_wedge_class():
 
             def set_label(self, s):
                 # (the legend's entry too, as matplotlib's; an empty label none)
-                self._label = s
-                self._drawn_props()
-
-            def _drawn_props(self):
+                self._label = None if s is None else str(s)
                 if self._prim is not None:
                     s = self._label
-                    self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
-                    self._prim.options["wedge"] = True
-                    super()._drawn_props()
+                    self._prim.options.update(label=None if s is None or s == "" or s.startswith("_") else s,
+                                              label_given="" if s is None else s, wedge=True)
         _PieWedge.__qualname__ = "_PieWedge"
         _PieWedge.__module__ = __name__
         cls = globals()["_PieWedge"] = _PieWedge
@@ -6328,6 +6326,9 @@ class Axes:
         if radius <= 0:
             raise ValueError("'radius' must be a positive number, not %s" % (radius,))
         x_c, y_c = float(center[0]), float(center[1])
+        if colors is not None:
+            import itertools
+            colors = itertools.cycle(colors)
         wedges, label_texts, pct_texts = [], [], []
         radius = float(radius)
         # (in turns, as matplotlib's: theta1 = startangle / 360, each wedge from theta1 to theta1 +- its fraction, in
@@ -6339,23 +6340,28 @@ class Axes:
             cx, cy = x_c + float(expl) * math.cos(thetam), y_c + float(expl) * math.sin(thetam)
             d1, d2 = float(360. * min(theta1, theta2)), float(360. * max(theta1, theta2))
             w = _pie_wedge_class()((cx, cy), radius, d1, d2, label=label,
-                                   facecolor=colors[i % len(colors)] if colors else self._color(None, True))
-            w._set_props(wedgeprops or {}, "Wedge")
+                                   facecolor=self._color(None, True) if colors is None else next(colors), clip_on=False)
+            w._set_props(wedgeprops or {}, "Wedge", what="pie(wedgeprops=...)")
             w._prim = self._add(_patch_prim(w, w._face_default))
             w._prim._patch, w.axes = w, self
-            w._drawn_props()
+            w.set_label(w._label)
             if shadow:
-                self._pie_shadow(w, shadow if isinstance(shadow, dict) else {})
+                # (behind it, matplotlib.patches.Shadow)
+                from matplotlib.patches import Shadow
+                s = Shadow(w, **{"ox": -0.02, "oy": -0.02, "label": "_nolegend_", **(shadow if isinstance(shadow, dict) else {})})
+                s._prim = self._add(_patch_prim(s, None))
+                s._prim._patch, s.axes = s, self
+                s._prim.options["wedge"] = True
             thetam = 2 * math.pi * 0.5 * (w.theta1 + w.theta2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
             wedges.append(w)
             (cx, cy), r = w.center, w.r
             if labeldistance is not None:
                 xt = cx + labeldistance * r * math.cos(thetam)
                 yt = cy + labeldistance * r * math.sin(thetam)
-                props = {"fontsize": rcParams["xtick.labelsize"], "ha": "left" if xt > 0 else "right"}
+                props = {"fontsize": rcParams["xtick.labelsize"], "horizontalalignment": "left" if xt > 0 else "right"}
                 if rotatelabels:
                     # (read outwards from the pie, as matplotlib's)
-                    props.update(va="bottom" if yt > 0 else "top", rotation=math.degrees(thetam) + (0 if xt > 0 else 180))
+                    props.update(verticalalignment="bottom" if yt > 0 else "top", rotation=math.degrees(thetam) + (0 if xt > 0 else 180))
                 label_texts.append(self._pie_text(xt, yt, label, props, textprops))
             if autopct is not None:
                 if isinstance(autopct, str):
@@ -6366,7 +6372,7 @@ class Axes:
                 else:
                     raise TypeError("autopct must be callable or a format string")
                 pct_texts.append(self._pie_text(cx + pctdistance * r * math.cos(thetam),
-                                                cy + pctdistance * r * math.sin(thetam), txt, {"ha": "center"}, textprops))
+                                                cy + pctdistance * r * math.sin(thetam), txt, {"horizontalalignment": "center"}, textprops))
             theta1 = theta2
         if hatch is not None:
             _not_drawn("pie", "hatch")
@@ -6392,39 +6398,27 @@ class Axes:
 
     def _pie_text(self, x, y, s, props, given):
         """a text of a pie at (x, y): props, over them the ones given (pie's textprops), as matplotlib.text.Text's"""
-        from matplotlib.text import Text as Text_, _ALIASES
+        from matplotlib.text import Text as Text_, _ALIASES, _both_weights, _font_props
         t = Text_(x, y, s, va="center", clip_on=False)
-        for d in (props, given or {}):
-            for k, v in d.items():
-                name = {"weight": "fontweight"}.get(k, _ALIASES.get(k, k))
-                if name in ("horizontalalignment", "verticalalignment", "fontsize", "color", "fontweight", "rotation",
-                            "alpha", "visible", "zorder"):
-                    getattr(t, "set_" + name)(v)
-                elif name in _TEXT_PROPS:
-                    _not_drawn("pie(textprops=...)", k)
-                else:
-                    raise AttributeError("Text.set() got an unexpected keyword argument %r" % (k,))
+        given = given or {}
+        names = {**_ALIASES, "weight": "fontweight", "font": "fontproperties", "font_properties": "fontproperties"}
+        for k in given:
+            _both_weights(given, (k, names.get(k, k)))
+        # (one after the other, as matplotlib's Artist.set: font properties over a size set before them)
+        for k, v in {**props, **{names.get(k, k): v for k, v in given.items()}}.items():
+            if k == "fontproperties":
+                t.set_fontsize(_font_props(v, "size"))
+                t.set_fontweight(_font_props(v, "weight"))
+            elif k in ("x", "y", "bbox", "clip_on"):
+                setattr(t, "_" + k, v)
+            elif k in ("horizontalalignment", "verticalalignment", "fontsize", "color", "fontweight", "rotation",
+                       "alpha", "visible", "zorder", "text", "position", "transform"):
+                getattr(t, "set_" + k)(v)
+            elif k in _TEXT_PROPS:
+                _not_drawn("pie(textprops=...)", k)
+            else:
+                raise AttributeError("Text.set() got an unexpected keyword argument %r" % (k,))
         return self.add_artist(t)
-
-    def _pie_shadow(self, w, given):
-        """a wedge's shadow, as matplotlib.patches.Shadow draws it: the wedge moved by (ox, oy) times dpi / 72 in data
-        units, its color darkened by shade, half transparent, behind the wedges"""
-        props = {"ox": -0.02, "oy": -0.02, "shade": 0.7, "alpha": 0.5}
-        for k, v in given.items():
-            if k in props:
-                props[k] = v
-            elif k != "label":
-                _not_drawn("pie(shadow=...)", k)
-        shade = props["shade"]
-        if not 0 <= shade <= 1:
-            raise ValueError("shade must be between 0 and 1.")
-        dx, dy = (props[k] * self.figure.dpi / 72 for k in ("ox", "oy"))
-        c = to_color(tuple((1 - shade) * v for v in w.get_facecolor()[:3]))
-        p = _patch_prim(w, w._face_default)
-        o = {k: p.options[k] for k in ("subpaths",) if k in p.options}
-        self._add(Polygon([v + dx for v in p.xs], [v + dy for v in p.ys], color=c, edgecolor=c, alpha=props["alpha"],
-                          edge_alpha=props["alpha"], thickness=abs(w.get_linewidth()) * PT, zorder=1 - 2.0 ** -53, clip=False,
-                          legend_role="none", **o))
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
@@ -7516,7 +7510,7 @@ class Axes:
                      if not (isinstance(s, str) and s.startswith("_")) and (given or s)]
         elif labels is not None:
             labels = list(labels)  # (a string: its characters, as matplotlib's)
-            if any(isinstance(s, (Line2D, _Artist)) for s in labels):
+            if any(isinstance(s, (Line2D, _Artist)) or hasattr(s, "_face_default") for s in labels):
                 raise TypeError("A single argument passed to legend() must be a list of labels, but found an Artist in there.")
             entries = [(p, str(s)) for (p, _), s in zip(self._legend_handles(), labels)]
             shown = [p for p, s in entries if not s.startswith("_")]
@@ -7762,7 +7756,10 @@ class Axes:
             if len(group) > 1 and self._share_lead[a] is None:
                 before[a] = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
                              if ax is not self and ax._opts.get(a + "scale") == "log"}
-        # (the adjustable and the aspect kept, as matplotlib's)
+        # (the adjustable and the aspect kept, as matplotlib's; its patches in no Axes any more)
+        for p in self._prims:
+            if p.__dict__.get("_patch") is not None:
+                p._patch.axes = None
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)

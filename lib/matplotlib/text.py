@@ -120,6 +120,16 @@ def _font_size(size):
     return 1.0 if size < 1.0 else size
 
 
+def _alpha(alpha):
+    # (as matplotlib's Artist.set_alpha)
+    from numbers import Real
+    if alpha is not None and not isinstance(alpha, Real):
+        raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
+    if alpha is not None and not 0 <= alpha <= 1:
+        raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
+    return alpha
+
+
 def _check_color(color):
     # (an invalid colour its ValueError, as matplotlib's set_color; one Sagebrush's converter cannot read yet (an
     # xkcd: name) kept as given, as before)
@@ -177,7 +187,7 @@ class Text:
         self._bbox = kwargs.pop("bbox", None)
         self._zorder = kwargs.pop("zorder", 3)
         self._clip_on = kwargs.pop("clip_on", False)
-        self._alpha = kwargs.pop("alpha", None)
+        self._alpha = _alpha(kwargs.pop("alpha", None))
         self._transform = kwargs.pop("transform", None)
         self._prim, self.axes = None, None
 
@@ -254,7 +264,16 @@ class Text:
 
     def _drawn_color(self):
         from _graphics import to_color
-        return None if self._page_color else to_color(self._color)
+        if self._page_color:
+            return None
+        if self._alpha is not None and not (isinstance(self._color, str) and self._color.lower() == "none"):
+            # (its alpha in place of the color's own, as matplotlib's)
+            from matplotlib.colors import to_rgba
+            try:
+                return to_color(tuple(to_rgba(self._color)[:3]))
+            except NotImplementedError:
+                pass
+        return to_color(self._color)
 
     def get_visible(self):
         return self._visible
@@ -280,12 +299,12 @@ class Text:
         return self._zorder
 
     def set_zorder(self, z):
-        self._zorder = z
+        self._zorder = z = 3 if z is None else z  # (None: matplotlib's texts', 3)
         if self._prim is not None:
             self._prim.options["zorder"] = z
 
     def get_transform(self):
-        return self._transform
+        return self._transform if self._transform is not None or self.axes is None else self.axes.transData
 
     def set_transform(self, t):
         self._transform = t
@@ -312,7 +331,7 @@ class Text:
         return self._alpha
 
     def set_alpha(self, alpha):
-        self._alpha = None if alpha is None else float(alpha)
+        self._alpha = _alpha(alpha)
 
     def __repr__(self):
         return "Text(%r, %r, %r)" % (self._x, self._y, self.get_text())
