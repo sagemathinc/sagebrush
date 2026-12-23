@@ -1028,31 +1028,10 @@ export class Machine extends CoreMachine {
     const urlPrim = (nm) => function (t) {
       if (nm === "href") this.readOptRaw();
       const b = this.skipSpacesRaw();
-      const bar = nm === "url" && b !== null ? this.urlBetween(b) : null;
-      if (bar) { this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...bar, mkChar(CAT.EGROUP, 125)]); return; }
       if (b === null || b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
       const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
       let arg; try { this.back(b); arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
-    };
-    // (url's \url|address|, between two of one character, as \verb's, its spaces dropped: the address, as written, where the
-    //  second is on the same line, or in the same argument, and its braces match; else null, and nothing is read. Not "[",
-    //  \renewrobustcmd\url[1]'s. hyperref's \url takes no such address)
-    P.urlBetween = function (b) {
-      if (isCs(b) || catOf(b) !== CAT.OTHER || codeOf(b) === 91 || ["hyperref", "bookmark"].some((p) => this.getS("ld:pkg:" + p) || this.getS("ldu:pkg:" + p))) return null;
-      const f = this.stack[this.stack.length - 1]; let out, end, d = 0;
-      if (f?.kind === "file") {
-        end = f.line === null ? -1 : f.line.indexOf(String.fromCodePoint(codeOf(b)), f.li); if (end < 0) return null;
-        out = [...f.line.slice(f.li, end)].filter((c) => !/\s/.test(c)).map((c) => mkChar(CAT.OTHER, c.codePointAt(0)));
-      } else {
-        end = f ? f.toks.indexOf(b, f.i) : -1; if (end < 0) return null;
-        out = f.toks.slice(f.i, end).filter((u) => u !== SPACE_TOK); if (out.some(isCs)) return null;
-      }
-      for (const u of out) { if (codeOf(u) === 123) d++; else if (codeOf(u) === 125 && --d < 0) break; }
-      if (d) return null;
-      this.charge(out.length);
-      if (f.kind === "file") { this.countSrc(f, end); f.li = end + 1; f.st = 1; } else f.i = end + 1;
-      return out;
     };
     const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
     // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
