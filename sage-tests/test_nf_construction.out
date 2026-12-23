@@ -1,0 +1,14 @@
+Number Field in a with defining polynomial x^3 - 2 a 3*a^2 + 2*a + 1 a + 2 0
+True True False True
+ValueError ValueError ValueError
+ValueError IndexError
+Number Field in b with defining polynomial x^2 - 2 ValueError
+Number Field in a with defining polynomial t^3 - 2 False True
+False \Bold{Q}[a]/(a^{3} - 2) \Bold{Q}[B]/(B^{3} - 2) \frac{1}{2} B^{2} - 1 a
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095? False False True
+\Bold{Q}[a]/(a^{2} - 2) a 3
+Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873? Number Field in i with defining polynomial x^2 + 1 with i = I
+Number Field in i with defining polynomial x^2 + 1 with i = -1*I ValueError
+Number Field in u with defining polynomial x^2 - 2 Number Field in u with defining polynomial x^2 - 2 with u = 1.414213562373095? False \Bold{Q}(\sqrt{2}) \Bold{Q}[s]/(s^{2} - 2) s + 1
+Number Field in b with defining polynomial x^2 - 5/2 with b = 1.581138830084190? 5/2 x^2 - 5/2 40 \Bold{Q}(\sqrt{5/2}) \sqrt{5/2} + 1
+ValueError 2*z + 1
