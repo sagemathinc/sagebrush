@@ -7254,6 +7254,10 @@ def spy(self):
 def watched(f):
     def g(sess, call, args):
         reserved[0] = 0
+        # (CPython keeps up to 100 freed integers for reuse: that list is filled first, or its state, up to 3 kB, is
+        # counted in some runs and not in others)
+        spare = [k + 1000 for k in range(200)]
+        del spare
         tracemalloc.start()
         try:
             return f(sess, call, args)
