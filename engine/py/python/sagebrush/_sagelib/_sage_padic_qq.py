@@ -304,6 +304,19 @@ def _rational(c, m):
     return _F(c)
 
 
+def simplest(cs, p):
+    """The simplest rationals for the p-adic coefficients cs, each within its
+    own precision: p^v times the unit part's (_rational)."""
+    out = []
+    for c in cs:
+        if c is None or c.is_zero():
+            out.append(0)
+            continue
+        v = int(c.valuation())
+        out.append(_rational(_F(c.lift()) / _F(p) ** v, p ** (int(c.precision_absolute()) - v)) * _F(p) ** v)
+    return out
+
+
 def extension(base, coeffs, name, varname, k):
     """base.extension(f) for f p-integral, irreducible modulo p.
 
@@ -315,10 +328,13 @@ def extension(base, coeffs, name, varname, k):
         (2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), O(5^4), True)
 
     The coefficients of a p-adic polynomial are read as the simplest
-    rationals within their precision, which caps the extension's::
+    rationals within their own precision, the least of which caps the
+    extension's::
 
         sage: Q = Qp(5, 4); z = Q['z'].gen(); E.<w> = Q.extension(z^2 - Q(1/2, 3)); E, w^2
         (5-adic Unramified Extension Field in w defined by z^2 - 1/2, 3 + 2*5 + 2*5^2 + O(5^3))
+        sage: Q.extension(z^2 - 25*z - 2, names='a').modulus(exact=True)
+        z^2 - 25*z - 2
     """
     prec = int(base.precision_cap())
     if k is not None:
@@ -326,7 +342,6 @@ def extension(base, coeffs, name, varname, k):
             raise NotImplementedError("unramified extensions by a polynomial with inexact coefficients that is not monic are not available in sagebrush yet")
         if k < 1:
             raise PrecisionError("not enough precision on the coefficients to define an unramified extension")
-        coeffs = [_rational(c, int(base.prime()) ** k) for c in coeffs]
         prec = min(prec, k)
     p = int(base.prime())
     mode = base._mode if hasattr(base, "_mode") else "series"

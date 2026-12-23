@@ -609,6 +609,8 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
         # (loaded on first use: unramified extensions live in their own module)
         import _sage_padic_qq
         if _sage_padic_qq.is_unramified(coeffs, p):
+            if k is not None and coeffs[-1] == 1:
+                coeffs = _sage_padic_qq.simplest(modulus._c, p)
             return _sage_padic_qq.extension(base, coeffs, name, varname, k)
     if len(coeffs) - 1 != 2 or coeffs[-1] != 1:
         if len(coeffs) - 1 >= 2 and coeffs[-1] == 1 and _eisenstein(coeffs, p):
@@ -2476,13 +2478,11 @@ def _padic_roots(parts, K, multiplicities):
         # normalized linear factor loses another -v places when v<0; where
         # no digit would remain, the exact root keeps K's relative cap.
         r = K(-a, n + 2 * min(0, v)) if n + v > 0 else K(-a)
-        # Group by the linear factor before the precision loss in
-        # division. Distinct factors can print as identical roots.
-        key = (K(-a, n + v) if v < 0 and n + v > 0 else r)._x.cmp_key()
-        items.append((e, (-r)._x.cmp_key(), key, r))
+        items.append((e, (-r)._x.cmp_key(), r._x.cmp_key(), r))
     # by squarefree part, then by the linear factors x + a; roots equal at
-    # the precision merge into the first of them (Sage merges only adjacent
-    # ones), so each pair counts every root in Qp within its precision
+    # the precision they are listed with merge into the first of them (Sage
+    # merges only adjacent ones, and before a division loses digits), so each
+    # pair counts every root in Qp within its precision
     out = {}
     for e, order, key, r in sorted(items, key=lambda t: t[:2]):
         if key in out:
@@ -2506,6 +2506,8 @@ def exact_padic_roots(f, K, multiplicities):
         ([(5^-2 + 3*5^-1 + O(5^0), 2)], [(1 + O(3^4), 2), (2 + O(3^4), 2)])
         sage: ((x - 2)*(x - 1)*(x - 27)^2).roots(Qp(5, 2))  # sagebrush only
         [(2 + O(5^2), 3), (1 + O(5^2), 1)]
+        sage: ((2*x - 1)*(2*x - 5)*(2*x + 3)^2).roots(Qp(2, 3))  # sagebrush only
+        [(2^-1 + O(2), 4)]
     """
     if f.degree() < 0:
         raise ZeroDivisionError("zero polynomial")
