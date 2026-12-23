@@ -116,12 +116,20 @@ try {
 
   // (#6243: after that run, whose output isn't saved, a link asks before it is opened; stayed, the page is as it was)
   at = "a landing link after a run";
-  const asks = [], onAsk = (m) => { if (m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void send("Page.handleJavaScriptDialog", { accept: false }); } };
+  let staying = true;
+  const asks = [], onAsk = (m) => { if (m.method === "Page.javascriptDialogOpening") { asks.push(m.params.type === "confirm" ? m.params.message : m.params.type); void send("Page.handleJavaScriptDialog", { accept: staying === false }); } };
   await send("Page.enable"); events.push(onAsk);
   await ev(`(location.hash = "#code=THIRD&project=6a1d2c3b-0000-4000-8000-000000000001&path=three.ipynb", true)`);
   await until("location.hash === ''", 30000);
-  events.splice(events.indexOf(onAsk), 1);
   ok(asks.length === 1 && /isn't saved will be lost/.test(asks[0]) && (await ev("sagebrush.notebook.store.path === 'two.ipynb' && sagebrush.notebook.cells()[0].out.textContent.trim()")) === "42", `after a run, a landing link asks first; stayed, the notebook and its output are kept (${JSON.stringify(asks)})`);
+  // (accepted, with work the browser itself would ask about: it is opened, and nothing asked twice)
+  at = "a landing link accepted after a run";
+  staying = false; asks.length = 0;
+  await ev(`(globalThis.__firstPage = true, addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), location.hash = "#code=SECOND&project=6a1d2c3b-0000-4000-8000-000000000001&path=two.ipynb", true)`);
+  await until("!globalThis.__firstPage && window.sagebrush && sagebrush.notebook?.store?.path === 'two.ipynb' && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000,
+    "({ first: !!globalThis.__firstPage, hash: location.hash.length })");
+  events.splice(events.indexOf(onAsk), 1);
+  ok(asks.length === 1 && /isn't saved will be lost/.test(asks[0]) && (await ev("location.hash")) === "", `accepted, the link is opened, asked once (${JSON.stringify(asks)})`);
 
   at = "the service worker's copy";
   // Install caches the shell and activate claims this page. Reloading while

@@ -37,7 +37,7 @@ function fakeDoc(entry) {
 const all = (el) => [el, ...el.children.flatMap(all)];
 
 // (a window: the hub answers the exchange; the host's connection is the project's files in the wire's shapes)
-function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, exchange = null, write = false } = {}) {
+function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, exchange = null, write = false, path = "hw/lab1.ipynb" } = {}) {
   const project = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
   const w = { log: [], storage: new Map(), project, connects: [] };
   w.location = { hash, pathname: "/", search: "" };
@@ -47,7 +47,7 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
     w.log.push(`fetch ${new URL(url).pathname}`);
     if (exchange) return { ok: false, status: exchange.status, json: async () => exchange.body };
     return { ok: true, status: 200, json: async () => ({ token: "tok-1", exp: Date.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab <1>" },
-      account: { account_id: "a1", name: "Student" }, host: { id: "host-a", connect_url: "https://host-a.cocalc.ai" }, path: "hw/lab1.ipynb", caps: { write } }) };
+      account: { account_id: "a1", name: "Student" }, host: { id: "host-a", connect_url: "https://host-a.cocalc.ai" }, path, caps: { write } }) };
   };
   w.BroadcastChannel = class { constructor(n) { this.name = n; } postMessage() {} close() {} };
   w.open = () => null;
@@ -66,16 +66,19 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
 {
   const link = `#code=C2&project=${PROJECT}&path=hw%2Flab2.ipynb`, link3 = link.replace("C2", "C3");
   const page = async (o = {}) => {
-    const w = fakeWin(), cbs = [], doc = fakeDoc(true), root = doc.createElement("div");
+    const w = fakeWin({ exchange: o.exchange, path: o.path }), t = new EventTarget(), cbs = [], doc = fakeDoc(true), root = doc.createElement("div");
     Object.assign(w, { reloads: 0, asks: [], answer: true, shown: true, flush: async () => {} });
-    w.location.reload = () => { w.reloads++; };
+    // (as the browser: a beforeunload listener that objects makes it ask, and here it is always cancelled)
+    w.prompts = 0;
+    w.dispatchEvent = (e) => t.dispatchEvent(e);
+    w.location.reload = () => { if (t.dispatchEvent(new Event("beforeunload", { cancelable: true }))) w.reloads++; else w.prompts++; };
     w.confirm = (t) => { w.asks.push(t); return w.answer; };
-    w.addEventListener = (ev, cb) => { if (ev === "hashchange") cbs.push(cb); };
+    w.addEventListener = (ev, cb, how) => { if (ev === "hashchange") cbs.push(cb); else t.addEventListener(ev, cb, how); };
     w.go = (h) => { w.location.hash = h; return Promise.all(cbs.map((cb) => cb())); };
     const started = startCocalcEntry({ doc: fakeDoc(o.entry !== false), win: w, connect: w.connect });
     started?.ready.catch(() => {});
     if (o.open === false) return { w };
-    const e = await finishCocalcEntry(started, { doc, root, shown: () => w.shown, flushWait: 20, flushEdits: () => w.flush(), open: async (store) => { await store.load(); } });
+    const e = await finishCocalcEntry(started, { doc, root, shown: () => w.shown, other: () => !w.shown, flushWait: 20, flushEdits: () => w.flush(), open: async (store) => { await store.load(); } });
     return { w, e, root };
   };
   const ran = (e) => e.store.save({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "100+9", outputs: [{ output_type: "stream", name: "stdout", text: "109" }] }] }).catch(() => {});
@@ -113,6 +116,36 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
     await all(root).find((x) => x.textContent === "Sign out of Sagebrush").onclick();
     await w.go(link);
     ok(w.reloads === 0 && !w.asks.length && w.location.hash === link, "#6243: signed out: the sign-out's own reload, once it has cleared this browser's copies, opens the link");
+  }
+  // (a link while the sign-out still saves: it waits for that; done, the sign-out's reload opens it, refused, it is opened)
+  for (const refused of [false, true]) {
+    const { w, e, root } = await page();
+    let end; w.flush = () => new Promise((res, rej) => { end = refused ? () => rej(new Error("busy")) : res; });
+    const out = all(root).find((x) => x.textContent === "Sign out of Sagebrush").onclick();
+    for (let i = 0; i < 200 && !end; i++) await new Promise((r) => setTimeout(r, 5));
+    w.flush = async () => {};
+    const went = w.go(link); await new Promise((r) => setTimeout(r, 50));
+    const during = w.reloads; end?.(); await out; await went;
+    ok(!!end && during === 0 && w.reloads === (refused ? 1 : 0) && !w.asks.length && w.location.hash === link, `#6243: a link during a sign-out ${refused ? "then refused: opened after it" : "never ends it early"}: ` + JSON.stringify({ end: !!end, during, reloads: w.reloads }));
+    e.store.close();
+  }
+  // (a notebook opened with File > New where the landing opened none)
+  for (const [what, o] of [["an expired landing", { exchange: { status: 403, body: { error: "expired" } } }], ["a session naming no file", { path: "" }]]) {
+    const { w } = await page(o);
+    w.shown = false; w.answer = false; await w.go(link);
+    const stayed = w.reloads === 0 && w.asks.length === 1 && w.location.hash === "";
+    w.shown = true; await w.go(link);
+    ok(stayed && w.reloads === 1 && w.asks.length === 1, `#6243: ${what}, then another notebook: asked; with none, opened at once: ` + JSON.stringify({ stayed, reloads: w.reloads, asks: w.asks.length }));
+  }
+  // (what the browser would ask about is asked here, once: accepted, it asks nothing more, so the link never stays)
+  {
+    const { w, e } = await page();
+    w.addEventListener("beforeunload", (ev) => { ev.preventDefault(); ev.returnValue = ""; });
+    w.answer = false; await w.go(link);
+    const stayed = w.reloads === 0 && w.asks.length === 1 && w.location.hash === "";
+    w.answer = true; await w.go(link);
+    ok(stayed && w.reloads === 1 && w.prompts === 0 && w.asks.length === 2, "#6243: work the browser would ask about: the page asks instead, once: " + JSON.stringify({ stayed, reloads: w.reloads, prompts: w.prompts, asks: w.asks.length }));
+    e.store.close();
   }
   {
     const { w } = await page({ open: false });
@@ -584,7 +617,7 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const start = src.indexOf("const ENTRY = startCocalcEntry();"), hashRead = src.indexOf("if (!pairLink() && !location.search && !location.hash)");
   ok(start > 0 && hashRead > start, "index.html starts the entry before the page first reads location.hash");
   ok(/const nb = createNotebook\(\$\("#cells"\), \{[^}]*cocalcBlobs: ENTRY\?\.hub \?\? null,/.test(src), "…gives the notebook cocalcBlobs (the hub) on the entry, null elsewhere");
-  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path, how\) => open\(store, "cocalc:" \+ path, "cocalc", null, how\?\.reopen \? \{ attach: attachSeq, current: \(\) => entryShown\(path\) \} : null\),\s+shown: \(path\) => entryShown\(path\)[\s\S]{0,1200}\n  \}\n(?:  \/\/[^\n]*\n)*  else if \(LOCAL && nbParam [^\n]*\{\}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
+  ok(/  if \(ENTRY\) \{[\s\S]{0,5000}finishCocalcEntry\(ENTRY, \{ open: \(store, path, how\) => open\(store, "cocalc:" \+ path, "cocalc", null, how\?\.reopen \? \{ attach: attachSeq, current: \(\) => entryShown\(path\) \} : null\),\s+shown: \(path\) => entryShown\(path\)[\s\S]{0,1600}\n  \}\n(?:  \/\/[^\n]*\n)*  else if \(LOCAL && nbParam [^\n]*\{\}\n  else if \(LOCAL\) \{/.test(src), "…opens the entry's file through the page's own open, before (and instead of) its own first notebook");
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
   ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
