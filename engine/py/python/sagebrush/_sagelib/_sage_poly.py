@@ -4,6 +4,7 @@ factorization (sagebrush.poly: the Rust engine's Zassenhaus factoring),
 printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
+import operator as _operator
 import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
@@ -1266,6 +1267,23 @@ def polygen(base=None, name="x"):
     return PolynomialRing(base or ZZ, name).gen()
 
 
+def hash_key(x):
+    """x, or for a plain Fraction (an element of QQ inside the library) a key
+    that hashes as the Rational equal to it: Sage's elements that contain
+    rationals hash them through it.
+
+    EXAMPLES::
+
+        sage: from _sage_poly import hash_key  # sagebrush only
+        sage: from fractions import Fraction
+        sage: hash(hash_key(Fraction(int(1), int(2)))) == hash(1/2), hash(1/2) == hash(0.5), hash(2/1) == hash(2.0)  # sagebrush only
+        (True, False, True)
+    """
+    if type(x) is _F and x._denominator != 1:
+        return (x._numerator, x._denominator)
+    return x
+
+
 def poly_hash(terms):
     """The hash of the polynomial sum c * prod(v^e) over terms {monomial: c},
     a monomial a sorted tuple of (variable name, exponent > 0): a constant
@@ -1276,8 +1294,8 @@ def poly_hash(terms):
     if not t:
         return hash(0)
     if list(t) == [()]:
-        return hash(t[()])
-    return hash(frozenset((m, hash(c)) for m, c in t.items()))
+        return hash(hash_key(t[()]))
+    return hash(frozenset((m, hash(hash_key(c))) for m, c in t.items()))
 
 
 def _polynomial_slice_stop(f, s):
@@ -1803,18 +1821,24 @@ class Polynomial:
         raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
 
     def __eq__(self, other):
+        return self._equal(other, _operator.eq)
+
+    def __ne__(self, other):
+        return self._equal(other, _operator.ne)
+
+    def _equal(self, other, op):
         try:
             o = self._coerce(other)
         except TypeError:
             # polynomials in different variables are different
-            return False
+            return op is _operator.ne
         if o is None:
-            return NotImplemented
-        return self._c == o._c
-
-    def __ne__(self, other):
-        r = self.__eq__(other)
-        return r if r is NotImplemented else not r
+            import _sage_rpoly
+            if self._ring._base is not ZZ and _sage_rpoly._known(type(other), _sage_rpoly._FINITE):
+                return NotImplemented
+            r = _sage_rpoly.equals_number(iter(self._c), other, op)
+            return NotImplemented if r is None else r
+        return op(self._c, o._c)
 
     def quo_rem(self, other):
         """(q, r) with self = q other + r, deg r < deg other over QQ; over ZZ
