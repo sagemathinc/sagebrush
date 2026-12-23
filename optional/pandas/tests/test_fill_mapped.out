@@ -1,0 +1,676 @@
+float32 {} | float32 [1.0, nan, nan] float float float
+   frame | float32 [1.0, nan, nan] float float float | float32 [1.0, nan, nan] float float float
+   in place | float32 [1.0, nan, nan] float float float
+float32 {1: 5} | float32 [1.0, 5.0, nan] float float float
+   frame | float32 [1.0, 5.0, nan] float float float | float32 [1.0, 5.0, nan] float float float
+   in place | float32 [1.0, 5.0, nan] float float float
+float32 {0: 5, 1: 6, 2: 7} | float32 [1.0, 6.0, 7.0] float float float
+   frame | float32 [1.0, 6.0, 7.0] float float float | float32 [1.0, 6.0, 7.0] float float float
+   in place | float32 [1.0, 6.0, 7.0] float float float
+float32 {1: 5.5, 2: 0.1} | float64 [1.0, 5.5, 0.1] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | float64 [1.0, 5.5, 0.1] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | float64 [1.0, 5.5, 0.1] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {0: 0.1, 1: 5, 2: nan} | float64 [1.0, 5.0, nan] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | float64 [1.0, 5.0, nan] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | float64 [1.0, 5.0, nan] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | float32 [1.0, 5.0, nan] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {1: True} | object [1.0, True, nan] float bool float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | object [1.0, True, nan] float bool float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | object [1.0, True, nan] float bool float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {0: True, 1: False, 2: True} | object [1.0, False, True] float bool bool ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | object [1.0, False, True] float bool bool ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | object [1.0, False, True] float bool bool ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {1: 'x'} | object [1.0, 'x', nan] float str float ['StringArray' is not supported as a fill value for float32 dtype. In a futu]
+   frame | object [1.0, 'x', nan] float str float ['StringArray' is not supported as a fill value for float32 dtype. In a futu] | object [1.0, 'x', nan] float str float ['StringArray' is not supported as a fill value for float32 dtype. In a futu]
+   in place | TypeError ['StringArray' is not supported as a fill value for float32 dtype. In a futu]
+float32 {1: 'x', 2: 'y'} | object [1.0, 'x', 'y'] float str str ['StringArray' is not supported as a fill value for float32 dtype. In a futu]
+   frame | object [1.0, 'x', 'y'] float str str ['StringArray' is not supported as a fill value for float32 dtype. In a futu] | object [1.0, 'x', 'y'] float str str ['StringArray' is not supported as a fill value for float32 dtype. In a futu]
+   in place | TypeError ['StringArray' is not supported as a fill value for float32 dtype. In a futu]
+float32 {0: 1, 1: 'y', 2: 'z'} | object [1.0, 'y', 'z'] float str str ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | object [1.0, 'y', 'z'] float str str ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | object [1.0, 'y', 'z'] float str str ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {1: None} | object [1.0, None, nan] float NoneType float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | object [1.0, None, nan] float NoneType float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | object [1.0, None, nan] float NoneType float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {1: nan} | float32 [1.0, nan, nan] float float float
+   frame | float32 [1.0, nan, nan] float float float | float32 [1.0, nan, nan] float float float
+   in place | float32 [1.0, nan, nan] float float float
+float32 {0: None, 1: None, 2: None} | object [1.0, None, None] float NoneType NoneType ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | object [1.0, None, None] float NoneType NoneType ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | object [1.0, None, None] float NoneType NoneType ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {1: Timestamp('2024-01-02 00:00:00')} | object [1.0, Timestamp('2024-01-02 00:00:00'), NaT] float Timestamp NaTType ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+   frame | object [1.0, Timestamp('2024-01-02 00:00:00'), NaT] float Timestamp NaTType ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu] | object [1.0, Timestamp('2024-01-02 00:00:00'), NaT] float Timestamp NaTType ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+float32 {0: Timestamp('2024-01-02 00:00:00'), 1: Timestamp('2024-01-02 00:00:00'), 2: Timestamp('2024-01-02 00:00:00')} | object [1.0, Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] float Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+   frame | object [1.0, Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] float Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu] | object [1.0, Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] float Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+float32 {1: NaT} | object [1.0, NaT, NaT] float NaTType NaTType ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+   frame | object [1.0, NaT, NaT] float NaTType NaTType ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu] | object [1.0, NaT, NaT] float NaTType NaTType ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for float32 dtype. In a fu]
+float32 {1: 1e+40} | float64 [1.0, 1e+40, nan] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | float64 [1.0, 1e+40, nan] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | float64 [1.0, 1e+40, nan] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {0: 1e+40, 1: 1.0, 2: 1.0} | float64 [1.0, 1.0, 1.0] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | float64 [1.0, 1.0, 1.0] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | float64 [1.0, 1.0, 1.0] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | float32 [1.0, 1.0, 1.0] float float float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {9: 9} | float32 [1.0, nan, nan] float float float
+   frame | float32 [1.0, nan, nan] float float float | float32 [1.0, nan, nan] float float float
+   in place | float32 [1.0, nan, nan] float float float
+float32 {True: 9} | float32 [1.0, nan, nan] float float float
+   frame | float32 [1.0, nan, nan] float float float | float32 [1.0, nan, nan] float float float
+   in place | float32 [1.0, nan, nan] float float float
+float32 {1.0: 9} | float32 [1.0, 9.0, nan] float float float
+   frame | float32 [1.0, 9.0, nan] float float float | float32 [1.0, 9.0, nan] float float float
+   in place | float32 [1.0, 9.0, nan] float float float
+float32 {'a': 1} | float32 [1.0, nan, nan] float float float
+   frame | float32 [1.0, nan, nan] float float float | float32 [1.0, nan, nan] float float float
+   in place | float32 [1.0, nan, nan] float float float
+float32 {1: [1]} | object [1.0, [1], nan] float list float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | object [1.0, [1], nan] float list float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | object [1.0, [1], nan] float list float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {1: b'x'} | object [1.0, b'x', nan] float bytes float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   frame | object [1.0, b'x', nan] float bytes float ['ndarray' is not supported as a fill value for float32 dtype. In a future v] | object [1.0, b'x', nan] float bytes float ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float32 dtype. In a future v]
+float32 {0: np.float32(0.1), 1: np.float32(0.1), 2: np.float32(0.1)} | float32 [1.0, 0.10000000149011612, 0.10000000149011612] float float float
+   frame | float32 [1.0, 0.10000000149011612, 0.10000000149011612] float float float | float32 [1.0, 0.10000000149011612, 0.10000000149011612] float float float
+   in place | float32 [1.0, 0.10000000149011612, 0.10000000149011612] float float float
+float32 {0: np.int8(3), 1: np.int8(3), 2: np.int8(3)} | float32 [1.0, 3.0, 3.0] float float float
+   frame | float32 [1.0, 3.0, 3.0] float float float | float32 [1.0, 3.0, 3.0] float float float
+   in place | float32 [1.0, 3.0, 3.0] float float float
+float64 {} | float64 [1.0, nan, nan] float float float
+   frame | float64 [1.0, nan, nan] float float float | float64 [1.0, nan, nan] float float float
+   in place | float64 [1.0, nan, nan] float float float
+float64 {1: 5} | float64 [1.0, 5.0, nan] float float float
+   frame | float64 [1.0, 5.0, nan] float float float | float64 [1.0, 5.0, nan] float float float
+   in place | float64 [1.0, 5.0, nan] float float float
+float64 {0: 5, 1: 6, 2: 7} | float64 [1.0, 6.0, 7.0] float float float
+   frame | float64 [1.0, 6.0, 7.0] float float float | float64 [1.0, 6.0, 7.0] float float float
+   in place | float64 [1.0, 6.0, 7.0] float float float
+float64 {1: 5.5, 2: 0.1} | float64 [1.0, 5.5, 0.1] float float float
+   frame | float64 [1.0, 5.5, 0.1] float float float | float64 [1.0, 5.5, 0.1] float float float
+   in place | float64 [1.0, 5.5, 0.1] float float float
+float64 {0: 0.1, 1: 5, 2: nan} | float64 [1.0, 5.0, nan] float float float
+   frame | float64 [1.0, 5.0, nan] float float float | float64 [1.0, 5.0, nan] float float float
+   in place | float64 [1.0, 5.0, nan] float float float
+float64 {1: True} | object [1.0, True, nan] float bool float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   frame | object [1.0, True, nan] float bool float ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, True, nan] float bool float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {0: True, 1: False, 2: True} | object [1.0, False, True] float bool bool ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   frame | object [1.0, False, True] float bool bool ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, False, True] float bool bool ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {1: 'x'} | object [1.0, 'x', nan] float str float ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+   frame | object [1.0, 'x', nan] float str float ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | object [1.0, 'x', nan] float str float ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+   in place | TypeError ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+float64 {1: 'x', 2: 'y'} | object [1.0, 'x', 'y'] float str str ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+   frame | object [1.0, 'x', 'y'] float str str ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | object [1.0, 'x', 'y'] float str str ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+   in place | TypeError ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+float64 {0: 1, 1: 'y', 2: 'z'} | object [1.0, 'y', 'z'] float str str ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   frame | object [1.0, 'y', 'z'] float str str ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, 'y', 'z'] float str str ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {1: None} | object [1.0, None, nan] float NoneType float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   frame | object [1.0, None, nan] float NoneType float ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, None, nan] float NoneType float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {1: nan} | float64 [1.0, nan, nan] float float float
+   frame | float64 [1.0, nan, nan] float float float | float64 [1.0, nan, nan] float float float
+   in place | float64 [1.0, nan, nan] float float float
+float64 {0: None, 1: None, 2: None} | object [1.0, None, None] float NoneType NoneType ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   frame | object [1.0, None, None] float NoneType NoneType ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, None, None] float NoneType NoneType ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {1: Timestamp('2024-01-02 00:00:00')} | object [1.0, Timestamp('2024-01-02 00:00:00'), NaT] float Timestamp NaTType ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+   frame | object [1.0, Timestamp('2024-01-02 00:00:00'), NaT] float Timestamp NaTType ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu] | object [1.0, Timestamp('2024-01-02 00:00:00'), NaT] float Timestamp NaTType ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+float64 {0: Timestamp('2024-01-02 00:00:00'), 1: Timestamp('2024-01-02 00:00:00'), 2: Timestamp('2024-01-02 00:00:00')} | object [1.0, Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] float Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+   frame | object [1.0, Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] float Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu] | object [1.0, Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] float Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+float64 {1: NaT} | object [1.0, NaT, NaT] float NaTType NaTType ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+   frame | object [1.0, NaT, NaT] float NaTType NaTType ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu] | object [1.0, NaT, NaT] float NaTType NaTType ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for float64 dtype. In a fu]
+float64 {1: 1e+40} | float64 [1.0, 1e+40, nan] float float float
+   frame | float64 [1.0, 1e+40, nan] float float float | float64 [1.0, 1e+40, nan] float float float
+   in place | float64 [1.0, 1e+40, nan] float float float
+float64 {0: 1e+40, 1: 1.0, 2: 1.0} | float64 [1.0, 1.0, 1.0] float float float
+   frame | float64 [1.0, 1.0, 1.0] float float float | float64 [1.0, 1.0, 1.0] float float float
+   in place | float64 [1.0, 1.0, 1.0] float float float
+float64 {9: 9} | float64 [1.0, nan, nan] float float float
+   frame | float64 [1.0, nan, nan] float float float | float64 [1.0, nan, nan] float float float
+   in place | float64 [1.0, nan, nan] float float float
+float64 {True: 9} | float64 [1.0, nan, nan] float float float
+   frame | float64 [1.0, nan, nan] float float float | float64 [1.0, nan, nan] float float float
+   in place | float64 [1.0, nan, nan] float float float
+float64 {1.0: 9} | float64 [1.0, 9.0, nan] float float float
+   frame | float64 [1.0, 9.0, nan] float float float | float64 [1.0, 9.0, nan] float float float
+   in place | float64 [1.0, 9.0, nan] float float float
+float64 {'a': 1} | float64 [1.0, nan, nan] float float float
+   frame | float64 [1.0, nan, nan] float float float | float64 [1.0, nan, nan] float float float
+   in place | float64 [1.0, nan, nan] float float float
+float64 {1: [1]} | object [1.0, [1], nan] float list float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   frame | object [1.0, [1], nan] float list float ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, [1], nan] float list float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {1: b'x'} | object [1.0, b'x', nan] float bytes float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   frame | object [1.0, b'x', nan] float bytes float ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, b'x', nan] float bytes float ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+   in place | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {0: np.float32(0.1), 1: np.float32(0.1), 2: np.float32(0.1)} | float64 [1.0, 0.10000000149011612, 0.10000000149011612] float float float
+   frame | float64 [1.0, 0.10000000149011612, 0.10000000149011612] float float float | float64 [1.0, 0.10000000149011612, 0.10000000149011612] float float float
+   in place | float64 [1.0, 0.10000000149011612, 0.10000000149011612] float float float
+float64 {0: np.int8(3), 1: np.int8(3), 2: np.int8(3)} | float64 [1.0, 3.0, 3.0] float float float
+   frame | float64 [1.0, 3.0, 3.0] float float float | float64 [1.0, 3.0, 3.0] float float float
+   in place | float64 [1.0, 3.0, 3.0] float float float
+str {} | str ['a', nan, nan] str float float
+   frame | str ['a', nan, nan] str float float | str ['a', nan, nan] str float float
+   in place | str ['a', nan, nan] str float float
+str {1: 5} | object ['a', 5.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 5.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 5.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {0: 5, 1: 6, 2: 7} | object ['a', 6, 7] str int int ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 6, 7] str int int ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 6, 7] str int int ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1: 5.5, 2: 0.1} | object ['a', 5.5, 0.1] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 5.5, 0.1] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 5.5, 0.1] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {0: 0.1, 1: 5, 2: nan} | object ['a', 5.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 5.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 5.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1: True} | object ['a', True, nan] str bool float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', True, nan] str bool float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', True, nan] str bool float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {0: True, 1: False, 2: True} | object ['a', False, True] str bool bool ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', False, True] str bool bool ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', False, True] str bool bool ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1: 'x'} | str ['a', 'x', nan] str str float
+   frame | str ['a', 'x', nan] str str float | str ['a', 'x', nan] str str float
+   in place | str ['a', 'x', nan] str str float
+str {1: 'x', 2: 'y'} | str ['a', 'x', 'y'] str str str
+   frame | str ['a', 'x', 'y'] str str str | str ['a', 'x', 'y'] str str str
+   in place | str ['a', 'x', 'y'] str str str
+str {0: 1, 1: 'y', 2: 'z'} | str ['a', 'y', 'z'] str str str ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | str ['a', 'y', 'z'] str str str ['ndarray' is not supported as a fill value for str dtype. In a future versi] | str ['a', 'y', 'z'] str str str ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | str ['a', 'y', 'z'] str str str ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1: None} | str ['a', nan, nan] str float float
+   frame | str ['a', nan, nan] str float float | str ['a', nan, nan] str float float
+   in place | str ['a', nan, nan] str float float
+str {1: nan} | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {0: None, 1: None, 2: None} | str ['a', nan, nan] str float float
+   frame | str ['a', nan, nan] str float float | str ['a', nan, nan] str float float
+   in place | str ['a', nan, nan] str float float
+str {1: Timestamp('2024-01-02 00:00:00')} | object ['a', Timestamp('2024-01-02 00:00:00'), NaT] str Timestamp NaTType ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+   frame | object ['a', Timestamp('2024-01-02 00:00:00'), NaT] str Timestamp NaTType ['DatetimeArray' is not supported as a fill value for str dtype. In a future] | object ['a', Timestamp('2024-01-02 00:00:00'), NaT] str Timestamp NaTType ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+str {0: Timestamp('2024-01-02 00:00:00'), 1: Timestamp('2024-01-02 00:00:00'), 2: Timestamp('2024-01-02 00:00:00')} | object ['a', Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] str Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+   frame | object ['a', Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] str Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for str dtype. In a future] | object ['a', Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] str Timestamp Timestamp ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+str {1: NaT} | object ['a', NaT, NaT] str NaTType NaTType ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+   frame | object ['a', NaT, NaT] str NaTType NaTType ['DatetimeArray' is not supported as a fill value for str dtype. In a future] | object ['a', NaT, NaT] str NaTType NaTType ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+   in place | TypeError ['DatetimeArray' is not supported as a fill value for str dtype. In a future]
+str {1: 1e+40} | object ['a', 1e+40, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 1e+40, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 1e+40, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {0: 1e+40, 1: 1.0, 2: 1.0} | object ['a', 1.0, 1.0] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 1.0, 1.0] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 1.0, 1.0] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {9: 9} | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {True: 9} | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1.0: 9} | object ['a', 9.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 9.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 9.0, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {'a': 1} | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', nan, nan] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1: [1]} | object ['a', [1], nan] str list float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', [1], nan] str list float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', [1], nan] str list float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1: b'x'} | object ['a', b'x', nan] str bytes float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', b'x', nan] str bytes float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', b'x', nan] str bytes float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {0: np.float32(0.1), 1: np.float32(0.1), 2: np.float32(0.1)} | object ['a', 0.10000000149011612, 0.10000000149011612] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 0.10000000149011612, 0.10000000149011612] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 0.10000000149011612, 0.10000000149011612] str float float ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {0: np.int8(3), 1: np.int8(3), 2: np.int8(3)} | object ['a', 3, 3] str int int ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   frame | object ['a', 3, 3] str int int ['ndarray' is not supported as a fill value for str dtype. In a future versi] | object ['a', 3, 3] str int int ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+   in place | TypeError ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+object {} | object ['a', None, 2] str NoneType int
+   frame | object ['a', None, 2] str NoneType int | object ['a', None, 2] str NoneType int
+   in place | object ['a', None, 2] str NoneType int
+object {1: 5} | object ['a', 5.0, 2] str float int
+   frame | object ['a', 5.0, 2] str float int | object ['a', 5.0, 2] str float int
+   in place | object ['a', 5.0, 2] str float int
+object {0: 5, 1: 6, 2: 7} | object ['a', 6, 2] str int int
+   frame | object ['a', 6, 2] str int int | object ['a', 6, 2] str int int
+   in place | object ['a', 6, 2] str int int
+object {1: 5.5, 2: 0.1} | object ['a', 5.5, 2] str float int
+   frame | object ['a', 5.5, 2] str float int | object ['a', 5.5, 2] str float int
+   in place | object ['a', 5.5, 2] str float int
+object {0: 0.1, 1: 5, 2: nan} | object ['a', 5.0, 2] str float int
+   frame | object ['a', 5.0, 2] str float int | object ['a', 5.0, 2] str float int
+   in place | object ['a', 5.0, 2] str float int
+object {1: True} | object ['a', True, 2] str bool int
+   frame | object ['a', True, 2] str bool int | object ['a', True, 2] str bool int
+   in place | object ['a', True, 2] str bool int
+object {0: True, 1: False, 2: True} | object ['a', False, 2] str bool int
+   frame | object ['a', False, 2] str bool int | object ['a', False, 2] str bool int
+   in place | object ['a', False, 2] str bool int
+object {1: 'x'} | object ['a', 'x', 2] str str int
+   frame | object ['a', 'x', 2] str str int | object ['a', 'x', 2] str str int
+   in place | object ['a', 'x', 2] str str int
+object {1: 'x', 2: 'y'} | object ['a', 'x', 2] str str int
+   frame | object ['a', 'x', 2] str str int | object ['a', 'x', 2] str str int
+   in place | object ['a', 'x', 2] str str int
+object {0: 1, 1: 'y', 2: 'z'} | object ['a', 'y', 2] str str int
+   frame | object ['a', 'y', 2] str str int | object ['a', 'y', 2] str str int
+   in place | object ['a', 'y', 2] str str int
+object {1: None} | object ['a', None, 2] str NoneType int
+   frame | object ['a', None, 2] str NoneType int | object ['a', None, 2] str NoneType int
+   in place | object ['a', None, 2] str NoneType int
+object {1: nan} | object ['a', nan, 2] str float int
+   frame | object ['a', nan, 2] str float int | object ['a', nan, 2] str float int
+   in place | object ['a', nan, 2] str float int
+object {0: None, 1: None, 2: None} | object ['a', None, 2] str NoneType int
+   frame | object ['a', None, 2] str NoneType int | object ['a', None, 2] str NoneType int
+   in place | object ['a', None, 2] str NoneType int
+object {1: Timestamp('2024-01-02 00:00:00')} | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int
+   frame | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int
+   in place | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int
+object {0: Timestamp('2024-01-02 00:00:00'), 1: Timestamp('2024-01-02 00:00:00'), 2: Timestamp('2024-01-02 00:00:00')} | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int
+   frame | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int
+   in place | object ['a', Timestamp('2024-01-02 00:00:00'), 2] str Timestamp int
+object {1: NaT} | object ['a', NaT, 2] str NaTType int
+   frame | object ['a', NaT, 2] str NaTType int | object ['a', NaT, 2] str NaTType int
+   in place | object ['a', NaT, 2] str NaTType int
+object {1: 1e+40} | object ['a', 1e+40, 2] str float int
+   frame | object ['a', 1e+40, 2] str float int | object ['a', 1e+40, 2] str float int
+   in place | object ['a', 1e+40, 2] str float int
+object {0: 1e+40, 1: 1.0, 2: 1.0} | object ['a', 1.0, 2] str float int
+   frame | object ['a', 1.0, 2] str float int | object ['a', 1.0, 2] str float int
+   in place | object ['a', 1.0, 2] str float int
+object {9: 9} | object ['a', nan, 2] str float int
+   frame | object ['a', nan, 2] str float int | object ['a', nan, 2] str float int
+   in place | object ['a', nan, 2] str float int
+object {True: 9} | object ['a', nan, 2] str float int
+   frame | object ['a', nan, 2] str float int | object ['a', nan, 2] str float int
+   in place | object ['a', nan, 2] str float int
+object {1.0: 9} | object ['a', 9.0, 2] str float int
+   frame | object ['a', 9.0, 2] str float int | object ['a', 9.0, 2] str float int
+   in place | object ['a', 9.0, 2] str float int
+object {'a': 1} | object ['a', nan, 2] str float int
+   frame | object ['a', nan, 2] str float int | object ['a', nan, 2] str float int
+   in place | object ['a', nan, 2] str float int
+object {1: [1]} | object ['a', [1], 2] str list int
+   frame | object ['a', [1], 2] str list int | object ['a', [1], 2] str list int
+   in place | object ['a', [1], 2] str list int
+object {1: b'x'} | object ['a', b'x', 2] str bytes int
+   frame | object ['a', b'x', 2] str bytes int | object ['a', b'x', 2] str bytes int
+   in place | object ['a', b'x', 2] str bytes int
+object {0: np.float32(0.1), 1: np.float32(0.1), 2: np.float32(0.1)} | object ['a', 0.10000000149011612, 2] str float int
+   frame | object ['a', 0.10000000149011612, 2] str float int | object ['a', 0.10000000149011612, 2] str float int
+   in place | object ['a', 0.10000000149011612, 2] str float int
+object {0: np.int8(3), 1: np.int8(3), 2: np.int8(3)} | object ['a', 3, 2] str int int
+   frame | object ['a', 3, 2] str int int | object ['a', 3, 2] str int int
+   in place | object ['a', 3, 2] str int int
+times {} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+   frame | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+   in place | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+times {1: 5} | object [Timestamp('2024-01-01 00:00:00'), 5.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 5.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 5.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {0: 5, 1: 6, 2: 7} | object [Timestamp('2024-01-01 00:00:00'), 6, 7] Timestamp int int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 6, 7] Timestamp int int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 6, 7] Timestamp int int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: 5.5, 2: 0.1} | object [Timestamp('2024-01-01 00:00:00'), 5.5, 0.1] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 5.5, 0.1] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 5.5, 0.1] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {0: 0.1, 1: 5, 2: nan} | object [Timestamp('2024-01-01 00:00:00'), 5.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 5.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 5.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: True} | object [Timestamp('2024-01-01 00:00:00'), True, nan] Timestamp bool float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), True, nan] Timestamp bool float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), True, nan] Timestamp bool float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {0: True, 1: False, 2: True} | object [Timestamp('2024-01-01 00:00:00'), False, True] Timestamp bool bool ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), False, True] Timestamp bool bool ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), False, True] Timestamp bool bool ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: 'x'} | object [Timestamp('2024-01-01 00:00:00'), 'x', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 'x', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), 'x', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+   in place | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+times {1: 'x', 2: 'y'} | object [Timestamp('2024-01-01 00:00:00'), 'x', 'y'] Timestamp str str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 'x', 'y'] Timestamp str str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), 'x', 'y'] Timestamp str str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+   in place | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+times {0: 1, 1: 'y', 2: 'z'} | object [Timestamp('2024-01-01 00:00:00'), 'y', 'z'] Timestamp str str ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 'y', 'z'] Timestamp str str ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 'y', 'z'] Timestamp str str ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: None} | object [Timestamp('2024-01-01 00:00:00'), None, nan] Timestamp NoneType float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), None, nan] Timestamp NoneType float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), None, nan] Timestamp NoneType float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: nan} | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {0: None, 1: None, 2: None} | object [Timestamp('2024-01-01 00:00:00'), None, None] Timestamp NoneType NoneType ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), None, None] Timestamp NoneType NoneType ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), None, None] Timestamp NoneType NoneType ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: Timestamp('2024-01-02 00:00:00')} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType
+   frame | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType
+   in place | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType
+times {0: Timestamp('2024-01-02 00:00:00'), 1: Timestamp('2024-01-02 00:00:00'), 2: Timestamp('2024-01-02 00:00:00')} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp Timestamp
+   frame | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp Timestamp
+   in place | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp Timestamp
+times {1: NaT} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+   frame | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+   in place | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+times {1: 1e+40} | object [Timestamp('2024-01-01 00:00:00'), 1e+40, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 1e+40, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 1e+40, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {0: 1e+40, 1: 1.0, 2: 1.0} | object [Timestamp('2024-01-01 00:00:00'), 1.0, 1.0] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 1.0, 1.0] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 1.0, 1.0] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {9: 9} | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {True: 9} | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1.0: 9} | object [Timestamp('2024-01-01 00:00:00'), 9.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 9.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 9.0, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {'a': 1} | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: [1]} | object [Timestamp('2024-01-01 00:00:00'), [1], nan] Timestamp list float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), [1], nan] Timestamp list float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), [1], nan] Timestamp list float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {1: b'x'} | object [Timestamp('2024-01-01 00:00:00'), b'x', nan] Timestamp bytes float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), b'x', nan] Timestamp bytes float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), b'x', nan] Timestamp bytes float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {0: np.float32(0.1), 1: np.float32(0.1), 2: np.float32(0.1)} | object [Timestamp('2024-01-01 00:00:00'), 0.10000000149011612, 0.10000000149011612] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 0.10000000149011612, 0.10000000149011612] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 0.10000000149011612, 0.10000000149011612] Timestamp float float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+times {0: np.int8(3), 1: np.int8(3), 2: np.int8(3)} | object [Timestamp('2024-01-01 00:00:00'), 3, 3] Timestamp int int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   frame | object [Timestamp('2024-01-01 00:00:00'), 3, 3] Timestamp int int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), 3, 3] Timestamp int int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+   in place | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+int64 {} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: 5} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: 5, 1: 6, 2: 7} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: 5.5, 2: 0.1} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: 0.1, 1: 5, 2: nan} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: True} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: True, 1: False, 2: True} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: 'x'} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: 'x', 2: 'y'} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: 1, 1: 'y', 2: 'z'} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: None} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: nan} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: None, 1: None, 2: None} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: Timestamp('2024-01-02 00:00:00')} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: Timestamp('2024-01-02 00:00:00'), 1: Timestamp('2024-01-02 00:00:00'), 2: Timestamp('2024-01-02 00:00:00')} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: NaT} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: 1e+40} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: 1e+40, 1: 1.0, 2: 1.0} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {9: 9} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {True: 9} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1.0: 9} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {'a': 1} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: [1]} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {1: b'x'} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: np.float32(0.1), 1: np.float32(0.1), 2: np.float32(0.1)} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+int64 {0: np.int8(3), 1: np.int8(3), 2: np.int8(3)} | int64 [1, 2, 3] int int int
+   frame | int64 [1, 2, 3] int int int | int64 [1, 2, 3] int int int
+   in place | int64 [1, 2, 3] int int int
+no gap {} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: 5} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: 5, 1: 6, 2: 7} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: 5.5, 2: 0.1} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: 0.1, 1: 5, 2: nan} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: True} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: True, 1: False, 2: True} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: 'x'} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: 'x', 2: 'y'} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: 1, 1: 'y', 2: 'z'} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: None} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: nan} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: None, 1: None, 2: None} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: Timestamp('2024-01-02 00:00:00')} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: Timestamp('2024-01-02 00:00:00'), 1: Timestamp('2024-01-02 00:00:00'), 2: Timestamp('2024-01-02 00:00:00')} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: NaT} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: 1e+40} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: 1e+40, 1: 1.0, 2: 1.0} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {9: 9} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {True: 9} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1.0: 9} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {'a': 1} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: [1]} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {1: b'x'} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: np.float32(0.1), 1: np.float32(0.1), 2: np.float32(0.1)} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+no gap {0: np.int8(3), 1: np.int8(3), 2: np.int8(3)} | float64 [1.0, 2.0, 3.0] float float float
+   frame | float64 [1.0, 2.0, 3.0] float float float | float64 [1.0, 2.0, 3.0] float float float
+   in place | float64 [1.0, 2.0, 3.0] float float float
+object [None, None] np.int8(100) | object [100, 100] int int | object [np.int8(100), np.int8(100)] int8 int8 | int 200 | int8 np.int8(-56) | TypeError
+object [None, None] np.True_ | object [True, True] bool bool | object [np.True_, np.True_] bool bool | int 2 | bool np.True_ | TypeError
+object [None, None] np.float32(1.5) | object [1.5, 1.5] float float | object [np.float32(1.5), np.float32(1.5)] float32 float32 | float 3.0 | float32 np.float32(3.0) | TypeError
+object [None, None] np.str_('x') | object ['x', 'x'] str str | object [np.str_('x'), np.str_('x')] str_ str_ | str 'xx' | str 'xx' | int 1
+object [None, None] np.str_('x') | object ['x', 'x'] str str | object [np.str_('x'), np.str_('x')] str_ str_ | str 'xx' | str 'x\x00x\x00' | int 1
+object [None, None] np.int64(7) | object [7, 7] int int | object [np.int64(7), np.int64(7)] int64 int64 | int 14 | int64 np.int64(14) | TypeError
+object [None, None] np.float64(0.1) | object [0.1, 0.1] float float | object [np.float64(0.1), np.float64(0.1)] float64 float64 | float 0.2 | float64 np.float64(0.2) | TypeError
+object [None, None] 5 | object [5, 5] int int | object [5, 5] int int | int 10 | int 10 | TypeError
+object [None, None] 'y' | object ['y', 'y'] str str | object ['y', 'y'] str str | str 'yy' | str 'yy' | int 1
+object [1, None] np.int8(100) | object [1, 100] int int | object [1, np.int8(100)] int int8 | int 101 | int8 np.int8(101) | TypeError
+object [1, None] np.True_ | object [1, True] int bool | object [1, np.True_] int bool | int 2 | int64 np.int64(2) | TypeError
+object [1, None] np.float32(1.5) | object [1, 1.5] int float | object [1, np.float32(1.5)] int float32 | float 2.5 | float32 np.float32(2.5) | TypeError
+object [1, None] np.str_('x') | object [1, 'x'] int str | object [1, np.str_('x')] int str_ | TypeError | TypeError | int 1
+object [1, None] np.str_('x') | object [1, 'x'] int str | object [1, np.str_('x')] int str_ | TypeError | TypeError | int 1
+object [1, None] np.int64(7) | object [1, 7] int int | object [1, np.int64(7)] int int64 | int 8 | int64 np.int64(8) | TypeError
+object [1, None] np.float64(0.1) | object [1, 0.1] int float | object [1, np.float64(0.1)] int float64 | float 1.1 | float64 np.float64(1.1) | TypeError
+object [1, None] 5 | object [1, 5] int int | object [1, 5] int int | int 6 | int 6 | TypeError
+object [1, None] 'y' | object [1, 'y'] int str | object [1, 'y'] int str | TypeError | TypeError | int 1
+float32 [1.0, 2.0] np.int8(100) | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] np.True_ | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] np.float32(1.5) | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] np.str_('x') | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] np.str_('x') | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] np.int64(7) | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] np.float64(0.1) | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] 5 | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, 2.0] 'y' | float32 [1.0, 2.0] float float | float32 [1.0, 2.0] float float | float32 np.float32(3.0) | float32 np.float32(3.0) | TypeError
+float32 [1.0, nan] np.int8(100) | float32 [1.0, 100.0] float float | float32 [1.0, 100.0] float float | float32 np.float32(101.0) | float32 np.float32(101.0) | TypeError
+float32 [1.0, nan] np.True_ | object [1.0, True] float bool ['bool' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['bool' is not supported as a fill value for float32 dtype. In a future vers] | float 2.0 ['bool' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['bool' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['bool' is not supported as a fill value for float32 dtype. In a future vers]
+float32 [1.0, nan] np.float32(1.5) | float32 [1.0, 1.5] float float | float32 [1.0, 1.5] float float | float32 np.float32(2.5) | float32 np.float32(2.5) | TypeError
+float32 [1.0, nan] np.str_('x') | object [1.0, 'x'] float str ['str_' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float32 dtype. In a future vers] | int 1 ['str_' is not supported as a fill value for float32 dtype. In a future vers]
+float32 [1.0, nan] np.str_('x') | object [1.0, 'x'] float str ['str_' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float32 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float32 dtype. In a future vers] | int 1 ['str_' is not supported as a fill value for float32 dtype. In a future vers]
+float32 [1.0, nan] np.int64(7) | float32 [1.0, 7.0] float float | float32 [1.0, 7.0] float float | float32 np.float32(8.0) | float32 np.float32(8.0) | TypeError
+float32 [1.0, nan] np.float64(0.1) | float64 [1.0, 0.1] float float ['float64' is not supported as a fill value for float32 dtype. In a future v] | TypeError ['float64' is not supported as a fill value for float32 dtype. In a future v] | float64 np.float64(1.1) ['float64' is not supported as a fill value for float32 dtype. In a future v] | TypeError ['float64' is not supported as a fill value for float32 dtype. In a future v] | TypeError ['float64' is not supported as a fill value for float32 dtype. In a future v]
+float32 [1.0, nan] 5 | float32 [1.0, 5.0] float float | float32 [1.0, 5.0] float float | float32 np.float32(6.0) | float32 np.float32(6.0) | TypeError
+float32 [1.0, nan] 'y' | object [1.0, 'y'] float str ['str' is not supported as a fill value for float32 dtype. In a future versi] | TypeError ['str' is not supported as a fill value for float32 dtype. In a future versi] | TypeError ['str' is not supported as a fill value for float32 dtype. In a future versi] | TypeError ['str' is not supported as a fill value for float32 dtype. In a future versi] | int 1 ['str' is not supported as a fill value for float32 dtype. In a future versi]
+float64 [1.0, nan] np.int8(100) | float64 [1.0, 100.0] float float | float64 [1.0, 100.0] float float | float64 np.float64(101.0) | float64 np.float64(101.0) | TypeError
+float64 [1.0, nan] np.True_ | object [1.0, True] float bool ['bool' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['bool' is not supported as a fill value for float64 dtype. In a future vers] | float 2.0 ['bool' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['bool' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['bool' is not supported as a fill value for float64 dtype. In a future vers]
+float64 [1.0, nan] np.float32(1.5) | float64 [1.0, 1.5] float float | float64 [1.0, 1.5] float float | float64 np.float64(2.5) | float64 np.float64(2.5) | TypeError
+float64 [1.0, nan] np.str_('x') | object [1.0, 'x'] float str ['str_' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float64 dtype. In a future vers] | int 1 ['str_' is not supported as a fill value for float64 dtype. In a future vers]
+float64 [1.0, nan] np.str_('x') | object [1.0, 'x'] float str ['str_' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float64 dtype. In a future vers] | TypeError ['str_' is not supported as a fill value for float64 dtype. In a future vers] | int 1 ['str_' is not supported as a fill value for float64 dtype. In a future vers]
+float64 [1.0, nan] np.int64(7) | float64 [1.0, 7.0] float float | float64 [1.0, 7.0] float float | float64 np.float64(8.0) | float64 np.float64(8.0) | TypeError
+float64 [1.0, nan] np.float64(0.1) | float64 [1.0, 0.1] float float | float64 [1.0, 0.1] float float | float64 np.float64(1.1) | float64 np.float64(1.1) | TypeError
+float64 [1.0, nan] 5 | float64 [1.0, 5.0] float float | float64 [1.0, 5.0] float float | float64 np.float64(6.0) | float64 np.float64(6.0) | TypeError
+float64 [1.0, nan] 'y' | object [1.0, 'y'] float str ['str' is not supported as a fill value for float64 dtype. In a future versi] | TypeError ['str' is not supported as a fill value for float64 dtype. In a future versi] | TypeError ['str' is not supported as a fill value for float64 dtype. In a future versi] | TypeError ['str' is not supported as a fill value for float64 dtype. In a future versi] | int 1 ['str' is not supported as a fill value for float64 dtype. In a future versi]
+str ['a', nan] np.int8(100) | object ['a', 100] str int ['int8' is not supported as a fill value for str dtype. In a future version,] | TypeError ['int8' is not supported as a fill value for str dtype. In a future version,] | TypeError ['int8' is not supported as a fill value for str dtype. In a future version,] | TypeError ['int8' is not supported as a fill value for str dtype. In a future version,] | TypeError ['int8' is not supported as a fill value for str dtype. In a future version,]
+str ['a', nan] np.True_ | object ['a', True] str bool ['bool' is not supported as a fill value for str dtype. In a future version,] | TypeError ['bool' is not supported as a fill value for str dtype. In a future version,] | TypeError ['bool' is not supported as a fill value for str dtype. In a future version,] | TypeError ['bool' is not supported as a fill value for str dtype. In a future version,] | TypeError ['bool' is not supported as a fill value for str dtype. In a future version,]
+str ['a', nan] np.float32(1.5) | object ['a', 1.5] str float ['float32' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float32' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float32' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float32' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float32' is not supported as a fill value for str dtype. In a future versi]
+str ['a', nan] np.str_('x') | str ['a', np.str_('x')] str str_ | str ['a', np.str_('x')] str str_ | str 'ax' | str 'ax' | int 1
+str ['a', nan] np.str_('x') | str ['a', np.str_('x')] str str_ | str ['a', np.str_('x')] str str_ | str 'ax\x00' | str 'ax\x00' | int 2
+str ['a', nan] np.int64(7) | object ['a', 7] str int ['int64' is not supported as a fill value for str dtype. In a future version] | TypeError ['int64' is not supported as a fill value for str dtype. In a future version] | TypeError ['int64' is not supported as a fill value for str dtype. In a future version] | TypeError ['int64' is not supported as a fill value for str dtype. In a future version] | TypeError ['int64' is not supported as a fill value for str dtype. In a future version]
+str ['a', nan] np.float64(0.1) | object ['a', 0.1] str float ['float64' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float64' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float64' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float64' is not supported as a fill value for str dtype. In a future versi] | TypeError ['float64' is not supported as a fill value for str dtype. In a future versi]
+str ['a', nan] 5 | object ['a', 5] str int ['int' is not supported as a fill value for str dtype. In a future version, ] | TypeError ['int' is not supported as a fill value for str dtype. In a future version, ] | TypeError ['int' is not supported as a fill value for str dtype. In a future version, ] | TypeError ['int' is not supported as a fill value for str dtype. In a future version, ] | TypeError ['int' is not supported as a fill value for str dtype. In a future version, ]
+str ['a', nan] 'y' | str ['a', 'y'] str str | str ['a', 'y'] str str | str 'ay' | str 'ay' | int 1
+int64 [1, 2] np.int8(100) | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] np.True_ | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] np.float32(1.5) | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] np.str_('x') | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] np.str_('x') | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] np.int64(7) | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] np.float64(0.1) | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] 5 | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+int64 [1, 2] 'y' | int64 [1, 2] int int | int64 [1, 2] int int | int64 np.int64(3) | int64 np.int64(3) | TypeError
+bool [True, False] np.int8(100) | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] np.True_ | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] np.float32(1.5) | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] np.str_('x') | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] np.str_('x') | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] np.int64(7) | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] np.float64(0.1) | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] 5 | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+bool [True, False] 'y' | bool [True, False] bool bool | bool [True, False] bool bool | int64 np.int64(1) | int64 np.int64(1) | TypeError
+str {1: np.str_('x')} | str ['a', np.str_('x')] str str_ | str ['a', np.str_('x')] str str_ | str ['a', np.str_('x')] str str_
+str {0: np.str_('x'), 1: 'y'} | str ['a', 'y'] str str | str ['a', 'y'] str str | str ['a', 'y'] str str
+str {0: 1, 1: np.str_('x')} | str ['a', np.str_('x')] str str_ ['ndarray' is not supported as a fill value for str dtype. In a future versi] | str ['a', np.str_('x')] str str_ ['ndarray' is not supported as a fill value for str dtype. In a future versi] | str ['a', np.str_('x')] str str_ ['ndarray' is not supported as a fill value for str dtype. In a future versi]
+str {1: np.str_('x')} | str ['a', np.str_('x')] str str_ | str ['a', np.str_('x')] str str_ | str ['a', np.str_('x')] str str_
+object {1: np.str_('x')} | object [nan, np.str_('x')] float str_ | object [nan, np.str_('x')] float str_ | object [nan, np.str_('x')] float str_
+object {0: np.str_('x'), 1: 'y'} | object [np.str_('x'), 'y'] str_ str | object [np.str_('x'), 'y'] str_ str | object [np.str_('x'), 'y'] str_ str
+object {0: 1, 1: np.str_('x')} | object [1, np.str_('x')] int str_ | object [1, np.str_('x')] int str_ | object [1, np.str_('x')] int str_
+object {1: np.str_('x')} | object [nan, np.str_('x')] float str_ | object [nan, np.str_('x')] float str_ | object [nan, np.str_('x')] float str_
+float64 {1: np.str_('x')} | object [1.0, np.str_('x')] float str_ ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | object [1.0, np.str_('x')] float str_ ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | TypeError ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+float64 {0: np.str_('x'), 1: 'y'} | object [1.0, 'y'] float str ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | object [1.0, 'y'] float str ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | TypeError ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+float64 {0: 1, 1: np.str_('x')} | object [1.0, np.str_('x')] float str_ ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | object [1.0, np.str_('x')] float str_ ['ndarray' is not supported as a fill value for float64 dtype. In a future v] | TypeError ['ndarray' is not supported as a fill value for float64 dtype. In a future v]
+float64 {1: np.str_('x')} | object [1.0, np.str_('x')] float str_ ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | object [1.0, np.str_('x')] float str_ ['StringArray' is not supported as a fill value for float64 dtype. In a futu] | TypeError ['StringArray' is not supported as a fill value for float64 dtype. In a futu]
+2 {1: '2024-01-02'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp
+3 {1: '2024-01-02'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {1: '2024-01-02 05:00'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 05:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 05:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 05:00:00')] Timestamp Timestamp
+3 {1: '2024-01-02 05:00'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 05:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 05:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 05:00:00'), NaT] Timestamp Timestamp NaTType
+2 {1: '2024-1-2'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp
+3 {1: '2024-1-2'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {1: '2024'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00')] Timestamp Timestamp
+3 {1: '2024'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {1: '1/2/2024'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] Timestamp Timestamp
+3 {1: '1/2/2024'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {1: 'NaT'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType
+3 {1: 'NaT'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+2 {1: ''} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType
+3 {1: ''} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+2 {1: 'x'} | object [Timestamp('2024-01-01 00:00:00'), 'x'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), 'x'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+3 {1: 'x'} | object [Timestamp('2024-01-01 00:00:00'), 'x', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), 'x', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+2 {1: '2024-02-30'} | object [Timestamp('2024-01-01 00:00:00'), '2024-02-30'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), '2024-02-30'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+3 {1: '2024-02-30'} | object [Timestamp('2024-01-01 00:00:00'), '2024-02-30', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), '2024-02-30', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+2 {1: np.str_('2024-01-03')} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {1: np.str_('2024-01-03')} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {0: '2024-01-02', 1: '2024-01-03'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {0: '2024-01-02', 1: '2024-01-03'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {0: 'x', 1: '2024-01-03'} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+3 {0: 'x', 1: '2024-01-03'} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+2 {0: None, 1: '2024-01-03'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {0: None, 1: '2024-01-03'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {0: '2024-01-02', 1: None} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT] Timestamp NaTType
+3 {0: '2024-01-02', 1: None} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), NaT, NaT] Timestamp NaTType NaTType
+2 {0: 'x', 1: None} | object [Timestamp('2024-01-01 00:00:00'), nan] Timestamp float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), nan] Timestamp float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+3 {0: 'x', 1: None} | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), nan, nan] Timestamp float float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+2 {0: 5, 1: '2024-01-03'} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03'] Timestamp str ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03'] Timestamp str ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+3 {0: 5, 1: '2024-01-03'} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', nan] Timestamp str float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', nan] Timestamp str float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+2 {1: '2024-01-03', 9: 5} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {1: '2024-01-03', 9: 5} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {1: '2024-01-03', 9: 'x'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {1: '2024-01-03', 9: 'x'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), NaT] Timestamp Timestamp NaTType
+2 {0: Timestamp('2024-01-02 00:00:00'), 1: '2024-01-03'} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03'] Timestamp str ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03'] Timestamp str ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+3 {0: Timestamp('2024-01-02 00:00:00'), 1: '2024-01-03'} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', nan] Timestamp str float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', nan] Timestamp str float ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]
+2 {1: '2024-01-03', 2: '2024-1-4 05:06'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {1: '2024-01-03', 2: '2024-1-4 05:06'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-04 05:06:00')] Timestamp Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-04 05:06:00')] Timestamp Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-04 05:06:00')] Timestamp Timestamp Timestamp
+2 {1: 'x', 2: None} | object [Timestamp('2024-01-01 00:00:00'), 'x'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), 'x'] Timestamp str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+3 {1: 'x', 2: None} | object [Timestamp('2024-01-01 00:00:00'), 'x', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), 'x', nan] Timestamp str float ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+2 {1: '2024-01-03', 2: 'x'} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {1: '2024-01-03', 2: 'x'} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', 'x'] Timestamp str str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', 'x'] Timestamp str str ['StringArray' is not supported as a fill value for datetime64[us] dtype. In] | TypeError ['StringArray' is not supported as a fill value for datetime64[us] dtype. In]
+2 {1: '2024-01-03', 2: 5} | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp | datetime64[us] [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')] Timestamp Timestamp
+3 {1: '2024-01-03', 2: 5} | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', 5] Timestamp str int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | object [Timestamp('2024-01-01 00:00:00'), '2024-01-03', 5] Timestamp str int ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f] | TypeError ['ndarray' is not supported as a fill value for datetime64[us] dtype. In a f]

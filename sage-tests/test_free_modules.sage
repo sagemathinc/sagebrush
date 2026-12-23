@@ -322,3 +322,8 @@ print(matrix(z).dimensions(), matrix(z,ncols=2).dimensions(), matrix(z,ring=QQ).
 # The initial conversion decision is cached separately for each span.
 print(before_kernel, symbolic_unit in early, symbolic_unit in U, symbolic_unit in W)
 print(symbolic_unit in M.span([[1,0]]), symbolic_unit in L)
+
+# Integer kernels of rank 0: no rows, and independent rows.
+for M in (matrix(ZZ, 0, 3), matrix(QQ, 0, 3), matrix(ZZ, [[1, 2], [3, 4]]), matrix(QQ, [[1/2, 0], [0, 1/3]])):
+    K = M.integer_kernel()
+    print(K, list(K.basis()), K.base_ring())

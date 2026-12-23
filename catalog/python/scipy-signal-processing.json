@@ -1,0 +1,2046 @@
+[
+  {
+    "name": "scipy.signal.BadCoefficients",
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "Warning for badly conditioned filter coefficients.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nissubclass(s.BadCoefficients, UserWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ShortTimeFFT",
+    "kind": "class",
+    "signature": "(win, hop, fs, *, fft_mode='onesided', mfft=None, dual_win=None, scale_to=None, phase_shift=0)",
+    "summary": "Compute short-time Fourier transforms and invert them with a dual window.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.ShortTimeFFT.from_window('hann', 10, 4, 2, fft_mode='onesided2X', scale_to='psd').stft(a)",
+        "expected": "array([[ 0.64549722+0.j        ,  1.42009389+0.j        ,\n         1.161895  +0.j        ,  0.12909944+0.j        ],\n       [ 0.36514837-0.54772256j,  0.73029674-0.18257419j,\n         0.73029674+0.54772256j,  0.        +0.18257419j],\n       [-0.12909944+0.j        , -0.38729833+0.j        ,\n        -0.12909944+0.j        , -0.12909944+0.j        ]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.StateSpace",
+    "kind": "class",
+    "signature": "(*system, dt=None)",
+    "summary": "Represent a linear time-invariant model with state, input, output and feedthrough matrices.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.StateSpace([[-1]], [[1]], [[1]], [[0]]).to_tf()",
+        "expected": "TransferFunctionContinuous(\narray([1.]),\narray([1., 1.]),\ndt: None\n)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.TransferFunction",
+    "kind": "class",
+    "signature": "(*system, dt=None)",
+    "summary": "Represent a linear time-invariant model by its numerator and denominator.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.TransferFunction([1], [1, 1]).to_ss()",
+        "expected": "StateSpaceContinuous(\narray([[-1.]]),\narray([[1.]]),\narray([[1.]]),\narray([[0.]]),\ndt: None\n)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ZerosPolesGain",
+    "kind": "class",
+    "signature": "(*system, dt=None)",
+    "summary": "Represent a linear time-invariant model by its zeros, poles and gain.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.ZerosPolesGain([], [-1], 1).to_tf()",
+        "expected": "TransferFunctionContinuous(\narray([1.]),\narray([1., 1.]),\ndt: None\n)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.abcd_normalize",
+    "kind": "function",
+    "signature": "(A=None, B=None, C=None, D=None)",
+    "summary": "Check state-space matrices compatibility and ensure they are 2d arrays.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.abcd_normalize(A=[[-1]], B=[[1]], C=[[1]], D=[[0]])",
+        "expected": "(array([[-1.]]), array([[1.]]), array([[1.]]), array([[0.]]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.bessel",
+    "kind": "function",
+    "signature": "(N, Wn, btype='low', analog=False, output='ba', norm='phase', fs=None)",
+    "summary": "Bessel/Thomson digital and analog filter design.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.bessel(3, 0.4)",
+        "expected": "(array([0.08612656, 0.25837967, 0.25837967, 0.08612656]), array([ 1.        , -0.51993154,  0.24279083, -0.03384683]))\n"
+      }
+    ],
+    "differs": [
+      "Bessel designs with unresolved polynomial roots raise NotImplementedError.",
+      "Digital Bessel designs of order above one require ba or sos output."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.besselap",
+    "kind": "function",
+    "signature": "(N, norm='phase', *, xp=None, device=None)",
+    "summary": "Return (z,p,k) for analog prototype of an Nth-order Bessel filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.besselap(2)",
+        "expected": "(array([], dtype=float64), array([-0.8660254+0.5j, -0.8660254-0.5j]), 1.0)\n"
+      }
+    ],
+    "differs": [
+      "Bessel designs with unresolved polynomial roots raise NotImplementedError.",
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.bilinear",
+    "kind": "function",
+    "signature": "(b, a, fs=1.0)",
+    "summary": "Calculate a digital IIR filter from an analog transfer function by utilizing the bilinear transform.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.bilinear([1], [1, 1], fs=2)",
+        "expected": "(array([0.2, 0.2]), array([ 1. , -0.6]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.bilinear_zpk",
+    "kind": "function",
+    "signature": "(z, p, k, fs)",
+    "summary": "Return a digital IIR filter from an analog one using a bilinear transform.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.bilinear_zpk([], [-1], 1, fs=2)",
+        "expected": "(array([-1.]), array([0.6]), np.float64(0.2))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.bode",
+    "kind": "function",
+    "signature": "(system, w=None, n=100)",
+    "summary": "Calculate Bode magnitude and phase data of a continuous-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.bode(([1], [1, 1]), w=[1.0, 2.0])",
+        "expected": "(array([1., 2.]), array([-3.01029996, -6.98970004]), array([-45.        , -63.43494882]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.buttap",
+    "kind": "function",
+    "signature": "(N, *, xp=None, device=None)",
+    "summary": "Return (z,p,k) for analog prototype of Nth-order Butterworth filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.buttap(3)",
+        "expected": "(array([], dtype=float64), array([-0.5+0.8660254j, -1. -0.j       , -0.5-0.8660254j]), 1.0)\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.butter",
+    "kind": "function",
+    "signature": "(N, Wn, btype='low', analog=False, output='ba', fs=None)",
+    "summary": "Butterworth digital and analog filter design.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.butter(3, 0.3)",
+        "expected": "(array([0.049533  , 0.14859899, 0.14859899, 0.049533  ]), array([ 1.        , -1.16191748,  0.69594276, -0.1377613 ]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.buttord",
+    "kind": "function",
+    "signature": "(wp, ws, gpass, gstop, analog=False, fs=None)",
+    "summary": "Butterworth filter order selection.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.buttord(0.2, 0.3, 1, 40)",
+        "expected": "(12, np.float64(0.21077527313622169))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cheb1ap",
+    "kind": "function",
+    "signature": "(N, rp, *, xp=None, device=None)",
+    "summary": "Return (z,p,k) for Nth-order Chebyshev type I analog lowpass filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cheb1ap(2, 1)",
+        "expected": "(array([], dtype=float64), array([-0.54886716+0.89512857j, -0.54886716-0.89512857j]), np.float64(0.9826133641801357))\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cheb1ord",
+    "kind": "function",
+    "signature": "(wp, ws, gpass, gstop, analog=False, fs=None)",
+    "summary": "Chebyshev type I filter order selection.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cheb1ord(0.2, 0.3, 1, 40)",
+        "expected": "(6, np.float64(0.2))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cheb2ap",
+    "kind": "function",
+    "signature": "(N, rs, *, xp=None, device=None)",
+    "summary": "Return (z,p,k) for Nth-order Chebyshev type II analog lowpass filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cheb2ap(2, 20)",
+        "expected": "(array([-0.-1.41421356j,  0.+1.41421356j]), array([-0.3-0.33166248j, -0.3+0.33166248j]), np.float64(0.09999999999999996))\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cheb2ord",
+    "kind": "function",
+    "signature": "(wp, ws, gpass, gstop, analog=False, fs=None)",
+    "summary": "Chebyshev type II filter order selection.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cheb2ord(0.2, 0.3, 1, 40)",
+        "expected": "(6, np.float64(0.2950241106106144))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cheby1",
+    "kind": "function",
+    "signature": "(N, rp, Wn, btype='low', analog=False, output='ba', fs=None)",
+    "summary": "Chebyshev type I digital and analog filter design.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cheby1(3, 1, 0.2)",
+        "expected": "(array([0.01147466, 0.03442397, 0.03442397, 0.01147466]), array([ 1.        , -2.13778992,  1.76934553, -0.53975836]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cheby2",
+    "kind": "function",
+    "signature": "(N, rs, Wn, btype='low', analog=False, output='ba', fs=None)",
+    "summary": "Chebyshev type II digital and analog filter design.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cheby2(4, 20, 0.3, output='sos')",
+        "expected": "array([[ 0.11598975,  0.06465261,  0.11598975,  1.        , -0.60453327,\n         0.16562364],\n       [ 1.        , -1.06711003,  1.        ,  1.        , -1.20302126,\n         0.69621296]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.check_COLA",
+    "kind": "function",
+    "signature": "(window, nperseg, noverlap, tol=1e-10)",
+    "summary": "Check whether the Constant OverLap Add (COLA) constraint is met (legacy function).",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.check_COLA('hann', 8, 4)",
+        "expected": "np.True_\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.check_NOLA",
+    "kind": "function",
+    "signature": "(window, nperseg, noverlap, tol=1e-10)",
+    "summary": "Check whether the Nonzero Overlap Add (NOLA) constraint is met.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.check_NOLA('hann', 8, 2)",
+        "expected": "np.True_\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.chirp",
+    "kind": "function",
+    "signature": "(t, f0, t1, f1, method='linear', phi=0, vertex_zero=True, *, complex=False)",
+    "summary": "Frequency-swept cosine generator.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(6.)\ns.chirp(t, 1, 5, 2)",
+        "expected": "array([ 1.        ,  0.80901699, -0.80901699,  0.80901699, -0.80901699,\n       -1.        ])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.choose_conv_method",
+    "kind": "function",
+    "signature": "(in1, in2, mode='full', measure=False)",
+    "summary": "Find the fastest convolution/correlation method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nx = np.arange(6.).reshape(2, 3)\nh = np.array([[1., -1., 2.], [2., 0., 1.]])\ns.choose_conv_method(x, h)",
+        "expected": "'direct'\n"
+      }
+    ],
+    "differs": [
+      "Timing measurements are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.coherence",
+    "kind": "function",
+    "signature": "(x, y, fs=1.0, window='hann_periodic', nperseg=None, noverlap=None, nfft=None, detrend='constant', axis=-1)",
+    "summary": "Estimate the magnitude squared coherence estimate, Cxy, of discrete-time signals X and Y using Welch's method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.coherence(a, a[::-1], nperseg=4)",
+        "expected": "(array([0.  , 0.25, 0.5 ]), array([0.9       , 0.00623782, 0.9       ]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cont2discrete",
+    "kind": "function",
+    "signature": "(system, dt, method='zoh', alpha=None)",
+    "summary": "Transform a continuous to a discrete state-space system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cont2discrete(([1.0], [1.0, 1.0]), 0.1)",
+        "expected": "(array([[0.        , 0.09516258]]), array([ 1.        , -0.90483742]), 0.1)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.convolve",
+    "kind": "function",
+    "signature": "(in1, in2, mode='full', method='auto')",
+    "summary": "Convolve two N-dimensional arrays.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.convolve([1, 2, 3], [1, -1])",
+        "expected": "array([ 1,  1,  1, -3])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.convolve2d",
+    "kind": "function",
+    "signature": "(in1, in2, mode='full', boundary='fill', fillvalue=0)",
+    "summary": "Convolve two 2-dimensional arrays.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nx = np.arange(6.).reshape(2, 3)\nh = np.array([[1., -1., 2.], [2., 0., 1.]])\ns.convolve2d(x, h, mode='same', boundary='symm')",
+        "expected": "array([[ 3.,  5.,  7.],\n       [ 9., 11., 13.]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.correlate",
+    "kind": "function",
+    "signature": "(in1, in2, mode='full', method='auto')",
+    "summary": "Cross-correlate two N-dimensional arrays.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.correlate([1.0, 2.0, 3.0], [2.0, -1.0], method='direct')",
+        "expected": "array([-1.,  0.,  1.,  6.])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.correlate2d",
+    "kind": "function",
+    "signature": "(in1, in2, mode='full', boundary='fill', fillvalue=0)",
+    "summary": "Cross-correlate two 2-dimensional arrays.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nx = np.arange(6.).reshape(2, 3)\nh = np.array([[1., -1., 2.], [2., 0., 1.]])\ns.correlate2d(x, h, mode='same', boundary='wrap')",
+        "expected": "array([[18., 14., 10.],\n       [15., 11.,  7.]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.csd",
+    "kind": "function",
+    "signature": "(x, y, fs=1.0, window='hann_periodic', nperseg=None, noverlap=None, nfft=None, detrend='constant', return_onesided=True, scaling='density', axis=-1, average='mean')",
+    "summary": "Estimate the cross power spectral density, Pxy, using Welch's method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.csd(a, a[::-1], nperseg=4)",
+        "expected": "(array([0.  , 0.25, 0.5 ]), array([ 0.25      +0.00000000e+00j, -0.16666667-1.11022302e-16j,\n       -1.25      +0.00000000e+00j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cspline1d",
+    "kind": "function",
+    "signature": "(signal, lamb=0.0)",
+    "summary": "Compute cubic spline coefficients for rank-1 array.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.cspline1d(a)",
+        "expected": "array([0.34499667, 4.27560757, 0.55257307, 5.51410017, 1.39102627,\n       0.92179475])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cspline1d_eval",
+    "kind": "function",
+    "signature": "(cj, newx, dx=1.0, x0=0)",
+    "summary": "Evaluate a cubic spline at the new set of points.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.cspline1d_eval(s.cspline1d(a), [-1.0, 0.0, 1.5, 3.0])",
+        "expected": "array([3.        , 1.00009848, 2.43556774, 4.        ])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.cspline2d",
+    "kind": "function",
+    "signature": "(signal, lamb=0.0, precision=-1.0)",
+    "summary": "Coefficients for 2-D cubic (3rd order) B-spline.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.cspline2d(np.arange(256.0).reshape(16, 16))[:2, :3]",
+        "expected": "array([[-3.59255637, -2.32460565, -1.39640307],\n       [16.69466786, 17.96262369, 18.8908252 ]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.dbode",
+    "kind": "function",
+    "signature": "(system, w=None, n=100)",
+    "summary": "Calculate Bode magnitude and phase data of a discrete-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.dbode(([1], [1, -0.5], 1.0), n=4)",
+        "expected": "(array([0.        , 0.78539816, 1.57079633, 2.35619449]), array([ 6.02059991,  2.65285583, -0.96910013, -2.91614522]), array([   0.        ,  -73.67505006, -116.56505118, -149.6388066 ]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.decimate",
+    "kind": "function",
+    "signature": "(x, q, n=None, ftype='iir', axis=-1, zero_phase=True)",
+    "summary": "Downsample the signal after applying an anti-aliasing filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.decimate(np.sin(np.arange(48.0)), 2)[:5]",
+        "expected": "array([-0.00705476,  0.9078063 , -0.75418036, -0.27603736,  0.98210118])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.detrend",
+    "kind": "function",
+    "signature": "(data, axis=-1, type='linear', bp=0, overwrite_data=False)",
+    "summary": "Remove linear or constant trend along axis from data.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.detrend(a)",
+        "expected": "array([-1.23809524,  0.79047619, -0.18095238,  1.84761905, -0.12380952,\n       -1.0952381 ])\n"
+      }
+    ],
+    "differs": [
+      "Linear fits use the NumPy least-squares backend. Numerical residuals can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.dfreqresp",
+    "kind": "function",
+    "signature": "(system, w=None, n=10000, whole=False)",
+    "summary": "Calculate the frequency response of a discrete-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.dfreqresp(([1], [1, -0.5], 1.0), n=4)",
+        "expected": "(array([0.        , 0.78539816, 1.57079633, 2.35619449]), array([ 2.        +0.j        ,  0.38148714-1.30247857j,\n       -0.4       -0.8j       , -0.61678126-0.3613021j ]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.dimpulse",
+    "kind": "function",
+    "signature": "(system, x0=None, t=None, n=None)",
+    "summary": "Impulse response of discrete-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.dimpulse(([1], [1, -0.5], 1.0), n=4)",
+        "expected": "(array([0., 1., 2., 3.]), (array([[0.  ],\n       [1.  ],\n       [0.5 ],\n       [0.25]]),))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.dlsim",
+    "kind": "function",
+    "signature": "(system, u, t=None, x0=None)",
+    "summary": "Simulate a discrete-time model with a sampled input.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.dlsim(([1], [1, -0.5], 1.0), a)",
+        "expected": "(array([0., 1., 2., 3., 4., 5.]), array([[0.    ],\n       [1.    ],\n       [3.5   ],\n       [3.75  ],\n       [5.875 ],\n       [4.9375]]))\n"
+      }
+    ],
+    "differs": [
+      "Extrapolation from a single knot raises NotImplementedError.",
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.dlti",
+    "kind": "class",
+    "signature": "(*system, dt=None)",
+    "summary": "Create a discrete-time model with an optional sampling interval.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.dlti([1], [1, -0.5], dt=0.5)",
+        "expected": "TransferFunctionDiscrete(\narray([1.]),\narray([ 1. , -0.5]),\ndt: 0.5\n)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.dstep",
+    "kind": "function",
+    "signature": "(system, x0=None, t=None, n=None)",
+    "summary": "Step response of discrete-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.dstep(([1], [1, -0.5], 1.0), n=4)",
+        "expected": "(array([0., 1., 2., 3.]), (array([[0.  ],\n       [1.  ],\n       [1.5 ],\n       [1.75]]),))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ellip",
+    "kind": "function",
+    "signature": "(N, rp, rs, Wn, btype='low', analog=False, output='ba', fs=None)",
+    "summary": "Elliptic (Cauer) digital and analog filter design.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.ellip(4, 5, 60, 0.2)",
+        "expected": "(array([0.00391723, 0.00031518, 0.00543614, 0.00031518, 0.00391723]), array([ 1.        , -3.35100861,  4.56176317, -2.95674801,  0.77071324]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ellipap",
+    "kind": "function",
+    "signature": "(N, rp, rs, *, xp=None, device=None)",
+    "summary": "Return (z,p,k) of Nth-order elliptic analog lowpass filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.ellipap(2, 1, 30)",
+        "expected": "(array([0.+5.61759936j, 0.-5.61759936j]), array([-0.53879524-0.91071362j, -0.53879524+0.91071362j]), 0.03162277660168384)\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ellipord",
+    "kind": "function",
+    "signature": "(wp, ws, gpass, gstop, analog=False, fs=None)",
+    "summary": "Elliptic (Cauer) filter order selection.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.ellipord(0.2, 0.3, 1, 40)",
+        "expected": "(4, np.float64(0.2))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.fftconvolve",
+    "kind": "function",
+    "signature": "(in1, in2, mode='full', axes=None)",
+    "summary": "Convolve two N-dimensional arrays using FFT.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.fftconvolve([1.0, 2.0, 3.0], [1.0, 2.0])",
+        "expected": "array([1., 4., 7., 6.])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.filtfilt",
+    "kind": "function",
+    "signature": "(b, a, x, axis=-1, padtype='odd', padlen=None, method='pad', irlen=None)",
+    "summary": "Apply a digital filter forward and backward to a signal.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.filtfilt([0.5, 0.5], 1, a, padlen=2, padtype='even')",
+        "expected": "array([2.  , 2.25, 2.75, 3.  , 2.25, 1.5 ])\n"
+      }
+    ],
+    "differs": [
+      "Only the pad method is supported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.findfreqs",
+    "kind": "function",
+    "signature": "(num, den, N, kind='ba')",
+    "summary": "Find array of frequencies for computing the response of an analog filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.findfreqs([1], [1, 1], 4)",
+        "expected": "array([ 0.01,  0.1 ,  1.  , 10.  ])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.firwin",
+    "kind": "function",
+    "signature": "(numtaps, cutoff, *, width=None, window='hamming', pass_zero=True, scale=True, fs=None)",
+    "summary": "FIR filter design using the window method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.firwin(7, 0.3)",
+        "expected": "array([0.00329661, 0.05897323, 0.24920989, 0.37704053, 0.24920989,\n       0.05897323, 0.00329661])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.firwin2",
+    "kind": "function",
+    "signature": "(numtaps, freq, gain, *, nfreqs=None, window='hamming', antisymmetric=False, fs=None)",
+    "summary": "FIR filter design using the window method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.firwin2(7, [0, 0.3, 0.5, 1], [1, 1, 0, 0])",
+        "expected": "array([-0.00401848,  0.02965015,  0.22812823,  0.390625  ,  0.22812823,\n        0.02965015, -0.00401848])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.freqresp",
+    "kind": "function",
+    "signature": "(system, w=None, n=10000)",
+    "summary": "Calculate the frequency response of a continuous-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.freqresp(([1], [1, 1]), w=[1.0, 2.0])",
+        "expected": "(array([1., 2.]), array([0.5-0.5j, 0.2-0.4j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.freqs",
+    "kind": "function",
+    "signature": "(b, a, worN=200, plot=None)",
+    "summary": "Compute frequency response of analog filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.freqs([1], [1, 1], worN=[1.0, 2.0])",
+        "expected": "(array([1., 2.]), array([0.5-0.5j, 0.2-0.4j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.freqs_zpk",
+    "kind": "function",
+    "signature": "(z, p, k, worN=200)",
+    "summary": "Compute frequency response of analog filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.freqs_zpk([], [-1], 1, worN=[1.0, 2.0])",
+        "expected": "(array([1., 2.]), array([0.5-0.5j, 0.2-0.4j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.freqz",
+    "kind": "function",
+    "signature": "(b, a=1, worN=512, whole=False, plot=None, fs=2 * pi, include_nyquist=False)",
+    "summary": "Compute the frequency response of a digital filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.freqz([0.5, 0.5], worN=4, fs=100)",
+        "expected": "(array([ 0. , 12.5, 25. , 37.5]), array([1.        +0.j        , 0.85355339-0.35355339j,\n       0.5       -0.5j       , 0.14644661-0.35355339j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.freqz_sos",
+    "kind": "function",
+    "signature": "(sos, worN=512, whole=False, fs=2 * pi)",
+    "summary": "Compute the frequency response of a digital filter in SOS format.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nsos = np.array([[.5, .25, 0., 1., -.25, 0.]])\ns.freqz_sos(sos, worN=4)",
+        "expected": "(array([0.        , 0.78539816, 1.57079633, 2.35619449]), array([1.        +0.j        , 0.74178837-0.37402682j,\n       0.41176471-0.35294118j, 0.24653848-0.18725639j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.freqz_zpk",
+    "kind": "function",
+    "signature": "(z, p, k, worN=512, whole=False, fs=2 * pi)",
+    "summary": "Compute the frequency response of a digital filter in ZPK form.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.freqz_zpk([], [-0.2], 1.0, worN=3)",
+        "expected": "(array([0.        , 1.04719755, 2.0943951 ]), array([ 0.83333333+0.j        ,  0.56451613-0.69840758j,\n       -0.35714286-1.03098262j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.gausspulse",
+    "kind": "function",
+    "signature": "(t, fc=1000, bw=0.5, bwr=-6, tpr=-60, retquad=False, retenv=False)",
+    "summary": "Return a Gaussian modulated sinusoid.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(6.)\ns.gausspulse(t, fc=1)",
+        "expected": "array([1.00000000e+00, 4.09432905e-01, 2.81015950e-02, 3.23329019e-04,\n       6.23625526e-07, 2.01636230e-10])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.get_window",
+    "kind": "function",
+    "signature": "(window, Nx, fftbins=True, *, xp=None, device=None)",
+    "summary": "Convenience function for creating various windows.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.get_window('hann', 6)",
+        "expected": "array([0.  , 0.25, 0.75, 1.  , 0.75, 0.25])\n"
+      }
+    ],
+    "differs": [
+      "Uses the NumPy backend. Other array libraries and devices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.group_delay",
+    "kind": "function",
+    "signature": "(system, w=512, whole=False, fs=2 * pi)",
+    "summary": "Compute the group delay of a digital filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.group_delay(([1, 2], [1, -0.5]), w=4)",
+        "expected": "(array([0.        , 0.78539816, 1.57079633, 2.35619449]), array([1.66666667, 0.88235294, 0.6       , 0.88235294]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.hilbert",
+    "kind": "function",
+    "signature": "(x, N=None, axis=-1)",
+    "summary": "FFT-based computation of the analytic signal.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.hilbert(a)",
+        "expected": "array([1.-1.15470054j, 3.-0.57735027j, 2.-0.57735027j, 4.+0.j        ,\n       2.+1.73205081j, 1.+0.57735027j])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.iirdesign",
+    "kind": "function",
+    "signature": "(wp, ws, gpass, gstop, analog=False, ftype='ellip', output='ba', fs=None)",
+    "summary": "Complete IIR digital and analog filter design.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.iirdesign(0.2, 0.3, 1, 40)",
+        "expected": "(array([ 0.01967436, -0.01713698,  0.0332899 , -0.01713698,  0.01967436]), array([ 1.        , -3.03300954,  3.81179517, -2.29109673,  0.55535694]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.iirfilter",
+    "kind": "function",
+    "signature": "(N, Wn, rp=None, rs=None, btype='band', analog=False, ftype='butter', output='ba', fs=None)",
+    "summary": "IIR digital and analog filter design given order and critical points.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.iirfilter(2, 2, analog=True, btype='high')",
+        "expected": "(array([1., 0., 0.]), array([1.        , 2.82842712, 4.        ]))\n"
+      }
+    ],
+    "differs": [
+      "Bessel designs with unresolved polynomial roots raise NotImplementedError.",
+      "Digital Bessel designs of order above one require ba or sos output."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.impulse",
+    "kind": "function",
+    "signature": "(system, X0=None, T=None, N=None)",
+    "summary": "Impulse response of continuous-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(6.)\ns.impulse(([1], [1, 1]), T=t)",
+        "expected": "(array([0., 1., 2., 3., 4., 5.]), array([1.        , 0.36787944, 0.13533528, 0.04978707, 0.01831564,\n       0.00673795]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.istft",
+    "kind": "function",
+    "signature": "(Zxx, fs=1.0, window='hann_periodic', nperseg=None, noverlap=None, nfft=None, input_onesided=True, boundary=True, time_axis=-1, freq_axis=-2, scaling='spectrum')",
+    "summary": "Perform the inverse Short Time Fourier transform (legacy function).",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.istft(s.stft(a, nperseg=4)[2], nperseg=4)",
+        "expected": "(array([0., 1., 2., 3., 4., 5.]), array([1., 3., 2., 4., 2., 1.]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.kaiser_atten",
+    "kind": "function",
+    "signature": "(numtaps, width)",
+    "summary": "Compute the attenuation of a Kaiser FIR filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.kaiser_atten(11, 0.1)",
+        "expected": "15.128539213452678\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.kaiser_beta",
+    "kind": "function",
+    "signature": "(a)",
+    "summary": "Compute the Kaiser parameter `beta`, given the attenuation `a`.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.kaiser_beta(60)",
+        "expected": "5.65326\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.kaiserord",
+    "kind": "function",
+    "signature": "(ripple, width)",
+    "summary": "Determine the filter window parameters for the Kaiser window method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.kaiserord(60, 0.1)",
+        "expected": "(74, 5.65326)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lfilter",
+    "kind": "function",
+    "signature": "(b, a, x, axis=-1, zi=None)",
+    "summary": "Filter data along one-dimension with an IIR or FIR filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nx = np.arange(6.).reshape(2, 3)\ns.lfilter([1, 0.5], [1, -0.3], x, axis=0, zi=np.zeros((1, 3)))",
+        "expected": "(array([[0. , 1. , 2. ],\n       [3. , 4.8, 6.6]]), array([[2.4 , 3.44, 4.48]]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lfilter_zi",
+    "kind": "function",
+    "signature": "(b, a)",
+    "summary": "Construct initial conditions for `lfilter` for step response steady-state.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lfilter_zi([0.5, 0.25], [1, -0.3])",
+        "expected": "array([0.57142857])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lfiltic",
+    "kind": "function",
+    "signature": "(b, a, y, x=None)",
+    "summary": "Construct initial conditions for lfilter given input and output vectors.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lfiltic([1.0, 2.0, 3.0], [1.0, -0.5], [1.0, 2.0], [3.0, 4.0])",
+        "expected": "array([18.5,  9. ])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lombscargle",
+    "kind": "function",
+    "signature": "(x, y, freqs, *, precenter=_NoValue, normalize=False, weights=None, floating_mean=False)",
+    "summary": "Compute the generalized Lomb-Scargle periodogram.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\nt = np.arange(6.)\ns.lombscargle(t, a, [1.0, 2.0], normalize=True)",
+        "expected": "array([0.16268711, 0.03435994])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2bp",
+    "kind": "function",
+    "signature": "(b, a, wo=1.0, bw=1.0)",
+    "summary": "Transform a lowpass filter prototype to a bandpass filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2bp([1], [1, 1], 2)",
+        "expected": "(array([1., 0.]), array([1., 1., 4.]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2bp_zpk",
+    "kind": "function",
+    "signature": "(z, p, k, wo=1.0, bw=1.0)",
+    "summary": "Transform a lowpass filter prototype to a bandpass filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2bp_zpk([], [-1], 1, 2)",
+        "expected": "(array([0.+0.j]), array([-0.5-1.93649167j, -0.5+1.93649167j]), 1.0)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2bs",
+    "kind": "function",
+    "signature": "(b, a, wo=1.0, bw=1.0)",
+    "summary": "Transform a lowpass filter prototype to a bandstop filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2bs([1], [1, 1], 2)",
+        "expected": "(array([1., 0., 4.]), array([1., 1., 4.]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2bs_zpk",
+    "kind": "function",
+    "signature": "(z, p, k, wo=1.0, bw=1.0)",
+    "summary": "Transform a lowpass filter prototype to a bandstop filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2bs_zpk([], [-1], 1, 2)",
+        "expected": "(array([ 0.+2.j, -0.-2.j]), array([-0.5-1.93649167j, -0.5+1.93649167j]), np.float64(1.0))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2hp",
+    "kind": "function",
+    "signature": "(b, a, wo=1.0)",
+    "summary": "Transform a lowpass filter prototype to a highpass filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2hp([1], [1, 1], 2)",
+        "expected": "(array([1., 0.]), array([1., 2.]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2hp_zpk",
+    "kind": "function",
+    "signature": "(z, p, k, wo=1.0)",
+    "summary": "Transform a lowpass filter prototype to a highpass filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2hp_zpk([], [-1], 1, 2)",
+        "expected": "(array([0.]), array([-2.]), np.float64(1.0))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2lp",
+    "kind": "function",
+    "signature": "(b, a, wo=1.0)",
+    "summary": "Transform a lowpass filter prototype to a different frequency.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2lp([1], [1, 1], 2)",
+        "expected": "(array([2.]), array([1., 2.]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lp2lp_zpk",
+    "kind": "function",
+    "signature": "(z, p, k, wo=1.0)",
+    "summary": "Transform a lowpass filter prototype to a different frequency.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lp2lp_zpk([], [-1], 1, 2)",
+        "expected": "(array([], dtype=float64), array([-2.]), 2.0)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lsim",
+    "kind": "function",
+    "signature": "(system, U, T, X0=None, interp=True)",
+    "summary": "Simulate a continuous-time model with a time-varying input.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(6.)\ns.lsim(([1], [1, 1]), t, t)",
+        "expected": "(array([0., 1., 2., 3., 4., 5.]), array([0.        , 0.36787944, 1.13533528, 2.04978707, 3.01831564,\n       4.00673795]), array([0.        , 0.36787944, 1.13533528, 2.04978707, 3.01831564,\n       4.00673795]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.lti",
+    "kind": "class",
+    "signature": "(*system)",
+    "summary": "Create a continuous-time model from filter coefficients, poles and zeros, or state matrices.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.lti([1], [1, 1])",
+        "expected": "TransferFunctionContinuous(\narray([1.]),\narray([1., 1.]),\ndt: None\n)\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.max_len_seq",
+    "kind": "function",
+    "signature": "(nbits, state=None, length=None, taps=None)",
+    "summary": "Maximum length sequence (MLS) generator.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.max_len_seq(4)",
+        "expected": "(array([1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0], dtype=int8), array([1, 1, 1, 1], dtype=int8))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.medfilt",
+    "kind": "function",
+    "signature": "(volume, kernel_size=None)",
+    "summary": "Perform a median filter on an N-dimensional array.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.medfilt([2.0, 4.0, 3.0, 1.0, 0.0])",
+        "expected": "array([2., 3., 3., 1., 0.])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.normalize",
+    "kind": "function",
+    "signature": "(b, a)",
+    "summary": "Normalize numerator/denominator of a continuous-time transfer function.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.normalize([0, 1], [2, 4])",
+        "expected": "(array([0.5]), array([1., 2.]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.oaconvolve",
+    "kind": "function",
+    "signature": "(in1, in2, mode='full', axes=None)",
+    "summary": "Convolve two N-dimensional arrays using the overlap-add method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.oaconvolve([1.0, 2.0, 3.0], [1.0, 2.0], mode='same')",
+        "expected": "array([1., 4., 7.])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.periodogram",
+    "kind": "function",
+    "signature": "(x, fs=1.0, window='boxcar', nfft=None, detrend='constant', return_onesided=True, scaling='density', axis=-1)",
+    "summary": "Estimate power spectral density using a periodogram.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.periodogram(a)",
+        "expected": "(array([0.        , 0.16666667, 0.33333333, 0.5       ]), array([1.10933565e-31, 4.00000000e+00, 1.33333333e+00, 1.50000000e+00]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.qspline1d",
+    "kind": "function",
+    "signature": "(signal, lamb=0.0)",
+    "summary": "Compute quadratic spline coefficients for rank-1 array.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.qspline1d(a)",
+        "expected": "array([0.61573346, 3.68989818, 1.24487748, 4.84083692, 1.71010101,\n       0.898557  ])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.qspline1d_eval",
+    "kind": "function",
+    "signature": "(cj, newx, dx=1.0, x0=0)",
+    "summary": "Evaluate a quadratic spline at the new set of points.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.qspline1d_eval(s.qspline1d(a), [0.0, 1.5])",
+        "expected": "array([1.00000405, 2.46738783])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.qspline2d",
+    "kind": "function",
+    "signature": "(signal, lamb=0.0, precision=-1.0)",
+    "summary": "Coefficients for 2-D quadratic (2nd order) B-spline.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.qspline2d(np.arange(256.0).reshape(16, 16))[:2, :3]",
+        "expected": "array([[-2.48957198, -1.31799993, -0.34743686],\n       [16.25557407, 17.42714249, 18.39770597]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.remez",
+    "kind": "function",
+    "signature": "(numtaps, bands, desired, *, weight=None, type='bandpass', maxiter=25, grid_density=16, fs=None)",
+    "summary": "Calculate the minimax optimal filter using the Remez exchange algorithm.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.remez(11, [0, 0.2, 0.3, 0.5], [1, 0])",
+        "expected": "array([ 5.37203591e-02, -4.61214415e-05, -9.15755125e-02, -6.71072641e-05,\n        3.13132207e-01,  4.99919923e-01,  3.13132207e-01, -6.71072641e-05,\n       -9.15755125e-02, -4.61214415e-05,  5.37203591e-02])\n"
+      }
+    ],
+    "differs": [
+      "The dense exchange solver refuses unconverged designs and taps dominated by roundoff."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.resample",
+    "kind": "function",
+    "signature": "(x, num, t=None, axis=0, window=None, domain='time')",
+    "summary": "Resample `x` to `num` samples using the Fourier method along the given `axis`.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.resample(a, 7)",
+        "expected": "array([1.        , 2.93375316, 2.08949174, 3.18583821, 3.58761366,\n       1.46474774, 0.90522214])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.resample_poly",
+    "kind": "function",
+    "signature": "(x, up, down, axis=0, window=('kaiser', 5.0), padtype='constant', cval=None)",
+    "summary": "Resample `x` along the given axis using polyphase filtering.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.resample_poly(a, 3, 2)",
+        "expected": "array([1.00060617, 2.81925982, 2.59576674, 2.00121235, 3.44960084,\n       3.81743682, 2.00121235, 1.0687021 , 0.81467352])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.savgol_coeffs",
+    "kind": "function",
+    "signature": "(window_length, polyorder, deriv=0, delta=1.0, pos=None, use='conv', *, xp=None, device=None)",
+    "summary": "Compute the coefficients for a 1-D Savitzky-Golay FIR filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.savgol_coeffs(5, 2)",
+        "expected": "array([-0.08571429,  0.34285714,  0.48571429,  0.34285714, -0.08571429])\n"
+      }
+    ],
+    "differs": [
+      "Derivative coefficients near numerical zero can raise NotImplementedError.",
+      "Ill-conditioned polynomial fits raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.savgol_filter",
+    "kind": "function",
+    "signature": "(x, window_length, polyorder, deriv=0, delta=1.0, axis=-1, mode='interp', cval=0.0)",
+    "summary": "Apply a Savitzky-Golay filter to an array.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.savgol_filter(a, 3, 1)",
+        "expected": "array([1.5       , 2.        , 3.        , 2.66666667, 2.33333333,\n       0.83333333])\n"
+      }
+    ],
+    "differs": [
+      "Interpolated edges near numerical zero can raise NotImplementedError.",
+      "Ill-conditioned polynomial fits raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sawtooth",
+    "kind": "function",
+    "signature": "(t, width=1.0)",
+    "summary": "Return a periodic sawtooth or triangle waveform.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(6.)\ns.sawtooth(t)",
+        "expected": "array([-1.        , -0.68169011, -0.36338023, -0.04507034,  0.27323954,\n        0.59154943])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sepfir2d",
+    "kind": "function",
+    "signature": "(input, hrow, hcol)",
+    "summary": "Filter rows and columns with odd FIR kernels and mirror extension.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nx = np.arange(6.).reshape(2, 3)\ns.sepfir2d(x, [1.0, 2.0, 3.0], [1])",
+        "expected": "array([[ 1.,  4.,  9.],\n       [19., 22., 27.]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sos2tf",
+    "kind": "function",
+    "signature": "(sos)",
+    "summary": "Return a single transfer function from a series of second-order sections.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nsos = np.array([[.5, .25, 0., 1., -.25, 0.]])\ns.sos2tf(sos)",
+        "expected": "(array([0.5 , 0.25, 0.  ]), array([ 1.  , -0.25,  0.  ]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sos2zpk",
+    "kind": "function",
+    "signature": "(sos)",
+    "summary": "Return zeros, poles, and gain of a series of second-order sections.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nsos = np.array([[.5, .25, 0., 1., -.25, 0.]])\ns.sos2zpk(sos)",
+        "expected": "(array([-0.5+0.j,  0. +0.j]), array([0.25+0.j, 0.  +0.j]), np.float64(0.5))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sosfilt",
+    "kind": "function",
+    "signature": "(sos, x, axis=-1, zi=None)",
+    "summary": "Filter data along one dimension using cascaded second-order sections.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\nsos = np.array([[.5, .25, 0., 1., -.25, 0.]])\ns.sosfilt(sos, a, zi=np.zeros((1, 2)))",
+        "expected": "(array([0.5       , 1.875     , 2.21875   , 3.0546875 , 2.76367188,\n       1.69091797]), array([[0.67272949, 0.        ]]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sosfilt_zi",
+    "kind": "function",
+    "signature": "(sos)",
+    "summary": "Construct initial conditions for sosfilt for step response steady-state.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nsos = np.array([[.5, .25, 0., 1., -.25, 0.]])\ns.sosfilt_zi(sos)",
+        "expected": "array([[0.5, 0. ]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sosfiltfilt",
+    "kind": "function",
+    "signature": "(sos, x, axis=-1, padtype='odd', padlen=None)",
+    "summary": "A forward-backward digital filter using cascaded second-order sections.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\nsos = np.array([[.5, .25, 0., 1., -.25, 0.]])\ns.sosfiltfilt(sos, a, padlen=2)",
+        "expected": "array([1.02654219, 2.07491877, 2.54186256, 2.72799712, 2.05212522,\n       0.99353504])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sosfreqz",
+    "kind": "function",
+    "signature": "(*args, **kwargs)",
+    "summary": "Compute the frequency response of a digital filter in SOS format (legacy).",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nsos = np.array([[.5, .25, 0., 1., -.25, 0.]])\ns.sosfreqz(sos, worN=4)",
+        "expected": "(array([0.        , 0.78539816, 1.57079633, 2.35619449]), array([1.        +0.j        , 0.74178837-0.37402682j,\n       0.41176471-0.35294118j, 0.24653848-0.18725639j]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.spectrogram",
+    "kind": "function",
+    "signature": "(x, fs=1.0, window=('tukey_periodic', 0.25), nperseg=None, noverlap=None, nfft=None, detrend='constant', return_onesided=True, scaling='density', axis=-1, mode='psd')",
+    "summary": "Compute a spectrogram with consecutive Fourier transforms (legacy function).",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.spectrogram(a, nperseg=4, noverlap=2)",
+        "expected": "(array([0.  , 0.25, 0.5 ]), array([2., 4.]), array([[0.75      , 0.02083333],\n       [0.83333333, 6.04166667],\n       [2.08333333, 0.1875    ]]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.square",
+    "kind": "function",
+    "signature": "(t, duty=0.5)",
+    "summary": "Return a periodic square-wave waveform.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(6.)\ns.square(t, duty=0.3)",
+        "expected": "array([ 1.,  1., -1., -1., -1., -1.])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ss2tf",
+    "kind": "function",
+    "signature": "(A, B, C, D, input=0)",
+    "summary": "State-space to transfer function.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.ss2tf([[-1]], [[1]], [[1]], [[0]])",
+        "expected": "(array([[0., 1.]]), array([1., 1.]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ss2zpk",
+    "kind": "function",
+    "signature": "(A, B, C, D, input=0)",
+    "summary": "State-space representation to zero-pole-gain representation.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.ss2zpk([[-1]], [[1]], [[1]], [[0]])",
+        "expected": "(array([], dtype=float64), array([-1.]), np.float64(1.0))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.step",
+    "kind": "function",
+    "signature": "(system, X0=None, T=None, N=None)",
+    "summary": "Step response of continuous-time system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(6.)\ns.step(([1], [1, 1]), T=t)",
+        "expected": "(array([0., 1., 2., 3., 4., 5.]), array([0.        , 0.63212056, 0.86466472, 0.95021293, 0.98168436,\n       0.99326205]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.stft",
+    "kind": "function",
+    "signature": "(x, fs=1.0, window='hann_periodic', nperseg=256, noverlap=None, nfft=None, detrend=False, return_onesided=True, boundary='zeros', padded=True, axis=-1, scaling='spectrum')",
+    "summary": "Compute the Short Time Fourier Transform (legacy function).",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.stft(a, nperseg=4)",
+        "expected": "(array([0.  , 0.25, 0.5 ]), array([0., 2., 4., 6.]), array([[ 1.25+0.j  ,  2.75+0.j  ,  2.25+0.j  ,  0.25+0.j  ],\n       [-0.5 +0.75j, -1.  +0.25j, -1.  -0.75j,  0.  -0.25j],\n       [-0.25+0.j  , -0.75+0.j  , -0.25+0.j  , -0.25+0.j  ]]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.symiirorder1",
+    "kind": "function",
+    "signature": "(signal, c0, z1, precision=-1.0)",
+    "summary": "Implement a smoothing IIR filter with mirror-symmetric boundary conditions using a cascade of first-order sections.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.symiirorder1(np.arange(10.0), 2.0, 0.5, 0.1)",
+        "expected": "array([ 7.15105534, 11.55211067, 17.72922134, 24.77094269, 32.19813538,\n       39.72439575, 47.112854  , 54.05773926, 60.03149414, 64.02099609])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.symiirorder2",
+    "kind": "function",
+    "signature": "(input, r, omega, precision=-1.0)",
+    "summary": "Implement a smoothing IIR filter with mirror-symmetric boundary conditions using a cascade of second-order sections.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.symiirorder2(np.arange(32.0), 0.5, 1.0, 0.01)[[0, 1, -2, -1]]",
+        "expected": "array([-0.35696706,  0.61921988, 32.81408919, 35.01908487])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.tf2sos",
+    "kind": "function",
+    "signature": "(b, a, pairing=None, *, analog=False)",
+    "summary": "Return second-order sections from transfer function representation.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.tf2sos([1.0, 2.0], [1.0, 3.0, 2.0])",
+        "expected": "array([[1., 2., 0., 1., 3., 2.]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.tf2ss",
+    "kind": "function",
+    "signature": "(num, den)",
+    "summary": "Transfer function to state-space representation.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.tf2ss([1], [1, 3, 2])",
+        "expected": "(array([[-3., -2.],\n       [ 1.,  0.]]), array([[1.],\n       [0.]]), array([[0., 1.]]), array([[0.]]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.tf2zpk",
+    "kind": "function",
+    "signature": "(b, a)",
+    "summary": "Return zero, pole, gain (z, p, k) representation from a numerator, denominator representation of a linear filter.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.tf2zpk([1.0, 2.0], [1.0, 3.0, 2.0])",
+        "expected": "(array([-2.]), array([-2., -1.]), np.float64(1.0))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.unit_impulse",
+    "kind": "function",
+    "signature": "(shape, idx=None, dtype=float)",
+    "summary": "Unit impulse signal (discrete delta function) or unit basis vector.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.unit_impulse((3, 4), 'mid')",
+        "expected": "array([[0., 0., 0., 0.],\n       [0., 0., 1., 0.],\n       [0., 0., 0., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.upfirdn",
+    "kind": "function",
+    "signature": "(h, x, up=1, down=1, axis=-1, mode='constant', cval=0)",
+    "summary": "Upsample, apply an FIR filter, and downsample along an axis.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.upfirdn([1, 2, 1], a, up=2, down=3)",
+        "expected": "array([1., 6., 6., 4., 1.])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.welch",
+    "kind": "function",
+    "signature": "(x, fs=1.0, window='hann_periodic', nperseg=None, noverlap=None, nfft=None, detrend='constant', return_onesided=True, scaling='density', axis=-1, average='mean')",
+    "summary": "Estimate power spectral density using Welch's method.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.welch(a, nperseg=4)",
+        "expected": "(array([0.  , 0.25, 0.5 ]), array([0.08333333, 1.875     , 0.83333333]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.wiener",
+    "kind": "function",
+    "signature": "(im, mysize=None, noise=None)",
+    "summary": "Perform a Wiener filter on an N-dimensional array.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\na = np.array([1., 3., 2., 4., 2., 1.])\ns.wiener(a, noise=0.2)",
+        "expected": "array([1.04285714, 2.7       , 2.3       , 3.7       , 2.04285714,\n       1.        ])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.zpk2sos",
+    "kind": "function",
+    "signature": "(z, p, k, pairing=None, *, analog=False)",
+    "summary": "Return second-order sections from zeros, poles, and gain of a system.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.zpk2sos([], [-1, -2], 2, analog=True)",
+        "expected": "array([[0., 0., 2., 1., 3., 2.]])\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.zpk2ss",
+    "kind": "function",
+    "signature": "(z, p, k)",
+    "summary": "Zero-pole-gain representation to state-space representation.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.zpk2ss([], [-1], 1)",
+        "expected": "(array([[-1.]]), array([[1.]]), array([[1.]]), array([[0.]]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.zpk2tf",
+    "kind": "function",
+    "signature": "(z, p, k)",
+    "summary": "Return polynomial transfer function representation from zeros and poles.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.zpk2tf([], [-1, -2], 2)",
+        "expected": "(array([2.]), array([1, 3, 2]))\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush NumPy. Floating-point rounding can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

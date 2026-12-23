@@ -22,7 +22,7 @@ symbolic workspace), and the total size of the working expressions is
 checked after each row operation (_SR_MAX_CHARS).
 """
 
-from _sage_matrix import Matrix, Vector, _shape, _sa, _norm, _bounded_list
+from _sage_matrix import Matrix, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry
 
 # the most rows or columns of a workspace the symbolic paths admit (the
 # augmented width included: inverse admits n <= 8, its n x 2n workspace)
@@ -58,6 +58,20 @@ def _size_check(rows):
 
 def _sr(x):
     return _sa().SR(x)
+
+
+def _entry(x):
+    """x in SR; an algebraic number that SR doesn't take as it is.
+
+    TESTS::
+
+        sage: s = AA(3).sqrt(); A = matrix(SR, [[s, 0], [3, s]]); (A + matrix(RR, [[0, 1], [0, 0]])).det(), A.rank()
+        (0.000000000000000, 2)
+    """
+    return _symbolic_entry(x)
+
+
+_sage_sr = _entry
 
 
 # the functions the zero-proof stage can rewrite
@@ -146,7 +160,7 @@ def _echelon(rows, ncols):
         for r in range(start, nr):
             if _nonzero(A[r][c]):
                 pivots.append(c)
-                inv = 1 / _sr(A[r][c])
+                inv = 1 / _entry(A[r][c])
                 A[r] = A[r][:c] + [_norm(x * inv) for x in A[r][c:]]
                 A[r], A[start] = A[start], A[r]
                 _size_check(A)
@@ -177,8 +191,9 @@ def echelon_form(a):
     """
     r, w = _shape(a.nrows(), a.ncols())
     _sr_guard(r, w)
-    E, _ = _echelon(a._rows, w)
-    return _sr_matrix(E, w)
+    E = _sr_matrix(_echelon(a._rows, w)[0], w)
+    E.set_immutable()   # (as Sage's: a change needs a copy)
+    return E
 
 
 def pivots(a):
@@ -212,6 +227,9 @@ def det(a):
         sage: matrix(SR, [[sqrt(2), 1], [1, sqrt(2)]]).det()
         1
     """
+    from _sage_ffmat import _loose
+    # (polynomials and elements of a tower stay what they are)
+    _sr = (lambda t: t) if _loose(a) else _sage_sr
     n = a.nrows()
     if n >= 4:
         raise NotImplementedError("the determinant of a symbolic matrix larger than 3 x 3 is not available in sagebrush yet")
@@ -254,9 +272,10 @@ def inverse(a):
     return _sr_matrix([row[n:] for row in E], n)
 
 
-def solve_right(a, B):
+def solve_right(a, B, check=True):
     """X with a X = B (B a matrix or a vector): Sage's particular solution
-    (free variables zero); no solution is a ValueError."""
+    (free variables zero); no solution is a ValueError, or with check=False
+    the solution of a's first independent rows."""
     is_vec = not isinstance(B, Matrix)
     m, n = a.nrows(), a.ncols()
     if is_vec:
@@ -271,14 +290,18 @@ def solve_right(a, B):
     _shape(m, n + k)
     _shape(n, k)
     _sr_guard(m, n + k)
-    E, piv = _echelon([list(r) + list(s) for r, s in zip(a._rows, Brows)], n + k)
+    aug = [list(r) + list(s) for r, s in zip(a._rows, Brows)]
+    E, piv = _echelon(aug, n + k)
     if any(p >= n for p in piv):
-        raise ValueError("matrix equation has no solutions")
+        if check:
+            raise ValueError("matrix equation has no solutions")
+        keep = _echelon([list(c) for c in zip(*a._rows)], m)[1] if n else []
+        E, piv = _echelon([aug[i] for i in keep], n + k) if keep else ([], [])
     X = [[0] * k for _ in range(n)]
     for i, p in enumerate(piv):
         X[p] = E[i][n:]
     if is_vec:
-        v = Vector(_sr(r[0]) for r in X)
+        v = Vector(_entry(r[0]) for r in X)
         v._ring = _sa().SR
         return v
     return _sr_matrix(X, k)

@@ -30,10 +30,32 @@ g.crossOriginIsolated = true;
 // below, and telling it that it runs on the person's own computer: no array cap (numpy.ts ARRAY_LIMITS))
 if (Number.isFinite(workerData.memory) && workerData.memory > 0) g.__SAGEBRUSH_MEMORY__ = workerData.memory * 2 ** 20;
 g.__SAGEBRUSH_FETCH_SYNC__ = (u) => new Uint8Array(readFileSync(local(u)));
+// (the answer is a plain object with what the bundle reads of a Response. Node's own Response and Headers need Node's
+// Buffer as they first load, and arrayBuffer() and text() need it at each read; Buffer is removed below, and the
+// bundle puts its own stand-in there. So no Response could be made, no package set loaded, and "import pandas" failed
+// (#11908))
 g.fetch = async (u) => {
   const p = local(typeof u === "string" || u instanceof URL ? u : u.url);
-  return new Response(readFileSync(p), { status: 200 });
+  return answer(new Uint8Array(readFileSync(p)));
 };
+function answer(bytes) {
+  // (given only when it is asked for, so that a read or a cancel is seen: the body is used from then on)
+  let used = false;
+  const body = new ReadableStream({ pull: (c) => { used = true; if (bytes.length) c.enqueue(bytes); c.close(); }, cancel: () => { used = true; } }, { highWaterMark: 0 });
+  const headers = new Map([["content-length", String(bytes.length)]]);
+  // (the whole body, once, as a Response gives it: used or being read, it is refused)
+  const all = async () => {
+    if (used || body.locked) throw new TypeError("the body is used already");
+    return (await body.getReader().read()).value ?? new Uint8Array(0);
+  };
+  const text = async () => new TextDecoder().decode(await all());
+  return {
+    ok: true, status: 200, body, text, get bodyUsed() { return used; },
+    headers: { get: (k) => headers.get(String(k).toLowerCase()) ?? null, has: (k) => headers.has(String(k).toLowerCase()) },
+    arrayBuffer: async () => (await all()).buffer,
+    json: async () => JSON.parse(await text()),
+  };
+}
 g.postMessage = (m) => port.postMessage(m);
 // (messages that come while the bundle loads wait for it, in order: the page sends its init and files at once)
 let early = [];
