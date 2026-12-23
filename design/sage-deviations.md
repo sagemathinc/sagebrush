@@ -720,3 +720,13 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
 
 Pinned by `engine/py/test_modular_forms.py`.
+
+## The order of factorizations of ideals
+
+`F < G` for factorizations of ideals of a number field is the order of the ideals' Hermite forms, as in Sage 10.10. It
+is a `NotImplementedError` when the two ideals have the same least positive integer and the field's integral basis in
+Sage isn't known: in degree 3 and more, and in degree 2 unless the polynomial is `x^2 + c`, or `x^2 + x + c` or
+`x^2 - x + c` with a generator of index 1. Sage answers there too. `==` always answers.
+
+Pinned by `sage-tests/test_ideal_factorization_order.sage` (the fields with an answer) and a doctest of
+`lib/_sage_nf_ideal.py` (the refusal).
