@@ -19,25 +19,10 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "doctest output: a Python complex keeps Python's refusal with a finite-field matrix; not a cap"
  },
- "lib/_sage_ffmat.py :: FFMatrix.__rtruediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #0": {
-  "class": "none",
-  "owner": "sage kernel",
-  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
- },
- "lib/_sage_ffmat.py :: FFMatrix.__rtruediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #1": {
-  "class": "none",
-  "owner": "sage kernel",
-  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
- },
  "lib/_sage_ffmat.py :: FFMatrix._from_qq :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, a.parent(), b.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
- },
- "lib/_sage_ffmat.py :: FFMatrix._uncoerced :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op,) + pair)) #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (shape and exponent checks)",
-  "reason": "Sage's TypeError text for a scalar over QQ or a coprime Z/m with a finite-field matrix, which Sage refuses too; not a cap"
  },
  "lib/_sage_ffmat.py :: FFMatrix.det :: if self.nrows() <= _DET_DF_MAX: #0": {
   "class": "none",
@@ -53,6 +38,16 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "Unsupported parent or enumeration, independent of size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.image :: NotImplementedError: this row space over Ring of integers modulo 6, which is not a field, is not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.image :: raise NotImplementedError(\"this row space over %r, which is not a field, is not available in sagebrush yet\" #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, refused with an error or passed on to another method; not a cap"
  },
  "lib/_sage_ffmat.py :: FFMatrix.maxspin :: def maxspin(self, v): #0": {
   "class": "none",
