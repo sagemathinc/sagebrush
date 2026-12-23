@@ -43,8 +43,17 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   only these scripts on the built artifact, and installs the cf CLI from the site's lockfile with `--ignore-scripts`.
 - **No engine is ever published here.** The workflows hold no R2 credential.  Before deploying, a check with no
   credential confirms the artifact's engine is already published (`engine-check.mjs --present`).
+- **Never a test build.** A site whose version.json says `testHooks` anything but false (web/build.ts:
+  SAGEBRUSH_TEST_HOOKS=1, the browser tests' seams built in) or has no version.json is refused by
+  `refuse-test-build.mjs`: in `build-release.sh` after the build, in `check-artifact.mjs` (DEV's and PROD's assets)
+  before anything in the artifact is used, and in `cocalc-entry.sh` before wrangler deploys the entry.
 - **What DEV runs is written down first.** `dev-state.mjs prior` reads the Worker's deployed version, the served n and
   the stamp, and refuses unless they are the baseline's: a version this workflow didn't make is never overwritten.
+- **What the site serves is read until it settles.** Cloudflare's servers can answer with the old version for a while after
+  a deploy or a rollback.  So the engine that `latest.json` names after a deploy, and the version, release n and stamp
+  after a rollback, are read every 5 s until two reads in a row are right (`dev-state.mjs`, `settle`). 90 s is the limit
+  for all of it: a read gets the time that is left, and one that ends later doesn't count. Not settled by then is a failure.
+  The smoke checks after a rollback have a limit too (15 s a request, 2 minutes in all), so the outcome is always written.
 - **The outcome is read back, never assumed.** On any failure or cancellation after `cf deploy`, `dev-state.mjs
   recover` rolls back only this run's own version, verifies the restore, and halts the automation until a person
   clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).

@@ -12,3 +12,19 @@ test("np.zeros, ones, empty and full with order, as NumPy's", () => {
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8", timeout: 120_000 }).split("\n");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
+
+// NumPy shares a same-dtype buffer here. Until that is supported, refuse
+// explicitly, including when order or copy selects the array constructor.
+test("copy=False distinguishes unsupported buffer sharing from a required cast", () => {
+  const program = `
+import numpy as np
+for make in (np.asarray, np.array):
+    for dt in (np.uint8, np.int16):
+        try:
+            make(memoryview(bytearray([1])), dtype=dt, copy=False, order="C")
+        except Exception as e:
+            print(type(e).__name__)
+`;
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", program], { encoding: "utf8" });
+  assert.equal(got, "NotImplementedError\nValueError\n".repeat(2));
+});

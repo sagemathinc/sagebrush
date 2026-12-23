@@ -120,6 +120,8 @@ preflight() {
 
 deploy() {
   [ -f web/dist-cocalc/index.html ] || die "no web/dist-cocalc/index.html: the build's assets aren't here"
+  # (never a test build, with the browser tests' seams in it: version.json's testHooks, refuse-test-build.mjs)
+  node web/cloud/deploy/refuse-test-build.mjs web/dist-cocalc || die "web/dist-cocalc is refused (a test build, or no version.json): never deployed"
   [ -x "$DIR/node_modules/.bin/wrangler" ] || die "no wrangler in $DIR/node_modules (npm ci --ignore-scripts there first)"
   local log=$T/deploy.log rc=0 why
   (cd "$DIR" && CI=true ./node_modules/.bin/wrangler deploy "$ENV_ARG" --message "${DEPLOY_MESSAGE:-cloud-entry}" < /dev/null) > "$log" 2>&1 || rc=$?
