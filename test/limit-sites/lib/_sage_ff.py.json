@@ -133,6 +133,16 @@
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.newton_slopes :: raise NotImplementedError(\"newton_slopes over %r is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: newton_slopes with lengths over finite fields and over Z/nZ for composite n, over number fields of a non-monic or non-integral defining polynomial, and number-field roots in GF(p^k) or with an embedding into QQbar/AA (B37 F8, F12)"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.newton_slopes :: raise NotImplementedError(\"newton_slopes with lengths over %r is not available in sagebrush yet\" % (self._ring._base,)) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: newton_slopes with lengths over finite fields and over Z/nZ for composite n, over number fields of a non-monic or non-integral defining polynomial, and number-field roots in GF(p^k) or with an embedding into QQbar/AA (B37 F8, F12)"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.resultant :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -143,7 +153,7 @@
   "owner": "univariate polynomials (engine)",
   "reason": "Reserve a quarter of the host heap for packing at most, checked before building the word arrays and binary request."
  },
- "lib/_sage_ff.py :: Polynomial_ff.resultant :: if p and max(_flen(a), _flen(b)) <= _ENGINE_RESULTANT_MAX: #0": {
+ "lib/_sage_ff.py :: Polynomial_ff.resultant :: if p and max(_flen(self), _flen(b)) <= _ENGINE_RESULTANT_MAX: #0": {
   "class": "none",
   "owner": "univariate polynomials (engine)",
   "reason": "Select the binary route within the SBW1 frame. Larger inputs retain the Python algorithm."
@@ -167,6 +177,11 @@
   },
   "owner": "univariate polynomials (engine)",
   "reason": "Reserve a quarter of the host heap for packing at most, checked before building the word arrays and binary request."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.roots :: raise NotImplementedError(\"roots of a polynomial over %r in %r are not available in sagebrush yet\" % (B, ring)) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: exact polynomials with an inexact operand in xgcd, resultant and pseudo_quo_rem; roots of a polynomial over GF(p^k) in a ring of characteristic 0"
  },
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
