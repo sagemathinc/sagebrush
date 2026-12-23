@@ -1,6 +1,6 @@
 """Python mode's functions for the notebook's search box: what Sagebrush
 provides of numpy (with linalg, fft, random and polynomial), scipy.constants, scipy.fft, scipy.integrate,
-scipy.io, scipy.linalg, scipy.datasets, scipy.signal and scipy.signal.windows, scipy.spatial, math, cmath, fractions, itertools, functools, collections,
+scipy.io, scipy.linalg, scipy.datasets, scipy.ndimage, scipy.signal and scipy.signal.windows, scipy.spatial, math, cmath, fractions, itertools, functools, collections,
 random, bisect, heapq, time, datetime and matplotlib (pyplot, Axes, Figure), as JSON entries in the form of
 lib/_pyjs_docsearch.py's index.
 
@@ -25,7 +25,7 @@ MODULES = [
     ("scipy.constants", "scipy.constants", ""), ("scipy.fft", "scipy.fft", ""),
     ("scipy.integrate", "scipy.integrate", ""), ("scipy.io", "scipy.io", ""),
     ("scipy.io.wavfile", "scipy.io.wavfile", ""), ("scipy.linalg", "scipy.linalg", ""),
-    ("scipy.datasets", "scipy.datasets", ""), ("scipy.signal", "scipy.signal", ""),
+    ("scipy.datasets", "scipy.datasets", ""), ("scipy.ndimage", "scipy.ndimage", ""), ("scipy.signal", "scipy.signal", ""),
     ("scipy.signal.windows", "scipy.signal.windows", ""),
     ("scipy.spatial", "scipy.spatial", ""), ("scipy.spatial.distance", "scipy.spatial.distance", ""),
     ("math", "math", ""), ("cmath", "cmath", ""), ("fractions", "fractions", ""), ("itertools", "itertools", ""),
