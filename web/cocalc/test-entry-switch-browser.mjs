@@ -107,6 +107,14 @@ try {
   const o6 = r?.r6overlap?.changed, o6d = r?.r6overlap?.deleted;
   check(o6?.editor === "x = 6", "R6-3: overlapping rechecks, the recheck's read answering after the file changed to x = 6, then Reload: x = 6, never x = 5", o6);
   check(o6d?.editor === "x = 2" && o6d?.reloadOff === true && o6d?.overwriteOff === true && o6d?.unsaved === true, "R6-3: …the file deleted instead, then Reload: nothing reloaded, Reload and Overwrite off, the edit x = 2 kept", o6d);
+  for (const how of ["typed", "again", "poll"]) {
+    const n = r?.note?.[how];
+    check(n?.note && n.cells.join() === "y = 2" && n.before === "outside" && n.asked, `typed in place of the "Can't open" note (${how}): it stays shown, the file isn't written, and the question is asked`, n);
+    check(n?.file.join() === "y = 2" && !n.marker && !n.left && !n.unsaved, `typed in place of the "Can't open" note (${how}): Overwrite writes just that`, n);
+  }
+  const ro = r?.reopened;
+  check(ro?.landed && ro.kept === "x = 2", "typed and saved while the file is read again: it stays shown", ro);
+  check(ro?.note && ro.back.join() === "x = 2" && ro.state === "clean", "the file gone and back with the same text: shown again", ro);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

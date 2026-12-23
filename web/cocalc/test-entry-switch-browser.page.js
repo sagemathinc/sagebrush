@@ -14,7 +14,7 @@ const waitFor = async (f, ms = 15000) => { const t0 = Date.now(); while (Date.no
 // (another notebook B: a minimal store the notebook can show, saving nowhere)
 const otherStore = () => ({ load: async () => ({ name: "b", mode: "python", cells: [{ id: "b1", type: "code", code: "b = 1" }] }), save: async () => "saved", subscribe: () => () => {} });
 
-async function setup() {
+async function setup({ writes = false } = {}) {
   const project = fakeSession({ projectId: "6a1d2c3b-0000-4000-8000-000000000001", files: { [PATH]: nbText("x = 1"), [PATH_B]: nbText("b = 1") } });
   // (a write can be held on the wire: `t.hold()` holds the next writes until `t.release()`; each then goes to the fake,
   //  which compares against the disk as it is then)
@@ -39,7 +39,7 @@ async function setup() {
   const delayVerb = (verb, ms, times = 1) => { verbDelay[verb] = { ms, times }; };
   const hold = () => { let r; held = { p: new Promise((ok) => (r = ok)), r }; };
   const release = () => { held?.r(); held = null; };
-  const store = new CocalcProjectStore({ files, session: project.session, path: PATH });
+  const store = new CocalcProjectStore({ files, session: project.session, path: PATH, writes });
   const root = document.body.appendChild(document.createElement("div"));
   const dialogRoot = document.body.appendChild(document.createElement("div"));
   const k = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
@@ -381,6 +381,45 @@ window.run = async () => {
     await sleep(300);
     const res = { editor: t.editor(), reloadOff: t.button("Reload")?.disabled, overwriteOff: t.button("Overwrite")?.disabled, unsaved: t.store.ownUnsaved() };
     out.r6overlap[kind] = res;
+    t.done();
+  }
+  // (typed in place of the "Can't open" note while the file comes back changed: inside the autosave's delay when the
+  //  reopen's read answers ("typed"), over an edit saved before ("again"), or with a check's read out, then checked twice
+  //  ("poll"); then Overwrite. What is typed stays shown, nothing is written before the choice, and only that after it)
+  out.note = {};
+  for (const how of ["typed", "again", "poll"]) {
+    const t = await setup({ writes: true });
+    const was = t.project.disk.get(PATH).bytes;
+    t.project.disk.delete(PATH);
+    await t.nb.attach(t.store);
+    const note = /Can't open/.test(String(t.editor()));
+    if (how === "again") { t.type("y = 1"); await sleep(700); }
+    t.project.touch(PATH, was); t.project.touch(PATH, nbText("outside"));
+    const go = t.holdVerb("read"), p = how === "poll" ? t.store.check() : t.nb.attach(t.store);
+    await sleep(100);
+    t.type("y = 2"); if (how === "poll") await sleep(700);
+    go(); await p; if (how === "poll") await t.store.check();
+    await sleep(700);
+    const res = { note, cells: t.nb.cells().map((c) => c.ta.value), before: await t.file(), asked: !!t.button("Overwrite") && !t.button("Overwrite").disabled };
+    t.button("Overwrite")?.click();
+    await waitFor(async () => (await t.file()) !== "outside", 8000); await sleep(300);
+    const cells = JSON.parse(new TextDecoder().decode(t.project.disk.get(PATH).bytes)).cells;
+    out.note[how] = { ...res, file: cells.map((c) => [c.source].flat().join("")), marker: cells.some((c) => /^cocalc-refused/.test(c.id)), left: !!t.button("Overwrite"), unsaved: t.store.unsynced() };
+    t.done();
+  }
+  // (the file reopened while shown, typed meanwhile, its save landed before the old read answers; and the file gone and
+  //  back with the same text, nothing typed)
+  {
+    const t = await setup({ writes: true });
+    const go = t.holdVerb("read"), p = t.nb.attach(t.store);
+    await sleep(100); t.type("x = 2");
+    const landed = await waitFor(async () => (await t.file()) === "x = 2", 8000);
+    go(); await p; await sleep(300);
+    const kept = t.editor(), f = t.project.disk.get(PATH).bytes;
+    t.project.disk.delete(PATH); await t.nb.attach(t.store);
+    const note = /Can't open/.test(String(t.editor()));
+    t.project.touch(PATH, f); await t.store.check(); await t.store.check(); await sleep(100);
+    out.reopened = { landed, kept, note, back: t.nb.cells().map((c) => c.ta.value), state: t.store.state };
     t.done();
   }
   return out;

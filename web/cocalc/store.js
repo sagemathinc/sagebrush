@@ -40,12 +40,16 @@ const notFound = () => Object.assign(new Error("the file was deleted or renamed 
 // (the document refuse() returns: never a document to write anywhere, the file or a copy)
 // (one marker per page, so a real notebook's cell named "cocalc-refused" saves normally)
 const placeholderId = "cocalc-refused-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+// (the note's own words, either of its sentences: with neither left, a person's text took its place)
+const isNote = (code) => /Can't open |nothing here is saved to it\./.test(code ?? "");
 const placeholderRefused = () => Object.assign(new Error("not saved: this file couldn't be opened here"), { refused: true });
 // A dialog action also respects the displayed lock until the store resumes.
 const dialogReadOnly = (store) => store.runOnly || store.state === "readOnly";
 const readOnlyRefused = () => Object.assign(new Error("not saved: read-only here"), { refused: true });
 const serviceDelay = (code) => code === "RATE_LIMITED" || code === "PROJECT_MOVING";
 const versionKey = (v) => (v && !v.missing ? `${v.size}:${v.mtime_ns}:${v.ino}` : null);
+// (a document as text, whatever the order of its keys)
+const exactText = (doc) => JSON.stringify(doc, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 const decode = (bytes) => (typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
 
 export class CocalcProjectStore {
@@ -63,12 +67,15 @@ export class CocalcProjectStore {
     this.diskText = null; this.diskKey = null; this.readPlacement = null;
     // (edits since the last save: the notebook's "dirty" event raises editGen; nothing is saved in M1)
     this.editGen = 0; this.savedGen = 0; this.running = 0; this.refusedDoc = null;
-    // (the placeholder a refused read showed, so an edit of it undone again is told from a real one)
-    this.refusedShown = null;
-    // (nothing of the user's was unsaved when the refusal was shown, nor refused since: see keepPlaceholder)
-    this.placeholderClean = false;
-    // (the newest snapshot of the refusal kept or found unchanged)
-    this.placeholderStamp = 0;
+    // (every placeholder this store returned, as its exact text: a document equal to one holds nothing of the user's)
+    this.refusedShown = new Set();
+    // (the one shown now, as keepPlaceholder needs it: its text (null: any of them, after kept()); the last edit made
+    //  before it was shown; the stamp counter at each edit since, so a snapshot settles only the edits it holds; the
+    //  newest snapshot with an edit of it on, null once undone, and the refused document that one replaced, if any; and
+    //  the stamp of the newest snapshot of it)
+    this.placeholderText = null; this.placeholderGen = 0; this.placeholderEdits = []; this.placeholderEdit = null; this.placeholderOver = null; this.placeholderStamp = 0;
+    // (the stamp counter when it was shown, and a real refused document made since that was undone back to it)
+    this.placeholderSince = 0; this.refusedUndone = null;
     this.refusal = null; // (its state and problem)
     // (a host change since the last read: after one, a changed file always asks, never reloads silently: annex D3)
     this.hostChanged = false;
@@ -85,7 +92,7 @@ export class CocalcProjectStore {
     //  document never replaces a newer one as the one pending, queued or kept as the draft)
     // The entry with writes off supplies a read-only view and no drafts.
     this.writesEnabled = writes || !!drafts || session?.caps?.write !== false;
-    this.docStamps = new WeakMap();
+    this.docStamps = new WeakMap(); this.typedDocs = new WeakMap();
     this.stampSeq = 0; this.newestStamp = 0; this.queuedStamp = 0;
     this.writeTimer = null; this.writeBackoff = 0; this.lastError = null; this.lastFail = 0;
     // (the page is being asked, "diskChanged", or held by Cancel, "held": kept apart from the state shown, so a pause
@@ -217,7 +224,9 @@ export class CocalcProjectStore {
     this.loadGuard = null;
     const doc = guard?.();
     if (!doc) return null;
-    this.refusedDoc = structuredClone(doc);
+    // (what was edited during the read is this document, unless a real one was refused meanwhile)
+    if (!this.refusedDoc || this.isPlaceholder(this.refusedDoc)) this.placeholderGen = this.savedGen;
+    this.refusedDoc = this.placeholderEdit = structuredClone(doc); this.placeholderText = this.placeholderOver = null;
     this.placeholderStamp = this.stamp();
     return doc;
   }
@@ -244,12 +253,17 @@ export class CocalcProjectStore {
     //  changed again while another document was shown), never the version seen before: a Codex review, a stale Reload
     //  While the refusal is shown, the file is always read again: its newest edit is shown once that succeeds, and asked about
     if (this.opened && !this.onRefusal && (this.state !== "refused" || this.pending) && this.ownUnsaved()) {
+      if (this.newestOwn() && this.asking) { await this.recheck(); if (this.closed) throw gone(); }
+      // (what was typed, or answered, during that check too)
+      this.handOver?.();
       const d = this.newestOwn();
       if (d) {
-        if (this.asking) { await this.recheck(); if (this.closed) throw gone(); }
+        if (!this.isPlaceholder(d)) this.placeholderShown = false;
         return structuredClone(d);
       }
     }
+    // (what this page made, and what of ours landed, so far: either can overtake the read below)
+    const newest = this.newestStamp, landed = this.landedSeq;
     if (this.drafts && !this.session?.lapsed) await this.drafts.startSession(this.session?.since ?? 0).catch(() => {});
     try {
       const [v] = await this.files.versions([this.path]);
@@ -262,10 +276,19 @@ export class CocalcProjectStore {
       const text = decode(r.bytes);
       let doc;
       try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, "it can't be read as a notebook: open it in CoCalc", "refused", e?.message ? String(e.message) : null); }
+      // (a page still showing this file hands over what was typed and not saved yet: nothing it has is newer than what is
+      //  compared and shown below)
+      this.handOver?.();
       // (the page's own document kept instead: nothing read is taken, the store stays as it was (refused))
       if (this.state === "refused" && this.placeholderShown) { const keep = this.kept(); if (keep) return keep; }
-      // (edited while this read was out, the notebook still shown: as when it's opened with that edit unsaved, above)
-      if (this.writesEnabled && this.opened && !this.placeholderShown && (this.pending || this.queuedDoc || this.inflight)) { const d = this.refusedOwn(); if (d) return d; }
+      // (edited while this read was out, the notebook still shown: that edit stays shown, as when it's opened with one
+      //  unsaved, above, be it saved, refused or on its way by now; the next check compares the file with it)
+      if (this.writesEnabled && this.opened && !this.placeholderShown && (this.newestStamp > newest || this.pending || this.queuedDoc || this.inflight)) {
+        const d = this.newestOwn();
+        if (d && !this.isPlaceholder(d)) { this.checkSoon(0); return d; }
+      }
+      // (a write of ours landed since: what was read may be older)
+      if (this.writesEnabled && this.landedSeq !== landed) return this.loadOnce();
       // (a real document refused meanwhile is the newest one here: it is shown, never the file over it, and the page asked)
       //  (read-only too: Overwrite and Save as copy work once access is back, and nothing is resumed over the file before)
       const own = this.onRefusal ? this.refusedOwn() : null;
@@ -273,6 +296,8 @@ export class CocalcProjectStore {
       this.observed(r.sha256, true, at);
       this.dueScan = true;
       this.hostChanged = false;
+      // (a question asked under the refusal was about an earlier read)
+      this.asking = null; this.askProblem = null; this.lastDisk = null;
       this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
       this.start();
       this.opened = true;
@@ -299,16 +324,18 @@ export class CocalcProjectStore {
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
   save(doc, opts = null) {
+    doc = this.typedOver(doc);
     if (this.isPlaceholder(doc)) {
       // (never written; but in the refused state it is this tab's newest document, the refusal shown with any edit made
       //  on it, so it is kept as the refused one: a reconnect reads the file over it only if it holds no edit (#6279).
       //  Its stamp is the snapshot's first, as any save's (I1); it is never the newest own document a re-attach or a
       //  resumed write takes (newestOwn): a placeholder is never written, nor kept as a draft. Nor does it replace a
-      //  refused real edit while a write is pending (an ARCHIVED one, which the reconnect resumes with newestOwn): that
-      //  edit stays the one kept and written)
-      this.keepPlaceholder(doc, opts?.stamp);
+      //  refused real edit (with a write pending, an ARCHIVED one, the reconnect resumes it with newestOwn): that edit
+      //  stays the one kept and written. Unedited, it isn't kept at all: keepPlaceholder)
+      this.keepPlaceholder(doc, opts?.stamp, true);
       return Promise.reject(placeholderRefused());
     }
+    this.placeholderGen = this.editGen; // (a real document: what is unsaved so far isn't only edits of a placeholder)
     // (I1: use the first stamp of this snapshot, even on a retry)
     const st = this.documentStamp(doc, Number.isSafeInteger(opts?.stamp) ? opts.stamp : this.stamp());
     if (st < this.newestStamp) return this.older(st);
@@ -319,7 +346,7 @@ export class CocalcProjectStore {
     // (while a refusal is shown, the file gone or back, too: made on the refusal, or on the text shown before it, a
     //  document is never written over the file unasked; the next open shows it with the question)
     if (this.state === "refused" || readOnly || this.onRefusal) {
-      this.refusedDoc = doc; this.refusedStamp = st; this.placeholderClean = false;
+      this.refusedDoc = doc; this.refusedStamp = st;
       // A refused snapshot can become the next Overwrite even with no write queued.
       if ((readOnly && this.writesEnabled) || this.onRefusal || (this.pending && this.lastError?.code === "ARCHIVED")) {
         this.keepDraft(doc);
@@ -352,7 +379,7 @@ export class CocalcProjectStore {
     return this.waitForWrite();
   }
 
-  // (the page shows a refusal, with writes on: nothing is written, and nothing asked, until the file opens again)
+  // (the page shows a refusal, with writes on: nothing is written until the file opens again, or the person overwrites it)
   get onRefusal() { return this.writesEnabled && this.placeholderShown; }
   // (the newest real document of this tab's that isn't in the project, kept while the refusal is shown)
   refusedOwn() {
@@ -362,27 +389,49 @@ export class CocalcProjectStore {
     return real(d) ? d : null;
   }
 
-  // The refusal on the page, as asked to be saved or queued. Exactly as shown, or with its edits undone, it holds nothing
-  // of the user's: no edit stays counted, or the file opened next would be "clean" yet unsynced, and an older text shown
-  // for it later (#14003). With an edit on it (a setting or an attachment too), it is kept as the refused document.
-  keepPlaceholder(doc, stamp) {
-    if (this.state !== "refused" && !this.placeholderShown) return;
-    if (this.pending && this.refusedDoc && !this.isPlaceholder(this.refusedDoc)) return;
+  // Whether `doc` is exactly a placeholder this store returned: nothing a person can change in it differs.
+  uneditedPlaceholder(doc) { return this.refusedShown.has(exactText(doc)); }
+  // A placeholder asked to be saved or queued. Unedited it is never kept, wherever it comes from (#14003). With an edit on
+  // it (a setting or an attachment too) it becomes the refused document, but never in place of a real one refused here.
+  keepPlaceholder(doc, stamp, saved = false) {
     // (its first stamp, as documentStamp's, with writes off too: an older snapshot asked for again, late, never replaces
     //  an edit made since)
     if (!this.docStamps.has(doc)) this.docStamps.set(doc, Number.isSafeInteger(stamp) ? stamp : this.stamp());
     const st = this.docStamps.get(doc);
-    if (st < this.newestStamp || st < this.placeholderStamp) return;
-    this.placeholderStamp = st;
-    const unedited = placeholderShape(doc, this.path);
+    if (st < this.placeholderStamp) return;
+    if (this.uneditedPlaceholder(doc)) return this.settlePlaceholder(st, exactText(doc), saved);
+    if ((this.state !== "refused" && !this.placeholderShown) || st < this.newestStamp) return;
+    if (this.refusedDoc && this.refusedDoc !== this.refusedUndone && !this.isPlaceholder(this.refusedDoc)) return;
+    if (this.refusedDoc !== this.placeholderEdit) this.placeholderOver = this.refusedDoc;
+    this.placeholderStamp = st; this.placeholderEdit = doc;
     // (with writes off, a file that's gone keeps none: nothing asks the page there, so one kept would stop the file, once
-    //  back, from being followed)
-    if (!unedited && this.state !== "refused" && !this.writesEnabled) return;
-    // (nor does it replace a real document refused since: that one is shown, and asked about, when the file opens)
-    if (this.writesEnabled && unedited && this.refusedDoc && !this.isPlaceholder(this.refusedDoc)) return;
+    //  back, from being followed. One kept already gives way to the newer one)
+    if (this.state !== "refused" && !this.writesEnabled && !this.refusedDoc) return;
     this.refusedDoc = doc; this.refusedStamp = null;
-    if (!unedited || !this.placeholderShown || !this.placeholderClean || this.pending || this.inflight || this.queuedDoc) return;
-    this.refusedDoc = null; this.savedGen = this.editGen;
+  }
+  // The placeholder shown is unedited as of stamp `st`: the edits of it up to there were undone. Only those are settled, and
+  // only when nothing else is unsaved; what they alone caused (the state, a question about the disk) goes with them.
+  settlePlaceholder(st, text, saved) {
+    if (!this.placeholderShown) return; // (a late copy: the page shows a real document now, and the edits are of that)
+    // (one shown earlier, for another reason: it undoes no edit of this one)
+    if (this.placeholderEdit && this.placeholderText !== null && text !== this.placeholderText) return;
+    this.placeholderStamp = st;
+    const undone = this.refusedDoc !== null && this.refusedDoc === this.placeholderEdit;
+    if (undone) this.refusedDoc = this.placeholderOver;
+    this.placeholderEdit = this.placeholderOver = null;
+    // (a document typed in its place, then undone: still unsaved here, so sign-out asks, but a reconnect may read the file
+    //  (#7736). One from before the placeholder was shown was never undone, nor one newer than this snapshot; one drafted is
+    //  shown by the next open)
+    if (saved && !this.drafts && this.refusedDoc && !this.pending && this.refusedStamp > this.placeholderSince && this.refusedStamp < st) this.refusedUndone = this.refusedDoc;
+    if (this.refusedDoc || this.pending || this.inflight || this.queuedDoc || this.savedGen < this.placeholderGen) return;
+    const later = this.placeholderEdits.find((e) => e.at >= st), gen = later ? later.gen - 1 : this.editGen;
+    if (!undone && gen <= this.savedGen) return;
+    this.savedGen = Math.max(this.savedGen, gen);
+    if (this.hasUnsaved()) return;
+    // (the next check reads the disk's version again, and follows it or asks, as if nothing had been edited)
+    const asked = this.asking;
+    if (asked) { this.asking = null; this.askProblem = null; this.lastDisk = null; this.checkSoon(0); }
+    if (this.state === "dirty" || (asked && this.state === asked)) this.restoreState();
   }
 
   // Only wait for a submitted snapshot. A change without a snapshot stays unsynced.
@@ -412,6 +461,17 @@ export class CocalcProjectStore {
   /** `cb({drafts, recovery})`: unsaved drafts from other tabs (on open), and recovery copies a read didn't find in the
    *  project's file (annex §1.11): the page offers them. */
   onOffer(cb) { this.offerListeners.add(cb); return () => this.offerListeners.delete(cb); }
+
+  // The note's text replaced in its own cell: the person's document like any other, under a cell id of its own (the marker
+  // is never drafted or written). One object per snapshot, so a retry of it keeps its stamp.
+  typedOver(doc) {
+    if (!this.writesEnabled || !Array.isArray(doc?.cells)) return doc;
+    const note = doc.cells.find((c) => c?.id === placeholderId);
+    if (!note || isNote(note.code) || !doc.cells.some((c) => c?.code?.trim())) return doc;
+    let own = this.typedDocs.get(doc);
+    if (!own) this.typedDocs.set(doc, own = { ...doc, cells: doc.cells.map((c) => (c === note ? { ...c, id: "typed-" + placeholderId.slice(-8) } : c)) });
+    return own;
+  }
 
   // The exact marker also protects a placeholder edited on this page.
   isPlaceholder(doc) {
@@ -633,6 +693,7 @@ export class CocalcProjectStore {
     this.diskText = text; this.diskSha = reply.sha256; this.diskKey = versionKey(reply.version); this.readPlacement = this.placement();
     this.hostChanged = false; this.wrote = true;
     this.landed(gen, "saved");
+    if (this.asking) this.markUnknown(); // (asked about a version this write may have replaced)
     this.checkSoon(0); // (a check right after our own push: plan §2.6)
   }
 
@@ -784,6 +845,7 @@ export class CocalcProjectStore {
   overwrite(doc) {
     // Refuse before adopting the outside version or pumping an older ARCHIVED write (#15980).
     if (dialogReadOnly(this)) return Promise.reject(readOnlyRefused());
+    doc = this.typedOver(doc);
     if (this.isPlaceholder(doc)) return Promise.reject(placeholderRefused());
     // The dialog takes a fresh snapshot. For a retry of an older snapshot use the newest kept edit.
     const stamp = this.docStamps.get(doc);
@@ -836,6 +898,7 @@ export class CocalcProjectStore {
    *  exclusive create (an existing file is never replaced; a taken name gets " 2", " 3" ...).  Resolves the new path;
    *  the page then opens it (the original file is left as it is on disk). */
   async saveAsCopy(doc, date = new Date(this.env.now()), { userEntry = false } = {}) {
+    if (this.asking) doc = this.typedOver(doc); // (the page can still show what was typed over the note)
     // (an offered entry marked as the user's (placeholder: false) is theirs even if its text quotes a refusal; this
     //  page's own placeholder, by its marker, never is)
     if (userEntry ? doc?.cells?.some?.((c) => c?.id === placeholderId) : this.isPlaceholder(doc)) throw placeholderRefused();
@@ -907,9 +970,16 @@ export class CocalcProjectStore {
 
   /** The page calls these from the notebook's events: "dirty" (an edit, keystrokes included), and runs starting and
    *  ending (a running cell's outputs are about to change the document, so it counts as unsaved). */
-  markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
+  markEdited() {
+    this.editGen++;
+    if (this.placeholderShown) this.placeholderEdits.push({ gen: this.editGen, at: this.stampSeq });
+    if (this.state === "clean") this.setState("dirty");
+  }
   runStarted() { this.running++; }
   runEnded() { this.running = Math.max(0, this.running - 1); }
+  /** `f()` hands over, now, what the page shows of this file and hasn't saved yet (as its autosave would, 500 ms after the
+   *  last change); null: no page. */
+  onHandOver(f) { this.handOver = f; }
   /** This file isn't writable here: the page then locks the notebook's edits (its cells, title and language) while its
    *  cells still run as ever, so nothing is offered as an edit only to be refused as a save (#6276). */
   get runOnly() { return this.session?.caps?.write === false; }
@@ -923,7 +993,9 @@ export class CocalcProjectStore {
    *  now as the draft and as what a re-attach shows; its save() comes when the earlier one is answered. */
   noteQueued(doc, stamp = this.stamp()) {
     if (!Number.isSafeInteger(stamp)) return;
-    if (this.isPlaceholder(doc) && (this.writesEnabled || this.placeholderShown)) return this.keepPlaceholder(doc, stamp);
+    doc = this.typedOver(doc);
+    if (this.isPlaceholder(doc) && (this.writesEnabled || this.placeholderShown || this.uneditedPlaceholder(doc))) return this.keepPlaceholder(doc, stamp);
+    this.placeholderGen = this.editGen; // (as save's)
     stamp = this.documentStamp(doc, stamp);
     if (stamp < this.newestStamp) return; // (I1: older than one kept: never over it)
     this.newestStamp = stamp; this.queuedStamp = stamp; this.queuedDoc = doc; this.keepDraft(doc);
@@ -1010,15 +1082,9 @@ export class CocalcProjectStore {
     const writing = this.inflight !== null && !(this.writes && this.inflight.dropped);
     return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || writing || this.refusedDoc != null;
   }
-  /** Whether an edit refused here differs from the refusal shown (#6279): its title, language or cells; an edit undone
-   *  again (the editor as it was opened) holds nothing to keep. */
-  refusedEdited() {
-    const d = this.refusedDoc, b = this.refusedShown;
-    if (d == null) return false;
-    if (b == null) return true;
-    const key = (x) => JSON.stringify([x.name ?? null, x.mode ?? null, (x.cells ?? []).map((c) => [c.type ?? null, c.code ?? ""])]);
-    return key(d) !== key(b);
-  }
+  /** Whether an edit refused here differs from the refusal shown (#6279), in anything: a setting or an attachment too; an
+   *  edit undone again (the editor as it was opened) holds nothing to keep. */
+  refusedEdited() { return this.refusedDoc != null && this.refusedDoc !== this.refusedUndone; }
   /** Whether a reconnect's read of the file would replace anything of this tab's own (#6279): an edit refused here
    *  (refusedEdited), a document queued behind an earlier save (noteQueued) or a save not answered yet; discardUnsaved
    *  drops them all, so a flush that hasn't settled leaves them held, never read over. */
@@ -1104,6 +1170,8 @@ export class CocalcProjectStore {
     if (this.closed || this.paused || this.diskText === null || this.state === "refused") return;
     const visit = this.visit, answers = this.answers;
     const versionTicket = this.writes ? ++this.readSeq : 0, landed = this.landedSeq;
+    // (an open failed while this check was out: the page shows the refusal, and what was read before it decides nothing)
+    const refusal = this.refusal, overtaken = () => this.writesEnabled && this.refusal !== refusal;
     let v;
     try {
       [v] = await this.files.versions([this.path]);
@@ -1113,7 +1181,7 @@ export class CocalcProjectStore {
       return this.failed(e);
     }
     // (closed, or the sign-in lapsed, while the call was out: what it found is no longer acted on)
-    if (this.stale(epoch, answers, versionTicket) || (this.writes && landed !== this.landedSeq)) return;
+    if (this.stale(epoch, answers, versionTicket) || overtaken() || (this.writes && landed !== this.landedSeq)) return;
     if (!v || v.missing) {
       this.takeRead(versionTicket);
       this.backoff = 0;
@@ -1123,8 +1191,6 @@ export class CocalcProjectStore {
       this.setState("missing", GONE);
       return this.rejectWaiters(notFound());
     }
-    // (the refusal shown, and something made here meanwhile: the next open shows it, with the question)
-    if (this.onRefusal && !this.asking && this.hasUnsaved()) { this.takeRead(versionTicket); this.backoff = 0; return; }
     // (unchanged: the version last read, or, while asking or held, the one asked about (a review note))
     if (versionKey(v) === (this.asking ? this.lastDisk?.key : this.diskKey)) {
       // A matching version can supersede verification only if the write can
@@ -1136,10 +1202,7 @@ export class CocalcProjectStore {
       }
       // (I2: read now, unchanged since the version asked about: its choices are back)
       if (this.asking && this.lastDisk?.unknown) { this.lastDisk = this.lastDisk.known; this.setState(this.asking, this.askProblem, this.lastDisk); }
-      // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
-      //  made on, so a different file there asks first)
-      if (this.onRefusal && this.backUnderRefusal()) return;
-      if (this.state === "missing") { this.restoreState(); this.pump(); }
+      this.fileBack();
       this.settleMove(); // (a pending move's new revision is seen here too, with no read)
       if (this.dueScan && this.drafts && !this.scanning) this.scanDue(epoch);
       if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.settled() && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
@@ -1153,7 +1216,7 @@ export class CocalcProjectStore {
       if (this.asking) this.markUnknown();
       return this.failed(e);
     }
-    if (this.stale(epoch, answers, ticket)) return;
+    if (this.stale(epoch, answers, ticket) || overtaken()) return;
     this.backoff = 0;
     // (a write of ours landed while this read was out: what it read is older than what we know; the next check reads
     //  again: a Codex review)
@@ -1203,14 +1266,18 @@ export class CocalcProjectStore {
     if (due !== null && (this.confirmAt === null || due < this.confirmAt)) this.confirmAt = due;
   }
 
-  // (the file back as last read, while the page shows the refusal, with nothing made here meanwhile: shown again)
-  backUnderRefusal() {
-    let doc;
-    try { doc = fromFile(this.name, this.diskText); } catch { return false; }
-    this.backoff = 0; this.placeholderShown = false; this.lastDoc = doc;
-    for (const cb of [...this.listeners]) cb(doc);
-    this.restoreState();
-    return true;
+  // (the file is as last read. Under the refusal, with nothing made here meanwhile and nothing asked, it is shown again;
+  //  with an edit, that is left for the next open, which shows it, and asks. After a deletion, else, the kept edit is sent
+  //  again, a compare-and-swap against the version it was made on, so a different file there asks first)
+  fileBack() {
+    if (this.onRefusal) {
+      if (this.asking || this.hasUnsaved()) return;
+      let doc;
+      try { doc = fromFile(this.name, this.diskText); } catch { return; }
+      this.placeholderShown = false; this.lastDoc = doc;
+      for (const cb of [...this.listeners]) cb(doc);
+      this.restoreState();
+    } else if (this.state === "missing") { this.restoreState(); this.pump(); }
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */
@@ -1221,6 +1288,12 @@ export class CocalcProjectStore {
     if (this.asking && ticket < this.seenSeq) return;
     this.seenSeq = Math.max(this.seenSeq, ticket);
     if (this.asking) {
+      // (our own last write, seen again with everything here in it: nothing left to ask)
+      if (this.wrote && text === this.diskText && !this.hasUnsaved() && this.queuedDoc == null) {
+        this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false;
+        this.asking = null; this.askProblem = null; this.lastDisk = null;
+        return this.restoreState();
+      }
       let d = null;
       try { d = fromFile(this.name, text); } catch {}
       if (d && text !== this.lastDisk?.text && text !== this.inflight?.text) {
@@ -1232,7 +1305,7 @@ export class CocalcProjectStore {
       return this.setState(this.asking, this.askProblem, this.lastDisk);
     }
     // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: review note P3)
-    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
+    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; this.fileBack(); return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
     // A poll can see that same echo during the retry backoff, before verification.
     if (this.verifyBeforeRetry && (this.pending || this.inflight) && text === this.lostWrite) return;
@@ -1245,7 +1318,7 @@ export class CocalcProjectStore {
     const hostChanged = this.hostChanged || (this.readPlacement !== null && this.placement() !== this.readPlacement);
     if (!this.hasUnsaved() && !hostChanged) {
       this.diskText = text; this.diskKey = key; this.diskSha = sha256; this.readPlacement = this.placement(); this.wrote = false;
-      this.lastDoc = doc; if (this.writesEnabled) this.placeholderShown = false; // (what the page now shows)
+      this.lastDoc = doc; this.placeholderShown = false; // (what the page now shows)
       for (const cb of [...this.listeners]) cb(doc);
       this.restoreState("Reloaded: changed outside Sagebrush");
       return;
@@ -1293,6 +1366,8 @@ export class CocalcProjectStore {
   }
 
   refuse(base, why, state = "refused", detail = null) {
+    // (typed on the refusal shown until now: an edit of that one, held before this one is shown)
+    if (this.placeholderShown) this.handOver?.();
     // (what the page shows now is the placeholder, never a document of the user's: the CoCalc entry never reads the file
     //  again over edits made to it (web/cocalc/entry-boot.js, #13713))
     this.placeholderShown = true;
@@ -1300,13 +1375,16 @@ export class CocalcProjectStore {
     //  document to write: a Codex review))
     this.asking = null; this.askProblem = null; this.lastDisk = null;
     // A change event on the placeholder must not bring back the previous visit's clean snapshot.
-    this.placeholderClean = !this.ownUnsaved();
-    if (this.writesEnabled && this.placeholderClean) this.lastDoc = null;
+    if (this.writesEnabled && !this.ownUnsaved()) this.lastDoc = null;
+    this.placeholderGen = this.editGen; this.placeholderEdits = []; this.placeholderEdit = this.placeholderOver = null;
     const problem = `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`;
     this.refusal = { state, problem };
     this.setState(state, problem);
     const doc = { name: base, mode: "python", cells: [{ id: placeholderId, type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
-    this.refusedShown = JSON.parse(JSON.stringify(doc));
+    // (typed on the notebook shown until now, and not saved yet: kept as made before the refusal, so undoing an edit of the
+    //  refusal never lets go of it)
+    if (this.writesEnabled) this.handOver?.();
+    this.placeholderSince = this.stampSeq; this.placeholderText = exactText(doc); this.refusedShown.add(this.placeholderText);
     return doc;
   }
 
