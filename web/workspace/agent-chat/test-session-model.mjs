@@ -577,6 +577,8 @@ async function sequence(seed, trace) {
       const n = writes_;
       await step(() => pass(5000));
       if (writes_ !== n) fail("the tabs go on writing over each other");
+      // (a log a tab asked for just now is answered)
+      await settle();
       if (db.recs.has(C)) for (const x of tabs) if (JSON.stringify(x.s.current()) !== db.recs.get(C).json) fail("a tab's copy isn't the stored one", { tab: x.n, here: x.s.current(), stored: JSON.parse(db.recs.get(C).json) });
     }
     // ---- at the end: nothing waits, runs or is unresolved, and each message is where it belongs
