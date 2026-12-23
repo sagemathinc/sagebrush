@@ -137,6 +137,30 @@ async function cases() {
     const r3 = await W.importDisk(ws3, disk);
     check(nbSource(W.notebookFileText((await ws3.read("/n/first.ipynb")).content)) === "edited = 'in an editor'", "an edit made outside between launches: imported");
     check(dec((await ws3.read("/new.txt")).content) === "made in Finder", "a file made outside between launches: imported");
+    // (NaN in it, as Python's json writes it (#2891): read, and written back when the workspace saves it)
+    {
+      const nan = JSON.stringify(NB("a = 1")).replace('"metadata":{}', '"metadata":{"k":NaN}');
+      await disk.external("/nan.ipynb", nan);
+      const wn = await launch(), rn = await W.importDisk(wn, disk), mn = mirror(wn, disk, rn.known), had = (await wn.read("/nan.ipynb").catch(() => null))?.content;
+      check(rn.skipped.length === 0 && had?.cells?.[0]?.code === "a = 1", "a notebook with NaN in it: imported " + JSON.stringify(rn.skipped));
+      if (had) { await wn.write("/nan.ipynb", { ...had, cells: [{ ...had.cells[0], code: "a = 2" }] }); await mn.drain(5000); }
+      const now = text(disk, "/nan.ipynb");
+      check(/"k": NaN/.test(now) && /a = 2/.test(now) && !/numbers/.test(now), "...and saved with it: " + now);
+      mn.close();
+      disk.files.delete("/nan.ipynb");
+      // (an nbformat 3 notebook, its cells in worksheets: all of them, never an empty one saved over it)
+      for (const [name, png] of [["old3", "NaN"], ["plain3", "1"]]) {
+        const at = `/${name}.ipynb`, code = (input) => ({ cell_type: "code", language: "python", input, metadata: {}, outputs: [{ output_type: "display_data", metadata: { png: { m: 7 } }, text: ["t"] }] });
+        await disk.external(at, JSON.stringify({ nbformat: 3, nbformat_minor: 0, metadata: { name: "" }, worksheets: [{ cells: [code("a = 1")] }, { cells: [code("b = 1")] }] }).replaceAll('"m":7', `"m":${png}`));
+        const w3 = await launch(), r3 = await W.importDisk(w3, disk), m3 = mirror(w3, disk, r3.known), was = (await w3.read(at).catch(() => null))?.content;
+        check(was?.cells?.length === 2, `nbformat 3 (${name}): every worksheet's cells imported ` + JSON.stringify([r3.skipped, was]).slice(0, 300));
+        if (was) { await w3.write(at, { ...was, cells: was.cells.map((c, i) => (i ? c : { ...c, code: "a = 2" })) }); await m3.drain(5000); }
+        const saved = text(disk, at);
+        check(/a = 2/.test(saved) && /b = 1/.test(saved) && saved.split(`"m": ${png}`).length === 3 && /"image\/png": \{/.test(saved) && !/worksheets|numbers/.test(saved), `...and saved with them (${name}): ` + saved.slice(0, 600));
+        m3.close();
+        disk.files.delete(at);
+      }
+    }
 
     // ---- 4. another program's change during a launch: never written over; Sagebrush's version beside it, at a free name
     let said = [];
