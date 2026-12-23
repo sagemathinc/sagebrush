@@ -51,6 +51,8 @@ NAN = float("nan")
 INF = float("inf")
 # (a digits beyond the integer range: its own marker, an int, since round and signif treat it differently from Inf)
 BIG = 2 ** 31
+# (digits that round to 0 but aren't 0: 10^NEAR0 is 1, NEAR0 == 0 is False)
+NEAR0 = 1e-300
 LOG10_2 = math.log10(2)
 
 
@@ -400,18 +402,33 @@ def _digit_list(d, default):
             out.append(e)
         else:
             k = math.floor(e + 0.5)
+            if k == 0 and e != 0:
+                # (digits between -0.5 and 0.5 but not 0: the limit on the number of digits holds as for other digits,
+                # round(1500000000000000.5, 0.2) stays as it is and round(1500000000000000.5, 0) doesn't:
+                # "round-fractional-digits")
+                k = NEAR0
+            elif e < -308:
+                # ("round-fractional-digits": round(1e308, -308.1) is 0, round(1e308, -308) 1e308)
+                k = min(k, -309)
             if abs(k) > 2147483647:
                 # (beyond the integer range: R 4.5.3's round(1.23, 2147483648) is 1.23 and round(1.23, -2147483648)
                 # is 0, as for infinite digits; signif's is one digit, signif(1.23, 2147483648) is 1)
                 out.append(BIG if k > 0 else -BIG)
             else:
-                out.append(int(k))
+                out.append(k)
     return out
 
 
 def _short(x, sig):
     """Whether x is the double nearest its sig-significant-digit decimal."""
     return float("%.*e" % (sig - 1, x)) == x
+
+
+def _decimal(k, d):
+    """k / 10^d as a double. Up to 22 places either way by the double 10^d, as R 4.5.3 ("round-negative-digits-bits":
+    round(-394782.2, -5) is a last bit beside -4e5). Beyond, 10^d's own error would show (round(1e39, -24) would not be
+    1e39): there it is the double nearest the decimal, read from its text."""
+    return k / 10.0 ** d if abs(d) <= 22 else float("%de%d" % (k, -d))
 
 
 def _round1(x, d):
@@ -430,26 +447,27 @@ def _round1(x, d):
     if d < -308:
         # (10^digits underflows: R 4.5.3's round(-12345, -309) is 0, not -0; from -308 up a zero keeps x's sign)
         return 0.0
-    if d > 308:
-        # (R's answer for subnormal x here isn't fitted: round(1e-320, 330) is x but round(1e-310, 309) is 0)
-        raise NotSupported("round() to more than 308 decimals")
-    # (|x| * 10^d stays below 10^16 here, by the limit above)
-    p = 10.0 ** d
-    y = x * p
+    # (|x| * 10^d stays below 10^16 here, by the limit above; 10^d itself overflows above 308, where x is below 1e-293:
+    # x * 10^200 is exact enough there, a normal number)
+    y = x * 10.0 ** d if d <= 308 else x * 1e200 * 10.0 ** (d - 200)
     if y == 0:
         # (x * 10^digits underflowed: x lies strictly between 0 and one unit, R 4.5.3's round(1e-320, -10) is 0)
         lo, hi = (0, 1) if x > 0 else (-1, 0)
     else:
         # (y whole: x is that decimal or a double beside it: round(1.1 * 3, 1) is 3.3, "round-beside-a-decimal")
         lo, hi = math.floor(y), math.ceil(y)
-    clo, chi = lo / p, hi / p
+    clo, chi = _decimal(lo, d), _decimal(hi, d)
     # The nearer of the two neighbouring decimals, both as doubles; at the same distance the one with the even last
     # digit (help(Round): "go to the even digit"; since R 4.0.0 the algorithm is to "measure and round 'to nearest
     # even'"). What is measured shows where the next digit is a 5. Distances between doubles: round(1.05, 1) is 1,
     # round(6.55, 1) 6.6 ("round-near-tie-above", "round-near-tie-below"; the exact values of these doubles would give
     # 1.1 and 6.5). The digits of the text don't decide: round(0.15, 1) is 0.1 ("round-not-by-text"). A tie:
     # "round-exact-tie"
+    # Beyond 22 places the candidates' own rounding is as large as the difference: there x is a tie if it is the double of
+    # the decimal half way, and goes to the even digit (R's answers there differ either way: design/rill.md)
     dl, dh = abs(x - clo), abs(chi - x)
+    if abs(d) > 22 and x == _decimal(10 * lo + 5, d + 1):
+        dl = dh
     r = clo if dl < dh else chi if dh < dl else (clo if lo % 2 == 0 else chi)
     return _signed(r, x)
 
