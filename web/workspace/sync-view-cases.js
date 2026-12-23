@@ -530,6 +530,48 @@ async function writeBases() {
     check((await t.files())["/g.txt"] === (await H("Z")), `#22836: written here, removed there: back with this device's Z (${J(await t.files())})`);
     t.w.close();
   }
+  // (past the pins' cap: writes dropped unsent, held behind a record, or held behind one refused: what was made from
+  // them is still based on the version the server knows)
+  const cap = W.PINS.capBytes;
+  try {
+    for (const [how, theirs] of [["dropped", 0], ["dropped", 1], ["held", 0], ["held", 1], ["held, refused", 0], ["held, refused", 1]]) {
+      const t = await start();
+      W.PINS.capBytes = 1;
+      await t.w.write("/f.txt", "first");
+      if (how !== "dropped") await t.ob.scan();
+      await t.w.write("/f.txt", "second");
+      if (how !== "dropped") await t.ob.scan();
+      const st = (await all(t.w.ws, "pending"))[0]?.byNs?.[t.ns];
+      if (theirs) await t.other("Y", START);
+      if (how === "held, refused") await t.ob.acked([{ dseq: (await t.ob.records())[0].dseq, code: "missing" }]);
+      await t.ob.scan();
+      await t.up();
+      await t.ob.scan();
+      await t.up();
+      const files = await t.files(), copies = await t.copies();
+      const pend = await all(t.w.ws, "pending"), recs = await t.ob.records();
+      check((how === "dropped" ? st?.collapsed > 0 : st?.held) && (theirs ? files["/f.txt"] === (await H("Y")) && copies.includes(await H("second")) : files["/f.txt"] === (await H("second")) && !copies.length) && !pend.length && !recs.length, `#22836: past the cap, ${how}, ${theirs ? "the other's Y down first: both kept" : "nobody else writing: no copy"}, nothing left pending (${J({ files, pend })})`);
+      t.w.close();
+      W.PINS.capBytes = cap;
+    }
+  } finally { W.PINS.capBytes = cap; }
+  // (a first sync on a server that has the file: what this device's bytes were made from isn't known, so both are kept;
+  // an edit made here from the server's version while the first sync reads the tree isn't one of those)
+  for (const [here, there, edit, want] of [["old", "Y", null, ["Y", ["old"]]], ["Y", "Y", null, ["Y", []]], ["Y", "Y", "Z", ["Z", []]], ["old", "Y", "Z", ["Y", ["Z"]]]]) {
+    const t = await setup(), f = await t.w.create("/f.txt", { content: here });
+    const ns = "b".repeat(32) + ":1:" + t.w.device, ob = new W.Outbox(t.w, await W.switchTo(t.w, ns));
+    if (edit) W.ADOPT.before = async (step) => { if (step === "close") await t.w.write("/f.txt", edit); };
+    try { await W.captureAdoption(t.w, ns); } finally { W.ADOPT.before = null; }
+    await W.applyConfirmed(t.w, ns, [t.op({ op: "adopt", path: "/f.txt", kind: "file", fid: f.fid, sha256: await H(there), size: 1 })]);
+    for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+    const recs = await ob.records(), ops = recs.map((r) => t.echo(r));
+    await ob.confirmed(recs.map((r) => r.dseq));
+    await W.applyConfirmed(t.w, ns, ops);
+    const files = Object.fromEntries((await t.w.list("/")).filter((e) => e.kind === "file").map((e) => [e.path, e.sha256]));
+    const copies = Object.entries(files).filter(([p]) => p.includes("(conflict, ")).map(([, s]) => s);
+    check(files["/f.txt"] === (await H(want[0])) && J(copies) === J(await Promise.all(want[1].map(H))), `#22836: a first sync, ${here} here${edit ? ` then ${edit}` : ""}, ${there} there: ${J(want)} (${J(files)})`);
+    t.w.close();
+  }
 }
 
 /** #22836, a rebuild: what it sends again keeps the versions this device's content was made from (its journal's `bases`). */
