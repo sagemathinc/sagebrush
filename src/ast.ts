@@ -2,7 +2,8 @@
 // Every node records the 1-based source line used for tracebacks.
 
 export type Expr =
-  | { k: "Name"; line: number; id: string }
+  // (alt: a reactive notebook's, src/dataflow.ts: read in a class's body, the global's name when the class hasn't bound id)
+  | { k: "Name"; line: number; id: string; alt?: string }
   | { k: "Const"; line: number; value: Constant }
   | { k: "FString"; line: number; parts: FPart[] }
   | { k: "BinOp"; line: number; op: string; left: Expr; right: Expr }

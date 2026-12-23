@@ -561,7 +561,11 @@ function occurrences(tree: any, name: string, lines: string[], types: Set<string
         return ok && walrusBinds(b, name) === "no" && surelyAsks(b, st.name);
       };
       const first = uses[0];
-      const s: Shadow = then === bound || (!st.decorator_list.length && !uses.length) ? now()
+      // (the name bound the same at the def and at the class's end, and nothing after the def binds or deletes it: so it
+      // is whenever the annotation is asked for)
+      const later = n.body.slice(n.body.indexOf(st) + 1);
+      const steady = then === bound && !later.some((q: any) => binds(q) || deletes(q));
+      const s: Shadow = steady || (!st.decorator_list.length && !uses.length) ? now()
         : !st.decorator_list.length && first && n.body.indexOf(first) > n.body.indexOf(st) && asks(first) && stateAt.has(first) ? shadowOf(stateAt.get(first)!) : "maybe";
       walk(st.returns, s, stmt, [...at, [st, "returns"]], outer);
       walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), s, stmt, [...at, [st, "annotations"]], outer);

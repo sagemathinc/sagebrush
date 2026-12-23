@@ -805,7 +805,7 @@ class Convert {
     const line = e.lineno;
     switch (e._type) {
       case "Name":
-        return { k: "Name", line, id: this.m(e.id) };
+        return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }) };
       case "Constant":
         return { k: "Const", line, value: this.constant(e.value) };
       case "JoinedStr":

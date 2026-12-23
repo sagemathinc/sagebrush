@@ -158,7 +158,7 @@ export class Emitter {
     return this.moduleNames.has(id);
   }
 
-  load(id: string, raw = false): string {
+  load(id: string, raw = false, alt = id): string {
     // (naming super in a function of a class gives the class its cell, as in
     // CPython, whatever the name is used for)
     if (id === "super" && this.fn.scope.kind !== "class" && this.fn.scope.kind !== "module") {
@@ -170,7 +170,7 @@ export class Emitter {
     // (a class body reading a name it declares nonlocal: its namespace first (a prepared one may have it), then the
     // cell, as CPython's LOAD_FROM_DICT_OR_DEREF; a store still goes to the cell)
     if (!raw && this.fn.scope.kind === "class" && (r.kind === "free" || r.kind === "classcell") && this.fn.scope.nonlocals.has(id)) return this.loadRes({ kind: "class", outer: r } as any, id);
-    return this.loadRes(r, id);
+    return this.loadRes(r, id, false, alt);
   }
   // the JS name of a class's cell (scope.ts: cellName), the class now making one
   cellOf(cls: Scope): string {
@@ -230,8 +230,8 @@ export class Emitter {
     return this.globalNames;
   }
   // (nameLoad: a class body's read past its namespace, LOAD_NAME's, whose
-  // globals are their storage)
-  loadRes(r: Resolution, id: string, nameLoad = false): string {
+  // globals are their storage; alt: that read's name, A.Name's)
+  loadRes(r: Resolution, id: string, nameLoad = false, alt = id): string {
     switch (r.kind) {
       case "local":
         return this.fn.assigned.has(id) && !this.innerNonlocals(this.fn.scope).has(id) ? js(id) : `(${js(id)} !== undefined ? ${js(id)} : unboundLocal(${q(id)}))`;
@@ -268,7 +268,7 @@ export class Emitter {
         if (id[0] === "$") return this.classTemp(id);
         // (one read of the namespace: a prepared one's __getitem__ once)
         const t = this.temp();
-        const load = `((${t} = $ns.get(${q(id)})) !== undefined ? ${t} : ${this.loadRes(r.outer, id, true)})`;
+        const load = `((${t} = $ns.get(${q(id)})) !== undefined ? ${t} : ${this.loadRes(alt === id ? r.outer : { kind: "global" }, alt, true)})`;
         return this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load;
       }
       case "classcell":
@@ -431,7 +431,7 @@ export class Emitter {
   ex(e: A.Expr): string {
     switch (e.k) {
       case "Name":
-        return this.load(e.id);
+        return this.load(e.id, false, e.alt);
       case "Const":
         return this.constant(e.value);
       case "FString":
@@ -1403,7 +1403,7 @@ export class Emitter {
   augAssign(st: Extract<A.Stmt, { k: "AugAssign" }>) {
     const op = "i" + BIN[st.op];
     const t = st.target;
-    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id)}, ${this.ex(st.value)})`));
+    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)})`));
     if (t.k === "Attribute") {
       const o = this.temp();
       this.w(`${o} = ${this.ex(t.value)};`);

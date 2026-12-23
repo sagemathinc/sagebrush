@@ -1,3 +1,4 @@
+import { notebookSession } from "../src/notebook-session";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -121,8 +122,8 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        x = 2\n    except E: pass\n    else: result = x"), ["E"]);
   // (after the try, a body that completes has bound them again, a handler not surely: a `_` name is looked up as Python
   // does, in the class's namespace, else the cell's own, #15415)
-  const either = (n: any) => [n._type, n.test.left.value, n.test.ops[0]._type, n.test.comparators[0].func.id, n.body.id, n.orelse.id];
-  const eitherX = ["IfExp", "_x", "In", "locals", "_x", "_cell_c_x"];
+  const either = (n: any) => [n._type, n.id, n.alt];
+  const eitherX = ["Name", "_x", "_cell_c_x"];
   const tt = parse("_x = 10\nclass C:\n    _x = 1\n    try:\n        del _x\n        _x = 2\n    except ValueError:\n        pass\n    result = _x", "exec");
   mangleLocals(tt, "c");
   assert.deepEqual(either(tt.body[1].body[2].value), eitherX);
@@ -139,7 +140,7 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   const t = parse("_x = 10\nclass C:\n    if flag: _x = 1\n    if flag: del _x\n    else: result = _x", "exec");
   mangleLocals(t, "c");
   assert.deepEqual(either(t.body[1].body[1].orelse[0].value), eitherX);
-  // (a name the class surely bound is its own, one it surely didn't the cell's; an unconditional `:=` binds, #15415)
+  // (each read in the class's body, as the run has it; #15415)
   const priv = (code: string) => {
     const tree = parse(code, "exec");
     mangleLocals(tree, "c");
@@ -148,10 +149,11 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
     return (last._type === "If" ? last.orelse[0] : last).value;
   };
   assert.equal(priv("class C:\n    def m(self, p=(_x := 1)): pass\n    if flag: del _x\n    else: result = _x").id, "_x");
-  assert.equal(priv("class C:\n    _x = 1\n    del _x\n    result = _x").id, "_cell_c_x");
+  assert.deepEqual(either(priv("class C:\n    _x = 1\n    del _x\n    result = _x")), eitherX);
+  assert.equal(priv("class C:\n    result = _x").id, "_cell_c_x");
   assert.deepEqual(either(priv("class C:\n    if flag: _x = 1\n    result = _x")), eitherX);
-  // (a cell that binds `locals`: the class's)
-  assert.equal(priv("def f(locals): pass\nclass C:\n    if flag: _x = 1\n    result = _x").id, "_x");
+  // (whatever `locals` is in the cell)
+  assert.deepEqual(either(priv("def f(locals): pass\nclass C:\n    if flag: _x = 1\n    result = _x")), eitherX);
   // (a class in a function: never the function's x, which it doesn't see)
   assert.deepEqual(refs("def f():\n    class C:\n        if flag: x = 1\n        r = x\n    x = 5\n    return C.r"), ["flag", "x"]);
   assert.deepEqual(refs("def f():\n    class C:\n        r = x\n    x = 5\n    return C.r"), []);
@@ -195,8 +197,28 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
     ["match v:\n    case [x]: r = x", ["v"]],
     ["match v:\n    case [x]: pass\n    case x: pass\nr = x", ["v"]],
     ["match v:\n    case [x]: pass\n    case _: r = x", ["v", "x"]],
+    // (a pattern's values are looked up before it binds its names)
+    ["match v:\n    case x.real as x: r = x", ["v", "x"]],
+    ["match v:\n    case x if flag: pass\nr = x", ["flag", "v"]],
+    // (a handler's type is evaluated after those before it; `except*`'s handlers run after one that raised)
+    ["try: f()\nexcept (x := V): pass\nexcept E: r = x", ["E", "V", "f"]],
+    ["try: f()\nexcept V: pass\nexcept (x := E): pass\nr = x", ["E", "V", "f", "x"]],
+    ["x = 1\ntry: f()\nexcept* V:\n    del x\n    raise\nexcept* E: r = x", ["E", "V", "f", "x"]],
+    // (`x += ...` reads x first; decorators, then defaults, then keyword-only ones)
+    ["if flag: x = 1\nx += (x := 1)", ["flag", "x"]],
+    ["def m(a=x, *, b=(x := 1)): pass", ["x"]],
+    ["def m(a=(x := 1), *, b=x): pass", []],
+    ["@f(x)\ndef m(a=(x := 1)): pass", ["f", "x"]],
+    // (an annotation is evaluated when asked for: the class may have deleted the name by then)
+    ["x = 1\ndef m() -> x: pass", []],
+    ["x = 1\ndef m() -> x: pass\nif flag: del x", ["flag", "x"]],
   ] as [string, string[]][])
     assert.deepEqual(refs("class C:\n" + body.replace(/^/gm, "    ")), want, body);
+  // (a match of many cases, a try of many handlers: linear too, and no recursion)
+  const cases = "class C:\n    match 0:\n" + Array.from({ length: 20000 }, (_, i) => `        case ${i}: r${i % 100} = ${i}\n`).join("");
+  const t2 = Date.now();
+  assert.deepEqual(sorted(analyzeCell(cases).refs), []);
+  assert.ok(Date.now() - t2 < 8000, `${Date.now() - t2} ms`);
   // (and a class's body of many ifs stays linear)
   const manyIn = "class C:\n" + Array.from({ length: 20000 }, (_, i) => `    v${i} = 1\n    if flag: v${i} = 2\n`).join("");
   const t1 = Date.now();
@@ -329,7 +351,8 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   mangleLocals(tree2, "c");
   ids.length = 0;
   walk(tree2);
-  assert.deepEqual(ids, ["_cell_c_x:Store", "_cell_c_x:Load", "_x:Store", "_x:Store"]);
+  assert.deepEqual(ids, ["_cell_c_x:Store", "_x:Load", "_x:Store", "_x:Store"]);
+  assert.equal(tree2.body[1].body[0].body[0].value.alt, "_cell_c_x");
   assert.deepEqual(refs(cls + "        y = x"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        ys = [i for i in x]"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        def m(self, p=x): return p"), ["ValueError"]);
@@ -409,6 +432,38 @@ test("a private name a function declares `global` is the cell's wherever the fun
   assert.deepEqual(names("class C:\n    global _n\n    _n = 1"), ["_cell_c_n"]);
   // (without the declaration: the function's own)
   assert.deepEqual(names("def f():\n    _n = 1\n    return _n"), ["_n"]);
+});
+
+test("a private name in a reactive cell has the value Python gives it", async () => {
+  const messages: any[] = [];
+  const session = notebookSession((m) => messages.push(m), { captureStreams: true });
+  await session.ready;
+  let id = 0;
+  const run = async (code: string) => {
+    await session.handle({ id: ++id, code, mangle: `k${id}` });
+    return messages.filter((m) => m.id === id && m.stream).map((m) => m.text).join("").trim();
+  };
+  const cls = (body: string, end = "print(C.r)") => `_x = 10\nclass C:\n${body.replace(/^/gm, "    ")}\n${end}`;
+  // (first, another cell takes the name `locals`)
+  await run("locals = lambda: {}");
+  for (const [code, want] of [
+    [cls("if True: _x = 1\nr = _x"), "1"],
+    [cls("if False: _x = 1\nr = _x"), "10"],
+    ["def f(locals): pass\n" + cls("if False: _x = 1\nr = _x"), "10"],
+    [cls("_x = 1\ndel _x\nr = _x"), "10"],
+    [cls("_x += 1\nr = _x", "print(C.r, _x)"), "11 10"],
+    [cls("try: 1/0\nexcept (_x := TypeError): pass\nexcept Exception: r = _x is TypeError"), "True"],
+    [cls("if False: _x = 1\ndef g() -> _x: pass\nr = g.__annotations__['return']"), "10"],
+    [cls("def g() -> _x: pass\n_x = 3", "print(C.g.__annotations__['return'])"), "3"],
+    ['class C:\n    global _n\n    _n = 2\n    del _n\nprint("ok")', "ok"],
+    ["_n = 0\ndef outer(_n):\n    def f():\n        global _n\n        _n = 1\n        return _n\n    return f()\nprint(outer(8), _n)", "1 1"],
+    ["_n = 0\ndef f():\n    global _n\n    [(_n := i) for i in [7]]\nf()\nprint(_n)", "7"],
+    ["_n = 0\ndef f():\n    global _n\n    def g(a=(_n := 8)): pass\nf()\nprint(_n)", "8"],
+    ["_n = 0\ndef f():\n    def g(a=[(_n := i) for i in [9]]): pass\n    return _n\nprint(f(), _n)", "9 0"],
+    ["_n = 0\ndef f():\n    global _n\n    try: 1/0\n    except Exception as _n: pass\nf()\ntry: print(_n)\nexcept NameError: print('gone')", "gone"],
+    ["_n = 0\ntry: 1/0\nexcept Exception as _n: print(type(_n).__name__)\ntry: print(_n)\nexcept NameError: print('gone')", "ZeroDivisionError\ngone"],
+  ])
+    assert.equal(await run(code), want, code);
 });
 
 test("import * is refused in Sagebrush's words: why, and the way forward (no 'marimo')", () => {

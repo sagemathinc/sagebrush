@@ -829,6 +829,8 @@ test("an annotation in a class body is read when asked for, from the class's nam
   // (where the body may ask for them before or after, through the def's name otherwise, locals() or a decorator:
   // refused (`h = g` then `C.h.__annotations__` reads 3, which the module's name would not))
   assert.equal(run(["x=1", "x=2", "class C:\n    def g(self) -> x: pass\n    h = g\n    x=3\nprint(C.h.__annotations__['return'], x)"]), null);
+  // (bound the same at the def and at the class's end, not where they are asked for)
+  assert.equal(run(["x=1", "x=2", "debug=False\nclass C:\n    def g(self) -> x: pass\n    x=3\n    if not debug: a=g.__annotations__\n    del x\nprint(C.g.__annotations__['return'], x)"]), null);
   // (asked for only maybe, or later: refused too, #15416)
   for (const ask of ["if debug: print(g.__annotations__)", "debug and print(g.__annotations__)", "print(g.__annotations__) if debug else 0", "f = lambda: g.__annotations__", "for i in []: g.__annotations__", "0 < debug < len(g.__annotations__)", "[g.__annotations__ for i in []]", "print((x := 4), g.__annotations__)"])
     assert.equal(run(["x=1", "x=2", `debug=False\nclass C:\n    def g(self) -> x: pass\n    ${ask}\n    x=3\nprint(C.g.__annotations__['return'], x)`]), null, ask);
