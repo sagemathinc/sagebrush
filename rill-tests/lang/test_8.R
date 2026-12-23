@@ -108,3 +108,12 @@ f(1, ...)
 #-- lang-no-index-more
 k <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
 `[[`(1:3, 2, exact = TRUE); k(`[[`(y ~ x)); k(`[`()); k(if (expression()) 1)
+#-- lang-everyday-functions
+deparse(quote(union(a, b)[]))
+do.call(union, list(1:2, 2:4))
+x <- noquote(c(a = "b")); x[]; eval(quote(x))
+f <- function(union) { for (i in 1) 1; union(1) }; tryCatch(f(), error = function(e) conditionMessage(e))
+#-- lang-everyday-refused
+f <- formals(function(a, b = 1) 1)
+r <- tryCatch(dim(lower.tri(f)), error = function(e) conditionMessage(e)); r
+r <- tryCatch(rle(expression(a, b)), error = function(e) conditionMessage(e)); r

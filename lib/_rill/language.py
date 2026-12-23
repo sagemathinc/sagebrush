@@ -1068,7 +1068,7 @@ def adapt(sess, f, name, call, args):
         from .frames import is_df
         if is_df(args[0][1]):
             refuse_pairlist(name, True)
-    if name in ("det", "solve") or name == "order" and any(isinstance(a, RExpr) or isinstance(a, Lang) and a.attrs for _, a in args):
+    if name in ("det", "solve") or name == "rle" and isinstance(args[0][1], RExpr) or name == "order" and any(isinstance(a, RExpr) or isinstance(a, Lang) and a.attrs for _, a in args):
         raise NotSupported("%s() of a call or an expression" % name)
     run = ADAPTED.get(name)
     v = run(sess, f, call, args) if run is not None and args else None

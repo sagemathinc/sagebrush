@@ -197,6 +197,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n[1] \"no index specified\"\nNULL\n[1] \"argument is of length zero\"\n"
+  },
+  {
+   "id": "lang-everyday-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"union(a, b)[]\"\n[1] 1 2 3 4\na \nb \na \nb \n[1] \"argument \\\"union\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "lang-everyday-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'data' must be of a vector type, was 'pairlist'\"\n[1] \"comparison of these types is not implemented\"\n"
   }
  ],
  "file": "rill-tests/lang/test_8.R",

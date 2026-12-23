@@ -1279,6 +1279,11 @@
    "class": "not-implemented",
    "reason": "deparse() of a `function` call whose formals aren't a pairlist: an error in R, refused in words here (A3: language objects)",
    "sha256": "120761eabeb392bae4f6b721a5e52dd4cdae318f6bc01efa999150b174307864"
+  },
+  "rill-tests/lang/test_8.R#lang-everyday-refused": {
+   "class": "not-implemented",
+   "reason": "a formals list or an expression given to lower.tri() or rle(): R has an error of its own (A3: language objects)",
+   "sha256": "fdc646a9a85b265b99f976358d025fc238b55b3abef6ec7fbeef7f2094bc5587"
   }
  },
  "format": 1
