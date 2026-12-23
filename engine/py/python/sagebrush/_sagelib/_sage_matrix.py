@@ -279,6 +279,8 @@ class Vector(list):
     def __add__(self, other):
         if _poly_scalar(other):
             return NotImplemented
+        if getattr(type(other), "_milp_vector", False):
+            return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
@@ -287,6 +289,8 @@ class Vector(list):
 
     def __sub__(self, other):
         if _poly_scalar(other):
+            return NotImplemented
+        if getattr(type(other), "_milp_vector", False):
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
@@ -316,6 +320,10 @@ class Vector(list):
         return _sa().vector(F, self)
 
     def __mul__(self, other):
+        # A vector times a linear function gives a componentwise MILP
+        # expression. Keep its comparison operators for vector constraints.
+        if hasattr(type(other), "_milp_vector_product"):
+            return other._milp_vector_product(self)
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
