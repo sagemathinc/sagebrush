@@ -98,7 +98,7 @@
     },
     {
       "case": "onehot.structured-dtype",
-      "printed": "!! TypeError: Cannot interpret '[('a', 'f8')]' as a data type",
+      "printed": "!! NotImplementedError: structured dtype is not supported yet",
       "reason": "a shaped or structured output dtype is not in the subset: Sagebrush's np.dtype has no subarray or structured dtypes, so it refuses the dtype itself (and transform refuses any such dtype before its budget, as it would hide elements or bytes in each cell); scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
     },
     {
