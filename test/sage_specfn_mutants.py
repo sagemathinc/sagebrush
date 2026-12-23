@@ -44,9 +44,9 @@ if __name__ == "__main__":
         ("inferred", fault("matrix.Vector.__init__", "_refused_entries(items)", "False")),
         ("left product", fault("frac.FractionFieldElement.__mul__", "_is_vector(o)", "False")),
         ("unrelated finite fields", fault("frac.FractionFieldElement.__mul__", "o.base_ring() is self._num.base_ring()", "True")),
-        ("another variable", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),
-        ("a vector's coordinates", fault("nfpoly.PolynomialRing_nf_.__call__", '"Vector", "FFVector"', '"no vector"')),
-        ("a vector over a finite field", fault("ff.PolynomialRing_ff_.__call__", '"Vector", "FFVector"', '"no vector"')),
-        ("a rational vector", fault("poly.PolynomialRing_.__call__", '"Vector", "FFVector"', '"no vector"')),
+        ("symbols", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),
+        ("symbols", fault("nfpoly.PolynomialRing_nf_.__call__", '"Vector", "FFVector"', '"no vector"')),
+        ("symbols", fault("ff.PolynomialRing_ff_.__call__", '"Vector", "FFVector"', '"no vector"')),
+        ("vector", fault("poly.PolynomialRing_.__call__", '"Vector", "FFVector"', '"no vector"')),
         ("empty product", fault("matrix.Vector._inexact_lift", "_refused_fraction(other)", "False")),
     ])
