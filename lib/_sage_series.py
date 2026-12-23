@@ -451,6 +451,8 @@ class SeriesRing_(_ParentMethods):
                     c[int(e) - lo] = self._base(a)
                 r = Series(self, lo, c, None)
             return r.add_bigoh(prec) if prec is not None else r
+        if type(x).__name__ == "Expression":
+            return self._from_symbolic(x, prec)
         # an element of the base (or of a ring that coerces into it) is a constant, whatever its
         # variable is called (a in QQ['a'][[x]], and x in QQ['x'][[x]]: Sage's a*x, x*x); another
         # polynomial in the series variable gives its coefficients, one in another variable is
@@ -464,6 +466,19 @@ class SeriesRing_(_ParentMethods):
             return r.add_bigoh(prec) if prec is not None else r
         c = self._base(x)
         r = Series(self, 0, [c], None)
+        return r.add_bigoh(prec) if prec is not None else r
+
+    def _from_symbolic(self, x, prec):
+        """A symbolic expression: a polynomial in the ring's own variable by its coefficients, a
+        constant of the base otherwise. Another variable is refused (it was read as the ring's:
+        v became q, and q - v was 0), as Sage; over the symbolic ring every expression is a
+        coefficient."""
+        names = [] if _symbolic_base(self._base) else x._names()
+        others = [n for n in names if n != self._name and not (_poly_base(self._base) and n in _names(self._base))]
+        if others:
+            raise TypeError("%s is not a variable of %r" % (others[0], self))
+        c = x.list(self._name) if self._name in names else [x]
+        r = Series(self, 0, [self._base(a) for a in c], None)
         return r.add_bigoh(prec) if prec is not None else r
 
     def _coefficient(self, c):
@@ -487,11 +502,33 @@ class SeriesRing_(_ParentMethods):
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
+        if _foreign_symbol(x, self._base):
+            return False  # (a symbolic q converts, but is not equal to the series q)
         try:
             self(x)
             return True
         except (TypeError, ValueError):
             return False
+
+
+def _symbolic_base(B):
+    """Whether B is the symbolic ring or a polynomial ring over it: symbolic variables are among
+    its elements."""
+    while type(B).__name__ != "_SymbolicRing":
+        if not hasattr(B, "base_ring"):
+            return False
+        k = B.base_ring()
+        if k is B or k is None:
+            return False
+        B = k
+    return True
+
+
+def _foreign_symbol(o, B):
+    """Whether o is a symbolic expression in some variable, and series over B take no such
+    coefficient: it doesn't mix with them, whatever the variable is called (Sage: the series q and
+    the symbolic q have no common parent, and are not equal)."""
+    return type(o).__name__ == "Expression" and not _symbolic_base(B) and bool(o._names())
 
 
 def _coerces_into(x, B):
@@ -1388,7 +1425,7 @@ class Series:
             from _sage_series_coerce import convert, embeds
             if embeds(self._R._base):
                 return self._R(convert(o, self._R._base))
-        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or _foreign_symbol(o, self._R._base):
             return None
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
             # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
