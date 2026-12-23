@@ -346,6 +346,20 @@
    "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
    "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
    "pr": 0
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 0
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 0
   }
  ]
 }

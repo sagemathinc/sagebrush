@@ -3357,12 +3357,15 @@ def _axes_style():
         st["title_color"] = to_color(tc)
     for key, opt in (("axes.linewidth", "frame_width"), ("grid.linewidth", "grid_width"), ("grid.alpha", "grid_alpha")):
         if g(key) is not None:
-            st[opt] = float(g(key))
+            st[opt] = float(g(key)) * (1 if opt == "grid_alpha" else PT)  # (points, drawn in pixels)
     ls = g("grid.linestyle")
     if ls is not None:
-        st["grid_dash"] = _dash(ls, st.get("grid_width", 0.8))
+        st["grid_dash"] = _dash(ls, st.get("grid_width", 0.8 * PT))
     if rcParams["axes.grid"]:
         st["grid"] = True
+        if (rcParams["axes.grid.axis"], rcParams["axes.grid.which"]) != ("both", "major"):
+            st["gridlines"] = {(a, k): {} for a in "xy" for k in ("major", "minor")
+                               if rcParams["axes.grid.axis"] in (a, "both") and rcParams["axes.grid.which"] in (k, "both")}
     if rcParams["axes.axisbelow"] is False:
         st["grid_above"] = True
     cyc = g("axes.prop_cycle")
@@ -6806,6 +6809,15 @@ class Axes:
                         self._opts[key] = self._opts[kept]
                 if rot is not None and which in (kind, "both"):
                     self._opts[key] = self._opts[kept] = rot
+        # (grid_color, grid_alpha, grid_linewidth, grid_linestyle: the grid lines' style)
+        gs = {k[5:]: v for k, v in kw.items() if k.startswith("grid_")}
+        if gs:
+            on, styles = self._grid_state()
+            new = self._grid_style(gs)
+            for (a, k), st in styles.items():
+                if axis in (a, "both") and which in (k, "both"):
+                    st.update(new)
+            self._grid_keep(on, styles)
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         # (a twin's (twinx) y tick labels on the right: labelright)
@@ -7397,8 +7409,90 @@ class Axes:
         far = a == "x" and self._opts.get("xminor_labels") is False and bool(self._opts.get("_xminor_labels_other"))
         return [TickText(v, t, rot, a, far) for v, t in zip(pos, labs)]
 
-    def grid(self, visible=True, **kw):
-        self._opts["grid"] = bool(visible)
+    def grid(self, visible=None, which="major", axis="both", **kw):
+        """Grid lines at the ticks: visible (switched when neither it nor a style is given), which= "major", "minor" or
+        "both" ticks, axis= "x", "y" or "both", and the lines' style (color, linestyle, linewidth, alpha), kept for
+        the next call, as matplotlib's."""
+        if axis not in ("x", "y", "both"):
+            raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
+        which = which.lower()
+        if which not in ("major", "minor", "both"):
+            raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+        on, styles = self._grid_state()
+        new = self._grid_style(kw)
+        for a in "xy":
+            if axis not in (a, "both"):
+                continue
+            want = visible
+            if kw and want is None:
+                want = True
+            elif kw and not want:
+                import warnings
+                warnings.warn("First parameter to grid() is false, but line properties are supplied. The grid will be "
+                              "enabled.", UserWarning, stacklevel=2)
+                want = True
+            for k in ("major", "minor"):
+                if which in (k, "both"):
+                    styles[a, k].update(new)
+                    if want is None:
+                        on[a, k] = not on[a, k]
+                    else:
+                        on[a, k] = bool(want)
+        self._grid_keep(on, styles)
+
+    def _grid_state(self):
+        # (which grid lines are on, by axis and kind of tick, and their styles: the ones set, else the panel's defaults)
+        kinds = [(a, k) for a in "xy" for k in ("major", "minor")]
+        kept = self._opts.get("_grid_state")
+        if kept is not None:
+            return dict(kept[0]), {k: dict(v) for k, v in kept[1].items()}
+        shown = self._opts.get("grid", self._style.get("grid", False))
+        lines = self._opts.get("gridlines", self._style.get("gridlines"))
+        return {q: bool(shown) and (q in lines if lines else q[1] == "major") for q in kinds}, {q: {} for q in kinds}
+
+    def _grid_keep(self, on, styles):
+        self._opts["_grid_state"] = (on, styles)
+        self._opts["grid"] = any(on.values())
+        # (the plain grid, both axes' major lines in the panel's style, is drawn as one path)
+        plain = all(on[a, "major"] and not on[a, "minor"] and not styles[a, "major"] for a in "xy")
+        self._opts["gridlines"] = None if plain else {q: styles[q] for q in on if on[q]}
+
+    def _grid_style(self, kw):
+        """the style of grid lines of Line2D's keywords, in the drawing's terms; one matplotlib draws and this doesn't
+        warns, an unknown one is its ValueError"""
+        alias = {"c": "color", "lw": "linewidth", "ls": "linestyle", "aa": "antialiased", "z": "zorder"}
+        out = {}
+        for k, v in kw.items():
+            n = alias.get(k, k)
+            if n == "color":
+                out["color"] = None if v is None else to_color(v)
+            elif n == "alpha":
+                out["alpha"] = None if v is None else float(v)
+            elif n == "linewidth":
+                out["width"] = None if v is None else float(v) * PT
+            elif n == "linestyle":
+                out["_ls"] = v
+            elif n == "zorder":
+                # (drawn under the data unless rcParams['axes.axisbelow'] is False)
+                if v is not None and v > 2:
+                    _not_drawn("grid", k)
+            elif n in ("dashes", "marker", "drawstyle", "path_effects", "sketch_params", "gapcolor"):
+                if v is not None and v not in ("None", "none", "", " ", "default"):
+                    _not_drawn("grid", k)
+            elif n not in ("antialiased", "animated", "clip_on", "dash_capstyle", "dash_joinstyle", "gid", "label", "picker",
+                           "rasterized", "snap", "solid_capstyle", "solid_joinstyle", "url", "visible", "in_layout"):
+                raise ValueError("keyword grid_%s is not recognized; valid keywords are grid_color, grid_alpha, "
+                                 "grid_linewidth, grid_linestyle and the other properties of a line" % k)
+        if "alpha" in out and out.get("color") is None and self._style.get("grid_color") is None:
+            # (an alpha over matplotlib's own default color, not over the page's faint one)
+            out["color"] = to_color(rcParams["grid.color"])
+        if "_ls" in out:
+            ls = out.pop("_ls")
+            lw = float(rcParams["grid.linewidth"]) if out.get("width") is None else out["width"] / PT
+            out["dash"] = _patches_mod()._patch_dashes(ls, lw) if ls not in ("None", "none", " ", "") else None
+            if ls in ("None", "none", " ", ""):
+                out["width"] = 0.0
+        return out
 
     def _legend_handles(self):
         """The artists a legend can show, in matplotlib's order: the axes'
@@ -7702,7 +7796,7 @@ class Axes:
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         # (a pie's frame stays off (matplotlib's frameon, which cla keeps); the ticks are drawn again)
         frameless = self._opts.get("_frame_off") or self._opts.get("_frameless")
-        self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
+        self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect", "exact")}
         if frameless:
             self._opts["_frameless"] = True
         _rc_margins(self._opts)

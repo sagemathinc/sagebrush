@@ -842,7 +842,7 @@ class Axes3D(Axes):
         if self._grid3:
             gc = st.get("grid_color")
             gcol, gop = (gc, float(st.get("grid_alpha", 1.0))) if gc else _gray_css(tuple(float(v) for v in to_rgba(rcParams["grid.color"])))
-            gw = float(st.get("grid_width", rcParams.get("grid.linewidth", 0.8))) * PT
+            gw = float(st["grid_width"]) if "grid_width" in st else float(rcParams.get("grid.linewidth", 0.8)) * PT
             ds = []
             for i, a in enumerate(_AXES):
                 for v, _, _ in ticks[a]:

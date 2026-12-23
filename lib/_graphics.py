@@ -3152,6 +3152,44 @@ class Panel:
             lo, hi, log = (P.ylo, P.yhi, P.ylog) if P is not None else (0.0, 0.0, False)
         return self._yroom(yt, lo, hi, log)[0]
 
+    def _grid_svg(self, P, xt, yt, lines):
+        """grid lines as matplotlib's grid(axis=, which=, ...) asks for them: lines[a, kind] a style for the lines at
+        the kind's ("major" or "minor") ticks of the axis a, its color, alpha, width and dash the panel's unless given"""
+        o, out = self.options, []
+        for a, ticks, log in (("x", xt, P.xlog), ("y", yt, P.ylog)):
+            lo, hi = (P.xlo, P.xhi) if a == "x" else (P.ylo, P.yhi)
+            for kind in ("minor", "major"):
+                st = lines.get((a, kind))
+                if st is None:
+                    continue
+                at = [v for v, _ in ticks]
+                if kind == "minor":
+                    if log and o.get(a + "minor") is None and lo > 0 and hi > 0:
+                        # (a log axis' own: 2 to 9 times each power of ten, when its ticks are the powers themselves)
+                        e0, e1 = math.floor(math.log10(min(lo, hi))), math.ceil(math.log10(max(lo, hi)))
+                        at = [k * 10.0 ** e for e in range(e0, e1 + 1) for k in range(2, 10)] if e1 - e0 <= 10 else []
+                    else:
+                        at = [v for v, _ in self._minor_labels(a, at, lo, hi, log)]
+                    at = [v for v in at if min(lo, hi) <= v <= max(lo, hi)]
+                d = []
+                for v in at:
+                    p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
+                    if p:
+                        d.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top), _fmt(P.top + P.h)) if a == "x" else
+                                 "M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + P.w)))
+                if not d:
+                    continue
+                color = st.get("color") or o.get("grid_color")
+                alpha = st["alpha"] if st.get("alpha") is not None else o.get("grid_alpha")
+                if alpha is None and not color:
+                    alpha = 0.15
+                dash = st["dash"] if "dash" in st else o.get("grid_dash")
+                out.append('<path d="%s" fill="none" stroke="%s"%s stroke-width="%s"%s/>' % (
+                    "".join(d), _esc(color or "currentColor"), ' stroke-opacity="%s"' % _fmt(alpha) if alpha is not None else "",
+                    _fmt(st["width"] if st.get("width") is not None else o.get("grid_width", 1)),
+                    ' stroke-dasharray="%s"' % _esc(dash) if dash else ""))
+        return "".join(out)
+
     def _minor_labels(self, a, majors, lo, hi, log):
         # The minor ticks set on axis a with their labels as drawn (SVG), [(value, label)]: none where a major tick is
         # (majors, those beyond the view too), within 1e-5 of the view (lo, hi) on the scale
@@ -3337,7 +3375,11 @@ class Panel:
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
-        if o.get("grid"):
+        if o.get("grid") and o.get("gridlines"):
+            grid = self._grid_svg(P, xt, yt, o["gridlines"])
+            if not o.get("grid_above"):
+                out.append(grid)
+        elif o.get("grid"):
             g = []
             for v, _ in xt:
                 p = P.map(v, ylo, clamp=False)
