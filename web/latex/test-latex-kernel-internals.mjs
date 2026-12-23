@@ -269,9 +269,26 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(pb.includes("[I]"), "a paragraph break between: still the counter's", pb);
 }
 
+// (its font, around it in the field)
+{
+  const h = new Engine({}).update("\\documentclass{article}\n\\title{T \\textbf{\\today}}\\author{A}\\date{\\emph{\\today}}\\renewcommand{\\today}{Red}\n\\begin{document}\n\\maketitle\n\\end{document}\n", {}).chunks.join("");
+  check(/class="b">Red</.test(h) && /class="it">Red</.test(h), "\\today in a title, in the font around it", h);
+}
+// ---- one clock for a whole result: an edit a minute later doesn't mix two values of \time
+{
+  const D = globalThis.Date; let at = new D(2026, 11, 23, 5, 57, 30).getTime();
+  globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [at])); } };
+  try {
+    const eng = new Engine({}), doc = (x) => "\\documentclass{article}\n\\begin{document}\nFirst \\the\\time.\n\n" + ("Test sentence. ".repeat(20) + "\n\n").repeat(25) + "Last " + x + " \\the\\time.\n\\end{document}\n";
+    const times = (r) => r.chunks.join(" ").match(/\b35\d\b/g)?.join(" ");
+    const a = eng.update(doc("A"), {}), b0 = eng.update(doc("AB"), {}); at += 60000; const b = eng.update(doc("B"), {});
+    check(times(a) === "357 357" && b0.stats.mode !== "cold" && times(b) === "358 358", "\\time a minute later", [times(a), b0.stats.mode, times(b)]);
+    const p = new Engine({}), q = (x) => doc(x).replaceAll("\\the\\time", "t"); p.update(q("A"), {}); at += 864e5; check(p.update(q("B"), {}).stats.mode !== "cold", "a document without a date isn't expanded again for the clock");
+  } finally { globalThis.Date = D; }
+}
 // ---- \today in a title: the one \maketitle finds, in any field, before or after its \title or \date; pdflatex's outputs
 {
-  const TA = "\\title{T}\\author{A}", R = "\\renewcommand{\\today}{March 3, 2020}", now = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
+  const TA = "\\title{T}\\author{A}", STEP = "\\newcounter{c}\\renewcommand{\\today}{\\stepcounter{c}\\arabic{c}}", R = "\\renewcommand{\\today}{March 3, 2020}", now = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
     D8 = new Date(), iso = [D8.getFullYear(), D8.getMonth() + 1, D8.getDate()].join("-");
   const page1 = (cls, pre, body) => new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   for (const [cls, pre, body, want] of [
@@ -294,6 +311,25 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
     ["article", "\\newsavebox\\bx\\sbox\\bx{\\today}\\renewcommand{\\today}{X}", "Body \\usebox\\bx.", "Body " + now + "."],
     ["amsart", TA + R, "\\maketitle Body.", "T A Body."],
     ["amsart", TA + "\\date{\\today}" + R, "\\maketitle Body.", "T A Body. Date : March 3, 2020."],
+    // (run once for each time it is printed, and never for a date that isn't; a name saved from it keeps its text)
+    ["article", TA + "\\date{}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A Count=0."],
+    ["article", TA + "\\date{Final}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A Final Count=0."],
+    ["amsart", TA + STEP, "\\maketitle Count=\\arabic{c}.", "T A Count=0."],
+    ["article", TA + STEP, "\\maketitle Count=\\arabic{c}.", "T A 1 Count=1."],
+    ["article", TA + "\\date{\\today/\\today}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A 1/2 Count=2."],
+    ["article", TA + "\\edef\\stamp{\\today}\\date{\\stamp}\\renewcommand{\\today}{Red}", "\\maketitle Body \\stamp.", "T A " + now + " Body " + now + "."],
+    ["article", TA + "\\newcommand{\\stamp}{of \\today}\\date{\\stamp}\\renewcommand{\\today}{Red}", "\\maketitle", "T A of Red"],
+    ["article", TA + "\\let\\orig\\today\\renewcommand{\\today}{Version \\orig}\\date{\\today}", "\\maketitle", "T A Version " + now],
+    ["article", TA + "\\year=2000 \\renewcommand{\\today}{\\number\\year}\\date{\\today}\\year=2001 ", "\\maketitle", "T A 2001"],
+    ["article", TA + "\\renewcommand{\\today}{Red}\\date{\\today}\\renewcommand{\\today}{Blue}", "\\maketitle", "T A Blue"],
+    ["article", TA + "\\year=2001 \\month=7 \\day=9 ", "\\maketitle Today: \\today.", "T A July 9, 2001 Today: July 9, 2001."],
+    ["article", TA + "\\usepackage{siunitx}\\DeclareSIUnit\\year{yr}\\date{\\today}", "\\maketitle\\count1=1990 \\year\\count1 \\the\\year", "T A " + now + " 1990"],
+    ["article", TA + "\\date{\\today}\\date{Later}" + R, "\\maketitle", "T A Later"],
+    ["IEEEtran", TA + "\\date{\\today}" + STEP, "\\maketitle Count=\\arabic{c}.", "T A Count=0."],
+    ["article", "\\usepackage{etoolbox}\\patchcmd{\\maketitle}{x}{y}{}{}\\title{T \\today}\\author{A}\\date{\\today}\\renewcommand{\\today}{Red}", "\\maketitle Body.", "T Red A Red Body."],
+    ["article", "\\title{T\\thanks{On \\today}}\\author{A}\\date{}\\renewcommand{\\today}{Red}", "\\maketitle Body.", "T \u2217 A Body. \u2217 On Red"],
+    ["article", TA + "\\date{\\today}", "{\\renewcommand{\\today}{In}\\maketitle} Body \\today.", "T A In Body " + now + "."],
+    ["beamer", TA + "\\renewcommand{\\today}{Red}", "\\begin{frame}\\titlepage\\end{frame}\\renewcommand{\\today}{Blue}\\begin{frame}\\titlepage\\end{frame}", "T A Red T A Blue"],
   ]) { const g = page1(cls, pre, body); check(g === want, "\\today in " + cls + "'s title: " + pre + " " + body, [want, g]); }
 }
 

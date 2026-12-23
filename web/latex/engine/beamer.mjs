@@ -94,7 +94,7 @@ export function install(proto, CMDS, deps) {
       const b = this.slideOpen(flow, n, " titlesl" + (side ? " sbar" : ""), "", ctx.bcol); b.attrs += ' data-steps="1"';
       b.tail = "\u0001Bf" + n + "\u0002";
       const inner = flow.open("div", ' class="slide-body"');
-      this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+      this.titleSeen = true; flow.block(this.titleMark());
       flow.close(inner); flow.close(b);
     },
     // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
