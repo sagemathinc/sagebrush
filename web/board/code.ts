@@ -288,16 +288,16 @@ export class BoardCode {
     return new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? []), ...more]);
   }
   // (what the notebook's scheduler says of the two (its otherwise()): asked once for each two, and for how the items
-  // last ran; none until it has answered, and onChange says when it has)
+  // last ran; what it said before until it has answered, and onChange says when it has)
   private comparison: { key: string; ids: Iterable<string> } | null = null;
   private compared(now: { id: string; code: string }[], then: { id: string; code: string }[]): Iterable<string> {
     const r = this.nb.reactive;
     if (!r?.otherwise) return [];
     const key = JSON.stringify([this.mode, now, then, [...r.shown], [...r.outcome.keys()], [...r.files]]);
     if (this.comparison?.key !== key) {
-      const mine: { key: string; ids: Iterable<string> } = (this.comparison = { key, ids: [] });
-      // (it fails only as the analyzer does: the items edited, and what reads them, are marked all the same)
-      r.otherwise(now, then).then((ids: Set<string>) => { mine.ids = ids; if (this.comparison === mine) this.changed(); }, () => {});
+      const mine: { key: string; ids: Iterable<string> } = (this.comparison = { key, ids: this.comparison?.ids ?? [] });
+      // (it fails only as the analyzer does: asked again the next time)
+      r.otherwise(now, then).then((ids: Set<string>) => { mine.ids = ids; if (this.comparison === mine) this.changed(); }, () => { mine.key = ""; });
     }
     return this.comparison!.ids;
   }

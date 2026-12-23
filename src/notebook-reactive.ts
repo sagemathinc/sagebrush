@@ -527,46 +527,60 @@ export class Reactive {
   async otherwise(now: { id: string; code: string }[], then: { id: string; code: string }[]): Promise<Set<string>> {
     const code = new Map(now.map((c) => [c.id, c.code])), next = new Map(then.map((c) => [c.id, c.code]));
     const same = (id: string) => code.get(id) === next.get(id);
-    const [was, will] = [await this.sourcesIn(now), await this.sourcesIn(then)];
-    const changed = now.map((c) => c.id).filter((id) => next.has(id) && (!same(id) || was.from.get(id) !== will.from.get(id)));
-    const all = new Set([...changed, ...was.graph.closure(changed), ...will.graph.closure(changed)]);
-    return new Set(now.map((c) => c.id).filter((id) => all.has(id)));
+    const was = await this.sourcesIn(now), will = await this.sourcesIn(then), before = was.from(new Set());
+    // (one that changes may show a value now, or none any more, which moves what `_` below it is: again until no more do)
+    for (let all = new Set<string>(); ;) {
+      const from = will.from(all);
+      const changed = now.map((c) => c.id).filter((id) => next.has(id) && (all.has(id) || !same(id) || before.get(id) !== from.get(id)));
+      const more = new Set([...changed, ...was.graph.closure(changed), ...will.graph.closure(changed)]);
+      if (more.size === all.size) return new Set(now.map((c) => c.id).filter((id) => all.has(id)));
+      all = more;
+    }
   }
-  // The graph of these cells, and what each reads directly: for each name, output name and file, the cells it is from.
-  private async sourcesIn(cells: { id: string; code: string }[]): Promise<{ graph: NotebookGraph; from: Map<string, string> }> {
+  // The graph of these cells, and what each reads directly: for each name, output name and file, the cells it is from
+  // (`doubt`: cells that may show another value than in their last run, or none).
+  private async sourcesIn(cells: { id: string; code: string }[]): Promise<{ graph: NotebookGraph; from: (doubt: Set<string>) => Map<string, string> }> {
     const h = this.host;
     const r = new Reactive({ analyze: (c) => h.analyze(c), ...(h.rename ? { rename: (q) => h.rename!(q) } : {}), ...(h.spellings ? { spellings: (c, n) => h.spellings!(c, n) } : {}) } as ReactiveHost);
     await r.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells);
-    const g = r.graph, ids = g.ids;
+    const g = r.graph, ids = g.ids, code = new Map(cells.map((c) => [c.id, c.code]));
+    // (the analyzer failed, not the code: no answer, rather than a wrong one)
+    if (ids.some((id) => g.errors.get(id)?.some((e) => e.kind === "analyzer"))) throw new Error("the code could not be analyzed");
     // (what a cell showed and its files: known if its last run here was of this code)
-    const ran = new Set(cells.filter((c) => this.outcome.has(c.id) && this.submitted(c.id) === c.code).map((c) => c.id));
+    const ran = new Set(cells.filter((c) => this.outcome.get(c.id) === "ok" && this.submitted(c.id) === c.code).map((c) => c.id));
     const files = new Map([...this.files].filter(([id]) => ran.has(id)));
     g.setFiles(files);
-    // (another may show a value, or not)
-    const may = (id: string) => !ran.has(id) && !!g.analysis(id)?.mayShow;
-    const shows = (id: string) => ran.has(id) && this.shown.has(id);
-    g.setShown(ids.filter((id) => shows(id) || may(id)));
-    // (the cells an output name can be from: up to the 1st, 2nd or 3rd above that does show one)
-    const outputs = (at: number, k: number) => {
-      const l: string[] = [];
-      while (k && --at >= 0) if (shows(ids[at])) l.push(ids[at]), k--; else if (may(ids[at])) l.push("?" + ids[at]);
-      return l;
+    // (another's aren't: it may write a file it names, if it writes any)
+    const mayWrite = (id: string, f: string) => !ran.has(id) && code.get(id)!.includes(f.slice(f.lastIndexOf("/") + 1)) && /write|save|dump|\bto_\w+\(|["'][rbt]*[wax+][bt+]*["']/.test(code.get(id)!);
+    // (print(x) shows none)
+    const prints = (id: string) => !g.definers.has("print") && /(^|\n)print\([^()\n]*\)\s*$/.test(code.get(id)!);
+    const from = (doubt: Set<string>) => {
+      const may = (id: string) => (doubt.has(id) || !ran.has(id)) && !!g.analysis(id)?.mayShow && !prints(id);
+      const shows = (id: string) => ran.has(id) && !doubt.has(id) && this.shown.has(id);
+      g.setShown(ids.filter((id) => shows(id) || may(id)));
+      // (the cells an output name can be from: up to the 1st, 2nd or 3rd above that does show one)
+      const outputs = (at: number, k: number) => {
+        const l: string[] = [];
+        while (k && --at >= 0) if (shows(ids[at])) l.push(ids[at]), k--; else if (may(ids[at])) l.push("?" + ids[at]);
+        return l;
+      };
+      return new Map(ids.map((id, at) => {
+        const a = g.analysis(id), names: string[] = [];
+        for (const n of new Set([...(a?.refs ?? []), ...(a?.mutations ?? [])])) {
+          // (of several var() cells, the one the graph has it from)
+          const ds = (g.definers.get(n) ?? []).filter((d) => d !== id && g.parents(id).has(d));
+          // (the updaters of a cell that is one itself: those above it)
+          let us = g.updatersOf.get(n) ?? [];
+          if (us.includes(id)) us = us.slice(0, us.indexOf(id));
+          // (the same import in several cells: the same thing from any of them)
+          const what = ds.length && !us.length ? g.analysis(ds[0])?.imports?.get(n) : undefined;
+          const one = what !== undefined && ds.every((d) => g.analysis(d)?.imports?.get(n) === what);
+          if (ds.length || us.length) names.push(JSON.stringify([written(n), one ? { import: what } : [ds, us]]));
+        }
+        const read = (files.get(id)?.reads ?? []).map((f) => JSON.stringify([f, ids.filter((w) => w !== id && (files.get(w)?.writes.includes(f) || mayWrite(w, f)))]));
+        return [id, JSON.stringify([names.sort(), ["_", "__", "___"].map((n, k) => (a?.outputs?.has(n) ? outputs(at, k + 1) : 0)), read.sort(), [...g.invalidatedBy(id)].sort()])] as const;
+      }));
     };
-    const from = new Map(ids.map((id, at) => {
-      const a = g.analysis(id), names: string[] = [];
-      for (const n of new Set([...(a?.refs ?? []), ...(a?.mutations ?? [])])) {
-        const ds = (g.definers.get(n) ?? []).filter((d) => d !== id);
-        // (the updaters of a cell that is one itself: those above it)
-        let us = g.updatersOf.get(n) ?? [];
-        if (us.includes(id)) us = us.slice(0, us.indexOf(id));
-        // (the same import in several cells: the same thing from any of them)
-        const what = ds.length && !us.length ? g.analysis(ds[0])?.imports?.get(n) : undefined;
-        const one = what !== undefined && ds.every((d) => g.analysis(d)?.imports?.get(n) === what);
-        if (ds.length || us.length) names.push(JSON.stringify([written(n), one ? { import: what } : [ds, us]]));
-      }
-      const read = (files.get(id)?.reads ?? []).map((f) => JSON.stringify([f, ids.filter((w) => w !== id && files.get(w)?.writes.includes(f))]));
-      return [id, JSON.stringify([names.sort(), ["_", "__", "___"].map((n, k) => (a?.outputs?.has(n) ? outputs(at, k + 1) : 0)), read.sort(), [...g.invalidatedBy(id)].sort()])] as const;
-    }));
     return { graph: g, from };
   }
 

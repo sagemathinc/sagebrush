@@ -1555,19 +1555,22 @@ test("plan: each name resolves to its nearest definition above; a cell that does
 // otherwise(): which outputs would be others were the cells as given.  Checked against running both: small programs of
 // numbers and lists, run in page order, and every cell whose output differs must be named.
 type Item = { id: string; code: string };
-async function otherwise(now: Item[], then: Item[], ran = true) {
-  const r = new Reactive({
+async function otherwise(now: Item[], then: Item[], shows = (code: string, _id: string) => /^(sum\(|\d)/.test(code), sage = false) {
+  const r: Reactive = new Reactive({
     cells: () => now,
     analyze: async (code) => {
-      try { return analyzeCell(code); } catch (e: any) { return { error: { kind: "syntax", message: e.message } }; }
+      if (/broken/.test(code)) return { error: { kind: "analyzer", message: "no answer" } };
+      try { return analyzeCell(code, "c", sage ? { mode: "sage" } : {}); } catch (e: any) { return { error: { kind: "syntax", message: e.message } }; }
     },
-    execute: async (_id, code) => ({ ok: true, ms: 1, shown: /^(sum\(|\d)/.test(code) }),
+    execute: async (id, code) => {
+      const io = (re: RegExp) => [...code.matchAll(re)].map((m) => "/home/" + m[1]);
+      return { ok: true, ms: 1, shown: shows(code, id), files: { reads: io(/open\('(\w+)'\)/g), writes: io(/open\('(\w+)', 'w'\)/g) } };
+    },
     forget: async () => {},
     status() {},
     rename: async ({ name, cells, taken }) => { const m = renameRedefinitions(cells, name, new Set(taken), "python", SCOPE_SEP); return m ? [...m] : null; },
   });
-  if (ran) await r.runAll();
-  if (ran) await r.run(now.map((c) => c.id));
+  await r.run(now.map((c) => c.id));
   const before = r.graph.version;
   const got = await r.otherwise(now, then);
   assert.equal(r.graph.version, before, "the page's own graph is left as it was");
@@ -1595,6 +1598,21 @@ test("otherwise: what would read from other cells", async () => {
   // (a new item that may show a value: `__` may be from any of three)
   const n = { a: "1 + 1", b: "2 + 2", c: "3 + 3", p: "print(9)", s: "print(__)" };
   assert.equal(await of(n, "a b c s", "a b p s"), "s");
+  // (an item that changes may show a value, or none, now)
+  const d = { a: "d = {}", e: "d = {'k': 5}", b: "10 + 10", g: "d.get('k')", c: "1 + 1", r: "print(_)", s: "print(__)" };
+  const got = (a: string, b: string, shows: RegExp) => otherwise(items(d, a), items({ ...d, a: d.e, e: d.a }, b), (code) => shows.test(code));
+  assert.deepEqual([...await got("a b g r", "a b g r", /^\d/)], ["a", "g", "r"]);
+  assert.deepEqual([...await got("e b c g s", "e b c g s", /^\d|get/)], ["e", "g", "s"]);
+  // (a file a new or an edited item may write)
+  const f = { w: "open('f', 'w').write('one');", p: "print(open('f').read())", n: "open('f', 'w').write('two');", q: "print(len(open('f').read()))", z: "z = 1" };
+  assert.equal(await of(f, "w p z", "w p z n"), "p");
+  assert.equal(await of(f, "w p z", "w p z", { z: f.n }), "p z");
+  assert.equal(await of(f, "w p z", "w p q z"), "");
+  // (several var() cells: a reader has the name from the nearest above)
+  const sv = { a: "var('x')", p: "print(x^2)", b: "var('x y')", c: "f(x) = x^2", z: "z = 0" };
+  for (const then of ["a p b", "a p c", "a p z"]) assert.deepEqual([...await otherwise(items(sv, "a p"), items(sv, then), () => false, true)], [], then);
+  assert.deepEqual([...await otherwise(items(sv, "a p"), items(sv, "a b p"), () => false, true)], ["p"]);
+  await assert.rejects(of({ a: "x = 1", p: "print(x)", b: "x = 7 # broken" }, "a p", "a b p"));
   const w = { a: "x = 1; w = 1", b: "x = 2; v = 2", r: "print(x, w, v)" };
   assert.equal(await of(w, "a b r", "b a r"), "r");
 });
@@ -1603,8 +1621,8 @@ test("otherwise: no output that running would change is left out", async () => {
   let seed = +(process.env.SB_FUZZ_SEED ?? 7);
   const rnd = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
   // (runs a page anew with the scheduler itself, its cells' code on numbers; null: a cell had an error or raised)
-  const run = async (cells: Item[]): Promise<Map<string, string> | null> => {
-    const vars = new Map<string, number[]>(), out = new Map<string, string>(), sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+  const run = async (cells: Item[]): Promise<{ out: Map<string, string>; showed: Set<string> } | null> => {
+    const showed = new Set<string>(), vars = new Map<string, number[]>(), out = new Map<string, string>(), sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
     const r: Reactive = new Reactive({
       cells: () => cells,
       analyze: async (code) => analyzeCell(code),
@@ -1619,10 +1637,12 @@ test("otherwise: no output that running would change is left out", async () => {
           else if ((m = at(`${N} = \\[sum\\(${N}\\)\\]`))) vars.set(m[1], [sum(get(m[2]))]);
           else if ((m = at(`print\\(${N}, ${N}\\)`))) o = JSON.stringify([get(m[1]), get(m[2])]);
           else if ((m = at("print\\((_+)\\)"))) o = out.get(new RegExp(`(?:^| )${m[1]}=(c\\d+)`).exec(r.graph.outputProviders().get(id) ?? "")?.[1] ?? "") ?? "none";
+          else if ((m = at(`even\\(${N}\\)`))) { const n = sum(get(m[1])); if ((shown = n % 2 === 0)) o = String(n); }
           else if ((m = at(`sum\\(${N}\\)`))) { o = String(sum(get(m[1]))); shown = true; }
           else throw new Error(code);
         } catch (e) { if (e instanceof RangeError) return { ok: false, ms: 1 }; throw e; }
         out.set(id, o);
+        if (shown) showed.add(id);
         return { ok: true, ms: 1, shown };
       },
       forget: async (names) => { for (const n of names) vars.delete(n); },
@@ -1630,10 +1650,10 @@ test("otherwise: no output that running would change is left out", async () => {
       rename: async ({ name, cells, taken }) => { const m = renameRedefinitions(cells, name, new Set(taken), "python", SCOPE_SEP); return m ? [...m] : null; },
     });
     await r.runAll();
-    return r.errors.size || [...r.outcome.values()].some((x) => x !== "ok") ? null : out;
+    return r.errors.size || [...r.outcome.values()].some((x) => x !== "ok") ? null : { out, showed };
   };
   const name = () => "xyz"[rnd(3)];
-  const code = () => [() => `${name()} = [${rnd(90)}]`, () => `${name()}.append(${rnd(90)})`, () => ((n) => `${n} = ${n} + [${rnd(90)}]`)(name()), () => { const a = name(), b = name(); return a === b ? `${a} = [1]` : `${a} = [sum(${b})]`; }, () => `print(${name()}, ${name()})`, () => `print(${"_".repeat(1 + rnd(2))})`, () => `sum(${name()})`][rnd(7)]();
+  const code = () => [() => `${name()} = [${rnd(90)}]`, () => `${name()}.append(${rnd(90)})`, () => ((n) => `${n} = ${n} + [${rnd(90)}]`)(name()), () => { const a = name(), b = name(); return a === b ? `${a} = [1]` : `${a} = [sum(${b})]`; }, () => `print(${name()}, ${name()})`, () => `print(${"_".repeat(1 + rnd(2))})`, () => `sum(${name()})`, () => `even(${name()})`][rnd(8)]();
   let compared = 0, moved = 0, named = 0, all = 0;
   const rounds = +(process.env.SB_FUZZ_ROUNDS ?? 250);
   for (let k = 0; k < rounds; k++) {
@@ -1651,12 +1671,12 @@ test("otherwise: no output that running would change is left out", async () => {
     const a = await run(now), b = await run(then);
     if (!a || !b) continue;
     compared++;
-    const got = await otherwise(now, then);
+    const got = await otherwise(now, then, (_code, id) => a.showed.has(id));
     all += now.length;
     named += got.size;
-    for (const [c, o] of a) if (b.has(c) && b.get(c) !== o) {
+    for (const [c, o] of a.out) if (b.out.has(c) && b.out.get(c) !== o) {
       moved++;
-      assert.ok(got.has(c), `${c} (${o} -> ${b.get(c)}) of ${JSON.stringify(now)} -> ${JSON.stringify(then)}: ${[...got]}`);
+      assert.ok(got.has(c), `${c} (${o} -> ${b.out.get(c)}) of ${JSON.stringify(now)} -> ${JSON.stringify(then)}: ${[...got]}`);
     }
   }
   assert.ok(compared > rounds / 5 && moved > compared / 4 && named < all / 2, `${compared} compared, ${moved} outputs moved, ${named} of ${all} named`);

@@ -172,7 +172,8 @@ try {
   // CRLF line ends, not edited, isn't)
   const four = (b, order = ["a", "b", "r", "c"], extra = []) => ({ title: "Followed", edges: [], nodes: [...order.map((k) => ({ a: { id: "a", title: "A", code: "x = 10\r\nprint('a', x)" }, b: { id: "b", title: "B", code: b },
     r: { id: "r", title: "R", code: "print('r', x)" }, c: { id: "c", title: "C", code: "z = 1\r\nprint('c', z)" } })[k]), ...extra] });
-  const expect = async (want, what) => { let got; const ok = await (async () => { for (let i = 0; i < 50; i++) { got = await states(); if (JSON.stringify(got) === JSON.stringify(want)) return true; await sleep(100); } return false; })(); check(ok, what, got); };
+  // (the states wanted, and staying so: they are told once the notebook has compared the two)
+  const expect = async (want, what) => { let got; const ok = await (async () => { for (let i = 0, held = 0; i < 80; i++) { got = await states(); held = JSON.stringify(got) === JSON.stringify(want) ? held + 1 : 0; if (held === 8) return true; await sleep(100); } return false; })(); check(ok, what, got); };
   await write(four("y = 20"));
   check(await A.until(`${items} === 4 && !${runBtn}.hidden`, 15000), "another board's code waits");
   await runIt();
@@ -216,6 +217,13 @@ try {
   check(await A.until(`${outOf("p3")}.then((o) => /p3 7/.test(o))`, 60000), "…and run", await A.ev(outOf("p3")));
   await write(board(last, ["p2", "p1", "p3"]));
   await expect({ p2: "", p1: "", p3: "stale" }, "the values exchanged: the previous result's reader is stale");
+  // (another edit meanwhile, that it doesn't read: it stays stale while the two are compared again)
+  await A.ev(`(window.__seen = [], (async () => { while (window.__seen) { window.__seen.push((await window.sagebrush.board.outputs()).find((o) => o.id === "p3")?.state); await new Promise((r) => setTimeout(r, 2)); } })(), 1)`);
+  await write({ ...board(last, ["p2", "p1", "p3"]), nodes: [...board(last, ["p2", "p1", "p3"]).nodes, { id: "p4", title: "p4", code: "z = 1" }] });
+  await A.until(`${items} === 4`, 15000);
+  await sleep(1000);
+  const seen = await A.ev(`(() => { const s = window.__seen; window.__seen = null; return s; })()`);
+  check(seen.length > 20 && seen.every((x) => x === "stale"), "another edit, that it doesn't read: it is stale throughout", { n: seen.length, other: seen.filter((x) => x !== "stale").length });
   // (a slow item's output shown from the cache isn't greyed, until its code is edited)
   const slow = (n) => ({ title: "Followed", edges: [], nodes: [{ id: "slow", title: "Slow", code: `import time\nt0 = time.time()\nwhile time.time() - t0 < 2.2:\n    pass\nprint(${n})` }] });
   await write(slow(17));
