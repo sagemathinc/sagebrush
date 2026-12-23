@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Graphics objects, validators and formats at the cases MathWorks' pages settle: figure, close, clf, axes, subplot,
+// tiledlayout, nexttile, legend, colorbar, zoom, axis and the properties of each object.
+const cli = join(__dirname, "..", "src", "cli.js");
+
+/** each row's output, on one line with single spaces: programs run in one process, the figures closed between them */
+function rows(cases: [string, string][]) {
+  const dir = mkdtempSync(join(tmpdir(), "sb-gedges-"));
+  try {
+    const text = cases.map(([code]) => `try\n${code}\ncatch e, disp(e.message), end\ndisp('===='), close all force, clear\n`).join("");
+    writeFileSync(join(dir, "main.m"), text);
+    const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const got = r.stdout.split("====\n").map((t) => t.trim().replace(/\s+/g, " "));
+    assert.deepEqual(cases.map(([code], k) => [code, got[k]]), cases);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** a program's figure as SVG text */
+function svg(code: string) {
+  const dir = mkdtempSync(join(tmpdir(), "sb-gedges-"));
+  try {
+    const r = spawnSync(process.execPath, [cli, "--matlab", "-c", `figure('Visible', 'off'); ${code}; print('p.svg')`], { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return readFileSync(join(dir, "p.svg"), "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("figures: numbers, hidden ones, close and its callbacks", () => {
+  rows([
+    ["a=axes; r=groot; r.Parent=a;", "Parent: groot has no parent."],
+    ["f=figure('CloseRequestFcn',{@(s,e,k)disp(k),3}); ok=close(f); disp([ok isgraphics(f)])", "3 0 1"],
+    ["f=figure('CloseRequestFcn',[]); ok=close(f); disp([ok isgraphics(f)])", "0 1"],
+    ["a=figure; a.IntegerHandle='off'; b=figure; a.IntegerHandle='on'; disp([a.Number b.Number]); close(b.Number); disp([isgraphics(a) isgraphics(b)])", "2 1 1 0"],
+    ["a=figure; a.IntegerHandle='off'; x=axes; b=figure; y=axes; clf(b.Number); disp([isgraphics(x) isgraphics(y)])", "1 0"],
+    ["a=figure; b=figure('HandleVisibility','off'); close force; disp([isgraphics(a) isgraphics(b)])", "0 1"],
+    ["a=figure; b=figure('HandleVisibility','off'); close hidden; disp([isgraphics(a) isgraphics(b)])", "1 0"],
+    ["f=figure('HandleVisibility','off'); r=groot; r.ShowHiddenHandles='on'; n=numel(r.Children); r.ShowHiddenHandles='off'; disp([n numel(r.Children)])", "1 0"],
+    ["f=figure; a=subplot(2,1,1); g=figure; subplot(a); disp(isequal(gcf,g))", "1"],
+    ["f=figure('Position',[10 10 560 420]); a=axes('Units','pixels','Position',[20 20 100 100]); b=axes('Position',[.5 .5 .2 .2]); f.Position=[10 10 1120 840]; disp([a.Position b.Position*10])", "20 20 100 100 5 5 2 2"],
+  ]);
+});
+
+test("objects: colors, defaults, callbacks and what is deleted with them", () => {
+  rows([
+    ["h=surf(magic(3),'FaceColor','interp'); set(h,'EdgeColor','interp'); disp([h.FaceColor h.EdgeColor])", "interpinterp"],
+    ["h=plot(1:2); a=gca; c=h.Color; a.ColorOrderIndex=1; a.ColorOrder=[1 0 0]; disp(isequal(c,h.Color)); hold on; k=plot(1:2); disp(k.Color)", "1 1 0 0"],
+    ["h=plot(1:2); a=gca; a.ColorOrder=[1 0 0]; disp(h.Color)", "1 0 0"],
+    ["set(groot,'DefaultLineColor','r'); h=line; disp(h.Color); set(groot,'DefaultLineColor','remove'); h=line; disp(h.Color*1000)", "1 0 0 0 447 741"],
+    ["a=axes; delete(title('old')); disp(isempty(a.Title.String)); title('new'); disp(a.Title.String)", "1 new"],
+    ["h=plot(1:2); h.DeleteFcn=[]; cla; disp(isgraphics(h))", "0"],
+    ["set(gcf,'Visible','off'); plot(1:3,'CreateFcn',@(s,e)disp(42)); axes('CreateFcn',@(s,e)disp(strcmp(s.Tag,'ready')),'Tag','ready'); h=plot(1:2); set(h,'CreateFcn',@(s,e)disp(43))", "42 1"],
+    ["set(gcf,'Visible','off'); plot(1:3); l=legend('A'); t=l.Title; delete(l); c=colorbar; u=c.Label; delete(c); disp([isgraphics(t) isgraphics(u)])", "0 0"],
+    ["set(gcf,'Visible','off'); plot(1:3); l=legend('A'); hold on; plot(2:4,'DisplayName','B'); l.AutoUpdate='off'; plot(3:5); disp(numel(l.String)), disp(l.String{2})", "2 B"],
+    ["a=axes; hold on; a.ColorOrder=eye(3); a.LineStyleOrder={'-','--'}; a.LineStyleCyclingMethod='withcolor'; h=plot3(1:2,1:2,1:2); k=plot3(1:2,1:2,1:2); disp([h.LineStyle ' ' k.LineStyle]), disp(k.Color)", "- -- 0 1 0"],
+    ["set(gcf,'Visible','off'); h=plot3(1:2,1:2,1:2,'r',1:3,1:3,1:3); disp([numel(h) numel(h(2).ZData) h(1).Color])", "2 3 1 0 0"],
+  ]);
+});
+
+test("axes: limits, zoom, ratios and hold", () => {
+  rows([
+    ["semilogy([1 1000]); axis padded; y=ylim; disp([y(1)>0.5 y(1)<1 y(2)>1000 y(2)<2000])", "1 1 1 1"],
+    ["a=subplot(2,1,1); b=subplot(2,1,2); linkaxes([a b],'x'); xlim(a,[0 8]); zoom(gcf,2); disp([xlim(a) xlim(b)])", "2 6 2 6"],
+    ["a=subplot(2,1,1); b=subplot(2,1,2); linkaxes([a b],'x'); xlim(a,[0 8]); zoom(a,2); disp([xlim(a) xlim(b)]); zoom(a,'out'); disp([xlim(a) xlim(b)])", "2 6 2 6 0 8 0 8"],
+    ["set(gcf,'Visible','off'); surf(magic(3)); axis vis3d; a=gca; disp([a.DataAspectRatioMode a.PlotBoxAspectRatioMode])", "manualmanual"],
+    ["hold(1); disp(ishold); hold(false); disp(ishold)", "1 0"],
+  ]);
+});
+
+test("tiled layouts: their axes are in them, tiles counted by columns, spacing", () => {
+  rows([
+    ["t=tiledlayout(2,2); s=get(t); disp(s.GridSize')", "2 2"],
+    ["t=tiledlayout(1,2); a=nexttile; disp([isequal(a.Parent,t) numel(t.Children) isequal(t.Parent,gcf)]); delete(t); disp(isgraphics(a))", "1 1 1 0"],
+    ["t=tiledlayout(1,2); a=nexttile; clf; disp([isgraphics(t) isgraphics(a)]); nexttile; disp(numel(findobj(gcf,'Type','axes')))", "0 0 1"],
+    ["tiledlayout(2,2,'TileIndexing','columnmajor'); a=nexttile(2); b=nexttile; c=nexttile; disp([a.Position(1)<.2 a.Position(2)<.2 b.Position(1)<.2 b.Position(2)>.5 c.Position(1)>.5 c.Position(2)>.5])", "1 1 1 1 1 1"],
+    ["tiledlayout(1,2,'TileSpacing','none'); a=nexttile; b=nexttile; disp(abs(a.Position(1)+a.Position(3)-b.Position(1))<1e-9)", "1"],
+    ["t=tiledlayout(1,2); xlabel(t,'x')", "A tiled layout's subtitle and axis labels are not supported yet."],
+    ["t=tiledlayout(1,2); title(t,'Big'); disp(t.Title.String), isempty(t.XLabel.String)", "Big ans = logical 1"],
+    ["f=figure; t=tiledlayout(1,2); a=nexttile; g=figure; b=axes; b.Parent=t; disp([isequal(b.Parent,t) numel(t.Children) numel(g.Children)])", "1 2 0"],
+  ]);
+  assert.notEqual(svg("tiledlayout(1,2); nexttile, plot(1:2), nexttile, plot(1:2)"),
+    svg("tiledlayout(1,2,'TileSpacing','none','Padding','tight'); nexttile, plot(1:2), nexttile, plot(1:2)"));
+});
+
+test("a colorbar is drawn on its side of the axes, its labels repeated", () => {
+  const bar = (place: string, more = "") => svg(`imagesc(magic(3)); c = colorbar('${place}'); ${more}`);
+  const four = ["northoutside", "southoutside", "eastoutside", "westoutside"].map((p) => bar(p));
+  assert.equal(new Set(four).size, 4);
+  const text = bar("southoutside", "c.Ticks = 1:2:7; c.TickLabels = {'low', 'high'};");
+  assert.deepEqual([text.split(">low<").length, text.split(">high<").length], [3, 3]);
+});
+
+test("validators and formats: complex, sparse, missing and empty values", () => {
+  rows([
+    ["format short; a=format; format long; b=format; c=format; format short; disp([isequal(a,b) isequaln(a,b) isequal(b,c)])", "0 0 1"],
+    ["z=complex(sparse(1),sparse([0 2])); disp(issparse(z)); disp(isequal(z,[1 1+2i])); z=complex(sparse([0 2]),sparse(0)); disp([nnz(z) isreal(z)])", "1 1 1 0"],
+    ["mustBeReal(complex([])); mustBeReal(sparse(1e6,1e5)); disp('ok'), mustBeReal(complex(sparse(1)))", "ok Value must be real."],
+    ["mustBeNonmissing(NaT)", "Value must not have missing data."],
+    ["mustBeNonmissing(seconds(NaN))", "Value must not have missing data."],
+    ["mustBeNonmissing(complex(1,NaN))", "Value must not have missing data."],
+    ["mustBeNonmissing(sparse(1e6,1e5)); mustBeNonmissing(datetime(2024,1,1)); mustBeInteger([1i 2]); disp('ok')", "ok"],
+    ["mustBeInteger(1.5i)", "Value must be integer."],
+  ]);
+});

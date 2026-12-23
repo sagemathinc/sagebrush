@@ -93,7 +93,7 @@ test("hold, NextPlot and what a new plot resets", () => {
     "colororder([1 0 0; 0 1 0]); plot(1:2); h = plot(1:2) :: isequal(h.Color, [1 0 0])",
     "plot(1:2); l = legend('A'); plot(1:3); a = gca :: ~isgraphics(l) && isempty(a.Legend)",
   ]);
-  refuse([["hold('maybe')", "hold: unknown option 'maybe'; use 'on' or 'off'."], ["hold(1)", "hold: the argument must be 'on' or 'off'."]]);
+  refuse([["hold('maybe')", "hold: unknown option 'maybe'; use 'on' or 'off'."], ["hold(2)", "hold: the state must be 'on', 'off', true or false."]]);
 });
 
 test("subplot and tiled layouts: overlaps, options, positions, the next empty tile", () => {

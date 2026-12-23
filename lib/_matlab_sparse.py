@@ -677,12 +677,24 @@ def _union(A, B):
     return keys, va, vb
 
 
+def _spread(s, like):
+    """a sparse scalar at every element of a matrix of like's size"""
+    if not s.pr.size:
+        return zeros(like.m, like.n, s)
+    with _m._made((like.m, like.n), 16):
+        return from_full(np.full((like.n, like.m), s.pr[0]))
+
+
 def complex_parts(A, B=None):
     """complex(A) and complex(A, B) of sparse matrices: sparse, and stored complex even with no imaginary part"""
     if B is None:
         S = make(A.m, A.n, A.ir, np.repeat(np.arange(A.n, dtype=np.int64), np.diff(A.jc)), _fvals(A).astype(np.complex128))
         single = class_(A) == "single"
     else:
+        if A.m * A.n == 1 and B.m * B.n != 1:
+            A = _spread(A, B)
+        elif B.m * B.n == 1 and A.m * A.n != 1:
+            B = _spread(B, A)
         if (A.m, A.n) != (B.m, B.n):
             raise _m._err("complex: sparse real and imaginary parts must have the same size.", "MATLAB:sizeDimensionsMustMatch")
         keys, re_, im = _union(A, B)
@@ -2684,7 +2696,7 @@ _NATIVE = {
 # built-ins that take a sparse matrix as it is: they ask only its size and
 # class, or pass it on
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
-isnumeric isfloat islogical isinteger ischar iscell isstruct isstring iscellstr isobject is_function_handle
+isnumeric isfloat islogical isinteger mustBeReal mustBeNonmissing ischar iscell isstruct isstring iscellstr isobject is_function_handle
 disp display feval struct cell deal isfield whos exist clear jsonencode
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat

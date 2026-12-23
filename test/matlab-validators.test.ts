@@ -33,7 +33,7 @@ test("validation functions accept and refuse what their pages say", () => {
     ["@mustBeFloat, single(1)", true], ["@mustBeFloat, int8(1)", false], ["@mustBeFolder, [\".\" \".\"]", true], ["@mustBeFile, 'none'", false],
     ["@mustBeInRange, [0 1], 0, 1", true], ["@mustBeInRange, 0, 0, 1, 'exclude-lower'", false], ["@mustBeInRange, 1, 0, 1, 'exclude-lower'", true],
     ["@mustBeInRange, 0.5, 0, 1, 'exclude-lower', 'exclude-upper'", true], ["@mustBeBetween, [3 4 5], 0, 5, 'open'", false], ["@mustBeBetween, [3 4 5], 0, 5", true],
-    ["@mustBeBetween, 5, 0, 5, 'openleft'", true], ["@mustBeBetween, 5, 0, 5, 'closedleft'", false], ["@mustBePositive, 1i", false], ["@mustBePositive, 2 - 1i", true], ["@mustBeInteger, 1i", false],
+    ["@mustBeBetween, 5, 0, 5, 'openleft'", true], ["@mustBeBetween, 5, 0, 5, 'closedleft'", false], ["@mustBePositive, 1i", false], ["@mustBePositive, 2 - 1i", true], ["@mustBeInteger, 1i", true], ["@mustBeInteger, 1.5i", false],
   ];
   const out = run([`r = [${cases.map(([c]) => `accepts(${c})`).join(" ")}]; fprintf('%d\\n', r);`]);
   assert.deepEqual(out.map((x, i) => `${cases[i][0]} ${x}`), cases.map(([c, ok]) => `${c} ${ok ? 1 : 0}`));

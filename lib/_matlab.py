@@ -12921,7 +12921,9 @@ def mustBeNumericOrLogical_(nargout, v):
 @_bi("mustBeReal")
 def mustBeReal_(nargout, v):
     # _isnumlike includes logical/char values. As isreal decides: a value stored complex, complex(1,0), is not real.
-    if not _isnumlike(v) or not _sp.isreal(v):
+    # (empty values are ignored)
+    real = v.pr.dtype.kind != "c" if type(v) is Sparse else _isnumlike(v) and (_sp.isreal(v) or _numel(v) == 0)
+    if not real and _numel(v):
         _vfail("Value must be real.", "mustBeReal")
     return NOVAL
 
@@ -12953,7 +12955,7 @@ _pred_validator("mustBeNonnegative", "Value must be nonnegative.", lambda A: A >
 _pred_validator("mustBeNegative", "Value must be negative.", lambda A: A < 0, order=True)
 _pred_validator("mustBeNonpositive", "Value must not be positive.", lambda A: A <= 0, order=True)
 _pred_validator("mustBeNonzero", "Value must not be zero.", lambda A: A != 0)
-_pred_validator("mustBeInteger", "Value must be integer.", lambda A: A.dtype.kind != "c" and np.isfinite(A) & (A == np.floor(A)))
+_pred_validator("mustBeInteger", "Value must be integer.", lambda A: np.isfinite(A) & (A.real == np.floor(A.real)) & (A.imag == np.floor(A.imag)))
 
 
 @_bi("mustBeNonempty")
@@ -13130,7 +13132,9 @@ def mustBeNonsparse_(nargout, v):
 
 @_bi("mustBeNonmissing")
 def mustBeNonmissing_(nargout, v):
-    if _isnumlike(v) and np.any(np.isnan(_farr(v).real)):
+    # (NaN, in either part of a complex number; NaT and the NaN of durations)
+    a = v.pr if type(v) is Sparse else _farr(v) if _isnumlike(v) else getattr(v, "a", None) if isinstance(v, ValueObj) else None
+    if type(a) is np.ndarray and a.dtype.kind in "fc" and np.any(np.isnan(a)):
         _vfail("Value must not have missing data.", "mustBeNonmissing")
     # (missing: a missing string, and '' in a cell array of character vectors)
     if (type(v) is StrArr and any(x is None for x in v.a) or type(v) is Str and v.s is None
@@ -13838,7 +13842,9 @@ class FormatOptions(ValueObj):
     mclass = "matlab.display.DisplayFormatOptions"
 
     def __init__(self, num, spacing):
-        self.num, self.spacing, self.a, self.shape = num, spacing, np.zeros(1), (1, 1)
+        # (a: its value as a number, which isequal compares)
+        self.num, self.spacing, self.shape = num, spacing, (1, 1)
+        self.a = np.array([2.0 * list(_FORMAT_NAMES.values()).index(num) + (spacing == "compact")])
 
     def copy(self):
         return FormatOptions(self.num, self.spacing)

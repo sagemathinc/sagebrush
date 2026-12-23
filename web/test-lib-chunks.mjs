@@ -78,14 +78,14 @@ const lu = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "L = 1\
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 const fl = lu.manifest.files;
 ok(fl["_matlab_lu.py"] === "matlab-lu" && fl["_matlab_colamd.py"] === "matlab-lu", "_matlab_lu and _matlab_colamd: matlab-lu");
-ok(["_matlab_plot.py", "_matlab_lu_extra.py", "_matlab_colamd_extra.py", "_matlab_tex.py"].every((f) => fl[f] === "matlab-more") && fl["_matlab.py"] === "matlab", "the other MATLAB extras stay in matlab-more, _matlab in matlab: " + JSON.stringify(fl));
+ok(["_matlab_lu_extra.py", "_matlab_colamd_extra.py", "_matlab_tex.py"].every((f) => fl[f] === "matlab-more") && fl["_matlab.py"] === "matlab", "the other MATLAB extras stay in matlab-more, _matlab in matlab: " + JSON.stringify(fl));
 ok(lu.manifest.chunks["matlab-lu"]?.src && !lu.manifest.chunks["matlab-lu"].pre && !lu.manifest.modes.matlab.includes("matlab-lu"), "matlab-lu: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(lu.chunks.get(lu.manifest.chunks["matlab-lu"].src.file).toString()).files).sort()) === JSON.stringify(["_matlab_colamd.py", "_matlab_lu.py"]), "its chunk holds exactly those two files");
 // (MATLAB's data analysis and signal functions, _matlab_data, are their own group, matlab-data: sources only,
 // fetched by no start; a name that only starts alike stays in matlab-more)
 const md = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_data.py": "D = 1\n", "_matlab_data_extra.py": "", "_matlab_plot.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
-ok(md.manifest.files["_matlab_data.py"] === "matlab-data" && md.manifest.files["_matlab_data_extra.py"] === "matlab-more" && md.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_data: matlab-data; the others stay in matlab-more: " + JSON.stringify(md.manifest.files));
+ok(md.manifest.files["_matlab_data.py"] === "matlab-data" && md.manifest.files["_matlab_data_extra.py"] === "matlab-more" && md.manifest.files["_matlab_plot.py"] === "matlab-plot", "_matlab_data: matlab-data; the others stay in matlab-more: " + JSON.stringify(md.manifest.files));
 ok(md.manifest.chunks["matlab-data"]?.src && !md.manifest.chunks["matlab-data"].pre && !md.manifest.modes.matlab.includes("matlab-data"), "matlab-data: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(md.chunks.get(md.manifest.chunks["matlab-data"].src.file).toString()).files)) === JSON.stringify(["_matlab_data.py"]), "its chunk holds exactly _matlab_data.py");
 // (and MATLAB's function functions, _matlab_funfun, matlab-funfun, the same way)
@@ -93,6 +93,11 @@ const mff = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_funfun.py": "F
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(mff.manifest.files["_matlab_funfun.py"] === "matlab-funfun" && mff.manifest.files["_matlab_funfun_extra.py"] === "matlab-more", "_matlab_funfun: matlab-funfun; a name that only starts alike stays in matlab-more");
 ok(mff.manifest.chunks["matlab-funfun"]?.src && !mff.manifest.chunks["matlab-funfun"].pre && !mff.manifest.modes.matlab.includes("matlab-funfun"), "matlab-funfun: sources only, and no mode's start fetches it");
+// (and the figures and plots, _matlab_plot, matlab-plot, the same way)
+const mpl_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_plot.py": "P = 1\n", "_matlab_plot_extra.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mpl_.manifest.files["_matlab_plot.py"] === "matlab-plot" && mpl_.manifest.files["_matlab_plot_extra.py"] === "matlab-more", "_matlab_plot: matlab-plot; a name that only starts alike stays in matlab-more");
+ok(mpl_.manifest.chunks["matlab-plot"]?.src && !mpl_.manifest.chunks["matlab-plot"].pre && !mpl_.manifest.modes.matlab.includes("matlab-plot"), "matlab-plot: sources only, and no mode's start fetches it");
 // (and eigs, _matlab_eigs, matlab-eigs, the same way)
 const meg = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_eigs.py": "E = 1\n", "_matlab_eigs_extra.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
@@ -107,7 +112,7 @@ ok(mod_.manifest.chunks["matlab-ode"]?.src && !mod_.manifest.chunks["matlab-ode"
 // start; a name that only starts alike stays in matlab-more)
 const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M = 1\n", "_matlab_matfun_extra.py": "", "_matlab_plot.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
-ok(mf.manifest.files["_matlab_matfun.py"] === "matlab-matfun" && mf.manifest.files["_matlab_matfun_extra.py"] === "matlab-more" && mf.manifest.files["_matlab_plot.py"] === "matlab-more", "_matlab_matfun: matlab-matfun; the others stay in matlab-more: " + JSON.stringify(mf.manifest.files));
+ok(mf.manifest.files["_matlab_matfun.py"] === "matlab-matfun" && mf.manifest.files["_matlab_matfun_extra.py"] === "matlab-more" && mf.manifest.files["_matlab_plot.py"] === "matlab-plot", "_matlab_matfun: matlab-matfun; the others stay in matlab-more: " + JSON.stringify(mf.manifest.files));
 ok(mf.manifest.chunks["matlab-matfun"]?.src && !mf.manifest.chunks["matlab-matfun"].pre && !mf.manifest.modes.matlab.includes("matlab-matfun"), "matlab-matfun: sources only, and no mode's start fetches it");
 ok(JSON.stringify(Object.keys(JSON.parse(mf.chunks.get(mf.manifest.chunks["matlab-matfun"].src.file).toString()).files)) === JSON.stringify(["_matlab_matfun.py"]), "its chunk holds exactly _matlab_matfun.py");
 const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }, { py: rec({}), matlab: rec({ "py|_matlab": mod("_matlab.py"), "py|_matlab_lu": mod("_matlab_lu.py") }) }, "b");

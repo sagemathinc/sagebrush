@@ -19,10 +19,10 @@
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
  },
- "lib/_matlab_plot.py :: Axes.auto_limits :: lo, hi = _nice_limits(lo, hi, any(_m._text(a.props.get(axis.upper() + \"Scale\", _m.Char(\"linear\"))) == \"log\" for a in group), #0": {
+ "lib/_matlab_plot.py :: Axes.auto_limits :: lo, hi = _nice_limits(lo, hi, log, #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "refuses nothing: the census matches 'limit' in automatic axis limits (a linked group's limits rounded on a log scale when any linked axes is log); no computation is capped"
+  "reason": "axis limits of a plot, not a resource limit"
  },
  "lib/_matlab_plot.py :: Axes.defaults :: \"XLimitMethod\": _m.Char(\"tickaligned\"), \"YLimitMethod\": _m.Char(\"tickaligned\"), \"ZLimitMethod\": _m.Char(\"tickaligned\"), #0": {
   "class": "none",
@@ -206,6 +206,11 @@
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
  },
+ "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes(_tile_position(ax.parent, ax.grid)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "axis limits of a plot, not a resource limit"
+ },
  "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
   "class": "none",
   "owner": "matplotlib",
@@ -215,5 +220,15 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "axis and colorbar limits and their messages, not resource limits"
+ },
+ "lib/_matlab_plot.py :: zoom_ :: before = {id(a): (a, limits(a)) for ax in axes for a in [ax] + _linked(ax, \"XLim\") + _linked(ax, \"YLim\")} #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "axis limits of a plot, not a resource limit"
+ },
+ "lib/_matlab_plot.py :: zoom_ :: limits = lambda a: {k: (a.props[k], a.props[k + \"Mode\"], a.get_prop(k)) for k in (\"XLim\", \"YLim\")} #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "axis limits of a plot, not a resource limit"
  }
 }
