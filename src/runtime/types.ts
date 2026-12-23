@@ -435,8 +435,7 @@ class ClassMap {
   // (not once sys._clear_type_descriptors took it out, as CPython's)
   private slot(): GetSet | undefined {
     const c = this.cls;
-    if (c.$ctor === null || c === object || c.$dictDescrCleared || (c.$dict.has("__slots__") && !ownsDict(c)) || c.$dict.has("__dict__")) return undefined;
-    if (!c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) return undefined;
+    if (c.$dictDescrCleared || !ownsDict(c) || c.$dict.has("__dict__")) return undefined;
     return (c.$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del));
   }
   get(k: any): any {
