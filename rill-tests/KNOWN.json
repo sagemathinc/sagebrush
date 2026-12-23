@@ -73,12 +73,12 @@
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
   },
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
   },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
