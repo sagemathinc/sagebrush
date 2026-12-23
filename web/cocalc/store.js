@@ -264,8 +264,11 @@ export class CocalcProjectStore {
       try { doc = fromFile(this.name, text); } catch (e) { return this.refuse(base, "it can't be read as a notebook: open it in CoCalc", "refused", e?.message ? String(e.message) : null); }
       // (the page's own document kept instead: nothing read is taken, the store stays as it was (refused))
       if (this.state === "refused" && this.placeholderShown) { const keep = this.kept(); if (keep) return keep; }
+      // (edited while this read was out, the notebook still shown: as when it's opened with that edit unsaved, above)
+      if (this.writesEnabled && this.opened && !this.placeholderShown && (this.pending || this.queuedDoc || this.inflight)) { const d = this.refusedOwn(); if (d) return d; }
       // (a real document refused meanwhile is the newest one here: it is shown, never the file over it, and the page asked)
-      const own = this.onRefusal && !this.runOnly ? this.refusedOwn() : null;
+      //  (read-only too: Overwrite and Save as copy work once access is back, and nothing is resumed over the file before)
+      const own = this.onRefusal ? this.refusedOwn() : null;
       this.diskText = text; this.diskKey = versionKey(r.version); this.diskSha = r.sha256 ?? null; this.readPlacement = this.placement();
       this.observed(r.sha256, true, at);
       this.dueScan = true;
@@ -276,7 +279,7 @@ export class CocalcProjectStore {
       this.placeholderShown = false;
       // (what the page shows, as the store knows it: a re-attach with the question open and nothing saved since shows
       //  this, never the disk's version read over it, nor a placeholder)
-      this.lastDoc = doc;
+      this.lastDoc = own ?? doc;
       if (own) {
         this.ask("diskChanged", REFUSED_EDIT, { text, key: this.diskKey, sha256: this.diskSha, doc });
         return own;
@@ -354,7 +357,7 @@ export class CocalcProjectStore {
   // (the newest real document of this tab's that isn't in the project, kept while the refusal is shown)
   refusedOwn() {
     const real = (d) => d && !this.isPlaceholder(d);
-    if (!(real(this.refusedDoc) && this.refusedStamp === this.newestStamp) && !real(this.queuedDoc) && !this.pending) return null;
+    if (!(real(this.refusedDoc) && this.refusedStamp === this.newestStamp) && !real(this.queuedDoc) && !this.pending && !(this.inflight && !this.inflight.dropped)) return null;
     const d = this.newestOwn();
     return real(d) ? d : null;
   }
@@ -1063,7 +1066,7 @@ export class CocalcProjectStore {
       this.offs.push(s.on("reconnected", () => {
         this.epoch++; this.paused = false; this.verifyBeforeRetry = true;
         // ARCHIVED also resumes the newest snapshot, but only on reconnect.
-        if (this.pending && this.lastError?.code === "ARCHIVED" && !this.asking) {
+        if (this.pending && this.lastError?.code === "ARCHIVED" && !this.asking && !this.onRefusal) {
           if (this.refusedDoc || this.queuedDoc) this.pending.resume = true;
           this.setState(this.runOnly ? "readOnly" : "dirty");
         } else this.restoreState();
