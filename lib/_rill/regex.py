@@ -16,8 +16,8 @@ from .eval import NotSupported, RError
 
 TOP = 0x10FFFF
 # Rill's own limits, not R's: a pattern past one is refused. The times are measured (CPython 3.14, one core of the
-# development host): within them, preparing a pattern took at most 0.43 s, over 74,839 large or made to be slow, and
-# 0.03 s where a call has 25 of them, the most strsplit() takes.
+# development host): within them, preparing a pattern took at most 0.51 s in searches for slow ones (about 2.2 s in
+# Sagebrush's own runtime), and 0.03 s where a call has 25 of them, the most strsplit() takes.
 BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one call: 6 s at its 32 million a second
 CALL = 10               # a call of the engine, in such steps: 0.3 microseconds
 MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
