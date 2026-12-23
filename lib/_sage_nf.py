@@ -1694,6 +1694,18 @@ def _is_number_beside(x):
     return _inexact_number(x) or _is_expression(x) or _is_algebraic(x)
 
 
+def _is_polynomial(x):
+    """Whether x is a polynomial in one variable over the rationals or a number field."""
+    m = _sys.modules.get("_sage_poly")
+    return _is_nf_polynomial(x) or m is not None and isinstance(x, m.Polynomial)
+
+
+def _real_order(K):
+    """Whether the elements of the absolute field K have the order of real numbers: a real quadratic field, or
+    one with a real embedding chosen."""
+    return bool(K._f[1] ** 2 > 4 * K._f[0] if K._n == 2 else K._n == 1 or K._real_embedding())
+
+
 def _nf_embedded(K):
     """Whether K comes with an embedding in the complex numbers, as Sage's QuadraticField(D), QQ[sqrt(2)] and
     CyclotomicField(n) (Magma mode's fields, subclasses, do not)."""
@@ -1983,21 +1995,29 @@ class NumberFieldElement(_RationalValue):
     def __lt__(self, other):
         if _is_number_beside(other):
             return self._order(other, "<")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) < 0
 
     def __le__(self, other):
         if _is_number_beside(other):
             return self._order(other, "<=")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) <= 0
 
     def __gt__(self, other):
         if _is_number_beside(other):
             return self._order(other, ">")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) > 0
 
     def __ge__(self, other):
         if _is_number_beside(other):
             return self._order(other, ">=")
+        if _is_polynomial(other):
+            return NotImplemented  # (its class compares them)
         return self._compare(other) >= 0
 
     def __ne__(self, other):

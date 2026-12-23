@@ -1862,9 +1862,9 @@ class Polynomial:
             if other._ring._name != self._ring._name:
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (_parents.SIGNS[op], self._ring, other._ring))
         elif not _parents.is_exact_number(other):
-            # (a real or complex number takes this to its field; the class of any other operand decides, or
-            # Python's TypeError)
-            L = None if type(other).__name__ == "Expression" else self._inexact(other)
+            # (a real, complex or number field element takes this to its field; the class of any other operand
+            # decides, or Python's TypeError)
+            L, other = (None, other) if type(other).__name__ == "Expression" else self._scalar_lift(other)
             return NotImplemented if L is None else op(L, other)
         o = self._coerce(other)
         return NotImplemented if o is None else _parents.polynomial_order(self._c, o._c, op)

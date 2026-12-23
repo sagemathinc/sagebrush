@@ -7,6 +7,7 @@
 """
 
 import math as _m
+import sys as _sys
 from fractions import Fraction as _Fraction
 
 
@@ -22,10 +23,12 @@ _COUNTED = frozenset((
 
 
 def _counted(vals):
-    """vals in their common parent if a complex number, an element of a finite field, a polynomial or a symbolic
-    expression with a variable is among them, else None.  These have an order that isn't the real line's: counting up until an end is passed may
-    never stop, so the number of steps is found first, as in Sage."""
-    if not any(type(v).__name__ in _COUNTED or type(v).__name__ == "Expression" and v.variables() for v in vals):
+    """vals in their common parent if a complex number, an element of a finite field or of a number field without
+    a real order, a polynomial or a symbolic expression with a variable is among them, else None.  These have an
+    order that isn't the real line's: counting up until an end is passed may never stop, so the number of steps
+    is found first, as in Sage."""
+    nf = [v for v in vals if _unordered_nf(v)]
+    if not nf and not any(type(v).__name__ in _COUNTED or type(v).__name__ == "Expression" and v.variables() for v in vals):
         return None
     fields = [v.parent() for v in vals if type(v).__name__.startswith("Complex")]
     if any(type(v).__name__ == "Expression" for v in vals):
@@ -44,7 +47,15 @@ def _counted(vals):
             C = ComplexField(low.precision())
             vals = [C(v) for v in vals]
     zero = sum((v * 0 for v in vals[1:]), vals[0] * 0)
+    if nf and type(zero).__name__ in ("RealNumber", "RealNumberMP", "RealDoubleElement"):
+        return None  # (rational elements beside real numbers: a range of real numbers)
     return [v + zero for v in vals]
+
+
+def _unordered_nf(x):
+    """Whether x is an element of a number field without a real order (see _sage_nf._real_order)."""
+    nf = _sys.modules.get("_sage_nf")
+    return nf is not None and issubclass(type(x), nf.NumberFieldElement) and not nf._real_order(x._K)
 
 
 def _is_gaussian(x):
@@ -77,6 +88,14 @@ def _count(start, stop, step):
         n = -int((_Fraction(1, 10 ** 5) - _exact(re)) // 1)
         return n, abs(_exact(re) - n) <= _Fraction(1, 10 ** 5)
     R = start.parent()
+    if _unordered_nf(start):
+        from sage_all import QQ
+        q = (stop - start) / step
+        if q not in QQ:
+            raise (ValueError if start._K.degree() == 2 else TypeError)("cannot convert %r, the length of the range, to an integer" % (q,))
+        q = QQ(q)
+        n = _m.ceil(q)
+        return n, q == n
     if name not in _COUNTED or name in ("FiniteFieldElement", "PolynomialInexact", "Polynomial_padic") or (
             name == "Polynomial_ff" and not R.base_ring().is_field()):
         raise TypeError("a range over %r has no length" % (R,))

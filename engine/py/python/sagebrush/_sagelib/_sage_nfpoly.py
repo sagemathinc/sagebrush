@@ -813,7 +813,7 @@ class Polynomial_nf:
 
     def _order(self, b, op):
         """self op b: by degree, then by the coefficients from the leading one down.  Two coefficients that
-        differ need an order in the field: a real embedding, or rational values.
+        differ compare as elements of the field do.
 
         EXAMPLES::
 

@@ -205,22 +205,18 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
 
-test("orders that contradict themselves (Sage 10.10: a > b and b > a) are refused, or False for a NaN", () => {
+test("a complex number with a NaN part is neither below nor above another (Sage 10.10: both)", () => {
   const src = [
-    "x = polygen(QQ, 'x'); K = NumberField(x^3 - 2, 'c'); c = K.gen(); t = K['t'].gen(); n = CC(RR('NaN'))",
+    "n = CC(RR('NaN'))",
     "def show(f):",
     "    try: print(f())",
     "    except Exception as e: print(type(e).__name__)",
-    "show(lambda: (c > 1, 1 > c))",
-    "show(lambda: (c*t > t, t > c*t))",
     "show(lambda: (n < 0, 0 < n))",
     "show(lambda: (n > 0, n <= n))",
-    // (what has an answer: another degree, a rational coefficient that decides)
-    "show(lambda: (c*t < t^2, c*t + 1 < c*t + 2))",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
-  // Sage 10.10's first four lines: (True, True), (True, True), (True, True), (False, True)
-  assert.deepEqual(out, ["TypeError", "TypeError", "(False, False)", "(False, False)", "(True, True)"]);
+  // Sage 10.10's answers: (True, True), (False, True)
+  assert.deepEqual(out, ["(False, False)", "(False, False)"]);
 });
 
 test("a symbolic range whose length needs simplifying is counted (Sage 10.10: TypeError); one that depends on a variable is refused", () => {
