@@ -36,8 +36,9 @@ in its mode `reflect`, and refuses to extend an empty signal. (Mode `constant` w
 
 Two more results that SciPy leaves undefined:
 
-- `axis=False` or `axis=True` in `upfirdn`: SciPy sets the output's shape through a boolean index, so the output is cut
-  to the input's length, or grows along every axis with elements never written. Sagebrush reads them as 0 and 1.
+- `axis=True` in `upfirdn` when another axis has fewer than the n samples of the output: SciPy makes every axis n long
+  (it sets the shape through a boolean index) and fills the rows past the input's from memory outside the input.
+  Sagebrush raises `ValueError`. With n samples or more along the other axes the result is defined, and the same.
 - `lfilter` with a recursive filter, `zi` and no samples along the axis: SciPy never writes the final state. Sagebrush
   returns `zi`, which no sample has changed.
 

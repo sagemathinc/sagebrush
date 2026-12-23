@@ -134,7 +134,7 @@ np.abs = unfused`);
       [[13], "_filter", "map(operator.index, kernel_size)", "map(int, kernel_size)"],
       [[15], "_filter", "if deriv <= polyorder:", "if True:"],
       [[16], "_filter", 'if dtype.kind == "b":', "if False:"],
-      [[17], "_filter", "cval = _real(cval)", "cval = complex(cval).real"],
+      [[17], "_filter", "return _real(cval)", "return complex(cval).real"],
       [[18], "_filter", "        if not -x.ndim <= axis < x.ndim:", "        if False:"],
       [[19], "_design", "np.roots([c / n ** (n - i) for i, c in enumerate(coeffs)])", "np.roots(coeffs)"],
       [[19], "_design", "roots = np.array([_refine_bessel(complex(z), coeffs) for z in roots])", "return roots"],

@@ -5,7 +5,8 @@
 #
 # Left out, because SciPy reads outside the signal or divides by 0 there
 # (design/scipy-deviations.md): the modes smooth, reflect and antireflect
-# with one sample, every mode but constant with none, and a bool axis.
+# with one sample, every mode but constant with none, and axis=True with
+# another axis shorter than the output.
 import warnings
 import numpy as np
 import scipy.signal as S
@@ -49,6 +50,24 @@ show("upfirdn cval", lambda: S.upfirdn(taps[:4], [1.5], 2, cval=-2.5))
 show("upfirdn cval None", lambda: S.upfirdn([1, 2], [1.5], cval=None))
 show("upfirdn cval complex", lambda: S.upfirdn([1, 2], [1.5], cval=1j))
 show("upfirdn cval complex signal", lambda: S.upfirdn([1, 2], [1.5j], cval=1j))
+
+
+class Subclass(complex):
+    pass
+
+
+class Convertible:
+    def __complex__(self):
+        return 2 + 1j
+
+
+for value in ("np.array(1j)", "np.array(1j, np.complex64)", "np.array(2.)", "np.array(3)", "np.array([2.])", "np.array([1j])",
+              "np.array([])", "np.array(None)", "np.array('1')", "np.complex64(1j)", "np.float32(.1)", "Subclass(1j)",
+              "Convertible()", "True", "'1'", "[1]", "2**2000"):
+    for x in ([1., 2.], [1j, 2.]):
+        show("upfirdn cval=%s %r" % (value, x), lambda: S.upfirdn([1, 2], x, cval=eval(value)))
+        show("resample_poly cval=%s %r" % (value, x),
+             lambda: S.resample_poly(x, 2, 1, window=[1., 2., 1.], padtype="constant", cval=eval(value)))
 show("upfirdn infinite taps", lambda: S.upfirdn([1, np.inf, 2], [1., 2.]))
 show("upfirdn infinite taps, padded phase", lambda: S.upfirdn([np.inf, 1, 2], [1., 2.], 2))
 show("upfirdn infinite sample", lambda: S.upfirdn([1, 2, 3], [np.inf, 2., 1.], 2, mode="antireflect"))
@@ -109,6 +128,35 @@ for name, f in CALLS.items():
     for a in [0, 1, -1, -2, np.int8(-1), np.array(0)]:
         show("%s 2-D axis=%r" % (name, a), lambda: f(grid, a), False)
     show("%s 0-D" % name, lambda: f(np.array(1.5), 0), False)
+
+# axis=False: SciPy cuts or pads the output to the input's length.
+for up, down in ((1, 1), (2, 3), (3, 1), (1, 4), (5, 2)):
+    for mode in MODES:
+        show("upfirdn axis=False %d/%d %s" % (up, down, mode), lambda: S.upfirdn([1, 2, 3], line, up, down, axis=False, mode=mode))
+    show("upfirdn axis=False 2-D %d/%d" % (up, down), lambda: S.upfirdn([1, 2, 3], grid, up, down, axis=False))
+    show("upfirdn axis=False 2-D complex %d/%d" % (up, down), lambda: S.upfirdn([1, 2j], grid, up, down, axis=False, mode="line"))
+    show("resample_poly axis=False %d/%d" % (up, down), lambda: S.resample_poly(line, up, down, axis=False, window=[1., 2., 1.]))
+show("upfirdn axis=False infinite taps", lambda: S.upfirdn([1, np.inf, 3], line, 2, 3, axis=False))
+show("decimate axis=False", lambda: S.decimate(line, 2, n=2, ftype="fir", axis=False, zero_phase=False))
+show("upfirdn axis=True 1-D", lambda: S.upfirdn([1, 2, 3], line, axis=True))
+show("upfirdn axis=True, long rows", lambda: S.upfirdn([1, 2, 3], grid.T, 1, 2, axis=True))
+show("upfirdn axis=True 3-D", lambda: S.upfirdn([1, 2, 3], np.arange(125.).reshape(5, 5, 5), 1, 2, axis=True, mode="wrap"))
+
+for name in ("lfilter fir", "lfilter iir", "filtfilt", "upfirdn", "resample", "resample_poly", "detrend", "hilbert"):
+    show("%s axis=slice" % name, lambda: CALLS[name](line, slice(0, 1)))
+show("ShortTimeFFT.stft of a list", lambda: sft.stft([1., 2., 3.], axis=2**70))
+show("detrend constant, two axes", lambda: S.detrend(np.arange(6.).reshape(2, 3), axis=(0, 1), type="constant"))
+
+# Short and long signals, whichever way the sums are formed
+for n in (1, 2, 7, 40, 300):
+    for nt in (1, 4, 30):
+        for dtype in ("float32", "float64", "complex64", "complex128"):
+            x = ((np.arange(1., n + 1) ** 2 % 13) / 7 - .8).astype(dtype)
+            h = ((np.arange(1., nt + 1) ** 2 % 11) / 3 - 1.3).astype(dtype)
+            if dtype.startswith("complex"):
+                x, h = x * np.dtype(dtype).type(1 - 2j), h * np.dtype(dtype).type(3 + 1j)
+            for mode in ("constant", "antireflect" if n > 1 else "wrap", "line"):
+                show("upfirdn %d by %d %s %s" % (nt, n, dtype, mode), lambda: S.upfirdn(h, x, 2, 3, mode=mode))
 
 show("lfilter no samples", lambda: S.lfilter([1., 2.], [1.], np.zeros(0)))
 show("lfilter no rows", lambda: S.lfilter([1., 2.], [1.], np.zeros((0, 3))))

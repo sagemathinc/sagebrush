@@ -20,8 +20,9 @@ def _index_check(axis, kind="tuple"):
 
 def _axis_len(x, axis):
     """x.shape[axis], with Python's errors for what is not an index."""
+    shape = x.shape
     _index_check(axis)
-    return x.shape[axis]
+    return shape[axis]
 
 
 def _int_axis(axis, large="Python int too large to convert to C int", small="Python int too large to convert to C int"):

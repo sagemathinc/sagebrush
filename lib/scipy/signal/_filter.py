@@ -1,5 +1,6 @@
 """Adapted from SciPy 1.18.1 signal/_signaltools.py, _savitzky_golay.py, _upfirdn.py, _upfirdn_apply.pyx (BSD-3-Clause, see NOTICE.md)."""
 
+import cmath
 import math
 import numbers
 import operator
@@ -11,6 +12,7 @@ from numpy import fft as sp_fft
 
 from scipy import linalg
 
+from . import _real
 from ._arraytools import axis_reverse, axis_slice, const_ext, even_ext, odd_ext
 from ._design import _validate_sos, cheby1, firwin, zpk2sos
 from ._support import (
@@ -855,10 +857,10 @@ def resample_poly(x, up, down, axis=0, window=("kaiser", 5.0), padtype="constant
     if up == down == 1:
         return np.asarray(x, copy=True)
     n_in = _axis_len(x, axis)
-    if not isinstance(axis, bool):
-        axis = operator.index(axis)
     n_out = n_in * up
     n_out = n_out // down + bool(n_out % down)
+    if not isinstance(axis, bool):
+        axis = operator.index(axis)
     if isinstance(window, list) or isinstance(window, np.ndarray):
         window = np.asarray(window, copy=True)
         if window.ndim > 1:
@@ -924,7 +926,7 @@ def detrend(data, axis=-1, type="linear", bp=0, overwrite_data=False):
         return data - np.mean(data, axis=axis, keepdims=True)
     from scipy.linalg import lstsq
     _axis_len(data, axis)
-    axis = int(operator.index(axis))
+    axis = int(operator.index(axis + data.ndim if axis < 0 else axis))
     x = np.moveaxis(data, axis, 0)
     shape = x.shape
     breaks = np.unique(np.concatenate((np.atleast_1d(0), np.atleast_1d(bp), np.atleast_1d(len(x)))))
@@ -1434,10 +1436,81 @@ def _extend(x, left, right, mode, cval):
     return np.concatenate((lo, x, hi), axis=-1)
 
 
+def _extend_list(x, left, right, mode, cval):
+    """_extend for one row, a list of floats: the samples before it and after it."""
+    n = len(x)
+    if mode == "constant":
+        return [cval] * left, [cval] * right
+    if not left and not right:
+        return [], []
+    if n == 0:
+        raise ValueError(f"mode {mode!r} cannot extend an empty signal")
+    first, last = x[0], x[-1]
+    if mode == "edge" or n == 1 and mode in ("smooth", "reflect", "antireflect"):
+        return [first] * left, [last] * right
+    before, after = range(-left, 0), range(n, n + right)
+    if mode in ("smooth", "line"):
+        if mode == "smooth":
+            rise, fall = x[1] - first, last - x[-2]
+        else:
+            rise = fall = (last - first) / (n - 1) if n > 1 else math.nan
+        return [first + j * rise for j in before], [last + (j - n + 1) * fall for j in after]
+    if mode == "antireflect":
+        m = n - 1
+        lo, hi = [], []
+        for j in before:
+            if -j < n:
+                lo.append(first - (x[-j] - first))
+                continue
+            base, i = first + (first - last) * ((-j - 1) // m), (-j - 1) % (2 * m)
+            lo.append(base - (x[i + 1] - first) if i < m else base - (last - x[2 * m - 1 - i]))
+        for j in after:
+            if j < 2 * n - 1:
+                hi.append(last - (x[2 * n - 2 - j] - last))
+                continue
+            base, i = last + (last - first) * (j // m - 1), j % (2 * m)
+            hi.append(base + (x[i] - first) if i < m else base + (last - x[2 * m - i]))
+        return lo, hi
+    if mode == "symmetric":
+        x = x + x[::-1]
+    elif mode == "antisymmetric":
+        x = x + [-u for u in x[::-1]]
+    elif mode == "reflect":
+        x = x + x[-2:0:-1]
+    n = len(x)
+    return [x[j % n] for j in before], [x[j % n] for j in after]
+
+
+def _upfirdn_cval(cval, dtype):
+    """cval read as a C double, or as a C double complex."""
+    if type(cval) is int or type(cval) is float:
+        return float(cval)
+    wide = dtype.kind == "c"
+    if isinstance(cval, np.ndarray):
+        if cval.ndim:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        value = cval.item()
+        if not wide:
+            return float(value)
+        if value is None:
+            raise TypeError("complex() argument must be a string or a number, not NoneType")
+        if isinstance(value, (str, bytes)):
+            raise TypeError(f"Unable to convert {cval.dtype!r} to complex")
+        return complex(value)
+    if wide:
+        if isinstance(cval, (complex, np.complexfloating)):
+            return complex(cval.real, cval.imag)
+        convert = None if isinstance(cval, np.generic) else getattr(type(cval), "__complex__", None)
+        if convert is not None:
+            value = convert(cval)
+            if not isinstance(value, complex):
+                raise TypeError(f"__complex__ returned non-complex (type {type(value).__name__})")
+            return value
+    return _real(cval)
+
+
 def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     """Upsample, apply an FIR filter, and downsample along an axis."""
-    from . import _real
-
     x, h = np.asarray(x), np.asarray(h)
     if h.ndim != 1 or not h.size:
         raise ValueError("h must be 1-D with non-zero length")
@@ -1445,29 +1518,154 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     up, down = int(up), int(down)
     if up < 1 or down < 1:
         raise ValueError("Both up and down must be >= 1")
-    n = _output_len(len(h), _axis_len(x, axis), up, down)
-    axis = int(operator.index(axis))
-    if n < 0:
+    n_x = _axis_len(x, axis)
+    if isinstance(n_x, tuple):
+        raise TypeError("an integer is required")
+    n = _output_len(len(h), n_x, up, down)
+    shape = list(x.shape)
+    if axis is True:
+        # SciPy sets the output's shape through a boolean index: True sets
+        # every length and False none, so that False keeps the input's.
+        shape = [n] * x.ndim
+    elif axis is not False:
+        axis = operator.index(axis)
+        shape[axis] = n
+    if n < 0 and axis is not False:
         raise ValueError("negative dimensions are not allowed")
     mode = mode.lower()
     if mode not in _upfirdn_modes:
         raise ValueError("Unknown mode: " + mode)
     if dtype.char not in "fdFD":
         raise TypeError("No matching signature found")
-    if dtype.kind != "c" or not isinstance(cval, (complex, np.complexfloating)):
-        cval = _real(cval)
-    x = np.moveaxis(x.astype(dtype), axis, -1)
-    out = np.zeros(x.shape[:-1] + (n,), dtype=dtype)
-    if out.size:
+    cval = _upfirdn_cval(cval, dtype)
+    if 0 in shape:
+        return np.zeros(shape, dtype=dtype)
+    if axis is True:
+        if any(size < n for i, size in enumerate(x.shape) if i != 1):
+            raise ValueError(f"axis=True needs {n} samples or more along every other axis")
+        x = x[tuple(slice(None) if i == 1 else slice(n) for i in range(x.ndim))]
+    axis = int(axis)
+    if x.ndim > 1:
+        x = np.moveaxis(x, axis, -1)
+    n = shape[axis]
+    lead = x.shape[:-1]
+    taps = -(-len(h) // up)
+    # Where the last taps of a phase would pass the signal's extension, SciPy
+    # leaves zeros. Only an output longer than its due gets there.
+    used = min(n, -(-(x.shape[-1] + taps - 1) * up // down))
+    out = None
+    if dtype.char == "f" and n * _prod(lead) * taps <= 600 and mode not in ("smooth", "line", "antireflect"):
+        out = _upfirdn_single(h, x.reshape(_prod(lead), x.shape[-1]), up, down, mode, cval, used, taps)
+    elif dtype.char in "dD" and (n * _prod(lead) <= 100 or n * _prod(lead) * taps <= 2000):
+        out = _upfirdn_lists(h, x.reshape(_prod(lead), x.shape[-1]), up, down, mode, cval, used, taps, dtype)
+    if out is not None:
+        out = np.array([row + [0.0] * (n - used) for row in out], dtype=dtype)
+        if len(shape) == 1:
+            return out[0]
+        out = out.reshape(lead + (n,))
+    else:
+        out = np.zeros(lead + (n,), dtype=dtype)
         with np.errstate(all="ignore"):
-            _upfirdn(h.astype(dtype), x, up, down, mode, cval, out)
-    return np.moveaxis(out, -1, axis)
+            _upfirdn(h.astype(dtype), x.astype(dtype), up, down, mode, cval, taps, out[..., :used])
+    return np.moveaxis(out, -1, axis) if out.ndim > 1 else out
 
 
-def _upfirdn(h, x, up, down, mode, cval, out):
+def _upfirdn_lists(h, x, up, down, mode, cval, n, taps, dtype):
+    # _upfirdn on Python floats: a short signal costs less than one array
+    # operation. A complex signal is two real ones, unless infinite samples
+    # would meet the zero imaginary part of a distance.
+    h = h.tolist()
+    finite = all(map(cmath.isfinite, h))
+    wide = dtype.kind == "c"
+    if wide:
+        if mode in ("smooth", "line", "antireflect") and not np.all(np.isfinite(x)):
+            return None
+        parts = [(row, cval.real) for row in x.real.tolist()], [(row, cval.imag) for row in x.imag.tolist()]
+    else:
+        parts = ([(row, cval) for row in x.astype(dtype).tolist()],)
+    phases = {}
+    n_x = x.shape[-1]
+    lead = taps - 1
+    skip = mode == "constant" and cval == 0
+    right = max((n - 1) * down // up - n_x + 1, 0)
+    plan = []
+    for i in range(n):
+        end, phase = divmod(i * down, up)
+        # The zeros around the signal are left out, except that an infinite
+        # coefficient meets those after it, and once it ends those before it.
+        lo = max(lead - end, 0) if skip and (finite or end < n_x) else 0
+        hi = max(min(taps, n_x + lead - end), lo) if skip and finite else taps
+        if phase not in phases:
+            coefficients = h[phase::up]
+            coefficients = [0.0] * (taps - len(coefficients)) + coefficients[::-1]
+            if wide:
+                coefficients = [c.real for c in coefficients], [c.imag for c in coefficients]
+            phases[phase] = coefficients
+        phase = phases[phase]
+        if lo or hi < taps:
+            phase = tuple(c[lo:hi] for c in phase) if wide else phase[lo:hi]
+        plan.append((end + lo, end + hi, phase))
+    rows = []
+    for part in parts:
+        extended = []
+        for row, value in part:
+            before, after = _extend_list(row, lead, right, mode, value)
+            extended.append(before + row + after)
+        rows.append(extended)
+    result = []
+    if not wide:
+        for row in rows[0]:
+            sums = []
+            for lo, hi, phase in plan:
+                total = 0.0
+                for u, c in zip(row[lo:hi], phase):
+                    total += u * c
+                sums.append(total)
+            result.append(sums)
+        return result
+    for a, b in zip(*rows):
+        sums = []
+        for lo, hi, (c, d) in plan:
+            real = imag = 0.0
+            for u, v, p, q in zip(a[lo:hi], b[lo:hi], c, d):
+                real += u * p - v * q
+                imag += u * q + v * p
+            sums.append(complex(real, imag))
+        result.append(sums)
+    return result
+
+
+def _upfirdn_single(h, x, up, down, mode, cval, n, taps):
+    # _upfirdn for a short single-precision signal: lists gather the operands,
+    # and the arithmetic, which rounds each step to single, is NumPy's.
+    h = h.astype(np.float32).tolist()
+    if mode == "constant" and cval == 0 and not all(map(math.isfinite, h)):
+        return None
+    right = max((n - 1) * down // up - x.shape[-1] + 1, 0)
+    extended = []
+    for row in x.astype(np.float32).tolist():
+        before, after = _extend_list(row, taps - 1, right, mode, cval)
+        extended.append(before + row + after)
+    plan = [divmod(i * down, up) for i in range(n)]
+    samples = [row[end + k] for k in range(taps) for row in extended for end, _ in plan]
+    count = len(h)
+    coefficients = [
+        h[i] if (i := (taps - 1 - k) * up + phase) < count else 0.0
+        for k in range(taps) for _ in extended for _, phase in plan
+    ]
+    with np.errstate(all="ignore"):
+        terms = np.array(samples, dtype=np.float32) * np.array(coefficients, dtype=np.float32)
+        size = len(extended) * n
+        total = np.zeros(size, dtype=np.float32)
+        for k in range(taps):
+            total += terms[k * size : (k + 1) * size]
+    total = total.tolist()
+    return [total[i * n : (i + 1) * n] for i in range(len(extended))]
+
+
+def _upfirdn(h, x, up, down, mode, cval, taps, out):
     # Output i sums the taps of one phase of h against as many consecutive
     # samples, the earliest first; the last taps of a short phase are zeros.
-    taps = -(-len(h) // up)
     phases = np.zeros(taps * up, dtype=h.dtype)
     phases[: len(h)] = h
     phases = phases.reshape(taps, up)[::-1]

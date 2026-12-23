@@ -113,8 +113,12 @@ for mode in ("wrap", "edge", "smooth", "symmetric", "reflect", "antisymmetric", 
     assert S.resample_poly([], 2, 3, padtype=mode).shape == (0,)
 
 x = np.arange(6.).reshape(2, 3)
-for axis in (False, True):
-    assert S.upfirdn(h, x, 2, axis=axis).tolist() == S.upfirdn(h, x, 2, axis=int(axis)).tolist()
+try:
+    S.upfirdn(h, x, 2, axis=True)
+except ValueError as e:
+    assert str(e) == "axis=True needs 7 samples or more along every other axis", e
+else:
+    assert False
 y, zf = S.lfilter([1., 2.], [1., .5], [], zi=[3.])
 assert y.shape == (0,) and zf.tolist() == [3]
 `);
