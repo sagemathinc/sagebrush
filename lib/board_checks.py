@@ -30,8 +30,6 @@ __all__ = ["Verdict", "CannotDecide", "close", "same_set", "same_multiset", "sam
 MAX_ITEMS = 100000
 # items named in a reason
 SHOWN = 3
-# pairs of items of different kinds compared by ==
-MAX_PAIRS = 20000
 
 
 class CannotDecide(Exception):
@@ -850,7 +848,6 @@ def _matched(a, e):
     == with different hashes, x + 1 over QQ and over AA. (A symbolic
     expression is matched by its hash only, never by a proof.)"""
     ca, ce = _counted(a), _counted(e)
-    pairs = 0
     for c, d in ((ca, ce), (ce, ca)):
         left = [k for k in c if k not in d]
         others = [(j, _kind(j, w[1]), w[1]) for j, w in d.items() if type(w[1]).__name__ != "Expression"] if left else []
@@ -864,9 +861,6 @@ def _matched(a, e):
                     continue
                 if isinstance(x, tuple) and (not isinstance(y, tuple) or len(x) != len(y) or not _opaque(k)):
                     continue
-                pairs += 1
-                if pairs > MAX_PAIRS:
-                    raise CannotDecide("too many items of different kinds to compare")
                 try:
                     same = _eq(x, y)
                 except Exception:
