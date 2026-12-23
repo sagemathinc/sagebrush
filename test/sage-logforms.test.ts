@@ -64,6 +64,88 @@ for x in near:
   ]);
 });
 
+test("nested constants are decided part by part, and refused within a work budget", () => {
+  // Values Sage 10.10 refuses (test_integer_symbolic.deviations.md), then constants near an integer. The second list
+  // ran past 240 s and 3 GB when the engine's simplification expanded e^60.
+  const scale = Number(process.env.SAGEBRUSH_TIME_SCALE) || 1;
+  const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
+import time
+rows = [(lambda: tanh(arctanh(SR(1)/3))*3, 1),
+    (lambda: cosh(SR(1))^2-sinh(SR(1))^2, 1),
+    (lambda: cosh(SR(30))^2-sinh(SR(30))^2, 1),
+    (lambda: cosh(SR(3))^2-sinh(SR(3))^2, 1),
+    (lambda: (cosh(SR(2))+sinh(SR(2)))/exp(SR(2)), 1),
+    (lambda: tanh(SR(1))*coth(SR(1)), 1),
+    (lambda: sin(SR(2))/(sin(SR(1))*cos(SR(1))), 2),
+    (lambda: cos(SR(2))+2*sin(SR(1))^2, 1),
+    (lambda: sec(SR(1))^2-tan(SR(1))^2, 1),
+    (lambda: sec(SR(1))*cos(SR(1)), 1),
+    (lambda: csc(SR(1))*sin(SR(1)), 1),
+    (lambda: exp(log(2)+log(3)), 6),
+    (lambda: 4^(log(3)/log(2)), 9),
+    (lambda: 9^(log(2)/log(3)), 4),
+    (lambda: 27^(log(2)/log(3)), 8),
+    (lambda: (1/2)^(log(1/3)/log(2)), 3),
+    (lambda: log(sqrt(8))/log(sqrt(2)), 3),
+    (lambda: log(sqrt(27))*2/log(3), 3),
+    (lambda: log(4*sqrt(2))*2/log(2), 5),
+    (lambda: log(pi^5)/log(pi), 5),
+    (lambda: log(pi^2)-2*log(pi), 0),
+    (lambda: log(5*e)-log(5), 1),
+    (lambda: log(e^2/3)+log(3), 2),
+    (lambda: log(6)/log(2)-log(3)/log(2), 1),
+    (lambda: log(12)/log(2)-log(3)/log(2), 2),
+    (lambda: log(10^20)/log(10), 20),
+    (lambda: log(3^50)/log(9), 25),
+    (lambda: log((10^20+39)^3)/log(10^20+39), 3),
+    (lambda: abs(1-sqrt(SR(2)))+1-sqrt(SR(2)), 0),
+    (lambda: abs(pi-4)+pi, 4),
+    (lambda: abs(3-pi)-pi, -3),
+    (lambda: max_symbolic(pi,3)-pi, 0),
+    (lambda: max_symbolic(3,e), 3),
+    (lambda: abs(1+I*sqrt(3)), 2),
+    (lambda: (1+I*sqrt(3))^3, -8),
+    (lambda: exp(I*pi/3)^3, -1),
+    (lambda: exp(2*I*pi/5)^5, 1),
+    (lambda: sqrt(2)*sqrt(3)*sqrt(6), 6),
+    (lambda: (sqrt(3)+sqrt(2))*(sqrt(3)-sqrt(2)), 1),
+    (lambda: sqrt(7+4*sqrt(3))-sqrt(3), 2),
+    (lambda: sqrt(4+2*sqrt(3))-sqrt(3), 1),
+    (lambda: (pi+1)^2-pi^2-2*pi, 1),
+    (lambda: (pi+e)*(pi-e)-pi^2+e^2, 0),
+    (lambda: (pi^2-1)/(pi-1)-pi, 1),
+    (lambda: 1/(1+pi)+pi/(1+pi), 1),
+    (lambda: (e^2-1)/(e-1)-e, 1),
+    (lambda: sin(pi/12)*sin(5*pi/12)*4, 1),
+    (lambda: heaviside(pi-3), 1)]
+print([n for f, n in rows if Integer(f()) != n])
+C = sum(cos(SR(i)) for i in range(1, 98))
+for f in [lambda: coth(SR(30)),
+    lambda: coth(SR(100)),
+    lambda: coth(SR(300)),
+    lambda: cosh(SR(30))/sinh(SR(30)),
+    lambda: 1+csch(SR(30)),
+    lambda: 1/(1-exp(SR(-60))),
+    lambda: sum(cos(SR(i)) for i in range(1,98)),
+    lambda: C-QQ(C.n(200).exact_rational())+3,
+    lambda: (1+exp(SR(-50))+sqrt(2)+pi)^30,
+    lambda: sum(tanh(SR(i)) for i in range(60,90)),
+    lambda: (1+exp(SR(-50))+exp(SR(-51)))^30,
+    lambda: log(log(e^e+exp(SR(-90)))),
+    lambda: sqrt(log(2^64+1)/log(2)),
+    lambda: sin(arcsin(SR(1)/3))*3+pi/10^30,
+    lambda: floor(log(2^200+1)/log(2))+tanh(SR(90)),
+    lambda: gamma(3+exp(SR(-90)))]:
+    t = time.time()
+    try: print("a value", Integer(f()))
+    except TypeError: pass
+    if time.time() - t > ${10 * scale}: print("slow", time.time() - t)
+try: print("a ring", Zmod(coth(SR(300))))
+except TypeError: print("done")
+`], { encoding: "utf8", timeout: 120000 * scale });
+  assert.equal(output, "[]\ndone\n");
+});
+
 test("seed 1215 logarithm differential against Sage 10.10", async t => {
   // Each line pins both Sage zero tests followed by their common input.
   const root = __dirname + "/../../";

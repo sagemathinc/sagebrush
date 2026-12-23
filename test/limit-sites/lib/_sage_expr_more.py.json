@@ -74,21 +74,6 @@
   "owner": "Sage kernel",
   "reason": "matched text (Maxima, limit_denominator, algorithm=maxima) that refuses nothing"
  },
- "lib/_sage_expr_more.py :: _log_ratio_integer :: q = Fraction(t).limit_denominator(bits(b)) #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "proposes a candidate integer for Integer(constant); not a limit: without a proof the conversion is Sage's TypeError"
- },
- "lib/_sage_expr_more.py :: _near_integer :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "proposes a candidate integer for Integer(constant); not a limit: without a proof the conversion is Sage's TypeError"
- },
- "lib/_sage_expr_more.py :: _near_integer :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "proposes a candidate integer for Integer(constant); not a limit: without a proof the conversion is Sage's TypeError"
- },
  "lib/_sage_expr_more.py :: _prune_zero :: factor under the degree cap) replaced by 0, and such zero terms dropped #0": {
   "class": "none",
   "owner": "Sage kernel",

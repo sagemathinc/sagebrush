@@ -2012,7 +2012,7 @@ def _int_value(x=0, base=0):
         v = _py_number(x._s)
         if v is None:
             # (an exact constant: its integer only when that is proved)
-            from _sage_expr_more import _exact_integer
+            from _sage_constants import _exact_integer
             v = _exact_integer(x)
         if v is None or isinstance(v, complex):
             raise TypeError("unable to convert %s to an integer" % x)

@@ -1,0 +1,17 @@
+{
+ "lib/_sage_constants.py ::  :: _ERRORS = (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError, RecursionError) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py ::  :: _FUNCTIONS = frozenset((\"log\", \"exp\", \"sqrt\", \"floor\", \"ceil\", \"abs\", \"sgn\", \"sign\", \"heaviside\", \"max\", \"min\", \"conjugate\", #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ },
+ "lib/_sage_constants.py :: _log_ratio_integer :: q = Fraction(t).limit_denominator(bits(b)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a bound of the proof search for Integer(constant): past it the conversion is Sage's TypeError, never a wrong value"
+ }
+}

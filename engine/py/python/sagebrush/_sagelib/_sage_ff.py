@@ -690,10 +690,15 @@ class IntegerModRing_(_ParentMethods):
         return _Integer(0)
 
 
+def _is_number(x):
+    # (Sage's Integer refuses an object that only has __int__ or __index__)
+    return isinstance(x, (int, float, _F)) or hasattr(x, "parent") or hasattr(x, "dtype")
+
+
 def _proved_order(order):
     # (int() alone truncates; a symbolic constant is compared by its proof)
     try:
-        if isinstance(order, (str, bytes)) or order is None:
+        if not _is_number(order):
             raise TypeError
         return int(_Integer(order))
     except TypeError:
@@ -710,6 +715,8 @@ def IntegerModRing(n=0, is_field=False, category=None):
     """
     if type(n) is not int:
         # (int() truncates a real number or a symbolic constant)
+        if not (n is None or isinstance(n, str) or _is_number(n)):
+            raise TypeError("unable to coerce %s to an integer" % type(n))
         n = int(n if n is None or isinstance(n, str) else _Integer(n))
     if n <= 0:
         raise NotImplementedError("Integers(0) (= ZZ) and negative moduli are not available here")
@@ -1626,6 +1633,8 @@ def Mod(a, n, parent=None):
         sage: Mod(23, 5), mod(-1, 7), mod(1/3, 7)
         (3, 6, 5)
     """
+    if type(n) is int and n > 0 and type(a) is int and parent is None:
+        return (_RINGS.get(("Z", n)) or IntegerModRing(n))(a)
     if n < 0:
         n = -n
     n = _Integer(n)
