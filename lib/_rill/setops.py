@@ -10,6 +10,7 @@ manual's page "sets").  Loaded at the first call of one.
   the type c(x, y) has.  is.element(el, set) is match() of the plain vectors, so a Date never equals its text there.
 - Two Dates match when they are the same day (as.Date(1) and as.Date(1.5)), two difftimes when their numbers have the
   same text at 15 digits (0.3 and 0.1 + 0.2); beside any other value they are their exact numbers.
+  is.element() of two noquote values or two I() goes by their text too: noquote(TRUE) isn't noquote(1).
 - NULL: setdiff(NULL, y), intersect with NULL on either side and union(NULL, NULL) are NULL; setdiff and intersect
   don't read y when x is NULL.  x is read first, however the call is written, and a missing argument is an error only
   when it is read.
@@ -173,8 +174,16 @@ def _intersect(x, y):
 def _is_element(x, y):
     (a, b), also = _both(x, y, "is.element")
     a, b = (RVector("logical", []) if p is NULL else p for p in (a, b))
+    if _by_text(x) and _by_text(x) == _by_text(y):
+        also = ("text",)
     with _work(x, y, _joined(a, b), also):
         return RVector("logical", [at is not None for at in _matches(a, b, also)])
+
+
+def _by_text(v):
+    """The class of v when match() of two values with it goes by their text (a table's goes by the numbers)."""
+    cls = list(v.attrs["class"].data) if isinstance(v, RVector) and v.attrs and "class" in v.attrs else None
+    return cls if cls in (["noquote"], ["AsIs"]) else None
 
 
 def _entry(name, work, formals=("x", "y"), null=False):
