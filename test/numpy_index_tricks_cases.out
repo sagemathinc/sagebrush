@@ -191,6 +191,7 @@ np.zeros(range(2,4)) -> ((2, 3), 'float64', [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
 np.unravel_index(0,range(65)) -> ValueError 'maximum supported dimension for an ndarray is currently 64, found 65'
 np.ix_(memoryview(b'1234').cast('H')) -> (((2,), 'uint16', [12849, 13363]),)
 np.ix_(memoryview(b'123')[::-1])[0].strides -> (-1,)
+ix_buffer() -> ((-2,), [9, 7, 1], [0, 1, 2, 7, 4, 9])
 np.r_[0:np.complex64(2j)] -> ((0,), 'complex128', [])
 np.r_[0:1:np.array([])] -> ValueError 'The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.'
 np.c_[b.T,np.ones((3,2),order='F')].strides -> (8, 24)

@@ -3204,8 +3204,9 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     def flat(a):
         if isinstance(a, memoryview):
             a = np.asarray(a.tolist(), dtype=np.float32 if a.format == "f" else float)
-        elif isinstance(a, array.array) and a.typecode == "f":
-            a = np.asarray(a.tolist(), dtype=np.float32)
+        elif isinstance(a, array.array):
+            # (its values as they are now: np.asarray would share its memory, and show a later edit undrawn)
+            a = np.asarray(a.tolist(), dtype=np.float32 if a.typecode == "f" else float)
         if isinstance(a, np.ndarray) and a.dtype.kind == "f":
             return a.ravel()
         try:

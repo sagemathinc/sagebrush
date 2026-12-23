@@ -1,0 +1,271 @@
+allocated (((2, 2), (8, 16), '<f8', '=', 1286, 'NoneType', [[1.0, 2.0], [3.0, 4.0]], '000000000000f03f000000000000004000000000000008400000000000001040'), '000000000000f03f000000000000084000000000000000400000000000001040')
+skip ((2,), (8,), '<i8', '=', 1283, 'ndarray', [2, 3], '02000000000000000300000000000000')
+sharing (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [1800, 2314]], '010203040708090a'), [[1794, 772], [-2, 2314]], [255, 254])
+sharing (((2, 2), (6, 2), '>i2', '>', 1280, 'bytearray', [[515, 1029], [2057, 2571]], '0203040508090a0b'), [[1795, 1029], [-2, 2571]], [255, 254])
+sharing (((2, 2), (6, 2), '>i2', '>', 1024, 'ndarray', [[258, 772], [1800, 2314]], '010203040708090a'), [[1794, 772], [-2, 2314]], [255, 254])
+frombuffer write (((3,), (2,), '>i2', '>', 1027, 'memoryview', [265, 258, 772], '010901020304'), '00010901020304070809')
+reinterpret ((3,), (4,), '>i2', '>', 1280, 'ndarray', [256, 512, 768], '010002000300')
+Fortran ((2, 3), (1, 2), '|u1', '|', 258, 'bytes', [[0, 2, 4], [1, 3, 5]], '000204010305')
+negative ((3,), (-3,), '>i2', '>', 0, 'bytes', [1543, 772, 1], '060703040001')
+stride zero ((2, 3), (0, 0), '>i2', '>', 256, 'bytes', [[-2, -2, -2], [-2, -2, -2]], 'fffefffefffefffefffefffe')
+scalar ((), (), '>f8', '>', 259, 'bytes', 1.5, '3ff8000000000000')
+empty ((2, 0), (2, 2), '<i2', '=', 259, 'bytes', [[], []], '')
+inferred ((2,), (2,), '>i2', '>', 3, 'bytes', [12594, 13108], '31323334')
+view ((2,), (2,), '<i2', '=', 3, 'bytes', [12849, 13363], '31323334')
+bool bytes ((3,), (1,), '|b1', '|', 1287, 'NoneType', [True, False, True], '020004')
+bool cast [1, 0, 1]
+readonly ValueError 'assignment destination is read-only'
+readonly ValueError 'assignment destination is read-only'
+readonly ValueError 'assignment destination is read-only'
+error TypeError 'buffer is too small for requested array'
+error ValueError 'negative dimensions are not allowed'
+error ValueError 'strides, if given, must be the same length as shape'
+error ValueError 'strides is incompatible with shape of requested array and size of buffer'
+error ValueError 'ndarray is not contiguous'
+error BufferError 'memoryview: underlying buffer is not contiguous'
+error ValueError "order must be one of 'C', 'F', 'A', or 'K' (got 'W')"
+error TypeError "a bytes-like object is required, not 'list'"
+error ValueError 'buffer size must be a multiple of element size'
+error ValueError 'buffer is smaller than requested size'
+error ValueError 'offset must be non-negative and no greater than buffer length (3)'
+error BufferError 'memoryview: underlying buffer is not C-contiguous'
+uint8 ((2,), (1,), '|u1', '|', 259, 'bytes', [1, 2], '0102')
+count ((3,), (1,), '|u1', '|', 259, 'bytes', [1, 2, 3], '010203')
+>i2 ((2,), (2,), '>i2', '>', 259, 'bytes', [1, 2], '00010002')
+orders [("dtype('>i2')", '>i2', '>i2', '>', False, 'int16'), ("dtype('<i2')", 'int16', '<i2', '<', True, 'int16'), ("dtype('int16')", 'int16', '<i2', '=', True, 'int16'), ("dtype('<i2')", 'int16', '<i2', '<', True, 'int16')]
+<u4 ((2,), (4,), '<u4', '=', 259, 'bytes', [1, 2], '0100000002000000')
+orders [("dtype('uint32')", 'uint32', '<u4', '=', True, 'uint32'), ("dtype('>u4')", '>u4', '>u4', '>', False, 'uint32'), ("dtype('uint32')", 'uint32', '<u4', '=', True, 'uint32'), ("dtype('<u4')", 'uint32', '<u4', '<', True, 'uint32')]
+>f8 ((2,), (8,), '>f8', '>', 259, 'bytes', [1.0, 2.0], '3ff00000000000004000000000000000')
+orders [("dtype('>f8')", '>f8', '>f8', '>', False, 'float64'), ("dtype('<f8')", 'float64', '<f8', '<', True, 'float64'), ("dtype('float64')", 'float64', '<f8', '=', True, 'float64'), ("dtype('<f8')", 'float64', '<f8', '<', True, 'float64')]
+=i4 ((2,), (4,), '<i4', '=', 259, 'bytes', [1, 2], '0100000002000000')
+orders [("dtype('int32')", 'int32', '<i4', '=', True, 'int32'), ("dtype('>i4')", '>i4', '>i4', '>', False, 'int32'), ("dtype('int32')", 'int32', '<i4', '=', True, 'int32'), ("dtype('<i4')", 'int32', '<i4', '<', True, 'int32')]
+|u1 ((2,), (1,), '|u1', '|', 259, 'bytes', [1, 2], '0102')
+orders [("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8'), ("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8'), ("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8'), ("dtype('uint8')", 'uint8', '|u1', '|', True, 'uint8')]
+>c8 ((2,), (8,), '>c8', '>', 259, 'bytes', [(1+0j), (2+0j)], '3f800000000000004000000000000000')
+orders [("dtype('>c8')", '>c8', '>c8', '>', False, 'complex64'), ("dtype('<c8')", 'complex64', '<c8', '<', True, 'complex64'), ("dtype('complex64')", 'complex64', '<c8', '=', True, 'complex64'), ("dtype('<c8')", 'complex64', '<c8', '<', True, 'complex64')]
+>i8 ((2,), (8,), '>i8', '>', 259, 'bytes', [1, 2], '00000000000000010000000000000002')
+orders [("dtype('>i8')", '>i8', '>i8', '>', False, 'int64'), ("dtype('<i8')", 'int64', '<i8', '<', True, 'int64'), ("dtype('int64')", 'int64', '<i8', '=', True, 'int64'), ("dtype('<i8')", 'int64', '<i8', '<', True, 'int64')]
+special ((3,), (8,), '>f8', '>', 259, 'bytes', [nan, inf, -inf], '7ff80000000000007ff0000000000000fff0000000000000')
+complex ((2,), (-16,), '>c16', '>', 1280, 'ndarray', [(3-4j), (1+2j)], '4008000000000000c0100000000000003ff00000000000004000000000000000')
+invalid order ValueError "byteorder not recognized (got 'x')"
+order type TypeError 'byteorder must be str, not NoneType'
+newbyteorder examples (True, True, True, True, True, True, True, True, True, True)
+array ((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[1, 515], [1543, 2057]], '0001020306070809')
+interface memoryview ((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[1, 515], [1543, 2057]], '0001020306070809')
+interface array ((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[1, 515], [1543, 2057]], '0001020306070809')
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, None)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), None)])
+interface (((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060708090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, True)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), True)])
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, False)])
+interface ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+method ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+sequence ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+bad copy ValueError "strings are not allowed for 'copy' keyword. Use True/False/None instead."
+bad layout ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+asarray ((2, 2), (6, 2), '>i2', '>', 256, 'bytes', [[1, 515], [1543, 2057]], '0001020306070809')
+interface memoryview ((2, 2), (6, 2), '>i2', '>', 1280, 'memoryview', [[1, 515], [1543, 2057]], '0001020306070809')
+interface array ((2, 2), (6, 2), '>i2', '>', 1280, 'ndarray', [[1, 515], [1543, 2057]], '0001020306070809')
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, None)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), None)])
+interface (((2, 2), (4, 2), '>i2', '>', 1285, 'NoneType', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060708090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, True)])
+interface (((2, 2), (16, 8), '<f8', '=', 1285, 'NoneType', [[258.0, 772.0], [3.0, 2314.0]], '000000000020704000000000002088400000000000000840000000000014a240'), '000102030405060708090a0b')
+method (((2,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0], '000000000000f03f0000000000000040'), False, [(dtype('float64'), True)])
+interface (((2, 2), (6, 2), '>i2', '>', 1024, 'bytearray', [[258, 772], [3, 2314]], '010203040003090a'), '000102030405060003090a0b')
+method (((2,), (2,), '>i2', '>', 1287, 'NoneType', [1, 2], '00010002'), True, [(None, False)])
+interface ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+method ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+sequence ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+bad copy ValueError "strings are not allowed for 'copy' keyword. Use True/False/None instead."
+bad layout ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+nested ((2, 2, 2), (8, 4, 2), '<i2', '=', 1285, 'NoneType', [[[12594, 13108], [14136, 14640]], [[24930, 25444], [26472, 26986]]], '32313433383730396261646368676a69')
+scalar interface ((), (), '>i2', '>', 259, 'bytes', 3, '0003')
+empty interface ((0,), (2,), '>i2', '>', 259, 'bytes', [], '')
+layout ((2, 2), (2, 4), '>i2', '>', 1286, 'NoneType', [[1, 1543], [515, 2057]], '0001060702030809')
+shape type TypeError 'shape must be a tuple'
+stride mismatch ValueError 'mismatch in length of strides and shape'
+bad method ValueError 'object __array__ method not producing an array'
+integral 1.5
+example ((3,), (8,), '<i8', '=', 1287, 'NoneType', [1, 2, 3], '010000000000000002000000000000000300000000000000')
+example ((3,), (8,), '<f8', '=', 1287, 'NoneType', [1.0, 2.0, 3.0], '000000000000f03f00000000000000400000000000000840')
+example ((2, 2), (16, 8), '<i8', '=', 1285, 'NoneType', [[1, 2], [3, 4]], '0100000000000000020000000000000003000000000000000400000000000000')
+example ((1, 3), (24, 8), '<i8', '=', 1283, 'ndarray', [[1, 2, 3]], '010000000000000002000000000000000300000000000000')
+example ((3,), (16,), '<c16', '=', 1287, 'NoneType', [(1+0j), (2+0j), (3+0j)], '000000000000f03f00000000000000000000000000000040000000000000000000000000000008400000000000000000')
+example ((2,), (8,), '<i8', '=', 1287, 'NoneType', [1, 2], '01000000000000000200000000000000')
+reuse (True, True, False, False)
+byteorder examples ('=', '|', '=', True)
+direct buffer ((4,), (-2,), '|u1', '|', 1280, 'memoryview', [6, 4, 2, 0], '06040200')
+readonly copy ((2,), (2,), '>i2', '>', 1287, 'NoneType', [12337, 12851], '30313233')
+no copy cast ValueError 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'
+array method ((4,), (2,), '>i2', '>', 1287, 'NoneType', [0, 1, 2, 3], '0000000100020003')
+promote [(dtype('int16'), dtype('int16'), dtype('int16')), (dtype('float64'), dtype('float64'), dtype('float64'))]
+owner ([0, 1, 8, 3, 4, 5, 12, 7], [8, 4, 12], True, True)
+save load ('>i2', [1, -2], '0001fffe')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '78000080400000803f0000a040')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '780000000000001040000000000000f03f0000000000001440')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '78408000003f80000040a00000')
+unaligned gather ([2.0, 3.0], [4.0, 1.0, 5.0], [1.0, 4.0, 5.0], '7840100000000000003ff00000000000004014000000000000')
+legacy ([1, 2], ['DeprecationWarning'])
+legacy (('ValueError', 'Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.'), ['DeprecationWarning'])
+legacy ([1, 2], [])
+read-only view ((2, 2), (6, 2), '>i2', '>', 256, 'memoryview', [[1, 515], [1543, 2057]], '0001020306070809')
+wrong typestr TypeError '__array_interface__ typestr must be a string'
+bad tuple TypeError 'strides must be a tuple'
+invalid offset TypeError '__array_interface__ offset must be an integer'
+wrong shape TypeError "argument for ndarray() given by name ('shape') and position (1)"
+wrong keyword TypeError "ndarray() got an unexpected keyword argument 'other'. Did you mean 'order'?"
+export [2, 3]
+export offset [3]
+optional [12]
+optional array [12]
+broken interface ValueError 'broken'
+casts (True, True)
+cast modes [(False, False), (True, False), (True, True), (True, True), (True, True)]
+results >i2 ('<i2', '<i2', '>i2')
+results >f4 ('<f4', '<f4', '>f4')
+results >c8 ('<c8', '<c8', '<c8')
+owner replacement ([9, 66], [9, 66], '0942')
+owner replacement ([9, 66], [9, 66], '0942')
+owner replacement ([9, 66], [9, 66], '0942')
+owner replacement ([65, 9], [9, 65], '0941')
+owner replacement ([9, 66], [9, 66], '0942')
+resize BufferError 'Existing exports of data: object cannot be re-sized'
+resize view BufferError 'Existing exports of data: object cannot be re-sized'
+resize copy [1, 2, 3]
+independent export b'AB'
+prepend ([0, 1, 8, 3, 4, 5], (-24, -24, -8))
+prepend ([8, 1, 2, 3, 4, 5], (8, 8, 24))
+prepend ([8, 1, 2, 3, 4, 5], (48, 48, 16))
+float bits ('7f800001', '7f800001', '7f800001')
+complex bits ('7f800001ff800001', '7f800001ff800001', '7f800001ff800001')
+live flat ((7, 7), 8, 8)
+overlap (True, False, False)
+array buffer [7, 9]
+array interface data [7, 9]
+descr [65, 66]
+version [65, 66]
+legacy layout (8, 24)
+descriptor (False, '<', True)
+align ValueError 'cannot set aligned flag of mis-aligned array to True'
+empty reverse (0,)
+complex file ('>c8', [1j, (3-2j)], '000000003f80000040400000c0000000')
+complex file ('>c16', [1j, (3-2j)], '00000000000000003ff00000000000004008000000000000c000000000000000')
+native results ('<i2', '<i2', '<c8')
+equivalence True
+buffer priority [2, 3]
+numeric bytes [34, 1.25, 1j]
+invalid bytes ValueError "invalid literal for int() with base 10: b'\\x00'"
+resize ndarray [1, 2, 3]
+resize array [1, 2, 3]
+complex bytes encoding UnicodeDecodeError "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"
+shifted owner ([[258, 1286], [-2, 1800]], '000102fffe0506070809')
+matrix flat (9, 8, [[0, 3], [9, 8], [2, 5]])
+flat slice copy ([0, 1, 2, 3, 4, 5], [99, 2, 4], True)
+flat write conversion ((9, [9, 2, 1, 3], 15), (9, 2, 1, 3))
+flat transposed fill [[0, 4], [4, 4]]
+flat indices ([[7, 0], [0, 7]], 1, [30, 11], [40, 8, 11], [[13, 11, 14], [8, 4, 14]], [13, 11, 14, 8, 4, 14])
+flat indices ([[7, 0], [0, 7]], 1, [30, 11], [40, 8, 11], [[13, 11, 14], [8, 4, 14]], [13, 11, 14, 8, 4, 14])
+flat indices ([[7, 0], [0, 7]], 1, [30, 11], [40, 8, 11], [[13, 11], [14, 8], [2, 14]], [13, 11, 14, 8, 2, 14])
+flat indices ([[7, 5], [5, 7]], 1, [30, 11], [40, 8, 11], [[13, 11, 14], [8, 1, 14]], [13, 11, 14, 8, 1, 14])
+flat indices ([[7, 1], [1, 7]], 1, [30, 11], [40, 8, 11], [13, 11, 14, 8, 9, 14], [13, 11, 14, 8, 9, 14])
+flat protocol C (0, 1, (0, 1), 18, '<i8', 1283, True, 1283, [0.0, 18.0, 2.0, 3.0, 4.0, 5.0], [[0, 18, 2], [3, 4, 5]], [2, 3, 4, 5])
+flat protocol T (0, 1, (0, 1), 18, '<i8', 263, False, 263, [0.0, 18.0, 1.0, 4.0, 2.0, 5.0], [[0, 18], [1, 4], [2, 5]], [1, 4, 2, 5])
+flat bool list IndexError 'boolean indices for iterators are not supported because of previous behavior that was confusing (valid boolean indices are expected to work in the future)'
+flat mask size IndexError 'boolean index did not match indexed flat iterator along axis 0; size of axis is 3 but size of corresponding boolean axis is 2'
+flat bounds IndexError 'index -3 is out of bounds for size 2'
+flat overlap ([0, 1, 1, 0], [3, 3, 3])
+Fortran complex file (True, '000000003f800000000000004000000000000000404000000000000040800000', ((2, 2), (8, 16), '>c8', '>', 1282, 'ndarray', [[1j, 3j], [2j, 4j]], '000000003f800000000000004040000000000000400000000000000040800000'))
+native descriptor (False, True, True, True)
+array resize BufferError 'cannot resize an array that is exporting buffers'
+array lock (['cannot resize an array that is exporting buffers', 'cannot resize an array that is exporting buffers', 'cannot resize an array that is exporting buffers', 'cannot resize an array that is exporting buffers'], [1, 6, 9, 8], [6, 9, 8])
+bytearray release ('Existing exports of data: object cannot be re-sized', [1, 6])
+array release ('cannot resize an array that is exporting buffers', [2, 3, 6])
+flat masks ((1, 5, 1, (0, 1)), [('|b1', [False, False, True, False, False, False]), ('|b1', [False, True, True, True, True, True]), ('|b1', [True, True, True, False, False, False]), ('|b1', [True, True, True, False, False, False]), ('|b1', [False, False, False, True, True, True]), ('|b1', [False, False, True, True, True, True]), ('|b1', [True, True, True, True, True, True]), ('|b1', [False, False, True, False, True, False])], [[0, 1, 99], [3, 4, 5]], 0)
+flat masks ((1, 5, 1, (0, 1)), [('|b1', [False, False, True, False, False, False]), ('|b1', [False, True, True, True, True, True]), ('|b1', [True, True, True, False, False, False]), ('|b1', [True, True, True, False, False, False]), ('|b1', [False, False, False, True, True, True]), ('|b1', [False, False, True, True, True, True]), ('|b1', [True, True, True, True, True, True]), ('|b1', [False, False, True, False, True, False])], [[0, 1, 99], [3, 4, 5]], 0)
+flat masks ((1, 5, 1, (0, 1)), [('|b1', [False, False, False, False, True, False]), ('|b1', [False, True, True, True, True, True]), ('|b1', [True, False, True, False, True, False]), ('|b1', [True, False, True, False, True, False]), ('|b1', [False, True, False, True, False, True]), ('|b1', [False, True, False, True, True, True]), ('|b1', [True, False, True, False, True, True]), ('|b1', [False, True, False, True, False, False])], [[0, 3], [1, 4], [99, 5]], 0)
+flat masks ((1, 5, 1, (0, 1)), [('|b1', [True, False, False, False, False, False]), ('|b1', [True, True, False, True, True, True]), ('|b1', [True, True, True, False, False, False]), ('|b1', [True, True, True, False, False, False]), ('|b1', [False, False, False, True, True, True]), ('|b1', [True, False, False, True, True, True]), ('|b1', [False, True, True, False, True, True]), ('|b1', [False, False, False, True, True, False])], [[99, 1, 0], [5, 4, 3]], 0)
+flat masks ((1, 5, 1, (1,)), [('|b1', [False, True, False, False, False, False]), ('|b1', [False, True, True, True, True, True]), ('|b1', [True, True, False, False, False, False]), ('|b1', [True, True, False, False, False, False]), ('|b1', [False, False, True, True, True, True]), ('|b1', [False, True, True, True, True, True]), ('|b1', [True, False, False, False, False, False]), ('|b1', [False, False, False, False, False, False])], [0, 99, 4, 6, 8, 10], 0)
+flat masks ((1, 6, 1, (1,)), [('|b1', [False, True, False, False, False, False]), ('|b1', [True, True, True, True, True, True]), ('|b1', [True, True, False, False, False, False]), ('|b1', [True, True, False, False, False, False]), ('|b1', [False, False, True, True, True, True]), ('|b1', [False, True, True, True, True, True]), ('|b1', [False, False, False, False, False, False]), ('|b1', [False, False, False, False, False, False])], [1, 99, 3, 4, 5, 6], 0)
+flat arithmetic ([7, 4, 6, 3, 5, 2], [0.5, 3.5, 1.5, 4.5, 2.5, 5.5], [0, 6, 3, 16, 10, 30], [1, 1, 2, 0, 7, 3], [0, 6, 2, 8, 4, 10], 65, [0, 1, 0, 1, 0, 0], [0, 1, 1, 0, 2, 5], 1)
+flat ufuncs ([-1, 4, -1, 7, 6, 10], [0, -3, -1, -4, -2, -5], '|i1', 15, [0, 2, 1, 2, 2, 2], [2, 3, 2, 4, 2, 5], 1)
+flat complex [[True, False, False, False, True, True], [True, False, False, False, False, True], [False, True, False, True, True, False], [False, True, False, True, False, False], [True, True, False, True, True, True], [False, False, True, False, False, False], [False, True, False, False, False, False], [False, True, True, True, True, True], [False, True, True, True, True, True], [False, False, False, False, False, False]]
+flat invalid ([True, False], 'invalid value encountered in less')
+flat functions (15, [2, -1, 1, 4, 3, 5], [0, 2, 3, 4, 5], 5, [0, 1, 2, 3, 4, 5], [2, 0, 1, 4, 3, 5, 2, 0, 1, 4, 3, 5], True, False, 1)
+flat cursor ((True, False, True, True), (True, 5, (2, 1, 0)), [5], 6, True, 6, (0, 0, 0), [0, 3, 1, 4, 2, 5])
+flat empty ((True, False, True, True), (False, 0, (0,)), [], 0, False, 0, (0,), [])
+flat conversion (False, '<i8', [0, 8, 2, 3], 1, [False, False, False, False], [True, True, True, True], [False, False, False, False], [False, True, False, False])
+flat hash and dtype ('TypeError', 'TypeError')
+flat Python scalar TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat pair TypeError "unsupported operand type(s) for *: 'numpy.flatiter' and 'numpy.flatiter'"
+flat unary TypeError "bad operand type for unary -: 'numpy.flatiter'"
+flat invert float TypeError "ufunc 'invert' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+flat out TypeError 'return arrays must be of ArrayType'
+flat string order UFuncTypeError "ufunc 'less' did not contain a loop with signature matching types (<class 'numpy.dtypes.Int64DType'>, <class 'numpy.dtypes.StrDType'>) -> None"
+flat weak c8 0.1 ([True, False, False], '<c8', [(0.8999999761581421+0j), 0j, 0j], [0j, (0.10000000149011612+0j), (0.10000000149011612+0j)])
+flat weak c8 0.1j ([True, False, False], '<c8', [(1-0.10000000149011612j), 0j, 0j], [0j, 0.10000000149011612j, 0.10000000149011612j])
+flat weak c8 (1+0.1j) ([True, False, False], '<c8', [-0.10000000149011612j, 0j, 0j], [0j, (1+0.10000000149011612j), (1+0.10000000149011612j)])
+flat weak f4 0.1 ([True, False, False], '<f4', [0.8999999761581421, 0.0, 0.0], [0.0, 0.10000000149011612, 0.10000000149011612])
+flat weak order [[False, True], [True, False], [True, False], [True, True], [False, False], [False, True]]
+flat complex order [False, False]
+flat strong scalar ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+flat strong 0d ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+flat strong vector ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+flat weak int ([True], [0j])
+flat compare i1 -129 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+flat add i1 -129 OverflowError 'Python integer -129 out of bounds for int8'
+flat operator i1 -129 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat compare i1 128 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+flat add i1 128 OverflowError 'Python integer 128 out of bounds for int8'
+flat operator i1 128 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat compare u1 -1 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+flat add u1 -1 OverflowError 'Python integer -1 out of bounds for uint8'
+flat operator u1 -1 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat compare u1 256 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+flat add u1 256 OverflowError 'Python integer 256 out of bounds for uint8'
+flat operator u1 256 TypeError "unsupported operand type(s) for +: 'numpy.flatiter' and 'int'"
+flat swapped uint64 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+flat bool power ('<i8', [1, 0])
+flat bool square TypeError "unsupported operand type(s) for ** or pow(): 'numpy.flatiter' and 'int'"
+flat complex product [(0.29000000000000004+0.31j)]
+flat complex floor TypeError "unsupported operand type(s) for //: 'numpy.flatiter' and 'numpy.complex64'"
+flat reflected remainder TypeError "unsupported operand type(s) for %: 'numpy.complex128' and 'numpy.flatiter'"
+flat complex remainder TypeError "ufunc 'remainder' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+flat zero remainder '000000000000f8ff'
+array weak c8 0.1 ([True, False, False], '<c8', [(0.8999999761581421+0j), 0j, 0j], [0j, (0.10000000149011612+0j), (0.10000000149011612+0j)])
+array weak c8 0.1j ([True, False, False], '<c8', [(1-0.10000000149011612j), 0j, 0j], [0j, 0.10000000149011612j, 0.10000000149011612j])
+array weak c8 (1+0.1j) ([True, False, False], '<c8', [-0.10000000149011612j, 0j, 0j], [0j, (1+0.10000000149011612j), (1+0.10000000149011612j)])
+array weak f4 0.1 ([True, False, False], '<f4', [0.8999999761581421, 0.0, 0.0], [0.0, 0.10000000149011612, 0.10000000149011612])
+array weak order [[False, True], [True, False], [True, False], [True, True], [False, False], [False, True]]
+array complex order [False, False]
+array strong scalar ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+array strong 0d ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+array strong vector ([[False, False], [True, True], [True, False], [True, False], [False, True], [False, True]], '<c16', [(0.1-0.10000000149011612j), (-1.4901161138336505e-09+0j)])
+array weak int ([True], [0j])
+array compare i1 -129 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+array add i1 -129 OverflowError 'Python integer -129 out of bounds for int8'
+array operator i1 -129 OverflowError 'Python integer -129 out of bounds for int8'
+array compare i1 128 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+array add i1 128 OverflowError 'Python integer 128 out of bounds for int8'
+array operator i1 128 OverflowError 'Python integer 128 out of bounds for int8'
+array compare u1 -1 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+array add u1 -1 OverflowError 'Python integer -1 out of bounds for uint8'
+array operator u1 -1 OverflowError 'Python integer -1 out of bounds for uint8'
+array compare u1 256 [[False, False], [True, True], [True, True], [True, True], [False, False], [False, False]]
+array add u1 256 OverflowError 'Python integer 256 out of bounds for uint8'
+array operator u1 256 OverflowError 'Python integer 256 out of bounds for uint8'
+array swapped uint64 [[False, False], [True, True], [False, False], [False, False], [True, True], [True, True]]
+array bool power ('<i8', [1, 0])
+array bool square '|i1'
+array complex product [(0.29000000000000004+0.31j)]
+array complex floor TypeError "ufunc 'floor_divide' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+array reflected remainder TypeError "ufunc 'remainder' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+array complex remainder TypeError "ufunc 'remainder' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''"
+array zero remainder '000000000000f8ff'

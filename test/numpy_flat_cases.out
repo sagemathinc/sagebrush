@@ -1,0 +1,70 @@
+([[11, 22], [13, 24]], [[9, 18], [7, 16]], [[1, 4], [3, 8]])
+([[[0, 1], [1, 1]], [[0, 0], [0, 1]]], [[True, False], [False, True]], [4, 7])
+(3, 2)
+ValueError operands could not be broadcast together with shapes (3,2) (3,)
+[[1.0, 2.0], [1.0, 2.0]]
+[3, 4]
+[3, 4]
+[5, 'x']
+['flatiter', 'flatiter']
+[0, None]
+[1, 'x']
+[True, 'x']
+[2.5, b'x']
+['a', None, 1, None]
+[[1, 'x', 2.5], [None, True, 'y']]
+['int64', 'NoneType', 'str', 'NoneType']
+[None, 1, [2, 'x'], 1]
+['str', 'str']
+['a\x00', 1208925819614629174706176]
+['ab', 'ab']
+[[1, 'x'], [1, 'y']]
+([1, None, 1, None], [1, 0])
+ValueError Error setting single item of array.
+ValueError Error setting single item of array.
+ValueError Error setting single item of array.
+ValueError setting an array element with a sequence
+ValueError setting an array element with a sequence
+['zz', '7']
+(['bb', 'aa'], ['bb', 'aa'], ['aa', 'bb'], ['bb', 'aa', 'bb', 'aa'])
+([True, False, True], [1, 0, 1], [3, 0, 3], np.float64(0.6666666666666666), [1, 1, 2], 2, 0, 0)
+([False, False, False], [False, True, False], True, b'\x00\x02', [1, 2], True, [True, True])
+(b'\x02\x00\x03', b'\x00\x02\x03', b'\x02\x00\x03\x02', b'\x03\x02', b'\x02\x00\x03', b'\x01\x00\x01')
+([False, True, True], [0, 1, 1], b'\x00\x05\x05')
+('<f4', 1.0000001192092896, 2.593742847442627)
+('<f8', [[1.5, 2.0], [4.5, 6.0]], '<f8', '<f4')
+([], '<f8', '<i8', (0, 2))
+(b'', b'', b'')
+[]
+([True, True, True], [True, True, True], [False, False, False])
+(True, [True, False, False], [False, False])
+[0, 0, 0]
+OverflowError Python integer -1 out of bounds for uint64
+TypeError float() argument must be a string or a real number, not 'complex'
+TypeError float() argument must be a string or a real number, not 'complex'
+ValueError Error setting single item of array.
+TypeError float() argument must be a string or a real number, not 'numpy.flatiter'
+([0, 1, 2, 3], [0, 7, 7, 3], [7, 7])
+([1, 3], [1, 2], ['b', 'a'])
+IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434432333435363738394d42434432333435365633343536563c3d3e5f606162636465666768696a6b6c6d6e6f7071727374757677
+(-34084860461047, [1099511627778, -35184372088825], [[1099511627777, -2, 6], [8, 1, -35184372088831]], (8, 24), [-35184372088832, -3, 0, 5, 7, 1099511627776], [5, 1099511627776, 7], [[-35184372088832, 7], [5, 1099511627776]])
+ValueError assignment destination is read-only
+([[9, -1], [1125899906842625, -2251799813685247]], [[2, 1125899906842622], [1125899906842622, -4503599627370496]], 1125899906842625, '000900000000000000ffffffffffffffff0100000000000400010000000000f8ff')
+[0, 3, 7, [6, 8], 4]
+(['>f4', '>f4', '>f4', '>f4', '>f4', '<f4', '>f4', '>f4', '<f4'], [[1.25, 2.0, 1.25, 2.0], [3.0, 4.0, 3.0, 4.0]], [[1.2000000476837158, 2.0], [3.0, 4.0]])
+['<c8', '<c8', '<f4', '<f4', '<f4', '<c8', '<c8', '<c8']
+(True, 2, '<f4')
+ValueError invalid literal for int() with base 10: 'x'
+[0, 0, 0]
+('<f4', '<f4', '>f4', 4, 4.0, 1.0)
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+TypeError The `dtype` and `signature` arguments to ufuncs only select the general DType and not details such as the byte order or time unit. You can avoid this error by using the scalar types `np.float64` or the dtype string notation.
+('0100020002000100', [True, False, True, False, True, False, True, False])

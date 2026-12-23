@@ -2,7 +2,7 @@
   {
     "name": "numpy.array",
     "kind": "function",
-    "signature": "(object, dtype=None)",
+    "signature": "(object, dtype=None, *, copy=True, order=\"K\", subok=False, ndmin=0, ndmax=..., like=None)",
     "summary": "An array from a list, a nested list, a scalar or another array.",
     "examples": [
       {
@@ -11,8 +11,9 @@
       }
     ],
     "differs": [
-      "Does not accept the argument ndmax, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Explicit ndmax is unsupported and raises NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
+      "Array interfaces require a data buffer. Raw pointers and like= dispatch are unsupported."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -20,7 +21,7 @@
   {
     "name": "numpy.asarray",
     "kind": "function",
-    "signature": "(a, dtype=None)",
+    "signature": "(a, dtype=None, order=None, *, copy=None, like=None)",
     "summary": "a as an array, without copying it if it already is one with that dtype.",
     "examples": [
       {
@@ -30,7 +31,76 @@
     ],
     "differs": [
       "Does not accept the argument device, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
+      "Array interfaces require a data buffer. Raw pointers and like= dispatch are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndarray",
+    "kind": "class",
+    "signature": "(shape, dtype=float, buffer=None, offset=0, strides=None, order=None)",
+    "summary": "Allocate an array or interpret a buffer using byte offsets and strides.",
+    "examples": [
+      {
+        "code": "np.ndarray((2,), dtype='>i2', buffer=bytes([0, 1, 0, 2])).tolist()",
+        "expected": "[1, 2]\n"
+      }
+    ],
+    "differs": [
+      "Numeric dtypes only. Reinterpreting native int64 storage, negative starting offsets and access outside the buffer are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.flatiter",
+    "kind": "class",
+    "signature": "",
+    "summary": "Use a.flat to iterate over an array in C order or assign through flat indices.",
+    "examples": [
+      {
+        "code": "a = np.arange(6).reshape(2, 3).T\nf = a.flat\nf[1:4] = [7, 8]\nprint(isinstance(f, np.flatiter), a.tolist())",
+        "expected": "True [[0, 7], [8, 7], [2, 5]]\n"
+      }
+    ],
+    "differs": [
+      "Indexed writes through the flat iterator of a non-contiguous string array raise ValueError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.frombuffer",
+    "kind": "function",
+    "signature": "(buffer, dtype=float, count=-1, offset=0)",
+    "summary": "View a contiguous buffer as a one-dimensional array.",
+    "examples": [
+      {
+        "code": "np.frombuffer(bytes([0, 1, 0, 2]), dtype='>i2').tolist()",
+        "expected": "[1, 2]\n"
+      }
+    ],
+    "differs": [
+      "Numeric dtypes only. Byte strings as elements and like= dispatch are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.shares_memory",
+    "kind": "function",
+    "signature": "(a, b, /, max_work=None)",
+    "summary": "Check whether numeric arrays share storage.",
+    "examples": [
+      {
+        "code": "a = np.arange(4)\nnp.shares_memory(a, a[1:])",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Ambiguous interleaved strides and max_work are unsupported."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3643,10 +3713,15 @@
       {
         "code": "np.arange(3).dtype",
         "expected": "dtype('int64')\n"
+      },
+      {
+        "code": "np.dtype('>i2').newbyteorder().str",
+        "expected": "'<i2'\n"
       }
     ],
     "differs": [
-      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested.",
+      "Byte order conversion supports numeric dtypes."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"

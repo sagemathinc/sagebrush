@@ -64,6 +64,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: a reduction's axis read as NumPy's C reads it, a C long (past which CPython's conversion raises OverflowError) then a C int; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: bdiv :: fmax: (a, b) => (a > b ? a : b), #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "The integer fmax loop selects the greater operand."
+ },
  "src/runtime/numpy.ts :: better :: const better = (xr: number, xi: number, yr: number, yi: number) => (isMax ? cgt(yr, yi, xr, xi) : cgt(xr, xi, yr, yi)); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -79,15 +84,10 @@
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
  },
- "src/runtime/numpy.ts :: binary :: const outside = dt.kind !== \"b\" && (dt === D.uint64 ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
+ "src/runtime/numpy.ts :: binary :: const outside = dt.kind !== \"b\" && (dt.name === \"uint64\" ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
- },
- "src/runtime/numpy.ts :: bufferNoCopy :: raise(T.NotImplementedError, \"an array sharing a bytearray's or memoryview's memory (copy=False) is not supported yet: Sagebrush's arrays copy a buffer's items\"); #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "not a cap: copy=False of a bytearray or memoryview asks for an array sharing the buffer's memory, which Sagebrush's arrays (copies of a buffer's items) don't do yet; refused rather than silently copied"
  },
  "src/runtime/numpy.ts :: cLongRange :: const MINMAX_OPS: Record<string, boolean> = { maximum: true, minimum: true, fmax: true, fmin: true }; #0": {
   "class": "none",
@@ -134,10 +134,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
- "src/runtime/numpy.ts :: conj :: if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
+ "src/runtime/numpy.ts :: constantCopy :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+  "reason": "refuses nothing: a bytes object's 64-bit integers that native storage cannot hold are left in the bytes, and only an operation that reads such a value refuses it"
  },
  "src/runtime/numpy.ts :: constructor :: (seq.start > I64MAX) !== (last > I64MAX)) invalidIndex(); #0": {
   "class": "none",
@@ -374,12 +374,12 @@
   "owner": "python",
   "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
  },
- "src/runtime/numpy.ts :: ost :: fn(\"amax\", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask))); #0": {
+ "src/runtime/numpy.ts :: ost :: fn(\"amax\", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask))); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial=, the fmax tie flag, and the model/src/mask arguments of the into-out path (B74)"
  },
- "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), true)); #0": {
+ "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(loopArray(asarray(a)), opt(axis), true)); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
@@ -479,10 +479,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
- "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+ "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
+  "reason": "The dtype conversion passes on errors for a flat iterator, an unknown name or an unsupported dtype."
  },
  "src/runtime/numpy.ts :: ssize :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
   "class": "none",
@@ -564,11 +564,6 @@
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: datetime64/timedelta64, bytes ('S') and void ('V') dtypes, which sagebrush's numpy doesn't have, are refused with NotImplementedError, never 'not understood' or computed as another dtype"
  },
- "src/runtime/numpy.ts :: toDtype :: if (n && !bigEndianOk && x.startsWith(\">\") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
- },
  "src/runtime/numpy.ts :: builtinClassSpec :: if (c === T.bytes || c === T.memoryview) raise(T.NotImplementedError, `dtype ${c === T.bytes ? \"bytes ('S')\" : \"memoryview ('V')\"}: ${c === T.bytes ? \"bytes\" : \"void\"} arrays are not supported by sagebrush's numpy yet`); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
@@ -643,6 +638,91 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the fast kernel's expression for NumPy's maximum loop (the NaN operand itself, else the larger), not a limit"
+ },
+ "src/runtime/numpy.ts :: bufferBytes :: if (anyArray(buffer)) raise(T.NotImplementedError, \"object and string ndarray buffers are not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory requires numeric arrays\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (!dt) return raise(T.NotImplementedError, `array from memoryview format '${mv.fmt}' is not supported`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: toDtype :: raise(T.NotImplementedError, \"structured array dtypes are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: convertArray :: if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's ndmin check against its maximum number of dimensions."
+ },
+ "src/runtime/numpy.ts :: field :: if (Obj.isinstance(data, T.int)) raise(T.NotImplementedError, \"__array_interface__ integer data pointers are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "An integer address cannot identify managed storage."
+ },
+ "src/runtime/numpy.ts :: field :: if (data === undefined || data === null) raise(T.NotImplementedError, \"__array_interface__ without a data buffer is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: field :: if (descr != null && !O.eqBool(descr, [tuple([\"\", type])])) raise(T.NotImplementedError, \"__array_interface__ descr is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: field :: if (field(\"version\") !== undefined && !O.eqBool(field(\"version\"), 3)) raise(T.NotImplementedError, \"only __array_interface__ version 3 is supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: field :: raise(T.NotImplementedError, \"__array_interface__ integer data pointers are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "An integer address cannot identify managed storage."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (buffer.dt.name !== dt.name || dt.order === \">\" || odd || off % width !== 0n) raise(T.NotImplementedError, \"reinterpreting native int64 or uint64 ndarray buffers is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (iface) raise(T.NotImplementedError, \"__array_interface__ outside the supplied buffer is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "A view cannot address bytes beyond its storage."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (off < 0n) raise(T.NotImplementedError, \"negative buffer offset before the start of storage is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "A view cannot address bytes beyond its storage."
+ },
+ "src/runtime/numpy.ts :: makeArray :: if (steps && !available && bytes && dims.length && lo >= 0n && hi <= bytes) raise(T.NotImplementedError, \"strides over an empty buffer cannot address nonempty data\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "A view cannot address bytes beyond its storage."
+ },
+ "src/runtime/numpy.ts :: ndarrayCtor :: if (off > INTP_MAX || off < -INTP_MAX - 1n) raise(T.OverflowError, \"int too big to convert\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Offset conversion checks the signed integer range accepted by NumPy."
+ },
+ "src/runtime/numpy.ts :: newByteOrder :: if (dt instanceof StrDType) raise(T.NotImplementedError, \"newbyteorder for Unicode dtypes is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Unicode arrays store strings and have no swappable byte representation."
+ },
+ "src/runtime/numpy.ts :: hits :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
  },
  "src/runtime/numpy.ts :: getitem :: && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && key.ndim > 0 && (key.ndim === 1 || key.isC())) { #0": {
   "class": "none",

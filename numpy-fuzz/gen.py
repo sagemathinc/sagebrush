@@ -163,7 +163,7 @@ V0_FUNCTIONS = {k: v.split() for k, v in V0_FUNCTIONS.items()}
 UNCATALOGED = set("""asanyarray empty_like true_divide remainder float_power negative positive absolute
 reciprocal equal not_equal less less_equal greater greater_equal fmin logical_or logical_xor signbit
 bitwise_and bitwise_or bitwise_xor invert left_shift right_shift exp2 arcsinh arccosh arctanh
-deg2rad rad2deg copysign logaddexp conjugate asfortranarray ndarray generic""".split())
+deg2rad rad2deg copysign logaddexp conjugate asfortranarray generic""".split())
 ABSENT = set("fmod divmod ldexp frexp modf logaddexp2".split())
 # Registry entries that can leave storage uninitialized (census rule 5).
 UNINIT_SOURCES = {"empty", "empty_like"} | set(UFUNC_TABLE)
@@ -1898,7 +1898,7 @@ UFUNC_UNDEFINED = "the elements where the broadcast where= mask is False, when w
 
 def _registry():
     reg = []
-    ndarray = {"via": {"uncataloged": "numpy.ndarray"}}
+    ndarray = {"via": catalog_form("ndarray")}
     builders = [
         ("build.C", "numpy.array", (), False),
         ("build.F", {"uncataloged": "numpy.asfortranarray"}, (), True),
