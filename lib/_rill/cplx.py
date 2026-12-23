@@ -131,9 +131,27 @@ def _cdiv(a, b, c, d):
     if None not in (a, b, c, d) and all(map(math.isfinite, (a, b, c, d))):
         return _divide(a, b, c, d)
     num, den = ([abs(p) for p in z if p is not None and p != 0 and math.isfinite(p)] for z in ((a, b), (c, d)))
-    if any(p > 2.0 ** 1000 or p < _DBL_MIN for p in num + den) or num and den and max(num) / 2.0 ** 1000 > max(den):
+    if (any(p > 2.0 ** 1000 or p < _DBL_MIN for p in num + den) or num and den and max(num) / 2.0 ** 1000 > max(den)) \
+            and not _steps_hold(a, b, c, d):
         # (a sum or a quotient of the finite parts can leave the range of doubles)
         raise NotSupported("complex division with a step outside the range of doubles")
+    return _steps(a, b, c, d)
+
+
+def _steps_hold(a, b, c, d):
+    """Whether R 4.5.3's quotient is _steps' even where a step leaves the range of doubles: no part missing, NaN or
+    subnormal, and a divisor whose larger part is at least 1 and whose ratio is a normal double, 0 or infinite
+    (rill-tests/arith/test_9.R, cx-divide-overflowing-steps; 1 has no meaning of its own: below it R 4.5.3 has other
+    quotients in places, which are refused)."""
+    if any(_isnan(p) or 0 < abs(p) < _DBL_MIN for p in (a, b, c, d)):
+        return False
+    small, large = sorted((abs(c), abs(d)))
+    return math.isinf(large) and math.isfinite(a) and math.isfinite(b) or \
+        1 <= large < math.inf and (small == 0 or small / large >= _DBL_MIN)
+
+
+def _steps(a, b, c, d):
+    """The steps of Smith's method (_divide) in doubles, and C's recovery of infinities."""
     # (each step's operand order: _nan.  The branch by |c| < |d|, so a NaN part takes c's)
     if not abs(_v(c)) < abs(_v(d)):
         r = _d(d, c, 1)
@@ -164,6 +182,7 @@ def _cdiv(a, b, c, d):
 
 
 _DBL_MIN = 2.2250738585072014e-308
+_HALF_MAX = 2.0 ** 1023 * (1 - 2.0 ** -53)
 
 
 def _divide(a, b, c, d):
@@ -180,6 +199,13 @@ def _divide(a, b, c, d):
         return plain
     x, y, lost, exact = _unlimited(a, b, c, d)
     out = [x, y]
+    if (not all(map(math.isfinite, plain)) or max(abs(c), abs(d)) >= _HALF_MAX) and _steps_hold(a, b, c, d):
+        # (a divisor with a part of half the largest double or more: the steps on all four parts halved.  The double
+        # just below takes them as they are, and overflows: rill-tests/arith/test_9.R, cx-divide-overflowing-steps)
+        return _steps(*(p / 2 for p in (a, b, c, d))) if max(abs(c), abs(d)) >= _HALF_MAX else _steps(a, b, c, d)
+    if (a, b) == (1, 0) and all(map(math.isinf, out)) and min(abs(c), abs(d)) / max(abs(c), abs(d)) >= _DBL_MIN:
+        # (1 / z, a negative power's last step, past the doubles in both parts: cx-negative-power-overflows)
+        return tuple(out)
     near = lambda v, w: abs(w - v) <= abs(w) * 2.0 ** -51
     small, large = min(abs(c), abs(d)), max(abs(c), abs(d))
     if any(math.isinf(w) for w in out) and large < 1 or \
@@ -193,7 +219,8 @@ def _divide(a, b, c, d):
         # (figure 5's form is for a ratio of 0; a subnormal ratio has lost digits too: only where both agree, and for a
         # ratio of 0 other is the same)
         other = _unlimited(a, b, c, d, True)[:2]
-        if any(w != o and not near(o, w) for w, o in zip(out, other)):
+        if any(w != o and not near(o, w) or w == 0 == o and math.copysign(1, w) != math.copysign(1, o)
+               for w, o in zip(out, other)):
             raise NotSupported("complex division with a step outside the range of doubles")
     return tuple(out)
 
@@ -307,6 +334,10 @@ def _cpow(a, b, c, d):
     # (C's cpow on a part that is NA reads it as NaN: (NA+Infi)^(1+NaNi) is Inf+NaNi)
     a, b, c, d = _v(a), _v(b), _v(c), _v(d)
     lx, ly = _clog(a, b)
+    if abs(d) * abs(lx) > 2.0 ** 25 and math.isfinite(d) and 0.5 < math.hypot(a, b) ** 2 < 4:
+        # (an angle this large: the last digits of the logarithm, where R's own differ (_clog), show in the first seven
+        # of the result: 2^25 * 2 * 2^-52 is 1.5e-8)
+        raise NotSupported("a complex power with an angle this large")
     return _cexp(*_cmul(c, d, lx, ly))
 
 
@@ -364,16 +395,23 @@ def _cexp(x, y):
     try:
         m = math.exp(x)
     except OverflowError:
-        # (e^x can overflow where e^x cos y doesn't: e^(x/2) twice, x/2 being exact)
-        try:
-            h = math.exp(x / 2)
-        except OverflowError:
-            # (then e^x f is past the doubles for every normal f)
-            if any(0 < abs(f) < _DBL_MIN for f in (math.cos(y), math.sin(y))):
-                raise NotSupported("exp() of a complex number this large")
-            h = math.inf
-        return h * math.cos(y) * h, h * math.sin(y) * h
+        return _past(x, math.cos(y)), _past(x, math.sin(y))
     return m * math.cos(y), m * math.sin(y)
+
+
+def _past(x, f):
+    """e^x f where e^x alone overflows, a product that can still be a double: by e^(x/4), x/4 being exact, four times
+    (|f| is at least 2^-1074, or 0, so past x = 1455 the product overflows).  R 4.5.3's last digits can differ
+    (design/rill.md), and so whether a product next to the largest double overflows: refused there."""
+    if f == 0:
+        return f
+    if x > 1456:
+        return math.copysign(math.inf, f)
+    h = math.exp(x / 4)
+    # (the size of e^x f / 2^1024, by factors that neither overflow nor lose digits)
+    if abs((f * h * h) * 2.0 ** -500 * h * h * 2.0 ** -524 - 1) < 2.0 ** -40:
+        raise NotSupported("exp() of a complex number whose value is next to the largest double")
+    return f * h * h * h * h
 
 
 def _part(imag):

@@ -78,7 +78,7 @@ print(complex(real = 9, imaginary = 1)^complex(real = 400.5, imaginary = 0.7), d
 print(complex(real = 9, imaginary = 0)^323.5, digits = 12)
 #-- cx-power-just-not-whole
 z <- complex(real = 1.1, imaginary = 0.7)
-print(c(z^3, z^(3 + 2^-51), z^complex(real = 3, imaginary = 1e-320)), digits = 14)
+print(c(z^3, z^(3 + 2^-51), z^complex(real = 3, imaginary = 1e-320)), digits = 17)
 #-- cx-divide-digits
 a <- complex(real = c(1.1, 0.3, -2.7, 5.5, 0.1, 7.3), imaginary = c(2.3, 0.7, 1.9, -0.2, 0.9, 3.1))
 print(a / complex(real = c(3.7, 1.9, -4.1, 2.9, 0.7, 6.1), imaginary = c(-0.9, 1.3, 3.3, 1.7, 0.3, 5.9)), digits = 17)
@@ -105,3 +105,22 @@ z <- complex(real = c(1e-200, 1.5), imaginary = c(1e200, 1.797e308))
 Re(z / z)
 #-- cx-exp-past-the-largest-double
 for (x in c(709, 710, 1000, 1400)) print(exp(complex(real = x, imaginary = 1e-310)), digits = 12)
+#-- cx-divide-overflowing-steps
+b <- 2^1023; z <- complex(real = b, imaginary = b)
+z / z; z / (1+1i); (1+1i) / z; z / 2; (1e302+0i) / Inf; complex(real = Inf, imaginary = 1e302) / (2+1i)
+n <- complex(real = -1.7e308, imaginary = 1.5e308)
+n / complex(real = b, imaginary = b / 2); n / complex(real = b * (1 - 2^-53), imaginary = b / 2); n / complex(real = b * (1 - 2^-52), imaginary = b / 2)
+#-- cx-divide-sign-of-zero-refused
+1 / Re((-0.1+1e307i) / (1e308+1i))
+#-- cx-negative-power-overflows
+(1e-155+1e-156i)^(-2); (1e-155-1e-156i)^(-2); 1 / complex(real = -1e-310, imaginary = 3e-311)
+#-- cx-exp-past-1419
+exp(complex(real = 1420, imaginary = 1e-310)); exp(complex(real = 1455, imaginary = 5e-324)); exp(complex(real = 1454, imaginary = -5e-324))
+#-- cx-exp-next-to-the-largest-double-refused
+exp(complex(real = 710, imaginary = 0.9351681238115965))
+#-- cx-exp-next-to-an-overflow-refused
+exp(complex(real = 735, imaginary = 1.117561317580626e-11))
+#-- cx-power-large-angle
+0.85^1e8i; 2^1e16i; (3+4i)^1e12i
+#-- cx-power-large-angle-refused
+0.85^1e16i

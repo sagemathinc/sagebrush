@@ -100,7 +100,7 @@
    "id": "cx-power-just-not-whole",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] -0.286+2.198i -0.286+2.198i -0.286+2.198i\n"
+   "stdout": "[1] -0.28599999999999959+2.1980000000000004i\n[2] -0.28600000000000014+2.1980000000000008i\n[3] -0.28599999999999909+2.1980000000000004i\n"
   },
   {
    "id": "cx-divide-digits",
@@ -137,6 +137,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 8.21840746155e+307+0.00821840746155i\n[1] Inf+0.0223399476616i\n[1] Inf+1.97007111402e+124i\n[1] Inf+1.02866666085e+298i\n"
+  },
+  {
+   "id": "cx-divide-overflowing-steps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1+0i\n[1] Inf+0i\n[1] 1.112537e-308+0i\n[1] 4.494233e+307+4.494233e+307i\n[1] 0+0i\n[1] Inf-Infi\n[1] -0.8455281+2.091569i\n[1] -0.8455281+2.091569i\n[1] -0.8455281+Infi\n"
+  },
+  {
+   "id": "cx-divide-sign-of-zero-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n"
+  },
+  {
+   "id": "cx-negative-power-overflows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf-Infi\n[1] Inf+Infi\n[1] -Inf-Infi\n"
+  },
+  {
+   "id": "cx-exp-past-1419",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf+4.990733e+306i\n[1] Inf+Infi\n[1] Inf-1.438671e+308i\n"
+  },
+  {
+   "id": "cx-exp-next-to-the-largest-double-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.326285e+308+1.797693e+308i\n"
+  },
+  {
+   "id": "cx-exp-next-to-an-overflow-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf+Infi\n"
+  },
+  {
+   "id": "cx-power-large-angle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.8179422-0.5753003i\n[1] 0.9548539-0.2970758i\n[1] 0+0i\n"
+  },
+  {
+   "id": "cx-power-large-angle-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.08584498-0.9963085i\n"
   }
  ],
  "file": "rill-tests/arith/test_9.R",

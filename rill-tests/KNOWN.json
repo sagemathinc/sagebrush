@@ -1475,11 +1475,6 @@
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
-  "rill-tests/arith/test_4.R#cx-div-overflow": {
-   "class": "not-implemented",
-   "reason": "complex division where a step in doubles leaves their range (B)",
-   "sha256": "b212b34d4552aedc403eda953b20079b0e0dafc9a274f4a0428df07259c7863d"
-  },
   "rill-tests/arith/test_4.R#cx-div-inf": {
    "class": "not-implemented",
    "reason": "complex division where a step in doubles leaves their range (B)",
@@ -1499,6 +1494,26 @@
    "class": "libm-rounding",
    "reason": "the last digit of a quotient whose ratio is subnormal in doubles; 1 unit in the last place, the same at 15 digits",
    "sha256": "fb64786fc7f66adb0d9b838070384297b3cc12089ba03b2c6b5d7d41b1f71b67"
+  },
+  "rill-tests/arith/test_9.R#cx-divide-sign-of-zero-refused": {
+   "class": "not-implemented",
+   "reason": "complex division whose zero part has a sign that depends on lost digits (B)",
+   "sha256": "b212b34d4552aedc403eda953b20079b0e0dafc9a274f4a0428df07259c7863d"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-an-overflow-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
+  },
+  "rill-tests/arith/test_9.R#cx-power-large-angle-refused": {
+   "class": "not-implemented",
+   "reason": "a complex power whose angle is past 2^25, by a logarithm near 0 (B)",
+   "sha256": "f848d342de56617e636569458c26b40e6da10361a38b04b3b5356bffe5883fa0"
   }
  },
  "format": 1
