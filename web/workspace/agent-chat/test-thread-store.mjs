@@ -1080,37 +1080,82 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     B.store.save(B.state); go(); await sleep(60); await B.store.takeRemote(); await B.store.flush();
     check((await stored(env, "C"))?.deleted !== undefined && !B.x("C"), "a chat deleted after the clock was set back, a read of it from before coming late: gone there too", { rec: await stored(env, "C"), b: !!B.x("C") });
   }
-  // ---- many of these at once: three tabs, a clock that jumps both ways, writes refused, pages left (their write lost, or
-  // late) and loaded again. In the end all copies are the same, every message is there, a deleted chat is gone, and what
-  // each field has is no value that somebody saw and changed
+  for (const [what, [of, fast, after]] of Object.entries(pieces)) for (const n of [1, 2]) for (const how of ["cached", "refused", "a record without times"]) {
+    // (changed with the clock an hour fast; that heard by both, and the clock right again: changed in one tab, once or
+    //  twice, its write not made, and five minutes later in the other, back to what it was with the clock fast)
+    const { env, clock, tabs: [A, B], next } = await held1(2);
+    clock.t += HOUR; A.set(fast); await A.store.flush();
+    let tabs = [A, B];
+    if (how === "a record without times") {
+      const { times: _t, ...rec } = env.backend.recs.get("C"); env.backend.recs.set("C", { ...rec, rev: rec.rev + 1 });
+      tabs = []; for (let i = 0; i < 2; i++) { const g = {}, T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (g.p) await g.p; return env.backend.update(ids, fn); } } }); T.hold = () => { let go; g.p = new Promise((r) => (go = r)); return () => { g.p = null; go(); }; }; T.set = (f) => { f(T.x("C")); T.store.save(T.state); }; tabs.push(T); }
+    } else await B.store.takeRemote();
+    const [X, Y] = tabs, want = of(X.x("C"));
+    clock.t += 60_000 - HOUR; const go = X.hold();
+    X.set(after); if (n === 2) { clock.t += 1000; X.set(fast); clock.t += 1000; X.set(after); }
+    if (how !== "refused") { X.store.cached(); await sleep(5); }
+    clock.t += 300_000; Y.set(after); clock.t += 10; Y.set(fast); await Y.store.flush();
+    let got = [];
+    if (how === "refused") { go(); await X.store.flush(); for (const T of [X, Y, X]) { await T.store.takeRemote(); await T.store.flush(); } got = [X, Y].map((T) => of(T.x("C"))); }
+    got.push(of(await next()));
+    check(got.every((v) => v === want), `a ${what} changed with the clock fast; with it right, changed in one tab ${n === 1 ? "once" : "three times"}, unwritten (${how}), then in another: the later change`, { got, want });
+  }
+  for (const order of [0, 1]) {
+    // (an artifact taken out in one journal, a name in another that never saw that, the chat written since both)
+    const { clock, tabs: [A, B, C], next } = await held1(3);
+    A.hold(); B.hold();
+    const of = [() => { A.set((c) => { c.artifacts = [c.artifacts[1]]; }); A.store.cached(); }, () => { B.set((c) => { c.title = "B's"; }); B.store.cached(); }];
+    for (const f of order ? of.reverse() : of) { f(); await sleep(5); clock.t += 100; }
+    C.set((c) => c.entries.push(user("c2", "from C"))); await C.store.flush();
+    const c = await next();
+    check(bodies(c) === "other=o1" && c.title === "B's" && texts(c).join() === "one,from C", `an artifact taken out in one journal, and a name in the one ${order ? "before" : "after"} it, the chat written since: it stays out`, { a: bodies(c), title: c.title, t: texts(c) });
+  }
+  {
+    // (localStorage full: the clock's record, made at load, is written over)
+    const { env, clock, tabs: [A, B] } = await held1(2);
+    clock.t += HOUR; A.set((c) => { c.title = "fast"; }); await A.store.flush(); await B.store.takeRemote();
+    env.local.full = 30; clock.t -= HOUR;
+    A.hold(); A.set((c) => { c.title = "earlier"; }); clock.t += 1000; B.set((c) => { c.title = "later"; }); await B.store.flush();
+    check(Number(env.local.getItem("sagebrush-agents-clock-v1")) === env.backend.recs.get("C").times.by.title && B.x("C").title === "later", "the clock's record holds the last change's time", [env.local.getItem("sagebrush-agents-clock-v1"), env.backend.recs.get("C").times]);
+  }
+  // ---- many of these at once. Every field's last change is what it has in the end, in every copy, whatever the clock did
+  const without = (l, x) => (l ?? []).filter((y) => y !== x), flip = (l, x) => ((l ?? []).includes(x) ? without(l, x) : [...(l ?? []), x]);
+  const FIELDS = {
+    title: [(c) => c.title, (c, v) => { c.title = v; }],
+    mark: [(c) => c.mark, (c, v) => { c.mark = v; }],
+    art: [(c) => c.artifacts.find((a) => a.id === "report").body, (c, v) => { c.artifacts = c.artifacts.map((a) => (a.id === "report" ? art("report", v) : a)); }],
+    pin: [(c) => String(!!c.pinned), (c) => { if (c.pinned) delete c.pinned; else c.pinned = true; }],
+    other: [(c) => String(c.artifacts.some((a) => a.id === "other")), (c) => { c.artifacts = c.artifacts.some((a) => a.id === "other") ? c.artifacts.filter((a) => a.id !== "other") : [...c.artifacts, art("other", "o")]; }],
+    closed: [(c) => String((c.closed ?? []).includes("report")), (c) => { c.closed = flip(c.closed, "report"); }],
+    star: [(c) => String((c.reader?.s ?? []).includes("u:c0")), (c) => { c.reader = { ...c.reader, s: flip(c.reader?.s, "u:c0") }; }],
+  };
+  const NAMES = Object.keys(FIELDS), random = (seed) => { let x = seed * 2654435761 >>> 0; return (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }; };
+  /** A tab whose writes can be held (g.p) or refused (g.full). */
+  const gated = async (env, clock) => {
+    const g = { p: null, full: false }, T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (g.p) await g.p; if (g.full) throw new Error("full"); return env.backend.update(ids, fn); } } });
+    return Object.assign(T, { g });
+  };
+  const chatC = () => thread("C", [user("c0", "zero")], { title: "0", mark: "0", artifacts: [art("report", "0"), art("other", "o")] });
+  // ---- three tabs, a clock that jumps both ways, writes refused, pages left (their write lost, or late) and loaded again
   {
     const runs = Number(process.env.FUZZ_RUNS ?? 120), seed0 = Number(process.env.FUZZ_SEED ?? 1), bad = [];
-    const FIELDS = { title: [(c) => c.title, (c, v) => { c.title = v; }], mark: [(c) => c.mark, (c, v) => { c.mark = v; }], art: [(c) => c.artifacts[0].body, (c, v) => { c.artifacts = [art("report", v), c.artifacts[1]]; }] };
     for (let run = 0; run < runs && bad.length < 3; run++) {
-      let x = (seed0 + run) * 2654435761 >>> 0;
-      const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
-      const env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 }, log = [];
-      const open = async () => {
-        const g = { p: null, full: false }, T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (g.p) await g.p; if (g.full) throw new Error("full"); return env.backend.update(ids, fn); } } });
-        return Object.assign(T, { g });
-      };
+      const rnd = random(seed0 + run), env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 }, log = [], open = () => gated(env, clock);
       const S = await open();
-      S.state.threads.push(thread("C", [user("c0", "zero")], { title: "0", mark: "0", artifacts: [art("report", "0"), art("other", "o")] }), thread("D", [user("d0", "zero")]));
+      S.state.threads.push(chatC(), thread("D", [user("d0", "zero")]));
       S.state.current = "C"; S.store.save(S.state); await S.store.flush();
       const tabs = [S, await open(), await open()], late = [], said = ["c0"];
       let n = 0, deleted = false;
-      // (each value given: what it was put over, and all that had been put over)
-      const edits = Object.fromEntries(Object.keys(FIELDS).map((f) => [f, [{ v: "0", over: new Set() }]]));
+      const lastly = Object.fromEntries(NAMES.map((f) => [f, FIELDS[f][0](S.x("C"))])), given = { title: ["0"], mark: ["0"], art: ["0"] };
       const edit = (T, f, v) => {
-        const c = T.x("C"), [get, set] = FIELDS[f], had = edits[f].filter((e) => e.v === get(c));
-        const over = had.length === 1 ? new Set([had[0], ...had[0].over]) : new Set([...(had[0]?.over ?? [])].filter((e) => had.every((h) => h.over.has(e))));
-        if (get(c) === v) return;
-        edits[f].push({ v, over }); set(c, v); log.push(`${tabs.indexOf(T)} ${f} ${[...had.map((h) => h.v)][0]}->${v} @${clock.t - 1e12}`);
+        const c = T.x("C"), [get, set] = FIELDS[f], was = get(c);
+        if (was === v) return;
+        set(c, v); lastly[f] = get(c); given[f]?.push(v); log.push(`${tabs.indexOf(T)} ${f} ${was}->${get(c)} @${clock.t - 1e12}`);
       };
       for (let step = 0; step < 40; step++) {
         const i = rnd(3), T = tabs[i], op = rnd(20);
         clock.t += rnd(50);
-        if (op < 7) { const f = Object.keys(FIELDS)[rnd(3)]; edit(T, f, rnd(4) ? String(++n) : edits[f][rnd(edits[f].length)].v); T.store.save(T.state); }
+        if (op < 7) { const f = NAMES[rnd(NAMES.length)]; edit(T, f, rnd(4) || !given[f] ? "v" + ++n : given[f][rnd(given[f].length)]); T.store.save(T.state); }
         else if (op < 9) { const id = "m" + ++n; T.x("C").entries.push(user(id, id)); said.push(id); T.store.save(T.state); }
         else if (op < 13) { await T.store.flush(); log.push(`${i} flush${T.g.full ? " refused" : ""}`); }
         else if (op < 14) T.g.full = !T.g.full;
@@ -1133,16 +1178,55 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
       for (let i = 0; i < 4; i++) for (const T of tabs) { await T.store.takeRemote(); await T.store.flush(); }
       const F = await open(); await F.store.flush();
       const rec = await storedThread(env, "C"), all = [rec, ...[F, ...tabs].map((T) => T.x("C"))], why = [];
-      for (const [f, [get]] of Object.entries(FIELDS)) {
-        const vs = [...new Set(all.map(get))], e = edits[f], ok1 = e.some((a) => a.v === get(rec) && !e.some((b) => b.over.has(a)));
-        if (vs.length > 1) why.push(`${f} differs: ${vs}`); else if (!ok1) why.push(`${f} is ${vs[0]}, which was changed`);
-      }
+      for (const f of NAMES) { const vs = all.map(FIELDS[f][0]); if (vs.some((v) => v !== lastly[f])) why.push(`${f} is ${[...new Set(vs)]}, last changed to ${lastly[f]}`); }
       if (all.some((t) => said.some((id) => !t.entries.some((e) => e.id === id)))) why.push("a message is missing");
       if (deleted && ((await stored(env, "D")).deleted === undefined || [F, ...tabs].some((T) => T.x("D")))) why.push("a deleted chat is back");
       if (why.length) bad.push({ seed: seed0 + run, why, log: log.slice(-30) });
     }
     if (process.env.FUZZ_LOG) for (const b of bad) console.log(b.seed, b.why, b.log.join("\n  "));
-    check(!bad.length, `${runs} runs of three tabs changing, leaving and loading, the clock jumping both ways, writes refused: nothing seen and changed comes back, nothing said is lost, all copies the same`, bad.map((b) => [b.seed, b.why]));
+    check(!bad.length, `${runs} runs of three tabs changing, leaving and loading, the clock jumping both ways, writes refused: each field as it was changed last, nothing said is lost, all copies the same`, bad.map((b) => [b.seed, b.why]));
+  }
+  // ---- journals merged in every order, all by one page or each by a page of its own: always the same chat, each field as it
+  // was changed last. (Two to four tabs that change it and leave, their writes made or not; a clock set back once)
+  {
+    const runs = Number(process.env.FUZZ_ORDERS ?? 40), seed0 = Number(process.env.FUZZ_SEED ?? 1), bad = [];
+    const orders = (l) => (l.length < 2 ? [l] : l.flatMap((x, i) => orders([...l.slice(0, i), ...l.slice(i + 1)]).map((o) => [x, ...o])));
+    let most = 0;
+    for (let run = 0; run < runs && bad.length < 3; run++) {
+      const rnd = random(7919 * (seed0 + run)), env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 }, log = [];
+      const S = await gated(env, clock); S.state.threads.push(chatC()); S.state.current = "C"; S.store.save(S.state); await S.store.flush();
+      const tabs = []; for (let i = 2 + rnd(3); i > 0; i--) tabs.push(await gated(env, clock));
+      const steps = 10 + rnd(20), back = rnd(steps), said = ["c0"], lastly = Object.fromEntries(NAMES.map((f) => [f, FIELDS[f][0](S.x("C"))]));
+      if (!rnd(3)) { const { times: _t, ...rec } = env.backend.recs.get("C"); env.backend.recs.set("C", rec); } // (a record of a page that keeps no times)
+      clock.t += HOUR;
+      for (let i = 0; i < steps; i++) {
+        const w = rnd(tabs.length), T = tabs[w], op = rnd(12);
+        clock.t += 1 + rnd(5000); if (i === back) { clock.t -= HOUR; log.push("clock back"); }
+        if (op < 7) { const f = NAMES[rnd(NAMES.length)]; FIELDS[f][1](T.x("C"), "v" + i); lastly[f] = FIELDS[f][0](T.x("C")); T.store.save(T.state); log.push(`${w} ${f}=${lastly[f]}`); }
+        else if (op < 8) { T.x("C").entries.push(user("m" + i, "m" + i)); said.push("m" + i); T.store.save(T.state); }
+        else if (op < 10) { await T.store.flush(); log.push(`${w} flush`); }
+        else { await T.store.takeRemote(); log.push(`${w} hears`); }
+      }
+      for (const T of tabs) { T.g.p = new Promise(() => {}); T.store.cached(); }
+      await sleep(0);
+      const js = [...env.local.m].filter(([k]) => k.startsWith(JOURNAL_PREFIX)), rest = [...env.local.m].filter(([k]) => !k.startsWith(JOURNAL_PREFIX)), seen = new Set(), why = [];
+      most = Math.max(most, js.length);
+      for (const o of orders(js)) for (const each of [false, true]) {
+        const e2 = { backend: memoryBackend(), bus: bus(), local: kv() }, load = async () => { const F = await tab({ ...e2, now: () => clock.t }); await F.store.flush(); };
+        for (const [k, v] of env.backend.recs) e2.backend.recs.set(k, { ...v }); for (const [k, v] of env.backend.meta.map) e2.backend.meta.map.set(k, v);
+        for (const [k, v] of rest) e2.local.m.set(k, v);
+        if (each) for (const [k, v] of [...o, o[0]].filter(Boolean)) { e2.local.m.set(k, v); await load(); } // (the first once more: nothing new)
+        else { for (const [k, v] of o) e2.local.m.set(k, v); await load(); }
+        const c = await storedThread(e2, "C");
+        seen.add(JSON.stringify([NAMES.map((f) => FIELDS[f][0](c)), c.entries.map((x) => x.id).sort(), c.artifacts.map((a) => a.id + "=" + a.body).sort()]));
+        for (const f of NAMES) if (FIELDS[f][0](c) !== lastly[f]) why.push(`${f} is ${FIELDS[f][0](c)}, last changed to ${lastly[f]}`);
+        if (said.some((id) => !c.entries.some((x) => x.id === id))) why.push("a message is missing");
+      }
+      if (seen.size > 1) why.push(`${seen.size} different chats`);
+      if (why.length) bad.push({ seed: seed0 + run, why: [...new Set(why)], log });
+    }
+    if (process.env.FUZZ_LOG) for (const b of bad) console.log(b.seed, b.why, b.log.join("\n  "));
+    check(!bad.length && most > 1, `${runs} runs, the journals left merged in every order, at once and one by one: the same chat, each field as it was changed last`, [most, ...bad.map((b) => [b.seed, b.why])]);
   }
   {
     // (no storage at all: what's in the page is in it alone)
