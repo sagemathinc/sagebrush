@@ -82,6 +82,41 @@ try {
   await everywhere("a cycle over a computed output", "one", cycle, /p is 8/);
   await edit(`n("two").code = "q = 8\\nprint(q)";`);
   await mended("...mended", "one", /p is 9/, /in a cycle|p is 8/);
+  // (a 3D view kept from an earlier run (it took over 2 s: outcache.ts), so not run again by itself: off the page, the view
+  //  gives its graphics context up in a few seconds; back, it's drawn again. Without WebGL here, its picture is)
+  const scene = { version: 1, lo: [0, 0, 0], hi: [1, 1, 1], scale: [1, 1, 1], objects: [{ type: "mesh", pos: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], idx: [0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3], color: "#008080" }] }, svg = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="teal"/></svg>';
+  const slow = `import json, time
+class Solid:
+    def _repr_mimebundle_(self, **kw):
+        return {"application/vnd.sagebrush.scene3d+json": json.dumps(${J(scene)}), "image/svg+xml": ${J(svg)}, "text/plain": "SOL" + "ID"}
+u = v + 1
+time.sleep(2.5)
+Solid()`;
+  const view = () => t.ev(`(() => { const o = document.querySelector("[data-code=solid] .board-code-out"), c = o?.querySelector("canvas"), s = o?.querySelector("svg");
+    const gl = c && (c.getContext("webgl2") || c.getContext("webgl")); return { live: !!gl && !gl.isContextLost() && c.getBoundingClientRect().height > 0, picture: !!s && s.getBoundingClientRect().height > 0, text: o?.innerText ?? "" }; })()`);
+  // (its picture first, then the view, where this browser has WebGL: waited for)
+  const seen = async (ms) => { let v; for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) if ((v = await view()).live) break; return v; };
+  const items = [{ id: "solid", title: "First", code: slow }, { id: "mute", title: "Mute", code: "m = v + 2", preview: { ...preview(""), outputs: [] } }, { id: "other", title: "Second", code: "v = 7" }];
+  await open(items);
+  await t.until(`${B}.outputs().then((os) => os.find((o) => o.id === "solid").state === "" && document.querySelector("[data-code=solid] .board-code-out svg, [data-code=solid] .board-code-out canvas"))`, 60000);
+  await new Promise((r) => setTimeout(r, 1500));
+  await t.ev(`${B}.edit((d) => { d.title = "Kept"; }).then(() => 1)`);
+  await new Promise((r) => setTimeout(r, 1500));
+  await t.go(`${base}board/?doc=${encodeURIComponent("examples/live.board.json")}`);
+  await t.until(`${B}?.snapshot().doc.title === "Kept"`, 60000);
+  await t.ev(`(${B}.editing(true), 1)`);
+  await t.until(`${B}.outputs().then((os) => os.find((o) => o.id === "solid").state === "stale")`, 30000);
+  const before = await seen(6000);
+  said((before.live || before.picture) && !/because the scene/.test(before.text), `opened with a 3D view: ${J(before)}`);
+  await edit(`n("other").code = "v = u * m";`);
+  await everywhere("a cycle over a 3D view", "solid", cycle, /SOLID/);
+  await new Promise((r) => setTimeout(r, 5000));
+  await edit(`n("other").code = "v = 8";`);
+  await t.until(`${B}.outputs().then((os) => os.every((o) => o.state !== "error"))`, 30000);
+  const back = await seen(before.live ? 15000 : 3000);
+  said((await out("solid")).state === "stale" && back.live === before.live && (back.live || back.picture) && !cycle.test(back.text), `...mended: the view again, not a blank one: ${J([(await out("solid")).state, back])}`);
+  said((await out("mute")).output === "" && (await shown("mute"))?.text === "", `...and an item that had no output has none: ${J([await out("mute"), await shown("mute")])}`);
+  await t.ev("(localStorage.clear(), 1)");
   // (ids of its own in each: an item the page has already run is not held at its preview)
   // 2. opened with code that has an error, no edit
   for (const [id, name, code, re] of [["star", "import *", "from math import *\nprint(pi)", /import \*/], ["syntax", "a syntax error", "x = (1 +\nprint(x)", /SyntaxError/]]) {

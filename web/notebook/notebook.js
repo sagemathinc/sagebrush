@@ -1970,6 +1970,15 @@ export function createNotebook(root, opts = {}) {
     const code = kernel?.reactive?.submitted(cell.id);
     return cell.problem && cell.type === "code" && (code === undefined || code === cell.ta.value) ? cell.problem.map(errorText).join("\n") : null;
   };
+  // (whether an output's text says the error `m`: on lines of its own, or after an interpreter's "…Error: " and before its
+  //  "(line 2)"; not text a cell printed that happens to hold the error's words)
+  const tellsError = (text, m) => {
+    for (let i = m ? text.indexOf(m) : -1; i >= 0; i = text.indexOf(m, i + 1)) {
+      const before = text.slice(text.lastIndexOf("\n", i - 1) + 1, i), after = text.slice(i + m.length).split("\n", 1)[0];
+      if ((before === "" || /error: /i.test(before)) && /^\s*(\([^()]*\))?\s*$/.test(after)) return true;
+    }
+    return false;
+  };
   function sayProblem(cell) {
     if (opts.errorInOutput) return;
     const said = problemOf(cell), was = cell.el.querySelector(".problem"), out = cell.out.firstChild;
@@ -1977,9 +1986,8 @@ export function createNotebook(root, opts = {}) {
     const own = out && cell.errorRun?.out === out && cell.errorRun.errors === JSON.stringify(cell.problem);
     if (said === null || own) { was?.remove(); return; }
     // (a saved output that has this error, as the interpreter's own lines about it do: said once, only its fixes over it)
-    // (whole lines: not text a cell printed that happens to hold the error's words)
-    const text = `\n${[...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("")}\n`;
-    const same = cell.problem.every((e) => { const m = errorText(e).trim().replace(/^SyntaxError: /, ""); return text.includes(`\n${m}\n`) || text.includes(`\nSyntaxError: ${m}\n`); });
+    const text = [...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("");
+    const same = cell.problem.every((e) => tellsError(text, errorText(e).trim().replace(/^SyntaxError: /, "")));
     if (!same) cell.el.classList.toggle("stale", !!out);
     if (was?.sbSaid === said && was.sbSame === same) return;
     was?.remove();
@@ -2018,7 +2026,7 @@ export function createNotebook(root, opts = {}) {
       // held or slow item): the output it was drawn over is back, stale, unless something else has been drawn since)
       const over = cell.drawnOver;
       cell.drawnOver = null;
-      if (over && over.at === cell.out.firstChild) cell.out.replaceChildren(...over.nodes);
+      if (over && over.at === cell.out.firstChild) { cell.out.textContent = ""; loadOutputs(cell.out, over.outputs); }
       const ms = kernel?.reactive?.times.get(cell.id);
       const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it" }[st.why] ?? "";
       cls.add("stale");
@@ -2046,15 +2054,15 @@ export function createNotebook(root, opts = {}) {
       markEdited(cell);
       return;
     }
-    // (what this is drawn over, kept while the page shows it here: not an interact's, which ends with it)
-    const was = cell.drawnOver, first = cell.out.firstChild;
-    const nodes = !opts.errorInOutput || !first ? null : was && was.at === first ? was.nodes : cell.out.querySelector(".interact") ? null : [...cell.out.childNodes];
+    // (what this is drawn over, as it would be saved: drawn again from that, as a 3D view off the page gives its context up)
+    const was = cell.drawnOver;
+    const outputs = !opts.errorInOutput ? null : was && was.at === cell.out.firstChild ? was.outputs : cellOutputs(cell);
     forgetInteracts(cell.out);
     cell.out.textContent = "";
     cell.time.textContent = "";
     freshen(cell);
     setPrompt(cell, "[ ]");
-    const drawnOver = () => { cell.drawnOver = nodes && { at: cell.out.firstChild, nodes }; };
+    const drawnOver = () => { cell.drawnOver = outputs && { at: cell.out.firstChild, outputs }; };
     if (st.state === "cancelled") {
       cls.remove("error");
       cls.add("cancelled");

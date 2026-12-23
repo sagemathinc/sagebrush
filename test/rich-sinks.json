@@ -68,6 +68,18 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: showStatus :: if (over && over.at === cell.out.firstChild) { cell.out.textContent = \"\"; loadOutputs(cell.out, over.outputs); } #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: showStatus :: const outputs = !opts.errorInOutput ? null : was && was.at === cell.out.firstChild ? was.outputs : cellOutputs(cell); #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: drawnOver :: const drawnOver = () => { cell.drawnOver = outputs && { at: cell.out.firstChild, outputs }; }; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: ownError :: const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); }; #0": {
    "owner": "phase-2",
    "role": "host"
