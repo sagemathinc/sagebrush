@@ -1351,6 +1351,13 @@ class AlgebraicNumber:
                 if self._gen.z[0] < 0:
                     root = -root
                 return self._c[0] + self._c[1] * root
+        elif not self._is_real() and self.degree() == 2:
+            # (p + i*sqrt(d), as its trace and norm have it)
+            p, r = self.real(), self.imag()
+            q = r * r
+            if p._is_rational() and q._is_rational():
+                root = _sa().sqrt(_sa().QQ(q._q())) * _sa().SR(_sa().I)
+                return _sa().QQ(p._q()) + (root if r > 0 else -root)
         raise NotImplementedError("no exact symbolic form for this algebraic number in sagebrush")
 
     def _symbolic_(self, R=None):

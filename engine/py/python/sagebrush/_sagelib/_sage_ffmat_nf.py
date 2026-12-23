@@ -29,7 +29,16 @@ def _nf_meet(R, S, a, b):
 
 
 def _i_of(K):
-    """The square root of -1 above the real axis in the number field K, by K's embedding; None where K has none."""
+    """The square root of -1 above the real axis in the number field K, by K's embedding; None where K has none.
+    Found once for a field."""
+    try:
+        return K._own_i
+    except AttributeError:
+        i = K._own_i = _find_i(K)
+        return i
+
+
+def _find_i(K):
     import _sage_nf
     if _rel_base(K):
         i = _i_of(K.base_field())
@@ -39,22 +48,46 @@ def _i_of(K):
     n = _sage_nf._cyclo_order(K)
     if n is not None:
         return None if n % 4 else K.gen() ** (n // 4)
-    if K.degree() != 2:
+    if K.degree() == 2:
+        p, q, D = _sage_nf._more()._quadratic_parts(K.gen())
+        if D >= 0 or not _sa().QQ(-D).is_square():
+            return None
+        return (K.gen() - p) / (q * _sa().QQ(-D).sqrt())
+    if K.degree() % 2 or _sage_nf._more()._nf_real(K):
         return None
-    p, q, D = _sage_nf._more()._quadratic_parts(K.gen())
-    if D >= 0 or not _sa().QQ(-D).is_square():
+    # (with i in K, every residue degree at a prime 3 mod 4 is even: a factor of odd degree modulo one, where the
+    # polynomial stays squarefree, shows that K has no i, without factoring over K)
+    for p in (3, 7, 11, 19, 23, 31, 43, 47, 59, 67, 71, 79, 83, 103, 107, 127):
+        if K._f[-1] % p:
+            fs = list(_sa().PolynomialRing(_sa().GF(p), "y")([int(c) for c in K._f]).factor())
+            if all(e == 1 for _, e in fs) and any(g.degree() % 2 for g, _ in fs):
+                return None
+    roots = _sa().PolynomialRing(K, "y")([1, 0, 1]).roots(multiplicities=False)
+    if not roots:
         return None
-    return (K.gen() - p) / (q * _sa().QQ(-D).sqrt())
+    # (i or -i: a double tells the two apart)
+    try:
+        g = complex(str(K._emb).replace("?", "").replace(" ", "").replace("*I", "j"))
+        z = sum(float(c) * g ** k for k, c in enumerate(roots[0].list()))
+    except (ValueError, OverflowError):
+        z = 0
+    if abs(z * z + 1) > 0.01:
+        raise NotImplementedError("the square root of -1 in %r is not available in sagebrush yet" % (K,))
+    return roots[0] if z.imag > 0 else -roots[0]
 
 
 def _i_scalar(K, o):
-    """The scalar o beside a vector or matrix over the number field K. The built-in I is an element of its own field,
-    Q(I): it is K's own square root of -1 where K has one, as in Sage, else the symbolic I (Sage has no product there)."""
+    """The scalar o beside a vector, matrix or element over the number field K. The built-in a + b*I is an element of
+    its own field, Q(I): it is that combination of K's own square root of -1 where K has one, as in Sage, else the
+    symbolic a + b*I (Sage has no product there)."""
     import _sage_nf
-    if o is not _sa().I or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
+    if not getattr(o, "_gaussian", False) or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
         return o
     i = _i_of(K)
-    return _sa().SR(o) if i is None else i
+    if i is None:
+        return _sa().SR(o)
+    a, b = map(_sa().QQ, o._gaussian_parts())
+    return K(a) + K(b) * i
 
 
 def _nf_pushout(R, S):

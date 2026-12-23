@@ -439,6 +439,8 @@ class NumberField_absolute(_ParentMethods):
         other = x._K
         if self._same_embedded_root(other):
             return self._from_model(x._c)
+        if _cyclo_order(self) and len(other._uf) == 3 and other._root_sign is not None and not _cyclo_order(other):
+            return _more()._quadratic_in_cyclotomic(x, self)
         m = self._quadratic_map(other)
         if m is None:
             return None
@@ -465,7 +467,8 @@ class NumberField_absolute(_ParentMethods):
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
         if isinstance(S, NumberField_absolute):
-            return self._same_embedded_root(S) or self._quadratic_map(S) is not None or _cyclo_maps(S, self)
+            return (self._same_embedded_root(S) or self._quadratic_map(S) is not None or _cyclo_maps(S, self)
+                    or bool(_cyclo_order(self)) and self._embedded_image(S.gen()) is not None)
         if S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
@@ -1591,14 +1594,7 @@ class NumberFieldElement(_RationalValue):
                 (a, b), (q, p) = self._K._to_user(self._c), self._K._monic_quadratic()
                 return _trace_norm_hash(a, b, p, q)
             return hash(((2 * a - b * p) % P, (a * a - a * b * p + b * b * q) % P))
-        n = _cyclo_order(self._K)
-        if n is not None:
-            # (equal elements of different cyclotomic fields hash alike: by their coordinates in the
-            # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
-            # hashes, audit B1356.  One in Q(zeta3) or Q(i) hashes as an element of a quadratic field)
-            m, c = _more()._cyclo_lowest(n, self._c)
-            return _trace_norm_hash(c[0], c[1], 1 if m == 3 else 0, 1) if m in (3, 4) else hash((m, c))
-        return hash(tuple(self._c))
+        return _more()._hash(self)
 
     def multiplicative_order(self):
         """Order as a root of unity, or +Infinity."""
@@ -1630,6 +1626,9 @@ class NumberFieldElement(_RationalValue):
             y = self._K._embedded_image(other)
             if y is not None:
                 return y._c == self._c
+            y = other._K._embedded_image(self)
+            if y is not None:
+                return y._c == other._c
             # (elements of cyclotomic fields are complex numbers, compared as such, also when neither
             # field holds the other: zeta6^2 == zeta3, zeta9^3 == zeta12^4; audit B1356)
             m, n = _cyclo_order(self._K), _cyclo_order(other._K)
@@ -1651,6 +1650,11 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) and not _nf_embedded(self._K):
             return False  # (no common parent, as Sage: also N(3) == SR(3))
+        if _is_expression(other) and other._gaussian:
+            # (a + b*I is an element of its own field, not of SR: j == I is True or False)
+            from _sage_ffmat_nf import _i_scalar
+            i = _i_scalar(self._K, other)
+            return isinstance(i, NumberFieldElement) and self._c == i._c
         if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
             return _more()._embedded_value_eq(self, other)
         try:
@@ -2580,8 +2584,18 @@ def _set_embedding(K, choice):
         return sa.AA(_F(t) if isinstance(t, float) else t)
 
     x, y = exact(sa.real_part(choice)), exact(sa.imag_part(choice))
+    # Doubles leave the roots that can be the nearest (exact distances of the roots of x^4 + x + 1 take minutes).
+    try:
+        w = complex(float(x), float(y))
+        values = [complex(r) for r in roots]
+        near = [abs(z - w) for z in values]
+        bound = min(near) + 1e-9 * (1 + abs(w) + max(map(abs, values)))
+        if bound < float("inf"):
+            roots = [r for r, d in zip(roots, near) if d <= bound]
+    except OverflowError:
+        pass
     # Compare squared distances exactly, keeping the first root on a tie.
-    root = min(roots, key=lambda r: (r.real() - x)**2 + (r.imag() - y)**2)
+    root = roots[0] if len(roots) == 1 else min(roots, key=lambda r: (r.real() - x)**2 + (r.imag() - y)**2)
     K._embedded_gen = root
     K._emb = repr(root)
 

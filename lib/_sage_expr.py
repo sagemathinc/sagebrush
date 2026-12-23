@@ -1279,6 +1279,12 @@ def _ring_roots(f, x, ring):
     return p.roots()
 
 
+def _gaussian_hash(a, b):
+    """The hash of a + b*I, b != 0, for rational a and b: an element of a number field equal to it hashes so too."""
+    from _sage_nf import _trace_norm_hash
+    return _trace_norm_hash(a, b, 0, 1)
+
+
 class Expression:
     """An element of Sage's symbolic ring.
 
@@ -1542,6 +1548,8 @@ class Expression:
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
         if self._gaussian:
+            if op in ("==", "!=") and type(other).__name__ in ("NumberFieldElement", "_RelativeElement"):
+                return (other == self) == (op == "==")  # (two number field elements: True or False)
             import operator
             cmp = {"==": operator.eq, "!=": operator.ne, "<": operator.lt,
                    "<=": operator.le, ">": operator.gt, ">=": operator.ge}[
@@ -1637,6 +1645,11 @@ class Expression:
                 num, den = s[1:-1].split("/")
                 value = _Fraction(int(num), int(den))
                 h = hash(value)
+            except ValueError:
+                pass
+        elif s.startswith("z") and s.count("/") == 2 and "." not in s:
+            try:
+                h = _gaussian_hash(*(_Fraction(int(n), int(d)) for n, d in (t.split("/") for t in s[1:-1].split(";"))))
             except ValueError:
                 pass
         if h is None:
@@ -3364,11 +3377,56 @@ def _real_imag(e, k):
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
         return Expression("d%s;" % _bits(float(r[1 + k])))
-    parts = _arc_hyp_parts(e)
+    parts = _exact_parts(e)
     if parts is not None:
         return parts[k]
     c = complex(e)
     return _expr(c.imag if k else c.real)
+
+
+# (the length, serialized, past which the exact parts of a product or a power give way to doubles)
+_EXACT_PARTS_SIZE = 4000
+
+
+def _exact_parts(e):
+    """The exact real and imaginary parts of a constant built by sums, products and integer powers from real
+    constants and Gaussian rationals, as Sage's: those of sqrt(2) + I are sqrt(2) and 1, where a double lost the
+    exact value. None for anything else."""
+    t = e._op()[0]
+    zero = Expression("n0/1;")
+    if e._s.startswith("z"):
+        return e.real(), e.imag()
+    if e.is_numeric():
+        return (e, zero) if e._s.startswith("n") else None
+    if t in ("add", "mul"):
+        a, b = (zero, zero) if t == "add" else (Expression("n1/1;"), zero)
+        for o in e.operands():
+            p = _exact_parts(o)
+            if p is None:
+                return None
+            a, b = (a + p[0], b + p[1]) if t == "add" else (a*p[0] - b*p[1], a*p[1] + b*p[0])
+            if len(a._s) + len(b._s) > _EXACT_PARTS_SIZE:
+                return None
+        return a, b
+    if _is_real(e):
+        return e, zero
+    if t == "pow":
+        x, n = e.operands()
+        n = _py_number(n._s) if n._s.startswith("n") else None
+        p = _exact_parts(x) if n is not None and n.denominator == 1 and abs(n) <= 64 else None
+        if p is None:
+            return None
+        c, d = p
+        if n < 0:
+            m = (c*c + d*d).expand()
+            c, d = c / m, -d / m
+        a, b = Expression("n1/1;"), zero
+        for _ in range(abs(int(n))):
+            a, b = (a*c - b*d).expand(), (a*d + b*c).expand()
+            if len(a._s) + len(b._s) > _EXACT_PARTS_SIZE:
+                return None
+        return a, b
+    return _arc_hyp_parts(e)
 
 
 def _arc_hyp_parts(e):
