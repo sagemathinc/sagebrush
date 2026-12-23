@@ -24,7 +24,7 @@ const ok = (c, m, d) => {
 
 const T = mkdtempSync(join(tmpdir(), "sbstore-w-"));
 const ADMIN = randomBytes(32).toString("base64url");
-const built = await Bun.build({ entrypoints: [join(HERE, "../worker.ts")], target: "browser", format: "esm" });
+const built = await Bun.build({ entrypoints: [join(HERE, "../worker.ts")], target: "browser", format: "esm", external: ["cloudflare:workers"] });
 if (!built.success) {
   console.log("FAIL the Worker entry doesn't bundle", built.logs);
   process.exit(1);
@@ -37,10 +37,11 @@ const req = process.env.SB_MINIFLARE_DIR
 const { Miniflare, convertV4MiniflareOptions } = req("miniflare");
 const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port: 0,
-  r2Persist: join(T, "r2"),
+  resourcePersistencePath: join(T, "persist"),
   workers: [{
     name: "store", modules: true, script, compatibilityDate: "2026-10-01",
     r2Buckets: ["BUCKET"],
+    durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
     bindings: { STORE_KEY: randomBytes(32).toString("base64url"), ADMIN_KEY: ADMIN, OPEN_CREATE: "1" },
   }],
 }));
