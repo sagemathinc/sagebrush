@@ -34,11 +34,21 @@ function open(): Promise<IDBDatabase> {
   return (db = mine);
 }
 
-const checked = (v: unknown): string | null => {
-  if (v === undefined) return null;
+const checked = (v: unknown): string => {
   if (typeof v !== "string" || !COMMITMENT.test(v)) throw new Error("This browser's record of a volume's key can't be read.");
   return v;
 };
+/** What is kept under `k`: null if there is no record. A cursor tells that from a damaged record holding `undefined`,
+ *  which get() answers alike. `then` runs in the same transaction, and may write. */
+function read(s: IDBObjectStore, k: string, then?: (found: { v: unknown } | null) => void): { found: { v: unknown } | null; request: IDBRequest } {
+  const request = s.openCursor(IDBKeyRange.only(k)), out = { found: null as { v: unknown } | null, request };
+  request.onsuccess = () => {
+    const c = request.result;
+    out.found = c ? { v: c.value } : null;
+    then?.(out.found);
+  };
+  return out;
+}
 
 /** The first-seen commitments of one account's volumes. */
 export function firstSeen(account: string): FirstSeen {
@@ -49,19 +59,18 @@ export function firstSeen(account: string): FirstSeen {
   };
   return {
     async get(vid) {
-      const k = slot(vid), r = (await open()).transaction(STORE, "readonly").objectStore(STORE).get(k);
-      await new Promise<void>((ok, no) => { r.onsuccess = () => ok(); r.onerror = () => no(r.error); });
-      return checked(r.result);
+      const k = slot(vid), s = (await open()).transaction(STORE, "readonly").objectStore(STORE);
+      const found = await new Promise<{ v: unknown } | null>((ok, no) => { const r = read(s, k, ok); r.request.onerror = () => no(r.request.error); });
+      return found && checked(found.v);
     },
     async keep(vid, commitment) {
       const k = slot(vid);
-      if (checked(commitment) === null) throw new Error("not a commitment");
+      if (typeof commitment !== "string" || !COMMITMENT.test(commitment)) throw new Error("not a commitment");
       // (read and written in one transaction, which no other tab's can come between. "strict": on the disk before the
       // volume is written under this key)
-      const tx = (await open()).transaction(STORE, "readwrite", { durability: "strict" }), s = tx.objectStore(STORE), r = s.get(k);
-      r.onsuccess = () => { if (r.result === undefined) s.put(commitment, k); };
+      const tx = (await open()).transaction(STORE, "readwrite", { durability: "strict" }), s = tx.objectStore(STORE), r = read(s, k, (found) => { if (!found) s.put(commitment, k); });
       await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
-      return checked(r.result) ?? commitment;
+      return r.found ? checked(r.found.v) : commitment;
     },
   };
 }
