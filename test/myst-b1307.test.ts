@@ -642,6 +642,7 @@ test("#14324: a caption with a picture: its other ** and __ stay, only the empha
     [`**${I}** cap`, "cap"], [`*${I} cap*`, "cap"], [`*cap ${I}*`, "cap"], [`${I}*cap*`, "cap"], [`[*${I}*](u) t`, "t"], [`_${I}_ snake_case`, "snake_case"],
     [`${I}**a_b**`, "a_b"], [`**a**${I}**b**`, "ab"], [`${I}**foo **bar** baz**`, "foo bar baz"], [`${I}x**2 + y**2`, "x2 + y2"], [`${I}a__b__c`, "a__b__c"],
     [`${I}f(**kw) and g(**kw)`, "f(**kw) and g(**kw)"], [`${I}x**2 ** 3`, "x**2 ** 3"], [`${I}*a_b*`, "a_b"],
+    [`${I}[3*3](a.png) vs [5*5](b.png)`, "3*3 vs 5*5"], [`${I}[**A**](a.png)[**B**](b.png)`, "AB"], [`a [${I} b](u)`, "a b"],
   ]) assert.equal(inlineText(caption, true).trim(), name, caption);
   // (two pictures with a space between them are a caption, so their figure has a number; one alone, or two that touch or have a hard break between, aren't)
   const next = (caption: string) => one(`\`\`\`{figure} q.png\n:name: a\n\n${caption}\n\`\`\`\n\n\`\`\`{figure} q.png\n:name: b\n\nLast\n\`\`\`\n`, 1).idx.labels.get("b")?.number;
@@ -656,6 +657,8 @@ test("#14324: emphasis in a title or caption as CommonMark reads it", () => {
   for (const [s, want] of [
     ["*foo**bar***", "foobar"], ["***foo** bar*", "foo bar"], ["*foo **bar** baz*", "foo bar baz"], ["**foo*bar**", "foo*bar"], ["foo***bar***baz", "foobarbaz"], ["*(**foo**)*", "(foo)"], ["_foo_bar_baz_", "foo_bar_baz"],
     ["пристаням_стремятся_", "пристаням_стремятся_"], ["C* overview and C* use", "C* overview and C* use"], ["*nix and snake_case", "*nix and snake_case"], ["** not bold **", "** not bold **"], ["****foo****", "foo"], ["*foo__bar_*", "foo__bar_"], ["**`a*b`** c", "a*b c"], ["a*\"foo\"*", "a*\"foo\"*"], ["*$a$*b", "*$a$*b"],
+    // (a link is read on its own, and an escaped character is only itself)
+    ["[3*3](small.png) vs [5*5](large.png) kernels", "3*3 vs 5*5 kernels"], ["[**A**](a.png)[**B**](b.png)", "AB"], ["*[a*](u) b*", "a* b"], ["**[a](u)** [*b*](v)", "a b"], ["*a [b](u)*c", "*a b*c"], ["**a\\*b**", "a*b"], ["snake\\_case\\_name", "snake_case_name"], ["[a\\]b](u) \\[c](u)", "a]b [c](u)"], ["[`a*b`](u)*c*", "a*bc"],
   ]) assert.equal(inlineText(s), want, s);
   const t0 = Date.now();
   for (const u of ["*a ", "a* ", "_a ", "*a_ ", "**a *b", "a**b", "*", "_ *", "a*b_c** "]) inlineText(u.repeat(40000), true);

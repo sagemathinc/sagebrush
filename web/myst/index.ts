@@ -176,7 +176,9 @@ export function inlineText(s: string, noAlt = false): string {
   const code: string[] = [];
   let t = codeSpans(s.replace(/[\u0000\u0001]/g, "").replace(/\s+/g, " ").trim(), code)
     // (math, $...$ or $$...$$, likewise kept as written, dollars included: "$x<y$" is no tag, "$a*b*c$" no emphasis)
-    .replace(/\$\$[^$]+\$\$|\$(?![\s$])[^$]*?[^\s\\$]\$|\$[^\s$]\$/g, (m) => `\u0000${code.push(m) - 1}\u0000`);
+    .replace(/\$\$[^$]+\$\$|\$(?![\s$])[^$]*?[^\s\\$]\$|\$[^\s$]\$/g, (m) => `\u0000${code.push(m) - 1}\u0000`)
+    // (an escaped character is that character, never Markdown: "a\*b", "snake\_case")
+    .replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => `\u0000${code.push(c) - 1}\u0000`);
   if (noAlt) {
     // (a picture as CommonMark reads one: its address without spaces unless in <...> (one level of parentheses; read
     // once, no backtracking into it), then an optional title; then a link it leaves empty, dropped too: where one was is
@@ -184,16 +186,16 @@ export function inlineText(s: string, noAlt = false): string {
     t = t.replace(/!\[[^[\]]*\]\( ?(?:<[^<>]*>|(?=((?:[^()\s]|\([^()\s]*\))*))\1)(?: (?:"[^"]*"|'[^']*'|\([^()]*\)))? ?\)/g, "\u0001")
       .replace(/\[( ?\u0001(?: ?\u0001)* ?)\]\((?:[^()]|\([^()]*\))*\)/g, "$1");
   }
-  t = t
-    // (a link or picture: its text; brackets inside it end the try at once; its address may hold one level of
+  const back = (x: string) => x.replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[+n]);
+  // (an inline HTML tag, "<em>", "</span>", "<br/>": dropped, its text kept)
+  // (a quoted attribute may hold ">", not "<", so each try ends at the next "<")
+  const read = (x: string) => noEmphasis(x.replace(/`+/g, "").replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?\/?>/g, ""));
+  t = back(read(t
+    // (a link or picture: its text, read on its own and set aside, since emphasis never goes over a link's edge
+    // ("[3*3](u) vs [5*5](v)"); brackets inside it end the try at once; its address may hold one level of
     // parentheses)
-    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
-    .replace(/`+/g, "")
-    // (an inline HTML tag, "<em>", "</span>", "<br/>": dropped, its text kept)
-    // (a quoted attribute may hold ">", not "<", so each try ends at the next "<")
-    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?\/?>/g, "");
-  t = noEmphasis(t);
-  t = (noAlt ? t.replace(/\u0001/g, "").replace(/ {2,}/g, " ") : t).replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[+n]);
+    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, (_, x: string) => `\u0000${code.push(back(read(x))) - 1}\u0000`)));
+  if (noAlt) t = t.replace(/\u0001/g, "").replace(/ {2,}/g, " ");
   if (t.trim() || !noAlt || !t) return t.trim();
   // (pictures alone with a space between them: a caption of that space, which numbers its figure; a hard line break
   // between two is none)
