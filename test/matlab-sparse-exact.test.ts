@@ -64,6 +64,7 @@ test("spdiags: the result's class, long constant diagonals, and arguments it ref
 test("sparse: a named class, the default room, the largest size, and subscripts of two classes", () => {
   checks([
     ["S = sparse(2, 3, \"logical\");", "islogical(S) && issparse(S) && isequal(size(S), [2 3]) && nnz(S) == 0 && isa(sparse(1,1,'single'), 'single')"],
+    ["S = sparse([1 0;0 2]); B = blkdiag(S, 3);", "issparse(B) && isequal(full(B), diag([1 2 3])) && issparse(blkdiag(S, speye(2))) && issparse(blkdiag([1 2], S)) && ~issparse(blkdiag(1, 2))"],
     ["", "nzmax(sparse([1 2],[1 2],[1 0])) == 2 && nzmax(sparse(3,3)) == 1 && isequal(size(sparse(2^47,1)), [2^47 1])"],
   ]);
   errors([
