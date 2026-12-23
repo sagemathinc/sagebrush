@@ -48,7 +48,7 @@ def fseek_(fid, offset, origin=Char("bof")):
 
 
 # (a number with a decimal point is not an integer, nor is 08 an octal one: %d and %i match nothing there, MathWorks'
-# answer 98326.  _scan_format allows the point where the format has one next, as in %d.%d)
+# answer 98326.  _scan_format allows the point where the format has one next, as in %d.%d or, repeated, .%d)
 _SCAN_NUM = {
     "d": r"[+-]?[0-9]+(?![0-9]|\.[0-9])", "u": r"[+-]?[0-9]+(?![0-9]|\.[0-9])", "o": r"[+-]?[0-7]+",
     "x": r"[+-]?(?:0[xX])?[0-9a-fA-F]+",
@@ -102,7 +102,7 @@ def _scan_format(fmt, name):
             key = "f" if code in ("e", "g") else code[-1]
             pattern = _SCAN_NUM.get(key, "[^" + _WSPACE + "]+" if key == "s" else r"[\s\S]+")
         i += spec.end()
-        if fmt.startswith(".", i):
+        if code[-1] in "dui" and (fmt[i] if i < len(fmt) else fmt[0]) == ".":
             pattern = pattern.replace(r"|\.[0-9]", "")
         parts.append((code, _re.compile(pattern), bool(skip), width))
     if not any(p[1] for p in parts):
@@ -126,7 +126,7 @@ def _scan_value(code, s):
 
 @_bi("fscanf")
 def fscanf_(nargout, fid, fmt, size=None):
-    result, fields, _, _ = _scan("fscanf", _fh(fid), "", fmt, size)
+    result, fields, _, _, _ = _scan("fscanf", _fh(fid), "", fmt, size)
     return result if nargout <= 1 else [result, fields]
 
 
@@ -144,16 +144,16 @@ def sscanf_(nargout, s, fmt, size=None):
         raise _err("First argument must be a text scalar.", "MATLAB:badstringarg1_mx")
     if not _istext(fmt) or _text(fmt) is None:
         raise _err("Invalid format.", "MATLAB:badformat_mx")
-    result, fields, failed, pos = _scan("sscanf", None, data, fmt, size)
+    result, _, count, failed, pos = _scan("sscanf", None, data, fmt, size)
     if nargout <= 1:
         return result
     message = "Input file or string does not contain specified format." if failed else ""
-    return [result, fields, Char(message), float(pos + 1)]
+    return [result, count, Char(message), float(pos + 1)]
 
 
 def _scan(name, fh, data, fmt, size=None):
-    """the fields of the stream fh, or of the text data without one, in the format: (the array, the number of fields,
-    whether they ended at a mismatch, the position in data after them)"""
+    """the fields of the stream fh, or of the text data without one, in the format: (the array, the numbers of fields
+    and of elements read, whether they ended at a mismatch, the position in data after them)"""
     parts = _scan_format(_m._escapes(_text(fmt)), name)
     codes = {code for code, pattern, _, _ in parts if pattern is not None}
     text = codes <= {"s", "c", "["}
@@ -249,8 +249,8 @@ def _scan(name, fh, data, fmt, size=None):
             fh.seek(start + nbytes(data[:pos]))
             fh.eof = ended
     count = len(vals)
-    if fields < want and not numbers and codes & {"c", "s", "["}:
-        # (a format of text and numbers that stopped before any number: what was read is text, sscanf's page)
+    if fields < want and not numbers and (failed or count):
+        # (stopped before any number: what was read is text, sscanf's page, and '' when it is nothing, answer 98326)
         text = True
     if count == 0:
         shape = (0, 0)
@@ -264,7 +264,7 @@ def _scan(name, fh, data, fmt, size=None):
     else:
         shape = (count, 1) if text else (1, count)
     a = np.array(vals, dtype=dtype).reshape(shape)
-    return (Char(a) if text else _box(a)), float(fields), failed, pos
+    return (Char(a) if text else _box(a)), float(fields), float(count), failed, pos
 
 
 _m._lazy_loaded("_matlab_fileio")

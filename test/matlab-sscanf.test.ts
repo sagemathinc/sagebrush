@@ -46,6 +46,27 @@ test("sscanf: %d stops at a decimal point and %i at 08, but a point in the forma
   ]);
 });
 
+test("sscanf and fscanf: a period after a conversion, or first in a format that repeats", () => {
+  check([
+    ["[a,n] = sscanf('3.5.1','%3f.%d'); show(a'), show(n)", "double [3.5 1]\ndouble 2"],
+    ["show(sscanf('3.5.1','%3e.%d')'), show(sscanf('3.5.1','%3g.%i')')", "double [3.5 1]\ndouble [3.5 1]"],
+    ["[a,~,~,k] = sscanf('.7.10','.%d'); show(a'), show(k), show(sscanf('.7.10','.%i')'), show(sscanf('.7.10','.%d.%d')')", "double [7 10]\ndouble 6\ndouble [7 10]\ndouble [7 10]"],
+    ["f = fopen('p.txt','w'); fprintf(f,'.7.10'); fclose(f); f = fopen('p.txt'); [a,n] = fscanf(f,'.%d'); show(a'), show([n ftell(f)]), fclose(f);", "double [7 10]\ndouble [2 5]"],
+    ["f = fopen('p.txt','w'); fprintf(f,'3.5.1'); fclose(f); f = fopen('p.txt'); [a,n] = fscanf(f,'%3f.%d'); fclose(f); show(a'), show(n)", "double [3.5 1]\ndouble 2"],
+  ]);
+});
+
+test("sscanf: n counts elements, and nothing read is ''", () => {
+  check([
+    ["[a,n] = sscanf('abc','%3c'); show(a), show(n), [a,n] = sscanf('abc 7','%s %d'); show(a'), show(n)", "char 'abc'\ndouble 3\ndouble [97 98 99 7]\ndouble 4"],
+    ["[a,n] = sscanf('1 2 3','%d',[2 2]); show(a), show(n), [~,n] = sscanf('12 ab','%*d %s'); show(n)", "double [1 3;2 0]\ndouble 3\ndouble 2"],
+    ["a = sscanf('2.34','%3d'); disp(class(a)), disp(size(a)), a = sscanf('08','%4i'); disp(class(a)), disp(size(a))", "char\n     0     0\nchar\n     0     0"],
+    ["disp(class(sscanf('','%d'))), disp(class(sscanf('5 x','%*d %d')))", "double\ndouble"],
+    ["show(sscanf('silj 90 ME102-014830 G','%*[^-+]%f G',1)), show(sscanf('a b','%[^ ]')), show(sscanf(sprintf('a b\\nc'),'%[^\\n]'))", "double -14830\nchar 'a'\nchar 'a b'"],
+    ["show(sscanf('9007199254740993','%ld'))", " sscanf: inexact 64-bit integers are not supported in Sagebrush yet."],
+  ]);
+});
+
 test("sscanf: literals, widths, skipped fields and bracket patterns", () => {
   check([
     ["show(sscanf('10:20:30','%d:%d:%d')'), show(sscanf('1, 2, 3','%f,')'), show(sscanf('5%','%d%%'))", "double [10 20 30]\ndouble [1 2 3]\ndouble 5"],

@@ -113,7 +113,7 @@
       }
     ],
     "differs": [
-      "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. White space listed in a bracket pattern is refused. Inexact 64-bit integer results are refused."
+      "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. White space listed in a bracket pattern without `^` is refused. Inexact 64-bit integer results are refused."
     ],
     "tags": [
       "files"
