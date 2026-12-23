@@ -127,6 +127,18 @@
   "web/fallback/octave-checks.mjs :: outputs :: const outputs = () => nb.cells().map(c => c.out.textContent.trim()); #0": {
    "owner": "phase-2",
    "role": "selftest"
+  },
+  "web/notebook/notebook.js :: holdsOutput :: const holdsOutput = (cell, st) => !!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id)) #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: holdsOutput :: && cell.out.textContent.trim() !== st.errors.map(errorText).join(\"\\n\").trim()); #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: saysError :: const saysError = (cell, e) => cell.out.textContent.includes(errorText(e).replace(/^SyntaxError: /, \"\")); #0": {
+   "owner": "phase-2",
+   "role": "host"
   }
  },
  "sinks": {

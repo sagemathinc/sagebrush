@@ -120,7 +120,7 @@ try {
 
   // 2b. an output computed here, in MATLAB, then a language that can't run, code the parser can't read, and back
   {
-    await notebook(["a = 1"]);
+    const { act } = await notebook(["a = 1"]);
     await t.ev(`(${NB}.setMode("matlab"), 1)`);
     await t.until(settled);
     await t.ev(`(async () => { const c = ${cellJs("c0")}; ${NB}.setInput(c, "disp(41 + 1)"); await ${NB}.run(c); })()`, 60000);
@@ -130,8 +130,13 @@ try {
     const after = await out();
     said(ran === "42" && after === ran, `an output computed here survives the languages switched, its code unreadable: ${J([ran, after])}`);
     await t.ev(`(async () => { const c = ${cellJs("c0")}; await ${NB}.run(c); })()`, 60000);
-    await t.until(`/rror/.test(${cellJs("c0")}.out.textContent)`, 20000).catch(() => {});
-    said(/rror/.test(await out()) && await t.ev(`!${cellJs("c0")}.el.querySelector(".out.note")`), `...until that cell runs: its own error, once: ${J(await out())}`);
+    await t.until(`/unexpected/.test(${cellJs("c0")}.out.textContent)`, 20000).catch(() => {});
+    said(/unexpected/.test(await out()) && await t.ev(`!${cellJs("c0")}.el.querySelector(".out.note")`), `...until that cell runs: its own error, once: ${J(await out())}`);
+    const own = await out();
+    await t.ev(`(async () => { const nb = ${NB}; nb.flush(); await nb.saved(); })()`, 60000);
+    await act.reload();
+    await t.until(settled);
+    said(await out() === own && await t.ev(`!${cellJs("c0")}.el.querySelector(".out.note")`), `...and opened again, still once: ${J(await t.ev(`${cellJs("c0")}.el.innerText`))}`);
   }
 
   // 3. random sequences

@@ -1849,6 +1849,8 @@ export function createNotebook(root, opts = {}) {
   // (`cell.held`: its output is from another language; an output that is the same error, saved, is drawn again as itself)
   const holdsOutput = (cell, st) => !!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id))
     && cell.out.textContent.trim() !== st.errors.map(errorText).join("\n").trim());
+  // (an error run and shown there already, with the interpreter's own lines about it, needs no note)
+  const saysError = (cell, e) => cell.out.textContent.includes(errorText(e).replace(/^SyntaxError: /, ""));
   const dropNote = (cell) => { cell.note?.remove(); cell.note = null; };
   function showStatus(cell, st) {
     const cls = cell.el.classList;
@@ -1918,7 +1920,7 @@ export function createNotebook(root, opts = {}) {
         markEdited(cell);
         return;
       }
-      for (const e of st.errors) diagnostic(box, () => errorText(e));
+      for (const e of st.errors) if (!held || !saysError(cell, e)) diagnostic(box, () => errorText(e));
       // the fix of a name several cells define: the later definitions get new names, in page order
       const names = [...new Set(st.errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
       if (names.length && opts.analyzer?.rename && !locked()) {
@@ -1932,6 +1934,7 @@ export function createNotebook(root, opts = {}) {
           };
         }
       }
+      if (held && !box.firstChild) dropNote(cell);
       markEdited(cell);
     }
   }
