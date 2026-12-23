@@ -98,9 +98,27 @@ export class SyncAccount extends BaseAccount {
     if (turn) await turn;
     return super.webSocketMessage(ws, raw);
   }
+  // Postpone this account's alarm while a test observes a pending pin or a lost answer's charge.
+  private alarmGate?: { wait: Promise<void>; open: () => void; waiting: boolean };
+  async testGateAlarm(a: { on: boolean }): Promise<void> {
+    this.alarmGate?.open();
+    this.alarmGate = undefined;
+    if (a.on) {
+      let open!: () => void;
+      const wait = new Promise<void>((resolve) => (open = resolve));
+      this.alarmGate = { wait, open, waiting: false };
+    }
+  }
+  async testAlarmWaiting(): Promise<boolean> {
+    return this.alarmGate?.waiting ?? false;
+  }
   async alarm(): Promise<void> {
     const turn = inTurn(this.slowChain, slowOf(this.env));
     if (turn) await turn;
+    if (this.alarmGate) {
+      this.alarmGate.waiting = true;
+      await this.alarmGate.wait;
+    }
     return super.alarm();
   }
 }
