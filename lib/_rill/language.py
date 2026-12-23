@@ -8,7 +8,7 @@ them.  The empty symbol (a formal without a default, an empty argument) is MISSI
 its own stack: a tree can be thousands of calls deep."""
 
 from . import fmt, mem
-from .eval import (EMPTY_DOT, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _dot_index, _Literal, _Promise,
+from .eval import (EMPTY_DOT, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _dot_index, _Literal, _Promise,
                    plain_error)
 from .parse import CONTEXT_LINE_BYTES, ParseError, Parser
 from .values import (EMPTY_ENV, MISSING, NULL, UNKNOWN_FIELD, BareFormals, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector,
@@ -1402,6 +1402,9 @@ def wrong_count(sess, f, name, call, args):
         plan = match(call, Closure("x", "table"), name)
         raise RError('argument "%s" is missing, with no default' % ("table" if "x" in plan else "x"), call)
     if name == "%*%" and n > 2:
+        # (before the two are looked at: R 4.5.3, rill-tests/lang/test_14.R matmul-more-arguments; its call isn't
+        # shown: design/rill.md, Condition calls)
+        sess.warn("more than 2 arguments passed to default method of '%*%'", PLAIN)
         return sess._apply(f, call, args[:2])
     if name != "%*%" and any(getattr(v, "attrs", None) and "class" in v.attrs for _, v in args):
         # (R's own method for a date, a factor or a data frame answers, each in its own way)

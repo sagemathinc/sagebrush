@@ -1534,6 +1534,21 @@
    "class": "not-implemented",
    "reason": "unlist() and other functions of a pairlist (a call without its function, or substitute(...())): refused where Rill has not compared them with R (A3: language objects)",
    "sha256": "1c7dfb7fffec1d2b8f55263eee5b7b98b92003879a81ab0e4b624277102cb95c"
+  },
+  "rill-tests/conditions/test_10.R#missing-argument-round": {
+   "class": "not-implemented",
+   "reason": "a missing argument's error handled as MathMissingError, which in R is the class in round(): Rill doesn't know its first class, so it is refused (A3: conditions)",
+   "sha256": "4f8cd653782ca0004c811366513f562dfcc3aacf27dc8fe0811758955398bd8d"
+  },
+  "rill-tests/conditions/test_10.R#missing-argument-log": {
+   "class": "not-implemented",
+   "reason": "a missing argument's error handled as log1Error, the class R gives in this program: Rill doesn't know its first class, so it is refused (A3: conditions)",
+   "sha256": "0b296e8746a7de8ee7bdcedf9cfa40ae0b58e9dc1e19a2dba78a8741cfe4b4e8"
+  },
+  "rill-tests/conditions/test_10.R#missing-argument-loop": {
+   "class": "not-implemented",
+   "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
+   "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
   }
  },
  "format": 1

@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "try-asks-message-again",
+   "status": 0,
+   "stderr": "",
+   "stdout": "message\ncall\ncall\nmessage\nmessage\nthen a method that gives no call\nmessage\ncall\ncall\nmessage\n"
+  },
+  {
+   "id": "missing-argument-round",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"MathMissingError\"\n"
+  },
+  {
+   "id": "missing-argument-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"log1Error\"\n"
+  },
+  {
+   "id": "missing-argument-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"getvarError\"\n"
+  },
+  {
+   "id": "missing-argument-other-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"another error\"\n[1] \"another error\"\n"
+  }
+ ],
+ "file": "rill-tests/conditions/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}
