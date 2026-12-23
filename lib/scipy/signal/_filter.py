@@ -1306,14 +1306,102 @@ def _indices(shape):
                 yield prefix + (i,)
 
 
+def _discard_imag(x):
+    warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=4)
+    return x.real
+
+
+def _refuse_fill(dtype, value=0.0):
+    if dtype.kind != "c":
+        _discard_imag(np.complex128(0))
+        try:
+            np.float64(value).astype(dtype)  # (warns of a value no integer type holds)
+        except NotImplementedError:  # (a uint64 past 2**53)
+            pass
+    raise ValueError("could not cast `fillvalue` directly to the output type (it was first converted to complex).")
+
+
+def _fill_scalar(fill, dtype):
+    # A NumPy number as astype casts it: integers wrap
+    if dtype.kind != "c" and isinstance(fill, np.complexfloating):
+        fill = _discard_imag(fill)
+    return np.asarray(fill).astype(dtype)
+
+
+def _fill_item(fill, dtype):
+    # One element of a list, or a Python scalar: a real number is truncated
+    # toward zero and must fit, a string is read as a number, Python's complex
+    # is refused, and a NumPy one loses its imaginary part with a warning.
+    if dtype.kind == "u" and isinstance(fill, np.generic) and not isinstance(fill, (str, bytes)):
+        return _fill_scalar(fill, dtype)  # (NumPy checks the range for signed types only)
+    if fill is None:
+        fill = np.nan
+    if isinstance(fill, bytes):
+        fill = fill.decode("latin-1")
+    if isinstance(fill, str):
+        fill = str(fill)
+        try:
+            fill = (int if dtype.kind in "iu" else float if dtype.kind == "f" else complex)(fill)
+        except ValueError:
+            complex(fill)  # (no number at all: this error)
+            _refuse_fill(dtype)
+    if dtype.kind == "c":
+        return fill if isinstance(fill, complex) or np.iscomplexobj(fill) else _fill_float(fill)
+    if isinstance(fill, np.complexfloating):
+        fill = _discard_imag(fill)
+    elif isinstance(fill, complex):
+        _refuse_fill(dtype)
+    if dtype.kind == "f":
+        return _fill_float(fill)
+    if not isinstance(fill, int):
+        fill = _fill_float(fill)
+    info = np.iinfo(dtype)
+    if not math.isfinite(fill) or not info.min <= int(fill) <= info.max:
+        _refuse_fill(dtype, fill)
+    return int(fill)
+
+
+def _fill_float(x):
+    if isinstance(x, (int, float)) or hasattr(type(x), "__float__") or hasattr(type(x), "__index__"):
+        return float(x)
+    raise TypeError("must be real number, not " + type(x).__name__)
+
+
+def _fill_value(fill, dtype):
+    # SciPy's cast to the output type, checked before the size: an array must
+    # cast safely, a NumPy number is cast as astype casts it (integers wrap),
+    # and anything else goes element by element.
+    if isinstance(fill, (bytearray, memoryview)):
+        fill = np.asarray(fill)
+    if isinstance(fill, np.ndarray):
+        if fill.dtype.kind in "OSU":
+            what = "array data" if fill.ndim else "scalar"
+            raise TypeError(f"Cannot cast {what} from {fill.dtype!r} to dtype('complex128') according to the rule 'safe'")
+        if not np.can_cast(fill.dtype, dtype):
+            _refuse_fill(dtype)
+        values = fill.ravel()
+    elif isinstance(fill, np.generic) and not isinstance(fill, (str, bytes)):
+        return _fill_scalar(fill, dtype)
+    elif isinstance(fill, (list, tuple, range)):
+        np.shape(fill)  # (refuses rows of unequal length)
+        values = [_fill_item(x, dtype) for x in np.asarray(fill, dtype=object).ravel().tolist()]
+    else:
+        return _fill_item(fill, dtype)
+    if len(values) > 1:
+        raise ValueError("`fillvalue` must be scalar or an array with one element.")
+    if not len(values):
+        raise ValueError("`fillvalue` cannot be an empty array.")
+    return values[0]
+
+
 def _direct(x, kernel, mode, flip, boundary=0, fill=0, two_d=False):
     # Correlation traverses the template in index order. The two-dimensional
     # convolution loop instead traverses it from its leading coefficient.
     dtype = np.result_type(x, kernel)
     if dtype.kind == "b":
         raise ValueError("convolve2d not available for this type." if two_d else "Unsupported type")
-    if boundary == 0 and dtype.kind != "c" and np.iscomplexobj(fill):
-        raise ValueError("could not cast `fillvalue` directly to the output type (it was first converted to complex).")
+    if boundary == 0:
+        fill = _fill_value(fill, dtype)
     x = x.astype(dtype)
     kernel = kernel.astype(dtype)
     pads = []
