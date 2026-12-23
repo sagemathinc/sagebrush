@@ -280,7 +280,52 @@ tryCatch(mutate(d, across(g, function(v) { stopifnot(is.numeric(v)); v })), erro
 library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
 tryCatch(mutate(d, across(1.5, ~ 1)), error = function(e) cat(conditionMessage(e), "\n"))
-#-- a-range-past-the-columns-refused
+#-- a-range-past-the-columns
 library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
 tryCatch(select(d, 2:5), error = function(e) cat(conditionMessage(e), "\n"))
+#-- several-positions-past-the-columns
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(select(d, c(9, 10))); P(select(d, 10, x, 9)); P(select(d, c(9, 9))); P(select(d, c(9, 10, 11, 12, 13))); P(select(d, c(9, 10, 11, 12, 13, 14))); P(select(d, x:9)); P(select(d, -c(9, 10))); P(select(d, 9 | 10))
+P(select(d, c(x, 9, -10))); P(select(d, c(9, nope))); P(select(d, 9 & 10)); P(select(d, x, 9:8))
+#-- positions-past-the-columns-in-across
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(mutate(d, across(9, ~ 1))); P(mutate(d, across(c(9), ~ 1))); P(mutate(d, across((9), ~ 1))); P(mutate(d, across(x | 9, ~ 1))); P(mutate(d, across(8:9, ~ 1))); P(mutate(gd, across(c(3, 4), ~ 1))); P(filter(d, if_any(9, ~ 1)))
+#-- group-line-lengths
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+for (k in 44:48) { fg <- group_by(data.frame(a = strrep("b", k), cc = 1, x = 1), a, cc); P(mutate(fg, s = nope)) }
+for (k in 28:31) { fg <- group_by(data.frame(a = "one two three four five six", cc = paste(strrep("b", k - 10), "zz yy"), x = 1), a, cc); P(mutate(fg, s = nope)) }
+#-- argument-line-lengths
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+f <- function(v) stop("bad")
+P(mutate(d, z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrst + 1))); P(mutate(d, z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstu + 1))); P(mutate(d, z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv + 1))); P(mutate(d, z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvw + 1)))
+#-- spaces-in-a-message
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+f <- function(v) stop("q  r"); P(mutate(d, z = f("a  b"))); P(mutate(d, `a  b` = f(1)))
+fg <- group_by(data.frame(f = "a b  c", x = 1), f); P(mutate(fg, s = nope)); fg <- group_by(data.frame(f = "a\nb", x = 1), f); P(mutate(fg, s = nope))
+#-- an-error-without-a-message
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+f <- function(...) stop(); P(mutate(d, z = f())); P(mutate(d, z = stop())); P(mutate(gd, z = stop(""))); P(summarise(gd, across(x, ~ stop()))); P(filter(d, stop()))
+#-- a-missing-argument
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(mutate(d, across(x, rep_len))); P(mutate(d, across(g, list(a = strsplit)))); P(mutate(d, z = across(x, rep_len))); f <- function(a, b) b; P(mutate(d, across(x, f)))
+#-- sizes-after-every-argument
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+i <- 0; f <- function(v) { i <<- i + 1; v }; P(summarise(gd, z = f(x))); i; i <- 0; P(summarise(gd, z = f(1), across(x, f), w = f(2))); i; i <- 0; P(summarise(gd, z = f(x), w = nope)); i
+P(summarise(d, z = x, w = nope)); P(summarise(gd, z = x, w = max(z))); P(summarise(gd, z = x, across(z, sum))); P(summarise(gd, across(x:y, ~ .x), w = nope)); f <- function(n) rep(1, n); P(summarise(gd, z = f(3 - length(x)), w = f(length(x))))

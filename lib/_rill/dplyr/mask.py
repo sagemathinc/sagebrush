@@ -723,21 +723,26 @@ def inner_group(err, group):
     return group
 
 
-# (the longest line of 72 columns stays whole and 73 are broken, dplyr 1.2.1 at width 80: rill-tests/dplyr/test_10.R)
+# (the longest "In argument" line that stays whole has 72 columns, the longest "In group" line 79, dplyr 1.2.1 at width
+# 80: rill-tests/dplyr/test_10.R's argument-line-lengths and group-line-lengths)
 _LINE = 72
+_GROUP_LINE = 79
 
 
-def info_line(sess, text):
-    """An "\u2139" line of a message as dplyr's conditions break it: at spaces, a string's too, the rest indented."""
+def info_line(sess, text, limit=_LINE):
+    """An "\u2139" line of a message as dplyr's conditions break it: at spaces, a string's too, the rest indented;
+    several spaces are one, in a string too (dplyr 1.2.1)."""
+    if "\n" not in text:
+        text = re.sub("  +", " ", text)
     line = "\u2139 " + text
     width = sess.options["width"]
-    if len(line) <= min(_LINE, _LINE + width - 80):
+    if len(line) <= min(limit, limit + width - 80):
         return line
-    if width != 80 or "  " in text or "\n" in text or not text.isascii():
+    if width != 80 or "\n" in text or not text.isascii():
         raise NotSupported("an error's message with this long line")
     out = [""]
     for word in line.split(" "):
-        if out[-1] and len(out[-1]) + 1 + len(word) > _LINE:
+        if out[-1] and len(out[-1]) + 1 + len(word) > limit:
             out.append("  " + word)
         else:
             out[-1] += (" " if out[-1] else "") + word
@@ -748,17 +753,20 @@ def argument_error(sess, call, verb, argument, group, cause):
     """The verb's error in one of its arguments: the argument, the group where there is one, and what caused it."""
     lines = [info_line(sess, "In argument: `%s`." % argument)]
     if group is not None:
-        lines.append(info_line(sess, "In group %s." % group))
-    err = RlangError("\n".join(lines + [cause]), call, verb)
+        lines.append(info_line(sess, "In group %s." % group, _GROUP_LINE))
+    err = RlangError("\n".join(lines) + cause, call, verb)
     err.group = group
     return err
 
 
-def described(message):
-    """An error's own message under "Caused by error:", none for stop()'s without one."""
+def caused(where, message):
+    """The lines of an error that is another's cause, where its call as shown: none for stop()'s without a message
+    unless a call is shown (dplyr 1.2.1)."""
     if "<vector>" in message:
         raise NotSupported("an error's message that shows a value")
-    return "" if not message else "\n" + ("" if message.startswith("\u2139") else "! ") + message
+    if not message and not where:
+        return ""
+    return "\nCaused by error%s:" % where + ("" if not message else "\n" + ("" if message.startswith("\u2139") else "! ") + message)
 
 
 def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
@@ -801,7 +809,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         # selection has no groups to name and leaves this verb's)
         group = inner_group(err, group)
         raise argument_error(sess, call, verb, argument_text(argname, expr), group,
-                             "Caused by error" + err.top_level()[len("Error"):])
+                             "\nCaused by error" + err.top_level()[len("Error"):])
     except RError as err:
         if verb is None:
             if isinstance(err, _NoColumn):
@@ -815,4 +823,4 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         where = failing_call(sess, err, expr)
         # (across.py's in_group: a function from the group of this argument to the one the message names)
         group = err.in_group(group) if hasattr(err, "in_group") else group
-        raise argument_error(sess, call, verb, arg, group, "Caused by error%s:%s" % (where, described(err.message)))
+        raise argument_error(sess, call, verb, arg, group, caused(where, err.message))

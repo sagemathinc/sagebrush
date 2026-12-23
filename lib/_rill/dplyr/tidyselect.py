@@ -17,7 +17,7 @@ from ..eval import NotSupported, RError
 from ..fmt import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import MASKS, Quosure, argument_text, described, enclosing, failing_call, info_line, written_in
+from .mask import MASKS, Quosure, argument_text, caused, enclosing, failing_call, info_line, written_in
 from .rlang import RlangError
 
 
@@ -63,9 +63,8 @@ def _helped(sess, e, helper, value):
     except (NotSupported, RlangError):
         raise
     except RError as err:
-        raise SelectError("%s\nCaused by error%s:%s" % (
-            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), failing_call(sess, err, e),
-            described(err.message)))
+        raise SelectError("%s%s" % (
+            info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(failing_call(sess, err, e), err.message)))
 
 
 def _string(sess, e, what, helper):
@@ -92,17 +91,36 @@ def _location(e, k, n):
             raise NotSupported("select() of a position that isn't a whole number")
         raise SelectError("Can't select columns with `%s`.\n\u2716 Can't convert from `%s` <double> to <integer> due "
                           "to loss of precision." % (deparse(e), deparse(e)))
-    k = int(k)
-    if k > n:
-        err = SelectError("Can't select columns past the end.\n\u2139 Location %d doesn't exist.\n\u2139 There %s only "
-                          "%d column%s." % (k, "is" if n == 1 else "are", n, "" if n == 1 else "s"))
+    return int(k)
+
+
+# (how many positions past the columns a range may name before it is refused: Rill's own limit, for the time and memory
+# the list takes)
+_PAST = 10000
+
+
+def _present(at, n, e=None):
+    """The positions at, those past the n columns an error that names them; e is the selection where it is one number,
+    which tidyselect 1.2.1 checks in a function of its own."""
+    gone = [str(k) for k in dict.fromkeys(i + 1 for i in at if i >= n)]
+    if not gone:
+        return at
+    from .groups import _and_list
+    if len(gone) > 5:
+        gone[3:-2] = ["\u2026"]
+    err = SelectError("Can't select columns past the end.\n\u2139 Location%s %s exist.\n\u2139 There %s only %d column%s."
+                      % ("" if len(gone) == 1 else "s", _and_list(gone) + (" doesn't" if len(gone) == 1 else " don't"),
+                         "is" if n == 1 else "are", n, "" if n == 1 else "s"))
+    while isinstance(e, Quosure):
+        e = e.expr
+    if isinstance(e, RVector):
         err.within = "vars_select_eval"
-        raise err
-    return k
+    raise err
 
 
 def positions(sess, e, names):
-    """The 0-based column positions selected by expression e, in order (a list; may repeat)."""
+    """The 0-based column positions selected by expression e, in order (a list; may repeat), those past the columns too:
+    _present() checks them when the whole selection is known, and what an operator excludes before that."""
     n = len(names)
     if isinstance(e, Quosure):
         # (a caller's selection: its helpers' arguments are the caller's variables, never columns)
@@ -144,11 +162,7 @@ def positions(sess, e, names):
     if name == "(" and len(e.args) == 1:
         return positions(sess, e.args[0][1], names)
     if name in ("-", "!") and len(e.args) == 1:
-        try:
-            drop = set(positions(sess, e.args[0][1], names))
-        except SelectError as err:
-            err.within = None
-            raise
+        drop = set(_present(positions(sess, e.args[0][1], names), n))
         return [i for i in range(n) if i not in drop]
     if name == "c":
         out = []
@@ -166,13 +180,9 @@ def positions(sess, e, names):
                 out += positions(sess, a, names)
         return out
     if name == ":" and len(e.args) == 2:
-        try:
-            lo, hi = (_one(sess, a[1], names) for a in e.args)
-        except SelectError as err:
-            if err.within is not None:
-                # (R's error names each location of the range that isn't there)
-                raise NotSupported("select() of a range of positions past the columns")
-            raise
+        lo, hi = (_one(sess, a[1], names) for a in e.args)
+        if max(lo, hi) > n + _PAST:
+            raise NotSupported("select() of a range of positions this far past the columns")
         step = 1 if hi >= lo else -1
         return list(range(lo, hi + step, step))
     if name in ("&", "|") and len(e.args) == 2:
@@ -312,7 +322,7 @@ def _selected(sess, args, names):
         for i in sel:
             if argname is None:
                 if not any(c[1] == i for c in chosen):
-                    chosen.append([names[i], i, False])
+                    chosen.append([names[i] if i < len(names) else None, i, False])
                 continue
             if any(c[1] == i and c[0] == argname for c in chosen):
                 continue
@@ -321,6 +331,7 @@ def _selected(sess, args, names):
                 own[0], own[2] = argname, True
             else:
                 chosen.append([argname, i, True])
+    _present([c[1] for c in chosen], len(names), args[0][1] if len(args) == 1 else None)
     out = [(c[0], c[1]) for c in chosen]
     _unique_names(out)
     return out

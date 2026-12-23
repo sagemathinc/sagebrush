@@ -18,7 +18,7 @@ from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
-from .mask import (ACTIVE, PLANS, ColumnFrame, Quosure, _call_text, _symbols, column_frame, described, enclosing,
+from .mask import (ACTIVE, PLANS, ColumnFrame, Quosure, _call_text, _symbols, column_frame, caused, enclosing,
                    inner_group, jumps, mentions, outside, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
@@ -281,9 +281,10 @@ def _arguments(args, formals, fn):
     return out
 
 
-def _selected(sess, mask, dots, fn, plan=None, top=False):
+def _selected(sess, mask, dots, fn, plan=None, top=False, whole=False):
     """[(name, the column's own name, the mask's column)] dots select, as select() does, among the columns that aren't
-    grouping variables.  top: for an across(), if_any() or if_all() that is the verb's whole argument."""
+    grouping variables.  top: for an across(), if_any() or if_all() that is the verb's whole argument.  whole: the dots
+    were written in one c()."""
     if plan is not None and plan.chosen is not None:
         return [(new, k, mask.cols[k]) for new, k in plan.chosen]
     names = [k for k in mask.order if k not in mask.keys]
@@ -294,7 +295,7 @@ def _selected(sess, mask, dots, fn, plan=None, top=False):
     except SelectError as err:
         if err.message.startswith("Can't select columns with "):
             raise NotSupported("%s() of a position that isn't a whole number" % fn)
-        failed = RError(err.message, Lang(Sym(fn if fn == "pick" else err.within or fn), []))
+        failed = RError(err.message, Lang(Sym(fn if fn == "pick" or whole else err.within or fn), []))
         if fn == "pick":
             failed.in_group = _no_group
         raise failed
@@ -390,8 +391,9 @@ def _glue(sess, mask, e, in_list):
 
 def _own(sess, err, call, f):
     """Whether err's call is the running function f's own, call: raised by its stop(), a lookup (no call) or f, a
-    primitive."""
-    if isinstance(f, RBuiltin) and f.name in PRIMITIVES and isinstance(err.call, Lang) and \
+    primitive, or that f lacks an argument."""
+    if isinstance(f, RBuiltin) and (f.name in PRIMITIVES or err.message.endswith("is missing, with no default")) and \
+            isinstance(err.call, Lang) and \
             getattr(err.call.fn, "name", None) == f.name:
         return True
     return err.call is None or err.call is call or err.call is sess.stop_call() or \
@@ -457,8 +459,8 @@ def _computed(sess, fn, col, value, f, name, apart):
                                                                err.message.endswith(" not found"))
             raise RError(err.message, err.call if not own else Lang(Sym("stop"), []) if by_stop else None)
         where = "" if own and apart else "fn()" if own else _call_text(err.call)
-        raise RError("Can't compute column `%s`.\nCaused by error%s:%s"
-                     % (name, " in `%s`" % where if where else "", described(err.message)), Lang(Sym(fn), []))
+        raise RError("Can't compute column `%s`.%s"
+                     % (name, caused(" in `%s`" % where if where else "", err.message)), Lang(Sym(fn), []))
     finally:
         _COLUMN.pop()
 
@@ -484,7 +486,8 @@ def across_(sess, call, args):
     plan = _plan(call)
     top = _apart(mask, call)
     with _before_groups(top):
-        chosen = _selected(sess, mask, _spread(given[".cols"]), "across", plan, top)
+        chosen = _selected(sess, mask, _spread(given[".cols"]), "across", plan, top,
+                               _calls(given[".cols"], "c"))
         fns, in_list = _planned_functions(sess, mask, given.get(".fns"), "across", plan, call)
     if fns is None:
         fns = [("1", None)]
@@ -543,7 +546,8 @@ def _if(fn, start, join):
         plan = _plan(call)
         top = _apart(mask, call)
         with _before_groups(top):
-            chosen = _selected(sess, mask, _spread(given[".cols"]), fn, plan, top)
+            chosen = _selected(sess, mask, _spread(given[".cols"]), fn, plan, top,
+                               _calls(given[".cols"], "c"))
             fns, _ = _planned_functions(sess, mask, given.get(".fns"), fn, plan, call)
         values = []
         for new, col, value in chosen:

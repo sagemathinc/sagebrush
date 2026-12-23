@@ -321,7 +321,7 @@ def grouped_mutate(sess, call, data, dots):
             else:
                 v = _plain(v, "mutate()")
                 if len(v.data) > 1:
-                    raise argument_error(sess, call, "mutate", argument_text(name, e), None, "Caused by error:\n! `%s` "
+                    raise argument_error(sess, call, "mutate", argument_text(name, e), None, "\nCaused by error:\n! `%s` "
                                          "must be size 0 or 1, not %d." % (col, len(v.data)))
                 full[col] = _empty_of(v)
                 if col not in order:
@@ -363,7 +363,7 @@ def grouped_mutate(sess, call, data, dots):
             continue
         if nulls and parts:
             # (some groups NULL, others a value: dplyr's error, at the first NULL group)
-            raise argument_error(sess, call, "mutate", argument_text(name, e), nulls[0], "Caused by error:\n! `%s` must "
+            raise argument_error(sess, call, "mutate", argument_text(name, e), nulls[0], "\nCaused by error:\n! `%s` must "
                                  "return compatible vectors across groups.\n✖ Can't combine NULL and non NULL results."
                                  % col)
         if nulls:
@@ -621,6 +621,9 @@ def summarise_steps(sess, call, args):
     full = dict(cols)
     masks = [Mask([(k, take(c, rows)) for k, c in cols], len(rows), full, names) for _, rows in groups]
     out = []
+    # (an argument's wrong size is an error when every argument has run in every group: the first argument's, in its
+    # first such group, dplyr 1.2.1)
+    failed = None
     if not groups:
         # (no groups: each value on no rows gives its column's type)
         empty = Mask([(k, take(c, [])) for k, c in cols], 0, full, names)
@@ -641,32 +644,36 @@ def summarise_steps(sess, call, args):
             out = _put(out, col, _empty_of(v))
             continue
 
-        plan, wrong = planned(name, e), {}
+        plan, wrong = planned(name, e), []
 
         def value(i):
             label = groups[i][0]
+            of_frame = None
             v = evaluate(sess, masks[i], e, "summarise", call, name, group=label)
             if name is None and is_df(v):
                 if nrow_of(v) == 1 or not v.data:
                     return columns(v)
+                of_frame = columns(v)
                 v = RVector("integer", list(range(nrow_of(v))))
             v = _plain(v, "summarise()")
             if len(v.data) != 1:
-                err = argument_error(sess, call, "summarise", argument_text(name, e), label, "Caused by error:\n! `%s` "
+                err = argument_error(sess, call, "summarise", argument_text(name, e), label, "\nCaused by error:\n! `%s` "
                                      "must be size 1, not %d.\nℹ To return more or less than 1 row per group, use "
                                      "`reframe()`." % (col, len(v.data)))
-                if plan is None or plan.now is None:
-                    raise err
-                # (across()'s functions all run, in every group, before their sizes are looked at)
-                wrong.setdefault(i, []).append((len(v.data), err))
-                return []
+                wrong.append((0 if plan is None or plan.now is None else plan.now, i, err))
+                return [(col, v)] if of_frame is None else of_frame
             return v
         values = in_groups(len(groups), plan, value)
         if wrong:
-            first = wrong[min(wrong)]
-            if len({n for n, _ in first}) > 1:
-                raise NotSupported("across() giving columns of different lengths")
-            raise first[0][1]
+            # (across()'s columns are looked at one after the other, each in every group)
+            failed = failed or min(wrong, key=lambda w: w[:2])[2]
+        if failed is not None:
+            # (a later argument still runs, and sees what each group gave; as a whole column, the first group's)
+            for mask, v in zip(masks, values):
+                for k, c in v if isinstance(v, list) else [(col, v)]:
+                    mask.set(k, c)
+                    full[k] = full[k] if mask is not masks[0] and k in full else c
+            continue
         for v in values:
             (frames if isinstance(v, list) else parts).append(v)
         if frames and (parts or any([k for k, _ in f] != [k for k, _ in frames[0]] for f in frames)):
@@ -680,6 +687,8 @@ def summarise_steps(sess, call, args):
                 mask.set(col, take(made, [i]))
             full[col] = made
             out = _put(out, col, made)
+    if failed is not None:
+        raise failed
     firsts = [rows[0] if rows else None for _, rows in groups]
     by_name = dict(cols)
     # (an argument naming a grouping variable replaces that key column in place, as dplyr does)

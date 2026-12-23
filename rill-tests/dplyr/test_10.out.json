@@ -227,6 +227,162 @@
    "status": 0,
    "stderr": "",
    "stdout": "  g x y\n1 a 1 4\n2 b 2 5\n3 a 3 6\n"
+  },
+  {
+   "id": "functions-see-the-data-around",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x y z\n1 a 1 4 9\n2 b 2 5 9\n3 a 3 6 9\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     y     z\n  <chr> <int> <int> <int>\n1 a         1     4     9\n2 b         2     5     7\n3 a         3     6     9\n  g x y z\n1 a 1 4 1\n2 b 2 5 1\n3 a 3 6 1\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     y     z\n  <chr> <int> <int> <int>\n1 a         1     4     2\n2 b         2     5     1\n3 a         3     6     2\n  g x y z\n1 a 1 4 4\n2 b 2 5 4\n3 a 3 6 4\n  a\n1 4\n2 5\n  a\n1 2\n   a\n1 10\n2 11\n[1] 11 10\n# A tibble: 2 × 2\n# Groups:   g [2]\n  g         m\n  <chr> <dbl>\n1 a        13\n2 b        11\n# A tibble: 2 × 3\n  g         x     y\n  <chr> <dbl> <dbl>\n1 a         8    20\n2 b         4    10\n  g x y   z\n1 a 1 4 209\n2 b 2 5 209\n3 a 3 6 209\n"
+  },
+  {
+   "id": "predicates-see-the-data-around",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x y\n1 a 1 0\n2 b 2 0\n3 a 3 0\n  g x y z\n1 a 1 4 3\n2 b 2 5 3\n3 a 3 6 3\nERR ℹ In argument: `z = sum(mutate(e, across(where(~max(.x) < max(y)),\n  ~1))$a)`.\nCaused by error in `mutate()`:\nℹ In argument: `across(where(~max(.x) < max(y)), ~1)`.\nCaused by error in `predicate()`:\n! object 'y' not found \n"
+  },
+  {
+   "id": "errors-before-the-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `across(x, nope)`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `across(x, list(nope))`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `across(x, 3)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nERR ℹ In argument: `across(x, nope())`.\nCaused by error in `nope()`:\n! could not find function \"nope\" \nERR ℹ In argument: `if_any(x, nope)`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `if_any(x, 3)`.\nCaused by error in `if_any()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nERR ℹ In argument: `across(x, sum, .names = nope)`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `across(where(~nope), sum)`.\nCaused by error in `predicate()`:\n! object 'nope' not found \nERR ℹ In argument: `across(where(~stop(\"w\")), sum)`.\nCaused by error in `predicate()`:\n! w \nERR ℹ In argument: `across(nope, sum)`.\nCaused by error in `across()`:\n! Can't select columns that don't exist.\n✖ Column `nope` doesn't exist. \nERR ℹ In argument: `z = across(nope, sum)`.\nℹ In group 1: `g = \"a\"`.\nCaused by error in `across()`:\n! Can't select columns that don't exist.\n✖ Column `nope` doesn't exist. \nERR ℹ In argument: `z = across(x, nope)`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-of-a-primitive",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `across(g, sum)`.\nCaused by error in `across()`:\n! Can't compute column `g`.\nCaused by error:\n! invalid 'type' (character) of argument \nERR ℹ In argument: `across(g, log)`.\nCaused by error in `across()`:\n! Can't compute column `g`.\nCaused by error:\n! non-numeric argument to mathematical function \nERR ℹ In argument: `across(g, list(a = sqrt))`.\nCaused by error in `across()`:\n! Can't compute column `g_a`.\nCaused by error:\n! non-numeric argument to mathematical function \nERR ℹ In argument: `if_any(g, sum)`.\nCaused by error:\n! invalid 'type' (character) of argument \nERR ℹ In argument: `!if_all(g, sum)`.\nCaused by error in `if_all()`:\n! Can't compute column `g`.\nCaused by error in `fn()`:\n! invalid 'type' (character) of argument \nERR ℹ In argument: `across(where(sum), ~1)`.\nCaused by error in `predicate()`:\n! invalid 'type' (character) of argument \nERR ℹ In argument: `across(g, ~sqrt(.x))`.\nCaused by error in `across()`:\n! Can't compute column `g`.\nCaused by error in `sqrt()`:\n! non-numeric argument to mathematical function \n"
+  },
+  {
+   "id": "where-of-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `where(is.nope)`.\nCaused by error:\n! object 'is.nope' not found \nERR ℹ In argument: `across(where(is.nope), sum)`.\nCaused by error in `across()`:\nℹ In argument: `where(is.nope)`.\nCaused by error:\n! object 'is.nope' not found \nERR ℹ In argument: `across(!where(is.nope), ~1)`.\nCaused by error in `across()`:\nℹ In argument: `where(is.nope)`.\nCaused by error:\n! object 'is.nope' not found \nERR ℹ In argument: `across(where(nope()), ~1)`.\nCaused by error in `across()`:\nℹ In argument: `where(nope())`.\nCaused by error in `nope()`:\n! could not find function \"nope\" \nERR ℹ In argument: `z = pick(where(is.nope))`.\nCaused by error in `pick()`:\nℹ In argument: `where(is.nope)`.\nCaused by error:\n! object 'is.nope' not found \nERR ℹ In argument: `if_any(where(is.nope), ~1)`.\nCaused by error in `if_any()`:\nℹ In argument: `where(is.nope)`.\nCaused by error:\n! object 'is.nope' not found \nERR ℹ In argument: `across(where(is.nope), ~1)`.\nCaused by error in `across()`:\nℹ In argument: `where(is.nope)`.\nCaused by error:\n! object 'is.nope' not found \n"
+  },
+  {
+   "id": "positions-past-the-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(9, sum)`.\nCaused by error in `vars_select_eval()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(9, sum)`.\nCaused by error in `vars_select_eval()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 2 columns. \nERR ℹ In argument: `if_any(9, ~.x > 1)`.\nCaused by error in `vars_select_eval()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `z = pick(9)`.\nCaused by error in `pick()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(-9, ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(c(1, 9), ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(!9, ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \n"
+  },
+  {
+   "id": "long-lines-of-a-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `averagevalue = paste(x + y, x, y, \"some long string to\n  pass the limit of\", nope)`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `averagevalue = x + y + x + y + x + y + x + y + x + y + x\n  + y + x + y + nope`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `across(where(is.numeric), .fns = function(value) value +\n  nope)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `across(where(is.numeric), .fns = ~.x + mean(.x) +\n  max(.x) + nope)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `k = paste(x + y, x, y, \"some long string to pass the\n  limit of\", nope)`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z1 = c(nope, \"aaaaaaaaaa\", \"bbbbbbbbbb\", \"ccccccccc\")`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z12 = c(nope, \"aaaaaaaaaa\", \"bbbbbbbbbb\", \"ccccccccc\")`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z123 = c(nope, \"aaaaaaaaaa\", \"bbbbbbbbbb\",\n  \"ccccccccc\")`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f =\n  \"longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `all_of(c(\"averyveryverylongcolumnname1\",\n  \"averyveryverylongcolumnname2\"))`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n✖ Elements `averyveryverylongcolumnname1` and `averyveryverylongcolumnname2` don't exist. \nERR ℹ In argument: `z = +...`.\nCaused by error in `ifelse(x > 1, \"a long string constant here\", \"another long string constant\") + 1`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "a-groups-key-in-a-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = u`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 2024-01-01`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = NA`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 0.3333333`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 1e+10`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 1`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = TRUE`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 123456.8`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 1.5`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = \"it's \\\"q\\\"\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = NA`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = NA`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 1e+05`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = 100000`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "calls-an-error-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `across(x, ~nrow(group_modify(gd, ~stop(\"gm\"))))`.\nℹ In group 1: `g = \"a\"`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `.f()`:\n! gm \nERR ℹ In argument: `z = local(...)`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z = f(x)`.\nCaused by error in `f()`: \nERR ℹ In argument: `across(x, f)`.\nCaused by error in `across()`:\n! Can't compute column `x`. \nERR ℹ In argument: `z = L$f(x)`.\nCaused by error in `L$f()`:\n! no \nERR ℹ In argument: `z = L[[\"f\"]](x)`.\nCaused by error in `L[[\"f\"]]()`:\n! no \nERR ℹ In argument: `z = L[[1]](x)`.\nCaused by error in `L[[1]]()`:\n! no \nERR ℹ In argument: `z = (f)(x)`.\nCaused by error:\n! no \n"
+  },
+  {
+   "id": "functions-out-of-lists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x y     k l\n1 a 1 4 FALSE 4\n2 b 2 5 FALSE 5\n3 a 3 6 FALSE 6\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     y     l\n  <chr> <int> <int> <int>\n1 a         1     4    10\n2 b         2     5     5\n3 a         3     6    10\n"
+  },
+  {
+   "id": "as-data-frame-of-a-tibble-with-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "u v \n1 2 \n  a b          c\n1 1 k 2024-01-01\n2 2 l 2024-01-02\n[1] 1 2\n[1] k l\nLevels: k l\n[1] \"2024-01-01\" \"2024-01-02\"\n'data.frame':\t2 obs. of  3 variables:\n $ a: num  1 2\n $ b: Factor w/ 2 levels \"k\",\"l\": 1 2\n $ c: Date, format: \"2024-01-01\" \"2024-01-02\"\na b \n1 2 \n"
+  },
+  {
+   "id": "sizes-after-every-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `across(x:y, list(f, f))`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `across(x:y, list(f, f))` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n[1] 8\nERR ℹ In argument: `across(x:y, h)`.\nℹ In group 2: `g = \"b\"`.\nCaused by error:\n! `across(x:y, h)` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n[1] 4\n"
+  },
+  {
+   "id": "an-argument-inside-a-function-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(x:y, function(v) sapply(v, function(i) sum(v <=\n  i)))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `FUN()`:\n! object 'v' not found \n"
+  },
+  {
+   "id": "a-function-after-its-verb-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Obsolete data mask.\n✖ Too late to resolve `x` after the end of `dplyr::mutate()`.\nℹ Did you save an object that uses `x` lazily in a column in the\n  `dplyr::mutate()` expression ? \n"
+  },
+  {
+   "id": "where-of-dots-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 1 4\n2 2 5\n3 3 6\n"
+  },
+  {
+   "id": "stopifnot-in-a-function-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(...)`.\nCaused by error in `across()`:\n! Can't compute column `g`.\nCaused by error in `stopifnot()`:\n! is.numeric(g) is not TRUE \n"
+  },
+  {
+   "id": "a-broken-position-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(1.5, ~1)`.\nCaused by error in `across()`:\n! Can't select columns.\n✖ Can't convert from <double> to <integer> due to loss of precision. \n"
+  },
+  {
+   "id": "a-range-past-the-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't select columns past the end.\nℹ Locations 4 and 5 don't exist.\nℹ There are only 3 columns. \n"
+  },
+  {
+   "id": "several-positions-past-the-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR Can't select columns past the end.\nℹ Locations 9 and 10 don't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Locations 10 and 9 don't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Locations 9, 10, 11, 12, and 13 don't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Locations 9, 10, 11, …, 13, and 14 don't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Locations 4, 5, 6, …, 8, and 9 don't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Locations 9 and 10 don't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Locations 9 and 10 don't exist.\nℹ There are only 3 columns. \nERR Can't select columns past the end.\nℹ Location 10 doesn't exist.\nℹ There are only 3 columns. \nERR Can't select columns that don't exist.\n✖ Column `nope` doesn't exist. \ndata frame with 0 columns and 3 rows\nERR Can't select columns past the end.\nℹ Locations 9 and 8 don't exist.\nℹ There are only 3 columns. \n"
+  },
+  {
+   "id": "positions-past-the-columns-in-across",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `across(9, ~1)`.\nCaused by error in `vars_select_eval()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(c(9), ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across((9), ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(x | 9, ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(8:9, ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Locations 8 and 9 don't exist.\nℹ There are only 3 columns. \nERR ℹ In argument: `across(c(3, 4), ~1)`.\nCaused by error in `across()`:\n! Can't select columns past the end.\nℹ Locations 3 and 4 don't exist.\nℹ There are only 2 columns. \nERR ℹ In argument: `if_any(9, ~1)`.\nCaused by error in `vars_select_eval()`:\n! Can't select columns past the end.\nℹ Location 9 doesn't exist.\nℹ There are only 3 columns. \n"
+  },
+  {
+   "id": "group-line-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"`, `cc = 1`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"`, `cc = 1`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"`, `cc = 1`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"`, `cc =\n  1`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"`, `cc =\n  1`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"one two three four five six\"`, `cc = \"bbbbbbbbbbbbbbbbbb zz\n  yy\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"one two three four five six\"`, `cc = \"bbbbbbbbbbbbbbbbbbb\n  zz yy\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"one two three four five six\"`, `cc = \"bbbbbbbbbbbbbbbbbbbb\n  zz yy\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `a = \"one two three four five six\"`, `cc = \"bbbbbbbbbbbbbbbbbbbbb\n  zz yy\"`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "argument-line-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrst +\n  1)`.\nCaused by error in `f()`:\n! bad \nERR ℹ In argument: `z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstu +\n  1)`.\nCaused by error in `f()`:\n! bad \nERR ℹ In argument: `z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv +\n  1)`.\nCaused by error in `f()`:\n! bad \nERR ℹ In argument: `z = f(abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvw\n  + 1)`.\nCaused by error in `f()`:\n! bad \n"
+  },
+  {
+   "id": "spaces-in-a-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = f(\"a b\")`.\nCaused by error in `f()`:\n! q  r \nERR ℹ In argument: `a b = f(1)`.\nCaused by error in `f()`:\n! q  r \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = \"a b c\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `s = nope`.\nℹ In group 1: `f = \"a\\nb\"`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "an-error-without-a-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = f()`.\nCaused by error in `f()`: \nERR ℹ In argument: `z = stop()`. \nERR ℹ In argument: `z = stop(\"\")`.\nℹ In group 1: `g = \"a\"`. \nERR ℹ In argument: `across(x, ~stop())`.\nℹ In group 1: `g = \"a\"`.\nCaused by error in `across()`:\n! Can't compute column `x`. \nERR ℹ In argument: `stop()`. \n"
+  },
+  {
+   "id": "a-missing-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `across(x, rep_len)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! argument \"length.out\" is missing, with no default \nERR ℹ In argument: `across(g, list(a = strsplit))`.\nCaused by error in `across()`:\n! Can't compute column `g_a`.\nCaused by error:\n! argument \"split\" is missing, with no default \nERR ℹ In argument: `z = across(x, rep_len)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `fn()`:\n! argument \"length.out\" is missing, with no default \nERR ℹ In argument: `across(x, f)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! argument \"b\" is missing, with no default \n"
+  },
+  {
+   "id": "sizes-after-every-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = f(x)`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n[1] 2\nERR ℹ In argument: `across(x, f)`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `across(x, f)` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n[1] 6\nERR ℹ In argument: `w = nope`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! object 'nope' not found \n[1] 2\nERR ℹ In argument: `w = nope`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z = x`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \nERR ℹ In argument: `z = x`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \nERR ℹ In argument: `w = nope`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z = f(3 - length(x))`.\nℹ In group 2: `g = \"b\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n"
   }
  ],
  "file": "rill-tests/dplyr/test_10.R",

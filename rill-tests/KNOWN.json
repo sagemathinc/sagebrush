@@ -1574,6 +1574,31 @@
    "class": "not-implemented",
    "reason": "the .env pronoun; refused (phase D)",
    "sha256": "f255f9fd6b251061e0eb114db062f6d79d94f71e3ae7e2c54420ecc2441b35e7"
+  },
+  "rill-tests/dplyr/test_10.R#an-argument-inside-a-function-refused": {
+   "class": "not-implemented",
+   "reason": "a function in across() that uses its argument inside another function: dplyr's rewriting of the function decides what it sees (phase D)",
+   "sha256": "514883492e8ebdcc465017535c41b4fa08aaca4548f4fbc8bd3f5475776e0343"
+  },
+  "rill-tests/dplyr/test_10.R#a-function-after-its-verb-refused": {
+   "class": "not-implemented",
+   "reason": "a function that reads a column after its verb has ended (phase D)",
+   "sha256": "e6085b632a842aeb2ffea52834189b509078108ac3aa25fab72abcfac1090f5b"
+  },
+  "rill-tests/dplyr/test_10.R#where-of-dots-refused": {
+   "class": "not-implemented",
+   "reason": "where() of the caller's dots (phase D)",
+   "sha256": "97cda16cf0e4d5f4f86a135b9b3e84dd5510b435e804be2f791542bc74c71c4e"
+  },
+  "rill-tests/dplyr/test_10.R#stopifnot-in-a-function-refused": {
+   "class": "not-implemented",
+   "reason": "stopifnot() in across()'s function: its message shows the condition with the column's name (phase D)",
+   "sha256": "41c2e331dca2c3bf5502cce40c7018e7a34e0efa9ddf6998e8b7d963e32d6ae7"
+  },
+  "rill-tests/dplyr/test_10.R#a-broken-position-refused": {
+   "class": "not-implemented",
+   "reason": "across() of a position that isn't a whole number (phase D)",
+   "sha256": "c5ecda25db8e5a77a39962a27a2caf2b0c5d27bbae53cf24d0fbc18c7e866930"
   }
  },
  "format": 1
