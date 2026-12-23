@@ -1270,7 +1270,104 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
 
+// The eigenvalues (ascending) and eigenvectors (columns) of the symmetric matrix A.  A matrix with rows of very
+// different sizes goes to unevenSymEig: the reduction and the QL iteration below take what is small beside the largest
+// entry so far for 0, so eigh([[1e20, 0, 0], [0, 2, 1], [0, 1, 3]]) had 2 and 3, not 1.38 and 3.62.
+const UNEVEN = 2 ** -20;
 function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
+  const size = new Float64Array(n);
+  let least = Infinity, most = 0;
+  for (let i = 0; i < n; i++) {
+    let t = 0;
+    for (let j = 0; j < n; j++) t = Math.max(t, Math.abs(A[i * n + j])); // (NaN stays NaN)
+    size[i] = t;
+    if (t > 0) least = Math.min(least, t);
+    most = Math.max(most, t);
+  }
+  return least < UNEVEN * most && most < Infinity ? unevenSymEig(A, n, size) : evenSymEig(A, n);
+}
+
+// symEig of a matrix whose rows have the largest entries size, of very different sizes: the parts that no nonzero entry
+// connects each by itself, at its own scale.  A part of up to JACOBI_MAX rows by Jacobi's rotations, until each entry is
+// small beside its own row's and column's diagonal ones, which keeps the digits of small eigenvalues (Demmel and
+// Veselic, SIAM J. Matrix Anal. Appl. 13, 1992); a larger one with its rows in ascending order of size, in which the QL
+// iteration comes to the small ones first.
+const JACOBI_MAX = 100;
+function unevenSymEig(A: Float64Array, n: number, size: Float64Array): [Float64Array, Float64Array] {
+  const values = new Float64Array(n), rows: Float64Array[] = [];
+  const met = new Uint8Array(n);
+  let done = 0;
+  for (let first = 0; first < n; first++) {
+    if (met[first]) continue;
+    const part = [first];
+    met[first] = 1;
+    for (let q = 0; q < part.length; q++) {
+      const row = part[q] * n;
+      for (let j = 0; j < n; j++) if (!met[j] && A[row + j] !== 0) met[j] = part.push(j) && 1;
+    }
+    part.sort((i, j) => size[i] - size[j] || i - j);
+    const m = part.length;
+    // (at most about 1: 2^k in two factors, as 1 / 2^-1074 is infinite)
+    const top = size[part[m - 1]], k = m > 1 && top > 0 ? ilogb(top) : 0, k1 = k >> 1, k2 = k - k1;
+    const B = new Float64Array(m * m);
+    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) B[i * m + j] = A[part[i] * n + part[j]] * 2 ** -k1 * 2 ** -k2;
+    const [w, V] = m === 1 ? [B, Float64Array.of(1)] : m <= JACOBI_MAX ? jacobiEig(B, m) : evenSymEig(B, m);
+    for (let c = 0; c < m; c++) {
+      const v = new Float64Array(n);
+      for (let i = 0; i < m; i++) v[part[i]] = V[i * m + c];
+      values[done++] = w[c] * 2 ** k1 * 2 ** k2;
+      rows.push(v);
+    }
+  }
+  const order = Array.from(values.keys()).sort((x, y) => values[x] - values[y]);
+  const vec = new Float64Array(n * n);
+  order.forEach((src, dst) => {
+    for (let i = 0; i < n; i++) vec[i * n + dst] = rows[src][i];
+  });
+  return [Float64Array.from(order, (i) => values[i]), vec];
+}
+
+// Jacobi's eigenvalue iteration, by rows, on the symmetric matrix A (overwritten): the eigenvalues, in no order, and
+// the eigenvectors as columns
+function jacobiEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
+  const V = new Float64Array(n * n), w = new Float64Array(n);
+  for (let i = 0; i < n; i++) V[i * n + i] = 1;
+  let left = true;
+  for (let sweep = 0; left; sweep++) {
+    if (sweep > 100) linalgError("Eigenvalues did not converge");
+    left = false;
+    for (let i = 0; i < n - 1; i++) {
+      pollInterrupt();
+      for (let j = i + 1; j < n; j++) {
+        const x = A[i * n + j], p = A[i * n + i], q = A[j * n + j];
+        if (Math.abs(x) <= 2 ** -53 * Math.sqrt(Math.abs(p)) * Math.sqrt(Math.abs(q))) continue;
+        left = true;
+        const half = (q - p) / 2;
+        const t = half === 0 ? 1 : (half > 0 ? x : -x) / (Math.abs(half) + hypot(half, x));
+        const c = 1 / Math.sqrt(1 + t * t), s = t * c;
+        for (let k = 0; k < n; k++) {
+          const y = A[i * n + k], z = A[j * n + k];
+          A[i * n + k] = c * y - s * z;
+          A[j * n + k] = s * y + c * z;
+          const f = V[k * n + i], g = V[k * n + j];
+          V[k * n + i] = c * f - s * g;
+          V[k * n + j] = s * f + c * g;
+        }
+        for (let k = 0; k < n; k++) {
+          A[k * n + i] = A[i * n + k];
+          A[k * n + j] = A[j * n + k];
+        }
+        A[i * n + i] = p - t * x;
+        A[j * n + j] = q + t * x;
+        A[i * n + j] = A[j * n + i] = 0;
+      }
+    }
+  }
+  for (let i = 0; i < n; i++) w[i] = A[i * n + i];
+  return [w, V];
+}
+
+function evenSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
   if (ws) {

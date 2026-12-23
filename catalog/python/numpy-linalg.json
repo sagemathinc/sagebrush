@@ -84,7 +84,8 @@
     ],
     "differs": [
       "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
+      "Small eigenvalues beside much larger rows keep their digits, where NumPy 2.5.1 can lose them: np.linalg.eigvalsh([[1, 1, 1], [1, 3, 1e10], [1, 1e10, 1e20]]) has 0.38 and 2.62, not 0.9998 and 4097."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
