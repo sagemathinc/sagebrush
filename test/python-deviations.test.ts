@@ -122,3 +122,93 @@ test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised f
   // (as SciPy's)
   assert.equal(run(prog("dopri5")), "([2.0], 13, [3.0]) True");
 });
+
+test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
+  const out = run([
+    "import numpy as np, scipy.special as s, scipy.spatial.distance as d",
+    "from scipy.spatial import KDTree",
+    "print(float(s.jv(.5, 22.)))",
+    "print(float(s.jv(80.5, 0.01)))",
+    "print(float(s.roots_gegenbauer(3, 175)[1][0]))",
+    "print(d.pdist([[0]*6, [1]*6], d.hamming).tolist())",
+    "print(d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1]).tolist())",
+    "print(KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]]).tolist())",
+  ].join("\n")).split("\n");
+  // [Sagebrush, SciPy 1.18.1, the exact value: gp]
+  const near: [number, number, number][] = [
+    [-0.0015056923282148616, -0.0015056923282148668, -0.00150569232821486151],
+    [9.094633182301687e-306, 0, 9.0946331823016728989e-306],
+    [0.022441663715153954, 0.022441663715148524, 0.02244166371515393306],
+  ];
+  near.forEach(([ours, scipy, exact], i) => {
+    assert.equal(Number(out[i]), ours);
+    assert.ok(Math.abs(ours - exact) < Math.abs(scipy - exact));
+  });
+  assert.equal(out[3], "[1.0]"); // SciPy: [0.9999999999999999]
+  assert.equal(out[4], "[[0.5]]"); // SciPy: AttributeError
+  assert.equal(out[5], "[[0], [0, 1]]"); // SciPy: ValueError
+});
+
+test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
+  assert.equal(run("import ast\nprint(len(ast.unparse(ast.parse('+'.join(['a']*500)))))"), "1997"); // 500 + 499*3
+});
+
+test("NumPy: the nearer complex product and power", () => {
+  const out = run("import numpy as np\nprint(float((np.complex64(2)**np.complex64(3+4j)).imag))\na = np.array([0.1+0.1j])\nprint((a*a)[0].real)").split("\n");
+  const [ours, numpy, exact] = [2.885492801666259765625, 2.88549256324768066, 2.8854927255134473]; // exact: gp, 2^(3+4*I)
+  assert.equal(Number(out[0]), ours);
+  assert.ok(Math.abs(ours - exact) < Math.abs(numpy - exact));
+  assert.equal(out[1], "0.0"); // NumPy: -8.326672684688674e-19
+});
+
+// (pandas is an optional package: from the repository's own copy)
+const PANDAS = `import sys\nsys.path.insert(0, ${JSON.stringify(__dirname + "/../../optional/pandas/py")})\nimport numpy as np, pandas as pd\n`;
+
+test("NumPy and pandas: more values nearer to the exact one", () => {
+  const out = run(PANDAS + [
+    "z, w = np.complex64(3+4j)**1.5, np.complex64(1j)**100",
+    "print(float(z.real)); print(float(z.imag)); print(float(w.imag)); print(float(w.real))",
+    "print(float(np.prod(np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T).real))",
+    "d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')",
+    "print(float(d.sum(axis=None))); print(float(d.mean(axis=None)))",
+    "r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]",
+    "print(pd.DataFrame([r, r]).sum(axis=1).tolist()[0])",
+    "print(pd.DataFrame([r, r]).sum(axis=1).tolist()[1])",
+    "print(pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))['a'].tolist()[0])",
+  ].join("\n")).split("\n").map(Number);
+  // [Sagebrush, NumPy 2.5.1 or pandas 3.1.0, the exact value: rational arithmetic on the float entries]
+  assert.equal(out.splice(3, 1)[0], 1); // (the real part of the power, 1 in both)
+  const near: [number, number, number][] = [
+    [2, 2.000000476837158, 2],
+    [11, 11.00000095367431640625, 11],
+    [-6.123233765014039e-15, 2.9406276e-6, 0],
+    [2.9802322387695312e-8, 0, 2.9802322387695312e-8],
+    [5.75, 5.749999523162842, 5.750000007450581],
+    [0.6388888955116272, 0.6388888359069824, 0.6388888897167312],
+    [2, 0, 2],
+    [2, 0, 2],
+    [0.08163265138864517, 0.08163265883922577, 4 / 49],
+  ];
+  assert.deepEqual(out.map(Math.fround), near.map((r) => Math.fround(r[0])));
+  for (const [ours, reference, exact] of near) assert.ok(Math.abs(ours - exact) < Math.abs(reference - exact));
+});
+
+test("NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the reference's CPU", () => {
+  const out = run(PANDAS + [
+    "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
+    "print(np.power(-0.0, 0.5), np.power([-0., -0.], [.5, .5]).tolist(), np.power([-0., -0.], .5).tolist())",
+    "s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3",
+    "print(g.sum().tolist(), g.size().tolist(), [x.tolist() for _, x in g])",
+    "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
+    "ax = plt.figure().add_subplot(projection='3d'); X, Y = np.meshgrid(range(3), range(3))",
+    "c = np.zeros((3, 3, 4)); c[..., 0] = np.arange(9).reshape(3, 3)/8; c[..., 3] = 1",
+    "p = ax.plot_surface(X, Y, np.zeros((3, 3)), facecolors=c, shade=False); ax.view_init(0, 90); plt.gcf().canvas.draw()",
+    "print((p.get_facecolor()[:, 0]*8).tolist())",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [
+    "[0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0]", // NumPy: 1.75 four times, 2.25 four times
+    "0.0 [0.0, 0.0] [-0.0, -0.0]", // NumPy: -0.0 first, then the same
+    "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
+    "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
+  ]);
+});
