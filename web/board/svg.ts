@@ -21,7 +21,8 @@
 // elsewhere, SVG 2 section 2.3), so nothing in the file loads from anywhere.  Colors are the document's, which cleanDoc has made
 // colors.  Typeset math is the renderer's own paths, which it has checked.
 
-import { Lexer, type Token, type Tokens } from "marked";
+import type { Token, Tokens } from "marked";
+import { newLexer } from "../markdown-lexer";
 import { cleanDoc, isRound, layout, lookOf, onlyImage, pageView, refLabel, type BoardDoc, type Measure, type MeasuredNote } from "./doc";
 import { backShapes, edgeLabelBox, xmlEscape } from "./print";
 import { inkPath } from "./ink";
@@ -330,7 +331,7 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
     if (line.length || first) end();
   };
   if (plain) flow([{ ...plain, t: md }], w, size, 0, 0);
-  else block(Lexer.lex(src), 0);
+  else block(newLexer({ gfm: true }).lex(src), 0);
   return out;
 }
 // a run's text cut to fit w, with an ellipsis
