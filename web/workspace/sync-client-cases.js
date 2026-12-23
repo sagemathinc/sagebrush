@@ -2813,6 +2813,79 @@ async function firstTrashFolder() {
         check(await until(agreeing(a, b, last, (o) => Object.values(o).includes("A's newer")), 12_000), `${what}: A's newer text on both: ` + J([last, await log(a)]));
       } finally { await stop(ca); await stop(cb); }
     }
+    {
+      // (a new folder, and a file, at the place the one in Trash had: they keep their names, on both)
+      let { a, b, ca, cb, f } = await start();
+      const what = `first sync, Trash's folder (${order}), its name taken again`;
+      try {
+        await again({ a, b, ca, cb }, []);
+        // (the one in Trash first in the journal, or last)
+        let dir = "", old;
+        for (let i = 0; !dir; i++) {
+          const p = "/same" + i;
+          old = await a.mkdir(p);
+          await a.create(p + "/in.txt", { content: "old" });
+          await a.remove(p);
+          if ((await a.mkdir(p)).fid > old.fid === (order === "folder first")) dir = p; else await a.remove(p);
+        }
+        await a.create(dir + "/in.txt", { content: "new" });
+        ca = viewClient(a);
+        check(await until(() => settled(a, ca), 20_000), `${what}: up`);
+        cb = viewClient(b);
+        const last = {};
+        check(await until(agreeing(a, b, last, (o) => o[dir + "/in.txt"] === "new" && Object.values(o).filter((t) => t === "old").length >= 1), 12_000) && !(await b.stat(dir + " (2)")) && !(await a.stat(dir + " (2)")), `${what}: the new one at its place, the old one's file in Trash, on both: ` + J([last, await log(a)]));
+        check(!((await metaGet(a.ws, `sync:${nsOf(ca)}:listed`))?.paths ?? []).length, `${what}: nothing listed`);
+      } finally { await stop(ca); await stop(cb); }
+    }
+    {
+      // (a folder put in Trash, then the folder it was in: each by itself in Trash)
+      let { a, b, ca, cb } = await start();
+      const what = `first sync, Trash's folder (${order}), one that was in another`;
+      try {
+        await again({ a, b, ca, cb }, []);
+        let q, n = 0;
+        for (;;) {
+          const p = await a.mkdir("/out" + ++n);
+          q = await a.mkdir("/out" + n + "/q");
+          if (q.fid > p.fid === (order === "folder first")) break;
+        }
+        await a.create("/out" + n + "/q/f.txt", { content: "deep" });
+        await a.remove("/out" + n + "/q");
+        await a.remove("/out" + n);
+        ca = viewClient(a);
+        check(await until(() => settled(a, ca), 20_000), `${what}: up`);
+        cb = viewClient(b);
+        const last = {};
+        check(await until(agreeing(a, b, last, (o) => o["/Trash/q/f.txt"] === "deep"), 12_000) && !!(await b.stat("/Trash/out" + n)) && !(await b.stat("/out" + n)), `${what}: both in Trash, on both, neither in the other: ` + J([last, await log(a)]));
+      } finally { await stop(ca); await stop(cb); }
+    }
+    {
+      // (put in Trash here, its removal not up yet; the other device has deleted a file in it for good: gone here too.
+      // Then the folder brought back here while its first removal is still to be read: nothing listed)
+      let { a, b, ca, cb, dir } = await start();
+      const what = `Trash's folder (${order}), a file in it deleted for good elsewhere`;
+      try {
+        await a.rename("/f.txt", dir + "/f.txt");
+        await a.create(dir + "/g.txt", { content: "g" });
+        check(await until(() => settled(a, ca)), `${what}: up`);
+        for (const p of [dir + "/f.txt", dir + "/g.txt"]) await seen(b, cb, p);
+        await stop(ca);
+        await b.remove(dir + "/f.txt");
+        await b.emptyTrash();
+        check(await until(() => settled(b, cb)), `${what}: deleted there`);
+        await a.remove(dir);
+        ca = viewClient(a);
+        const last = {};
+        check(await until(agreeing(a, b, last, (o) => J(Object.values(o)) === J(["g"])), 12_000), `${what}: only the other file, in Trash, on both: ` + J([last, await log(a)]));
+        await stop(ca);
+        await a.restore("/Trash" + dir);
+        await a.remove(dir);
+        await a.restore("/Trash" + dir);
+        await a.write(dir + "/g.txt", "g2");
+        ca = viewClient(a);
+        check(await until(agreeing(a, b, last, (o) => J(Object.entries(o)) === J([[dir + "/g.txt", "g2"]])), 12_000) && !((await metaGet(a.ws, `sync:${nsOf(ca)}:listed`))?.paths ?? []).length, `${what}: brought back: in place on both, nothing listed: ` + J([last, await log(a)]));
+      } finally { await stop(ca); await stop(cb); }
+    }
   }
 }
 async function firstSync() {

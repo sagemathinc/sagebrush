@@ -550,6 +550,7 @@ export async function retireStep(w: Workspace, ns: string): Promise<boolean> {
       if (st.acceptedTip?.dseq === rec.dseq) delete st.acceptedTip;
       delete st.held;
       delete st.successor;
+      delete st.fromTrash;
       delete st.unsent;
       if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, p.W1);
       putPending(tx, pd, ns, st, scanned);

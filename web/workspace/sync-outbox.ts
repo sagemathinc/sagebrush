@@ -101,9 +101,10 @@ export async function bumpIntents(meta: IDBObjectStore, ns: string) {
   meta.put((((await req(meta.get(intentRevKey(ns)))) as number | undefined) ?? 0) + 1, intentRevKey(ns));
 }
 const JOURNAL_PAGE = 100;
-/** `made`: a folder in Trash here, there on the server, its `remove` still to go, after everything in it; `under`: the
- * folder in Trash this one is in; `used`: something in it was sent, which may have brought it back. */
-type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; made?: true; under?: string; used?: true };
+/** `off`: a folder in Trash here that the server had in place, its `remove` sent; `made`: one that is there on the server,
+ * its (last) `remove` still to go, after everything in it; `under`: the folder in Trash this one is in; `used`: something
+ * in it was sent, which may have brought it back. */
+type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; off?: true; made?: true; under?: string; used?: true };
 /** A record's size, as the bound counts it: its JSON text, keys and all, as the workspace's inert JSON writer
  * writes it (notebook/stores.js, as TimeTravel's backlog counts an entry: 2a), two bytes a character, as the page
  * holds it. */
@@ -482,7 +483,7 @@ export class Outbox {
       const posKey = JOURNAL(this.ns) + ":at";
       // (the position is the journal's own: one recorded for another generation (an earlier journal a rebuild
       // replaced) never applies, the correctness review's CORR-PR65-IMPL-1; the installer also clears it with the switch)
-      const fresh = { jp, round: 0, key: "", progress: false, trash: false, gone: false };
+      const fresh = { jp, round: 0, key: "", progress: false, tops: false, trash: 0 as 0 | 1 | 2, gone: false };
       const saved = (await req(meta.get(posKey))) as typeof fresh | undefined;
       const pos = saved && saved.jp === jp ? saved : fresh;
       const gp = genPrefix(this.ns, ((await req(meta.get(genKey(this.ns)))) as number | undefined) ?? 0);
@@ -508,9 +509,12 @@ export class Outbox {
         const before = pos.key;
         pos.key = jr.id;
         if (jr.id.startsWith("e:") || jr.sent) continue;
-        // (phases, each of its own rounds: everything present; then the folders in Trash, each `remove` after all that is
-        // in it, so the server has those files too (#22984); then what is gone)
-        if (!!jr.gone !== pos.gone || !!jr.made !== !!pos.trash) continue;
+        // (phases, each of its own rounds: what is in place, and files in Trash; then (`trash` 1) the folders in Trash with
+        // all that is in them, so the server has those files too (#22984), and (2) their `remove`s; then what is gone.
+        // Folders in Trash after what is in place: a new folder of the same name keeps it, the old one gives way)
+        const top = jr.trashed && jr.kind === "folder" && !jr.gone;
+        if (top && !pos.trash) pos.tops = true;
+        if (!!jr.gone !== pos.gone || !!jr.made !== (pos.trash === 2) || (top && !pos.trash && jr.off)) continue;
         const conf = (await req(ix.get([gp, jr.id]))) as (Record<string, unknown> & { path?: string; sha256?: string; trashed?: unknown; gone?: true }) | undefined;
         const live = conf && !conf.gone ? conf : undefined;
         const ops: WireOp[] = [];
@@ -522,8 +526,14 @@ export class Outbox {
         } else if (jr.made) {
           // (one in Trash there too, with nothing sent under it, stays as it is)
           if (jr.used || !live?.trashed) ops.push(mk("remove", live && !within(live.path!, TRASH) ? live.path! : (jr.from ?? "/" + jr.name), { to: TRASH + "/" + jr.name }));
-        } else if (jr.trashed && jr.kind === "folder") {
-          if (!live) ops.push(mk("mkdir", jr.from ?? "/" + jr.name));
+        } else if (top && !pos.trash) {
+          // (in place there: out of the way at once, as it may have the name of one in place here)
+          if (!live || within(live.path!, TRASH)) continue;
+          ops.push(mk("remove", live.path!, { to: TRASH + "/" + jr.name }));
+        } else if (top) {
+          // (where it was, if its folder is still there; else by its name: a folder in Trash itself, perhaps, which it isn't in)
+          const from = jr.from ?? "/" + jr.name, up = from.slice(0, from.lastIndexOf("/"));
+          if (!live) ops.push(mk("mkdir", !up || (await (await entriesOf(tx)).get(up))?.kind === "folder" ? from : "/" + jr.name));
         } else {
           // (its folder first: a parent still unsent in this journal waits for the next round)
           if (jr.parent) {
@@ -602,7 +612,7 @@ export class Outbox {
                 r.pin = np.seq;
               }
             }
-            const pd = await pendingOf(tx, jr.id), { unsent: _u, ...st } = stateOf(pd, this.ns);
+            const pd = await pendingOf(tx, jr.id), { unsent: _u, fromTrash: _f, ...st } = stateOf(pd, this.ns);
             putPending(tx, pd, this.ns, { ...st, ...(under !== undefined && r.op.op === "adopt" ? { fromTrash: true as const } : {}), allocated: { dseq: r.dseq, sha256: r.op.sha256, pinned: r.pin !== undefined, state: "undecided" } }, scanned);
           }
           out.add(r);
@@ -612,7 +622,7 @@ export class Outbox {
           made++;
         }
         dseq += made1.length;
-        j.put({ ...jr, ...(jr.trashed && jr.kind === "folder" && !jr.made ? { made: true as const } : { sent: true as const }), ...(under !== undefined ? { under } : {}) });
+        j.put({ ...jr, ...(top && !pos.trash ? { off: true as const } : top && !jr.made ? { made: true as const } : { sent: true as const }), ...(under !== undefined ? { under } : {}) });
         if (under !== undefined && made1.length) {
           const top = (await req(j.get([jp, under]))) as JRec;
           if (!top.used) j.put({ ...top, used: true });
@@ -623,8 +633,8 @@ export class Outbox {
       if (!full && recs.length < JOURNAL_PAGE) {
         // (the end of a round: another, while the last one made progress; then the next phase; then done)
         if (pos.progress) Object.assign(pos, { round: pos.round + 1, key: "", progress: false });
-        else if (!pos.trash && !pos.gone) Object.assign(pos, { trash: true, round: 0, key: "", progress: false });
-        else if (!pos.gone) Object.assign(pos, { trash: false, gone: true, round: 0, key: "", progress: false });
+        else if (pos.tops && !pos.gone && (pos.trash ?? 0) < 2) Object.assign(pos, { trash: (pos.trash ?? 0) + 1, round: 0, key: "", progress: false });
+        else if (!pos.gone) Object.assign(pos, { trash: 0, gone: true, round: 0, key: "", progress: false });
         else {
           // (drained: what is left unsent (under a folder that never went: the server refuses it, or a cycle) is
           // dropped with the journal; the journal's prefix to the cleanup list; the scanner goes on)
