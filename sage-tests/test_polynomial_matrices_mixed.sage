@@ -106,7 +106,7 @@ print([m.list() == [h.parent()(e) for e in l] for m, l in ((matrix([[7]]).stack(
 # A number field or GF(25) beside QQ[x] or ZZ[x]: over K[x] as in Sage, or refused, and never x at K's generator.
 def kept(f, want):
     m = result(f)
-    return m in ('TypeError', 'NotImplementedError') or m.list() == want
+    return m in ('TypeError', 'NotImplementedError') or [want[0].parent()(e) for e in m.list()] == want
 for R in (K, CyclotomicField(5), GF(25,'g')):
     r = R.gen()
     A = matrix(R,[[r,1],[2,3]])

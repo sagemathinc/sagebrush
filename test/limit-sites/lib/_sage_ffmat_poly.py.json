@@ -67,6 +67,10 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusal: == where a number field meets another field through its embedding, which is not modelled (only its rational numbers are compared there); not a size or work limit"
  },
+ "lib/_sage_ffmat_poly.py :: _poly_solve_right :: raise NotImplementedError(\"solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings"
+ },
  "lib/_sage_ffmat_poly.py :: _random_poly_matrix :: raise NotImplementedError(\"unsupported polynomial matrix randomization options\") #0": {
   "class": "coverage",
   "owner": "Sage polynomial matrices"

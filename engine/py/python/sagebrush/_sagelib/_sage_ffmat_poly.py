@@ -38,7 +38,7 @@ def _check_poly_rhs(A, b):
         raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, B))
 
 
-def _poly_solve_right(A, b):
+def _poly_solve_right(A, b, check=True):
     """Solve all right-hand sides together in GF(p)(x), including free columns."""
     m, n = A.dimensions()
     R = A._base
@@ -67,6 +67,8 @@ def _poly_solve_right(A, b):
     aug = [[F(x) for x in itertools.chain(row, br)] for row, br in zip(A._rows, rhs)]
     rows, pivots, _ = _echelon(aug, F, n + k, lim=n)
     if any(any(row[n:]) for row in rows[len(pivots):]):
+        if not check:
+            raise NotImplementedError("solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet" % (R,))
         raise ValueError("matrix equation has no solutions")
     zero = F.zero()
     out = [[zero] * k for _ in range(n)]
