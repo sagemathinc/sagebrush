@@ -117,13 +117,13 @@
   {
    "id": "difftime-max-empty",
    "status": 0,
-   "stderr": "Warning message:\nIn max(numeric(0), na.rm = FALSE) :\n  no non-missing arguments to max; returning -Inf\n",
+   "stderr": "Warning message:\nno non-missing arguments to max; returning -Inf \n",
    "stdout": "Time difference of -Inf days\n"
   },
   {
    "id": "difftime-min-no-values",
    "status": 0,
-   "stderr": "Warning message:\nIn min(c(NA_real_, NA_real_), na.rm = TRUE) :\n  no non-missing arguments to min; returning Inf\n",
+   "stderr": "Warning message:\nno non-missing arguments to min; returning Inf \n",
    "stdout": "Time difference of Inf days\n"
   },
   {
