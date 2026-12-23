@@ -3137,21 +3137,6 @@ def _ks_cdf(name):
     from scipy import stats
     if name == "norm":
         return _sc.ndtr
-    if name in ("uniform", "expon", "gamma"):
-        # Use rv_continuous.cdf for float64 standardization, parameter
-        # broadcasting and support masks, including invalid scales.
-        class _Null(stats.rv_continuous):
-            shapes = ("a",) if name == "gamma" else ()
-
-            def _support(self, *args):
-                return 0., 1. if name == "uniform" else _INF
-
-            def _cdf(self, z, *args):
-                if name == "gamma":
-                    return _sc.gammainc(args[0], z)
-                return z if name == "uniform" else -np.expm1(-z)
-
-        return _Null().cdf
     if name.startswith("_") or name not in stats.__all__ or not hasattr(getattr(stats, name), "cdf"):
         raise AttributeError("module 'scipy.stats.distributions' has no attribute '%s'" % name)
     return getattr(stats, name).cdf

@@ -124,7 +124,7 @@ check("shifted hypergeom cdf", shifted_hg.cdf(counts), 1e-14)
 check("shifted hypergeom sf", shifted_hg.sf(counts), 1e-14)
 
 # Count actual distribution instances within the implemented subset of SciPy.
-for cls, names in [(stats.rv_continuous, "cauchy chi2 expon f gamma levy norm t truncnorm uniform"),
+for cls, names in [(stats.rv_continuous, "cauchy chi2 expon f gamma kstwo kstwobign levy norm t truncnorm uniform"),
                    (stats.rv_discrete, "binom hypergeom")]:
     found = [n for n in dir(stats) if isinstance(getattr(stats, n), cls)]
     shared = [n for n in found if n in names.split()]
