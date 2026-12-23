@@ -204,9 +204,6 @@ def _users(sess, generic, v):
     return None if f is None else (f, generic + ".default", [])
 
 
-users_method = _users
-
-
 def _forced(expr, frame, value):
     p = _Promise(expr, frame)
     p.value = value
@@ -377,6 +374,21 @@ def print_method(sess, v, given=()):
     call = values_call(found[1], [(None, x)] + [(t, _Literal(a)) for t, a in given])
     actuals = [(None, _forced(x, sess.frame, v))] + [(t, _forced(a, sess.frame, a)) for t, a in given]
     return _entered(sess, "print", None, found, call, actuals, ("<Anonymous>",))
+
+
+def condition_method(sess, name, found, v, e):
+    """The _Method for the user's method found of name, conditionMessage() or conditionCall(), for condition v, called
+    by e; or, e None, by R's own code, whose call isn't shown (conditions.own_method)."""
+    f, method, classes = found
+    if e is None:
+        from .conditions import ANONYMOUS
+        from .values import INNER
+        return _Method(f, _inner(Lang(sym(method), [(None, ANONYMOUS)])), [(None, _forced(ANONYMOUS, None, v))], name,
+                       list(classes), None, (INNER,))
+    tag, own = e.args[0]
+    own = own.expr if isinstance(own, _Promise) else own
+    # (the generic is on the "Calls:" line already, conditions._forced's)
+    return _Method(f, _call(name, e, method), [(tag, _forced(own, sess.frame, v))], name, list(classes), sess.frame)
 
 
 def once(method):

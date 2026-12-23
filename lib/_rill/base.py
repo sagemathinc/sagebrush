@@ -1239,7 +1239,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         return
     if _is_condition(v):
         from .conditions import shown
-        sess.write_out(shown(v))
+        sess.write_out(shown(sess, v))
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
         from .warnings import print_warnings

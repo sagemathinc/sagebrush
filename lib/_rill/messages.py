@@ -12,8 +12,8 @@ here, and an appendLF that is not TRUE or FALSE. suppressMessages() isn't Rill's
 import contextlib
 
 from . import mem
-from .conditions import (MESSAGE, as_vector, classes_of, handled, is_condition, make, message_steps, message_text,
-                         without_methods, written)
+from .conditions import (MESSAGE, as_vector, ask, ask_message, classes_of, handled, is_condition, make, message_steps,
+                         message_text, own_method, written)
 from .eval import PLAIN, Callback, LazyArg, NotSupported
 from .strings import CHAR_BYTES, _as_chars
 from .values import NULL, RVector
@@ -54,20 +54,25 @@ def _steps(sess, callback, args):
             flag = v.data[0]
         with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * (sum(len(s) for s in pieces) + 1)):
             text = "".join(pieces) + ("\n" if flag else "")
-            if not (handled(sess, MESSAGE) and
-                    (yield from message_steps(sess, make(text, written(sess, own_call, True), MESSAGE)))):
-                sess.write_err(text)
+            if handled(sess, MESSAGE) or any(own_method(sess, name, ANY) is not None for name in GENERICS):
+                return (yield from _raised(sess, make(text, written(sess, own_call, True), MESSAGE), None))
+            sess.write_err(text)
     sess.visible = False
     return NULL
+
+
+# (any message()'s condition, to look for a method of the user's for)
+ANY = make("", NULL, MESSAGE)
+GENERICS = ("conditionMessage", "conditionCall")
 
 
 def _raised(sess, condition, lf):
     """message(cond): the condition signalled with its own classes, then its message written as it is."""
     if lf is not None:
         raise NotSupported("message() of a condition with appendLF =")
-    out = message_text(without_methods(sess, condition))
+    yield from ask(sess, condition)
     if not (handled(sess, classes_of(condition)) and (yield from message_steps(sess, condition))):
-        sess.write_err(out)
+        sess.write_err(message_text((yield from ask_message(sess, condition))))
     sess.visible = False
     return NULL
 

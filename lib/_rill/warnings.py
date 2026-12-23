@@ -1,8 +1,8 @@
 """R's warning messages, dynamic suppression and last reported batch (R 4.5.3)."""
 
 from . import fmt, mem
-from .conditions import (WARNING, as_vector, call_of, classes_of, clipped, handled, is_condition, make, text, warning_steps,
-                         without_methods, written)
+from .conditions import (WARNING, as_vector, classes_of, clipped, asked, handled, is_condition, make, text, warning_steps,
+                         written)
 from .eval import PLAIN, Callback, NotSupported
 from .strings import CHAR_BYTES, _as_chars
 from .values import ANONYMOUS, NULL, HiddenCall, Lang, RList, RVector, chr_
@@ -42,7 +42,8 @@ def _raised(sess, condition, ignored):
     """warning(cond): the condition signalled with its own classes, and its message the warning's."""
     if ignored:
         sess.write_message("additional arguments ignored in warning()\n")
-    message, call = text(without_methods(sess, condition)), call_of(condition)
+    message, call = asked(sess, condition)
+    message = text(message)
     if len(message.encode("utf-8")) > 1000:
         raise NotSupported("a warning's condition with a message this long")
     if not (call is NULL or isinstance(call, (Lang, HiddenCall))):

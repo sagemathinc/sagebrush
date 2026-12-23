@@ -21,9 +21,9 @@ A condition's call is given where the program wrote it: a function of its own, a
 withCallingHandlers().  Any other is one R's own code makes (ANONYMOUS): conditionCall(), print() and a message of it are
 refused, and so is the report of an error or a warning that nothing catches."""
 
-from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
+from .eval import (EMPTY_DOT, INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
                    NotSupported, RError, Running, ValuesCall, _DefaultCall, _InEnvironment, _Literal, _Promise, plain_error)
-from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
+from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, MISSING, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
                      chr_, sym, user_marked)
 
 from .errors import ERROR, clipped, own_frame
@@ -86,12 +86,18 @@ class Classes(tuple):
     __slots__ = ()
 
 
-class Partial:
-    """The condition of an error whose classes or fields Rill doesn't know: only its message is given."""
-    __slots__ = ("message",)
+# the other classes a missing argument's error, or that of calls nested too deeply, can have (R 4.5.3)
+KINDS = frozenset(("evalError", "getMissingError", "getvarError", "log1Error", "MathMissingError", "missingArgError",
+                   "CStackOverflowError", "expressionStackOverflowError", "stackOverflowError"))
 
-    def __init__(self, message):
-        self.message = message
+
+class Partial:
+    """The condition of an error whose classes or fields Rill doesn't know: only its message is given, and the
+    Classes it is known to have."""
+    __slots__ = ("message", "classes")
+
+    def __init__(self, message, classes):
+        self.message, self.classes = message, classes
 
 
 # classes a Partial condition is known not to have
@@ -118,11 +124,8 @@ def field(v, name):
     return next((x for x, n in zip(v.data, names.data) if n == name), NULL) if names is not None else NULL
 
 
-def text(v):
-    """conditionMessage(v) as one string."""
-    m = v.message if isinstance(v, Partial) else field(v, "message")
-    if isinstance(m, str):
-        return m
+def text(m):
+    """A condition's message m as one string."""
     if isinstance(m, RVector) and m.type == "character" and len(m.data) == 1 and m.data[0] is not None:
         return m.data[0]
     raise NotSupported("a condition whose message isn't one string")
@@ -130,6 +133,54 @@ def text(v):
 
 def call_of(v):
     return ANONYMOUS if isinstance(v, Partial) else field(v, "call")
+
+
+# ---------------------------------------------------------------- the user's own conditionMessage() and conditionCall()
+
+def own_method(sess, name, v, e=None):
+    """The user's method of name, conditionMessage() or conditionCall(), for condition v, to enter; or None.  e: the
+    program's own call of it; without one it is R's own functions that ask (signalCondition(), stop(), warning(),
+    message(), try(), print() and as.character()), which see the methods bound outside functions only, and R's own for
+    a "condition" before the user's (R 4.5.3)."""
+    classes = v.classes if isinstance(v, Partial) else classes_of(v)
+    if e is None:
+        classes = [c for c in classes if c != "condition"]
+    from .s3 import condition_method, find_method
+    frame = None if e is None else sess.frame
+    for i, c in enumerate(classes):
+        f = find_method(sess, name + "." + c, frame)
+        if f is not None:
+            return condition_method(sess, name, (f, name + "." + c, classes[i:]), v, e)
+    return None
+
+
+def ask_message(sess, v):
+    """conditionMessage(v) as R's own functions ask it.  Steps."""
+    method = own_method(sess, "conditionMessage", v)
+    if method is not None:
+        return (yield method)
+    return chr_([v.message]) if isinstance(v, Partial) else field(v, "message")
+
+
+def ask_call(sess, v):
+    """conditionCall(v), the same.  Steps."""
+    method = own_method(sess, "conditionCall", v)
+    return call_of(v) if method is None else (yield method)
+
+
+def ask(sess, v):
+    """Both, the message first.  Steps."""
+    return (yield from ask_message(sess, v)), (yield from ask_call(sess, v))
+
+
+def asked(sess, v):
+    """Both at once, for a builtin that has no steps."""
+    steps, value = ask(sess, v), None
+    try:
+        while True:
+            value = sess.evaluate(steps.send(value))
+    except StopIteration as end:
+        return end.value
 
 
 def _plain(call):
@@ -179,8 +230,8 @@ def _error_kind(sess, err):
         return ("packageNotFoundError", "error", "condition"), ("package", "lib.loc")
     if message.startswith('argument "') and message.endswith('" is missing, with no default'):
         top = sess.stacks[-1][-1] if sess.stacks and sess.stacks[-1] else ("",)
-        if sess.frame is not None and err.call is sess.frame.call and not (
-                top[0] == "args" and getattr(top[1].fn, "name", None) == "log"):
+        if sess.frame is not None and err.call is sess.frame.call and top[0] not in ("for_sequence", "while_condition") and not (
+                top[0] == "args" and getattr(top[1].fn, "name", None) in ("log", "round", "signif")):
             return ("evalError", "missingArgError", "error", "condition"), ()
         return Classes(("missingArgError", "error", "condition")), ()
     return ERROR, ()
@@ -191,7 +242,7 @@ def error_condition(sess, err):
     if err.condition is None:
         classes, fields = _error_kind(sess, err)
         if isinstance(classes, Classes):
-            err.condition = Partial(err.message)
+            err.condition = Partial(err.message, classes)
         else:
             call = err.call
             if err.no_call:
@@ -219,7 +270,8 @@ def _next(node, classes):
         h = node[0]
         if h.cls in classes:
             return node
-        if isinstance(classes, Classes) and h.cls not in OTHERS:
+        if isinstance(classes, Classes) and h.cls not in OTHERS and (h.cls in KINDS or len(classes) == 2):
+            # (two classes: a package's error, any of whose own it can have)
             raise NotSupported("a handler for class '%s' of this error" % h.cls)
         node = node[1]
     return None
@@ -396,25 +448,35 @@ def message_steps(sess, condition):
 ONE = (INNER,) * 3
 
 
-def _established(sess, call, args, name, what):
-    """The arguments of tryCatch(), withCallingHandlers() or withRestarts(): the expression, finally's, and the
-    others, evaluated, as (class or name, value).  Steps."""
+def _given(args, name):
+    """The arguments of tryCatch(), withCallingHandlers() or withRestarts(): the expression, finally's, and the others."""
     expr = final = None
     others = []
     for tag, a in args:
         a = a.expr if isinstance(a, LazyArg) else a
+        empty = a is MISSING or a is EMPTY_DOT
         if tag == "expr":
-            expr = a
+            expr = None if empty else a
         elif tag == "finally" and name == "tryCatch":
-            final = a
-        elif not tag:
-            raise NotSupported("%s() with an unnamed %s" % (name, what))
+            final = None if empty else a
         else:
-            others.append((tag, a))
+            others.append((tag or "", MISSING if empty else a))
+    return expr, final, others
+
+
+def _evaluated(others, handlers=True):
+    """The others' values, as (class or name, value), "" without one.  Steps."""
     out = []
     for tag, a in others:
+        if a is MISSING:
+            err = plain_error("argument is missing, with no default")
+            err.kind = ("evalError", "missingArgError", "error", "condition")
+            raise err
         out.append((tag, (yield a)))
-    return expr, final, out
+    if handlers and out and not any(tag for tag, _ in out):
+        # (one without a class beside others that have one is never called, R 4.5.3)
+        raise plain_error("condition handlers must be specified with a condition class")
+    return out
 
 
 def _missing(call):
@@ -434,14 +496,31 @@ def try_catch(sess, call, args):
 
 
 def _try_catch(sess, callback, call, args):
-    expr, final, handlers = yield from _established(sess, call, args, "tryCatch", "handler")
+    expr, final, others = _given(args, "tryCatch")
     body = _body(expr, call)
     if final is None:
+        handlers = (yield from _evaluated(others)) if others else ()
         callback.frame_call = ANONYMOUS
         return (yield from _handling(sess, callback, callback.frame_names, body, handlers))
     inner = Callback(None, preserve_visibility=True, frame_call=ANONYMOUS)
-    inner.steps = _handling(sess, inner, (), body, handlers, True)
+    inner.steps = _before_final(sess, callback, inner, body, others)
     return (yield Finally(Running(inner), final))
+
+
+def _before_final(sess, callback, inner, body, others):
+    """tryCatch()'s steps that finally's expression comes after, however they end, the handlers' own evaluation too."""
+    handlers = ()
+    if others:
+        # (the handlers are evaluated in tryCatch()'s own frame, which is inner's meanwhile)
+        own = callback.frame_call, callback.frame_names, callback.depth
+        inner.frame_call, inner.frame_names, inner.depth = own
+        callback.frame_call, callback.frame_names, callback.depth = None, None, 0
+        try:
+            handlers = yield from _evaluated(others)
+        finally:
+            callback.frame_call, callback.frame_names, callback.depth = own
+        inner.frame_call = ANONYMOUS
+    return (yield from _handling(sess, inner, (), body, handlers, True))
 
 
 def _handling(sess, callback, first, body, handlers, final=False):
@@ -487,7 +566,8 @@ def with_calling_handlers(sess, call, args):
 
 
 def _with_calling_handlers(sess, call, args):
-    expr, _, handlers = yield from _established(sess, call, args, "withCallingHandlers", "handler")
+    expr, _, others = _given(args, "withCallingHandlers")
+    handlers = yield from _evaluated(others)
     return (yield from established(sess, [Handler(cls, f, None) for cls, f in handlers], _body(expr, call)))
 
 
@@ -513,7 +593,7 @@ def _restart_value(r):
     exit_ = RestartExit(r)
     if r is ABORT:
         return RList([exit_, ANONYMOUS], {"class": chr_(["restart"])})
-    return RList([chr_([r.name]), exit_, ANONYMOUS if r.function is None else r.function, chr_([""]), ANONYMOUS, NULL],
+    return RList([NULL if r.name is None else chr_([r.name]), exit_, ANONYMOUS if r.function is None else r.function, chr_([""]), ANONYMOUS, NULL],
                  {"names": chr_(RESTART_FIELDS), "class": chr_(["restart"])})
 
 
@@ -527,7 +607,7 @@ def _restart_of(v):
 def shown_restart(v):
     """What print() writes."""
     r = _restart_of(v)
-    if r is None:
+    if r is None or r.name is None:
         raise NotSupported("printing this value")
     return "<restart: %s >\n" % r.name
 
@@ -549,7 +629,13 @@ def with_restarts(sess, call, args):
 
 
 def _with_restarts(sess, callback, call, args):
-    expr, _, specs = yield from _established(sess, call, args, "withRestarts", "restart")
+    expr, _, others = _given(args, "withRestarts")
+    specs = yield from _evaluated(others, False)
+    if specs and not any(name for name, _ in specs):
+        # (no restart has a name then, not an empty one: R 4.5.3)
+        specs = [(None, f) for _, f in specs]
+    if any(f is NULL or isinstance(f, RVector) and f.type != "character" for _, f in specs):
+        raise plain_error("not a valid restart specification")
     if any(not isinstance(f, RClosure) for _, f in specs):
         raise NotSupported("withRestarts() with a restart that isn't a function of the program's")
     callback.frame_names, callback.depth = callback.frame_names[:1], 1
@@ -620,16 +706,24 @@ def invoke_restart(sess, call, args):
 def _invoke_restart(sess, callback, call, args, name):
     """invokeRestart(r, ...): r found first, then the others evaluated, and the evaluation up to where r was
     established left."""
+    from .base import coerce
     which = yield next(a.expr for tag, a in args if tag == "r")
     callback.frame_names, callback.depth = (name,), 1
     on, restart, message = _restarts(sess), _restart_of(which), None
     if restart is not None:
         if restart not in on:
             message = "restart not on stack"
+    elif on[0].name is None:
+        raise NotSupported("invokeRestart() past a restart without a name")
+    elif which is NULL or isinstance(which, RVector) and not which.attrs and (
+            not which.data or len(which.data) == 1 and coerce(which, "character")[0] is None):
+        # (a missing name, or none, is no restart's, one named "NA" neither: R 4.5.3)
+        raise plain_error("missing value where TRUE/FALSE needed")
     elif isinstance(which, RVector) and len(which.data) == 1 and not which.attrs:
-        from .strings import _as_chars
-        text_ = "".join("NA" if s is None else s for s in _as_chars(which, "invokeRestart()"))
-        restart = next((r for r in on if r.name == text_), None)
+        text_ = coerce(which, "character")[0]
+        restart = next((r for r in on if r.name == text_ or r.name is None), None)
+        if restart is not None and restart.name is None:
+            raise NotSupported("invokeRestart() past a restart without a name")
         if restart is None:
             message = "no 'restart' '%s' found" % text_
     else:
@@ -667,9 +761,8 @@ def get_err_message(sess, call, args):
 
 # ---------------------------------------------------------------- showing conditions
 
-def line(v, first_only=False):
+def line(call, first_only=False):
     """" in <call>" for print() and as.character(), "" for a condition without a call."""
-    call = call_of(v)
     if call is NULL:
         return ""
     from .deparse import deparse_lines
@@ -677,23 +770,25 @@ def line(v, first_only=False):
     return " in " + (lines[0] if first_only else "".join(lines))
 
 
-def shown(v):
+def shown(sess, v):
     """What print() writes."""
     if isinstance(v, Partial):
         raise NotSupported("printing this condition")
-    m = field(v, "message")
+    m, call = asked(sess, v)
     if not isinstance(m, RVector) or None in m.data:
         raise NotSupported("printing a condition whose message isn't a string")
     from .strings import _as_chars
-    return "<%s%s: %s>\n" % (classes_of(v)[0], line(v), "".join(_as_chars(m, "print()")))
+    return "<%s%s: %s>\n" % (classes_of(v)[0], line(call), "".join(_as_chars(m, "print()")))
 
 
 def as_text(v):
     """as.character(v)."""
     if isinstance(v, Partial):
         raise NotSupported("the text of this condition")
+    from . import _RUNNING
+    m, call = asked(_RUNNING[0][-1], v)
     kind = "Error" if "error" in classes_of(v) else classes_of(v)[0]
-    return "%s%s: %s\n" % (kind, line(v, True), text(v))
+    return "%s%s: %s\n" % (kind, line(call, True), text(m))
 
 
 def _forced(steps, name):
@@ -707,7 +802,11 @@ def _forced(steps, name):
 
 def _users_method(sess, name, call, v):
     """The user's own conditionMessage() or conditionCall() method for v (s3.py), to enter; or None."""
-    if not user_marked(v) or type(call) is _DefaultCall:
+    if type(call) is _DefaultCall:
+        return None
+    if is_condition(v):
+        return own_method(sess, name, v, call)
+    if not user_marked(v):
         return None
     from .s3 import lazy_method
     method = lazy_method(sess, name, call, 0, v)
@@ -715,17 +814,6 @@ def _users_method(sess, name, call, v):
         # (the generic is on the "Calls:" line already, _forced's)
         method.via = ()
     return method
-
-
-def without_methods(sess, v):
-    """v, a condition stop(), warning(), message() or print() asks the message and the call of: refused where a method
-    of the user's gives them."""
-    if user_marked(v):
-        from .s3 import users_method
-        for name in ("conditionMessage", "conditionCall"):
-            if users_method(sess, name, v):
-                raise NotSupported("a condition with a %s() method of the user's own signalled or printed" % name)
-    return v
 
 
 def _condition_message(sess, call, arg):
@@ -755,7 +843,7 @@ def _condition_call(sess, call, arg):
 def print_try_error(sess, v, digits):
     """print() of try()'s value; its condition's text first, which may be refused."""
     from .base import print_value
-    condition = shown(v.attrs["condition"])
+    condition = shown(sess, v.attrs["condition"])
     print_value(sess, RVector(v.type, v.data), digits)
     sess.write_out('attr(,"class")\n[1] "try-error"\nattr(,"condition")\n' + condition)
 
@@ -814,45 +902,44 @@ def _constructor(name, classes, coerced=True):
 FIELDS = ("errorCondition", "warningCondition")
 
 
-def as_error(condition):
-    """The error stop(condition) is."""
-    named = call_of(condition)
+def as_error(condition, message, named):
+    """The error stop(condition) is, message and named being its message and call, as ask() gives them."""
     if not (named is NULL or isinstance(named, (Lang, HiddenCall))):
         raise NotSupported("an error whose condition's call isn't a call")
-    err = RError(text(condition), None if named is NULL else named)
+    err = RError(text(message), None if named is NULL else named)
     err.no_call, err.condition = named is NULL, condition
     return err
 
 
 def stop_condition(sess, call, args, condition):
     """stop(condition)'s error."""
-    condition = without_methods(sess, condition)
     if len(args) > 1:
         sess.warn("additional arguments ignored in stop()", call if _plain(call) else ANONYMOUS)
-    err = as_error(condition)
+    err = as_error(condition, *asked(sess, condition))
     err.depth = 1
     err.frames = own_frame(call)
     return err
 
 
-def message_text(v):
-    """What message(cond) writes: the elements of its message, joined."""
+def message_text(m):
+    """What message(cond) writes: the elements of its message m, joined."""
     from .strings import _as_chars
-    m = field(v, "message")
     if not isinstance(m, RVector):
         raise NotSupported("message() of this condition")
     return "".join("NA" if s is None else s for s in _as_chars(m, "message()"))
 
 
 def _signal_condition(sess, call, arg):
-    v = yield arg
+    v, made = (yield arg), None
     if not is_condition(v):
         if not isinstance(v, RVector) or v.attrs:
             raise NotSupported("signalCondition() of this kind of value")
         from .strings import _as_chars
-        v = make(chr_(list(_as_chars(v, "signalCondition()"))), NULL, ("simpleCondition", "condition"))
+        v = made = make(chr_(list(_as_chars(v, "signalCondition()"))), NULL, ("simpleCondition", "condition"))
     if isinstance(v, Partial):
         raise NotSupported("signalCondition() of this condition")
+    if made is None:
+        yield from ask(sess, v)
     if handled(sess, classes_of(v)):
         # (no frame of its own, and none hidden)
         yield Running(Callback(_signal(sess, v, classes_of(v)), frame_call=ANONYMOUS, frame_names=[], depth=0))

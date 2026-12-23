@@ -308,6 +308,7 @@
   "rill-tests/conditions/test_4.R",
   "rill-tests/conditions/test_5.R",
   "rill-tests/conditions/test_6.R",
+  "rill-tests/conditions/test_7.R",
   "rill-tests/lang/test_1.R",
   "rill-tests/lang/test_2.R",
   "rill-tests/lang/test_3.R",

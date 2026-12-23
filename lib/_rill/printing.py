@@ -96,8 +96,8 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
     if max_print is not None:
         raise NotSupported("print(max =) of a value with attributes")
     if _is_condition(v):
-        from .conditions import shown, without_methods
-        sess.write_out(shown(without_methods(sess, v)))
+        from .conditions import shown
+        sess.write_out(shown(sess, v))
         return
     extra = [k for k in v.attrs if k not in PLAIN_ATTRS]
     for k in extra:
