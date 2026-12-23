@@ -1096,11 +1096,12 @@ export const localPrefix = (id: string) => `_cell_${id}_`;
 const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 
 // A Sage cell's calls of var() and function() that may name private names, `var('_x y')`: they would set the global _x,
-// shared by every cell.  Each is called as `__import__("_sage_expr")._cell_call("_cell_<id>", var, '_x y')`, which binds
-// the cell's own _x instead, when the call returns, as Sage binds it: so an assignment's targets, evaluated after its
-// value, can read it, and win over it.  Whether `var` is Sage's there is seen as it runs: a var bound by any cell is just
-// called.  In place, in pyparse's tree.  Returns the output names (`_`, `__`, `_3`) each call binds, for the visitor:
-// read after it they are the cell's own.
+// shared by every cell.  Each is made as `__import__("_sage_expr")._cell_func("_cell_<id>", var)('_x y')`, which binds the
+// cell's own _x instead, when the call returns, as Sage binds it: so an assignment's targets, evaluated after its value,
+// can read it, and win over it.  Whether `var` is Sage's there is seen as it runs: one bound by any cell is called as it
+// is.  In place, in pyparse's tree.  Returns the output names (`_`, `__`, `_3`) bound by each call that surely runs, a
+// top-level statement's value: read after it they are the cell's own, else the interpreter's (so a call elsewhere naming
+// only these is left as written).
 function privateVars(tree: Node, id: string): Map<Node, string[]> {
   const bound = new Map<Node, string[]>();
   // (its names as written; null if some are only known as it runs)
@@ -1113,21 +1114,22 @@ function privateVars(tree: Node, id: string): Map<Node, string[]> {
     }
     return out;
   };
+  const sure = new Set<Node>();
+  for (const st of tree.body) if (st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign") sure.add(st.value);
   const walk = (node: any): void => {
     if (Array.isArray(node)) { for (const x of node) walk(x); return; }
     if (!node || typeof node !== "object" || typeof node._type !== "string") return;
     for (const key of Object.keys(node)) if (key !== "_type") walk(node[key]);
     if (node._type !== "Call" || node.func._type !== "Name" || (node.func.id !== "var" && node.func.id !== "function")) return;
     const names = named([...node.args, ...node.keywords.filter((k: any) => k.arg === null || k.arg === "name").map((k: any) => k.value)]);
-    if (names && !names.some(isLocal)) return;
+    if (names && !names.some((n) => isLocal(n) && (sure.has(node) || !isOutputName(n)))) return;
     const { lineno, col_offset, end_lineno, end_col_offset } = node.func;
     const pos = { lineno, col_offset, end_lineno, end_col_offset }, ctx = { _type: "Load" };
     const str = (value: string) => ({ _type: "Constant", value, kind: null, ...pos });
     const lib = { _type: "Call", func: { _type: "Name", id: "__import__", ctx, ...pos }, args: [str("_sage_expr")], keywords: [], ...pos };
-    node.args = [str("_cell_" + id), node.func, ...node.args];
-    node.func = { _type: "Attribute", value: lib, attr: "_cell_call", ctx, ...pos };
+    node.func = { _type: "Call", func: { _type: "Attribute", value: lib, attr: "_cell_func", ctx, ...pos }, args: [str("_cell_" + id), node.func], keywords: [], ...pos };
     const outputs = (names ?? []).filter((n) => isLocal(n) && isOutputName(n));
-    if (outputs.length) bound.set(node, outputs);
+    if (outputs.length && sure.has(node)) bound.set(node, outputs);
   };
   walk(tree.body);
   return bound;

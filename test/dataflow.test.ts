@@ -316,8 +316,8 @@ test("Sage var(): names of any script define; a private one with keywords is the
     const tree: any = parse(code, "exec");
     mangleLocals(tree, "abc", { sage: true });
     const call = tree.body[0].value;
-    assert.equal(call.func.attr, "_cell_call");
-    assert.deepEqual([call.args[0].value, call.args[1].id, call.args[2].value, call.keywords.length], ["_cell_abc", "var", "_x", 1]);
+    assert.equal(call.func.func.attr, "_cell_func");
+    assert.deepEqual([call.func.args[0].value, call.func.args[1].id, call.args[0].value, call.keywords.length], ["_cell_abc", "var", "_x", 1]);
   }
 });
 
@@ -508,8 +508,8 @@ test("Sage var() in a block: a private var() there is the cell's own, if var is 
     const tree: any = parse(code, "exec");
     mangleLocals(tree, "abc", { sage: true });
     const st = code.startsWith("match") ? tree.body[0].cases[0].body[0] : tree.body[0].body[0];
-    assert.equal(st.value.func.attr, "_cell_call", code);
-    assert.equal(st.value.args[1].id, "var", code);
+    assert.equal(st.value.func.func.attr, "_cell_func", code);
+    assert.equal(st.value.func.args[1].id, "var", code);
   }
   const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
   // (1: a var() above its reader that it reaches: from the ordinary definition below, no cycle)
@@ -597,12 +597,13 @@ test("Sage var() inside an expression: shadowing is per function and from above,
 test("Sage var() and function(): a call naming private names is made for its cell, everything around it as written (#5576, #5577, #7616)", () => {
   const cell = (code: string) => { const tree: any = parse(code, "exec"); mangleLocals(tree, "abc", { sage: true }); return tree; };
   for (const code of ["a = var('_u')", "a, _b = var(['_u', 'v'])", "var(('_u',))", "if c:\n    a = [function('_f')]", "def f(): return var('_x')", "function(name='_f')", "var(names)", "var(*names)", "function(f'_{n}')", "var('x', '_y')"]) {
-    const made = JSON.stringify(cell(code)).split('"_cell_call"').length - 1;
+    let made = 0;
+    JSON.stringify(cell(code), (key, v) => { if (key === "attr" && v === "_cell_func") made++; return typeof v === "bigint" ? String(v) : v; });
     assert.equal(made, 1, code);
   }
   assert.deepEqual(cell("a = b = var('_u')").body[0].targets.map((t: any) => t.id), ["a", "b"]);
   // (left as written: public names only, or another function's)
-  for (const code of ["var('x y')", "var(['x', 'y'], domain='real')", "function('foo', nargs=1)", "SR.var('_x')", "var('__x')", "x.var('_x')"]) assert.equal(JSON.stringify(cell(code)), JSON.stringify(parse(code, "exec")), code);
+  for (const code of ["var('x y')", "var(['x', 'y'], domain='real')", "function('foo', nargs=1)", "SR.var('_x')", "var('__x')", "x.var('_x')", "if c:\n    var('_')"]) assert.deepEqual(cell(code), parse(code, "exec"), code);
   // (an output name, read after a call that binds it, is the cell's; before it, the interpreter's)
   const read = cell("print(_)\nvar('_')\nprint(_)").body;
   assert.deepEqual([read[0].value.args[0].id, read[2].value.args[0].id], ["_", "_cell_abc_"]);

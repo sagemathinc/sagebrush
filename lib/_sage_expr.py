@@ -5234,20 +5234,24 @@ def var(*names, **kw):
 
 
 # (a reactive Sage cell's _ names are its own: `_x` is the global `_cell_<key>_x`. A var() or function() called there
-# with such a name binds that: _cell_call, which src/dataflow.ts, privateVars, calls it through)
+# with such a name binds that: src/dataflow.ts, privateVars, calls it through _cell_func)
 _private = None
 
 
-def _cell_call(prefix, f, /, *args, **kw):
-    """f(*args, **kw), written in the cell whose _ names are kept with `prefix`; an f that isn't ours is just called."""
-    global _private
+def _cell_func(prefix, f):
+    """f as called in the cell whose _ names are kept with `prefix`; an f that isn't ours, as it is."""
     if f is not var and f is not function:
-        return f(*args, **kw)
-    was, _private = _private, prefix
-    try:
-        return f(*args, **kw)
-    finally:
-        _private = was
+        return f
+
+    def call(*args, **kw):
+        global _private
+        was = _private
+        try:
+            _private = prefix
+            return f(*args, **kw)
+        finally:
+            _private = was
+    return call
 
 
 def _bind_main(names, values):

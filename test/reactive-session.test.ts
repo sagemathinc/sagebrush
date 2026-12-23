@@ -318,4 +318,8 @@ test("Sage cells' private names from var() and function(): the cell's own, bound
   assert.deepEqual(await run(["SR = 3", "a = var(['_u','_v']); print(a, SR)"]), ["", "(_u, _v) 3\n"]);
   assert.deepEqual(await run(["var = lambda names: 42", "function = lambda name: 43", "a = var(['_b','_c']); print(a)", "_a = 17; b = function('_a'); print(b, _a)"]), ["", "", "42\n", "43 17\n"]);
   assert.deepEqual(await run(["(var := lambda names: 42)\na = var(['_x','_y']); print(a)"]), ["42\n"]);
+  // (called as it is: no frame of ours between)
+  assert.deepEqual(await run(["import sys\ndef function(n): return sys._getframe(1).f_code.co_name if n == 0 else function(n - 1)", "print(function(3), function(0))"]), ["", "function <module>\n"]);
+  // an output name is the cell's only after a call that surely ran
+  assert.deepEqual(await run(["5", "if False: var('_')\nprint(_)"]), ["5\n", "5\n"]);
 });

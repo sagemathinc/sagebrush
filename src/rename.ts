@@ -2098,7 +2098,7 @@ function varCallsBound(code: string, name: string, to: string): string | null {
     if (lhs) {
       const targets = lhs[1].split(/\s*,\s*/);
       if (targets.length !== as.length || as.some((v, k) => targets[k] !== v)) return null;
-    } else if (start === i) inserts.push([i, as.join(", ") + " = "]);
+    } else if (start === i) inserts.push([i, as.join(", ") + (as.length === 1 && call[2].includes(",") ? ", = " : " = ")]); // (var('x,') gives a tuple)
     else return null;
   }
   // (the targets given, in one pass: last first above, so each position is the cell's as written)
