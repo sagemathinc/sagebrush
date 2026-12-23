@@ -459,11 +459,14 @@ call `exportHtml()`.
 The file states its page policy in a `<meta>` (web/csp-policy.mts
 `boardFilePolicy`): its own scripts by their hashes, its engine's sites, and
 pictures it carries or from the https sites its pictures are at (`pictureUrls`
-in export.ts: read from its texts as rendered, on every page). A picture from
+in export.ts: read from its texts as rendered, on every page; shown.ts says
+which those are). A picture from
 another site, added in the file, shows once the file is exported again. One
-the policy refuses (at an http address, or one that leads to another site) is
-a line with its address in its place (web/board/refused.ts). At a site a
-policy can't name, a board with code is downloaded with its engine in it.
+the policy refuses (at an http address, or one that leads to a site none of
+its pictures is at) is a line with its address in its place, its note as tall
+as that needs (web/board/refused.ts). At a site a policy can't name, a board
+with code (a question's check too) is downloaded with its engine in it, if the
+engine can be had.
 web/board/test-export-policy.mjs opens such files and checks it.
 
 web/board/test-export.mjs exports each example, opens the file from

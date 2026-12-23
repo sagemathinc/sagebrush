@@ -20,6 +20,7 @@ import { sha256Hex } from "../../src/runtime/sha256";
 import { render as markdown } from "../markdown";
 import { boardFilePolicy, inlineScripts, policyOrigins } from "../csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "../notebook/files-runner.js";
+import { shownIn } from "./shown";
 import { OWN_ENGINE, checked, embeddedText, engineFiles, fetched, pack, type EngineRef } from "./engine";
 
 /** Where a file exported from the desktop app finds its engine: the public site, by the engine's id.  The app's own
@@ -111,26 +112,14 @@ export function katexFontsInline(css: string, font: (path: string) => string): s
   });
 }
 
-// the texts a board shows as Markdown (doc.ts), on every page, drawn yet or not (a hint as its question shows it), and the
-// names of its notes' pictures (a page's background shows only a picture the board carries)
-const MARKDOWN = new Set(["text", "detail", "intro", "say", "about"]);
-function shownIn(x: any, texts: string[] = [], names = new Set<string>()): { texts: string[]; names: Set<string> } {
-  for (const [k, v] of Object.entries(x ?? {}) as [string, any][]) {
-    if (typeof v === "string") { if (MARKDOWN.has(k)) texts.push(v); else if (k === "image") names.add(v); }
-    else if (k === "options" && Array.isArray(v)) texts.push(...v.map((o) => (typeof o === "string" ? o : o?.label ?? o?.value)).filter((s) => typeof s === "string"));
-    else if (k === "hints" && Array.isArray(v)) texts.push(...v.filter((h) => typeof h === "string").map((h) => `**Hint 1.** ${h}`));
-    else if (v && typeof v === "object" && k !== "background" && k !== "points") shownIn(v, texts, names);
-  }
-  return { texts, names };
-}
 /** Whether a text can show a picture at all: each form of one, in Markdown and in HTML, has one of these in it. */
 export const canShowPicture = (s: string) => /!\[|<img/i.test(s);
 /** The addresses of a board's pictures at other sites: those in its texts, as they are shown (rendered and cleaned, then
  * read in a document of their own, which loads nothing), and its notes' own.  `doc` is read at once, its texts rendered
  * one by one, the page having its turn between them. */
 export async function pictureUrls(doc: BoardDoc): Promise<string[]> {
-  const { texts, names } = shownIn(doc);
-  const urls = [...names].map((n) => getOwn(doc.images, n)?.src ?? "");
+  const { texts, pictures } = shownIn(doc);
+  const urls = [...pictures].map((n) => getOwn(doc.images, n)?.src ?? "");
   let since = performance.now();
   for (const s of texts) {
     if (!canShowPicture(s)) continue;
@@ -166,7 +155,7 @@ export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?:
   // can't fetch from (`carried` given its host), a file's or the frame's own page there too)
   const engine: string[] = [];
   let unasked = false, far = false;
-  if (!o.python && ref && OWN_ENGINE && /"code"\s*:/.test(JSON.stringify(doc))) {
+  if (!o.python && ref && OWN_ENGINE && shownIn(doc).code) {
     far = !nameable(ref.site);
     unasked = far || (!ex && ref.site === PUBLIC_ENGINE_SITE && inDesktopApp() && !(await published(OWN_ENGINE.id)));
   }
@@ -184,8 +173,8 @@ export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?:
       engine.push(...parts);
       if (unasked) o.carried?.(far ? new URL(ref.site).host : undefined);
     } catch (e) {
-      // (a file that has no engine and may not fetch one is still exported, and says why its code can't run)
-      if (!(unasked && ex)) throw e;
+      // (not asked for, and a part of it not to be had: the board is still exported, without it)
+      if (!unasked) throw e;
     }
   }
   // (the slow items' outputs, keyed by what produced them: outcache.ts, carriedOutputs())
