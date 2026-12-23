@@ -949,7 +949,7 @@ def _over_qq(r, *operands):
         if E is not None and E is not sa.ZZ and E is not sa.QQ:
             r._ring = E
     if r._ring is not None:
-        return r
+        return _in_space(r, operands)
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
     elif any(_qq_operand(o) for o in operands) and all(isinstance(x, int) or type(x).__name__ == "Rational" for x in r):
