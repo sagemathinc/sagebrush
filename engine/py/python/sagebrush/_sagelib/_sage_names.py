@@ -302,6 +302,7 @@ DEPS = {
     '_sage_ffmat': ('_sage_ff',),
     '_sage_graph': ('sage_plot',),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_nf_maps': ('_sage_nf',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
 }
@@ -896,6 +897,7 @@ SHIM_NAMES = {
     'Newform': '_sage_modular',
     'NewformOrbit': '_sage_modular',
     'NumberFieldElement': '_sage_nf',
+    'NumberFieldHomomorphism': '_sage_nf_maps',
     'NumberFieldIdeal': '_sage_nf',
     'NumberField_absolute': '_sage_nf',
     'Order': '_sage_nf',
