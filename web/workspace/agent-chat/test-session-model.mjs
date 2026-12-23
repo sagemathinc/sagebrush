@@ -128,7 +128,8 @@ async function sequence(seed, trace) {
         return;
       }
       // (too many waiting: refused, neither logged nor numbered)
-      if (has.reject && A.turn && chance(0.4)) { backlog = true; return toPage({ method: "chat.rejected", params: { conversation: C, id: p.id, reason: { code: "busy", message: "x" } } }); }
+      // (one it refused it never had, and its log doesn't say so: a tab that shares no store with the one that sent it may send it)
+      if (has.reject && A.turn && chance(0.4)) { backlog = true; if (!has.store && tabs.length > 1) elsewhere.add(p.id); return toPage({ method: "chat.rejected", params: { conversation: C, id: p.id, reason: { code: "busy", message: "x" } } }); }
       write("chat.message", p, false);
       if (A.turn) { A.inbox.push(p.id); backlog = true; } else startTurn(p.id);
       return;
