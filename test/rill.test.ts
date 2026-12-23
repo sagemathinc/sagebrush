@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { runAlone } from "./rill-corpus-run";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { recorded, runAlone } from "./rill-corpus-run";
+import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -11,7 +11,7 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 
 // Rill's host pins for A1.1, its first host exposure (the hidden `--rill -c`): design/rill.md §9's baseline (the correctness review,
 // plan r2) and §8 for what A1.1 makes reachable.  The corpus (test/rill-corpus-*.test.ts) pins R's behaviour; these
-// pin Rill's boundary: gated file reads, no file writes, network or process access, the memory discipline, and
+// pin Rill's boundary: gated file reads and writes, no network or process access, the memory discipline, and
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
@@ -225,8 +225,9 @@ const ESCAPES = [
   "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
-  'readLines("https://example.invalid/")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
-  'cat("a", file = "made-by-rill")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
+  'readLines("https://example.invalid/")', 'file("made-by-rill", "wb")', 'file.rename("x", "y")',
+  'dir.create("made-by-rill")', 'unlink("x", recursive = TRUE)', 'file.remove("*.txt")',
+  'writeLines("a", "made-by-rill", useBytes = TRUE)', 'cat("a", file = "|cmd")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
   'install.packages("x")', "library(x)",
 ];
 // (Sys.getenv() and Sys.setenv() are no longer here: since X3-R they read and write only the session's synthetic
@@ -283,9 +284,19 @@ test("§9: names reach only R's variables and Rill's builtins, never the host's"
 // (the test review's T-a, the correctness review's R1) each escape as written, with an assignment as its first argument, and with an output
 // as its first argument: a refusal before any argument runs leaves x as it was and prints nothing
 const effectful = (src: string) => [src, src.replace("(", "(x <- 2, "), src.replace("(", '(cat("out"), ')];
-const VARIANTS = ESCAPES.flatMap(effectful).concat(['cat(x <- 2, file = "made-by-rill")', 'cat(cat("out"), file = "made-by-rill")']);
+const VARIANTS = ESCAPES.flatMap(effectful).concat([
+  'cat(x <- 2, file = "https://example.invalid/")', 'cat(cat("out"), file = "|cmd")',
+  'writeLines(cat("out"), "*.txt")', 'file.remove(cat("out"), "x?")',
+  'unlink(cat("out"), recursive = TRUE)', 'cat(cat("out"), file = "x", append = NA)',
+  'cat(cat("out"), file = file("x", "wb"))', 'writeLines(cat("out"), file("|bad", "w"))',
+  'writeLines(cat("out"), gzfile("x"))', 'cat(cat("out"), file = "stdin")',
+  'readLines("unused", n = cat("x"))', 'scan("unused", what = cat("x"))',
+]);
 
-test("§9: no escape, in any variant, changes the session or prints anything", () => {
+test("§9: no escape, in any variant, changes the session or files or prints anything", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ["x", "x.txt"]) writeFileSync(join(dir, name), "keep");
   const got = py(`
 import json, _rill
 from _rill.eval import Session, RError, NotSupported
@@ -305,8 +316,10 @@ for src in ${JSON.stringify(VARIANTS)}:
     if (sorted(s.globals), s.globals["x"].data) != before:
         results.append("changed: " + src)
 print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open_bytes(), "depth": s.depth}))
-`);
+`, dir);
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
+  assert.deepEqual(readdirSync(dir).sort(), ["x", "x.txt"]);
+  for (const name of ["x", "x.txt"]) assert.equal(readFileSync(join(dir, name), "utf8"), "keep");
 });
 
 // (design §9: read.csv reads its text = string only) a text naming a file is read as CSV text, never opened; a file,
@@ -1072,10 +1085,10 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 real_cat = B._cat
 peak = [0]
-def measured(sess, args):
+def measured(sess, args, sep):
     tracemalloc.start()
     try:
-        real_cat(sess, args)
+        return real_cat(sess, args, sep)
     finally:
         peak[0] = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
@@ -2069,7 +2082,7 @@ print(json.dumps(_rill.run_cases([[r, first + r] for r in rows] + [["fine", firs
   }
 });
 
-test("§9: file reads use the session HOME and the working directory, and leave no write route", () => {
+test("§9: file reads use the session HOME and the working directory, and refuse unsupported destinations before effects", () => {
   const rows = py(String.raw`
 import json, _rill
 p = "rill-tests/files/data"
@@ -2081,9 +2094,9 @@ cases = [
     ("missing", 'readLines("' + p + '/absent")'),
     ("directory", 'scan("' + p + '")'),
     ("fields", 'scan("' + p + '/fields.csv", what = "", sep = ",", quiet = TRUE)[1:3]'),
-    ("write", 'file(cat("effect"), "w")'),
-    ("append", 'op <- "a"; f <- file("unused", op)'),
-    ("write-mode", 'f <- file("unused", "w")'),
+    ("write", 'file(cat("effect"), "w+")'),
+    ("append", 'op <- "ab"; f <- file("unused", op)'),
+    ("write-mode", 'f <- file("unused", "wb")'),
     ("encoding", 'readLines(cat("effect"), encoding = "latin1")'),
     ("conn-encoding", 'f <- file("unused", encoding = "latin1")'),
     ("fileEncoding", 'scan(cat("effect"), fileEncoding = "UTF-8")'),
@@ -2095,10 +2108,10 @@ cases = [
     ("empty-home", 'Sys.setenv(HOME = ""); file("~/unused")'),
     ("url-effect", 'readLines("file://unused", n = cat("effect"))'),
     ("scan-effect", 'scan("file://unused", what = cat("effect"))'),
-    ("count-effect", 'readLines(cat("effect"), "bad")'),
-    ("write-effect", 'writeLines(cat("effect"), "unused")'),
-    ("output", 'f <- file("unused"); writeLines("x", f)'),
-    ("path-output", 'writeLines("x", "unused")'),
+    ("count-effect", 'readLines(cat("effect"), 1e10)'),
+    ("write-effect", 'writeLines(cat("effect"), "unused", useBytes = FALSE)'),
+    ("update-mode", 'f <- file("unused", "r+")'),
+    ("path-output", 'writeLines("x", "file://unused")'),
 ]
 for name in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
     cases.append((name, name + '(cat("effect"))'))
@@ -2128,6 +2141,366 @@ print(json.dumps(_rill.run_cases(cases)))
   }
 });
 
+// Model the worker's PermissionError here too. web/test-shutil-worker.mjs exercises the actual switch.
+test("§9: denied Rill writes raise R errors and leave files alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-denied-"));
+  try {
+    writeFileSync(join(dir, "x"), "keep");
+    const rows = py(String.raw`
+import json, _rill
+from _rill import conns
+attempts = []
+def denied(path, *args):
+    attempts.append(path)
+    raise PermissionError(13, "Permission denied")
+conns.os.open = conns.os.unlink = denied
+rows = _rill.run_cases([
+    ("create", 'writeLines("a", "made-by-rill")'),
+    ("cat", 'cat("a", file = "made-by-rill")'),
+    ("file", 'file("made-by-rill", "w")'),
+    ("append", 'file("made-by-rill", "a")'),
+    ("truncate", 'writeLines("a", "x")'),
+    ("remove", 'file.remove("x")'),
+    ("unlink", 'print(unlink("x"))'),
+])
+print(json.dumps([attempts, rows]))
+`, dir);
+    assert.deepEqual(rows[0], [...Array(4).fill("made-by-rill"), "x", "x", "x"]);
+    for (const r of rows[1].slice(0, 5)) {
+      assert.equal(r.status, 1, r.id);
+      assert.equal(r.stdout, "", r.id);
+      assert.match(r.stderr, /^Error(:| in .*) cannot open the connection.*Permission denied/s, r.id);
+    }
+    assert.equal(rows[1][5].stdout, "[1] FALSE\n");
+    assert.match(rows[1][5].stderr, /cannot remove file.*Permission denied/);
+    assert.equal(rows[1][6].stdout, "[1] 1\n");
+    assert.deepEqual(readdirSync(dir), ["x"]);
+    assert.equal(readFileSync(join(dir, "x"), "utf8"), "keep");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: regular file writes and removal use the Python file layer", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-files-"));
+  try {
+    const run = (src: string) => {
+      const r = rill(src, dir);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stderr, "", src);
+      return r.stdout;
+    };
+    const bytes = () => readFileSync(join(dir, "x"), "utf8");
+    assert.equal(run('writeLines(c("a", NA, "🍋"), "x", sep = "|"); cat(1, 2, file = "x", append = TRUE, sep = "-")'), "");
+    assert.equal(bytes(), "a|NA|🍋|1-2");
+    assert.equal(run('cat("new", file = "x", append = FALSE); f <- file("x", "a"); writeLines("!", f); close(f)'), "");
+    assert.equal(bytes(), "new!\n");
+    assert.equal(run('f <- file("x", "w"); writeLines("é", f); cat("b", file = f); writeLines("c", f); close(f)'), "");
+    assert.equal(bytes(), "é\nbc\n");
+    assert.equal(run('writeLines(character(0), "x"); writeLines("z", file("y", "w")); writeLines("q", file("y", "a"))'), "");
+    assert.equal(bytes(), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), "z\nq\n");
+    // Route the recorded console examples through temporary files and compare the same bytes.
+    assert.equal(run('cat("a", sep = "\\n", file = file("y", "w")); cat("b\\n", file = file("y", "a"))'), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), recorded("rill-tests/core/test_4.R")["cat-sep-newline-one"].stdout);
+    assert.equal(run('writeLines(c("e1", "e2"), con = file("y", "w"))'), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), recorded("rill-tests/files/test_2.R").writelines.stderr);
+    assert.equal(run('f <- file("y", "w"); readLines("y"); writeLines("ok", f); close(f)'), "character(0)\n");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), "ok\n");
+    assert.equal(run('file.remove("x", "y"); print(unlink(c("x", "y")))'), "[1] TRUE TRUE\n[1] 0\n");
+    assert.deepEqual(readdirSync(dir), []);
+    assert.equal(run('cat("hello", file = "x"); print(unlink("x")); file.exists("x")'), "[1] 0\n[1] FALSE\n");
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (R makes tempdir() when it starts; Rill makes it at the first write into it, through the same file layer, private,
+// and removes it at exit: only its own directory and the plain files in it)
+test("§9: the session's temporary directory is made by the first write into it and removed at exit with the files the session wrote, never another's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-tempdir-"));
+  try {
+    // (the CLI's os has no symlink: the linked fixture is made here)
+    mkdirSync(join(dir, "fixture"));
+    writeFileSync(join(dir, "target"), "keep");
+    symlinkSync(join(dir, "target"), join(dir, "fixture", "link"));
+    mkdirSync(join(dir, "out"));
+    for (const name of ["dots", "dot", "slashes", "linked", "hard"]) writeFileSync(join(dir, "out", name), "keep\n");
+    symlinkSync(join(dir, "out"), join(dir, "fixture", "folder"), "dir");
+    linkSync(join(dir, "out", "hard"), join(dir, "fixture", "hard"));
+    const got = py(String.raw`
+import json, os, shutil, _rill
+from _rill import paths
+from _rill.eval import Session
+out = []
+def session(at=None):
+    s = Session(out.append, out.append)
+    if at:
+        s.r_tempdir = at
+    assert _rill._run(s, 'p <- tempfile(); q <- file.exists(c(tempdir(), p))', out.append) == 0
+    d = s.r_tempdir
+    assert s.globals["q"].data == [True, False] and not os.path.exists(d)
+    return s, d
+def write(s, code='writeLines("a", p)'):
+    out.clear()
+    return _rill._run(s, code, out.append)
+leave = lambda s: paths._remove_tempdir(s.r_tempdir, s.r_tempdir_at, s.r_tempfiles)
+res = {}
+s, d = session()
+assert write(s, 'writeLines("a", "elsewhere")') == 0 and not os.path.exists(d)
+assert write(s) == 0
+res["mode"] = oct(os.lstat(d).st_mode & 0o777)
+assert write(s, 'cat("b\\n", file = p, append = TRUE); q <- tempfile(); writeLines("q", q); file.remove(q); writeLines("r", q)') == 0
+leave(s)
+res["removed"] = not os.path.lexists(d)
+# a directory of that name that this session didn't make is neither used nor removed
+s, d = session()
+os.mkdir(d)
+res["foreign"] = [write(s), os.listdir(d)]
+os.rmdir(d)
+# replaced since: left alone, whether the new directory and a file of the old name in it get the old inodes or not
+res["replaced"] = []
+for name in ("keep", None):
+    for moved in (True, False):
+        s, d = session()
+        assert write(s) == 0
+        p = s.globals["p"].data[0]
+        if moved:
+            os.rename(d, d + "-old")
+        else:
+            shutil.rmtree(d)
+        os.mkdir(d)
+        with open(d + "/keep" if name else p, "w") as f:
+            f.write("a\n")
+        leave(s)
+        res["replaced"].append(len(os.listdir(d)))
+        shutil.rmtree(d)
+        if moved:
+            shutil.rmtree(d + "-old")
+# what others put in it stays: a file, a directory, a link and what it names, and a file of ours they changed
+s, d = session(os.path.abspath("Rtmp"))
+assert write(s) == 0
+p = s.globals["p"].data[0]
+os.mkdir(d + "/sub")
+os.rename("fixture/link", d + "/link")
+with open(p, "a") as f:
+    f.write("changed")
+leave(s)
+res["kept"] = [sorted(x if x in ("sub", "link") else "p" for x in os.listdir(d)), open("target").read()]
+os.unlink(d + "/link")
+shutil.rmtree(d)
+# a file outside is never the session's to remove, whatever its path says: there before or not, and whether that write
+# made the directory (the first one does); a name in the directory is, however it is written
+s, d = session(os.path.abspath("Rtmp"))
+def append(path):
+    return write(s, 'cat("more\\n", file = paste0(tempdir(), "%s"), append = TRUE)' % path)
+status = [append("/../out/dots"), append("/../out/new"), append("/.././/out//dot"), append("//../out/slashes")]
+os.rename("fixture/folder", d + "/folder")
+os.rename("fixture/hard", d + "/hard")
+status += [append("/folder/linked"), append("/folder/new2"), append("/hard")]
+status += [append("/./a"), append("//b"), append("/../Rtmp/c"), append("/folder/../Rtmp/e")]
+# made by another program, then only written to; and the session's own, changed by another program in between
+with open(d + "/theirs", "w") as f:
+    f.write("keep\n")
+status += [append("/theirs"), append("/both")]
+with open(d + "/both", "a") as f:
+    f.write("theirs\n")
+status += [append("/both")]
+leave(s)
+res["outside"] = [status, {x: open("out/" + x).read() for x in sorted(os.listdir("out"))}, sorted(os.listdir(d))]
+os.unlink(d + "/folder")
+shutil.rmtree(d)
+# replaced, then written to: the new directory is another's, the new file in it the session's
+s, d = session(os.path.abspath("Rtmp"))
+assert write(s) == 0
+shutil.rmtree(d)
+os.mkdir(d)
+assert write(s) == 0
+leave(s)
+res["adopted"] = os.path.isdir(d)
+shutil.rmtree(d, ignore_errors=True)
+# before the directory is made, a path that goes through it and out again isn't looked for (R's is there)
+s, d = session()
+res["early"] = [write(s, code % "paste0(tempdir(), '/../x')") for code in
+                ["file.exists(%s)", "readLines(%s)", "file(%s, 'r')", "unlink(%s)", "file.remove(%s)"]]
+res["early"].append(os.path.exists(d))
+print(json.dumps(res))
+`, dir);
+    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: [1, 1, 1, 1], kept: [["link", "p", "sub"], "keep"],
+      outside: [Array(14).fill(0), { dot: "keep\nmore\n", dots: "keep\nmore\n", hard: "keep\nmore\n", linked: "keep\nmore\n", new: "more\n", new2: "more\n", slashes: "keep\nmore\n" },
+        ["both", "folder", "hard", "theirs"]],
+      adopted: true, early: [1, 1, 1, 1, 1, false] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: recheck the opened file at each flush and close, refusing links and stale destinations; close touches no file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-stale-"));
+  try {
+    mkdirSync(join(dir, "folder"));
+    writeFileSync(join(dir, "folder", "keep"), "safe");
+    symlinkSync("folder/keep", join(dir, "link"));
+    symlinkSync("folder", join(dir, "parent"), "dir");
+    const results = py(String.raw`
+import json, os, _rill
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+def run(code):
+    out.clear()
+    status = _rill._run(s, code, out.append)
+    return [status, "".join(out)]
+# A directory on the way may be a link, as for Python's open (macOS's /tmp is one): the same file is written, and
+# its identity is still checked. The destination itself never is.
+assert run('f <- file("parent/new", "w"); cat("in", file = f); close(f)') == [0, ""]
+assert open("folder/new").read() == "in" and not os.path.islink("folder/new")
+assert run('file.remove("parent/new")')[0] == 0 and not os.path.exists("folder/new")
+for path in ["link", "folder"]:
+    for code in ['cat(cat("effect"), file = "%s")', 'writeLines("x", "%s")', 'file.remove("%s")', 'unlink("%s")']:
+        status, msg = run(code % path)
+        assert status == 1 and msg.startswith("Error: Sagebrush's R doesn't support"), (code, msg)
+assert run('unlink(c("folder/keep", "link"))')[0] == 1
+failures = []
+for mode in ["w", "a"]:
+    for change in ["moved", "removed", "replaced", "recreated"]:
+        assert run('f <- file("x", "' + mode + '"); writeLines("first", f)') == [0, ""]
+        if change == "removed":
+            os.unlink("x")
+        elif change == "recreated":
+            os.unlink("x")
+            with open("x", "w") as other:
+                other.write("keep")
+            os.utime("x", (0, 0))
+        elif change == "moved":
+            os.rename("x", "moved")
+        else:
+            with open("other", "w") as other:
+                other.write("keep")
+            os.replace("other", "x")
+        for code in ['writeLines("bad", f)', 'cat("bad", file = f)']:
+            failures.append(run(code))
+        # Closing has nothing left to write, so it touches no file (R 4.5.3: unlink(tmp); close(con) is no error).
+        assert run('close(f)') == [0, ""]
+        if change in ("replaced", "recreated"):
+            assert open("x").read() == "keep"
+            os.unlink("x")
+        else:
+            assert not os.path.exists("x")
+        if change == "moved":
+            assert open("moved").read() == "first\n"
+            os.unlink("moved")
+print(json.dumps(failures))
+`, dir);
+    assert.equal(results.length, 16);
+    for (const [status, message] of results) {
+      assert.equal(status, 1);
+      assert.match(message, /error writing to connection/);
+    }
+    assert.equal(readFileSync(join(dir, "link"), "utf8"), "safe");
+    assert.equal(readFileSync(join(dir, "parent", "keep"), "utf8"), "safe");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§8.5: output text and UTF-8 buffers stay within reservations, short writes and Stop release descriptors (measured)", () => {
+  const src = String.raw`
+import json, os, sys, tempfile, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import conns, mem
+from _rill.eval import Session
+from _rill.values import RVector
+out = []
+s = Session(out.append, out.append)
+s.globals["wide"] = RVector("character", ["🍋" * 400000, "abc"])
+reserved = 0
+enter = mem.Reservation.__enter__
+def spy(self):
+    global reserved
+    r = enter(self)
+    reserved = max(reserved, mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+active, requests = set(), []
+real_open, real_close, real_write = os.open, os.close, os.write
+def opened(path, flags, mode):
+    assert flags & os.O_NOFOLLOW and not active
+    fd = real_open(path, flags, mode)
+    requests.append(flags)
+    active.add(fd)
+    return fd
+def closed(fd):
+    active.remove(fd)
+    real_close(fd)
+def short(fd, data):
+    assert fd in active and mem.open_bytes() >= len(data)
+    return real_write(fd, data[:65536])
+def stop(fd, data):
+    raise KeyboardInterrupt()
+def run(code, cap):
+    global reserved
+    reserved = 0
+    out.clear()
+    requests.clear()
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    tracemalloc.start()
+    try:
+        st = _rill._run(s, code, out.append)
+        return st, tracemalloc.get_traced_memory()[1], reserved
+    finally:
+        tracemalloc.stop()
+        assert not active and not mem.open_bytes()
+ample = 32 << 20
+rows = []
+with tempfile.TemporaryDirectory() as d:
+    os.chdir(d)
+    conns.os.open, conns.os.close, conns.os.write = opened, closed, short
+    try:
+        for code in ['writeLines(wide, "x")', 'cat(wide, file = "x")']:
+            for cap in [0, 2000000]:
+                st, peak, charge = run(code, cap)
+                assert st == 1 and "cannot allocate" in "".join(out) and not requests and not os.path.exists("x")
+                if cap == 0:
+                    assert peak < 1000000
+            st, peak, charge = run(code, ample)
+            assert st == 0 and len(requests) == 1 and os.stat("x").st_size >= 1600003
+            rows.append([peak, charge])
+            os.unlink("x")
+        # A temporary file() passed directly to the writer must wait for both
+        # reservations. Refusing either one preserves existing bytes and names.
+        with open("keep", "wb") as f:
+            f.write(b"original")
+        for code in ['writeLines(wide, file("keep", "w"))', 'cat(wide, file = file("keep", "w"))',
+                     'writeLines(con = (file("x", "a")), text = wide)', 'cat(wide, file = {file("x", "a")})']:
+            for cap in [0, 2000000]:
+                st, peak, charge = run(code, cap)
+                assert st == 1 and "cannot allocate" in "".join(out) and not requests, (code, cap, requests)
+                assert not os.path.exists("x")
+                with open("keep", "rb") as f:
+                    assert f.read() == b"original"
+        assert run('f <- file("x", "w")', ample)[0] == 0 and len(requests) == 1
+        conns.os.write = stop
+        try:
+            run('writeLines(wide, f)', ample)
+            assert False
+        except KeyboardInterrupt:
+            pass
+        conns.os.write = short
+        assert run('cat("done", file = f)', ample)[0] == 0 and len(requests) == 1
+        assert not requests[0] & (os.O_CREAT | os.O_TRUNC)
+        assert run('close(f)', ample)[0] == 0 and not requests  # (nothing is left to write)
+    finally:
+        conns.os.open, conns.os.close, conns.os.write = real_open, real_close, real_write
+print(json.dumps(rows))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [peak, charge] of JSON.parse(r.stdout)) assert.ok(peak > 3000000 && peak <= charge, `${peak} allocated, ${charge} reserved`);
+});
+
 test("§8.5: file reads reserve before open, bound short reads and release descriptors (measured)", () => {
   const src = String.raw`
 import json, sys, tracemalloc
@@ -2144,21 +2517,21 @@ payload = b"1 2\n" * 30000
 size = len(payload)
 fds, requests = set(), []
 def open_read(path, flags):
-    global pos
-    assert flags == conns.os.O_RDONLY | conns.os.O_NONBLOCK
-    assert mem.open_bytes() >= size + 1 and not fds
+    global pos, held
+    assert flags == conns.os.O_RDONLY | conns.os.O_NONBLOCK and not fds
+    held = mem.open_bytes() >= size + 1  # (scan() first looks whether the file opens, and reads nothing then)
     pos = 0
     fds.add(42)
     return 42
 def read(fd, count):
     global pos
-    assert fd in fds and 0 < count <= size + 1 - pos
+    assert held and fd in fds and 0 < count <= size + 1 - pos
     requests.append(count)
     part = payload[pos:pos + min(count, 8191)]
     pos += len(part)
     return part
 def info(_):
-    return SimpleNamespace(st_mode=0o100644, st_size=size)
+    return SimpleNamespace(st_mode=0o100644, st_size=size, st_dev=1, st_ino=1)
 conns.os = SimpleNamespace(open=open_read, read=read, close=fds.remove, stat=info, fstat=info,
                            O_RDONLY=0, O_NONBLOCK=2048)
 reserved = 0
@@ -3902,14 +4275,17 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
 test("§9: the gate inventory lists every route in lib/_rill, each with its decision (scripts/rill-gates.mjs)", () => {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "rill-gates.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // The only file routes are the specific read-only operations in conns.py.
+  // The only file routes are the specific operations in conns.py, and paths.py's for the session's temporary directory.
   const inventory = JSON.parse(readFileSync(join(ROOT, "scripts", "rill-gates.json"), "utf8")).routes;
   for (const k of Object.keys(inventory)) assert.ok(!/^call:(open|exec|eval|compile|__import__|setattr|delattr|globals|locals|vars|input|breakpoint)$/.test(k), `${k}: Rill calls no such host builtin`);
   for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
   assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
-    "host:os.O_NONBLOCK", "host:os.O_RDONLY", "host:os.close", "host:os.fstat", "host:os.open", "host:os.read", "host:os.stat",
+    "host:os.O_APPEND", "host:os.O_CREAT", "host:os.O_EXCL", "host:os.O_NOFOLLOW", "host:os.O_NONBLOCK", "host:os.O_RDONLY",
+    "host:os.O_TRUNC", "host:os.O_WRONLY", "host:os.close", "host:os.fstat", "host:os.lseek",
+    "host:os.lstat", "host:os.mkdir", "host:os.open", "host:os.read", "host:os.rmdir", "host:os.stat", "host:os.unlink",
+    "host:os.write",
   ]);
-  for (const op of ["open", "read", "stat", "fstat", "close"]) assert.equal(inventory["host:os." + op].decision, "gated");
+  for (const op of ["open", "read", "stat", "fstat", "close", "write", "lseek", "lstat", "unlink", "mkdir", "rmdir"]) assert.equal(inventory["host:os." + op].decision, "gated");
 });
 
 // (the correctness review's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must
