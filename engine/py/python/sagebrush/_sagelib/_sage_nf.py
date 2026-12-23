@@ -232,6 +232,7 @@ class NumberField_absolute(_ParentMethods):
         self._n = len(self._f) - 1
         self._emb = embedding_repr
         self._emb_twin = 0  # (which of the roots that print as _emb: _choose_root)
+        self._chosen = False  # (whether embedding= chose the root: _choose_root)
         self._data = None
         self._bnf = None
         self._bnf_uncertified = None
@@ -577,7 +578,7 @@ class NumberField_absolute(_ParentMethods):
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._var == self._var and other._name == self._name
-                and getattr(other, "_emb", None) == getattr(self, "_emb", None) and other._emb_twin == self._emb_twin
+                and getattr(other, "_emb", None) == getattr(self, "_emb", None) and other._emb_twin == self._emb_twin and other._chosen == self._chosen
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
@@ -1385,9 +1386,9 @@ def _latex_name(K):
     """The generator's name in LaTeX, as Sage writes it."""
     f = K._f
     emb = getattr(K, "_emb", None)
-    if emb and K._d == 1 and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
+    if emb and not K._chosen and K._d == 1 and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
         # QuadraticField(D), embedded at the positive (or upper) root; a
-        # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) keeps its name
+        # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) or by NumberField(..., embedding=) keeps its name
         return "\\sqrt{%d}" % (-f[0])
     if K._name == "zeta" and _cyclo_order(K):
         return "\\zeta_{%d}" % _cyclo_order(K)  # (as under the default name: Sage)
@@ -2655,7 +2656,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), K._emb_twin, getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), K._emb_twin, K._chosen, getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old

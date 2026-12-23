@@ -61,6 +61,8 @@ def _symbolic_entry(x):
             return _sa().SR(x.numerator()) / _sa().SR(x.denominator())
         return _sa().SR(x)
     except NotImplementedError:
+        if type(x).__name__ == "NumberFieldElement":
+            raise
         return x
 
 
@@ -5344,6 +5346,10 @@ def matrix(*args, **kwds):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)
         if base is sa.SR:
             return Matrix(base, _inferred_rows(base, rows), ncols)
+        K = _entries_number_field(x for r in rows for x in r)
+        if K is not None:
+            # (over the field, as vector([a, 1]) is; it was over SR)
+            return _sage_ffmat.matrix(K, rows)
         for r in rows:
             for x in r:
                 if x is None:

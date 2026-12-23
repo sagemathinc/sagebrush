@@ -136,6 +136,7 @@ def _power_of(b, x):
 def _choose_root(K, z):
     """Embed K, just made, at the root of its polynomial nearest to z: a real root when z is a real number, as Sage."""
     sa = _sa()
+    given = z if _is_expression(z) else None
     if isinstance(z, NumberFieldElement) and _nf_embedded(z._K):
         z = _value(z)
     elif _is_expression(z):
@@ -152,7 +153,10 @@ def _choose_root(K, z):
     if not roots:
         raise ValueError("%s has no real root for the embedding" % (K.polynomial(),))
     root = min(roots, key=lambda r: abs(C(r) - w))
-    K._emb, K._root = str(root), root
+    if given is not None and "." not in str(given) and not (_is_algebraic(z) and z == root):
+        # (an exact expression names the root itself: sqrt(6) is not near sqrt(7), as Sage)
+        raise ValueError("%s is not a root of %s" % (given, K.polynomial()))
+    K._emb, K._root, K._chosen = str(root), root, True
     # (two roots can print alike: the exact one tells them apart)
     K._emb_twin = sum(1 for r in roots[:roots.index(root)] if str(r) == K._emb)
 
