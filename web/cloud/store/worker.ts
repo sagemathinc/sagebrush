@@ -21,7 +21,7 @@ interface LedgerNamespace { idFromName(name: string): unknown; get(id: unknown):
 
 type WorkerEnv = Omit<Env, "backend"> & { BUCKET: R2Bucket; LEDGER: LedgerNamespace } & Record<string, unknown>;
 
-// (one Env per isolate: the handler keeps its rate limits and unflushed usage per Env object)
+// (one Env per isolate: the handler keeps its rate limits and read counts not handed over yet per Env object)
 let wired: { from: WorkerEnv; env: Env } | undefined;
 
 function wire(w: WorkerEnv): Env {
@@ -36,14 +36,16 @@ function wire(w: WorkerEnv): Env {
       state: () => stub().state(),
       epoch: () => stub().epoch(),
       current: (epoch) => stub().current(epoch),
-      reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }) => stub().reserve({ ...o, bucket: b }),
+      reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean; role?: string }) => stub().reserve({ ...o, bucket: b }),
       setBudget: (x) => stub().setBudget(x),
       adopt: (items) => stub().adopt(items, b),
       commit: (o, key) => stub().commit(o, key),
-      abandon: (id) => stub().abandon(id),
+      abandon: (id, refused) => stub().abandon(id, refused),
       deleting: (key, epoch, alone) => stub().deleting(key, epoch, alone, b),
       undelete: (key, id) => stub().undelete(key, id),
-      deleted: (key, id) => stub().deleted(key, id),
+      deleted: (key, id, role) => stub().deleted(key, id, role),
+      count: (days) => stub().count(days, b, v),
+      usage: (day, old) => stub().usage(day, old),
       key: (key) => stub().key(key),
       fence: () => stub().fence(),
     };
