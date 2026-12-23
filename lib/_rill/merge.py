@@ -277,7 +277,8 @@ def merge(sess, call, args):
     if isinstance(inc, RVector) and inc.type == "logical" and list(inc.data) == [False]:
         inc = NULL
     if inc is not NULL and len(bx) > 1:
-        raise plain_error("'incomparables' is supported only for merging on a single column")
+        raise RError("'incomparables' is supported only for merging on a single column",
+                     method_call(call, "merge.data.frame"))
 
     keys = [_ROW_NAMES if j == _ROWS else nx[j] for j in bx]
     left, right = ([j for j in range(len(names)) if j not in at] for names, at in ((nx, set(bx)), (ny, set(by_))))
