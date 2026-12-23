@@ -471,9 +471,10 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             formats = (fmt,) + formats
         except _m.MatlabError:
             pass
-    for f in formats:
-        pattern, groups = _input_pattern(f, infmt is None and f != fmt)
-        got = [_read_input(pattern, groups, texts[k], pivot, today) for k in known]
+    for k, f in enumerate(formats):
+        # (the format asked for is read as it is written; the automatic ones allow a fraction, also the one equal to it)
+        pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
+        got = [_read_input(pattern, groups, texts[j], pivot, today) for j in known]
         used = f
         if None not in got or infmt is not None:
             break
@@ -490,10 +491,10 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             raise _err("Could not recognize the date/time format of '%s': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'." % bad,
                        "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
         out[known] = [np.nan if x is None else x for x in got]
-        if infmt is None and f != fmt and f.endswith("ss"):
-            # (the format read has as many digits of a second as the text with the most)
-            most = max(len(t.strip().partition(".")[2]) for t in (texts[k] for k in known))
-            used = f + "." * (most > 0) + "S" * most
+        if infmt is None and f != fmt and "ss" in f:
+            # (the format read has as many digits of a second as the text with the most; AM or PM may follow them)
+            most = max(len(texts[j].partition(".")[2].rstrip(" \tAPMapm")) for j in known)
+            used = f.replace("ss", "ss" + "." * (most > 0) + "S" * most)
     timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
     return Datetime(out, shape, used if keep and known else fmt, not timed)
 
