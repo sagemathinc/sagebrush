@@ -752,8 +752,8 @@ def _window(lo_hi, values, which):
     lo, hi = lo - d, hi + d
     span = hi - lo
     if not math.isfinite(span):
-        # (the renderer places x at (x - lo) / span of the page, which a span past the largest double doesn't have. R 4.5.3's window for 0 .. 1.6e308: graphics/test_10
-        # wide-range)
+        # (the renderer places x at (x - lo) / span of the page, which a span past the largest double doesn't
+        # have. R 4.5.3's window for 0 .. 1.6e308: graphics/test_10 wide-range)
         raise NotSupported("plot() of a %s range this wide" % which)
     if span < 2e-12 * max(1.0, abs(lo), abs(hi)):
         # (the renderer widens a span below 1e-12 of max(1, |lo|): refused, never drawn wider than R's)
