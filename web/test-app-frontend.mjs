@@ -17,10 +17,10 @@ let failures = 0;
 const ok = (cond, name) => { console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) failures++; };
 
 const built = execFileSync(process.execPath, [script], { encoding: "utf8" });
-ok(/its zone data's index and \d+ zone files for \d+ zones/.test(built), "app/dist builds, with the zone data checked: " + built.trim());
+ok(/its zone data's index and \d+ packs for \d+ zones/.test(built), "app/dist builds, with the zone data checked: " + built.trim());
 const tz = join(here, "..", "app", "dist", "lib", "tzdata");
 const files = readdirSync(tz);
-ok(files.some((f) => /^index-[0-9a-f]{64}\.json$/.test(f)) && files.filter((f) => f.endsWith(".tzif")).length > 300, `app/dist/lib/tzdata has the index and the zone files (${files.length} files)`);
+ok(files.some((f) => /^index-[0-9a-f]{64}\.json$/.test(f)) && files.filter((f) => f.endsWith(".tzif")).length >= 5, `app/dist/lib/tzdata has the index and the zone files (${files.length} files)`);
 
 // The Terminal's shell worker in the app: the app serves it with the site's own policy (web/csp-policy.mts
 // shellWorkerPolicy: no fetch/XHR/WebSocket connections, no further workers, module scripts only from 'self'
