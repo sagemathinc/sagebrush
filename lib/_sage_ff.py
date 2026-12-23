@@ -4803,6 +4803,44 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
+def _acts_on_residues(b, B, op):
+    """Whether b, neither a residue, a fraction nor a polynomial, may meet a
+    polynomial over B, a finite field or ZZ/n: integers do. B(b) also reads an
+    algebraic number, a p-adic number, a power series or a list, which no
+    coercion takes to B. A p-adic integer still multiplies: ZZ_p maps onto
+    ZZ/p^k.
+
+    EXAMPLES::
+
+        sage: y = GF(5)['y'].gen()
+        sage: for c in (AA(2), Qp(5)(3), GF(5)[['t']].gen()):
+        ....:     try: print(y + c)
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+        TypeError
+        sage: y == Zp(5)['y'].gen(), y + 7
+        (False, y + 2)
+        sage: y*Zp(5)(3)  # sagebrush only (Sage: over Zp(5)/(5), a copy of GF(5))
+        3*y
+    """
+    if isinstance(b, (list, tuple, dict, set, frozenset)):
+        return False
+    parent = getattr(b, "parent", None)
+    if not callable(parent):
+        return True
+    P = parent()
+    from _sage_poly import ZZ
+    if P is ZZ:
+        return True
+    if op != "*" or type(P).__name__ != "pAdicRingCappedRelative":
+        return False
+    n, p = B.characteristic(), P.prime()
+    while n % p == 0:
+        n //= p
+    return n == 1
+
+
 class Polynomial_ff:
     """A polynomial over GF(q) or Z/nZ.
 
@@ -5124,7 +5162,7 @@ class Polynomial_ff:
         else:
             import _sage_poly
             if not _sage_poly._is_polynomial(b):
-                return self, self._coerce(b)
+                return self, (self._coerce(b) if _acts_on_residues(b, B, op) else None)
             if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == self._ring._name:
                 return self, self._ring(b)
             A = None
@@ -5351,7 +5389,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^3 + 1).quo_rem(x + 2)
             (x^2 + 5*x + 4, 0)
         """
-        b = self._coerce(b)
+        if not isinstance(b, Polynomial_ff) or b._ring is not self._ring:
+            self, b = self._common(b)
         la, lb = _flen(self), _flen(b)
         if not lb:
             raise ZeroDivisionError("division by zero polynomial")
@@ -5439,6 +5478,8 @@ class Polynomial_ff:
                 <= {"_AlgebraicField", "_AlgebraicRealField"}):
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
+        if type(b).__name__ == "Expression":
+            return False
         self, b = self._pair(b, "==")
         if b is None:
             return NotImplemented
