@@ -907,7 +907,7 @@ export class Emitter {
       if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
       steps.push(`R.kwDone(${nt})`);
       const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
-      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B))`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? ", true" : ""}))`;
     }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
@@ -930,7 +930,7 @@ export class Emitter {
     const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : ""}))`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? ", true" : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the
@@ -1327,6 +1327,7 @@ export class Emitter {
       case "With":
         return this.withStmt(st, 0);
       case "Assert": {
+        if (st.dropped) return;
         const msg = st.msg === null ? "" : this.ex(st.msg);
         return this.w(`if (!${this.bool(st.test)}) throw raiseExc(T.AssertionError(${msg}));`);
       }
@@ -1561,6 +1562,8 @@ export class Emitter {
       const body = st.body;
       this.w(`$ns.set("__module__", R.classModuleIn($ns, $G, $B)); $ns.set("__qualname__", ${q(scope.qualname)}); $ns.set("__firstlineno__", ${st.line});`);
       if (body[0]?.k === "Expr" && body[0].value.k === "Const" && body[0].value.value.t === "str") this.w(`$ns.set("__doc__", ${q(cleanDoc(body[0].value.value.v))});`);
+      // (a docstring compile()'s optimize dropped: None, as CPython's type sets it)
+      if (st.nodoc) this.w(`$ns.set("__doc__", null);`);
       // (annotated names: those executed, in the body's own set, then its
       // __annotate__, the class's __annotate_func__, at the end)
       const index = annotatedIn(body);

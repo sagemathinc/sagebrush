@@ -86,3 +86,9 @@ TypeError unsupported operand parent(s) for +: 'Power Series Ring in z over Rati
 TypeError unsupported operand parent(s) for +: 'Power Series Ring in z over Rational Field' and 'Univariate Polynomial Ring in x over Rational Field'
 (2*z, z^2, True, Power Series Ring in z over Rational Field, 1 + z^2 - z^3 + z^4 - z^5 + z^6 - z^7 + z^8 - z^9 + z^10 - z^11 + z^12 - z^13 + z^14 - z^15 + z^16 - z^17 + z^18 - z^19 + O(z^20))
 (x + c, x*c, x - c, False)
+True True False False False True False
+True True False False False True False
+True True False False False True False
+True True False False False True False
+True True False False False True False
+True True False False False True False

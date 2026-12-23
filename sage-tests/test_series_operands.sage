@@ -236,3 +236,9 @@ show(lambda: sum([z,x]))
 show(lambda: (z+p,p*z,z==p,parent(p+z),z+1/(1+p)))
 c=PowerSeriesRing(QQ["x"],"c").gen()
 show(lambda: (c+x,x*c,x-c,c==x))
+# a p-adic polynomial and a series: == asks the series, in both orders
+for A in (Qp(5, 3), Zp(5, 3)):
+    p = A["y"].gen()
+    for B in (ZZ, QQ, A):
+        s = B[["y"]].gen(); v = B[["t"]].gen()
+        print(p == s, s == p, p != s, p + 1 == s, p == v, p != v, v == p)

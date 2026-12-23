@@ -189,6 +189,7 @@ def _ring_exponent_error(e):
     return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
 
 
+from _parents import FactorizationOrder as _FactorizationOrder
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 def _ring_contains(R, x):
     """x in R for a finite ring R: x converts and equals its image."""
@@ -6800,7 +6801,7 @@ def _sqf_items(f):
     return out
 
 
-class _FFFactorization(list):
+class _FFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a finite field: (factor,
     exponent) pairs and a unit, printed as Sage prints it."""
 

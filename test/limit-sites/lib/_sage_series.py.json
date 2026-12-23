@@ -39,6 +39,11 @@
   "owner": "power series",
   "reason": "a TypeError for a series and a polynomial (or a quotient of two) in other variables: QQ[[u]] and QQ['x'] have no common parent, as in Sage; not a cap"
  },
+ "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
+ },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -72,6 +77,21 @@
   "class": "none",
   "owner": "power series",
   "reason": "a TypeError for a series and a number, series or vector over a ring with no common parent (GF(5)[[t]] with QQ[[t]], QQ[[t]] with a vector over GF(5)), as in Sage; not a cap"
+ },
+ "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"all roots not implemented over a non-integral domain\") #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "the list of all square roots over a ring with zero divisors: not available, as in Sage (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"sqrt of a Laurent series with extend or all\") #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"the extension of %s by a square root\" % (self._R,)) from None #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
  },
  "lib/_sage_series.py :: _admit_slots :: if need > limit: #0": {
   "class": "2",
