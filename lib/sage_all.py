@@ -965,6 +965,8 @@ def _rational_cmp(name):
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
+            if t is not complex and cmp not in (_operator.eq, _operator.ne):
+                return NotImplemented  # (an element of CC has an order, by its parts; a Python complex has none)
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
@@ -5484,6 +5486,21 @@ def sqrt(x):
     return r
 
 
+def _range_end(v):
+    """v, an end or the step of a range, or the TypeError of a value that isn't on the real line: elements of
+    finite fields, complex numbers and polynomials have an order, in which counting up to one may never end."""
+    name = type(v).__name__
+    if name in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement"):
+        if v.imag() != 0:
+            raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (v,))
+    elif "Polynomial" in name:
+        if v.degree() > 0:
+            raise TypeError("cannot convert nonconstant polynomial")
+    elif name == "FiniteFieldElement":
+        raise TypeError("must be real number, not %s" % name)
+    return v
+
+
 def srange(start, stop=None, step=1):
     """range() that also accepts Rationals.
 
@@ -5494,6 +5511,7 @@ def srange(start, stop=None, step=1):
     """
     if stop is None:
         start, stop = 0, start
+    start, stop, step = _range_end(start), _range_end(stop), _range_end(step)
     out = []
     x = start
     while (x < stop) if step > 0 else (x > stop):
@@ -5512,6 +5530,7 @@ def xsrange(start, stop=None, step=1):
     """
     if stop is None:
         start, stop = 0, start
+    start, stop, step = _range_end(start), _range_end(stop), _range_end(step)
     if step == 0:
         raise ValueError("step must not be 0")
     x = start

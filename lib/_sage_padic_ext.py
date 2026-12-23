@@ -17,6 +17,7 @@ a black-box oracle.
 
 from fractions import Fraction as _F
 
+import _parents
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
                          _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
@@ -1779,6 +1780,22 @@ class Polynomial_padic:
             if n:
                 b = b * b
         return r
+
+    def _order(self, o, op):
+        """self op o: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = Zp(3)[]; t < t^2, t > 5
+            (True, True)
+        """
+        t = self._common(o)
+        if t is None:
+            return NotImplemented
+        a, b = ([c if c is not None else 0 for c in f._c[:f.degree() + 1]] for f in t)
+        return _parents.polynomial_order(a, b, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
         try:

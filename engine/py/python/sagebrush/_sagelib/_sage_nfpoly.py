@@ -24,6 +24,7 @@ is negative (_element_key).
 from fractions import Fraction as _F
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
+import _parents
 from _parents import FactorizationOrder as _FactorizationOrder
 
 
@@ -805,6 +806,23 @@ class Polynomial_nf:
             return NotImplemented
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
+
+    def _order(self, b, op):
+        """self op b: by degree, then by the coefficients from the leading one down.  Two coefficients that
+        differ need an order in the field: a real embedding, or rational values.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<t> = K[]; t < a*t, t^2 > 9*t, sorted([a*t, t, R(a)])
+            (True, True, [a, t, a*t])
+        """
+        _refuse_inexact(self, b, _parents.SIGNS[op])
+        b = self._coerce(b)
+        if b is None:
+            return NotImplemented
+        return _parents.polynomial_order(self._c, b._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
         if _inexact_number(b):

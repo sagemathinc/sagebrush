@@ -65,6 +65,7 @@ def _ipow(x, n):
 
 # ------------------------------------------------------------------ RDF
 
+import _parents
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class RealDoubleField_(_ParentMethods):
     """RDF: real numbers as machine doubles.
@@ -1079,6 +1080,21 @@ class ComplexDoubleElement:
 
     def __rpow__(self, b):
         return CDF(b) ** self
+
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: CDF(1, 2) < CDF(1, 3), CDF(1, 2) > 1, CDF(0, 9) < CDF(1, -9)
+            (True, True, True)
+        """
+        if o is None or isinstance(o, (str, bytes)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "ndarray":
+            return NotImplemented
+        v = self._c(o)
+        return NotImplemented if v is None else _parents.complex_order((self._z.real, self._z.imag), (v.real, v.imag), op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":

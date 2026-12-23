@@ -286,6 +286,53 @@ class FactorizationOrder:
         return self._ordered(other, _op.ge, ">=")
 
 
+# an order's operator, as it is written
+SIGNS = {_op.lt: "<", _op.le: "<=", _op.gt: ">", _op.ge: ">="}
+
+
+def order_methods():
+    """__lt__, __le__, __gt__ and __ge__ of a class that answers all four in _order(other, op)."""
+    return (lambda self, other: self._order(other, _op.lt), lambda self, other: self._order(other, _op.le),
+            lambda self, other: self._order(other, _op.gt), lambda self, other: self._order(other, _op.ge))
+
+
+def polynomial_order(a, b, op):
+    """op (operator.lt, le, gt or ge) of two polynomials given by their coefficients, constant first, none of
+    them a leading zero.  As Sage: the larger degree is the larger polynomial (0 counts as a constant), then the
+    first coefficients that differ decide, from the leading one down.
+
+    EXAMPLES::
+
+        sage: import operator; from _parents import polynomial_order
+        sage: polynomial_order([5, 1], [0, 0, 1], operator.lt), polynomial_order([], [-1], operator.lt)
+        (True, False)
+    """
+    if len(a) <= 1 and len(b) <= 1:
+        return bool(op(a[0] if a else 0, b[0] if b else 0))
+    if len(a) != len(b):
+        return op(len(a), len(b))
+    strict, weak = (_op.lt, _op.le) if op in (_op.lt, _op.le) else (_op.gt, _op.ge)
+    for x, y in zip(reversed(a), reversed(b)):
+        if x == y:
+            continue
+        if strict(x, y):
+            return True
+        if not weak(x, y):
+            return False
+    return op is weak
+
+
+def complex_order(a, b, op):
+    """op of two complex numbers given as (real part, imaginary part): the real parts decide, then the
+    imaginary parts, as in Sage.  A NaN that is reached is neither smaller, equal nor larger."""
+    for x, y in zip(a, b):
+        if x != x or y != y:
+            return False
+        if x != y:
+            return bool(op(x, y))
+    return op in (_op.le, _op.ge)
+
+
 class SetPythonType:
     """The objects of a Python type, as a map's domain (Sage's
     Set_PythonType): one per type.

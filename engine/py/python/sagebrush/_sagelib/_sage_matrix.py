@@ -6449,6 +6449,9 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
+import _parents
+
+
 class ComplexNumber(complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
@@ -6960,6 +6963,40 @@ class ComplexNumber(complex):
     def __rpow__(self, b):
         z = self._as_mp().__rpow__(b)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: CC(1, 2) < CC(1, 3), CC(1, 2) > 1, 2 > CC(1, 5), CC(0, 9) < CC(1, -9)
+            (True, True, True, True)
+            sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
+            3.00000000000000*I
+        """
+        if o is None or isinstance(o, (str, bytes)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "ndarray":
+            return NotImplemented
+        if _RR_BIG is None:
+            _cc(0)
+        if isinstance(o, _RR_BIG):
+            import _sage_real
+            C = _sage_real._cc_mp()
+            a, b = C(self), C(o)
+            return _parents.complex_order((a._re, a._im), (b._re, b._im), op)
+        c = _cc_or_none(o)
+        if c is None and type(o).__name__ == "Expression":
+            c = _cc_of_nonreal_number(o)  # (I, 2*I: Sage holds them outside SR)
+            if c is None:
+                relation = op(_sa().SR(self), o)
+                if type(relation).__name__ == "Expression":
+                    relation._sides = self, o
+                return relation
+        if c is None:
+            return NotImplemented
+        a, b = complex(self), complex(c)
+        return _parents.complex_order((a.real, a.imag), (b.real, b.imag), op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
         # (an element of RR past the doubles compares by its value: its

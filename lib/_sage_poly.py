@@ -1802,6 +1802,28 @@ class Polynomial:
             return self if p % 2 else Polynomial(self._ring, [1])
         raise NotImplementedError("a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush")
 
+    def _order(self, other, op):
+        """self op other: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = ZZ[]; t < t + 1, t^2 > 5*t, R(-1) < 0, t < 100
+            (True, True, True, False)
+            sage: sorted([t^2, 2*t, t, R(3)]), max(t, t/2), factor(12) < factor(t)
+            ([3, t, 2*t, t^2], t, True)
+        """
+        if _is_polynomial(other) and other._ring._name != self._ring._name:
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (_parents.SIGNS[op], self._ring, other._ring))
+        o = self._coerce(other)
+        if o is None:
+            if type(other).__name__ == "Expression":
+                return op(_sa().SR(self), other)
+            L = self._inexact(other)
+            return NotImplemented if L is None else op(L, other)
+        return _parents.polynomial_order(self._c, o._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
+
     def __eq__(self, other):
         try:
             o = self._coerce(other)
@@ -2501,7 +2523,7 @@ class Polynomial:
             unit *= _F(lc) ** e
             # (each factor made monic in the engine: qpoly_scale by 1/lc)
             items.append((_from_tokens(self._ring, poly.qscale(g, _F(1, lc), raw=True)), e))
-        return PolyFactorization(items, _norm(unit), field=True)
+        return PolyFactorization(items, sa.QQ(unit), field=True)
 
     def is_irreducible(self):
         """Whether the polynomial is irreducible.

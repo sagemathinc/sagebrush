@@ -9,6 +9,11 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
+ "lib/_sage_poly.py :: Polynomial._order :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (_parents.SIGNS[op], self._ring, other._ring)) #0": {
+  "class": "none",
+  "owner": "univariate polynomials",
+  "reason": "Sage's own refusal text (unsupported operand parent(s)) for polynomials in two different variables: no cap"
+ },
  "lib/_sage_poly.py :: Polynomial._root_power :: raise NotImplementedError(\"a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "univariate polynomials (Sage mode)",

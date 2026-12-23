@@ -1199,6 +1199,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
+import _parents
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
@@ -5055,6 +5056,34 @@ class ComplexNumberMP:
         a, b = self._re, self._im
         n = a * a + b * b
         return ComplexNumberMP(self._C, a / n, (-b) / n)
+
+    def _order(self, o, op):
+        """self op o: by the real parts, then by the imaginary parts (no order of the field).
+
+        EXAMPLES::
+
+            sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
+            (True, True, True)
+        """
+        if o is None or isinstance(o, (str, bytes)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ in (
+                "ndarray", "Expression"):
+            return NotImplemented
+        d = self._double(o)
+        if d is _CC_WIDE:
+            C = _cc_mp()
+            t = ComplexNumberMP(C, C._R(self._re), C._R(self._im)), C(o)
+        elif d is not None:
+            if type(d) is complex:
+                import _sage_rdf
+                d = _sage_rdf.CDF(d)
+            return op(d, o)
+        else:
+            t = self._pair(o)
+            if t is None:
+                return NotImplemented
+        return _parents.complex_order((t[0]._re, t[0]._im), (t[1]._re, t[1]._im), op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):

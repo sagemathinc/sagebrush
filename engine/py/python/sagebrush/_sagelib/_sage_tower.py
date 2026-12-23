@@ -7,6 +7,7 @@ import operator
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
+import _parents
 from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
@@ -318,6 +319,21 @@ class _TowerPolynomial:
         if not R._symbolic and R._name not in R._inner.variable_names():
             return hash(self._flat_value())
         return _poly.poly_hash({((R._name, i),) if i else (): c for i, c in self.dict().items()})
+
+    def _order(self, other, op):
+        """self op other: by degree, then by the coefficients from the leading one down.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ['s'][]; s = R.base_ring().gen(); s < t, t < s*t, s*t < t^2
+            (True, True, True)
+        """
+        a, b = self._pair(other)
+        if not isinstance(a, _TowerPolynomial):
+            return op(a, b)
+        return _parents.polynomial_order(a._c, b._c, op)
+
+    __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
         try:

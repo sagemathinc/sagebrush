@@ -580,3 +580,24 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
+
+## Orders that contradict themselves
+
+An order says at most one of $a < b$, $a = b$ and $a > b$. Two of Sage 10.10's comparisons say $a > b$ and $b > a$ (or $a < b$
+and $b < a$) for the same two elements, so a sorted list depends on how it was given:
+
+- **Number fields without a real embedding.** Such a field has no order. Sagebrush raises `TypeError` for two different
+  irrational elements, and for two polynomials when such a coefficient decides. Polynomials of different degree, and
+  those that differ first in a rational coefficient, are compared.
+- **A complex number whose real part is NaN.** Sagebrush gives `False` for all four, as both give for a real NaN.
+
+Here `c` is the generator of `NumberField(x^3 - 2, 'c')`, `t` that of the polynomial ring over it, and `n` is `CC(RR('NaN'))`.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `c > 1, 1 > c` | `(True, True)` | `TypeError` |
+| `c*t > t, t > c*t` | `(True, True)` | `TypeError` |
+| `n < 0, 0 < n` | `(True, True)` | `(False, False)` |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
+`test/sage-deviations.test.ts`.
