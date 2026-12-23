@@ -8,11 +8,12 @@
 //     and clears both cookies;
 //   - the static assets first, then the site's entry; engines, library chunks and package sets from ENGINES.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/site-e2e.ts <run dir>   (after web/build.ts)
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
+import type { GateTestHooks } from "../disk-gate";
 import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { bootstrap } from "../auth/store";
@@ -56,7 +57,10 @@ const free = () => {
 const port = free(), fport = free();
 const origin = `http://site.localhost:${port}`, filesOrigin = `http://files.localhost:${fport}`;
 const seen: Request[] = [];
+let diskFault: GateTestHooks["fault"];
 const s = await startSyncServer({
+  // (kill: a stopped site ends its process, this one)
+  diskHooks: { fault: (where, what) => diskFault?.(where, what), kill: () => {} },
   port, dataDir: join(dir, "data"), stateDir: join(dir, "state"), bucket: new PortableDiskBucket(join(dir, "bucket")),
   auth: { mode: "builtin", origin },
   site: { origin, filesOrigin, assets: new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets"))), engines, filesPort: fport, dailyHourUtc: 24, onFilesRequest: (r) => seen.push(r) },
@@ -83,6 +87,7 @@ r = await post("/auth/change-password", { password: APW, confirm: APW }, pend0);
 const admin = cookieOf(r, "__Host-sb_session")!;
 ok(admin && (await fetch(at("/api/share/me"), { headers: { cookie: admin } })).status === 200, "the admin is signed in on site.localhost");
 
+let bigLink = "";
 // ---- a synced data file, through the site: sync on, a blob PUT (the sync Worker pipes it through FixedLengthStream,
 // a Workers global the runtime provides), then read back through the files origin
 {
@@ -107,8 +112,49 @@ ok(admin && (await fetch(at("/api/share/me"), { headers: { cookie: admin } })).s
   // (read back: the site answers a signed link on the files origin, which serves the very bytes)
   const g = await fetch(at(`/api/sync/v1/blob/${sha}`), { redirect: "manual", headers: { cookie: admin, origin } });
   const loc = g.headers.get("location") ?? "";
-  const back = loc.startsWith(filesOrigin + "/") ? new Uint8Array(await (await fetch(loc)).arrayBuffer()) : new Uint8Array(0);
+  const whole = loc.startsWith(filesOrigin + "/") ? await fetch(loc) : null;
+  const back = whole ? new Uint8Array(await whole.arrayBuffer()) : new Uint8Array(0);
   ok(g.status === 303 && back.length === blob.length && createHash("sha256").update(back).digest("hex") === sha, `…and read back through the files origin, the same bytes (${g.status}, ${back.length} bytes)`);
+  // (the workspace refuses a download that doesn't state its size: stated for a whole file, a range and HEAD, and the
+  // size of the bytes really sent, from an empty file to one of a few MB)
+  const length = (r: Response) => r.headers.get("content-length");
+  const link = async (b: Uint8Array) => {
+    const h = createHash("sha256").update(b).digest("hex");
+    const p = await fetch(at(`/api/sync/v1/blob/${h}`), { method: "PUT", headers: { cookie: admin, origin, "content-type": "application/octet-stream", "x-sb-ct-sha256": h }, body: b });
+    if (p.status !== 201 && p.status !== 200) return `PUT ${p.status}`;
+    return (await fetch(at(`/api/sync/v1/blob/${h}`), { redirect: "manual", headers: { cookie: admin, origin } })).headers.get("location") ?? "none";
+  };
+  for (const n of [0, 1, 1025, 70_000, 3_000_000]) {
+    const b = Uint8Array.from({ length: n }, (_, i) => (i * 13 + (i >> 8)) & 0xff);
+    const l = await link(b);
+    if (!l.startsWith(filesOrigin + "/")) { ok(false, `a file of ${n} bytes is stored and has a link (${l})`); continue; }
+    const w = await fetch(l, { headers: { "accept-encoding": "gzip, br, zstd" } }), wb = new Uint8Array(await w.arrayBuffer());
+    ok(w.status === 200 && length(w) === String(n) && Buffer.compare(wb, b) === 0 && !w.headers.has("content-encoding"), `a file of ${n} bytes: whole, its size stated, never compressed on the way (${w.status}, ${length(w)}, ${wb.length})`);
+    const t = await fetch(l, { method: "HEAD" });
+    ok(t.status === 200 && length(t) === String(n), `…HEAD states its size too (${t.status}, ${length(t)})`);
+    if (n < 1025) continue;
+    const q = await fetch(l, { headers: { range: `bytes=7-${n - 9}` } }), qb = new Uint8Array(await q.arrayBuffer());
+    ok(q.status === 206 && length(q) === String(n - 15) && q.headers.get("content-range") === `bytes 7-${n - 9}/${n}` && Buffer.compare(qb, b.subarray(7, n - 8)) === 0, `…a range states its own (${q.status}, ${length(q)}, ${qb.length})`);
+    const past = await fetch(l, { headers: { range: `bytes=${n}-` } });
+    ok(past.status === 416 && (await past.arrayBuffer()).byteLength === 0, `…a range past its end: 416 (${past.status})`);
+  }
+  // (a file on the disk shorter or longer than the index says: the download fails, never ends as if whole)
+  const odd = new Uint8Array(200_003).fill(5), ol = await link(odd);
+  const data = join(dir, "bucket", "data"), f = readdirSync(data).map((x) => join(data, x)).find((x) => statSync(x).size === odd.length)!;
+  const failed = async (l: string) => {
+    try {
+      const r = await fetch(l, { signal: AbortSignal.timeout(10_000) });
+      return `${r.status}, ${(await r.arrayBuffer()).byteLength} bytes, as if whole`;
+    } catch (e) {
+      return (e as Error).name === "TimeoutError" ? "hangs" : null;
+    }
+  };
+  truncateSync(f, 150_000);
+  const cut = await failed(ol);
+  ok(cut === null, `a file cut short on the disk: its download fails (${cut})`);
+  writeFileSync(f, odd);
+  ok((await (await fetch(ol)).arrayBuffer()).byteLength === odd.length, "…and whole again, it is served");
+  bigLink = await link(new Uint8Array(3_000_001).fill(9));
 }
 
 // ---- the site: assets first, then the site's entry; ENGINES
@@ -201,6 +247,26 @@ ok(seen.every((q) => new URL(q.url).origin === filesOrigin), "…and sees its ow
   const code = await Promise.race([closed, Bun.sleep(5000).then(() => "timeout")]);
   ok(code === 4401, `the socket was revoked (${code})`);
   ok((await fetch(at("/api/share/me"), { headers: { cookie: n } })).status === 401, "the normal session is gone");
+}
+
+// ---- the disk fails part of the way through a file (last: it stops the site): the download fails, never looks whole, and
+// from then on both origins refuse
+{
+  let reads = 0;
+  diskFault = (where, what) => {
+    if (where === "bucket" && what?.startsWith("read ") && ++reads === 3) throw Object.assign(new Error("EIO (test)"), { code: "EIO" });
+  };
+  let got = 0, how = "ended as if whole", stated: string | null = null;
+  try {
+    const w = await fetch(bigLink);
+    stated = w.headers.get("content-length");
+    for await (const b of w.body!) got += b.byteLength;
+  } catch {
+    how = "failed";
+  }
+  ok(reads === 3 && how === "failed" && stated === "3000001" && got < 3_000_001, `a disk error in the middle of a file: its download ${how}, after ${got} of the ${stated} bytes stated`);
+  const after = [(await fetch(bigLink)).status, (await fetch(at("/api/share/me"))).status];
+  ok(after.join() === "503,503", `…and the site has stopped, on both origins (${after})`);
 }
 
 s.daily?.stop();
