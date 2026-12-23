@@ -109,15 +109,16 @@ def _embedded_hash(x):
     if _cyclo_order(x._K) is not None:
         return _cyclo_hash(*_cyclo_lowest(_cyclo_order(x._K), x._c))
     n = x._K._n
-    if x.minpoly().degree() == 2:
+    p = _F(x.trace()) / n
+    y = x - p
+    s = y * y
+    if s._is_rational():
         # (as in a quadratic field: x = p +- sqrt(D))
-        p = _F(x.trace()) / n
-        y = x - p
         z = _algebraic(y)
-        D = (y * y)._c[0]
+        D = _F(s._c[0])
         return hash((p, D, (z if D > 0 else z.imag()) > 0))
     # (traces over the degree do not depend on the field)
-    return hash((_F(x.trace()) / n, _F((x * x).trace()) / n))
+    return hash((p, _F(s.trace()) / n + p * p))
 
 
 def _cyclo_hash(n, c):
