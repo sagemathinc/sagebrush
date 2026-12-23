@@ -31,6 +31,7 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 
 from .plan import conflict_name
 from .scan import MAX_FILE_BYTES, TMP_PREFIX, _hash
@@ -299,12 +300,44 @@ def install(root_fd, rel, tmp, computer, hooks=None):
         os.close(d)
 
 
+def _by_nfc(dir_fd):
+    """The names in the folder `dir_fd`, each by its NFC (the first, if several are one name): to the sync the Unicode
+    forms of a name are one name, and with two of them here neither would sync."""
+    here = {}
+    for n in os.listdir(dir_fd):
+        here.setdefault(unicodedata.normalize("NFC", n), n)
+    return here
+
+
+def _restore_dir(root_fd, parts, listed):
+    """A new handle on the folder `parts` under LOCAL_DIR, made where missing (as ordinary folders), but for one here now
+    under the same name in another Unicode form: the file goes into that one. `listed` keeps the names of each folder
+    where one was missing for the whole restore: a folder is listed once, not for each folder missing in it."""
+    fd = os.dup(root_fd)
+    try:
+        for part in parts:
+            try:
+                nxt = open_dir(fd, [part])
+            except FileNotFoundError:
+                st = os.fstat(fd)
+                if (st.st_dev, st.st_ino) not in listed:
+                    listed[st.st_dev, st.st_ino] = _by_nfc(fd)
+                name = listed[st.st_dev, st.st_ino].setdefault(unicodedata.normalize("NFC", part), part)
+                nxt = open_dir(fd, [name], make=True, mode=0o777)
+            os.close(fd)
+            fd = nxt
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def restore(root_fd, holding):
     """Put each file of the holding folder's run back into LOCAL_DIR at its relative path, by a no-replace rename
     (missing folders made as ordinary folders). Returns the relative paths left held because something occupies them
     now (the caller lists them, "not restored: a/b exists", and exits 1). Links and special files held there are left
     as they are (fs-sync never holds one)."""
-    left = []
+    left, listed = [], {}
 
     def walk(hold_dir, parts):
         # (listed through a fresh handle: one held open since the folder was made can read as empty)
@@ -314,26 +347,36 @@ def restore(root_fd, holding):
                 entries = [(e.name, e.is_dir(follow_symlinks=False), e.is_file(follow_symlinks=False)) for e in it]
         finally:
             os.close(fresh)
-        for name, is_dir, is_file in entries:
-            rel = "/".join(parts + [name])
+        files = [name for name, _, is_file in entries if is_file]
+        if files:
+            try:
+                dst = _restore_dir(root_fd, parts, listed)
+            except OSError:
+                left.extend("/".join(parts + [name]) for name in files)     # (a file or link where a folder should be)
+            else:
+                try:
+                    put_back(hold_dir, dst, parts, files)
+                finally:
+                    os.close(dst)
+        for name, is_dir, _ in entries:
             if is_dir:
                 sub = own_dirs(hold_dir, [name])
                 try:
                     walk(sub, parts + [name])
                 finally:
                     os.close(sub)
-            elif is_file:
-                try:
-                    dst = open_dir(root_fd, parts, make=True, mode=0o777)
-                except OSError:
-                    left.append(rel)                    # (a file or link where a folder should be)
-                    continue
-                try:
-                    rename_noreplace(hold_dir, name, dst, name)
-                except Occupied:
-                    left.append(rel)
-                finally:
-                    os.close(dst)
+
+    def put_back(hold_dir, dst, parts, files):
+        # (the folder listed once, not for each file: a name taken in another Unicode form is found by its NFC)
+        here = _by_nfc(dst)
+        for name in files:
+            if here.setdefault(unicodedata.normalize("NFC", name), name) != name:
+                left.append("/".join(parts + [name]))
+                continue
+            try:
+                rename_noreplace(hold_dir, name, dst, name)
+            except Occupied:
+                left.append("/".join(parts + [name]))
     walk(holding.fd, [])
     return left
 
