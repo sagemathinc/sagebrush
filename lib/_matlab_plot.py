@@ -3753,6 +3753,14 @@ def _set_title(ax, mx):
         mx._opts["title_weight"] = weight(ax.subtitle)
 
 
+def _shown_ticks(ax, k, ticks, labs):
+    """(ticks, labels) as set, without those at or below 0 on a log axis: MATLAB shows none there"""
+    if _m._text(ax.props[k + "Scale"]) == "log" and any(t <= 0 for t in ticks):
+        keep = [i for i, t in enumerate(ticks) if t > 0]
+        return [ticks[i] for i in keep], labs if labs is None else [labs[i] for i in keep if i < len(labs)]
+    return ticks, labs
+
+
 def _draw_axes(ax, mx, mfig):
     cmap = _MCmap(ax.get_prop("Colormap"))
     clim = _vec(ax.get_prop("CLim"))
@@ -3874,12 +3882,14 @@ def _draw_axes(ax, mx, mfig):
         labs = None
         if _m._text(ax.props["XTickLabelMode"]) == "manual":
             labs = _ticklabels(ax.props["XTickLabel"])
+        ticks, labs = _shown_ticks(ax, "X", ticks, labs)
         mx.set_xticks(ticks, [_tex(ax, l, "TickLabelInterpreter") for l in labs] if labs is not None else None)
     elif _m._text(ax.props["XTickLabelMode"]) == "manual":
         mx.set_xticklabels([_tex(ax, l, "TickLabelInterpreter") for l in _ticklabels(ax.props["XTickLabel"])])
     if _m._text(ax.props["YTickMode"]) == "manual":
         yt = _vec(ax.props["YTick"])
         labs = _ticklabels(ax.props["YTickLabel"]) if _m._text(ax.props["YTickLabelMode"]) == "manual" else ([_m._text(_m.num2str_(t)) for t in yt] if _FLIP else None)
+        yt, labs = _shown_ticks(ax, "Y", yt, labs)
         mx.set_yticks([_fy(t) for t in yt], [_tex(ax, l, "TickLabelInterpreter") for l in labs] if labs is not None else None)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.set_axisbelow(True)  # (MATLAB's Layer 'bottom': under every plot, which are drawn as they were added)

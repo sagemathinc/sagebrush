@@ -118,3 +118,16 @@ test("graphics, train review: new lines take LineStyleOrder, an empty order is r
     "2     2     3     3",
   ], out.join("\n"));
 });
+
+test("a square spy plot's ticks, and ticks set at or below 0 on a log axis: left out, the limits kept", () => {
+  const drawn = (code: string, find: string[]) => lines(run([
+    code, "saveas(gcf, 'f.svg'); s = fileread('f.svg');",
+    ...find.map((f) => `disp(numel(strfind(s, '${f}')))`),
+  ].join("\n"))).map((l) => l.trim());
+  // (every 20 across)
+  assert.deepEqual(drawn("figure; spy(eye(144))", [">20</text>", ">140</text>"]), ["1", "1"]);
+  const x = 'data-xr="1.0 100.0"', y = 'data-yr="1.0 100.0"';
+  assert.deepEqual(drawn("figure; loglog(1:100, 1:100); set(gca, 'XTick', [-1 0 2 5], 'YTick', [0 3])", [x, y]), ["1", "1"]);
+  assert.deepEqual(drawn("figure; loglog(1:100, 1:100); set(gca, 'XTick', [0 2 5], 'XTickLabel', {'no','two','five'})",
+    [x, ">no</text>", ">two</text>", ">five</text>"]), ["1", "0", "1", "1"]);
+});
