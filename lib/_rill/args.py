@@ -20,7 +20,7 @@ takes its place.  callfns.supplied() leaves out the empty ones another argument 
 """
 
 from .eval import EMPTY_DOT, RError
-from .values import MISSING, Lang, sym
+from .values import MISSING
 
 DOTS = "..."
 
@@ -133,6 +133,10 @@ MISSING_FRAMES = {"quantile": (("quantile", "quantile.default", "is.factor"), "q
                   "var": (("var", "is.data.frame"), None), "sd": (("sd", "var", "is.data.frame"), None),
                   "IQR": (("IQR", "diff", "quantile"), None), "with": (("with", "with.default", "eval"), "with.default"),
                   "cut": (("cut", "cut.default"), "cut.default")}
+# (the text functions, textfns.py, list themselves; the ones that test their text for a factor first list that too, R
+# 4.5.3: f <- function() grepl("a"); f() is "Calls: f -> grepl -> is.factor", with the pattern missing "f -> grepl")
+TEXT_FORMAL = {"grepl": "x", "grep": "x", "sub": "x", "gsub": "x", "regexpr": "text", "gregexpr": "text", "strrep": None,
+               "chartr": None, "strtoi": None, "regmatches": None, "strsplit": None}
 
 
 def check_required(call, sig, plan):
@@ -140,15 +144,20 @@ def check_required(call, sig, plan):
     (astra's and daybreak3's #999 MISSING-2 / FORMALS-1; rill-tests/access/#is-vector-missing-x-first)."""
     for formal in getattr(sig, "required", ()):
         if formal not in plan:
+            if getattr(call.fn, "name", None) in TEXT_FORMAL and formal != sig.required[0]:
+                return  # (R evaluates the ones before it first; textfns._framed raises the error then)
             err = RError('argument "%s" is missing, with no default' % formal, call)
-            frames = MISSING_FRAMES.get(getattr(call.fn, "name", None))
+            name = getattr(call.fn, "name", None)
+            frames = MISSING_FRAMES.get(name)
+            if name in TEXT_FORMAL:
+                err.frames = (name, "is.factor") if TEXT_FORMAL[name] == formal else (name,)
             if frames is not None:
                 err.frames = frames[0]
                 if frames[1] is not None:
                     # (the method's header takes the call's arguments as written: a closure's forwarded `...`
                     # stays `...`, R 4.5.3: f <- function(...) median(...); f() is "Error in median.default(...)")
-                    from .values import written_args
-                    err.call = Lang(sym(frames[1]), written_args(call))
+                    from .eval import method_call
+                    err.call = method_call(call, frames[1])
             raise err
 
 

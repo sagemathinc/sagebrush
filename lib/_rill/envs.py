@@ -8,8 +8,8 @@ import collections
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
-                   _missing_error, force_arg)
+from .eval import (DATASETS, PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
+                   _missing_error, force_arg, plain_call)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, PathFrame, RBuiltin, RClosure, REnv, RList,
                      RVector, SpecialFrame, Sym, sym)
@@ -565,7 +565,6 @@ def _named_list(x, call):
     return names
 
 
-_NEW_ENV_CALL = Lang(sym("new.env"), [(n, sym(n)) for n in ("hash", "parent", "size")])
 
 
 def list2env(sess, call, args):
@@ -584,7 +583,7 @@ def list2env(sess, call, args):
                 # (an omitted hash or size defaults to a length of x, which forces x then: R 4.5.3,
                 # list2env(x, NULL, parent = {x <- ...; globalenv()}) binds x's first value)
                 # (inside new.env's frame: a call-less warning names new.env(hash = hash, ...), R 4.5.3)
-                konts.append(("callback", Callback(iter(()), frame_call=_NEW_ENV_CALL)))
+                konts.append(("callback", Callback(iter(()), frame_call=PLAIN)))
                 try:
                     f2 = given.get("x")
                     forced["x"] = force_arg(sess, f2) if isinstance(f2, LazyArg) else f2
@@ -721,9 +720,7 @@ def local(sess, call, args):
     envir = _arg(args, "envir")
     if envir is None:
         frame = _new_frame(_current(sess, "local()"), True, HASH_SIZE)
-        written = Lang(sym("new.env"), [])
     else:
-        written = envir.expr
         envir = force_arg(sess, envir)
         if not isinstance(envir, REnv):
             # (R's eval() takes a list, or a number as a frame's: never a position on the search path)
@@ -732,7 +729,8 @@ def local(sess, call, args):
         if not isinstance(frame, EnvFrame):
             # (R names an error there by local()'s call, which Rill keeps only on an environment of its own)
             raise NotSupported("local() in the global environment, base's or a function's")
-    frame_call = Lang(sym("eval"), [(None, Lang(sym("quote"), [(None, expr.expr)])), (None, written)])
+    # (read by name in sysframes.py)
+    frame_call = plain_call("eval")
     return Callback(_local(frame, frame_call, expr.expr), preserve_visibility=True, frame_call=frame_call,
                     frame_names=("local", "eval.parent", "eval", "eval", "eval", "eval"))
 

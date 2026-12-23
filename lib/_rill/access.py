@@ -14,8 +14,8 @@ import math
 import re
 
 from . import mem
-from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -144,6 +144,7 @@ def index(sess, call, args):
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
+    x = unmatched(x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -172,16 +173,13 @@ def index(sess, call, args):
 
 
 # R's `[.factor` (R 4.5.3, checked as a black box), step by step: its arguments are matched (drop = once, x = would
-# name the factor itself); NextMethod picks the codes (`[.default`'s errors); the class is put back (codes that aren't
-# integers are an invalid object); `if (drop)` is evaluated; then factor() remakes the levels (codes past them are a
-# malformed factor).  Each error has R's call and its "Calls:" frames.
-_IF_DROP = "if (drop) factor(y, exclude = if (anyNA(levels(x))) NULL else NA) else y"
+# name the factor itself); the codes are picked (`[.default`'s errors); codes that aren't integers are an invalid
+# object; drop is read; then the levels are remade (codes past them are a malformed factor).
 
 
 def _index_factor(sess, call, args):
     from .eval import _condition
     from .factors import make
-    from .parse import parse
     from .values import Lang, sym
     x = args[0][1]
     rest = args[1:]
@@ -202,11 +200,10 @@ def _index_factor(sess, call, args):
         raise err
     i = subs[0] if subs else MISSING
     # (drop's condition is read now, so its reservation can be taken first, but its error raised in R's order)
-    if_drop = parse(_IF_DROP)[0]
     drop, drop_err = False, None
     if drops and drops[0] is not MISSING:
         try:
-            drop = _condition(drops[0], if_drop)
+            drop = _condition(drops[0], PLAIN)
         except RError as e:
             drop_err = e
     levels = x.attrs["levels"].data
@@ -229,7 +226,7 @@ def _index_factor(sess, call, args):
                     err.frames = ["[", "[.factor", "NextMethod"]
                 raise
         if x.type != "integer":
-            err = RError('adding class "factor" to an invalid object', parse("class(y) <- oldClass(x)")[0])
+            err = RError('adding class "factor" to an invalid object', PLAIN)
             err.frames = ["[", "[.factor"]
             raise err
         if drop_err is not None:
@@ -243,7 +240,7 @@ def _index_factor(sess, call, args):
             return make(picked.data, list(levels), ordered, picked_names)
         codes = picked.data
         if any(c is not None and not 1 <= c <= len(levels) for c in codes):
-            err = RError("malformed factor", parse("as.character.factor(x)")[0])
+            err = RError("malformed factor", PLAIN)
             err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
             raise err
         # (only the levels the elements use, in level order; NA stays NA)
@@ -691,8 +688,7 @@ def _coercion(to):
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
             from .dates import text_of
-            method = Lang(sym("as.character.POSIXt"), [(None, Lang(sym("as.POSIXlt"), [(None, sym("x"))])),
-                                                       (None, sym("..."))])
+            method = PLAIN
             _date_digits_once(args[1:], method)
             if any(name == "format" for name, _ in args[1:]):
                 # (a format argument, whatever its value and even NULL, is ignored with a warning; a partial name

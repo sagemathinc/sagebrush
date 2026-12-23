@@ -25,7 +25,7 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 """
 
 from . import fmt, mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
@@ -348,7 +348,7 @@ def _from_text(sess, x, call, frames):
             raise NotSupported("formula() of text that doesn't parse")
     if len(exprs) != 1:
         raise _method_error("parsing result not of length one, but %d" % len(exprs),
-                            Lang(sym("str2lang"), [(None, sym("s"))]), frames + ["str2lang"])
+                            PLAIN, frames + ["str2lang"])
     e = exprs[0]
     if not isinstance(e, Lang):
         raise _method_error("invalid formula %s: not a call" % fmt.deparse(x), call, frames)
@@ -367,9 +367,8 @@ def _formula(sess, x, call, frames, method_call):
     if isinstance(x, RVector) and x.type == "character":
         return _from_text(sess, x, method_call("formula.character"), frames + ["formula.character"])
     if isinstance(x, (RVector, RList)) and x is not NULL:
-        # (formula.default's error, in the call R names, of which Rscript prints the first line)
-        head = Lang(sym("%||%"), [(None, Lang(sym("attr"), [(None, sym("x")), (None, _chr("formula"))])),
-                                  (None, Lang(sym("{"), [(None, sym("x"))]))])
+        # (formula.default's error)
+        head = PLAIN
         raise _method_error("invalid formula", head, frames + ["formula.default", "%||%"])
     raise NotSupported("formula() of this kind of value")
 
@@ -388,7 +387,7 @@ def as_formula(sess, call, args):
     x = args[0][1]
     if is_formula(x):
         return x
-    method = lambda m: Lang(sym(m), [(None, sym("object")), ("env", Lang(sym("baseenv"), []))])
+    method = lambda m: PLAIN
     f = _formula(sess, x, call, ["as.formula", "formula"], method)
     return _made_here(sess, x, f)
 
@@ -823,8 +822,8 @@ def terms(sess, call, args):
         # (its errors name terms.formula: base.METHODS)
         return terms_formula(x, keep, call, sess.warn, data_names)
     if isinstance(x, RVector):
-        # (terms.default reads x$terms first: R 4.5.3's error for an atomic vector)
-        err = RError("$ operator is invalid for atomic vectors", Lang(sym("$"), [(None, sym("x")), (None, sym("terms"))]))
+        # (terms.default's error for an atomic vector, R 4.5.3)
+        err = RError("$ operator is invalid for atomic vectors", PLAIN)
         err.frames = ["terms", "terms.default", "%||%", "%||%"]
         raise err
     raise NotSupported("terms() of this kind of value")

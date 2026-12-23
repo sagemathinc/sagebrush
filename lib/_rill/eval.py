@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym, written_args
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -48,6 +48,13 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
 FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
+# (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
+# for grep: textfns.py)
+TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
+              "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
+              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
+for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
+    TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -190,6 +197,24 @@ class PlainCall(Lang):
 
 
 PLAIN = PlainCall(Sym("<internal>"), [])
+
+
+def plain_call(name):
+    """The same for a function or an operator that is still read by name: on a "Calls:" line, or by arith(), logic()
+    and compare()."""
+    return PlainCall(Sym(name), [])
+
+
+def is_plain(call):
+    """Whether an error's or a warning's call is one Rill doesn't show."""
+    return isinstance(call, PlainCall) or isinstance(getattr(call, "shown", None), PlainCall)
+
+
+def method_call(call, method):
+    """The method's call R names, with the arguments as the call was written (R 4.5.3: f <- function(...) mean(...);
+    f("a") warns in mean.default(...), lapply(list("a"), mean) in mean.default(X[[i]], ...)); none for a call Rill
+    doesn't show."""
+    return PLAIN if is_plain(call) else Lang(sym(method), written_args(call))
 
 
 class QuotedCode(_Promise):
@@ -1183,7 +1208,7 @@ class Session:
                 continue
             elif k[0] == "callback" and k[1].frame_call is not None:
                 names = k[1].frame_names
-                if names == () and getattr(k[1].frame_call.fn, "name", None) == "withCallingHandlers":
+                if names == () and k[1].frame_call is PLAIN:
                     # suppressWarnings hides the handler and everything below it on the Calls line.
                     break
                 if names is None:
@@ -1232,7 +1257,7 @@ class Session:
                 target = self.attached_function(name)
             if target is not None:
                 return target
-            self.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+            self.function(name, PLAIN)
             return RBuiltin(name)
         raise NotSupported("a callback specified by this kind of value")
 
@@ -1299,14 +1324,12 @@ class Session:
                     if k[1].fn.name == "warning":
                         _, _, _, _, i, plan, order = k
                         if plan[order[i - 1]] is None and plan.count(None) > 1:
-                            from .messages import TEXT_CALL
-                            return TEXT_CALL
+                            return PLAIN
                     return getattr(k[1], "written", k[1])
-                # Both explicit and coercion warnings name the handler. A
+                # Both explicit and coercion warnings name a call of R's own code: none shown. A
                 # stop() still names the enclosing call of try itself.
                 if explicit is not False and k[0] in ("catching", "catch_error"):
-                    from .tries import HANDLER_CALL
-                    return HANDLER_CALL
+                    return PLAIN
                 if k[0] == "callback":
                     # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
                     # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)
@@ -1804,7 +1827,7 @@ class Session:
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
                 _array_checked(self, f, e)
         before = len(self.warnings)
-        # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN(X, Y, ...) among them:
+        # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN among them:
         # while its body runs, _context_call leaves them call-less for it)
         body = name is not None and self._r_closure(name)
         if body:
@@ -1827,7 +1850,7 @@ class Session:
             method = _method_of(e)
             if method is not None:
                 # (a method's warnings name the method: "In mean.default("a") :")
-                self.warnings[before:] = [(_method_call(e, method) if c is e else c, m) for c, m in self.warnings[before:]]
+                self.warnings[before:] = [(method_call(e, method) if c is e else c, m) for c, m in self.warnings[before:]]
 
     def _flag(self, v, which, op, call):
         """&&'s and ||'s operand as True, False or None (NA), with R's errors."""
@@ -2019,13 +2042,6 @@ def _alias_frames(e, err):
         err.frames = _aliased(e, err.frames)
 
 
-def _method_call(e, method):
-    """the method's call R names, with the arguments as the call was written (R 4.5.3: f <- function(...) mean(...);
-    f("a") warns in mean.default(...), lapply(list("a"), mean) in mean.default(X[[i]], ...))"""
-    shown = e.shown if isinstance(e, ShownCall) and e.shown is not None else e
-    return Lang(sym(method), shown.args)
-
-
 def _as_method(e, err):
     """An error in a builtin R writes as a dispatching function: its header names the method, and its frames
     are the function's and the method's (R's "Calls: seq -> seq.default")."""
@@ -2034,7 +2050,7 @@ def _as_method(e, err):
     if frames is None or getattr(err, "frames", None) is not None:
         return
     if err.call is e:
-        err.call = _method_call(e, frames[-1])
+        err.call = method_call(e, frames[-1])
     err.frames = frames
 
 
@@ -2057,6 +2073,13 @@ def _argument_order(name, sig, plan, count):
             if name == "stop" and plan.count(None) > 1:
                 fs = ("call.", "...", "domain")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
+        if name in TEXT_ORDER:
+            order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
+            for formal in sig.required:
+                if formal not in plan:
+                    # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
+                    at = TEXT_ORDER[name].index(formal)
+                    order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

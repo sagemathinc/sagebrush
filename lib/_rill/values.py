@@ -50,6 +50,17 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
+# the attributes of regexpr()'s and gregexpr()'s match vectors (textfns.py)
+MATCH_ATTRS = frozenset(("match.length", "index.type", "useBytes"))
+
+
+def unmatched(v):
+    """v without its match attributes, where R drops them ([, c, unlist, as.vector); any other value is itself."""
+    if isinstance(v, RVector) and v.attrs and "match.length" in v.attrs and MATCH_ATTRS.issuperset(v.attrs):
+        return RVector(v.type, v.data)
+    return v
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic

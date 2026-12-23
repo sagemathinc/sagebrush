@@ -47,11 +47,11 @@ each element's source position from them, so no index list is built.
 import math
 
 from . import mem
-from .eval import NotSupported, RError, _Literal, plain_error
+from .eval import PLAIN, NotSupported, RError, _Literal, is_plain, method_call, plain_error
 from .factors import is_factor
 from .rare import LONGEST, first_number, framed, real_part
 from .seqrep import (BY_FUZZ, INT_MAX, TINY_SPAN, _factor_extra, _ints, _keep_factor, _len_of, _names, _spaced)
-from .values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, has_class, sym
+from .values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, has_class
 
 ORDER = ("logical", "integer", "double")
 SEQ_FORMALS = ("from", "to", "by", "length.out", "along.with")
@@ -93,19 +93,13 @@ def _int_like(v):
     return isinstance(v, RVector) and v.type in ("integer", "logical")
 
 
-def _method_call(call, name):
-    """R's header for an error in a method: the call as written, under the method's name (seq.default(1, ...))."""
-    from .values import written_args
-    return Lang(sym(name), written_args(call))
-
-
 def _framed(e):
     e.frames = ("seq", "seq.default")
     return e
 
 
 def _seq_error(message, call):
-    return _framed(RError(message, _method_call(call, "seq.default")))
+    return _framed(RError(message, method_call(call, "seq.default")))
 
 
 def _length_out(sess, v, call):
@@ -168,7 +162,10 @@ def seq(sess, call, args):
     if extra:
         # (never evaluated, and reported before the ends are checked, R 4.5.3)
         from .fmt import deparse_lines
-        head = deparse_lines(_plain_constants(_method_call(call, "seq.default")))
+        head = method_call(call, "seq.default")
+        if is_plain(head):
+            raise NotSupported("seq() with other arguments and a value of this kind in its call")
+        head = deparse_lines(_plain_constants(head))
         if len(head) > 1:
             raise NotSupported("seq() with other arguments in a call of several lines")
         # (a warning without a call, which its text names)
@@ -176,7 +173,7 @@ def seq(sess, call, args):
             head[0], "s" if len(extra) > 1 else "",
             ", ".join("\u2018%s\u2019" % (name or "") for name in extra) if any(extra) else ""), None, caller=False)
     given = [x is not None for x in (from_, to, by)]
-    mc = _method_call(call, "seq.default")
+    mc = method_call(call, "seq.default")
     alone = n is None and from_ is not None and to is None and by is None and not extra
     if not alone:
         ends = [(v, what) for v, what in ((from_, "from"), (to, "to")) if v is not None]
@@ -251,7 +248,7 @@ def _dated(sess, call, date_from, date_to, by, lo, n, dated):
     from_, to = (v if v is None else _undated(v, d) for v, d in zip((date_from, date_to), dated))
     if n is not None:
         return restore(_seq_length(from_, to, by, lo, n, call, sess), date_from if dated[0] else date_to)
-    mc = _method_call(call, "seq.default")
+    mc = method_call(call, "seq.default")
     a, b = (1.0 if v is None else _scalar(v, what, mc) for v, what in ((from_, "from"), (to, "to")))
     if dated[0] and not dated[1]:
         raise plain_error(NO_DATE_FROM)
@@ -270,7 +267,7 @@ def _dated_ends(sess, call, date_from, from_, to, n, dated):
     argument: whole days from from, as doubles, or where the ends are equal n copies of from (R 4.5.3)."""
     from .dates import restore
     if from_ is not None and to is not None:
-        mc = _method_call(call, "seq.default")
+        mc = method_call(call, "seq.default")
         if _scalar(from_, "from", mc) == _scalar(to, "to", mc):
             if not dated[0]:
                 return None
@@ -329,7 +326,7 @@ def _colon(sess, x, a, b, call):
     """a:b for seq, an error in it under R's header (seq(x) writes 1:x's header as seq's, seq(from, to) as
     from:to's)."""
     from .base import colon
-    where = call if x is not None else Lang(sym(":"), [(None, sym("from")), (None, sym("to"))])
+    where = call if x is not None else PLAIN
     try:
         return colon(sess, where, [(None, a), (None, b)])
     except RError as e:
@@ -350,7 +347,7 @@ def _seq_by(from_, to, by, call, sess=None):
         from .vecchecks import factor_by
         factor_by(sess, from_, to, by, call)
     _plain_ends(from_, to)
-    mc = _method_call(call, "seq.default")
+    mc = method_call(call, "seq.default")
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)
     b = 1.0 if to is None else _scalar(to, "to", mc)
     if a == b:
@@ -453,7 +450,7 @@ def _end(v):
 
 def _seq_length(from_, to, by, lo, n, call, sess=None):
     """seq with n elements (length.out or along.with); lo is length.out's value, None for along.with."""
-    mc = _method_call(call, "seq.default")
+    mc = method_call(call, "seq.default")
     if n == 0:
         # (the ends are checked first, R 4.5.3: seq(NA, 1, length.out = 0) is "'from' must be a finite number")
         for v, what in ((from_, "from"), (to, "to")):

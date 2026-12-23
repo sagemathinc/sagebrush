@@ -1,7 +1,7 @@
 """R's warning messages, dynamic suppression and last reported batch (R 4.5.3)."""
 
 from . import fmt, mem
-from .eval import Callback, NotSupported, _ErrorCondition
+from .eval import PLAIN, Callback, NotSupported, _ErrorCondition
 from .strings import CHAR_BYTES, _as_chars
 from .values import NULL, RList, RVector, chr_, has_class
 
@@ -51,17 +51,9 @@ def _suppress(sess, args):
         sess.suppress_warnings -= 1
 
 
-# A direct stop() names the handler call's first line, but neither handler frame
-# appears on the Calls line. Only the deparse up to its first break is used.
-_HANDLER = []
-
-
 def suppress_warnings(sess, call, args):
-    if not _HANDLER:
-        from .parse import parse
-        _HANDLER.append(parse("withCallingHandlers(expr, warning = function(w) if (inherits(w, classes)) NULL)")[0])
-    return Callback(_suppress(sess, dict(args)), preserve_visibility=True, frame_call=_HANDLER[0], frame_names=(),
-                    depth=2)
+    # (a direct stop() is under a call of R's own code: no call shown)
+    return Callback(_suppress(sess, dict(args)), preserve_visibility=True, frame_call=PLAIN, frame_names=(), depth=2)
 
 
 def warnings(sess, call, args):

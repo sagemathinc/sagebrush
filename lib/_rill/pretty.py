@@ -45,7 +45,7 @@ u5.bias of more than one value, and pretty()'s eps.correct of more than one valu
 import math
 
 from . import mem
-from .eval import Callback, NotSupported, RError, _alias_frames, _aliased, _as_method, _method_call, _Promise
+from .eval import Callback, NotSupported, RError, _alias_frames, _aliased, _as_method, _Promise, method_call
 from .values import NULL, RList, RVector
 
 EPS = 2.220446049250313e-16
@@ -407,13 +407,13 @@ def _pretty_steps(sess, call, args, callback):
         # (R 4.5.3 dispatches to pretty.Date, calendar breaks as Dates: pretty(as.Date(c("2021-01-01",
         # "2024-01-01")), n = 3) is the four years' first days; refused until that is fitted, not answered in days)
         raise NotSupported("pretty() of a Date")
-    r = _finite_range(sess, _numbers(sess, x, _method_call(call, "pretty.default")))
+    r = _finite_range(sess, _numbers(sess, x, method_call(call, "pretty.default")))
     if r is None:
         return RVector("double", [])
     # (x is forced by the generic's dispatch, the others by the method, whose call and frame their warnings and errors
     # are under, R 4.5.3: pretty(1:3, n = stop("x")) is "Error in pretty.default(1:3, n = stop("x")) : x",
     # "Calls: pretty -> pretty.default")
-    call = callback.frame_call = _method_call(call, "pretty.default")
+    call = callback.frame_call = method_call(call, "pretty.default")
     callback.frame_names = (*callback.frame_names, "pretty.default")
     a = yield from _forced(args, _FORMALS)
     n, min_n, s, h, f, ec, fm = _args(sess, call, a)

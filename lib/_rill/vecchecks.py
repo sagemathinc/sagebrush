@@ -10,8 +10,9 @@ def factor_by(sess, from_, to, by, call):
     """seq(from, to, by) with a factor by: the warning that it has no quotient, then the error for one (R 4.5.3:
     seq(1, 2, by = factor(1)) is "invalid '(to - from)/by'").  R's warning also names a call of its own; Rill's
     names none.  A factor end is refused."""
-    from .seqs import _method_call, _scalar, _seq_error
-    mc = _method_call(call, "seq.default")
+    from .eval import method_call
+    from .seqs import _scalar, _seq_error
+    mc = method_call(call, "seq.default")
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)
     b = 1.0 if to is None else _scalar(to, "to", mc)
     if a == b == 0:
