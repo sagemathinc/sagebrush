@@ -84,8 +84,8 @@ try {
   const menuItems = () => ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => ({ t: b.firstElementChild.textContent, ext: b.querySelector('.ft-ext')?.textContent ?? "", off: b.disabled }))`);
   const pick = (label) => ev(`(() => { const b = [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === ${JSON.stringify(label)}); b.click(); return true; })()`);
   const rightClick = (sel) => ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
-  const toastText = () => ev(`document.querySelector('.ft-toast:not([hidden])')?.textContent ?? ""`);
-  const undo = () => ev(`(document.querySelector('.ft-toast:not([hidden]) .ft-undo').click(), true)`);
+  const toastText = () => ev(`document.querySelector('#toast:not([hidden])')?.textContent ?? ""`);
+  const undo = () => ev(`(document.querySelector('#toast:not([hidden]) .toast-act').click(), true)`);
   /** A name typed into the tree's field (a new file's, a rename's) over what it has selected (its name without its
    *  extension; `all`: the whole of it), then Enter. */
   const typeName = async (name, all = false) => {
@@ -138,7 +138,7 @@ try {
   await typeName("renamed");
   await until(`!!${row("/renamed.md")}`, 10000);
   ok("FT-rename", await settled(["# Notes\n\nalpha\n", null], "/renamed.md", "/notes.md"), "F2: renamed in place, its text kept", await state("/renamed.md", "/notes.md"));
-  ok("FT-rename-toast", /Renamed notes\.md to renamed\.md/.test(await toastText()) && (await ev(`!!document.querySelector('.ft-toast:not([hidden]) .ft-undo')`)), "…said, with Undo", await toastText());
+  ok("FT-rename-toast", /Renamed notes\.md to renamed\.md/.test(await toastText()) && (await ev(`!!document.querySelector('#toast:not([hidden]) .toast-act')`)), "…said, with Undo", await toastText());
   await undo();
   await until(`!!${row("/notes.md")}`, 10000);
   ok("FT-rename-undo", (await there("/notes.md")) && !(await there("/renamed.md")), "Undo: named back");

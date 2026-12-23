@@ -23,9 +23,12 @@ import { locations, onLocations, registerLocation, type FileLocation, type Locat
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
 import { openGallery } from "../../examples/open";
+import { spaceOffered } from "../../workspace/space-gate";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
+// (the 3D view, in builds that have it: web/build.ts's define)
+declare const __SB_SPACE__: boolean | undefined;
 
 export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 
@@ -355,21 +358,21 @@ function placeLine(loc: FileLocation): string {
   if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
   return loc.writable() ? "connected" : "read only here";
 }
-// (the tree's messages, near the Files panel: with Undo where what was done can be undone)
-let noteEl: HTMLElement | null = null, noteTimer = 0;
-function treeToast(text: string, o: { ms?: number; undo?: () => unknown } = {}) {
-  noteEl ??= Object.assign(document.createElement("div"), { className: "ft-toast", role: "status" });
-  if (!noteEl.isConnected) document.body.append(noteEl);
-  noteEl.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
-  if (o.undo) {
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Undo", className: "ft-undo" });
-    b.onclick = () => { noteEl!.hidden = true; void o.undo!(); };
-    noteEl.append(b);
-  }
-  noteEl.hidden = false;
-  clearTimeout(noteTimer);
-  noteTimer = window.setTimeout(() => { if (noteEl) noteEl.hidden = true; }, o.ms ?? 2500);
+// (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
+const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
+/** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
+ *  this browser's files: a folder's (Home's Explore in 3D is the top's), or a notebook's, its cells laid out by what
+ *  each one reads. Only where this build and host offer it (space3dHere). */
+export const space3dHere = () => !!__SB_SPACE__ && spaceOffered();
+export async function open3d(path: string, kind: "folder" | "notebook") {
+  const ws = workspace;
+  if (!ws) { toast("Your files aren't open yet in this browser.", 4000); return; }
+  try {
+    const m = (await import(/* @vite-ignore */ new URL("/sagebrush-space3d.js", location.href).href)) as typeof import("../../workspace/space3d");
+    await (kind === "notebook" ? m.openNotebookIn3D(ws, path) : m.openIn3D(ws, path));
+  } catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
 }
+
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
 export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
@@ -451,6 +454,15 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
     // (the file shown beside the chat: its row highlighted)
     shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
+    // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
+    //  notebook's ("View in 3D", its last edits here saved first); This browser's files, the ones the 3D view reads)
+    ...(space3dHere() ? {
+      view3dIn: (place: string) => place === "browser",
+      view3d: (a: TreeAddr, kind: "folder" | "notebook") => void (async () => {
+        if (kind === "notebook") await Promise.all([...hosts.entries()].filter(([key]) => key.slice(key.indexOf("\u0000") + 1) === a.path).map(([, h]) => h.flush?.().catch(() => {})));
+        await open3d(a.path, kind);
+      })(),
+    } : {}),
   });
   // (in a box of its own that scrolls: the rows in view are the ones drawn)
   const box = Object.assign(document.createElement("div"), { className: "ft-scroll" });

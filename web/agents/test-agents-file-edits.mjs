@@ -394,7 +394,7 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
       await latex(); await T(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test").rename = async () => { throw new Error("refused"); }`);
       await ev(`(${row("paper.tex")}.focus(), true)`); await key("F2", "F2", 113); await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000); await sleep(50);
       await ev(`(document.querySelector('#side-files-body input.ft-input').select(), true)`); await send("Input.insertText", { text: "thesis.tex" }); await key("Enter", "Enter", 13);
-      await until(`/refused/.test(document.querySelector('.ft-toast')?.textContent ?? "")`, 8000); await sleep(200);
+      await until(`/refused/.test(document.querySelector('#toast')?.textContent ?? "")`, 8000); await sleep(200);
       ok("FE-tex-not-renamed", (await ev(`${texSrc}.readOnly`)) === false, "a rename that's refused: the document can still be written in");
     },
     async readOnly() {

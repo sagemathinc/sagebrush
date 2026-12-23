@@ -8,18 +8,15 @@
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
-import { spaceOffered } from "../../workspace/space-gate";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { artifactBrowser, lastOpen, mayClosePane, mayLeaveThread, releaseHosts, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, save, state } from "./session";
+import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
 import { delegateUi, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-
-// (the 3D view, in builds that have it: web/build.ts's define)
-declare const __SB_SPACE__: boolean | undefined;
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
 //  a new one (?new), or pairs (a pair link: pair-link.ts has taken it out of the address already, and keeps it on its
@@ -133,6 +130,8 @@ export function placeRender(a: Artifact | undefined) {
   if (fileMode && a) homeOpen = a.id;
   if (fileMode && homeOpen && !FILES.artifacts.some((x) => x.id === homeOpen)) homeOpen = null;
   if (fileMode) saveHome();
+  // (the chat's files changed with the pane, not only as the chat is drawn: its "☰ Artifacts (n)" follows them)
+  artsTop(current());
   syncPlaceUrl();
 }
 
@@ -172,14 +171,21 @@ async function homeNew(k: string | undefined) {
   // (B7: the examples gallery: the one chosen is copied into this browser's files and opened in Home)
   if (k === "examples") { void openGallery(await filesOpen(), (e) => void openFromSide(e, "here")).then((shown) => { if (!shown) toast("The examples aren't available here.", 4000); }); return; }
   if (k === "explore3d") {
-    const ws = await filesOpen();
-    if (!ws) { toast("Your files aren't open yet in this browser.", 4000); return; }
-    try { await ((await import(/* @vite-ignore */ new URL("/sagebrush-space3d.js", location.href).href)) as typeof import("../../workspace/space3d")).openIn3D(ws, "/"); }
-    catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
+    if (!(await filesOpen())) { toast("Your files aren't open yet in this browser.", 4000); return; }
+    await open3d("/", "folder");
     return;
   }
   const n = k ? NEW_KINDS[k] : undefined;
   if (n) await newHere(...n);
+}
+
+/** The header's "☰ Artifacts (n)" for the chat shown: drawn with the chat, and again whenever the pane is (a file opened
+ *  from the Files tree, a tab closed), so its count follows the chat's files at once. */
+function artsTop(t: Thread) {
+  const b = $("#arts-top"), n = t.artifacts.length, text = `☰ Artifacts (${n})`;
+  if (b.hidden !== !n) b.hidden = !n;
+  if (b.textContent !== text) b.textContent = text;
+  $("#all-arts-chat").hidden = true;
 }
 
 /** The next UI's Home and places, wired once as the page starts: the brand and the chat's ✕ go Home, Home's buttons,
@@ -192,15 +198,10 @@ export function mountHome() {
   // (A10: what this chat has made or opened, always a click away once it has any, open in its pane or not: in the
   //  header, where it folds onto a second row beside an open pane, in place of the chat's own ☰ row and the pane's ☰)
   $("#arts-top").onclick = () => artifactBrowser();
-  hooks.threadRender.push((t) => {
-    const b = $("#arts-top"), n = t.artifacts.length;
-    b.hidden = !n;
-    b.textContent = `☰ Artifacts (${n})`;
-    $("#all-arts-chat").hidden = true;
-  });
+  hooks.threadRender.push((t) => artsTop(t));
   // (the whitespace and Explore in 3D only where the 3D view is)
   for (const b of document.querySelectorAll<HTMLButtonElement>("#home [data-home]")) {
-    if (b.dataset.home === "space" || b.dataset.home === "explore3d") b.hidden = !(__SB_SPACE__ && spaceOffered());
+    if (b.dataset.home === "space" || b.dataset.home === "explore3d") b.hidden = !space3dHere();
     b.onclick = () => void homeNew(b.dataset.home);
   }
   addEventListener("popstate", onPopState);

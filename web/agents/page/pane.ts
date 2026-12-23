@@ -14,6 +14,7 @@ import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome,
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
+import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
 import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
@@ -378,7 +379,7 @@ export function renderArtifacts() {
     }
     for (const x of head.querySelectorAll<HTMLButtonElement>("[data-close]")) x.onclick = () => void closeTab(thread.id, x.dataset.close!);
     head.querySelector<HTMLButtonElement>("#all-arts")?.addEventListener("click", () => artifactBrowser());
-    if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); b.onclick = () => $("#menu").click(); }
+    if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); noteStale(b); b.onclick = () => $("#menu").click(); }
     head.querySelector<HTMLButtonElement>("#to-home")?.addEventListener("click", () => void openInHome(a));
     // (tabs dragged into another order, kept with the place: the left half of a tab is before it, the right half after
     //  it, so a tab can go last too)

@@ -76,6 +76,7 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress } from "./page/location-file";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
@@ -246,6 +247,8 @@ $("#new").onclick = async () => {
 };
 mountSideToggle();
 if (uiNext()) mountSideAccount();
+// (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
+if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
