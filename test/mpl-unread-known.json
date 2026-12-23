@@ -57,7 +57,6 @@
 "Figure.colorbar": "alpha cmap drawedges extendrect norm zz_bogus",
 "Figure.savefig": "edgecolor",
 "FuncAnimation": "event_source repeat_delay zz_bogus",
-"GridSpec.subplots": "sharex sharey squeeze subplot_kw zz_bogus",
 "JointGrid.savefig": "edgecolor",
 "JointGrid.set_axis_labels": "agg_filter alpha antialiased backgroundcolor bbox c clip_box clip_on clip_path color family font font_properties fontdict fontfamily fontfeatures fontname fontproperties fontsize fontstretch fontstyle fontvariant fontweight ha horizontalalignment in_layout labelpad language linespacing loc ma math_fontfamily multialignment name parse_math path_effects position rotation rotation_mode size sketch_params snap stretch style text transform transform_rotates_text usetex va variant verticalalignment visible weight wrap x y zorder zz_bogus",
 "Line3DCollection": "aa agg_filter antialiased antialiaseds array capstyle clim clip_box clip_on clip_path cmap colorizer dashes ec edgecolor edgecolors facecolor facecolors fc gapcolor hatch hatch_linewidth hatchcolor hatchcolors in_layout joinstyle norm offset_transform offsets path_effects paths sketch_params snap sort_zpos transOffset transform verts visible zorder zz_bogus",

@@ -69,8 +69,6 @@ EXEMPT = {
     "PairGrid.set": _REFUSED,
     "Axes.get_figure": "root",                   # there are no subfigures
     "Legend.get_figure": "root",
-    "GridSpec.get_grid_positions": "fig",        # the grid has its figure
-    "SubplotSpec.get_position": "fig",
     "Text.draw": "renderer",                     # there is one renderer
     "Figure.set_size_inches": "forward",         # there is no window to resize with the figure
     "Figure.set_figwidth": "forward",
@@ -107,6 +105,8 @@ NOT_IN_REFERENCE = {
     "Style": "a style's parameters, checked by matplotlib._annotations._style",
     "ConnectionStyle": "the same",
     "pyplot.GridSpec": "hands them to matplotlib.gridspec.GridSpec, which takes no **kw",
+    "Grid.subplots": "GridSpec.subplots, the one the base class of the two grids has: it checks their names",
+    "GridSpecFromSubplotSpec.update": "always raises: Matplotlib's has no update",
 }
 
 # Classes that draw and aren't Matplotlib's: no program calls them.

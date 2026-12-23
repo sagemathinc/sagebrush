@@ -8016,7 +8016,8 @@ class Axes:
             if _uses_grid(self):
                 # (the box the axes are drawn in, after a fixed aspect shrinks it, as matplotlib's tick space reads it;
                 # the aspect reads the limits, which read the ticks: inside that read, the box before the aspect)
-                if getattr(self, "_tick_box_busy", False):
+                # (a GridSpec's cells without them: as on a plain grid, the box before it)
+                if getattr(self, "_tick_box_busy", False) or getattr(fig, "_subplotpars", None) is None:
                     bb = position(self, original=True)
                 else:
                     self._tick_box_busy = True
