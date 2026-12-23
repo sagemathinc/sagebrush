@@ -351,6 +351,9 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
+        if type(o).__name__ == "MPolynomial":
+            # (the polynomials' quotient, 0: self / o is a fraction)
+            return NotImplemented
         return self / o
 
     def __rfloordiv__(self, o):
@@ -1139,6 +1142,8 @@ class ComplexDoubleElement:
     __ge__ = _complex_order(int.__ge__)
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         from _sage_real import _complex_compare
         c = _complex_compare(self, o)
         if c is not None:
