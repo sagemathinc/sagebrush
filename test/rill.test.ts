@@ -1849,15 +1849,15 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- gsub("a?(,a)?", "0123456789", s)', 'y <- strsplit(s, "(,|,a?,)")', 'y <- gregexpr("a?(,a)?", s)', 'y <- regexpr("a?(a,)?", rep(v, 5))',
              'y <- grepl("([a-m]*n[a-z]{20}[x-z])+$", paste(sample(letters, 1e5, TRUE), collapse = ""))',
              'y <- gsub("x?a|a", "-", s)', 'y <- strsplit(s, "a*,a*")', 'y <- sub("a*,?a*", "-", v)',
-             'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
+             'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
              'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- regexpr("[b]", rep(v, 5))', 'y <- regexpr("(a)(,)", v, perl = TRUE)',
-             'y <- gregexpr("[a]", s)', 'y <- gregexpr("([a])", v, perl = TRUE)', 'y <- regexec("([a]),", v)', 'y <- v; regmatches(y, regexpr("[b]", v)) <- "zz"',
+             'y <- gregexpr("[a]", s)', 'y <- gregexpr("([a])", v, perl = TRUE)', 'y <- regexec("([a]),", v)', 'y <- regexpr("(ab)*", ab, perl = TRUE)', 'y <- v; regmatches(y, regexpr("[b]", v)) <- "zz"',
              'y <- v; regmatches(y, gregexpr("[ab]", v)) <- "zz"', 'y <- grep("[a]", rep(v, 5), value = TRUE)',
              'y <- gsub(s, "😀", s, fixed = TRUE)', 'y <- sub("a", "😀", s)', 'y <- grepl(s, w)', 'y <- regexpr(s, w)', 'y <- gregexpr(s, w)', 'y <- strsplit(w, s)',
              'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
              'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))',
              'y <- grepl(factor(s), w, fixed = TRUE)', 'y <- grepl(list(s), w, fixed = TRUE)', 'y <- strsplit(w, factor(s), fixed = TRUE)',
-             'y <- sub("(?:ab|c)*", "-", ab, perl = TRUE)', 'y <- sub("(?:a(?:b|c)|d)*", "-", ab, perl = TRUE)', 'y <- strsplit(wb, "^a|b")', 'y <- strsplit(k, k, fixed = TRUE)']:
+             'y <- sub("(?:ab|c)*", "-", ab, perl = TRUE)', 'y <- sub("(?:a(?:b|c)|d)*", "-", ab, perl = TRUE)', 'y <- sub("([ab])*", "\\\\\\\\1", ab)', 'y <- sub("^(a)(b)(a)(b)(ab)*", "\\\\\\\\1", ab)', 'y <- grepl("^(?:a(?:b)?(?:cd)?(?:ef)?)*$", ab, perl = TRUE)', 'y <- grepl("(?:a[b]{1})*", ab, perl = TRUE)', 'y <- strsplit(wb, "^a|b")', 'y <- strsplit(k, k, fixed = TRUE)']:
     res["ran"][code] = measure(code)
     _rill._run(s, "y <- 0", out.append)
 given, mem._allowance = mem._allowance, lambda: (None, "no memory figure")

@@ -20,7 +20,9 @@ TOP = 0x10FFFF
 # development host): within them, building a pattern took at most 0.45 s over 19,000 random ones.
 BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one call: 6 s at its 32 million a second
 MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
-TURN_BYTES = 75         # what it keeps for a turn, and again for each choice in it: 65 to 71 measured
+# What it keeps for a turn, and again for each choice in it, with each group whose text is kept, and for a choice of
+# more than one character: at most 78, 20 and 190 bytes measured, over 27 patterns, 0 to 60 groups and 16 text sizes
+TURN_BYTES, GROUP_BYTES, REPEAT_BYTES = 80, 21, 200
 MAX_NODES = 400         # positions of the automaton, enough for {m,n} with n up to 255 and some more beside it
 MAX_PLACES = 3000       # the same, for Rill's own matcher
 MAX_PAIRS = 100000      # pairs of places looked at to decide whether a pattern has two ways to match
@@ -553,7 +555,8 @@ class _Cost:
         self.tree, self.ways, self.turns, self.stack, self.inside = tree, False, 0, 0, 0
         self.looks = any(n[0] == "look" for n in _walk(tree))
         self.size = sum(1 for _ in _walk(tree))
-        self.run = lambda ivs: 1000
+        self.frame = TURN_BYTES + GROUP_BYTES * sum(n[0] == "group" and n[2] is not None for n in _walk(tree))
+        self.run = self.all = lambda ivs: 1000
         self.visit(tree, (), True)  # (refuses what no text makes cheap)
 
     def first(self, node):
@@ -621,6 +624,10 @@ class _Cost:
         while plain[0] == "group":
             plain = plain[1]
         if plain[0] == "set":
+            if not _simple(body):
+                # (its group is kept, so each turn is)
+                longest = (self.all if self.inside else self.run)(plain[1]) + 1
+                self.stack += (longest if hi is None or self.inside else min(longest, hi)) * self.frame
             if lo == hi:
                 return 1, lo
             if single and final and not lazy:
@@ -644,10 +651,16 @@ class _Cost:
         self.inside += 1
         w, k = self.visit(body, _union(after + f), False)
         self.inside -= 1
-        run = self.run(_union(sum((n[1] for n in _walk(body) if n[0] == "set"), ()))) + 1
+        sets = _union(sum((n[1] for n in _walk(body) if n[0] == "set"), ()))
+        run = self.run(sets) + 1
         turns = run // _least(body) + 1
-        # (a repeat in another one can take all its turns in each of the other's)
-        self.stack += (turns if hi is None or self.inside else min(turns, hi)) * TURN_BYTES * (1 + _choices(body))
+        # (each turn takes one of each character it can't do without)
+        turns = min([turns] + [self.all(ivs) + 1 for ivs in _needed(body)])
+        kept = turns if hi is None else min(turns, hi)
+        if self.inside:
+            # (all its turns, in all of the other's)
+            kept = min([self.all(sets) // _least(body) + 1] + [self.all(ivs) + 1 for ivs in _needed(body)])
+        self.stack += kept * (self.frame + _choices(body, self.frame))
         if hi is None:
             self.turns = max(self.turns, turns)
         else:
@@ -679,20 +692,29 @@ class _Cost:
         for some in sizes.values():
             starts = len(some) if anchored else sum(map(len, some)) + len(some)
             n = max(map(len, some))
-            self.run = lambda ivs: n
+            self.run = self.all = lambda ivs: n
             turns, self.stack, self.inside = self.turns, 0, 0
             work = starts * self.visit(self.tree, (), True)[1]
-            if work > BUDGET // 8 or self.turns > MAX_TURNS:
-                # (the longest run of each repeat's own characters, instead of the whole text)
+            if work > BUDGET // 8 or self.turns > MAX_TURNS or self.stack > 2 ** 25:
+                # (the longest run of each repeat's own characters and how many there are, not the whole text)
                 runs = {}
 
-                def run(ivs):
+                def runs_of(ivs):
                     if ivs not in runs:
-                        rx = re.compile(_source(ivs) + "+")
-                        runs[ivs] = n if ivs == ((0, TOP),) else max(
-                            (m.end() - m.start() for s in some for m in rx.finditer(s)), default=0)
+                        longest = most = n if ivs == ((0, TOP),) else 0
+                        if not longest:
+                            rx = re.compile(_source(ivs) + "+")
+                            for s in some:
+                                count = 0
+                                for m in rx.finditer(s):
+                                    size = m.end() - m.start()
+                                    count += size
+                                    longest = max(longest, size)
+                                most = max(most, count)
+                        runs[ivs] = longest, most
                     return runs[ivs]
-                self.run, self.turns, self.stack, self.inside = run, turns, 0, 0
+                self.run, self.all = lambda ivs: runs_of(ivs)[0], lambda ivs: runs_of(ivs)[1]
+                self.turns, self.stack, self.inside = turns, 0, 0
                 work = starts * self.visit(self.tree, (), True)[1]
             total += work
             stack = max(stack, self.stack)
@@ -700,16 +722,37 @@ class _Cost:
         return total
 
 
-def _choices(node):
-    """How many choices one way through node leaves to come back to: its alternatives, its repeats and its groups."""
+def _simple(node):
+    """Whether node is one character, in no group whose text is kept: the engine repeats that without a turn."""
+    while node[0] == "group" and node[2] is None:
+        node = node[1]
+    return node[0] == "set"
+
+
+def _choices(node, frame):
+    """The bytes kept for the choices one way through node leaves to come back to: its alternatives and repeats."""
     kind = node[0]
     if kind == "rep":
-        return 1 + _choices(node[1])
+        if _simple(node[1]):
+            return frame
+        return frame + REPEAT_BYTES + _choices(node[1], frame)
     if kind == "group":
-        return 1 + _choices(node[1])
+        return _choices(node[1], frame)
     if kind == "alt":
-        return 1 + max(_choices(n) for n in node[1])
-    return sum(_choices(n) for n in node[1]) if kind == "cat" else 0
+        return frame + max(_choices(n, frame) for n in node[1])
+    return sum(_choices(n, frame) for n in node[1]) if kind == "cat" else 0
+
+
+def _needed(node):
+    """The sets of characters every way through node takes one of."""
+    kind = node[0]
+    if kind == "set":
+        return [node[1]]
+    if kind == "cat":
+        return [ivs for n in node[1] for ivs in _needed(n)]
+    if kind == "group" or kind == "rep" and node[2]:
+        return _needed(node[1])
+    return []
 
 
 def _least(node):
