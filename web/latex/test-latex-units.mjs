@@ -1933,10 +1933,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   //  dropped without a word; loading replaces an earlier definition, or keeps it, as pdflatex's \meaning shows for each)
   {
     const text = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-    const run = (cls, pre, body, files) => {
+    const run = (cls, pre, body, files, first = "\\documentclass" + cls) => {
       const f = Object.fromEntries(Object.entries(files ?? {}).map(([k, v]) => ["/p/" + k, v]));
       const inputs = { files: new Map(Object.entries(f)), resolve: (n) => (f["/p/" + n] !== undefined ? { key: "/p/" + n } : { why: "not found" }), jobname: "main" };
-      return new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true, ...(files ? { inputs } : {}) });
+      return new Engine().update(first + "\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true, ...(files ? { inputs } : {}) });
     };
     const A = "{article}", kinds = (r) => r.problems.map((p) => p.kind + ":" + p.name), redefined = (r) => kinds(r).filter((k) => k.startsWith("redefined"));
     for (const how of ["newcommand", "providecommand", "DeclareRobustCommand"])
@@ -1944,8 +1944,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
         const r = run(A, "\\" + how + "{\\" + nm + "}[1]{(see #1)}", "A \\" + nm + "{k} B.");
         check("own-" + nm + "-by-" + how, text(r) === "A (see k) B." && !r.problems.length, [text(r), kinds(r)]);
       }
+    const CITEP = "\\ifdefined\\citep Yes\\else No\\fi.", EQREF = "\\ifdefined\\eqref Yes\\else No\\fi.";
     const S = "\\section{S}\\label{k}", D = "\\makeatletter\\ifdefined\\citep Yes\\else No\\fi, \\@ifundefined{cref}{no}{yes}, \\ifx\\eqref\\undefined no\\else yes\\fi.";
-    for (const [name, cls, pre, body, want, files] of [
+    for (const [name, cls, pre, body, want, files, first] of [
       ["owned-undefined-without-the-package", A, "", D, "No, no, no."],
       ["owned-defined-with-the-package", A, "\\usepackage{natbib,cleveref,mathtools}", D, "Yes, yes, yes."],
       ["owned-unloaded-still-drawn", A, "", "A \\citep{k} B \\cref{s} C \\Verb|a_b|.", "A [k] B ?? C a_b."],
@@ -1964,8 +1965,37 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["revtex-has-citep", "{revtex4-2}", "", "\\ifdefined\\citep Yes\\else No\\fi\\ifdefined\\eqref Yes\\else No\\fi.", "YesNo."],
       ["own-sty-defines-them", A, "\\usepackage{mine}", "A \\citep{k} \\cref{k}.", "A (see k) Sec k.", { "mine.sty": "\\newcommand{\\citep}[1]{(see #1)}\\providecommand{\\cref}[1]{Sec #1}" }],
       ["own-sty-loads-the-package", A, "\\usepackage{mine}\\providecommand{\\cref}[1]{DOC}", S + "A \\cref{k}.", "1SA section 1.", { "mine.sty": "\\RequirePackage{cleveref}" }],
+      // (a class or package named by a macro, and options forwarded, taken from the class, in a macro, or turned off later)
+      ["package-named-by-a-macro", A, "\\def\\pkg{cleveref}\\usepackage{\\pkg}\\providecommand{\\cref}[1]{Mine #1}", S + "A \\cref{k}.", "1SA section 1."],
+      ["class-named-by-a-macro", "{article}", "", "\\ifdefined\\eqref Y\\else N\\fi.", "Y.", null, "\\def\\mycls{amsart}\\documentclass{\\mycls}"],
+      ["options-forwarded", A, "\\PassOptionsToPackage{natbib=true}{biblatex}\\usepackage{biblatex}", CITEP, "Yes."],
+      ["options-forwarded-to-a-class", "", "", EQREF, "No.", null, "\\PassOptionsToClass{nomath}{amsart}\\documentclass{amsart}"],
+      ["options-forwarded-then-off", A, "\\PassOptionsToPackage{natbib=true}{biblatex}\\usepackage[natbib=false]{biblatex}", CITEP, "No."],
+      ["class-options-to-tcolorbox", "[theorems]{article}", "\\usepackage{tcolorbox}", EQREF, "Yes."],
+      ["class-options-not-to-biblatex", "[natbib=true]{article}", "\\usepackage{biblatex}", CITEP, "No."],
+      ["option-in-a-macro", A, "\\def\\opt{theorems}\\usepackage[\\opt]{tcolorbox}", EQREF, "Yes."],
+      ["last-natbib-option-decides", A, "\\usepackage[natbib=true,natbib=false]{biblatex}\\providecommand{\\citep}[1]{Mine #1}", "A \\citep{k}.", "A Mine k."],
+      ["natbib-false-then-true", A, "\\usepackage[natbib=false,natbib={true}]{biblatex}", CITEP, "Yes."],
+      // (tcolorbox's libraries, as options and by \tcbuselibrary)
+      ["tcolorbox-all", A, "\\usepackage[all]{tcolorbox}", EQREF + "\\ifdefined\\autoref Yes\\fi\\ifdefined\\mintinline Yes\\fi", "Yes.YesYes"],
+      ["tcolorbox-alone", A, "\\usepackage{tcolorbox}", EQREF, "No."],
+      ["tcolorbox-listingsutf8", A, "\\usepackage[listingsutf8]{tcolorbox}", "\\ifdefined\\lstinline Yes\\else No\\fi.", "Yes."],
+      ["tcbuselibrary", A, "\\usepackage{tcolorbox}\\tcbuselibrary{skins, theorems}", EQREF, "Yes."],
+      ["own-tcbuselibrary", A, "\\newcommand{\\tcbuselibrary}[1]{(#1)}", "A \\tcbuselibrary{theorems} " + EQREF, "A (theorems) No."],
+      // (doc loads hyperref at \begin{document}, unless told not to)
+      ["doc-loads-hyperref-later", A, "\\usepackage{doc}\\ifdefined\\autoref\\def\\was{Yes}\\else\\def\\was{No}\\fi", "\\was, \\ifdefined\\autoref Yes\\else No\\fi.", "No, Yes."],
+      ["doc-nohyperref", A, "\\usepackage[nohyperref]{doc}", "\\ifdefined\\autoref Yes\\else No\\fi.", "No."],
+      ["ltxdoc-loads-hyperref-later", "{ltxdoc}", "", "\\ifdefined\\autoref Yes\\else No\\fi.", "Yes."],
+      // (a \let to a name nobody defined, and a name \csname or \let made \relax: undefined to \providecommand)
+      ["let-to-undefined-is-undefined", A, "\\let\\cref\\Cref\\providecommand{\\cref}[1]{Mine #1}", S + "A \\cref{k}.", "1SA Mine k."],
+      ["let-to-undefined-ifdefined", A, "\\let\\saved\\citep\\let\\again\\saved", "\\ifdefined\\saved Yes\\else No\\fi\\ifx\\again\\undefined No\\else Yes\\fi. \\again{k}", "NoNo. [k]"],
+      ["let-to-undefined-in-a-group", A, "", "{\\let\\zz\\citep \\zz{k}} \\providecommand{\\zz}[1]{Mine #1}\\zz{k}\\let\\zz\\undefined.", "[k] Mine k."],
+      ["provided-by-csname", A, "\\expandafter\\providecommand\\csname cref\\endcsname[1]{Mine #1}", "A \\cref{k}.", "A Mine k."],
+      ["new-by-csname", A, "\\expandafter\\newcommand\\csname cref\\endcsname[1]{Mine #1}", "A \\cref{k}.", "A Mine k."],
+      ["new-over-relax", A, "\\newcommand{\\norm}[1]{A#1}\\let\\norm\\relax\\newcommand{\\norm}[1]{B#1}", "\\norm{x}.", "Bx."],
+      ["provided-over-relax", A, "\\let\\cref\\relax\\providecommand{\\cref}[1]{Mine #1}", "A \\cref{k}.", "A Mine k."],
       ["own-sty-provides-then-natbib", A, "\\usepackage{mine,natbib}", "A \\citep{k}.", "A (k).", { "mine.sty": "\\providecommand{\\citep}[1]{OWN}" }],
-    ]) { const r = run(cls, pre, body, files); check(name, text(r) === want && !redefined(r).length, [text(r), kinds(r)]); }
+    ]) { const r = run(cls, pre, body, files, first); check(name, text(r) === want && !redefined(r).length, [text(r), kinds(r)]); }
     for (const [name, cls, pre] of [["natbib", A, "\\usepackage{natbib}"], ["elsarticle", "{elsarticle}", ""]]) {
       const r = run(cls, pre, "\\newcommand{\\citep}[1]{OWN #1}A \\citep{k}.");
       check("newcommand-citep-already-defined-with-" + name, text(r).endsWith(name === "natbib" ? "A (k)." : "A [k].") && redefined(r).length === 1, [text(r), kinds(r)]);

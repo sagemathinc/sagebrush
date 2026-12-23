@@ -149,21 +149,23 @@ const OWNED = {
 //  which the package leaves with an "already defined" error of its own)
 const OWNED_KEPT = new Set(["autoref", "needspace", "Needspace", "lstinline", "py", "pyc", "pys", "pyb", "subfile", ...OWNED.import]);
 // (who else loads each, as pdflatex reports \ifdefined of the names just after loading it (TeX Live 2025), and what an
-//  option adds, or removes, "-". Here, not asked of implied.mjs, which the main group doesn't have)
+//  option adds, or removes, "-", the last one given deciding; "@": loaded at \begin{document}. Here, not asked of
+//  implied.mjs, which the main group doesn't have)
 const OWNED_BY_CLASS = [
   [/^ams(art|book|proc)$/, "amsmath", { nomath: "-amsmath" }], [/^beamer$/, "amsmath hyperref", { noamsthm: "-amsmath" }],
-  [/^acmart$/, "amsmath natbib hyperref", { "natbib=false": "-natbib" }], [/^revtex4-[12]$/, "natbib", { amsmath: "amsmath" }],
+  [/^acmart$/, "amsmath natbib hyperref", { "natbib=false": "-natbib", "natbib=true": "natbib", natbib: "natbib" }], [/^revtex4-[12]$/, "natbib", { amsmath: "amsmath" }],
   [/^elsarticle$/, "natbib", { nonatbib: "-natbib" }], [/^mnras$/, "hyperref", { usenatbib: "natbib" }], [/^(achemso|emulateapj)$/, "natbib"],
   [/^(aastex\d+|tufte-(book|handout))$/, "natbib hyperref"], [/^jmlr$/, "amsmath natbib hyperref"], [/^(aomart|cas-[ds]c)$/, "amsmath hyperref"],
-  [/^(apa7|powerdot)$/, "hyperref"], [/^yathesis$/, "amsmath"], [/^(amsdtx|ltxdoc)$/, "shortvrb"], [/^l3doc$/, "amsmath hyperref fancyvrb shortvrb"],
+  [/^(apa7|powerdot)$/, "hyperref"], [/^yathesis$/, "amsmath"], [/^(amsdtx|ltxdoc)$/, "doc"], [/^l3doc$/, "amsmath hyperref fancyvrb shortvrb"],
   [/^memoir$/, "nameref needspace shortvrb"], [/^subfiles$/, "import"],
 ];
 const OWNED_BY_PACKAGE = [
   [/^(mathtools|auto(break|num)|breqn|chemformula|empheq|glossaries(-extra)?|kpfonts|mhchem|nccmath|new[pt]xmath|physics)$/, "amsmath"],
   [/^hyperref$/, "nameref"], [/^(attachfile|bookmark|doi|footnotebackref|pdfcomment)$/, "hyperref"], [/^har2nat$/, "natbib"],
-  [/^biblatex$/, "", { natbib: "natbib", "natbib=true": "natbib" }], [/^(fvextra|fancyvrb-ex|minted|pythontex)$/, "fancyvrb"],
-  [/^(listingsutf8|pythonhighlight|showexpl)$/, "listings"], [/^mdframed$/, "needspace"], [/^doc$/, "shortvrb"], [/^subfiles$/, "import"],
-  [/^tcolorbox$/, "", { most: "amsmath listings", many: "amsmath", theorems: "amsmath", listings: "listings", minted: "fancyvrb minted" }],
+  [/^biblatex$/, "", { natbib: "natbib", "natbib=true": "natbib", "natbib=false": "-natbib" }], [/^(fvextra|fancyvrb-ex|minted|pythontex)$/, "fancyvrb"],
+  [/^(listingsutf8|pythonhighlight|showexpl)$/, "listings"], [/^mdframed$/, "needspace"], [/^doc$/, "shortvrb @hyperref", { nohyperref: "-@hyperref", "hyperref=false": "-@hyperref" }], [/^subfiles$/, "import"],
+  [/^tcolorbox$/, "", { most: "amsmath listings", many: "amsmath", all: "amsmath listings minted hyperref", theorems: "amsmath", listings: "listings", listingsutf8: "listings",
+    minted: "minted", documentation: "listings hyperref" }],
 ];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
@@ -208,7 +210,7 @@ const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footn
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
-    this.extKnown = (name) => this.lent.has(name) || (!!EXT_KNOWN && EXT_KNOWN(name));
+    this.extKnown = (name) => this.lentName(name) === undefined && !!EXT_KNOWN && EXT_KNOWN(name);
     // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
@@ -414,26 +416,45 @@ export class Machine extends CoreMachine {
   }
   // (a class or package loaded: the names of OWNED it brings, each owner once ("own:x"), so a document's \renewcommand
   //  after it stays when another package loads the same one again)
-  loadOwned(table, name, opts = "") {
-    const [, base, byOpt] = table.find(([re]) => re.test(name)) ?? [null, ""], on = new Set(base.split(" "));
-    if (table === OWNED_BY_PACKAGE) on.add(name);
-    if (byOpt) for (const o of opts.replace(/[\s{}]/g, "").split(",")) if (Object.hasOwn(byOpt, o))
-      for (const p of byOpt[o].split(" ")) p[0] === "-" ? on.delete(p.slice(1)) : on.add(p);
-    for (const p of on) {
-      if (!Object.hasOwn(OWNED, p) || this.getS("own:" + p)) continue;
-      this.setS("own:" + p, 1, true);
-      for (const nm of OWNED[p]) if (!OWNED_KEPT.has(nm) || this.getS("m:" + nm) === undefined) this.setS("m:" + nm, this.lent.get(nm), true);
-      if (table !== OWNED_BY_PACKAGE || p !== name) this.loadOwned(OWNED_BY_PACKAGE, p);
+  //  (its options as LaTeX gives them: a \PassOptionsTo...'s before its own, macros in them expanded; tcolorbox and doc
+  //   read the class's too, biblatex doesn't)
+  loadOwned(table, name, own = null) {
+    const [, base, byOpt] = table.find(([re]) => re.test(name)) ?? [null, ""], on = new Set(base.split(" ")), pkg = table === OWNED_BY_PACKAGE;
+    if (pkg) on.add(name);
+    if (byOpt) {
+      const kept = (k) => this.getS("opt:" + k)?.data ?? [];
+      const all = pkg ? [...(name === "biblatex" ? [] : kept("cls")), ...kept("pkg:" + name), ...this.optList(own, true)] : [...kept("cls:" + name), ...kept("cls")];
+      this.charge(all.length + 1);
+      for (const x of all) { const o = this.toks2str(x).replace(/[\s{}]/g, ""); if (Object.hasOwn(byOpt, o)) for (const p of byOpt[o].split(" ")) p[0] === "-" ? on.delete(p.slice(1)) : on.add(p); }
     }
+    for (const p of on) this.ownNames(p, !pkg || p !== name);
   }
+  ownNames(p, more = true) {
+    if (!p || this.getS("own:" + p)) return;
+    this.setS("own:" + p, 1, true);
+    if (Object.hasOwn(OWNED, p)) for (const nm of OWNED[p]) if (!OWNED_KEPT.has(nm) || this.getS("m:" + nm) === undefined) this.setS("m:" + nm, this.lent.get(nm), true);
+    // (\tcbuselibrary, tcolorbox's own way to give those options later)
+    if (p === "tcolorbox" && this.getS("m:tcbuselibrary") === undefined) this.setS("m:tcbuselibrary", this.getS("m:sb@tcblib"), true);
+    if (more && p[0] !== "@") this.loadOwned(OWNED_BY_PACKAGE, p);
+  }
+  // (\let to a name of OWNED nobody defined, or to such a \let: undefined, as in LaTeX, so a later \providecommand defines
+  //  it; what it stood for is kept ("lent:x") for a use of it)
+  letTo(cs, t, global) {
+    super.letTo(cs, t, global);
+    const k = "lent:" + this.intern.name(cs), was = t !== null && isCs(t) && this.mean(cs) === undefined && this.mean(t) === undefined ? this.lentName(this.intern.name(t)) : undefined;
+    if (was !== undefined || this.getS(k) !== undefined) this.setS(k, was, global);
+  }
+  lentName(nm) { return this.getS("lent:" + nm) ?? (this.lent.has(nm) ? nm : undefined); }
   // (a name of OWNED nobody defined, or a \let to one: read as its package reads it)
   step(t) {
-    if (isCs(t) && !this.lastNoexpand) {
-      const m = this.mean(t), u = m === undefined ? t : m.type === "ext" ? m.tok : null, p = u !== null && isCs(u) ? this.lent.get(this.intern.name(u)) : undefined;
-      if (p) { p.fn.call(this, u); return; }
+    if (isCs(t) && !this.lastNoexpand && this.mean(t) === undefined) {
+      const nm = this.lentName(this.intern.name(t));
+      if (nm !== undefined) { this.lent.get(nm).fn.call(this, this.csTok(nm)); return; }
     }
     super.step(t);
   }
+  // (a name that is \relax, as \csname x\endcsname leaves an undefined one, is undefined to \newcommand and \providecommand)
+  unrelax(cs) { const nm = this.intern.name(cs), m = nm === "relax" ? undefined : this.getS("m:" + nm); if (m?.type === "prim" && m.name === "relax") this.setS("m:" + nm, undefined, false); }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
@@ -911,7 +932,7 @@ export class Machine extends CoreMachine {
         if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
       }
       if (CELL_ENVS.test(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
-      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
+      if (env === "document") { this.setS("sb:indoc", 1, true); if (this.getS("own:@hyperref")) this.ownNames("hyperref"); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
@@ -978,7 +999,7 @@ export class Machine extends CoreMachine {
     P.prim("documentclass", function (t) {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
-      const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
+      const opt = this.readOptRaw(); const rt = this.nextLong() ? this.readArgRaw() : this.shortArg(), raw = this.toks2str(rt), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
@@ -997,7 +1018,7 @@ export class Machine extends CoreMachine {
         }
       }
       if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
-      this.loadOwned(OWNED_BY_CLASS, cls, opt ? this.toks2str(opt) : "");
+      this.loadOwned(OWNED_BY_CLASS, this.toks2str(this.expanded(rt)).trim());
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
@@ -1051,7 +1072,7 @@ export class Machine extends CoreMachine {
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     const usePkg = (core) => function (t) {
-      const opt = this.readOptRaw(); const names = this.readArgString();
+      const opt = this.readOptRaw(), nt = this.readArgRaw(), names = this.toks2str(nt).trim();
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:natbib", "1", true); }
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
@@ -1091,7 +1112,9 @@ export class Machine extends CoreMachine {
       // (each package in the line's order: one beside the .tex read first, then its registered commands defined; a later
       //  package's only after an earlier one's file, as LaTeX loads them, \usepackage{edition,hyperref})
       //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
-      const steps = list.map((n) => ({ name: n, key: keyOf[n], opt: opt ? this.toks2str(opt) : "", url: urlOwners(URL_PACKAGES, n) }));
+      const steps = list.map((n) => ({ name: n, key: keyOf[n], opt, url: urlOwners(URL_PACKAGES, n) }));
+      // (a name in a macro, \usepackage{\pkg}: its commands of OWNED, all this preview reads of such a line)
+      if (nt.some(isCs)) for (const n of this.toks2str(this.expanded(nt)).split(",").map((x) => x.trim())) if (!list.includes(n)) this.loadOwned(OWNED_BY_PACKAGE, n, opt);
       if (!reads.length) for (const st of steps) this.ownPkg(st);
       else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64), opts: this.optList(opt, true) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
@@ -1149,7 +1172,15 @@ export class Machine extends CoreMachine {
       this.mark({ k: "pkgopt", names: to.split(",").map((n) => n.trim()), opt: l.map((o) => this.toks2str(o)).join(",") });
       this.charge(was.length + 1); this.setS("opt:" + k, meaning("data", { data: was.concat(l) }), true);
     });
-    P.prim("PassOptionsToClass", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("PassOptionsToClass", function () {
+      const l = this.optList(this.readArgRaw()), k = "cls:" + this.toks2str(this.expanded(this.readArgRaw())).trim(), was = opts(this, k);
+      this.charge(was.length + 1); this.setS("opt:" + k, meaning("data", { data: was.concat(l) }), true);
+    });
+    // (its libraries as \usepackage[...]{tcolorbox} takes them; the command goes on to the renderer)
+    P.prim("sb@tcblib", function () {
+      const a = this.readArgRaw(); this.loadOwned(OWNED_BY_PACKAGE, "tcolorbox", a);
+      this.emit(this.csTok("tcbuselibrary")); this.pushList([mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)]);
+    });
     P.prim("OptionNotUsed", function () {});
     P.prim("ProcessOptions", function () {
       const t = this.skipSpacesRaw(), given = t === mkChar(CAT.OTHER, 42); if (!given && t !== null) this.back(t);
@@ -1222,7 +1253,7 @@ export class Machine extends CoreMachine {
     const coreNew = core("newcommand");
     P.prim("newcommand", function (t) {
       const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
-      const cs = this.csArg(); if (cs === null) return;
+      const cs = this.csArg(); if (cs === null) return; this.unrelax(cs);
       // (\magma, ours, gives way to the document's: Magma is a Sagebrush extension, not a package's command)
       if (this.getS("m:" + this.intern.name(cs)) !== undefined && !(this.intern.name(cs) === "magma" && this.getS("m:magma") === ourMagma)) {
         this.d("E-ALREADY-DEFINED"); this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment();
@@ -1240,7 +1271,7 @@ export class Machine extends CoreMachine {
       const coreDef = core(nm);
       P.prim(nm, function (t) {
         const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
-        const cs = this.csArg(); if (cs === null) return;
+        const cs = this.csArg(); if (cs === null) return; if (nm === "providecommand") this.unrelax(cs);
         // (\providecommand of a format LaTeX always defines, \labelenumi, \thesection: it exists, so nothing changes)
         if (nm === "providecommand" && FORMAT_NAMES.test(this.intern.name(cs))) { this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment(); return; }
         this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
