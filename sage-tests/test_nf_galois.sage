@@ -111,3 +111,10 @@ for f in [x^4+1, x^3-x-1]:
 for f in [x^4-2, x^6-2]:
     G = NumberField(f,'a').galois_group()
     print(G.degree(), G.order(), sorted(g.order() for g in G))
+
+# beside the permutation groups' own methods: points 1..n, generators as a list, subgroups
+G = NumberField(polygen(QQ)^3 - 2, "a").galois_group(names="b"); H = G.subgroup([G.gens()[0]]); C = CyclotomicField(5).galois_group()
+for X in (G, H, C, C.subgroup([C.gen()^2]), C.subgroup([]), G.center()):
+    print(X, X.gens(), sorted(sorted(o) for o in X.orbits()), list(X), X.order())
+h = H.gens()[0]
+print(G[1]*h, (G[1]*h).parent() == G, H.is_subgroup(G), G.gens()[0] in H, G[3] in H, G.one(), G[1] == h, h^-1, [g.order() for g in G], G.cycle_index())
