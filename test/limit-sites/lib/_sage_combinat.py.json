@@ -69,6 +69,11 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
+ "lib/_sage_combinat.py :: DisjointUnionEnumeratedSets.__init__ :: raise NotImplementedError(\"only finite lists of enumerated sets with facade=True are supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported parent or enumeration, independent of size"
+ },
  "lib/_sage_combinat.py :: IntegerListsLex.__init__ :: raise NotImplementedError(\"IntegerListsLex requires positive parts in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
