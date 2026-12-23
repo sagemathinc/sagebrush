@@ -93,14 +93,14 @@
   {
    "id": "time-16",
    "status": 0,
-   "stderr": "Timing stopped at: 0 0 0.001\n",
-   "stdout": "argument \"expr\" is missing, with no default \n"
+   "stderr": "",
+   "stdout": "caught\nTiming stopped at: N N N\n"
   },
   {
    "id": "time-17",
    "status": 0,
-   "stderr": "Timing stopped at: 0 0 0\n",
-   "stdout": "no \n"
+   "stderr": "",
+   "stdout": "caught\nTiming stopped at: N N N\n"
   },
   {
    "id": "time-18",
@@ -225,14 +225,14 @@
   {
    "id": "time-38",
    "status": 0,
-   "stderr": "Timing stopped at: 0 0 0.001\n",
-   "stdout": "[1] 4\n"
+   "stderr": "",
+   "stdout": "[1] 4\nTiming stopped at: N N N\n"
   },
   {
    "id": "time-39",
    "status": 0,
-   "stderr": "Timing stopped at: 0 0 0.001\n",
-   "stdout": "[1] 1\n"
+   "stderr": "",
+   "stdout": "[1] 1\nTiming stopped at: N N N\n"
   },
   {
    "id": "sleep-1",
@@ -428,21 +428,21 @@
   },
   {
    "id": "direct-4",
-   "status": 1,
-   "stderr": "Error in system.time(stop(\"inside\")) : inside\nTiming stopped at: 0.001 0 0\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "left\ncaught\nTiming stopped at: N N N\n"
   },
   {
    "id": "direct-5",
-   "status": 1,
-   "stderr": "Error in system.time(stop(\"n is \", n)) : n is 3\nCalls: f -> system.time\nTiming stopped at: 0 0 0.001\nExecution halted\n",
-   "stdout": ""
+   "status": 0,
+   "stderr": "",
+   "stdout": "   user  system elapsed \n      0       0       0 \n[1] 0\n"
   },
   {
    "id": "direct-6",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] FALSE\n"
+   "stdout": "[1] TRUE\n"
   }
  ],
  "file": "rill-tests/everyday/test_7.R",
