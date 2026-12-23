@@ -14,7 +14,7 @@ the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class 
 import math
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError
+from .eval import PLAIN, NotSupported, RError, method_call
 from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
@@ -206,6 +206,7 @@ def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
                        {"dim": RVector("integer", [n, p]),
                         "dimnames": RList([rn, RVector("character", [xnames[c - 1] for c in q.pivot])])})),
         ("qraux", RVector("double", q.qraux)), ("pivot", RVector("integer", q.pivot)),
+        # (lm()'s documented default tol, in R's help page of lm.fit)
         ("tol", RVector("double", [1e-7])), ("rank", RVector("integer", [q.rank]))], ("qr",))
     # (the call as match.call stores it: every argument named, in the formals' order)
     given = {name: e for (name, _), (_, e) in zip(args, call.args)}
@@ -288,6 +289,12 @@ def _div(a, b):
     return a / b
 
 
+# (summary() warns of a perfect fit when the residual variance is below this share of mean(f)^2 + var(f), f the fitted
+# values: R 4.5.3's switch is between shares of 9.9999999999999991e-31 and 1.0000000000000001e-30, whatever the scale and
+# mean of f and the rank, with an intercept, without one and with weights: rill-tests/lm/test_3.R and test_4.R, perfect-*)
+PERFECT_FIT = 1e-30
+
+
 def summary_lm(sess, obj, call=None):
     """summary.lm: the residuals, the coefficient table, sigma, R-squared and the F statistic, as a list of class
     "summary.lm"."""
@@ -330,20 +337,23 @@ def summary_lm(sess, obj, call=None):
         if intercept:
             from . import summary
             m = summary._ld_mean(lambda: iter(f), len(f))
-            mss = _ld_sum((v - m) ** 2 for v in f)
+            # (products, not ** 2, which raises where R's square is Inf)
+            mss = _ld_sum((v - m) * (v - m) for v in f)
         else:
             mss = _ld_sum(v * v for v in f)
-        r2 = _div(mss, mss + rss)
-        # (R 4.5.3 warns when the residual variance is negligible against the fitted values': below 1e-30 times
-        # their mean squared plus their variance)
-        mf = sum(f) / len(f)
-        vf = sum((v - mf) ** 2 for v in f) / (len(f) - 1) if len(f) > 1 else math.nan
-        if resvar == resvar and resvar < 1e-30 * (mf * mf + vf):
-            sess.warn("essentially perfect fit: summary may be unreliable",
-                      Lang(sym("summary.lm"), call.args) if call is not None else None)
+        numdf = rank - (1 if intercept else 0)
+        # (without predictors it is 0 in R, whatever the fitted values' rounding: lm/test_4.R, alone-r2)
+        r2 = _div(mss, mss + rss) if numdf else 0.0
+        if rdf:
+            from .stats import _var
+            from .summary import _ld_mean
+            # (no weights, rank or intercept in it, and no warning when both sides are 0 or Inf, or for a single value, whose
+            # variance is NA: rill-tests/lm/test_5.R)
+            centre, spread = _ld_mean(lambda: iter(f), len(f)), _var(f, False)
+            if spread is not None and resvar < PERFECT_FIT * (centre * centre + spread):
+                sess.warn("essentially perfect fit: summary may be unreliable", method_call(call, "summary.lm"))
         df_int = 1 if intercept else 0
-        adj = 1 - (1 - r2) * ((n - df_int) / rdf) if rdf else math.nan
-        numdf = rank - df_int
+        adj = 0.0 if not numdf else 1 - (1 - r2) * ((n - df_int) / rdf) if rdf else math.nan
         # (no F for a model without predictors; with no residual degrees of freedom it is NaN, R 4.5.3)
         fstat = (_div(mss / numdf, resvar) if rdf else math.nan) if numdf else None
     k = len(rows)
@@ -388,6 +398,7 @@ def print_summary_lm(sess, v, digits=None):
     resid = _get(v, "residuals")
     rank, rdf, p = _get(v, "df").data
     write("Residuals:\n")
+    # (5 or fewer residual degrees of freedom show every residual, 6 their quartiles: rill-tests/lm/test_3.R, lm-rdf-*)
     if rdf > 5:
         q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
         q = zapsmall(q, d + 1)
@@ -421,8 +432,9 @@ def print_summary_lm(sess, v, digits=None):
         ("x", table), ("digits", RVector("double", [float(d)])), ("signif.stars", RVector("logical", [bool(sess.options["show.signif.stars"])])),
         ("na.print", RVector("character", ["NA"]))])
     sigma = _get(v, "sigma").data[0]
+    # (rounded to the summary's digits, then shown with options(digits): rill-tests/lm/test_3.R, lm-sigma-digits)
     write("\nResidual standard error: %s on %d degrees of freedom\n"
-          % (fmt.format_real([signif_digits(sigma, d)], 7, scipen)[0], rdf))
+          % (fmt.format_real([signif_digits(sigma, d)], sess.options["digits"], scipen)[0], rdf))
     na = _get(v, "na.action")
     deleted = 0 if na is NULL else len(na.data)
     if deleted:
