@@ -313,6 +313,12 @@ try {
     const load = await step(`(k) => k.resumeEnrollments()`);
     ok(load.ok?.sent === 0 && J(load.ok.out) === "[]" && J(load.ok.held) === HELD && (await length()) === n, "E: the sign-in recent again, for whatever reason: a page's load doesn't send it; it is still there to ask about, by the new browser's name", load);
     await PE.ev(`(window.old = true, true)`);
+    // (refused, and the chain can't be read after: still refused, so still kept from being sent by itself)
+    const blind = await PE.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("W"), async (m, path, body) => { if (window.dark && path.includes("/e2e/chain") && m === "GET") throw new Error("offline"); return tf(m, path, body); });
+      const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); }), key = "E:" + (await idOf("W")) + ":" + ${J(s.ok)};
+      const st = db.transaction("pending", "readwrite").objectStore("pending"); await new Promise((ok) => { const g = st.get(key); g.onsuccess = () => { delete g.result.pkg.held; st.put(g.result, key).onsuccess = ok; }; }); db.close();
+      const load = k.live.bind(k); k.live = async () => {}; window.dark = true; const out = await k.resumeEnrollments(); window.dark = false; k.live = load; return { out, held: await k.heldEnrollments() }; })`);
+    ok(J(blind.ok?.out) === J([{ session: s.ok, outcome: "sign_in" }]) && J(blind.ok.held) === HELD, "E: refused for want of a recent sign-in, and the chain unreadable just then: kept as refused, not as unanswered", blind);
     const early = await step(`(k) => k.finishEnrollment(${J(s.ok)})`);
     ok(early.ok?.out === "sign_in" && early.ok.sent === 1 && J(early.ok.held) === HELD, "E: finished too early: asked again, and still kept", early);
     await PE.ev(`(window.old = false, true)`);
@@ -336,7 +342,7 @@ try {
     const drop = await step(`(k) => k.dropEnrollment(${J(X)})`), after = await step(`(k) => k.finishEnrollment(${J(X)})`);
     ok(drop.ok?.sent === 0 && J(drop.ok.held) === HELD && after.ok?.sent === 0 && after.ok.out === "stale" && (await length()) === n, "E: one the person dropped is never sent", { drop, after });
     const done = await step(`(k) => k.finishEnrollment(${J(s.ok)})`);
-    const same = await PE.ev(`new Set(sentF).size === 1 && refusals.length === 2`);
+    const same = await PE.ev(`new Set(sentF).size === 1 && refusals.length === 4`);
     ok(done.ok?.out === "done" && done.ok.sent === 1 && J(done.ok.held) === "[]" && same === true && (await length()) === n + 1, "E: finished at the person's word: the same bytes, added once", { done, same });
     const nf = await PF.ev(`code(async () => !!(await req.finish(fast)).device.id)`);
     ok(nf.ok === true, "N: becomes the device, having only waited", nf);
