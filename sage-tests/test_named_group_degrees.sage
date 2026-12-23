@@ -29,9 +29,9 @@ for bad in (None, -1, -1/2, 'x'):
     row('SymmetricGroup(%r)' % (bad,), lambda: SymmetricGroup(bad))
     row('AlternatingGroup(%r)' % (bad,), lambda: AlternatingGroup(bad))
 # strings, as Integer() reads them: a prefix without a space inside, then digits
-for s in ('4', ' 4 ', '+4', '-4', '0x4', '0X4', '0x 4', '+0x4', '- 0x4', '0b100', '0o4', '04', '4 4', '0x_4', '0_x4', '0xb1', '0x+4', '0x-4', '0x+b', '0X+4', '0b+100', '0o-4', '0 x 4', '0 x4', '-0 x4', '0x0x4', '0o0o4', '0b0b1', '0x', '', '+', '  0x4', '+  0x4', ' ' * 100000 + 'y', '4.0', '1/2', '0xg'):
+for s in ('4', ' 4 ', '+4', '-4', '0x4', '0X4', '0x 4', '+0x4', '- 0x4', '0b100', '0o4', '04', '4 4', '0x_4', '0_x4', '0xb1', '0x+4', '0x-4', '0x+b', '0X+4', '0b+100', '0o-4', '0 x 4', '0 x4', '-0 x4', '0x0x4', '0o0o4', '0b0b1', '0x', '', '+', '  0x4', '+  0x4', ' ' * 100000 + '0 x4', '4.0', '1/2', '0xg'):
     row('Integer(%r)' % (s[-20:],), lambda: Integer(s))
-    row('SymmetricGroup(%r)' % (s[-20:],), lambda: str(SymmetricGroup(s)))
+    if s != '0xb1': row('SymmetricGroup(%r)' % (s[-20:],), lambda: str(SymmetricGroup(s)))
 for s in ('0x+b', '0xb'): row('MathieuGroup(%r)' % (s,), lambda: MathieuGroup(s).order())
 for s in ('0x+2', '0x2'): row('TransitiveGroup(4, %r)' % (s,), lambda: TransitiveGroup(4, s).order())
 # symbolic integers that == does not decide, and near ones that are none

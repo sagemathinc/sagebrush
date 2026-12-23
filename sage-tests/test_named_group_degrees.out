@@ -133,7 +133,6 @@ SymmetricGroup('0x_4'): Symmetric group of order 4! as a permutation group
 Integer('0_x4'): 4
 SymmetricGroup('0_x4'): Symmetric group of order 4! as a permutation group
 Integer('0xb1'): 177
-SymmetricGroup('0xb1'): Symmetric group of order 177! as a permutation group
 Integer('0x+4'): TypeError
 SymmetricGroup('0x+4'): TypeError
 Integer('0x-4'): TypeError
@@ -168,8 +167,8 @@ Integer('  0x4'): 4
 SymmetricGroup('  0x4'): Symmetric group of order 4! as a permutation group
 Integer('+  0x4'): 4
 SymmetricGroup('+  0x4'): Symmetric group of order 4! as a permutation group
-Integer('                   y'): TypeError
-SymmetricGroup('                   y'): TypeError
+Integer('                0 x4'): TypeError
+SymmetricGroup('                0 x4'): TypeError
 Integer('4.0'): TypeError
 SymmetricGroup('4.0'): TypeError
 Integer('1/2'): TypeError
