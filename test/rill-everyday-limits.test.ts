@@ -65,6 +65,8 @@ test("write.table and write.csv refuse text beyond the memory budget, leaving no
     'write.table(data.frame(a = 1:1e5), sep = s)',
     'write.csv(data.frame(a = rep(NA, 1e5)), na = s)',
     'write.table(matrix(0, 0, 1e5), sep = s)',
+    // (the columns' own room, though nothing is written)
+    'write.table(matrix(0, 0, 1e7), col.names = FALSE)',
   ];
   const dir = mkdtempSync(join(tmpdir(), "rill-writetab-"));
   try {

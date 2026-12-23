@@ -142,7 +142,7 @@ _ALLOWED = {"file": ("description", "open", "encoding"),
             "readLines": ("con", "n", "ok", "warn", "encoding"),
             "writeLines": ("text", "con", "sep"),
             **dict.fromkeys(("write.table", "write.csv", "write.csv2"), (
-                "x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod", "fileEncoding")),
+                None, "x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod", "fileEncoding")),
             "scan": ("file", "what", "nmax", "n", "sep", "skip", "nlines", "na.strings", "quiet", "text",
                      "fileEncoding", "encoding")}
 
@@ -184,7 +184,8 @@ def preflight(call, plan, sess):
             elif constructor in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
                 _refuse_connection(value, None)
         if isinstance(value, RVector):
-            _option(name, formal, value)
+            if name not in _TABLES:  # (writetab.py looks at these where R does)
+                _option(name, formal, value)
             if (formal in ("con", "file", "description") or formal == "x" and name not in _TABLES or name == "file.remove") and value.type == "character":
                 for path in value.data:
                     _check_path(path)
@@ -787,21 +788,36 @@ def output(sess, call, con, out, append=False):
         once.opened = "write"
 
 
-def destination(sess, call, name, path, append):
+def destination(sess, name, path, append):
     """The file path as a destination name writes to in turns, opened (and emptied, unless append) by the first."""
     return _FileOut(_file_path(sess, path), append, PLAIN, [name, "file"])
 
 
-def output_once(sess, call, con, out):
-    """output() to con by a function that closes what it opened: a file connection that wasn't open is gone afterwards."""
-    unopened = None
-    if not isinstance(con, _FileOut):
-        k, state = _connection(sess, con, call)
-        if isinstance(state, _FileIn) and state.lines is None:
-            unopened = k
-    output(sess, call, con, out)
-    if unopened is not None:
-        del _table(sess)[unopened]
+def written(sess, call, con):
+    """What a function that opens and closes its connection writes to: (the target of output(), None for the console;
+    the console's stream; the number of the connection to forget() afterwards)."""
+    k, state = _connection(sess, con, call)
+    if state == "terminal":
+        return None, sess.write_err if k == STDERR else sess.write_out, None
+    if isinstance(state, _FileOut):
+        return state, None, None
+    if isinstance(state, _FileIn) and state.lines is None:
+        out = _FileOut(state.path, False, call)
+        try:
+            output(sess, call, out, "")
+        except RError:
+            forget(sess, k)
+            raise
+        return out, None, k
+    # (open for reading: R warns, fails at the first write and closes it, R 4.5.3)
+    if k != STDIN:
+        sess.warn("connection is already open", None)
+    return con, None, k if k != STDIN else None
+
+
+def forget(sess, k):
+    """Connection k is closed, if it is there."""
+    _table(sess).pop(k, None)
 
 
 def remove(sess, call, args):

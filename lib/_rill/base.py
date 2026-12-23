@@ -1805,6 +1805,13 @@ def _preflight_plot(call, plan):
 def _preflight_connection(call, plan, sess):
     # Refuse unsupported options before evaluating the path or any other argument.
     from .conns import preflight
+    if call.fn.name in ("write.csv", "write.csv2"):
+        from .args import match
+        from .writetab import CSV_FORMALS
+        try:
+            plan = match(call, CSV_FORMALS, call.fn.name)
+        except RError:
+            return    # (nothing is opened: the call itself gives this error, after row.names is read)
     preflight(call, plan, sess)
 
 
@@ -2552,8 +2559,10 @@ FORMALS = {
     "file.path": Closure(DOTS, "fsep"),
     "rle": Closure("x", required=("x",)),
     # (x's lack is an error where it is read, after quote: onneed.py)
-    **dict.fromkeys(("write.table", "write.csv", "write.csv2"), Closure(
-        "x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod", "fileEncoding")),
+    "write.table": Closure("x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod",
+                           "fileEncoding"),
+    # (they match their arguments themselves, after row.names is read: writetab.py, CSV_FORMALS)
+    **dict.fromkeys(("write.csv", "write.csv2"), Closure(DOTS)),
     "inverse.rle": Closure("x", DOTS, required=("x",)),
     # (a missing one is an error only where it is read, after those before it: onneed.py)
     "row": Closure("x", "as.factor"),

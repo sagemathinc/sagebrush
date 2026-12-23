@@ -487,7 +487,12 @@ Rill reaches files only through Sagebrush's Python file layer, so the existing p
   - reads: `read.csv`, `read.table`, `readLines`, `scan`, `file.exists`, `list.files`, `readRDS`;
   - writes: `write.csv`, `writeLines`, `cat(file =)`, `sink`, `saveRDS`, `file.remove`, `file.rename`, `dir.create`, `png()`/`svg()`/`pdf()` devices.
 - Every notebook starts with file changes off, including the person's own (#822). Rill's first write raises the page's "wants to change your files" bar exactly as Python's does. Until the person allows changes, the R call fails with R's own write error.
-- `write.table`, `write.csv` and `write.csv2` write through the same connection layer as `cat(file =)`, in one or two parts, as R does: the header line, then the rows. An error found after the header (a bad `na` or `dec`) leaves a file holding the header alone, as in R; so does a size Rill refuses at that point. The rows are built in full first, so they are never written in part because of an error in the values.
+- `write.table`, `write.csv` and `write.csv2` write through the same connection layer as `cat(file =)`, and open, empty and fill the file where R does:
+  - Everything that can be checked before the file is opened is: `qmethod`, `quote`, the data, `row.names`, `col.names`, `file`, `fileEncoding` and `append`. An error in one of them leaves the file as it was.
+  - Then the file is opened, so an error in `sep` or `eol` leaves it empty, and one in `na` or `dec` leaves the header alone, as in R.
+  - The rows are built in full before they are written, so they are never written in part.
+  - A size Rill refuses is refused before the file is opened where `sep`, `eol` and `na` are known without running anything (a constant or a variable), and otherwise where they are read.
+  - One difference is kept: Rill writes the header at once, while R may still hold it in the connection's buffer when `na` or `dec` is evaluated. Only an argument that reads the same file sees that; the file is the same afterwards.
 - `file.rename` is a true rename through workspace ops, as Python's is.
 - `setwd` is limited to the document's workspace.
 
