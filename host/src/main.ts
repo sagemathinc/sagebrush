@@ -309,6 +309,7 @@ export function startHost(o: HostOptions) {
         const it = ch.list().filter((m) => m.last > 0 && board.isFor(x, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id) }));
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
+      woken: (chat, key) => !!watches?.hasWake(chat, key),
       wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key) && (had ? "had" : "sent"); },
     });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));

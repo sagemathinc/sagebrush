@@ -67,7 +67,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory) {
   t.register({
     name: "memory.search",
     params: (raw) => { const o = obj(raw); only(o, [], ["query", "max"]); return { query: str(o, "query", { max: 2000 }), max: int0(o, "max", 20, 100) }; },
-    handler: (p) => ({ notes: p.query.trim() ? mem.search(p.query, new Set(mem.all().map((n) => n.scope)), { limit: p.max }).filter((x) => x.s > 0 && !mem.replaced(x.n)).map((x) => x.n) : [] }),
+    handler: (p) => ({ notes: p.query.trim() ? mem.search(p.query, new Set(mem.all().map((n) => n.scope)), { limit: p.max, replaced: false }).filter((x) => x.s > 0).map((x) => x.n) : [] }),
   });
   t.register({
     name: "memory.write",
