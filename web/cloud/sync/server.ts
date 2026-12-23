@@ -42,7 +42,7 @@
 // their account's ingress (SYNC_ACCOUNT_INGRESS): Cloudflare's rate-limiting bindings (§2).
 
 import { MAX_MARKS } from "../../sync-protocol/marks.ts";
-import { onAccountPurge, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
+import { onAccountPurge, onAccountPurgeWaits, onSessionsEnded, sessionOf, SHARING_USED, nowSeconds, type Ctx, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../../share/files.ts";
 import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
@@ -273,14 +273,20 @@ export const syncAccountPurge = async (shareEnv: ShareEnv, account: string, rid:
   const hash = await accountHash(account);
   const r = await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash)).purge({ request_id: rid, kind: "admin" });
   await recordPurge(env, hash, r, "admin");
-  // (its cloud volumes, web/cloud/sync/volume.ts: gone before the purge advances.  Each waits for the last upload that
-  // could still land, so the first calls fail here and a later run of the scheduled job finds them gone)
-  if (env.SYNC_VOLUME) {
-    const { left } = await env.SYNC_VOLUME.get(env.SYNC_VOLUME.idFromName("own:" + hash)).purgeVolumes({ owner: hash });
-    if (left > 0) throw new Error(`${left} cloud volumes still being deleted`);
-  }
+  // (its cloud volumes: their deletion begins now, and nothing here waits for it or fails with it, so the account's
+  // remotes and shares go in this same run.  The purge isn't done before they are: volumesLeft, below)
+  await volumesLeft(shareEnv, account).catch(() => true);
 };
 onAccountPurge(syncAccountPurge);
+/** Whether a deleted account still has cloud volumes (web/cloud/sync/volume.ts), each of which waits for the last upload
+ *  that could still land.  It has them deleted, so it is for an account's deletion only. */
+export const volumesLeft = async (shareEnv: ShareEnv, account: string): Promise<boolean> => {
+  const env = shareEnv as unknown as Env;
+  if (!env.SYNC_VOLUME) return false;
+  const owner = await accountHash(account);
+  return (await env.SYNC_VOLUME.get(env.SYNC_VOLUME.idFromName("own:" + owner)).purgeVolumes({ owner })).left > 0;
+};
+onAccountPurgeWaits(volumesLeft);
 
 /** The sync API's response to req, or null if req is not for it.  With `ctx`, an authenticated sync request counts
  * toward the account's last_active (admin-visibility-plan r1d §5; sign-out's revoke doesn't). */

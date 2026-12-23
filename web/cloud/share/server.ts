@@ -1764,6 +1764,21 @@ let accountPurgeHook: AccountPurgeHook | null = null;
 export function onAccountPurge(hook: AccountPurgeHook | null): void {
   accountPurgeHook = hook;
 }
+/** Whether an account deletion's purge still waits for something of the account's elsewhere: its cloud volumes
+ * (sync/server.ts).  Asked by drain before such a purge is done, and only then: it may delete.  Everything of the
+ * account's here is gone by then, so what it waits for keeps no share readable and no remote connected. */
+type AccountPurgeWaits = (env: ShareEnv, account: string) => Promise<boolean>;
+let accountPurgeWaits: AccountPurgeWaits | null = null;
+export function onAccountPurgeWaits(waits: AccountPurgeWaits | null): void {
+  accountPurgeWaits = waits;
+}
+/** Whether this account's deletion may be done, asked where one has got to its files.  Fails closed: no answer, or none
+ * registered where cloud volumes are bound, and it waits. */
+async function volumesGone(env: ShareEnv, account: string, h: string): Promise<boolean> {
+  if (!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM purges WHERE account_hash = ?1 AND kind = 'admin' AND status = 'files' LIMIT 1").bind(h).first())) return false;
+  if (!accountPurgeWaits) return !(env as { SYNC_VOLUME?: unknown }).SYNC_VOLUME;
+  return !(await accountPurgeWaits(env, account).catch(() => true));
+}
 
 async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: boolean): Promise<void> {
   const db = env.SHARE_DB!;
@@ -1829,7 +1844,7 @@ async function runPurge(env: ShareEnv, rid: string): Promise<void> {
  * Empty the outbox: delete each R2 object (or everything under a prefix,
  * a page at a time), and only then its row.  A prefix is done when it is
  * empty and its account has no upload still running; then its purge is
- * (an account deletion's, once its synced data is deleted too).
+ * (an account deletion's, once its synced data and its cloud volumes are deleted too).
  */
 export async function drain(env: ShareEnv, budget = 50): Promise<void> {
   const db = env.SHARE_DB!;
@@ -1853,12 +1868,15 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
       // done: every purge of this account (they coalesce) is, but for an account deletion's (kind 'admin') whose sync
       // part isn't: one that hasn't got to its files (its sync part not called yet, or failed: it keeps its lease and is
       // retried when that ends), or, with sync bound, one whose synced data is still being deleted (scheduled runs it
-      // again until it is).  Decided in the batch itself, as below.  An account deleted
+      // again until it is), or whose cloud volumes are (volumesGone, asked first: an account whose volumes are gone can make no
+      // more; a purge that got to its files since then isn't done here, and scheduled runs it again).  The rest is
+      // decided in the batch itself, as below.  An account deleted
       // by the admin purge (it has a tombstone, whichever purge got here first) is gone;
       // one that only deleted its shared data can share again.  (Which one is
       // decided in the batch itself: a tombstone written meanwhile counts,
       // PRIV-SHARE-2.)
       const h = await accountHash(r.account_id!);
+      const gone = await volumesGone(env, r.account_id!, h);
       const synced = env.SYNC_ACCOUNT ? " AND NOT EXISTS (SELECT 1 FROM sync_accounts WHERE account_hash = ?1 AND state <> 'purged')" : "";
       await db.batch([
         // (the account's remotes once more, in the completion's own transaction: none outlives it (B106-PURGE-4))
@@ -1870,7 +1888,7 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(r.account_id),
         // (other holders' claims on the budget, last: each holder's own data went before this batch)
         ...((await budgetClaims(env)) ? [db.prepare("DELETE FROM budget_claims WHERE account_id = ?1").bind(r.account_id)] : []),
-        db.prepare(`UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND (kind <> 'admin' OR (status = 'files'${synced}))`).bind(h, now()),
+        db.prepare(`UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND (kind <> 'admin' OR (?3 = 1 AND status = 'files'${synced}))`).bind(h, now(), gone ? 1 : 0),
       ]);
     } catch {
       // (R2 or D1 failed: the row stays, and the next drain tries again)

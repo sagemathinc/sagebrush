@@ -255,7 +255,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS jobs (vid TEXT PRIMARY KEY, why TEXT NOT NULL, due INTEGER, tries INTEGER NOT NULL, asked INTEGER NOT NULL)");
     this.addJobs();
   }
-  /** A sweep's job for every row without a job. */
+  /** A sweep's job for every row without a job.  (Whoever calls this, or volumesTable, calls arm next) */
   private addJobs() {
     this.sql.exec("INSERT OR IGNORE INTO jobs (vid, why, due, tries, asked) SELECT vid, 'sweep', created_ms + ?, 0, 0 FROM volumes", VOLUME.sweepAgeMs);
   }
@@ -271,6 +271,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   /** It exists now. */
   async volumeLive(a: { owner: string; vid: string }): Promise<void> {
     this.volumesTable();
+    await this.arm();
     this.sql.exec("UPDATE volumes SET state = 'live' WHERE vid = ? AND owner = ?", a.vid, a.owner);
   }
   /** It was refused before anything was written (a malformed request): no row is kept. */
@@ -278,10 +279,12 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.volumesTable();
     this.sql.exec("DELETE FROM volumes WHERE vid = ? AND owner = ? AND state = 'creating'", a.vid, a.owner);
     this.sql.exec("DELETE FROM jobs WHERE vid NOT IN (SELECT vid FROM volumes)");
+    await this.arm();
   }
   /** The account's volumes, oldest first. */
   async volumeRows(a: { owner: string }): Promise<{ vid: string; created_ms: number; state: "creating" | "live" }[]> {
     this.volumesTable();
+    await this.arm();
     return (this.sql.exec("SELECT vid, created_ms, state FROM volumes WHERE owner = ? ORDER BY created_ms, vid", a.owner).toArray() as { vid: string; created_ms: number; state: "creating" | "live" }[]).map((r) => ({ vid: r.vid, created_ms: Number(r.created_ms), state: r.state }));
   }
 
@@ -400,13 +403,16 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!VID.test(a.vid)) return err(400, "invalid", "vid");
     const who = this.get("own_owner");
     if (who !== null && who !== a.owner) return err(403, "forbidden", "not this account's");
+    // (rows from before there were jobs get theirs here too, and their alarm)
     this.volumesTable();
+    await this.arm();
     const row = () => this.sql.exec("SELECT asked FROM jobs WHERE vid = ?", a.vid).toArray()[0] as { asked: number } | undefined;
     // (no row: made before there were rows, or swept since the caller looked. The volume itself says which)
     if (!this.get("own_vid") && !this.get("closed") && !row()) {
       const ns = this.env.SYNC_VOLUME!, h = await ns.get(ns.idFromName("vol:" + a.vid)).head({ owner: a.owner });
       if ("error" in h) return h;
       if (!this.get("closed")) this.addRow(a.vid, a.owner);
+      await this.arm();
     }
     if (this.get("closed")) return err(410, "deleted", "this account's volumes were deleted");
     const had = this.get("own_vid");

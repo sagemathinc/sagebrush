@@ -176,6 +176,12 @@ export class SyncVolume extends Volume {
   async testAlarmAt() { return this.ctx.storage.getAlarm(); }
   // (a registry from before there were jobs, or rows)
   async testDropTables(a) { for (const t of a.tables) this.ctx.storage.sql.exec("DROP TABLE IF EXISTS " + t); await this.ctx.storage.deleteAlarm(); }
+  /** (the account's purge of its volumes fails, until told otherwise) */
+  async testFailPurge(a) { this.failPurge = a.on; }
+  async purgeVolumes(a) {
+    if (this.failPurge) throw new Error("the volumes' purge failed");
+    return super.purgeVolumes(a);
+  }
   async volumeIntent(a) {
     if (this.failIntent) { this.failIntent = false; throw new Error("the row failed"); }
     return super.volumeIntent(a);

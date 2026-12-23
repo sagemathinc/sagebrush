@@ -6,7 +6,7 @@
 // key in <Error>, or fail.
 //
 //   node web/cloud/sync/test-cloud-delete.mjs
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { request } from "node:http";
 import { startCloud } from "./test-harness.mjs";
 import { authorization, r2Config } from "./r2-auth.mjs";
@@ -126,6 +126,30 @@ async function s3(req) {
 }
 
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
+/** sharing's side of an account's deletion: its record, its scheduled job, and an account with a share and a remote */
+async function sharing(h) {
+  const db = await h.mf.getD1Database("SHARE_DB", "sync"), t = Math.floor(Date.now() / 1000);
+  const n = async (sql, ...v) => (await db.prepare(sql).bind(...v).first()).n;
+  return {
+    db,
+    scheduled: () => h.fetchAt(h.url, "/__test/share-scheduled"),
+    statusOf: async (rid) => (await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first())?.status,
+    account: async (id, registry) => {
+      const owner = sha("sagebrush-account\n" + id);
+      await db.prepare("INSERT INTO collections (id, owner, title, created, updated) VALUES (?1, ?2, 't', ?3, ?3)").bind("col-" + id, id, t).run();
+      await db.prepare("INSERT INTO remotes (remote_id, account, kind, jwk, jkt, name, created) VALUES (?1, ?2, 'runner', '{}', 'j', 'n', ?3)").bind("rem-" + id, id, t).run();
+      return {
+        id, owner, r: registry?.(owner),
+        kept: async () => ({ collections: await n("SELECT COUNT(*) AS n FROM collections WHERE owner = ?1", id), remotes: await n("SELECT COUNT(*) AS n FROM remotes WHERE account = ?1", id) }),
+        deletion: async (status) => {
+          const rid = randomUUID();
+          await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', ?4, ?5)").bind(rid, owner, id, status, t).run();
+          return rid;
+        },
+      };
+    },
+  };
+}
 const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { ...R2, TEST_CLOUD_PUT_MS: "1500", CLOUD_DELETES: "1" }, outbound: s3 });
 try {
   r2.bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
@@ -510,24 +534,84 @@ try {
       ok((await r.reg.testAlarm(), await r.purge()) === 0, "and it is done past the last upload");
     }
 
-    // sharing's record of a deleted account: its purge waits for the volumes
+    // sharing's record of a deleted account: its purge waits for the volumes, and its shares and remotes don't
     {
-      const db = await h.mf.getD1Database("SHARE_DB", "sync"), owner = sha("sagebrush-account\n" + B), r = registry(owner), x = await r.make(), rid = "00000000-0000-4000-8000-00000000000a";
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account(B, registry), x = await a.r.make(), rid = await a.deletion("pending");
       await x.commit();
-      await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, owner, B, Math.floor(Date.now() / 1000)).run();
-      const status = async () => (await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first())?.status;
-      const scheduled = () => h.fetchAt(h.url, "/__test/share-scheduled");
       // (its own "delete my shared data", waiting only for its files' prefix, finishes in the same run)
-      await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-1', ?1, ?2, 'self', 'files', 1)").bind(owner, B).run();
+      await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-1', ?1, ?2, 'self', 'files', 1)").bind(a.owner, B).run();
       await db.prepare("INSERT INTO r2_deletes (key, prefix, account_id, purge, created) VALUES ('t/none-of-these/', 1, ?1, 'self-1', 1)").bind(B).run();
       await scheduled();
-      const self = (await db.prepare("SELECT status FROM purges WHERE request_id = 'self-1'").first())?.status;
-      ok(self === "done", "an earlier deletion of its shared data finishes: " + self);
-      ok(await status() === "running" && await there(x) === 0, "a deleted account's purge: its volumes' objects gone, and it waits for them to be done: " + await status());
-      await r.later(4_201_000, x);
-      await db.prepare("UPDATE purges SET lease = 0 WHERE request_id = ?1").bind(rid).run();
-      for (let i = 0; i < 20 && await status() !== "done"; i++) await scheduled();
-      ok(await status() === "done" && !Object.keys(await r.states()).length, "then it finishes: " + await status());
+      ok(await statusOf("self-1") === "done", "an earlier deletion of its shared data finishes: " + await statusOf("self-1"));
+      ok(await statusOf(rid) === "files" && await there(x) === 0, "a deleted account's purge: its volumes' objects gone, and it waits for them to be done: " + await statusOf(rid));
+      ok(JSON.stringify(await a.kept()) === '{"collections":0,"remotes":0}', "its shares and remotes went in that first run: " + JSON.stringify(await a.kept()));
+      await scheduled();
+      ok(await statusOf(rid) === "files", "another run: still waiting: " + await statusOf(rid));
+      await a.r.later(4_201_000, x);
+      await scheduled();
+      ok(await statusOf(rid) === "done" && !Object.keys(await a.r.states()).length, "past the last upload, one run finishes it: " + await statusOf(rid));
+    }
+    // one that had got to its files before the volumes' part existed (an upload of its still counted)
+    {
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1c103", registry), x = await a.r.make(), rid = await a.deletion("files");
+      await x.commit();
+      ok((await a.r.claim(x)).ok?.vid === x.vid, "(a claimed volume)");
+      await db.prepare("INSERT INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, 1)").bind(`a/${a.owner}/`, a.id, rid).run();
+      await db.prepare("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES ('res-up', ?1, 1, 'res-up', ?2)").bind(a.id, Math.floor(Date.now() / 1000) + 3600).run();
+      await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 4, "(held by the upload)");
+      await db.prepare("DELETE FROM reservations WHERE id = 'res-up'").run();
+      await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 0 && await a.r.own() === null, "a deletion already at its files deletes the volumes before it is done: " + await statusOf(rid));
+      await scheduled();
+      ok(await statusOf(rid) === "files", "and waits: " + await statusOf(rid));
+      await a.r.later(4_201_000, x);
+      await scheduled();
+      ok(await statusOf(rid) === "done" && !Object.keys(await a.r.states()).length, "then it is done: " + await statusOf(rid));
+    }
+    // the volumes' part failing: nothing else waits for it, and the deletion isn't done
+    {
+      const { account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0004-4c1c-8c1c-c1c1c1c1c104", registry), x = await a.r.make(), rid = await a.deletion("pending");
+      await a.r.reg.testFailPurge({ on: true });
+      for (let i = 0; i < 2; i++) await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 2 && JSON.stringify(await a.kept()) === '{"collections":0,"remotes":0}', "the volumes' purge failing: shares and remotes go, and the deletion isn't done: " + await statusOf(rid));
+      await a.r.reg.testFailPurge({ on: false });
+      await scheduled();
+      await a.r.later(4_201_000, x);
+      await scheduled();
+      ok(await statusOf(rid) === "done" && await there(x) === 0, "once it answers: done: " + await statusOf(rid));
+    }
+    // held by an upload still running, and then with no volumes' part registered (an entry that never imported it)
+    {
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106", registry), x = await a.r.make(), rid = await a.deletion("pending");
+      await db.prepare("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES ('res-6', ?1, 1, 'res-6', ?2)").bind(a.id, Math.floor(Date.now() / 1000) + 3600).run();
+      await scheduled();
+      ok(await statusOf(rid) === "files" && await there(x) === 0, "an upload still running doesn't put off the volumes' deletion");
+      await a.r.later(4_201_000, x);
+      await db.prepare("DELETE FROM reservations WHERE id = 'res-6'").run();
+      await h.fetchAt(h.url, "/__test/purge-hook?mode=off");
+      await scheduled();
+      ok(await statusOf(rid) === "files", "no volumes' part registered: the deletion isn't done: " + await statusOf(rid));
+      await h.fetchAt(h.url, "/__test/purge-hook?mode=on");
+      await scheduled();
+      ok(await statusOf(rid) === "done" && !Object.keys(await a.r.states()).length, "registered again: done: " + await statusOf(rid));
+    }
+    // a person deleting only their shared data keeps their volumes
+    {
+      const { db, account, scheduled, statusOf } = await sharing(h), a = await account("c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", registry), x = await a.r.make();
+      await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-2', ?1, ?2, 'self', 'pending', 1)").bind(a.owner, a.id).run();
+      await scheduled();
+      ok(await statusOf("self-2") === "done" && await there(x) === 2 && (await a.r.claim(x)).ok?.vid === x.vid, "deleting only one's shared data leaves the volumes, and they can still be claimed: " + await statusOf("self-2"));
+    }
+    // a registry from before there were jobs whose first call is anything at all: the others get their alarm
+    for (const [name, first] of [["a claim", (r, x) => r.claim(x)], ["the list", (r) => r.states()], ["a create that finished", (r, x) => r.reg.volumeLive({ owner: r.owner, vid: x.vid })], ["a create refused", (r) => r.reg.volumeRefused({ owner: r.owner, vid: "z".repeat(26) })]]) {
+      const r = registry("acct-first " + name), x = await r.make(), y = await r.make();
+      await r.reg.testDropTables({ tables: ["jobs"] });
+      await r.later(3 * DAY, x, y);
+      await first(r, x);
+      ok(await r.reg.testAlarmAt() !== null, `${name} first: the alarm is set`);
+      for (let i = 0; i < 100 && await there(y); i++) await new Promise((f) => setTimeout(f, 100));
+      ok(await there(y) === 0 && await there(x) === (name === "a claim" ? 2 : 0), `${name} first: the empty volume is swept by the alarm itself${name === "a claim" ? ", the claimed one kept" : ""}`);
     }
   }
 
@@ -563,6 +647,12 @@ try {
     ok("ok" in (await v.push({ owner, device: "dev", base_generation: 0 })) && (await reg.volumeRows({ owner })).length === 1, "deletes off: an old empty volume stays, and works");
     ok(next - Date.now() > DAY - 60_000, "looked at again a day later: " + (next - Date.now()));
     ok((await reg.purgeVolumes({ owner })).left === 1 && "ok" in (await v.head({ owner })), "a purge says one is left, and deletes nothing");
+    // (sharing's part of an account's deletion doesn't wait for that: its shares and remotes go)
+    const { account, scheduled, statusOf } = await sharing(h), gone = await account(A), rid = await gone.deletion("pending"), its = ns.get(ns.idFromName("own:" + gone.owner)), vid = "w".repeat(26);
+    await its.volumeIntent({ owner: gone.owner, vid });
+    await ns.get(ns.idFromName("vol:" + vid)).create({ owner: gone.owner, device: "dev", vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
+    for (let i = 0; i < 2; i++) await scheduled();
+    ok(await statusOf(rid) === "files" && JSON.stringify(await gone.kept()) === '{"collections":0,"remotes":0}' && "ok" in (await ns.get(ns.idFromName("vol:" + vid)).head({ owner: gone.owner })), "deletes off: a deleted account's shares and remotes go, its volume stays, and its deletion isn't done: " + await statusOf(rid));
   } finally {
     await h.stop();
   }
