@@ -108,6 +108,11 @@ class Cell(Rectangle):
         if s == "":
             return 0.0
         _check_size(t.get_fontsize(), dpi)
+        if t._bold():
+            # (a bold one's: DejaVu Sans Bold's own advances)
+            from matplotlib._annotations import _line_units
+            from matplotlib._svg_advances import UPM
+            return t.get_fontsize() / 72.0 * dpi * max(_line_units(u, True) for u in s.split("\n")) / UPM * iw
         return 0.6 * t.get_fontsize() / 72.0 * dpi * max(len(u) for u in s.split("\n")) * iw
 
     def get_required_width(self, dpi, iw, ix=0.0):

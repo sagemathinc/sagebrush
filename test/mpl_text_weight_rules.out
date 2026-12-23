@@ -1,0 +1,21 @@
+titles ['normal', 'bold', 'bold', 'normal', 600, 'normal', 'normal']
+labels ['bold', 'normal', 'normal', 'heavy', 'bold']
+text ['bold', 'bold', 600, 'bold']
+suptitles [(12.0, 'normal'), (20.0, 'bold'), (10.0, 'bold'), (10.0, 'normal'), (20.0, 'bold'), (8.33, 'normal')]
+detached ('stale', 'new')
+table [10.0, 9.0]
+axes.titleweight ValueError weight=1001 is invalid
+axes.labelweight ValueError weight=1001 is invalid
+font.weight ValueError weight=1001 is invalid
+xlabel both TypeError Got both 'weight' and 'fontweight', which are aliases of one another
+suptitle both TypeError Got both 'fontweight' and 'weight', which are aliases of one another
+suptitle sizes TypeError Got both 'size' and 'fontsize', which are aliases of one another
+text both TypeError Got both 'weight' and 'fontweight', which are aliases of one another
+text bad ValueError weight='bad' is invalid
+title fontdict both TypeError Got both 'weight' and 'fontweight', which are aliases of one another
+title fontdict bad ValueError weight='bad' is invalid
+title bad first ValueError weight='bad' is invalid
+legend empty ValueError weight='bad' is invalid
+ticks bad ValueError weight='bad' is invalid
+ticks both accepted
+ticklabels bad ValueError weight=1001 is invalid

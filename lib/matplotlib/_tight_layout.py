@@ -184,7 +184,7 @@ def axes_tight_bbox(ax, dpi):
         # (an empty label is its point, as matplotlib's Text.get_window_extent: it moves the axis label, and is
         # no extent of its own)
         size, ya = ax["xtick_size"], y0 - (ax["xtick_len"] + ax["xtick_pad"]) * pt
-        xl = [text_box(t, size, dpi, px, ya, "center", "top", ax["xrot"], bold=ax.get("xtick_bold", False)) or (px, ya, px, ya)
+        xl = [text_box(t, size, dpi, px, ya, "center", "top", ax["xrot"], bold=ax.get("xminor_bold", False)) or (px, ya, px, ya)
               for px, t in ax["xticks"]] if ax["xtick_labels"] else []
         if ax.get("xminor") and ax["xminor_labels"]:
             # (the minor labels under their shorter ticks, turned their own angle)
@@ -204,7 +204,7 @@ def axes_tight_bbox(ax, dpi):
         size = ax["ytick_size"]
         xa = x1 + (ax["ytick_len"] + ax["ytick_pad"]) * pt if right else x0 - (ax["ytick_len"] + ax["ytick_pad"]) * pt
         yl = [text_box(t, size, dpi, xa, py, "left" if right else "right", "center_baseline", ax["yrot"],
-                       bold=ax.get("ytick_bold", False)) or (xa, py, xa, py)
+                       bold=ax.get("yminor_bold", False)) or (xa, py, xa, py)
               for py, t in ax["yticks"]] if ax["ytick_labels"] else []
         if ax.get("yminor") and ax["yminor_labels"]:
             xm = x1 + (ax["yminor_len"] + ax["yminor_pad"]) * pt if right else x0 - (ax["yminor_len"] + ax["yminor_pad"]) * pt
@@ -369,6 +369,7 @@ def _layout_input(ax, dpi):
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
         xtick_size=xtick, ytick_size=ytick,
         xtick_bold=ax._tick_weight("x") == "bold", ytick_bold=ax._tick_weight("y") == "bold",
+        xminor_bold=ax._tick_weight("x", "minor") == "bold", yminor_bold=ax._tick_weight("y", "minor") == "bold",
         xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"), title_bold=ax._title_bold(),
         xrot=xrot, yrot=yrot,
         xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
