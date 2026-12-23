@@ -482,7 +482,8 @@ _CALL_LINE = 80
 
 def _broken(text):
     """A failing call's text over two lines where one is too short for it: broken after the last comma or operator that
-    fits (the first one, where a string before it is too long), the rest indented by four (dplyr 1.2.1).  What would need a third line is refused."""
+    fits (the first one, where a string before it is too long), the rest indented by four (dplyr 1.2.1).  What
+    would need a third line is refused."""
     if len(text) <= _CALL_LINE:
         return text
     at, quote, last = 0, None, ""
