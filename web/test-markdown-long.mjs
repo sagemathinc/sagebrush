@@ -3,7 +3,7 @@
 // each kind below, in Bun and in Node, as their regular expression engines slow down on different texts. Each is
 // rendered in a process of its own, stopped at the limit. And the lexer that makes it so gives Marked's own tokens.
 //   bun web/test-markdown-long.mjs
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,20 +13,36 @@ import { newLexer } from "./markdown-lexer";
 import { render } from "./markdown";
 
 const LINES = 10000, LIMIT = 10000; // (1.6 s at most where this was written)
-const line = { words: "aa", dollars: "$$a", dollar: "$a", bracket: "\\[a", paren: "\\(a", equation: "\\begin{equation}a" };
+// (the first of the text's lines, and the others: math opened at each line, or once and never closed)
+const line = {
+  words: ["aa"], dollars: ["$$a"], dollar: ["$a"], bracket: ["\\[a"], paren: ["\\(a"], equation: ["\\begin{equation}a"],
+  "dollars once": ["$$a", "aa"], "bracket once": ["\\[a", "aa"], "equation once": ["\\begin{equation}a", "aa"],
+};
+const lines = ([first, rest = first], before) => `${before}${first}\n` + `${before}${rest}\n`.repeat(LINES - 1);
 const shape = {
-  lines: (l) => `${l}\n`.repeat(LINES),
-  quote: (l) => `> ${l}\n`.repeat(LINES),
-  items: (l) => `- ${l}\n`.repeat(LINES),
-  item: (l) => "- x\n" + `  ${l}\n`.repeat(LINES),
-  "quote in an item": (l) => "- x\n" + `  > ${l}\n`.repeat(LINES),
-  "item in a quote": (l) => "> - x\n" + `>   ${l}\n`.repeat(LINES),
-  "item with a heading at its end": (l) => "- x\n" + `  ${l}\n`.repeat(LINES) + "  # h\n  ===\n",
+  lines: (l) => lines(l, ""),
+  quote: (l) => lines(l, "> "),
+  items: (l) => lines(l, "- "),
+  item: (l) => "- x\n" + lines(l, "  "),
+  "quote in an item": (l) => "- x\n" + lines(l, "  > "),
+  "item in a quote": (l) => "> - x\n" + lines(l, ">   "),
+  "item with a heading at its end": (l) => "- x\n" + lines(l, "  ") + "  # h\n  ===\n",
 };
 
 if (process.argv[2] === "one") {
-  const html = render(shape[process.argv[3]](line[process.argv[4]]));
-  process.exit(html.length >= LINES * 2 ? 0 : 3);
+  // (as a notebook's text, and as a chat's, where \\( and \\[ open math)
+  for (const texParens of [false, true]) if (render(shape[process.argv[3]](line[process.argv[4]]), { texParens }).length < LINES * 2) process.exit(3);
+  process.exit(0);
+}
+// (how deep text can be nested before the stack ends, by Marked's lexer or this one: the most of three tries, once warm)
+if (process.argv[2] === "deep") {
+  const lex = process.argv[4] === "marked" ? (s) => new Lexer({ gfm: true }).lex(s) : (s) => newLexer({ gfm: true }).lex(s);
+  const fits = (n) => { for (let k = 0; k < 3; k++) try { lex(process.argv[3].repeat(n) + "a"); return true; } catch (e) { if (!(e instanceof RangeError)) throw e; } return false; };
+  for (let k = 0; k < 30; k++) fits(300);
+  let lo = 1, hi = 8000;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fits(m)) lo = m; else hi = m; }
+  console.log(lo);
+  process.exit(0);
 }
 
 let fails = 0;
@@ -69,6 +85,12 @@ try {
       slowest = Math.max(slowest, r.ms);
       if (r.code !== 0) bad.push(`${j[0]}, ${j[2]}, ${j[3]}: ${r.signal ? `not done in ${LIMIT / 1000} s` : `exit ${r.code}`}`);
     }
+  }));
+  // (text nested deep: as deep as with Marked's lexer. Where the stack ends differs a little from run to run in Bun)
+  const deep = (engine, nest, which) => new Promise((done) => execFile(engine, [join(dir, "long.mjs"), "deep", nest, which], { encoding: "utf8" }, (e, out) => done(e ? 0 : Number(out))));
+  for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) await Promise.all(["> ", "- ", "> - "].map(async (nest) => {
+    const [theirs, ours] = await Promise.all([deep(engine, nest, "marked"), deep(engine, nest, "ours")]);
+    ok(theirs > 300 && ours >= theirs * (name === "Node" ? 0.98 : 0.92), `${name}: ${JSON.stringify(nest)} nested ${ours} deep, ${theirs} with Marked's lexer`);
   }));
   ok(!bad.length, `${LINES} lines of each kind, in Bun and in Node: each within ${LIMIT / 1000} s (the slowest ${slowest} ms)${bad.length ? "\n  " + bad.join("\n  ") : ""}`);
 } finally {

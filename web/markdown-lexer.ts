@@ -2,18 +2,13 @@
 // with = or - reads on, line after line, to the underline or to a line that ends the paragraph. Where text is read line by
 // line (in a list item), Marked tries it at each line, so a long item took time by the square of its lines. Here each run
 // of lines is looked through once: with no underline in it, none of its lines begins such a heading.
+// (Nothing here is on the stack while Marked reads what is nested in a quote or an item, so text can be nested as deep as
+// with Marked alone.)
 import { Lexer, Tokenizer, type MarkedOptions } from "marked";
 
-/** `rest`: how much text was left where the last run of lines without an underline ended (Infinity: no run known). */
-class RunLexer extends Lexer {
-  rest = Infinity;
-  // (one call reads one text from its start to its end; the texts inside it, a list item's or a quote's, in calls of their own)
-  override blockTokens(src: string, tokens?: any, clipped?: boolean): any {
-    const was = this.rest;
-    this.rest = Infinity;
-    try { return super.blockTokens(src, tokens, clipped); } finally { this.rest = was; }
-  }
-}
+/** The text whose first run of lines was looked through last, without an underline in it, and how much was left of it where
+ * the run ended. It holds for the end of that text wherever it is read: the rule reads nothing before it. */
+class RunLexer extends Lexer { seen = ""; rest = 0; }
 
 const UNDERLINE = /\n {0,3}(?:=+|-+) *(?:\n|$)/y;
 const LINE = /.*/y;
@@ -34,7 +29,7 @@ const at = (re: RegExp, s: string, i: number) => ((re.lastIndex = i), re.test(s)
 export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lheading"]> {
   const lexer = this.lexer as unknown as RunLexer, end = lexer instanceof RunLexer ? endOf(this.rules.block.lheading) : null;
   if (end) {
-    if (src.length > lexer.rest) return undefined;
+    if (src.length > lexer.rest && lexer.seen.endsWith(src)) return undefined;
     // (a line ends where the rule's `.` does: at a line feed, or at another of JavaScript's line ends, which it doesn't pass)
     let i = 0;
     for (;; i++) {
@@ -44,6 +39,7 @@ export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lh
       if (at(UNDERLINE, src, i)) return Tokenizer.prototype.lheading.call(this, src);
     }
     if (!at(UNDERLINE, src, i)) {
+      lexer.seen = src;
       lexer.rest = src.length - i;
       return undefined;
     }
