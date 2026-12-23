@@ -155,3 +155,9 @@ sub("\\>|[^ ]|$", "-", ""); sub("\\<(\\B-*)??\\w", "-", "c a")
 sub("((x{2}y)?z)+", "-", c("xyz", "xxyz"))
 #-- regex-lazy-group
 sub("(.*?).", "-", c("..", "abc"))
+#-- plain-pattern-long
+a <- function(n, u = "a") strrep(u, n); grepl(a(2559), a(2559)); grep(a(2559), c("a", a(3000))); c(regexpr(a(1463), a(1500)))[1]; sub(a(1463), "b", a(1464)); lengths(strsplit(a(1463), a(1463)))
+p <- a(32764); c(regexpr(p, p, perl = TRUE))[1]; grepl(p, p, perl = TRUE); gsub(p, "b", p, perl = TRUE); u <- a(21843, "\u00e9"); grepl(u, u, perl = TRUE)
+#-- flag-in-a-variable-named-t
+f <- function(T) regexpr("a", "a", useBytes = T)[1]; f(FALSE); g <- function(T, F) grepl("a.", c("a.", "ab"), fixed = T, perl = F); g(FALSE, TRUE); g(TRUE, FALSE)
+T <- FALSE; grepl("A", "a", ignore.case = T); sub("a", "b", "a", useBytes = T); strsplit("a.b", ".", fixed = F)

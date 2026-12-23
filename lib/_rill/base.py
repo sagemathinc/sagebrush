@@ -489,8 +489,7 @@ def _table_arith(sess, call, args):
     if _is_dim_table(o):
         if list(o.attrs["dim"].data) != list(t.attrs["dim"].data):
             raise RError("non-conformable arrays", call)
-    elif (o.attrs and set(o.attrs) != {"names"}) or not o.data or len(o.data) > len(t.data) \
-            or len(t.data) % len(o.data):
+    elif (o.attrs and set(o.attrs) != {"names"}) or not o.data or len(o.data) > len(t.data):
         raise NotSupported("arithmetic on a table and a value of another shape")
     r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
     r.attrs = {"class": t.attrs["class"], "dim": t.attrs["dim"], "dimnames": t.attrs["dimnames"]}
@@ -1052,6 +1051,15 @@ def print_(sess, call, args):
             if gap is None or gap < 0:
                 raise _print_error("'gap' must be non-negative integer", method)
     table = _is_table_class(v)
+    zeros = [a for name, a in args if name == "zero.print"]
+    if zeros:
+        from .tables import zeros_as
+        v, shown = v, zeros_as(v, zeros[0])
+        if len(args) > 2:
+            raise NotSupported("print(zero.print =) with other arguments")
+        shown(sess, fmt.Options(sess.options["digits"], sess.options["scipen"], sess.options["width"]))
+        sess.visible = False
+        return v
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
@@ -1141,6 +1149,11 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         if print_method(sess, v):
             return
     attrs = getattr(v, "attrs", None)
+    if attrs and "row.vars" in attrs and isinstance(v, RVector):
+        from .ftables import print_ftable
+        print_ftable(sess, v, args, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
+                                          sess.options["width"] if width is None else width))
+        return
     if attrs and not attrs.keys() <= PLAIN_ATTRS and ("class" not in attrs or user_marked(v)):
         from .printing import steps
         found = steps(sess, v, digits, width, max_print, args)
@@ -1246,6 +1259,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         from .lm import print_summary_lm
         print_summary_lm(sess, v, digits)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and v.attrs["class"].data == ["summary.table"]:
+        raise NotSupported("printing the summary() of a table")
     if isinstance(v, RList):
         if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right)) is not None:
             if right or max_print is not None:
@@ -1361,7 +1376,7 @@ def _print_classed(sess, v, digits, right=None):
 
 
 # (a model matrix's attributes beyond its dim and dimnames, which print.default shows after it, R 4.5.3)
-MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts")
+MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts", "scaled:center", "scaled:scale")
 
 
 def _print_with_attributes(sess, v, digits):
@@ -1767,7 +1782,7 @@ def _preflight_print(call, plan):
     if "x" not in plan:
         raise NotSupported("print() without x")
     for formal, (name, _) in zip(plan, call.args):
-        if formal is None and name not in ("right", "print.gap", "na.print"):
+        if formal is None and name not in ("right", "print.gap", "na.print", "zero.print"):
             raise NotSupported("print(%s =)" % name if name else "extra print() arguments")
 
 
@@ -1888,6 +1903,7 @@ PREFLIGHT["sub"] = _preflight_pattern
 PREFLIGHT["gsub"] = _preflight_pattern
 PREFLIGHT["regexpr"] = _preflight_pattern
 PREFLIGHT["gregexpr"] = _preflight_pattern
+PREFLIGHT["regexec"] = _preflight_pattern
 PREFLIGHT["strsplit"] = _preflight_pattern
 
 # ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
@@ -1919,6 +1935,8 @@ def _lazy(module, name):
             from .apply import ENTRIES
         elif module == "graphics":
             from .graphics import ENTRIES
+        elif module == "plots":
+            from .plots import ENTRIES
         elif module == "pretty":
             from .pretty import ENTRIES
         elif module == "models":
@@ -2011,6 +2029,12 @@ def _lazy(module, name):
             from .rng import ENTRIES
         elif module == "textfns":
             from .textfns import ENTRIES
+        elif module == "tablefns":
+            from .tablefns import ENTRIES
+        elif module == "margins":
+            from .margins import ENTRIES
+        elif module == "ftables":
+            from .ftables import ENTRIES
         elif module == "group":
             from .group import ENTRIES
         else:
@@ -2058,6 +2082,15 @@ curve_g = _lazy("graphics", "curve")
 hist_g = _lazy("graphics", "hist")
 barplot_g = _lazy("graphics", "barplot")
 boxplot_g = _lazy("graphics", "boxplot")
+legend_g = _lazy("plots", "legend")
+layout_g = _lazy("graphics", "layout")
+matplot_g = _lazy("plots", "matplot")
+matlines_g = _lazy("plots", "matlines")
+matpoints_g = _lazy("plots", "matpoints")
+ppoints_g = _lazy("plots", "ppoints")
+qqnorm_g = _lazy("plots", "qqnorm")
+qqline_g = _lazy("plots", "qqline")
+qqplot_g = _lazy("plots", "qqplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -2139,6 +2172,23 @@ _FRAME_FUNCTIONS = (
     ("is.data.frame", Closure("x", required=("x",))),
     ("NROW", Closure("x", required=("x",))),
     ("NCOL", Closure("x", required=("x",))),
+)
+# (the functions about tables and margins)
+_TABLE_FUNCTIONS = (
+    ("is.matrix", Primitive("x", least=1)),
+    ("unname", Closure("obj", "force", required=("obj",))),
+    ("margin.table", Closure("x", "margin", required=("x",))),
+    ("marginSums", Closure("x", "margin", required=("x",))),
+    ("addmargins", Closure("A", "margin", "FUN", "quiet", required=("A",))),
+    ("aperm", Closure("a", "perm", "resize", DOTS, required=("a",))),
+    ("sweep", Closure("x", "MARGIN", "STATS", "FUN", "check.margin", DOTS, required=("x", "MARGIN", "STATS"))),
+    ("scale", Closure("x", "center", "scale", required=("x",))),
+    ("xtabs", Closure("formula", "data", "subset", "sparse", "na.action", "addNA", "na.rm", "exclude",
+                                 "drop.unused.levels", required=("formula",))),
+    ("as.data.frame.matrix", Closure("x", "row.names", "optional", "make.names", DOTS, "stringsAsFactors",
+                                                required=("x",))),
+    ("append", Closure("x", "values", "after", required=("x", "values"))),
+    ("ftable", Closure(DOTS, "exclude", "row.vars", "col.vars", "subset")),
 )
 cbind_data_frame_ = _lazy("dfbind", "cbind.data.frame")
 rbind_data_frame_ = _lazy("dfbind", "rbind.data.frame")
@@ -2349,11 +2399,22 @@ FORMALS = {
     # (plot is R's generic: only x is evaluated before dispatch (eval.LAZY_DOTS), the rest reaching graphics.plot
     # unevaluated; plot.default's formals (PLOT_DEFAULT) are matched once x is known not to be an object another
     # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
-    "plot": Closure("x", DOTS, required=("x",)),
+    # (x's absence is plot()'s to report: plot(formula = y ~ x) has none)
+    "plot": Closure("x", DOTS),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
     # (Q7: the graphics functions' formals, as their help pages give them)
+    "layout": Closure("mat", "widths", "heights", "respect", required=("mat",)),
+    "legend": Closure("x", "y", "legend", "fill", "col", "border", "lty", "lwd", "pch", "angle", "density",
+                      "bty", "bg", "box.lwd", "box.lty", "box.col", "pt.bg", "cex", "pt.cex", "pt.lwd", "xjust",
+                      "yjust", "x.intersp", "y.intersp", "adj", "text.width", "text.col", "text.font", "merge",
+                      "trace", "plot", "ncol", "horiz", "title", "inset", "xpd", "title.col", "title.adj",
+                      "title.cex", "title.font", "seg.len"),
+    "matplot": Closure("x", "y", "type", "lty", "lwd", "lend", "pch", "col", "cex", "bg", "xlab", "ylab",
+                       "xlim", "ylim", "log", DOTS, "add", "verbose"),
+    "matpoints": Closure("x", "y", "type", "lty", "lwd", "pch", "col", DOTS),
+    "matlines": Closure("x", "y", "type", "lty", "lwd", "pch", "col", DOTS),
     "par": Closure(DOTS, "no.readonly"),
     "dev.off": Closure("which"),
     "graphics.off": Closure(),
@@ -2381,6 +2442,10 @@ FORMALS = {
                        "args.legend", DOTS, required=("height",)),
     "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
                        "log", "pars", "ann", "horizontal", "add", "at", "data"),
+    "ppoints": Closure("n", "a", required=("n",)),
+    "qqnorm": Closure("y", "ylim", "main", "xlab", "ylab", "plot.it", "datax", DOTS, required=("y",)),
+    "qqline": Closure("y", "datax", "distribution", "probs", "qtype", DOTS, required=("y",)),
+    "qqplot": Closure("x", "y", "plot.it", "xlab", "ylab", DOTS, "conf.level", "conf.args", required=("x", "y")),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2805,8 +2870,6 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
-for _f, _formals in _FRAME_FUNCTIONS:
-    FORMALS[_f] = _formals
 _of_as_matrix = _lazy("dfops", "as.matrix")
 BUILTINS["as.matrix"] = _of_as_matrix
 _of_data_matrix = _lazy("dfops", "data.matrix")
@@ -2835,6 +2898,32 @@ _of_NCOL = _lazy("dfops", "NCOL")
 BUILTINS["NCOL"] = _of_NCOL
 _of_within = _lazy("dfassign", "within")
 BUILTINS["within"] = _of_within
+_of_is_matrix = _lazy("tablefns", "is.matrix")
+BUILTINS["is.matrix"] = _of_is_matrix
+_of_unname = _lazy("tablefns", "unname")
+BUILTINS["unname"] = _of_unname
+_of_margin_table = _lazy("margins", "margin.table")
+BUILTINS["margin.table"] = _of_margin_table
+_of_marginSums = _lazy("margins", "marginSums")
+BUILTINS["marginSums"] = _of_marginSums
+_of_addmargins = _lazy("margins", "addmargins")
+BUILTINS["addmargins"] = _of_addmargins
+_of_aperm = _lazy("margins", "aperm")
+BUILTINS["aperm"] = _of_aperm
+_of_sweep = _lazy("margins", "sweep")
+BUILTINS["sweep"] = _of_sweep
+_of_scale = _lazy("margins", "scale")
+BUILTINS["scale"] = _of_scale
+_of_xtabs = _lazy("margins", "xtabs")
+BUILTINS["xtabs"] = _of_xtabs
+_of_as_data_frame_matrix = _lazy("margins", "as.data.frame.matrix")
+BUILTINS["as.data.frame.matrix"] = _of_as_data_frame_matrix
+_of_append = _lazy("margins", "append")
+BUILTINS["append"] = _of_append
+_of_ftable = _lazy("ftables", "ftable")
+BUILTINS["ftable"] = _of_ftable
+FORMALS.update(_FRAME_FUNCTIONS)
+FORMALS.update(_TABLE_FUNCTIONS)
 FORMALS["within"] = Closure("data", DOTS, required=("data",))
 BUILTINS["cbind.data.frame"] = cbind_data_frame_
 BUILTINS["rbind.data.frame"] = rbind_data_frame_
@@ -3008,6 +3097,11 @@ BUILTINS["plot"] = plot_
 BUILTINS["points"] = points_
 BUILTINS["lines"] = lines_
 BUILTINS["abline"] = abline_
+BUILTINS["legend"] = legend_g
+BUILTINS["layout"] = layout_g
+BUILTINS["matplot"] = matplot_g
+BUILTINS["matlines"] = matlines_g
+BUILTINS["matpoints"] = matpoints_g
 BUILTINS["par"] = par_g
 BUILTINS["dev.off"] = dev_off_g
 BUILTINS["graphics.off"] = graphics_off_g
@@ -3024,6 +3118,10 @@ BUILTINS["curve"] = curve_g
 BUILTINS["hist"] = hist_g
 BUILTINS["barplot"] = barplot_g
 BUILTINS["boxplot"] = boxplot_g
+BUILTINS["ppoints"] = ppoints_g
+BUILTINS["qqnorm"] = qqnorm_g
+BUILTINS["qqline"] = qqline_g
+BUILTINS["qqplot"] = qqplot_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -3062,7 +3160,9 @@ sub_ = _lazy("textfns", "sub")
 gsub_ = _lazy("textfns", "gsub")
 regexpr_ = _lazy("textfns", "regexpr")
 gregexpr_ = _lazy("textfns", "gregexpr")
+regexec_ = _lazy("textfns", "regexec")
 regmatches_ = _lazy("textfns", "regmatches")
+regmatches_assign_ = _lazy("textfns", "regmatches<-")
 strsplit_ = _lazy("textfns", "strsplit")
 BUILTINS["strrep"] = strrep_
 BUILTINS["chartr"] = chartr_
@@ -3073,7 +3173,9 @@ BUILTINS["sub"] = sub_
 BUILTINS["gsub"] = gsub_
 BUILTINS["regexpr"] = regexpr_
 BUILTINS["gregexpr"] = gregexpr_
+BUILTINS["regexec"] = regexec_
 BUILTINS["regmatches"] = regmatches_
+BUILTINS["regmatches<-"] = regmatches_assign_
 BUILTINS["strsplit"] = strsplit_
 FORMALS["strrep"] = Closure("x", "times", required=("x", "times"))
 FORMALS["chartr"] = Closure("old", "new", "x", required=("x", "old", "new"))
@@ -3087,6 +3189,8 @@ FORMALS["gsub"] = Closure("pattern", "replacement", "x", "ignore.case", "perl", 
                           required=("x", "pattern", "replacement"))
 FORMALS["regexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
 FORMALS["gregexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regexec"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regmatches<-"] = Closure("x", "m", "invert", "value", required=("x", "m", "value"))
 FORMALS["regmatches"] = Closure("x", "m", "invert", required=("x", "m"))
 FORMALS["strsplit"] = Closure("x", "split", "fixed", "perl", "useBytes", required=("x", "split"))
 # A3 calendar values (dates.py, rill-more)
@@ -3361,7 +3465,7 @@ BUILTINS["rank"] = rank_
 # tables.check_builtin refuses the rest)
 TABLE_BUILTINS = frozenset((
     "as.table", "is.table", "dimnames<-", "outer", "%o%",
-    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions", "as.data.frame", "as.vector", "data.frame",
+    "+", "-", "*", "/", "^", "%%", "%/%", "as.data.frame", "as.vector", "data.frame",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
     "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
@@ -3378,8 +3482,8 @@ TABLE_BUILTINS = frozenset((
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
     "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
-    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
-    "barplot"))
+    # (bars for counts, the midpoints R 4.5.3 returns, or plot.table for a one-way table)
+    "barplot", "plot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; arrays.check_builtin refuses the rest)

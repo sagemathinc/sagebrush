@@ -16,8 +16,8 @@ from .eval import NotSupported, RError
 
 TOP = 0x10FFFF
 # Rill's own limits, not R's: a pattern past one is refused. The times are measured (CPython 3.14, one core of the
-# development host): within them, preparing a pattern took at most 0.43 s, over 74,839 large or made to be slow, and
-# 0.03 s where a call has 25 of them, the most strsplit() takes.
+# development host). Within them, preparing a pattern, slowest found: about 0.5 s in CPython, 2.2 s in Sagebrush's own
+# runtime; where a call has 25 of them, the most strsplit() takes, 0.03 s each in CPython.
 BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one call: 6 s at its 32 million a second
 CALL = 10               # a call of the engine, in such steps: 0.3 microseconds
 MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
@@ -962,6 +962,24 @@ class Regex:
                     return
                 m, base = self.again(s, at + 1)
 
+    def all(self, s):
+        """gregexpr()'s matches in s, as (start, end, match): unlike gsub()'s, one that is empty may follow one that
+        isn't, and none is looked for at the end of s."""
+        if not s:
+            # (the default dialect finds nothing in "", R 4.5.3)
+            m = self.first.search(s) if self.perl else None
+            if m is not None:
+                yield 0, 0, m
+            return
+        m, base, n = self.first.search(s), 0, len(s)
+        while m is not None:
+            b, e = base + m.start(), base + m.end()
+            yield b, e, m
+            at = e if b < e else e + 1
+            if at >= n:
+                return
+            m, base = self.again(s, at)
+
     def pieces(self, s):
         """strsplit()'s pieces of s, as (start, end): each search is of the rest of the text, as a text of its own."""
         at, n = 0, len(s)
@@ -1065,6 +1083,10 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
                     raise NotSupported(hard)
             if groups and parser.groups and _ambiguous(tree):
                 raise NotSupported(hard)
+        if fn == "regexec" and any(n[0] == "group" and n[2] and _width(n[1]) == 0 for n in _walk(tree)) and any(
+                n[0] == "alt" or n[0] == "rep" and n[2] == 0 for n in _walk(tree)):
+            # (R 4.5.3 puts one that took no part at the end of the match: regexec("c|b($)", "c") has it at 2)
+            raise NotSupported("%s with a group that can only match nothing" % what)
         if groups and _skipped(tree):
             raise NotSupported("%s with a group that a repeat around it can pass over" % what)
         _Cost(tree)
@@ -1131,7 +1153,9 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
         if perl:
             sess.warn("PCRE pattern compilation error\n\t'%s'\n\tat '%s'" % err.args, call)
             raise RError(shown, call) from None
-        if not ascii_only and fn in ("grepl", "grep"):
+        if fn == "regexec":
+            raise RError("regcomp error: '%s'" % err.args, call) from None
+        if not ascii_only and fn in ("grepl", "grep", "regexpr", "gregexpr"):
             raise RError("invalid regular expression, reason '%s'" % err.args, call) from None
         sess.warn("TRE pattern compilation error '%s'" % err.args, call)
         raise RError("%s, reason '%s'" % (shown, err.args[0]), call) from None
@@ -1139,7 +1163,7 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
     anchored = fn != "strsplit" and (
         tree == ("at", "start") or tree[0] == "cat" and tree[1][:1] == [("at", "start")])
     # (these count their matches before they build the result)
-    passes = 2 if fn in ("sub", "gsub", "strsplit") else 1
+    passes = 2 if fn in ("sub", "gsub", "strsplit", "gregexpr") else 1
     rx = Regex(tree, parser.groups if groups else 0, perl, not perl and not ascii_only)
     cost = _Cost(tree)
     # (from a place other than the start of the text no other match of an anchored pattern starts)
@@ -1161,7 +1185,7 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
         raise NotSupported("%s with this regular expression on text this long" % what) from None
     # (where each search is of a copy of the rest: strsplit's of a pattern that sees where the text starts, and
     # every search but the first in the default dialect with a word boundary)
-    copies = rx.fresh if fn == "strsplit" else rx.cut and fn not in ("grepl", "grep", "sub")
+    copies = rx.fresh if fn == "strsplit" else rx.cut and fn in ("gsub", "gregexpr")
     if copies and sum(len(s) ** 2 for s in texts if s) > 4 * 10 ** 9:
         raise NotSupported("%s with this regular expression on text this long" % what)
     rx.stack = stack

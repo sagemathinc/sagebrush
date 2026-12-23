@@ -124,13 +124,13 @@ print(json.dumps(out))
 test("R graphics: hist(), barplot() and boxplot() refuse what they don't draw, and draw R's greys and labels", () => {
   const got = run(SHOW + `
 out = {}
-for src in ('boxplot(1:5, at = 3)', 'plot(1:10); boxplot(1:5, add = TRUE)', 'boxplot(1:4, notch = TRUE)', 'boxplot(1:3, yaxs = "i")',
-            'boxplot(1:3, pars = list(ylim = c(0, 10)))', 'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
+for src in ('plot(1:10, log = "y"); boxplot(1:5, add = TRUE)', 'boxplot(1:3, yaxs = "i")', 'boxplot(1:3, pars = list(boxwex = 0.5))', 'boxplot(1:3, pars = c(ylim = 3))',
+            'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
             'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
             'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
-            'barplot(1:2, space = c(0, 1, 2))', 'barplot(1:3, names.arg = NA)', 'boxplot(1:4, 5:8, names = "A")', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
-            'hist(1:3, plot = c(FALSE, TRUE))', 'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(c(1, 2, 3), plot = FALSE))',
+            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'layout(matrix(1:2, 2), heights = as.Date(c("2026-01-01", "2026-01-02")))', 'plot(1:3); abline(as.Date("2026-01-01"))', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
+            'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(c(a = 1, b = 2), plot = FALSE))', 'do.call(hist, list(1:200 / 7, plot = FALSE))',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
     out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
 svg = figures('barplot(matrix(1:6, 3))')[0][0]
@@ -142,4 +142,273 @@ out["defaults"] = len(figures('boxplot(1:5, add = FALSE, notch = FALSE, at = NUL
 print(json.dumps(out))
 `);
   for (const [src, refused] of Object.entries(got)) assert.equal(refused, true, src);
+});
+
+test("R graphics: matrix columns recycle the line, point and colour vectors independently", () => {
+  const got = run(SHOW + `
+import re
+svg, desc = figures('matplot(1:3, matrix(1:12, 3), type = "o", lty = c(2, 1, 3), pch = c(16, 15), col = c("red", "blue", "green"))')[0]
+paths = re.findall(r'<path [^>]*stroke="#[A-F0-9]{6}"[^>]*>', svg)
+marks = re.findall(r'<(circle|rect) [^>]*fill="#([A-F0-9]{6})"', svg)
+svg, _ = figures('plot(1:3, type = "n"); matlines(matrix(1:6, 3), lty = 2); matpoints(matrix(1:6, 3), pch = 16)')[0]
+print(json.dumps([paths, marks, svg.count('stroke-dasharray='), svg.count('<circle ')]))
+`);
+  assert.equal(got[0].length, 4);
+  assert.match(got[0][0], /stroke="#FF0000".*stroke-dasharray="4,4"/);
+  assert.doesNotMatch(got[0][1], /stroke-dasharray/);
+  assert.match(got[0][2], /stroke="#00FF00".*stroke-dasharray="1,3"/);
+  assert.match(got[0][3], /stroke="#FF0000".*stroke-dasharray="4,4"/);
+  assert.deepEqual(got[1], [["circle", "FF0000"], ["rect", "0000FF"], ["circle", "00FF00"], ["rect", "FF0000"]]
+    .flatMap(pair => [pair, pair, pair]));
+  assert.deepEqual(got.slice(2), [2, 6]);
+});
+
+test("R graphics: layout order and spans, log positions, legend keys and styled titles reach the SVG", () => {
+  const got = run(SHOW + `
+import re
+pages = figures('layout(matrix(c(2, 1, 3, 3), 2, byrow = TRUE)); plot(1:3); plot(1:3); plot(1:3); plot(1:3)')
+boxes = [list(map(float, box.split())) for box in re.findall(r'data-box="([^"]+)"', pages[0][0])]
+svg, _ = figures('plot(c(1, 10, 100), 1:3, log = "x", main = "HEAD", sub = "CAPTION", xlab = "LABEL", font.main = 4, cex.main = 2, col.main = "red", col.sub = "blue", col.lab = "green"); legend("topright", "HIDDEN", plot = FALSE); legend("bottomleft", "KEY", pch = 16, lty = 2, col = "red"); title("MORE", col.main = "blue", font.main = 1, cex.main = 1.5)')[0]
+xs = [float(x) for x in re.findall(r'<circle cx="([^"]+)"', svg)]
+print(json.dumps([len(pages), boxes, xs, svg]))
+`);
+  const [pages, [first, second, third], xs, svg] = got;
+  assert.equal(pages, 2);
+  assert.ok(first[0] > second[0] && first[1] === second[1]);
+  assert.ok(third[1] > first[1] && third[2] > first[2] + second[2]);
+  assert.equal(xs.length, 4);
+  assert.ok(Math.abs(xs[0] + xs[2] - 2 * xs[1]) < 0.05);
+  assert.match(svg, />100<\/text>/);
+  assert.match(svg, /font-weight="bold" font-style="italic"><text [^>]*font-size="24"[^>]*fill="#FF0000">HEAD/);
+  assert.match(svg, /fill="#0000FF">CAPTION/);
+  assert.match(svg, /fill="#00FF00">LABEL/);
+  assert.match(svg, /font-size="18"[^>]*fill="#0000FF">MORE/);
+  assert.doesNotMatch(svg, /HIDDEN/);
+  assert.match(svg, /stroke="#FF0000"[^>]*stroke-dasharray="4,4"/);
+  assert.match(svg, />KEY<\/text>/);
+});
+
+test("R graphics: plot methods draw the groups and frequencies, qqline goes through both quantiles", () => {
+  const got = run(SHOW + `
+pages = []
+def capture(fig):
+    pages.append(s.graphics_page)
+    shown.append(fig._repr_mimebundle_())
+_graphics.host_display = capture
+out = {}
+svg, desc = figures('plot(factor(c("Alpha", "Beta", "Alpha")))')[0]
+out["bars"] = ["Alpha" in svg, "Beta" in svg, desc.count("1 bars")]
+figures('plot(table(c("10", "2", "10", "-4")))')
+out["spikes"] = pages[-1].items[0][1]
+svg, desc = figures('d <- data.frame(grp = factor(c("East", "West", "West")), score = 3:5); plot(score ~ grp, data = d)')[0]
+out["groups"] = ["East" in svg, "West" in svg, "x (grp)" in desc, "y (score)" in desc, desc.count("1 bars")]
+svg, desc = figures('v <- c(3, 10, NA, 5, 8); qqnorm(v); qqline(v, col = "red")')[0]
+out["line"] = pages[-1].items[-1][1]
+out["normal"] = ["Theoretical Quantiles" in svg, "Sample Quantiles" in svg, "#FF0000" in svg]
+svg, desc = figures('qqnorm(v, datax = TRUE); qqline(v, datax = TRUE, probs = c(0.1, 0.9), qtype = 8, lty = 2)')[0]
+out["swapped"] = pages[-1].items[-1][1]
+out["dashed"] = 'stroke-dasharray=' in svg
+status = _rill.run_cell("plot(table(1:2, 2:1))")
+out["mosaic"] = [status, _rill.cell_error()[0] if status else ""]
+print(json.dumps(out))
+`);
+  assert.deepEqual(got.bars, [true, true, 2]);
+  assert.deepEqual(got.spikes, [[-4, 0, -4, 1], [2, 0, 2, 1], [10, 0, 10, 2]]);
+  assert.deepEqual(got.groups, [true, true, true, true, 2]);
+  assert.deepEqual(got.normal, [true, true, true]);
+  assert.equal(got.dashed, true);
+  // From R 4.5.3's qnorm(p) and quantile(v, p, na.rm = TRUE, type = t), exchanging axes for datax.
+  for (const [line, a, b] of [[got.line, 6.5, 2.965204437011204], [got.swapped, -2.3800243360114015, 0.3661575901556002]]) {
+    assert.equal(line[0], "ab");
+    assert.ok(Math.abs(line[1] - a) < 1e-12 && Math.abs(line[2] - b) < 1e-12, JSON.stringify(line));
+  }
+  assert.equal(got.mosaic[0], 1);
+  assert.match(got.mosaic[1], /doesn't support .*mosaic plot.* yet/);
+});
+
+test("R graphics: boxplot()'s positions, notches, whisker ends and overlays are drawn where R draws them", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def items(src):
+    figures(src)
+    return pages[-1].items
+at = items('boxplot(1:5, 2:9, at = c(1, 4))')
+one = items('boxplot(1:20, notch = TRUE)')
+flat = items('boxplot(1:20, notch = TRUE, horizontal = TRUE)')
+over = items('plot(1:10); boxplot(list(a = 1:5, b = 2:9), at = c(5, 7), add = TRUE, main = "UNIQHI")')
+svg = figures('plot(1:10); boxplot(1:5, at = 5, add = TRUE, main = "UNIQHI")')[0][0]
+segs = lambda its: [[round(e, 3) for q in i[1] for e in q] for i in its if i[0] == "xy" and i[2] == "l"]
+poly = lambda its: [[round(e, 3) for e in v] for i in its if i[0] == "polygon" for v in i[1:3]]
+print(json.dumps([[i[1] for i in at if i[0] == "rect"], segs(at)[:5], poly(one), segs(one)[0], poly(flat) == poly(one)[::-1],
+                  [i[1] for i in over if i[0] == "rect"], [i[2:4] for i in over if i[0] == "axis"], "UNIQHI" in svg]))
+`);
+  // (R 4.5.3's own drawing, read from the coordinates in its pdf(compress = FALSE) output)
+  assert.deepEqual(got, [
+    [[[0.6, 2, 1.4, 4]], [[3.6, 3.5, 4.4, 7.5]]],
+    [[0.6, 3, 1.4, 3], [1, 1, 1, 2], [0.8, 1, 1.2, 1], [1, 5, 1, 4], [0.8, 5, 1.2, 5]],
+    [[0.8, 1.2, 1.2, 1.1, 1.2, 1.2, 0.8, 0.8, 0.9, 0.8], [5.5, 5.5, 6.967, 10.5, 14.033, 15.5, 15.5, 14.033, 10.5, 6.967]],
+    [0.9, 10.5, 1.1, 10.5], true,
+    [[[4.6, 2, 5.4, 4]], [[6.6, 3.5, 7.4, 7.5]]], [[[5, 7], ["a", "b"]]], false,
+  ]);
+});
+
+test("R graphics: empty groups, a lone box, borders, symbol outlines and legend keys are drawn as R draws them", () => {
+  const got = run(SHOW + `
+svg = lambda src: figures(src)[-1][0]
+out = {}
+for k, src in {"empty": 'boxplot(list(a = 1:3, b = numeric(0)))', "notch": 'boxplot(list(a = 1:9, b = NA_real_), notch = TRUE)',
+               "level": 'd <- data.frame(y = 1:2, g = factor(c("a", "a"), levels = c("a", "zed"))); plot(y ~ g, d)'}.items():
+    s = svg(src)
+    out[k] = [s.count("#D3D3D3") + s.count("#d3d3d3"), ">b<" in s or ">zed<" in s, ">1.5<" in s.split('text-anchor="end"')[0]]
+out["lone"] = ">UNIQ<" in svg('boxplot(1:3, names = "UNIQ")')
+red = svg('boxplot(list(a = 1:9, b = c(2:6, 30)), border = "red")')
+out["border"] = [red.count('stroke="#FF0000"') + red.count('stroke="#ff0000"'), 'stroke-width="3"' in red, "stroke-dasharray" in red]
+out["none"] = "<circle" in svg('boxplot(c(2:6, 30), border = NA)')
+out["lwd"] = [svg('plot(1:3, pch = %d, lwd = 7)' % p).count('stroke-width="7"') for p in (1, 3, 16, 19)]
+out["legend"] = [svg('plot(1:3, type = "n"); legend("top", c("a", "b"), %s)' % a).count(b) for a, b in (
+    ('pch = 1:2, lwd = 7, lty = 0', 'stroke-width="7"'), ('text.col = "#123456", title = "T"', 'fill="#123456"'),
+    ('fill = c("#123456", NA)', 'fill="#123456"'))]
+out["na"] = ">NA<" in svg('plot(1:3); legend("top", c("a", NA), lty = 1)')
+out["table"] = [svg('plot(table(c(%s)))' % v).count("<rect") for v in ('"a", "b"', "1, 2")]
+print(json.dumps(out))
+`);
+  // One box, the empty group's name under its place, and no numbers on the groups' axis.
+  for (const k of ["empty", "notch", "level"]) assert.deepEqual(got[k], [1, true, false], k);
+  assert.equal(got.lone, false, "a lone box has no name under it, whatever names = is");
+  assert.deepEqual(got.border, [12, true, true], "the border's colour on every line; the median 3 wide; dashed whiskers");
+  assert.equal(got.none, false, "border = NA draws no outliers");
+  assert.deepEqual(got.lwd, [3, 3, 0, 3], "lwd is the outline's width; pch 16 has no outline");
+  assert.deepEqual(got.legend, [2, 3, 1], "lwd on symbols; the title in text.col; no box for an NA fill");
+  assert.equal(got.na, false, "an NA label isn't drawn");
+  assert.deepEqual(got.table, [1, 2], "names that aren't numbers: no box around the plot");
+});
+
+test("R graphics: labels of passed-on arguments and values, and arguments that only show in the drawing, as in R", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+figures('x <- c(1, 3, 2); y <- c(4, 6, 9); h <- function(...) plot(...); g <- function(a, b) h(a, b); f <- factor(c("a", "b")); '
+        'd <- data.frame(v = c(1, 2, 3, 5), g = factor(c("a", "b", "a", "b"))); plot(1)')
+labels = [[p.xlab, p.ylab] for p in map(page, (
+    'do.call(plot, list(c(1, 3, 2), c(4, 6, 9)))', 'do.call(plot, list(1:3, c(4L, 6L, 9L)))',
+    'do.call("plot", list(c(TRUE, FALSE), c(1.5, 1e10)))', 'do.call(plot, list(quote(x), y))', 'h(x, y)', 'g(x, y)',
+    'h(x + 1, y)', 'plot(table(c(1, 1, 2)))', 'h(table(x))', 'matplot(y = matrix(1:6, 3))',
+    'plot(f, 1:2, horizontal = TRUE)', '(function(...) qqplot(...))(x, y)', '(function(...) matplot(...))(x, y)',
+    'plot(v ~ g, d, horizontal = TRUE)', 'boxplot(v ~ g, d, pars = list(xlab = "X", main = "M"))'))]
+kinds = lambda p, kind: [i for i in p.items if i[0] == kind]
+pch = [i[3]["pch"] for i in kinds(page('(function(m, pch = NULL) matplot(m, pch = pch))(matrix(1:4, 2))'), "xy")]
+legend = lambda a: page('plot(1:3, type = "n"); legend("top", c("a", "b"), %s)' % a)
+fills = [i[2] for i in kinds(legend('fill = c(2, NA)'), "rect")][1:]
+inks = [i[4] for i in kinds(legend('text.col = NA, title.col = NA, title = "T"'), "text")]
+boxes = [[i[2] for i in kinds(page(src), "rect")] for src in ('boxplot(1:4, col = NULL)', 'boxplot(1:4)', 'plot(f, 1:2, col = NULL)')]
+print(json.dumps([labels, pch, fills, inks, boxes]))
+`);
+  // (R 4.5.3's own labels, read from the text in its pdf(compress = FALSE) output)
+  assert.deepEqual(got[0], [
+    ["c(1, 3, 2)", "c(4, 6, 9)"], ["1:3", "c(4L, 6L, 9L)"], ["c(TRUE, FALSE)", "c(1.5, 1e+10)"], ["x", "c(4, 6, 9)"], ["x", "y"], ["a", "b"],
+    ["x + 1", "y"], ["", "table(c(1, 1, 2))"], ["x", "table(x)"], ["x[, 1L]", "matrix(1:6, 3)"],
+    ["y", "x"], ["x", "y"], ["x", "y"], ["v", "g"], ["g", "v"],
+  ]);
+  assert.deepEqual(got[1], ["1", "2"], "matplot(pch = NULL) is its default, the columns' numbers");
+  assert.deepEqual(got[2], ["#DF536B", null], "an NA fill leaves the key's box empty, its border drawn");
+  assert.deepEqual(got[3], [null, null, null], "an NA text colour is the page's ink");
+  assert.deepEqual(got[4], [[null], ["#d3d3d3"], [null, null]], "col = NULL leaves the boxes unfilled");
+});
+
+test("R graphics: the drawing functions' warnings have R's words", () => {
+  const got = run(SHOW + `
+out = []
+s.write_err = lambda t: None
+for src in ('plot(c(0, 1, 10), c(-1, 2, 30), log = "xy")', 'boxplot(1:4, notch = TRUE)', 'boxplot(c(1:4, 50), notch = TRUE, outline = FALSE)',
+            'boxplot(list(a = 1:9, b = NA_real_, c = 2:6), notch = TRUE)', 'try(plot(-1:-3, log = "y"), silent = TRUE)'):
+    s.last_warnings = []
+    assert _rill.run_cell(src) == 0, _rill.cell_error()
+    out.append([m for _, m in s.last_warnings])
+print(json.dumps(out))
+`);
+  // (R 4.5.3's conditionMessage() of each statement's warnings; the corpus rows draw the same plots under suppressWarnings())
+  const notch = "some notches went outside hinges ('box'): maybe set notch=FALSE";
+  assert.deepEqual(got.slice(0, 4), [
+    ["1 x value <= 0 omitted from logarithmic plot", "1 y value <= 0 omitted from logarithmic plot"], [notch], [notch], [notch],
+  ]);
+  assert.equal(got[4][0], "3 y values <= 0 omitted from logarithmic plot");
+});
+
+test("R graphics: labels, category axes and NULL colours are drawn as R draws them", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+D = 'd <- data.frame(x = 1:3, y = 4:6, f = factor(c("a", "b", "a"))); v <- c(1.5, 2); w <- c(2, 9); '
+labels = [[p.xlab or "", p.ylab or ""] for p in (page(D + c) for c in (
+    'plot(d$f, 1:3, xlab = "XX")', 'plot(d$f, 1:3, ylab = "YY")', 'plot(d$f, 1:3, xlab = "XX", horizontal = TRUE)',
+    'plot(d$f, 1:3, horizontal = TRUE)', 'plot(d$f, 1:3, xlab = NULL)', 'plot(y ~ f, d, xlab = "XX", ylab = "YY")',
+    'plot(y ~ f, d, xlab = "XX", horizontal = TRUE)', 'plot(y ~ f, d, ylab = "YY", horizontal = TRUE)', 'plot(y ~ f, d, xlab = NULL)',
+    'plot(y ~ x, d, xlab = NULL)', 'plot(y ~ x, d, ylab = NULL)', 'plot(x ~ x, d)', 'plot(x ~ x, d, xlab = NULL, ylab = NULL)', 'plot(w ~ v, xlab = NULL)', 'plot(4:1)'))]
+none = [len(page(c).items) for c in ('plot(1:3, col = NULL)', 'plot(1:3, type = "l", col = NULL)',
+                                     'plot(1:3, type = "n"); points(1:3, col = NULL); lines(1:3, col = NULL)')]
+rows = len(page(D + 'plot(y ~ x, d, subset = NULL, xlim = c(0, 4), ylim = c(0, 4))').items[0][1])
+axis = [page('plot(1:3); axis(3, at = 1:3, labels = %s)' % l).items[-1][3] for l in ('c(NA, NA, NA)', 'c(TRUE, FALSE, NA)', 'c(FALSE, TRUE)', 'logical(0)')]
+import re
+numbers = lambda svg: re.findall(r'text-anchor="middle"[^>]*>([^<]*)<', svg)
+bars = [numbers(figures(c)[0][0]) for c in ('plot(factor(c("a", "b", "a")))', 'barplot(1:3)', 'barplot(c(u = 1, v = 2))')]
+names = []
+for c in ('barplot(1:3, names.arg = c("a", NA, "c"))', 'barplot(1:3, names.arg = NA)', 'barplot(1:3, names.arg = "a")',
+          'barplot(1:3, names.arg = c(TRUE, FALSE, TRUE))', 'barplot(1:3, names.arg = c(FALSE, TRUE, TRUE))', 'barplot(1:4, names.arg = TRUE)',
+          'barplot(matrix(1:4, 2), beside = TRUE, names.arg = c("a", NA))', 'barplot(matrix(1:4, 2), beside = TRUE, names.arg = c(TRUE, TRUE))'):
+    names.append([[round(t, 6) for t in page(c).items[-1][2]], page(c).items[-1][3]])
+for c in ('boxplot(list(1:3, 4:6), names = c("a", NA))', 'boxplot(list(1:3, 4:6), names = c(TRUE, FALSE))', 'boxplot(list(1:3, 4:6), names = c(NA, TRUE))',
+          'boxplot(list(1:3, 4:6), names = c(TRUE, TRUE), at = c(1, 4))'):
+    names.append(list(page(c).xaxis))
+names.append(page('plot(table(c("a", NA), useNA = "ifany"))').xaxis[1])
+fills = [[i[2] for i in page(c).items if i[0] == "rect"] for c in (
+    'barplot(matrix(1:4, 2), beside = TRUE, col = c("#010000", "#020000", "#030000"))', 'barplot(matrix(1:4, 2), col = c("#010000", "#020000", "#030000"))',
+    'barplot(matrix(c(1, NA, 2, 3), 2), beside = TRUE, col = c("#010000", "#020000", "#030000", "#040000"))')]
+greys = [i[2] for i in page('barplot(matrix(1:4, 2), beside = TRUE)').items if i[0] == "rect"]
+s.write_err = lambda t: None
+s.last_warnings = []
+_rill.run_cell('try(plot(numeric(0)), silent = TRUE)')
+print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings], names, fills, greys]))
+`);
+  // (the labels, axes and colours read from R 4.5.3's pdf(compress = FALSE) output of the same calls)
+  assert.deepEqual(got[0], [
+    ["XX", "y"], ["x", "YY"], ["XX", "x"], ["y", "x"], ["", "y"], ["XX", "YY"], ["y", "XX"], ["YY", "f"], ["", "y"],
+    ["1:3", "y"], ["x", "4:6"], ["Index", "x"], ["Index", "1:3"], ["c(1.5, 2)", "w"], ["Index", "4:1"],
+  ]);
+  assert.deepEqual(got[1], [0, 0, 0], "col = NULL draws nothing");
+  assert.equal(got[2], 0, "subset = NULL keeps no row");
+  assert.deepEqual(got[3], [["", "", ""], ["1", "2", "3"], ["", "", ""], ["1", "2", "3"]], "the first logical label decides for all");
+  assert.deepEqual(got[4], [["a", "b"], [], ["u", "v"]], "the bars' axis has names only");
+  const [lo, hi] = ["no non-missing arguments to min; returning Inf", "no non-missing arguments to max; returning -Inf"];
+  assert.deepEqual(got[5], [lo, hi, lo, hi]);
+  assert.deepEqual(got[6], [
+    [[0.7, 3.1], ["a", "c"]], [[], []], [[1.9], ["a"]], [[0.7, 1.9, 3.1], ["0.7", "1.9", "3.1"]], [[], []], [[2.5], ["2.5"]], [[2], ["a"]],
+    [[2, 5], ["2", "5"]], [[1], ["a"]], [[1, 2], ["1", "2"]], [[], []], [[1, 4], ["1", "4"]], ["a", ""],
+  ], "names under bars and boxes: none for NA, the positions for TRUE");
+  const [one, two, three, four] = ["#010000", "#020000", "#030000", "#040000"];
+  assert.deepEqual(got[7], [[one, two, three, one], [one, two, one, two], [one, three, four]], "colours go over all the bars side by side");
+  assert.deepEqual(got[8].slice(0, 2), got[8].slice(2), "the default greys start again in each group");
+});
+
+test("R graphics: a notebook cell whose first plot has no room leaves nothing to the next cell", () => {
+  const got = run(SHOW + `
+s.write_err = lambda t: None
+out = []
+for src in ('par(mar = c(40, 1, 1, 1)); plot(1:3)', 'plot(1:3); points(1:3)', 'lines(1:3)', 'par(mar = c(40, 1, 1, 1)); plot(1:3)',
+            'stopifnot(par("mar") == c(5.1, 4.1, 4.1, 2.1)); par(mfrow = c(1, 2)); plot(1:3)', 'plot(1:3)'):
+    shown.clear()
+    status = _rill.run_cell(src)
+    out.append([_rill.cell_error()[0] if status else "", len(shown)])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["figure margins too large", 0], ["", 1], ["plot.new has not been called yet", 0], ["figure margins too large", 0], ["", 1], ["", 1]]);
 });

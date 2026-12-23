@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, has_class
+from .values import MISSING, NULL, PLAIN_MATCH, Lang, RList, RVector, has_class
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -264,7 +264,7 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False, digits=3
         return _dim_line(v, depth, scipen, width)
     if v.attrs and has_class(v, "Date"):
         return _date_line(v, in_df, depth, width)
-    matched = bool(v.attrs) and set(v.attrs) == MATCH_ATTRS and not in_df
+    matched = bool(v.attrs) and set(v.attrs) == PLAIN_MATCH and not in_df
     if v.attrs and set(v.attrs) != {"names"} and not matched:
         raise NotSupported("str() of a vector with attributes other than names")
     nested = depth > 0 or attribute or in_df
@@ -391,6 +391,9 @@ def str_lines(x, scipen=0, width=WIDTH):
             line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
             out.extend(after)
+        elif isinstance(v, Lang) and not v.attrs and len(fmt.deparse(v, scipen)) <= 50:
+            # (a longer call is cut to the width in a way not checked here)
+            out.append(prefix + "language " + fmt.deparse(v, scipen))
         else:
             raise NotSupported("str() of this kind of value")
     return out
