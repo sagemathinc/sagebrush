@@ -29,7 +29,8 @@ def _ints(f):
 
 
 def _mat(m):
-    return [[str(int(x)) for x in row] for row in m]
+    # (_ints refuses a fraction, which int() cut: nf.lll([[1/2]]) was [[0]])
+    return [_ints(row) for row in m]
 
 
 def factor_integer(n):
