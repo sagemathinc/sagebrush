@@ -201,10 +201,14 @@ function previewCounts(html) {
 // date, section navigation, "3 / 20") are on every slide of the PDF. In a document with frames, a line on at least half
 // its pages (the PDF's, a page without text counted too) or frames (the preview's) counts once, on each side, so a
 // footline drawn on every frame isn't scored against us and one not drawn at all still costs once. Lines match with
-// whitespace collapsed and the page's own numbers alike: a number equal to its page's (frame's) number or to the count
-// of pages (frames), "3 / 20" on page 3 of 20; any other number is the line's own, so a table's values never merge.
+// whitespace collapsed and the page's own number alike only where it is plainly that: a line that is the page's (frame's)
+// number alone or after a separator ("Ann · 3"), or one that ends in it and the count of pages (frames), "3 / 20". Every other number
+// is the line's own ("1.5 seconds", "Release v1.0", "Experiment 1 Results"), so values and titles never merge.
 // Papers' running heads are scored as they are.
-const lineKey = (l, i, n) => l.replace(/\s+/g, " ").trim().replace(/\d+/g, (d) => (+d === i + 1 || +d === n ? "#" : d));
+const lineKey = (l, i, n) => {
+  const t = l.replace(/\s+/g, " ").trim(), m = /^(|.*?[^\w.,-])(\d+)(?: ?(?:\/|of) ?(\d+))?$/.exec(t);
+  return m && +m[2] === i + 1 && (m[3] ? +m[3] === n : /^$|[·•|–—] ?$/.test(m[1])) ? m[1] + "#" + (m[3] ? " / #" : "") : t;
+};
 export function dedupeRepeated(parts) {
   const n = parts.length, seen = new Set(), c = new Map();
   if (n < 2) return parts.flat().join("\n");
@@ -443,6 +447,16 @@ if (process.argv.includes("--self-test")) {
   const tv = dedupeRepeated([["Trial 21"], ["Trial 32"], ["Trial 48"], ["Trial 52"]]);
   ok(tv === "Trial 21\nTrial 32\nTrial 48\nTrial 52", "numbers other than the page's own and the page count keep their lines apart", tv);
   ok(dedupeRepeated([["x 3"], ["x 3"], ["x 3"]]) === "x 3", "a page count on every page is the footline's (three pages, '3')", 0);
+  // (Codex on #23023: a number in a value, a version or a title is no page number, and two equal titles count once; the
+  //  pass itself, for a preview with the line and without it)
+  const talk = (f, drop) => { const [ref, our] = textOf({ cls: "beamer" }, f.map((ls, i) => '<section data-frame="' + (i + 1) + '">' + ls.filter((l) => l !== drop).map((l) => "<p>" + l + "</p>").join("") + "</section>").join(""), f.map((ls) => ls.join("\n") + "\n\f").join("")); return compare(tokens(ref), tokens(our)).dice; };
+  for (const [f, drop] of [
+    [[["Before", "Trial", "1.5 seconds"], ["After", "Trial", "2.5 seconds"]], "2.5 seconds"],
+    [[["Release v1.0", "Start"], ["Release v2.0", "End"]], "Release v2.0"],
+    [[["Experiment 1 Results", "Before"], ["Experiment 1 Results", "After treatment"]], "After treatment"],
+    [[["Step 1", "Start"], ["Step 2", "End"]], "Step 2"],
+  ]) ok(talk(f) === 1 && talk(f, drop) < BAR.text, "a talk without its line '" + drop + "' doesn't pass", [talk(f), talk(f, drop)]);
+  ok(dedupeRepeated([["Experiment 1 Results", "a"], ["Experiment 1 Results", "b"]]) === "Experiment 1 Results\na\nb" && dedupeRepeated([["1"], ["2"], ["3"]]) === "1", "equal titles once; page numbers alone once", 0);
   // (between and around frames: scored, outside the count)
   const ib = frameSplit('<p>Before</p><section data-frame="1"><p>One</p></section><h2>Between</h2><section data-frame="2"><section><p>Two</p></section></section><p>After</p>');
   ok(ib.frames.length === 2 && /Before.*Between.*After/s.test(scoreText(ib.rest)) && /Two/.test(ib.frames[1]), "text between and around frames scored apart; a nested section stays in its frame", ib);
