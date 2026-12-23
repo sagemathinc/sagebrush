@@ -360,3 +360,21 @@ It shows only when `f` counts its calls or changes the state in place:
 **Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
 the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
 `test/python-deviations.test.ts`.
+
+## An exception is copied with its slots, and without calling an `__init__` it can't call
+
+`copy.copy`, `copy.deepcopy` and `pickle` make an exception again as `type(e)(*e.args)` and then set the entries of its
+`__dict__`. In CPython this fails for two ordinary kinds of class; Sagebrush copies both.
+
+| Input | CPython 3.14.10 | Sagebrush |
+|---|---|---|
+| `class E(ValueError): __slots__ = ("code",)`; `e.code = 7`; `copy.copy(e).code` | AttributeError: the value is lost | `7` |
+| `class F(Exception)` with `def __init__(self, a, b): super().__init__(a); self.b = b`; `copy.copy(F(1, 2)).b` | TypeError: `__init__()` missing 1 required positional argument | `2` |
+
+**Rule.** The values of a class's `__slots__` are added to the state that `__reduce__` returns, whose entries
+`__setstate__` sets as attributes. Where the class's own `__init__`, a Python function, can't be called with `e.args`,
+the exception is made without it (`copyreg.__newobj__`), and its `args` and built-in fields (`errno`, `lineno`, ...) are
+in the state too. Any other exception is reduced as CPython's, and its `__init__` runs again.
+
+**Proof.** `copy` documents a new object with the same contents; the copies above have the same `args`, fields, slots and
+`__dict__` as the original. Both pickles load in CPython too. Pinned by `test/exception-fields.test.ts`.

@@ -7,7 +7,7 @@ for e in L:
     if isinstance(e, ExceptionGroup): continue
     e.extra = 1
     for f in (copy.copy, lambda x: pickle.loads(pickle.dumps(x))):
-        g = f(e); print(type(g).__name__, g.args, vars(g), str(g))
+        g = f(e); print(type(g).__name__, g.args, vars(g), repr(str(g)))
     print(type(e.__reduce__()).__name__, len(e.__reduce__()), e.__reduce__()[2:])
 def r(f):
     try: f()
@@ -19,7 +19,7 @@ class E(Exception):
 print(vars(E(1, 2)), E(1, 2).args, repr(E(1, 2)))
 class F(Exception):
     args = 5
-f = F(1); print(f.args, vars(f), str(f), repr(f))
+f = F(1); print(f.args, vars(f), repr(str(f)), repr(f))
 f = Exception.__new__(F, 7); print(BaseException.args.__get__(f), vars(f))
 try: raise ValueError("x") from KeyError("y")
 except ValueError as e:
@@ -36,7 +36,7 @@ print(traceback.format_exception_only(KeyError("k")), vars(Exception()) is vars(
 # descriptors, deletion, wrong receivers, a state from an older pickle, shadowing, __dict__ writes, several bases
 for c, ns in ((OSError, ("errno", "strerror", "filename", "filename2")), (ImportError, ("msg", "name", "path", "name_from")), (SyntaxError, ("msg", "filename", "lineno", "offset", "text", "end_lineno", "end_offset", "print_file_and_line")), (UnicodeDecodeError, ("encoding", "object", "reason"))):
     print(c.__name__, [(n, type(vars(c)[n]).__name__, getattr(c, n) is vars(c)[n]) for n in ns])
-o = OSError(2, "x", "f"); del o.errno, o.strerror; print(o.errno, o.strerror, vars(o), str(o))
+o = OSError(2, "x", "f"); del o.errno, o.strerror; print(o.errno, o.strerror, vars(o), repr(str(o)))
 try: OSError.errno.__get__(ValueError())
 except TypeError as x: print(x)
 i = ImportError("m"); i.name = 3; i.path = [1]; del i.path; print(i.name, i.path, i.msg, vars(i), i.__reduce__(), i.__getstate__())
@@ -68,7 +68,7 @@ except ValueError as x: print(vars(x), repr(x.__context__), x.__suppress_context
 g = ExceptionGroup("g", [ValueError(1), OSError(2, "a")]); g.t = 1
 m, r = g.split(ValueError); print(vars(m), vars(r), m.args, g.derive([KeyError()]).args, copy.copy(g).args, vars(copy.copy(g)))
 print({**vars(OSError(1, "a"))}, len(vars(SyntaxError("x"))), "args" in vars(ValueError(1)), hasattr(ValueError(1), "args"))
-e = Exception(1); e.__dict__["args"] = 5; print(e.args, str(e), vars(e), pickle.loads(pickle.dumps(e)).args if False else "")
+e = Exception(1); e.__dict__["args"] = 5; print(e.args, str(e), vars(e), pickle.loads(pickle.dumps(e)).args if False else 0)
 import json as j
 try: j.loads("[1,")
 except ValueError as x: print(sorted(vars(x)), pickle.loads(pickle.dumps(x)).pos)

@@ -1610,8 +1610,48 @@ getset(BaseException, "__traceback__", () => null, (_o, v) => {
   if (v !== null) raise(T.TypeError, "__traceback__ must be a traceback or None");
 }, noDelete("__traceback__"));
 // (its type and args, then its instance dict when it has entries; a copy or an unpickled one is made again by __init__,
-// which sets the fields from args, as CPython's)
-const excReduce = (self: any, state: any): any => tuple(state === null ? [typeOf(self), self.$f_args] : [typeOf(self), self.$f_args, state]);
+// which sets the fields from args, as CPython's. The values of a class's __slots__ are added to that state, whose
+// entries __setstate__ sets as attributes: CPython's copy of such an exception loses them.)
+const excReduce = (self: any, state0: any, args: any = self.$f_args): any => {
+  const state = withSlots(self, state0);
+  if (initRefuses(self, args)) return tuple([getattr(hooks.importModule("copyreg"), "__newobj__"), tuple([typeOf(self)]), fieldState(self, state)]);
+  return tuple(state === null ? [typeOf(self), args] : [typeOf(self), args, state]);
+};
+// (whether the class's own __init__, a Python function, can't be called with `args`: class E(Exception) with
+// __init__(self, code, field) passing one message on. CPython pickles such an exception and raises TypeError when it is
+// loaded or copied; here it is made again without __init__, its args and fields in the state. A group's __new__ needs
+// its arguments, so it is as CPython's.)
+const initRefuses = (self: any, args: any): boolean => {
+  const f = lookupType(typeOf(self), "__init__") as any, s = f?.$sig;
+  if (!s || typeOf(f) !== T.function || isinstance(self, T.BaseExceptionGroup)) return false;
+  const n = args.length + 1;
+  return n < s.args.length - (f.__defaults__?.length ?? 0) || (n > s.args.length && s.vararg === null) || s.kwonly.length > pyLen(f.__kwdefaults__);
+};
+const pyLen = (d: any): number => (d == null ? 0 : d.$m.size);
+// (the C fields that are set, args first, then the entries of `state`, which win)
+const fieldState = (self: any, state: PyDict | null): PyDict => {
+  const d = new PyDict();
+  const own = Object.keys(self).filter((k) => k.startsWith("$f_") && !k.startsWith("$f___") && k !== "$f_args").map((k) => [k, k.slice(3)]);
+  for (const [key, name] of [["$f_args", "args"], ["$code", "code"], ["$value", "value"], ["$start", "start"], ["$end", "end"], ["$written", "characters_written"], ...own]) {
+    if (self[key] !== undefined && self[key] !== null) dictSet(d, name, self[key]);
+  }
+  if (state !== null) for (const [k, x] of state.$m) dictSet(d, dictKeyOf(state, k), x);
+  return d;
+};
+const withSlots = (self: any, state: PyDict | null): PyDict | null => {
+  if (!typeOf(self).$mro.some((c: any) => c.$slotLayout === true)) return state;
+  let d: PyDict | null = null;
+  for (const n of O.toArray(callObj(getattr(hooks.importModule("copyreg"), "_slotnames"), [typeOf(self)]))) {
+    const v = getattrOpt(self, n);
+    if (v === NO_ATTR) continue;
+    if (d === null) {
+      d = new PyDict();
+      if (state !== null) for (const [k, x] of state.$m) dictSet(d, dictKeyOf(state, k), x);
+    }
+    dictSet(d, n, v);
+  }
+  return d ?? state;
+};
 const stateWith = (self: any, extra: [string, any][]): PyDict => {
   const d = new PyDict();
   const own = excDict(self);
@@ -5433,8 +5473,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
         ? tuple([...args, self.filename])
         : tuple([...args, self.filename, null, self.filename2]);
     }
-    const state = excDict(self);
-    return tuple(state !== null ? [typeOf(self), args, state] : [typeOf(self), args]);
+    return excReduce(self, excDict(self), args);
   });
   // (a C Py_ssize_t there: -1 is unset, as on reading, CORR-D77-5)
   getset(
