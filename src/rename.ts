@@ -2092,7 +2092,7 @@ function varCallsBound(code: string, name: string, to: string): string | null {
     const names = call[2].split(/[\s,]+/).filter(Boolean), as = names.map((v) => (v === name ? to : v));
     const lhs = /^([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*(?:\s*,\s*[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*)*)\s*=\s*((?:\(\s*)*)$/u.exec(code.slice(start, i));
     const closes = lhs ? (lhs[2].match(/\(/g)?.length ?? 0) : 0;
-    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`, "y");
+    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\r?\\n|$)`, "y");
     tail.lastIndex = end;
     if (!tail.test(code)) return null;
     if (lhs) {
