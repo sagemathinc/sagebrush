@@ -721,6 +721,11 @@ newBuiltinModule("_nprandom", (m) => {
       const rng = high - (endpoint ? 0 : 1) - low;
       if (rng >= 0 && rng <= 0xffffffff) return low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
     }
+    if (name === "int64" && !only && Array.isArray(size) && Number.isSafeInteger(low) && Number.isSafeInteger(high)) {
+      // (an int64 array of draws in a range of 32 bits, at once)
+      const rng = high - (endpoint ? 0 : 1) - low;
+      if (rng >= 0 && rng <= 0xffffffff) return fill(size, "int64", () => low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng)), g, lemire ? 4 : 3, low, rng);
+    }
     const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
     const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
     const adjust = endpoint ? 0n : 1n;
