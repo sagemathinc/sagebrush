@@ -1950,7 +1950,8 @@ def Integer(x=0, base=0):
     integral and a rational a whole number (Integer(3.5) and Integer(1/2)
     are TypeErrors: int() would truncate them); a string (or bytes) is read
     as Sage reads it, underscores and spaces ignored, in base 0 (a 0x, 0o or
-    0b prefix, else decimal) or a base from 2 to 36; None is 0.
+    0b prefix, else decimal) or a base from 2 to 36; None is 0.  A list or
+    tuple is read as digits, lowest first, in any base above 1.
 
     EXAMPLES::
 
@@ -1958,6 +1959,8 @@ def Integer(x=0, base=0):
         (7, 123456789012345678901234567890, 1180591620717411303424)
         sage: Integer('-0x1f'), Integer('ff', 16), Integer('1_000'), Integer(4/2), Integer(None)
         (-31, 255, 1000, 2, 0)
+        sage: Integer([1, 2, 3], 10), ZZ((1, 0, 1), 2)  # digits, lowest first
+        (321, 5)
         sage: Integer(3.5)
         Traceback (most recent call last):
         ...
@@ -1970,6 +1973,36 @@ def Integer(x=0, base=0):
     return _int_value(x, base)
 
 
+def _own_sequence(T):
+    """Whether T is one of this library's list and tuple classes that aren't lists in Sage (vectors, factorizations,
+    continued fractions, ...)."""
+    m = str(T.__module__).rpartition(".")[2]
+    return m.startswith(("_sage", "sage_")) and T.__name__ not in ("_Sequence", "_Basis")
+
+
+def _digit(d):
+    """A digit, or a base, as ZZ(d) converts it (Sage refuses oo and NumPy's 0-dimensional arrays with a TypeError)."""
+    T = type(d)
+    if not (T.__module__ == "numpy" and T.__name__ == "ndarray"):
+        try:
+            n = ZZ(d)
+            if isinstance(n, int):
+                return n
+        except OverflowError:
+            if isinstance(d, float):
+                raise
+    raise TypeError("unable to coerce %s to an integer" % T)
+
+
+def _from_digits(v, b):
+    """sum v[i] b^i (neighbours joined in pairs, so a long list isn't quadratic)."""
+    while len(v) > 1:
+        v = [v[i] + v[i + 1]*b if i + 1 < len(v) else v[i] for i in range(0, len(v), 2)]
+        if len(v) > 1:
+            b *= b
+    return v[0] if v else 0
+
+
 def _int_value(x=0, base=0):
     """Integer(x, base) as a Python int (also CPython's Integer class's)."""
     if type(x) is int:
@@ -1978,6 +2011,22 @@ def _int_value(x=0, base=0):
         x = x.decode()
     if isinstance(x, str):
         return _integer_from_str(x, _int_base(base))
+    if isinstance(x, (list, tuple)) and not _own_sequence(type(x)):
+        # (the digits, lowest first; the base must convert to an integer above 1)
+        try:
+            b = 0 if isinstance(base, (str, bytes)) else _digit(base)
+        except (TypeError, ValueError):
+            # (Sage compares first: a base not above 1 is the list's error, another one its own)
+            try:
+                own = bool(base > 1)
+            except TypeError:
+                own = True
+            if own:
+                raise
+            b = 0
+        if b > 1:
+            return _from_digits([d if type(d) is int else _digit(d) for d in x], b)
+        raise TypeError("unable to coerce %s to an integer" % type(x))
     if x is None:
         return 0
     if isinstance(x, bool):
