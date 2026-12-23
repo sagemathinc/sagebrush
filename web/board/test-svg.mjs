@@ -159,6 +159,8 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     ["xMinYMin", halves(par("xMinYMin")), "xMinYMin meet"], ["none, no viewBox", halves(par("none"), ""), "xMidYMid meet"], ["junk", halves(par("xMidYMid fill")), "xMidYMid meet"], ["png", png, "none"]]) {
     const s = boardSvg({ images: { p: { w: 200, h: 100, src } }, nodes: [{ id: "p", x: 0, y: 0, w: 120, h: 90, image: "p" }] }), im = s.svg.match(/<image [^>]*\/>/)?.[0] ?? "";
     const at = ["x", "y", "width", "height", "preserveAspectRatio"].map((k) => (im.match(new RegExp(` ${k}="([^"]*)"`)) ?? [])[1]).join(" ");
+    // (no note behind it, whose white what is transparent in it would show, #10502: the page's own background alone)
+    check((s.svg.match(/<rect /g) ?? []).length === (boardSvg({ nodes: [{ id: "p", x: 0, y: 0, w: 120, h: 90, text: "" }] }).svg.match(/<rect /g) ?? []).length - 1, `a picture alone (${name}): no box drawn behind it`);
     check(at === `0 0 120 90 ${want}` && !s.overflow.length, `a picture alone (${name}) in a box of another shape: placed as the board's <img> places it: ` + JSON.stringify({ at, overflow: s.overflow }));
   }
   const nobytes = boardSvg({ images: { tile: { w: 300, h: 300 } }, nodes: [{ id: "p", x: 0, y: 0, w: 300, image: "tile" }] });

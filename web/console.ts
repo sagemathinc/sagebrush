@@ -19,6 +19,8 @@ export interface Host {
   /** Ctrl+C while code runs: stop it. */
   interrupt(): void;
   sage(): boolean;
+  /** A line for the start of the session, or "". */
+  note?(): string;
   version(): string;
   /** Read out text for screen readers (a live region). */
   announce(text: string): void;
@@ -311,6 +313,7 @@ export function openConsole(el: HTMLElement, host: Host) {
   });
 
   term.write(`sagebrush ${host.version()} — Python 3.14${host.sage() ? " (Sage mode)" : ""}. A fresh, ephemeral session: the notebook's variables are not here.\r\n`);
+  if (host.note?.()) term.write(host.note() + "\r\n");
   term.write("Tab completes, ↑/↓ recall history, Ctrl+C stops running code.\r\n");
   newPrompt(ps1());
   term.focus();

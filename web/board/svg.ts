@@ -733,8 +733,9 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
     const fit = !alone ? "xMidYMid meet" : u?.type !== "image/svg+xml" ? "none" : svgAspect(svgText(u.base64) ?? "");
     const px = alone ? it.x : it.x + sp + 1, pw = alone ? it.w : it.w - 2 * sp - 2, ph = alone ? it.h : c.pic ?? 0;
     if (alone) ty = it.y;
-    if (ph && src !== undefined && picOk(src)) {
-      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src)}" preserveAspectRatio="${fit}"/>`;
+    const drawn = !!ph && src !== undefined && picOk(src);
+    if (drawn) {
+      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src!)}" preserveAspectRatio="${fit}"/>`;
       ty += ph + 8;
     } else if (ph) {
       left.add("pictures (shown as a box)");
@@ -742,7 +743,8 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
       ty += ph + 8;
     }
     body += textBlock(c.ls, it.x + sp + 1, ty, it.w - 2 * sp - 2, centered);
-    out.push(outline(it, fill) + `<g clip-path="url(#c${k})" fill="${TEXT}">${body}</g>`);
+    // (a picture alone, drawn: no note behind it, as on the board: what is transparent in it shows the board)
+    out.push((alone && drawn ? "" : outline(it, fill)) + `<g clip-path="url(#c${k})" fill="${TEXT}">${body}</g>`);
   });
   // stickers: an emoji, as large as the sticker
   for (const s of items.filter((it) => it.kind === "sticker")) {

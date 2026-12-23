@@ -878,6 +878,7 @@ import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
 import { fallbackFiles } from "./notebook/fallback-files.js";
+import { FALLBACK_BASE } from "./notebook/nbformat.js";
 import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/octave-names.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
@@ -2181,7 +2182,9 @@ function sayNotLeft(err) {
   statusEl.textContent = m;
   wsBrowser?.say(m);
 }
-addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); } });
+addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); }
+  // (an opening another took the place of: what the person asked for last is shown, nothing went wrong)
+  else if (ev.reason?.navWon) ev.preventDefault(); });
 // (closing the page while notebooks left have saves still being written,
 // or not kept: the browser asks first, they are only here; the shown
 // one's own saves don't count.  The listener is there only meanwhile: a
@@ -2560,8 +2563,9 @@ async function toggleConsole(show = consoleEl.hidden) {
   consoleKernel = makeKernel(null).kernel;
   consoleNb = createNotebook(document.createElement("div"), { kernel: consoleKernel });
   consoleKernel.start();
-  // (in the notebook's language; its pictures and controls drawn by consoleNb)
-  const kernel = consoleKernel, nb = { get mode() { return window.sagebrush.notebook.mode; }, get output() { return consoleNb.output; } };
+  // (in the notebook's language, a fallback runtime's as Sagebrush's own: there is no such runtime in the console; its
+  //  pictures and controls drawn by consoleNb)
+  const kernel = consoleKernel, nb = { get mode() { const m = window.sagebrush.notebook.mode; return FALLBACK_BASE[m] ?? m; }, get output() { return consoleNb.output; } };
   // (exit(), quit() or Ctrl+D at an empty prompt: this session ends and a new one starts, its pictures gone too)
   const renew = () => new Promise((r) => {
     const box = $("#cplot");
@@ -2586,6 +2590,7 @@ async function toggleConsole(show = consoleEl.hidden) {
     complete: (line) => kernel.ask({ complete: line }, nb.mode, {}).then((m) => [m.matches ?? [], m.prefix ?? ""]),
     interrupt: () => kernel.interrupt(),
     sage: isSage,
+    note: () => { const m = window.sagebrush.notebook.mode; return isFallbackMode(m) ? `The console runs Sagebrush's own ${LANG_NAME[nb.mode]}, not ${LANG_NAME[m]}.` : ""; },
     version: () => kernel.version,
     announce,
   });

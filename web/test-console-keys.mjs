@@ -136,6 +136,16 @@ try {
   k = await ctrl("V", "KeyV", 86);
   ok(k?.key === "V" && k.ctrl && k.prevented === false, `Ctrl+V with Caps Lock ("V"): left to the browser, its paste (${JSON.stringify(k)})`);
   ok(await until(`${LAST} === ">>> xyzSELECTME + 1SELECTME"`, 10000), `...the copied word pasted again (${JSON.stringify(await ev(LAST))})`);
+
+  // a notebook in GNU R, a fallback runtime: the console runs R, Sagebrush's own, and says so (#12596)
+  await send("Page.navigate", { url: base });
+  ok(await until(ready, 60000), "the page is up again");
+  await ev(`(sagebrush.notebook.load({ mode: "gnur", cells: [{ id: "r1", code: "" }] }), document.querySelector('#consolebtn').click(), 1)`);
+  ok(await until("/console ready/.test(document.querySelector('#status').textContent)", 60000) && await waitPrompt(">>>"), "the Console with a GNU R notebook");
+  ok(/The console runs Sagebrush's own R, not .*GNU R/.test((await screen()).replace(/\n/g, " ")), `...says which R it runs (${JSON.stringify(await screen())})`);
+  await type("c(1, 2)");
+  await waitPrompt(">>>");
+  ok(/\[1\] 1 2/.test(await screen()), `...and runs it: c(1, 2) (${JSON.stringify(await screen())})`);
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
