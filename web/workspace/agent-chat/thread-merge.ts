@@ -146,12 +146,13 @@ function both<T extends object>(m: Record<string, T>, t: Record<string, T>, rank
   for (const [k, x] of Object.entries(m)) out[k] = Object.hasOwn(t, k) ? further(x, t[k], rank) : x;
   return out;
 }
-/** A turn's parts with the steers of both copies, each after as many of the turn's own parts as where it went in first. */
-function withSteers(parts: Part[], m: Turn, t: Turn): Part[] {
+/** A turn's parts with the steers of both copies, each after as many of the turn's own parts as where it went in first; of
+ *  two there, the one written first (`when`). */
+function withSteers(parts: Part[], m: Turn, t: Turn, when: (id: string) => number): Part[] {
   const at = new Map<string, number>();
   for (const x of [t, m]) { let n = 0; for (const p of x.parts) if (p.kind === "steer") at.set(p.id, Math.min(at.get(p.id) ?? Infinity, n)); else n++; }
   if (!at.size) return parts;
-  const own = parts.filter((p) => !isSteer(p)), steers = [...at].sort(([a, i], [b, j]) => i - j || (a < b ? -1 : 1));
+  const own = parts.filter((p) => !isSteer(p)), steers = [...at].sort(([a, i], [b, j]) => i - j || when(a) - when(b) || (a < b ? -1 : 1));
   const out: Part[] = [];
   for (let n = 0; n <= own.length; n++) {
     while (steers.length && (steers[0][1] <= n || n === own.length)) out.push({ kind: "steer", id: steers.shift()![0] });
@@ -159,7 +160,7 @@ function withSteers(parts: Part[], m: Turn, t: Turn): Part[] {
   }
   return out;
 }
-function furtherTurn(m: Turn, t: Turn): Turn {
+function furtherTurn(m: Turn, t: Turn, when: (id: string) => number): Turn {
   if (same(m, t)) return t;
   const numbered = m.seq !== undefined && t.seq !== undefined;
   const words = cmp(wordsRank(m, numbered), wordsRank(t, numbered)) > 0 ? m : t;
@@ -177,7 +178,7 @@ function furtherTurn(m: Turn, t: Turn): Turn {
   put("retried", m.retried || t.retried);
   put("here", m.here || t.here);
   for (const k of ["answers", "agent"] as const) put(k, m[k] === undefined ? t[k] : t[k] === undefined ? m[k] : m[k]! < t[k]! ? m[k] : t[k]);
-  out.parts = withSteers(words.parts, m, t);
+  out.parts = withSteers(words.parts, m, t, when);
   out.tools = both(m.tools ?? {}, t.tools ?? {}, toolRank);
   // (a card settled in one copy is never open again)
   out.attention = both(m.attention ?? {}, t.attention ?? {}, (x) => [x.state === "open" ? 0 : 1]);
@@ -186,16 +187,21 @@ function furtherTurn(m: Turn, t: Turn): Turn {
   return c === canon(t) ? t : c === canon(m) ? m : (out as unknown as Turn);
 }
 
-const merge1 = (m: Entry, t: Entry): Entry => (m.kind === "turn" && t.kind === "turn" ? furtherTurn(m, t) : m.kind === "user" && t.kind === "user" ? furtherUser(m, t) : t);
+const merge1 = (m: Entry, t: Entry, when: (id: string) => number): Entry => (m.kind === "turn" && t.kind === "turn" ? furtherTurn(m, t, when) : m.kind === "user" && t.kind === "user" ? furtherUser(m, t) : t);
 
 /** The entries of both copies: every message and turn once, each at its place. */
 export function mergeEntries(mine: Entry[], theirs: Entry[]): Entry[] {
+  let times: Map<string, number> | undefined;
+  const when = (id: string) => {
+    if (!times) { times = new Map(); for (const e of [...mine, ...theirs]) if (e.kind === "user") times.set(e.id, Math.min(times.get(e.id) ?? Infinity, e.time || 0)); }
+    return times.get(id) ?? 0;
+  };
   // (the same ones in the same order at the same places, nearly always: no place is said)
-  if (mine.length === theirs.length && mine.every((e, i) => { const t = theirs[i]; return e === t || (entryKey(e) === entryKey(t) && e.pos === t.pos && timeOf(e) === timeOf(t)); })) return theirs.map((t, i) => (mine[i] === t ? t : merge1(mine[i], t)));
+  if (mine.length === theirs.length && mine.every((e, i) => { const t = theirs[i]; return e === t || (entryKey(e) === entryKey(t) && e.pos === t.pos && timeOf(e) === timeOf(t)); })) return theirs.map((t, i) => (mine[i] === t ? t : merge1(mine[i], t, when)));
   const at = new Map<string, number>(), pm = places(mine), pt = places(theirs), M = new Map(mine.map((e) => [entryKey(e), e]));
   theirs.forEach((e, i) => at.set(entryKey(e), pt[i]));
   mine.forEach((e, i) => at.set(entryKey(e), Math.min(at.get(entryKey(e)) ?? Infinity, pm[i])));
-  const out = theirs.map((t) => { const k = entryKey(t), m = M.get(k); M.delete(k); return m && m !== t ? merge1(m, t) : t; });
+  const out = theirs.map((t) => { const k = entryKey(t), m = M.get(k); M.delete(k); return m && m !== t ? merge1(m, t, when) : t; });
   out.push(...M.values());
   return out.map((e) => [e, entryKey(e)] as const).sort(([, a], [, b]) => at.get(a)! - at.get(b)! || (a < b ? -1 : a > b ? 1 : 0)).map(([e, k]) => placed(e, at.get(k)));
 }
@@ -306,8 +312,8 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   for (const [k, r] of runsOf(mine)) { const o = runs.get(k); runs.set(k, o ? mergeRun(r, o) : r); }
   putRuns(out, runs);
   // (an artifact changed in both: the one of the later turn, then of the later event of it)
-  const turnAt = new Map(entries.map((e, i) => [e.kind === "turn" ? e.turn_id : "", i]));
-  out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id, (x, y) => cmp([turnAt.get(x.turn_id) ?? -1, x.seq ?? 0], [turnAt.get(y.turn_id) ?? -1, y.seq ?? 0]), old);
+  const turnAt = new Map(entries.map((e) => (e.kind === "turn" ? [e.turn_id, e.started || 0] : ["", 0])));
+  out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id, (x, y) => cmp([turnAt.get(x.turn_id) ?? -1, x.turn_id, x.seq ?? 0], [turnAt.get(y.turn_id) ?? -1, y.turn_id, y.seq ?? 0]), old);
   if (mine.closed || theirs.closed) out.closed = mergeList3<string>(base?.closed, mine.closed ?? [], theirs.closed ?? [], (x) => x, undefined, old);
   out.applied_seq = Math.max(mine.applied_seq || 0, theirs.applied_seq || 0);
   // (the messages waiting: those either copy has waiting that the merge has neither sent nor marked not sent; one sent

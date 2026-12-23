@@ -261,8 +261,10 @@ async function sequence(seed, trace) {
     if (s.isRunning(t)) s.interrupt(t);
     if (t.openModel) delete t.openModel; else t.openModel = true;
     s.save();
+    // (what waits there is for that one now, as the person chose; some goes at once)
+    for (const e of s.queues.get(C) ?? []) if (e.to?.here) aim(e, tab);
     s.agentChanged?.(t);
-    // (what waits there is for that one now, as the person chose)
+    if (!has.store) for (const x of tabs) for (const e of x.s.queues.get(C) ?? []) answered.add(e.id);
     for (const e of s.queues.get(C) ?? []) aim(e);
   };
   /** Which agent, and which run of it, a message is for, as the person last said: the one connected as they wrote or sent it,
@@ -377,6 +379,9 @@ async function sequence(seed, trace) {
       if (paged && e.outcome && its && !(turn.endSeq <= Math.max(its.agent_gap ? its.agent_gap.after : its.agent_seq, its.agent_gap?.turns.find((g) => g.id === e.turn_id)?.last ?? 0))) cut.add(e.turn_id);
       const marks = turn.texts.map((x) => x.mark);
       let at = -1;
+      // (what the turn went on without, shown before the log could be asked, has no place in it any more)
+      const went = its?.agent_gap?.turns.find((g) => g.id === e.turn_id)?.last ?? 0, has = went ? shown(e) : [];
+      for (const x of turn.texts) if (x.seq <= went && !has.includes(x.mark)) holes.add(x.mark);
       for (const x of shown(e)) {
         const i = marks.indexOf(x);
         if (i < 0) fail("text in another turn", { turn: e.turn_id, x });
@@ -424,7 +429,7 @@ async function sequence(seed, trace) {
     if (c && s.held.size && s.held.get(C).items.length) return;
     if (s.isRunning(t)) fail("nothing runs, but the chat is running", { page: !!t.openModel });
     // (another tab is at work there, or has been and hasn't kept it yet: what it may have sent waits)
-    if (has.store && tab.st.liveElsewhere().has(C)) return;
+    if (has.store && (tab.st.liveElsewhere().has(C) || s.again.size)) return;
     // (what waits in another tab is that tab's to send, where the page's agent answers, or till this one hears of it)
     // (nor is what was written for the agent that isn't connected here this tab's)
     const mine = (id) => { const to = t.entries.find((e) => e.id === id)?.to; return !to?.agent || t.openModel || to.agent === side.name; };

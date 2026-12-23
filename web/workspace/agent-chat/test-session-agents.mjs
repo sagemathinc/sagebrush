@@ -1,0 +1,280 @@
+// ci: web-runner order=373 runner=bun
+// Two tabs of one browser, each paired with an agent of its own, over the one store of chats (web/workspace/agent-chat/
+// session.ts, thread-merge.ts, thread-store.ts), in simulated time: a message queued for one agent never goes to the other,
+// however long that one is lost, or closed, or about to begin; only its own log says that it hasn't gone; what no one will
+// send says so and is the person's to send or remove; and tabs with nothing running write nothing.
+//   bun web/workspace/agent-chat/test-session-agents.mjs
+const { ChatSession, HELD_MS } = await import("./session.ts");
+const { ChatStore, memoryBackend } = await import("./thread-store.ts");
+
+const results = [];
+const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 900)); };
+
+// (the timers, run by hand)
+let now = 0, timerId = 0, timers = new Map();
+const immediate = globalThis.setImmediate;
+globalThis.setTimeout = (f, ms = 0) => (timers.set(++timerId, { at: now + ms, f }), timerId);
+globalThis.clearTimeout = (i) => void timers.delete(i);
+Date.now = () => 1e12 + now;
+const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => immediate(r)); };
+const pass = async (ms, each) => {
+  const end = now + ms;
+  await settle();
+  for (;;) {
+    let next;
+    for (const [i, x] of timers) if (x.at <= end && (!next || x.at < next[1].at)) next = [i, x];
+    if (!next) break;
+    timers.delete(next[0]);
+    now = Math.max(now, next[1].at);
+    next[1].f();
+    await settle();
+    each?.();
+  }
+  now = end;
+};
+
+const browser = () => {
+  const db = memoryBackend(), kv = new Map(), ears = new Set();
+  const local = { getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => void kv.set(k, String(v)), removeItem: (k) => void kv.delete(k), key: (i) => [...kv.keys()][i] ?? null, get length() { return kv.size; } };
+  const E = { db, kv, writes: 0 };
+  E.open = async (name, { saved, demo } = {}) => {
+    const dead = new Promise(() => {}), tab = { name, pairing: null, demos: [] }, on = (f) => (...a) => (tab.dead ? dead : f(...a));
+    const st = (tab.st = await ChatStore.open({
+      backend: { kind: "memory", all: on(db.all), get: on(db.get), meta: on(db.meta), update: on((ids, f) => db.update(ids, (c) => { const r = f(c); E.writes += r.put.length; return r; })) },
+      channel: { post: (m) => { for (const e of ears) if (e.tab !== tab && !e.tab.gone) e.f(structuredClone(m)); }, listen: (f) => void ears.add({ tab, f }) }, local, tab: name,
+    }));
+    const others = st.liveElsewhere();
+    tab.s = new ChatSession({
+      load: () => st.loaded, elsewhere: () => st.liveElsewhere(), pairing: () => tab.pairing, mayDemo: (t) => !!t.openModel, inPage: (t) => !!t.openModel, emitted() {}, changed() {}, notSent: (w) => (tab.notSent = w),
+      localAgent: (id) => (tab.s?.state.threads.find((t) => t.id === id)?.openModel ? "Model" : null),
+      demo: (prompt, emit) => { let done; const d = { prompt, emit, interrupt() {}, answer() {}, done: new Promise((r) => (done = r)), end() { emit({ type: "turn_finished", outcome: "completed" }); done(); } }; tab.demos.push(d); return d; },
+      store: (x) => { if (tab.gone) return; st.setLive(x.threads.flatMap((t) => (tab.s.isRunning(t) ? [t.id, ...tab.s.turnsHere(t)] : []))); saved?.(tab, x); st.save(x); },
+    });
+    st.handlers({ changed: (i, r) => { if (!tab.gone) tab.s.merged(i, r); } });
+    st.attach(tab.s.state);
+    tab.s.endInterrupted((id) => others.has(id));
+    tab.t = (text = "m1") => tab.s.state.threads.find((t) => t.entries.some((e) => e.text === text));
+    tab.msg = (text) => tab.t(text)?.entries.find((e) => e.text === text);
+    /** The tab closed; what it was writing isn't written. */
+    tab.close = () => { tab.agent?.gone(); st.pagehide(); tab.dead = tab.gone = true; };
+    return tab;
+  };
+  return E;
+};
+/** An agent that keeps a log, connected to one tab at a time. */
+const agent = (name, instance) => {
+  const A = { name, instance, log: [], turn: null, inbox: [], n: 0, got: [], delay: 0, mute: false };
+  let seq = 0;
+  const write = (method, params) => { const e = { seq: ++seq, method, params }; A.log.push(e); return e; };
+  const down = (method, params) => { const p = A.pair; setTimeout(() => p && p.tab.pairing === p && !p.tab.gone && p.tab.s.onAgent(method, structuredClone(params), p), 5); };
+  A.say = (event) => { const e = write("turn.event", { conversation: A.turn.C, turn_id: A.turn.id, event }); down("turn.event", { ...e.params, seq: e.seq }); };
+  const start = (m) => { A.turn = { id: `${name}-T${++A.n}`, C: m.conversation }; A.say({ type: "turn_started" }); A.say({ type: "message_revised", message: "m", revision: 1 }); A.say({ type: "text_delta", message: "m", revision: 1, text: "answer to " + m.text }); };
+  A.finish = () => { A.say({ type: "turn_finished", outcome: "completed" }); A.turn = null; if (A.inbox.length) start(A.inbox.shift()); };
+  const hears = (m, p) => {
+    if (m === "chat.message") { A.got.push(p.text); write("chat.message", p); if (A.turn) A.inbox.push(p); else setTimeout(() => start(p), A.delay); }
+    if (m === "chat.interrupt" && A.turn) A.finish();
+    if (m === "chat.resume" && !A.mute) {
+      const same = !p.instance || p.instance === A.instance, events = A.log.filter((e) => e.params.conversation === p.conversation && (!same || e.seq > p.after));
+      down("chat.replay", { conversation: p.conversation, instance: A.instance, last: events.at(-1)?.seq ?? 0, ...(same ? {} : { reset: true }), running: A.turn?.C === p.conversation ? [A.turn.id] : [], events, done: true });
+    }
+  };
+  A.connect = (tab) => {
+    const p = (A.pair = { tab, state: "granted", link: null, hello: { agent: { name }, features: ["chat.resume", "chat.steer"], log: { instance: A.instance } }, notify: (m, q) => p.notifyWhy(m, q) === "ok",
+      notifyWhy: (m, q) => { if (p.state !== "granted") return "closed"; setTimeout(() => hears(m, structuredClone(q)), 5); return "ok"; } });
+    tab.pairing = p;
+    tab.agent = A;
+    tab.s.resume();
+  };
+  A.gone = () => { if (A.pair) A.pair.state = "closed"; };
+  A.drop = () => { const p = A.pair; A.gone(); p.tab.s.endLive(true); p.tab.pairing = null; };
+  /** The agent starts again: another run, with no log. */
+  A.again = (run) => { A.instance = run; A.log = []; seq = 0; A.turn = null; A.inbox = []; };
+  return A;
+};
+const R1 = "1".repeat(16), R2 = "2".repeat(16), R3 = "3".repeat(16);
+/** Tab A with one agent, m1 running there; tab B, on a chat of its own, with the other. */
+const two = async (o = {}) => {
+  now = 0; timers = new Map();
+  const E = browser(), c1 = agent("Claude", R1), c2 = agent("Other agent", R2), a = await E.open("A", o);
+  c1.connect(a);
+  a.s.submit("m1", "sent");
+  await pass(600);
+  const b = await E.open("B", o);
+  if (o.other !== false) { b.s.newThread(); c2.connect(b); }
+  await pass(1000);
+  return { E, c1, c2, a, b };
+};
+const kept = (t) => t.entries.map((e) => e.text ?? `${e.turn_id}:${e.outcome ?? (e.away ? "away" : "running")}`);
+
+// ---- the first agent lost, and back after a while: its queued message goes to it, once, and never to the other
+for (const gap of [0, 100, 1000, 2000, 2500, 3000, 3500, 5000, 40_000]) for (const over of [true, false]) {
+  const { E, c1, c2, a, b } = await two();
+  a.s.submit("m2 for Claude", "queued");
+  await pass(over ? 1000 : 50);
+  c1.drop();
+  await pass(gap);
+  // (its turn went on, or ended, meanwhile)
+  if (over) { c1.pair = null; c1.finish(); }
+  c1.connect(a);
+  await pass(4000);
+  if (!over) { c1.finish(); await pass(4000); }
+  check(c1.got.join() === "m1,m2 for Claude" && !c2.got.length && b.msg("m2 for Claude").mode === "sent", `lost for ${gap} ms, its turn ${over ? "over" : "going on"}: the message goes to its own agent, once`, { c1: c1.got, c2: c2.got });
+  while (c1.turn) { c1.finish(); await pass(500); }
+  await pass(100_000);
+  const n = E.writes;
+  await pass(10_000);
+  check(E.writes === n && JSON.stringify(a.t()) === JSON.stringify(b.t()), `…and both tabs have one copy, written no more (${gap} ms)`, { n: E.writes - n, a: a.t(), b: b.t() });
+}
+
+// ---- lost for good, or its tab closed: the message waits in the other tab, which says for whom, and is the person's
+for (const how of ["lost", "closed"]) for (const wait of [0, 100, 2000, 6000]) for (const then of ["send", "remove", "back"]) {
+  const { E, c1, c2, a, b } = await two();
+  a.s.submit("m2 for Claude", "queued");
+  await pass(wait);
+  if (how === "lost") c1.drop(); else a.close();
+  await pass(200_000);
+  // (a tab closed at once keeps what it hadn't written in its journal: the next page has it)
+  const B = b.msg("m2 for Claude") ? b : await (async () => { c2.gone(); b.close(); const x = await E.open("B2"); c2.connect(x); await pass(1000); return x; })();
+  const e = B.msg("m2 for Claude"), t = B.t("m2 for Claude"), w = B.s.waitsFor(t, e);
+  check(c1.got.join() === "m1" && !c2.got.length, `${how} after ${wait} ms: the other agent isn't sent the message`, c2.got);
+  check(e.mode === "queued" && !e.unsent && w?.agent === "Claude" && w.free && B.s.sendsTo(t, e) === "Other agent", "…it waits, for whom it says, the person's to send or remove", { e, w });
+  if (then === "send") {
+    B.s.sendUnsent(t, e.id);
+    await pass(1000);
+    check(c2.got.join() === "m2 for Claude" && e.mode === "sent" && !e.to && turnOf(t, "Other agent")?.agent === "Other agent", "the person sends it from there: to the agent there is", { got: c2.got, e });
+  } else if (then === "remove") {
+    B.s.removeUnsent(t, e.id);
+    await pass(1000);
+    check(!B.msg("m2 for Claude") && !c2.got.length, "the person removes it: gone");
+  }
+  if (how === "lost") {
+    c1.pair = null;
+    c1.finish();
+    c1.connect(a);
+    await pass(100_000);
+    check(c1.got.join() === (then === "back" ? "m1,m2 for Claude" : "m1") && (then === "remove" ? !a.msg("m2 for Claude") : a.msg("m2 for Claude").mode === "sent"), then === "back" ? "its agent back: it goes there" : "…and its own agent, back, isn't sent it too", { got: c1.got, t: kept(a.t()) });
+  }
+}
+function turnOf(t, name) { return t.entries.findLast((e) => e.kind === "turn" && e.agent === name); }
+
+// ---- nothing lost: a turn ends and the next message goes, however long the agent takes to begin; at no write is the
+// message out of the queue and the chat not running
+for (const other of [true, false]) for (const delay of [0, 100, 350, 1500]) {
+  const bad = [];
+  const { c1, c2, a, b } = await two({ other, saved: (tab, x) => { if (tab.name !== "A") return; const t = x.threads.find((t) => t.entries.some((e) => e.text === "m2")), m = t?.entries.find((e) => e.text === "m2"); if (m && m.mode === "sent" && !tab.s.isRunning(t) && !t.entries.some((e) => e.kind === "turn" && e.answers === m.id)) bad.push(kept(t)); if (m && m.mode === "queued" && !t.queue?.includes(m.id)) bad.push("in no queue"); } });
+  a.s.submit("m2", "queued");
+  a.s.submit("m3", "queued");
+  await pass(1000);
+  c1.delay = delay;
+  for (let i = 0; i < 3; i++) { c1.finish(); await pass(delay + 800); }
+  check(c1.got.join() === "m1,m2,m3" && !c2.got.length && !bad.length, `an answer that begins ${delay} ms late, the other tab ${other ? "with another agent" : "with none"}: each message once, to its own, no moment between`, { c1: c1.got, c2: c2.got, bad });
+  await pass(100_000);
+  check(kept(a.t()).join() === kept(b.t()).join() && !a.t().queue, "…and both tabs show the same", [kept(a.t()), kept(b.t())]);
+}
+
+// ---- the same agent: another tab takes a closed tab's queue over once connected to that very run, whose log says the
+// message hasn't gone; not on another run, nor when the log doesn't come
+for (const [what, run, mute] of [["the same run", R1, false], ["another run", R3, false], ["the same run, its log not coming", R1, true]]) {
+  const { c1, a, b } = await two({ other: false });
+  a.s.submit("m2", "queued");
+  await pass(1000);
+  a.close();
+  c1.pair = null;
+  c1.finish();
+  if (run !== R1) c1.again(run);
+  await pass(100_000);
+  c1.mute = mute;
+  c1.connect(b);
+  await pass(2 * HELD_MS);
+  const e = b.msg("m2"), goes = run === R1 && !mute;
+  check(c1.got.join() === (goes ? "m1,m2" : "m1") && (goes ? e.mode === "sent" : e.unsent === true && e.unsent_why === (run === R1 ? undefined : "run") && !b.t().queue), `${what}: ${goes ? "it goes, once" : "it is left to the person"}`, { got: c1.got, e });
+  if (goes) continue;
+  b.s.sendUnsent(b.t(), e.id);
+  await pass(1000);
+  // (while a turn of the agent's is away, whose end only that log would say, it waits for that)
+  check(mute ? c1.got.join() === "m1" && b.s.isAway(b.t()) && !e.unsent && b.t().queue?.length === 1 : c1.got.join() === "m1,m2" && e.mode === "sent", mute ? "…whose Send waits for the turn that is away" : "…whose Send sends it", { got: c1.got, e });
+}
+
+// ---- a record of a page that didn't say whom a message was for: sent by no tab by itself, whichever agent it has
+for (const name of ["Claude", "Other agent"]) {
+  now = 0; timers = new Map();
+  const E = browser(), c = agent(name, name === "Claude" ? R1 : R2), T = { id: "c", title: "c", agent: true, agent_instance: R1, agent_seq: 0, applied_seq: 0, artifacts: [], queue: ["q"], entries: [{ kind: "user", id: "u", text: "m1", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T", state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: 2, agent: "Claude", answers: "u" }, { kind: "user", id: "q", text: "old", mode: "queued", time: 3 }] };
+  await E.db.update(["c"], () => ({ put: [{ id: "c", rev: 1, at: 1, json: JSON.stringify(T) }] }));
+  const x = await E.open("A");
+  c.connect(x);
+  await pass(100_000);
+  check(!c.got.length && x.msg("old").unsent === true && !x.t().queue, `an old record's queued message isn't sent by itself to ${name}`, { got: c.got, e: x.msg("old") });
+}
+
+// ---- two agents at work in one chat at once: each its own turns; one that is lost leaves the other's alone
+{
+  const { c1, c2, a, b } = await two();
+  b.s.select(b.t().id);
+  b.s.submit("n1 for the other", "sent");
+  await pass(1000);
+  const of = (t) => t.entries.filter((e) => e.kind === "turn").map((e) => `${e.agent}:${e.outcome ?? (e.away ? "away" : "running")}:${e.parts.map((p) => p.text).join("")}`).join("|");
+  check(c1.got.join() === "m1" && c2.got.join() === "n1 for the other" && a.s.isRunning(a.t()) && b.s.isRunning(b.t()), "each agent has its own message", [c1.got, c2.got]);
+  c1.drop();
+  c2.say({ type: "text_delta", message: "m", revision: 1, text: ", more" });
+  await pass(1000);
+  check(of(b.t()) === "Claude:away:answer to m1|Other agent:running:answer to n1 for the other, more" && of(a.t()) === of(b.t()), "one lost: its turn is away, the other's goes on", [of(a.t()), of(b.t())]);
+  c1.say({ type: "text_delta", message: "m", revision: 1, text: ", and more" });
+  c2.finish();
+  c1.connect(a);
+  await pass(1000);
+  c1.finish();
+  await pass(100_000);
+  check(of(a.t()) === "Claude:completed:answer to m1, and more|Other agent:completed:answer to n1 for the other, more" && of(a.t()) === of(b.t()), "back: each turn whole, with its own end, in both tabs", [of(a.t()), of(b.t())]);
+  check(a.t().agent_runs || b.t().agent_runs, "the chat keeps its place in both logs");
+}
+
+// ---- many chats, both tabs connected, nothing running: nothing is written, for ten seconds or a minute
+{
+  now = 0; timers = new Map();
+  const E = browser(), c1 = agent("Claude", R1), c2 = agent("Other agent", R2), a = await E.open("A");
+  c1.connect(a);
+  for (let i = 0; i < 20; i++) { if (i) a.s.newThread(); a.s.submit("m" + i, "sent"); await pass(50); c1.finish(); await pass(20); }
+  await pass(1500);
+  const b = await E.open("B");
+  c2.connect(b);
+  await pass(10_000);
+  const n = E.writes;
+  await pass(10_000);
+  const ten = E.writes - n;
+  await pass(60_000);
+  check(ten === 0 && E.writes === n, "20 chats in two tabs with an agent each, nothing running: no write in ten seconds, nor in a minute", { ten, minute: E.writes - n });
+}
+
+// ---- an agent in the page answers in one tab, its messages queued: the other, watching, never shows a turn as interrupted
+{
+  now = 0; timers = new Map();
+  const E = browser(), a = await E.open("A"), t = a.s.current();
+  t.openModel = true;
+  a.s.submit("m1", "sent");
+  await pass(500);
+  const b = await E.open("B"), seen = new Set();
+  a.s.submit("m2", "queued");
+  const watch = () => { for (const e of b.t()?.entries ?? []) if (e.kind === "turn") seen.add(e.outcome ?? "running"); };
+  for (let i = 0; i < 2; i++) { const d = a.demos[i]; d.emit({ type: "message_revised", message: "m", revision: 1 }); d.emit({ type: "text_delta", message: "m", revision: 1, text: "words" }); await pass(1000, watch); d.end(); await pass(2000, watch); }
+  check([...seen].sort().join() === "completed,running" && b.demos.length === 0 && a.demos.length === 2, "a tab that watches shows each turn running, then completed", [...seen]);
+}
+
+// ---- a chat kept with a gap in the agent's log, gone on with by a page that knows no gaps: no words twice
+{
+  now = 0; timers = new Map();
+  const E = browser(), c = agent("Claude", R1);
+  const T = { id: "c", title: "c", agent: true, agent_instance: R1, agent_seq: 6, agent_gap: { after: 2, turns: [{ id: "Claude-T1", last: 4 }] }, applied_seq: 9, artifacts: [], entries: [{ kind: "user", id: "u", text: "m1", mode: "sent", time: 1 }, { kind: "turn", turn_id: "Claude-T1", parts: [{ kind: "message", id: "m", revision: 0, text: "2 4 5 6 " }], tools: {}, attention: {}, state: "running", agent: "Claude", away: true, answers: "u", started: 2 }] };
+  await E.db.update(["c"], () => ({ put: [{ id: "c", rev: 1, at: 1, json: JSON.stringify(T) }] }));
+  c.turn = { id: "Claude-T1", C: "c" };
+  c.say({ type: "turn_started" });
+  for (const k of [2, 3, 4, 5, 6]) c.say({ type: "text_delta", message: "m", revision: 0, text: k + " " });
+  const x = await E.open("A");
+  c.connect(x);
+  c.say({ type: "text_delta", message: "m", revision: 0, text: "7 " });
+  await pass(2000);
+  check(x.t().entries[1].parts[0].text === "2 4 5 6 7 " && !x.t().agent_gap, "a gap that another page went on from: no words twice", x.t());
+}
+
+const failed = results.filter(([ok]) => !ok).length;
+console.log(failed ? `test-session-agents: ${failed} failed of ${results.length}` : `ok: the agents chat's session with an agent in each of two tabs, ${results.length} checks`);
+process.exit(failed ? 1 : 0);
