@@ -187,13 +187,58 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+# (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field)
+_UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
+
+
+def _fraction_meet(a, b, R, op, reverse):
+    """The fraction a over the ring R and b in the fraction field where Sage's coercion has them meet, (a,
+    None) where there is none, or None for a b left to _pair's other rules.  R's own conversion takes much
+    more: it read GF(5)['x']'s x, or QQ['x']'s, as y, and GF(7)(3) as 3 in GF(5)."""
+    fraction = isinstance(b, FractionFieldElement)
+    p = b._num if fraction else b
+    kind = type(p).__name__
+    if not fraction and _finite_polynomial(R, b):
+        return None
+    if kind in _UNIVARIATE:
+        S = p.parent()
+        if S == R:
+            return (a, b) if fraction else None
+        if op == "/" and not reverse and not fraction and not S.is_integral_domain():
+            return a, None
+        other = S.gen()
+    elif fraction:
+        return None
+    elif kind == "PolynomialInexact" and p.parent().variable_name() != R.variable_name():
+        return a, None
+    elif kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+        other = b
+    elif kind == "str" or R.characteristic() and not isinstance(b, (int, _F)) and not (kind == "float" and not b) and kind not in ("MPolynomial", "MFraction", "_TowerPolynomial"):
+        return a, None  # (a number, a series or a symbol of characteristic 0)
+    else:
+        return None
+    try:
+        P = (R.gen() + other).parent()
+        if P.variable_name() != R.variable_name() or type(P.gen()).__name__ not in _UNIVARIATE:
+            return a, None
+        F = P.fraction_field()
+        lift = lambda q: F(P(q._num), P(q._den))
+        return lift(a), lift(b) if fraction else F(P(b))
+    except (TypeError, ValueError, AttributeError):
+        return a, None
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
     R = a._num.parent() if fraction else a._S._R
-    if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
+    if fraction and type(b) is not int and type(a._num).__name__ in _UNIVARIATE:
+        m = _fraction_meet(a, b, R, op, reverse)
+        if m is not None:
+            return m
+    if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
         K, k = b.parent(), R.base_ring()
-        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
+        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ in ("_RelativeElement", "_TowerElement") and k is K.base_field():
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
             return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
@@ -245,6 +290,8 @@ def _foreign_nf_operand(o, R):
     if not (k is sa.QQ or k is sa.ZZ or nf(k)):
         return False
     import _sage_nf
+    if _sage_nf._is_container(o):
+        return True
     if isinstance(o, _sage_nf.NumberFieldElement):
         return o._K is not k
     try:
@@ -556,7 +603,7 @@ class FractionFieldElement:
                 return self._flat_fraction() == o._flat_value()
         self, o = _pair(self, o, "==")
         if o is None:
-            return False
+            return NotImplemented
         try:
             return self._num * o._den == o._num * self._den
         except TypeError:
@@ -1557,6 +1604,21 @@ class QuotientElement:
         return type(self)(self._S, r)
 
     def __invert__(self):
+        R = self._S._R
+        if R.base_ring() is _sa().ZZ:
+            # ZZ[x] division need not lower the degree. For a monic
+            # modulus the reduced inverse over QQ is unique and belongs
+            # to the integral quotient exactly when it is integral.
+            if abs(self._S._f.leading_coefficient()) != 1:
+                raise NotImplementedError("inversion requires a unit leading coefficient")
+            Q = _sa().QQ[R.variable_name()]
+            try:
+                inv = _inverse_mod(Q(self._p), Q(self._S._f))
+            except ZeroDivisionError:
+                raise ArithmeticError("not invertible") from None
+            if any(_F(c).denominator != 1 for c in inv.list()):
+                raise ArithmeticError("not invertible")
+            return self._S(inv.list())
         return type(self)(self._S, _inverse_mod(self._p, self._S._f))
 
     def _divide(self, o, reverse):
