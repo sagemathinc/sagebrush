@@ -1765,6 +1765,9 @@ class _Subgroup(PermutationGroup):
         return self._ambient
 
 
+_Center = _Subgroup  # (pickles made before centers were a _Subgroup name this class)
+
+
 def _same_positions(g, group):
     """The element of a group that moves the same positions as g. Equal groups can have different labels."""
     if g._labels() == group._labels:

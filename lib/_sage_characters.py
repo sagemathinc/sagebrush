@@ -302,7 +302,7 @@ class ClassFunction:
             raise AttributeError("expected a permutation group element")
         try:
             return self._v[self._group._class_index(g)]
-        except ValueError:
+        except (ValueError, KeyError):
             from sage_all import GAPError
             raise GAPError("argument outside the character domain") from None
 
