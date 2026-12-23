@@ -4,6 +4,11 @@
   "owner": "number theory",
   "reason": "dispatch for the maximal ideal predicate in ZZ, no resource check"
  },
+ "lib/_sage_frac.py :: QuotientElement.__invert__ :: raise NotImplementedError(\"inversion requires a unit leading coefficient\") #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "A unit leading coefficient is an algebraic requirement for reduction over ZZ."
+ },
  "lib/_sage_frac.py :: QuotientRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "fraction fields and quotients",

@@ -235,12 +235,12 @@ def _pair(a, b, op, reverse=False):
     No common parent is Sage's TypeError, except that == is then False."""
     if type(b) is type(a) and (b._S is a._S if isinstance(a, QuotientElement) else b._num.parent() is a._num.parent()):
         return a, b
-    if isinstance(a, FractionFieldElement) and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
+    if isinstance(a, FractionFieldElement) and type(b).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
         R = a._num.parent()
         K, k = b.parent(), R.base_ring()
-        if (k is _sa().QQ or k is _sa().ZZ) and b._is_rational():
+        if (k is _sa().QQ or k is _sa().ZZ) and type(b).__name__ != "_TowerElement" and b._is_rational():
             return _meet_fraction(a, b._rational_())  # (over QQ, as Sage: K(2)/X is 2/X)
-        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
+        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ in ("_RelativeElement", "_TowerElement") and k is K.base_field():
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
             return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
@@ -419,6 +419,8 @@ def _foreign_nf_operand(o, R):
     if not (k is sa.QQ or k is sa.ZZ or nf(k)):
         return False
     import _sage_nf
+    if _sage_nf._is_container(o):
+        return True
     if isinstance(o, _sage_nf.NumberFieldElement):
         return o._K is not k
     try:
@@ -687,8 +689,7 @@ class FractionFieldElement:
                 return self._flat_fraction() == o._flat_value()
         self, o = _pair(self, o, "==")
         if o is None:
-            # (a multivariate polynomial or fraction answers itself)
-            return NotImplemented if type(x).__name__ in ("MPolynomial", "MFraction") else False
+            return NotImplemented
         try:
             return self._num * o._den == o._num * self._den
         except TypeError:
@@ -1750,6 +1751,9 @@ class QuotientElement:
     def __invert__(self):
         if not self._p and type(self._S) is not QuotientRing_:
             raise ZeroDivisionError("number field element division by zero")
+        if self._S._R.base_ring() is _sa().ZZ and abs(self._S._f.leading_coefficient()) != 1:
+            # (ZZ[x] division need not lower the degree)
+            raise NotImplementedError("inversion requires a unit leading coefficient")
         return type(self)(self._S, _inverse_in(self._p, self._S._f))
 
     def _divide(self, o, reverse):
