@@ -1,0 +1,12 @@
+{
+ "engine/arith/examples/wide_mat_bench.rs :: main :: let mut md = vec![u64::MAX; l]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ },
+ "engine/arith/examples/wide_mat_bench.rs :: t :: let mut best = f64::MAX; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: the wide product's agreement, refusals, reservation, allocation, Stop and prime-list tests; refuses nothing itself"
+ }
+}
