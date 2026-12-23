@@ -671,8 +671,8 @@ const docA = "0123456789ab";
   const wide = JSON.stringify({ t: "x", req: 2, pad: "é".repeat(max / 2) });
   ok(wide.length < max && Buffer.byteLength(wide) > max, "(a message under the limit in characters, over it in bytes)");
   s.ws.send(wide);
-  await new Promise((r) => setTimeout(r, 500));
-  ok(s.closed === 1009, "is closed with 1009: the limit is in UTF-8 bytes");
+  const code = await s.whenClosed();
+  ok(code === 1009, "is closed with 1009: the limit is in UTF-8 bytes: " + code);
 }
 
 // ---- blobs: upload, reads, pins (§4.3, §5.4)
