@@ -148,7 +148,7 @@ campaign: try {
   const originalPng = await b.eval('sagebrush.notebook.snapshot().cells[0].outputs[0].data["image/png"]');
   // (the browser's own print can't wait: the picture it prints follows a zoom by itself, the notebook's saved one unchanged)
   const still = 'sagebrush.notebook.root.querySelector(".sb-plotly-static").src';
-  for (const [what, act] of [["a zoom", 'Plotly.relayout(p, {"xaxis.range":[1.2,1.4]})'], ["a trace hidden from the legend", 'Plotly.restyle(p, {visible:"legendonly"}, [1])']]) {
+  for (const [what, act] of [["a button's update", 'Plotly.update(p, {opacity:0.4}, {"yaxis.range":[0,3]}, [0])'], ["a zoom", 'Plotly.relayout(p, {"xaxis.range":[1.2,1.4]})'], ["a trace hidden from the legend", 'Plotly.restyle(p, {visible:"legendonly"}, [1])']]) {
     const drawn = await b.eval(still);
     await b.eval(`(() => { const p = sagebrush.notebook.root.querySelector(".sb-plotly-live"); return ${act}.then(() => true); })()`);
     let after = drawn;
@@ -156,6 +156,13 @@ campaign: try {
     check(after !== drawn, `after ${what}, the browser's own print has the view shown`);
     check(originalPng === await b.eval('sagebrush.notebook.snapshot().cells[0].outputs[0].data["image/png"]'), `...and ${what} changes nothing saved`);
   }
+  // (a page of figures isn't drawn again for each change of the window's size)
+  const before2 = await b.eval(still);
+  await b.eval(`(() => { const e = sagebrush.notebook.root.querySelector("sb-plotly-output"); e.style.width = "320px"; return true; })()`);
+  await b.until('sagebrush.notebook.root.querySelector(".sb-plotly-live")._fullLayout.width <= 320', 10_000);
+  await sleep(1500);
+  check(before2 === await b.eval(still), "a change of size alone draws no new picture");
+  await b.eval(`(() => { sagebrush.notebook.root.querySelector("sb-plotly-output").style.width = ""; return true; })()`);
   await b.eval('Plotly.relayout(sagebrush.notebook.root.querySelector(".sb-plotly-live"), {"title.text":"Print current view"}).then(() => true)');
   await b.eval('sagebrush.notebook.imagesReady().then(() => true)');
   check(originalPng !== await b.eval('sagebrush.notebook.snapshot().cells[0].outputs[0].data["image/png"]'), "export preparation captures the current relayout rather than a stale image");

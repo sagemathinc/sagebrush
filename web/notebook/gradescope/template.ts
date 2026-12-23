@@ -228,22 +228,31 @@ export async function openTemplate(host: Host): Promise<void> {
     const key = nb.docKey;
     const metadata = withOutline(doc().metadata, outline), written = readOutline(metadata);
     nb.setMeta({ metadata });
+    // (this document's own failure, asked of the notebook once the page shows another: what saved() says is then about
+    // any of its documents, and it says nothing of a write kept only as a copy)
+    const said = (x: unknown) => `Not saved: ${(x as Error)?.message ?? x}`;
+    const gone = () => (key !== undefined && nb.docKey !== key ? nb.saveFailure?.(key) ?? null : null);
     const done = (async () => {
       try {
         await nb.saved?.();
         // (the notebook saved: every document's writes, those of documents left too)
         failed.clear();
+        const own = gone();
+        if (own) failed.set(mine, said(own));
       } catch (e) {
         // (the notebook says whose failure it is: one of a notebook left behind (left) names it, and saved() names only
         // the first; it is this write's if it names this document, else the notebook says whether this document's
         // own saves failed (it may have saved); a notebook that names no document: this write's, if made through a
         // store no longer shown (this document's opened before too). Any other failure is the document shown's)
         const left = (e as { left?: unknown })?.left;
-        const said = (x: unknown) => `Not saved: ${(x as Error)?.message ?? x}`;
         if (left) {
           const own = key === undefined ? (mineStore !== nb.store ? e : null) : left === key ? e : nb.saveFailure?.(key) ?? null;
           if (own) failed.set(mine, said(own));
-        } else failed.set(docOf(nb), said(e));
+        } else {
+          failed.set(docOf(nb), said(e));
+          const own = gone();
+          if (own) failed.set(mine, said(own));
+        }
       }
     })();
     const w = { done, outline: written && !("error" in written) ? written : null };

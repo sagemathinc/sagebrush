@@ -936,6 +936,22 @@ try {
     }
   }
 
+  // through the notebook's own save queue: A's template left open while its outline is written, the page showing B by
+  // then.  A's write fails, and again when sent once more (its text then kept as a copy only), B's own failing or not:
+  // never "Saved"; A's written: Saved
+  for (const [aOk, bOk] of [[false, true], [false, false], [true, true]]) {
+    const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` });
+    await ev(`(async () => { const s = window.__gsMk("rA", ${JSON.stringify(docOfName("A"))}); await sagebrush.notebook.attach(s); s.mode = "hold"; return 1; })()`);
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000);
+    await click("Save outline");
+    await ev(`(async () => { const s = window.__gsMk("rB", ${JSON.stringify(docOfName("B"))}); await sagebrush.notebook.attach(s); s.mode = "${bOk ? "ok" : "fail"}"; sagebrush.notebook.setMeta({ metadata: { x: 1 } }); window.__gsStores.rA.release("${aOk ? "ok" : "fail"}"); return 1; })()`);
+    await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    const t = await ev(`document.querySelector("dialog.gs-tpl").innerText`);
+    ok(!/Saving…/.test(t) && (aOk ? /Saved in this notebook/.test(t) && !/Not saved/.test(t) : /Not saved: Homework A/.test(t) && !/Saved in this notebook/.test(t)), `A's template left open, its write ${aOk ? "made" : "failing twice"}, B's ${bOk ? "made" : "failing"}: ${aOk ? "Saved" : "Not saved"}: ${t.replace(/\s+/g, " ").slice(-240)}`);
+    await ev(`(() => { document.querySelector("dialog.gs-tpl")?.remove(); const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); return 1; })()`);
+  }
+
   // (#5971) an outline this page can't read (an unknown version): Remove outline isn't offered while the exercises are
   // first measured, before the dialog says it can't be read; clicked then, it deletes nothing
   {

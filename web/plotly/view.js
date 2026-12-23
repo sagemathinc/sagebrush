@@ -32,13 +32,14 @@ export function mount(container, initial, onImage = () => {}) {
   };
   // (Ctrl+P prints the static picture and can't wait for one to be drawn: it is drawn again shortly after a zoom, a
   // pan, a turn or a legend's click ends.  Its failure leaves the last picture.)
-  const viewMoved = () => {
+  const viewMoved = (e) => {
+    // (the window's size alone: a page of figures isn't drawn again for each)
+    if (e?.autosize === true && Object.keys(e).length === 1) return;
     clearTimeout(moved);
     if (disposed) return;
     moved = setTimeout(() => {
       const epoch = generation;
-      queue = queue.then(() => captureImage(epoch, true).catch(() => {}));
-      queue.catch(() => {});
+      queue = queue.catch(() => {}).then(() => captureImage(epoch, true).catch(() => {}));
     }, 300);
   };
   const update = (value) => {
@@ -49,7 +50,7 @@ export function mount(container, initial, onImage = () => {}) {
       await Plotly.react(plot, f.data, { ...f.layout, autosize: f.layout.autosize ?? true }, { ...f.config, showLink: false, displaylogo: false, sendData: false, plotGlPixelRatio: 1 });
       if (disposed) { Plotly.purge(plot); return; }
       // (drawing anew may drop its listeners)
-      for (const e of ["plotly_relayout", "plotly_restyle"]) { plot.removeListener(e, viewMoved); plot.on(e, viewMoved); }
+      for (const e of ["plotly_relayout", "plotly_restyle", "plotly_update"]) { plot.removeListener(e, viewMoved); plot.on(e, viewMoved); }
       if (epoch !== generation) return;
       await captureImage(epoch);
     });
