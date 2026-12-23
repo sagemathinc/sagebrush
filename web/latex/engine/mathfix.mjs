@@ -30,7 +30,7 @@ export const MACROS = {
   "\\bottomrule": "\\hline",
   "\\addlinespace": "",
   // (a \DeclareMathSymbol \mathalpha letter from an upright text font, outside a math alphabet: upright; inside one,
-  //  fix() makes it the bare letter the alphabet draws)
+  //  fix() writes it in the alphabet's font)
   "\\mathfixalpha": "\\mathrm{#1}",
 };
 
@@ -91,37 +91,57 @@ export function colspec(spec) {
 }
 
 // (text-mode commands whose argument is text, where \ensuremath{x} is $x$)
-const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|textup|textmd|emph|hbox|intertext|shortintertext)(?![A-Za-z@])\s*\{/g;
+const TEXT = "text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|textup|textmd|emph|hbox|intertext|shortintertext";
+const TEXT_CMD = new RegExp("\\\\(?:" + TEXT + ")(?![A-Za-z@])\\s*\\{", "g");
 
+const ALPHA_SYM = /^\{\\mathord\{\\mathfixalpha\{[A-Za-z0-9]\}\}\}$/;
+// (what a \mathalpha letter meets, as pdflatex's fonts show: an alphabet, for its argument; a font declaration, to the
+//  end of its group; and what starts again outside any alphabet: a text or box command's argument (text, a formula in
+//  it an ordinary one; a box's after its lengths or colors), and the arguments LaTeX sets as a formula of their own)
+const ALPHABET = /^\\math(?:bf|sf|tt|it|rm|normal|cal|bb|frak|scr)$/, DECL = /^\\(?:bf|sf|tt|it|rm|cal)$/;
+const TEXT_ARG = new RegExp("^\\\\(?:" + TEXT + "|[fh]box|[lrc]lap|tag|(raisebox|colorbox)|(fcolorbox))$");
+const OWN_FORMULA = /^\\(?:boxed|substack|(?:over|under)(?:brace|bracket|(?:left|right|leftright)arrow)|operatorname(?:withlimits)?|smash|math[lrc]lap|boldsymbol|bm|pmb|[bx]?cancel)$/;
+function alphabetLetters(src, macros, names) {
+  // (the group being read: the alphabet in it now, as KaTeX's source up to its letter (now), and as the group or cell
+  //  began (start); text, not a formula; rows, a \\ ends a cell; opt, a [...] argument; then, what its next argument is.
+  //  A letter is written in its own font (\mathbf{A}), so it doesn't matter where KaTeX ends a declaration)
+  let g = { now: "", start: "" }, out = "", from = 0;
+  const outer = [], args = new Map(), tok = /\\(?:[A-Za-z]+|[^])|[{}$&[\]]/g;
+  const push = (now, o) => { outer.push(g); g = { now, start: now, ...o }; };
+  const pop = () => { const o = g; g = outer.pop() ?? g; return o; };
+  const skip = (i, star) => { while (/\s/.test(src[i] ?? "") || (star && src[i] === "*")) i++; return i; };
+  for (let m; (m = tok.exec(src)); ) {
+    const t = m[0], at = m.index, end = at + t.length, arg = args.get(at);
+    if (t === "{" || (t === "[" && arg?.opt)) push(arg ? arg.now : g.now, { text: arg ? arg.text : g.text, rows: arg?.rows, opt: t === "[", then: arg?.then });
+    else if (t === "}" || (t === "]" && g.opt)) { const { then } = pop(); if (then) args.set(skip(end), then); }
+    else if (t === "$") { if (g.text) push(""); else pop(); }
+    else if (t === "\\(") push("");
+    else if (/^\\(?:\)|right|end|endgroup|egroup)$/.test(t)) pop();
+    else if (g.text) continue;
+    else if (names.has(t)) {
+      const now = arg ? arg.now : g.now;
+      if (now) { out += src.slice(from, at) + "{\\mathord{" + now + macros[t].match(/mathfixalpha\{(.)\}/)[1] + "}}}"; from = end; }
+    } else if (/^\\(?:left|begingroup|bgroup)$/.test(t)) push(g.now);
+    else if (t === "\\begin") push("", { rows: true });
+    else if (t === "&" || t === "\\middle" || (g.rows && (t === "\\\\" || t === "\\cr"))) g.now = g.start;
+    // (a command the document declares as a symbol is its own, whatever its name; its \newcommands are expanded by now)
+    else if (Object.hasOwn(macros, t)) continue;
+    else if (ALPHABET.test(t)) args.set(skip(end), { now: t + "{" });
+    else if (DECL.test(t)) g.now = "{" + t + " ";
+    // (an optional argument: a root's index, after which its radicand is a formula of its own too; \smash's; an arrow's label)
+    else if (t === "\\sqrt" || OWN_FORMULA.test(t)) {
+      const i = skip(end, true), own = { now: "", rows: t === "\\substack" };
+      if (src[i] === "[" && /^\\s[qm]/.test(t)) args.set(i, { now: "", opt: true, then: own }); else if (t !== "\\sqrt") args.set(i, own);
+    } else if (/^\\x\w*(?:arrow|harpoon|equal|mapsto|tofrom)/.test(t)) args.set(skip(end), { now: g.now, opt: true });
+    else if ((m = TEXT_ARG.exec(t))) {
+      const last = { now: "", text: true }, one = { now: "", then: last };
+      args.set(skip(end, true), m[2] ? { now: "", then: one } : m[1] ? one : last);
+    }
+  }
+  return out + src.slice(from);
+}
 /** The formula's source made one KaTeX reads, where that keeps its meaning. `macros`: the document's own; a command
  * the document defines is its own and left alone. */
-const TEXT_NAME = new RegExp("^" + TEXT_CMD.source.split("(?![")[0] + "$");
-const ALPHA_SYM = /^\{\\mathord\{\\mathfixalpha\{[A-Za-z0-9]\}\}\}$/;
-const ALPHABET = /\\math(?:bf|sf|tt|it|rm|normal|cal|bb|frak|scr)(?![A-Za-z@])/;
-function alphabetLetters(src, macros, names) {
-  const re = /\\math(?:bf|sf|tt|it|rm|normal|cal|bb|frak|scr)(?![A-Za-z@])\s*/g, edits = new Map();
-  const tok = /\\([A-Za-z]+|[^A-Za-z])/y;
-  const take = (at) => { tok.lastIndex = at; const t = tok.exec(src); return t && cs(src, at) ? t : null; };
-  const letter = (cs) => "{\\mathord{" + macros[cs].match(/mathfixalpha\{(.)\}/)[1] + "}}";
-  for (let m; (m = re.exec(src)); ) {
-    if (!cs(src, m.index)) continue;
-    const at = m.index + m[0].length;
-    if (src[at] === "{") {
-      const end = close(src, at);
-      if (end < 0) continue;
-      for (let i = at + 1; i < end; i++) {
-        const t = src[i] === "\\" ? take(i) : null;
-        if (!t) continue;
-        if (names.has(t[0])) edits.set(i, [i + t[0].length, letter(t[0])]);
-        i += t[0].length - 1;
-        // (a text command's argument isn't in the alphabet: a formula in it, \mbox{$\Foo$}, is an ordinary one, as LaTeX's)
-        if (TEXT_NAME.test(t[0])) { let o = i + 1; while (/\s/.test(src[o] ?? "")) o++; const c = src[o] === "{" ? close(src, o) : -1; if (c > 0) i = c; }
-      }
-    } else if (src[at] === "\\") { const t = take(at); if (t && names.has(t[0])) edits.set(at, [at + t[0].length, letter(t[0])]); }
-  }
-  for (const [a, [b, t]] of [...edits].sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
-  return src;
-}
 export function fix(src, macros = {}) {
   const own = (name) => Object.hasOwn(macros, "\\" + name);
   // (booktabs: a rule's [width] dropped, as \hline takes none; \addlinespace[w]: none; \cmidrule[w](trim){a-b}, a
@@ -157,11 +177,11 @@ export function fix(src, macros = {}) {
     for (const [a, b, t] of [...edits.values()].sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
   }
   // (a \DeclareMathSymbol \mathalpha letter from an upright text font (OT1, T1) in a math alphabet's argument, braced or
-  //  not: the bare letter, which the alphabet draws (\mathbf{\Foo} a bold A), as LaTeX's math alphabets take a \mathalpha
-  //  symbol; elsewhere its macro's \mathrm. \boldsymbol and \bm change the math version, which a declared symbol font
-  //  doesn't follow, so they aren't alphabets here)
+  //  not, or after a font declaration (\bf): that alphabet's letter (\mathbf{\Foo} a bold A), as LaTeX's math alphabets
+  //  take a \mathalpha symbol; elsewhere its macro's \mathrm. \boldsymbol and \bm change the math version, which a
+  //  declared symbol font doesn't follow, so they aren't alphabets here)
   const alpha = Object.keys(macros).filter((k) => typeof macros[k] === "string" && ALPHA_SYM.test(macros[k]));
-  if (alpha.length && ALPHABET.test(src)) src = alphabetLetters(src, macros, new Set(alpha));
+  if (alpha.length) src = alphabetLetters(src, macros, new Set(alpha));
   if (!src.includes("{array}") && !src.includes("{darray}") && !src.includes("{subarray}")) return src;
   // (an array's column specification: made one KaTeX reads, or left as written; its [t]/[b] position, which KaTeX
   //  doesn't take and which moves only the array, dropped)

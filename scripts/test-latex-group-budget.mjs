@@ -88,6 +88,7 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (math 4,436 / 2,025 B: Dec 19 2026, a document's own math symbols (\DeclareMathSymbol): 4,372 / 1,961 measured + 64)
 // (math 5,390 / 2,374 B: Dec 20 2026, a \mathalpha letter in a math alphabet: 5,326 / 2,310 measured + 64, Node's gzip)
 // (math 5,543 / 2,458 B: Dec 22 2026, a text command's argument outside a math alphabet: 5,479 / 2,394 measured + 64, Node's gzip)
+// (math 6,460 / 2,933 B: Dec 22 2026, a math alphabet followed by TeX's groups: 6,396 / 2,869 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
@@ -104,7 +105,7 @@ const lazyPinned = {
   HL: [4474, 2419],
   INTERACT: [9687, 3931],
   JOURNALS: [1847, 778],
-  MATH: [5543, 2458],
+  MATH: [6460, 2933],
   NAMES: [96791, 36027],
   NATBIB: [7380, 3406],
   PRESENT: [16384, 6144],
