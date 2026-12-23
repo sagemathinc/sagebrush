@@ -1,0 +1,172 @@
+// The lengths' code, a chunk of its own (dist/sagebrush-latex-lengths.js, web/build.ts): the document's own lengths
+// (\newlength, \newdimen, \newskip, and some of LaTeX's), \setlength and TeX's assignments, \advance, \multiply and
+// \divide, sums and \dimexpr, and \kern's, \hskip's and \vskip's amounts. Fetched by the worker only for a document that
+// needs it (a render met one, or its text declares one: pipeline.mjs declaresLengths), installed by the host (render.mjs
+// installLengths) and then rendered again; the CLI and the tests install it at once.
+
+// (a document's lengths, kept in the context, so a \setlength ends with its group: the sum of a length's parts, pt, em, ex,
+//  and the outermost line's and the page height's shares; bad: one the preview can't measure, with the command to say)
+const addLen = (x, y, k) => { if (x.bad || y.bad) return x.bad ? x : y; const o = { ...x }; for (const u of Object.keys(y)) o[u] = (o[u] || 0) + k * y[u]; return o; };
+// (LaTeX's own lengths a width is often reckoned with, as the standard classes set them)
+const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 } });
+// (a \dimexpr or \glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
+//  this, the assignment isn't read (the text after the register shows) and that is said)
+export const EXPR_DEPTH = 32;
+// (those of them that are glue, TeX's \skip registers and LaTeX's \newskip and \newlength ones, so an assignment to one
+//  reads "plus" and "minus" parts; the rest are \dimen's, and \textwidth=300pt Plus 1pt shows "Plus 1pt", as in TeX)
+const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfillskip", "abovedisplayskip", "belowdisplayskip",
+  "abovedisplayshortskip", "belowdisplayshortskip", "abovecaptionskip", "belowcaptionskip", "topsep", "partopsep", "itemsep", "parsep",
+  "floatsep", "textfloatsep", "intextsep", "dblfloatsep", "dbltextfloatsep", "medskipamount", "bigskipamount", "multicolsep", "headwidth"]);
+const TRUE_UNITS = ["pt", "mm", "cm", "in", "bp", "pc", "sp", "dd", "cc", "px"], UNITS = ["true", "em", "ex", ...TRUE_UNITS, "mu"], FILS = ["filll", "fill", "fil"];
+const LINE = /^\\(?:textwidth|linewidth|columnwidth|hsize)$/;
+// (points in TeX's 65536ths: a decimal rounded to one, a product or a quotient cut)
+const inSp = (v, r) => Math.trunc(v * 65536 + Math.sign(v) * r) / 65536;
+
+/** The renderer's methods; the second argument is what they use of render.mjs. */
+export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }) {
+  // (TeX's <dimen>, <glue> and number, read as TeX reads them, for every length: an argument's text, an assignment, \kern's
+  //  amount. tok(k): the k-th token, a character, "\\name" or " ". A sign or several, then digits with a point or comma and
+  //  one unit in either case (true allowed), or a register or an expression with or without a number before it; one space
+  //  after a unit is the amount's. A length is the sum of its parts, pt, em (of the text's own size, so it stays as long in
+  //  another), and the line's and the page height's shares; { bad } what the preview doesn't keep, with the command to say)
+  proto.scan = function (tok, ctx) {
+    const at = { deep: false, open: false }, R = this;
+    const sp = (k) => { while (tok(k) === " ") k++; return k; };
+    const word = (k, w) => { k = sp(k); for (const c of w) if ((tok(k++) ?? "").toLowerCase() !== c) return -1; return k; };
+    const signs = (k) => { let g = 1; for (k = sp(k); tok(k) === "-" || tok(k) === "+"; k = sp(k + 1)) if (tok(k) === "-") g = -g; return [k, g]; };
+    const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(1e6, parseFloat(s) || 0)]; };
+    const value = (nm) => {
+      if (nm === "\\textheight") return { page: 1 };
+      const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.lenOf(nm, ctx);
+      return x ?? (LENGTHS.has(nm.slice(1)) ? { bad: nm.slice(1), reg: true } : null);
+    };
+    // (each: [the index after it, its value], or null where there is none)
+    const amount = (k0, fil, d) => {
+      let [k, g] = signs(k0), n; [k, n] = digits(k); k = n === null ? k : sp(k); g *= n ?? 1;
+      const c = tok(k) ?? "";
+      if (c === "\\dimexpr" || c === "\\glueexpr") {
+        const e = expr(k + 1, c === "\\glueexpr", d + 1); if (!e) return null;
+        const r = sp(e[0]); if (tok(r) === "\\relax") return [r + 1, addLen({}, e[1], g)]; at.open = true; return [e[0], addLen({}, e[1], g)];
+      }
+      if (n !== null && c === "\\sb@zpt") return [k + 1, { pt: g }];
+      if (c[0] === "\\" && c.length > 1) { const v = value(c); return v && [k + 1, addLen({}, v, g)]; }
+      if (n === null) return null;
+      for (let u of fil ? FILS.concat(UNITS) : UNITS) {
+        let e = word(k, u); if (e < 0) continue;
+        if (u === "true") { for (u of TRUE_UNITS) if ((e = word(k + 4, u)) >= 0) break; if (e < 0) return null; }
+        const v = FILS.includes(u) ? {} : u === "em" || u === "ex" || u === "mu" ? { em: g * { em: 1, ex: 0.43, mu: 1 / 18 }[u] * R.fontEm(ctx) } : { pt: inSp(g * PT[u], u === "pt" ? 0.5 : 1e-4) };
+        return [tok(e) === " " ? e + 1 : e, v];
+      }
+      return null;
+    };
+    const stretch = (e, d) => { for (const w of ["plus", "minus"]) { const k = word(e[0], w), s = k < 0 ? null : amount(k, true, d); if (s) e = [s[0], addLen(e[1], { flex: 1 }, 1)]; } return e; };
+    // (a whole number, calc's \real{0.5}, or a decimal as calc allows)
+    const num = (k) => {
+      k = sp(k); const real = tok(k) === "\\real"; if (real) { k = sp(k + 1); if (tok(k) !== "{") return null; k++; }
+      const [j, g] = signs(k), [e, n] = digits(j); if (n === null) return null;
+      if (real && tok(sp(e)) !== "}") return null;
+      return [real ? sp(e) + 1 : e, g * n];
+    };
+    const expr = (k, glue, d) => {
+      if (d > EXPR_DEPTH) { at.deep = true; return null; }
+      let sum = null, g = 1;
+      for (;;) {
+        let [q, s] = signs(k), e;
+        if (tok(q) === "(") { e = expr(q + 1, glue, d + 1); if (!e || tok(sp(e[0])) !== ")") return null; e = [sp(e[0]) + 1, addLen({}, e[1], s)]; }
+        else { e = amount(k, false, d); if (!e) return null; if (glue) e = stretch(e, d); }
+        for (q = sp(e[0]); tok(q) === "*" || tok(q) === "/"; q = sp(e[0])) { const n = num(q + 1); if (!n || (tok(q) === "/" && !n[1])) return null; e = [n[0], addLen({}, e[1], tok(q) === "/" ? 1 / n[1] : n[1])]; }
+        sum = sum ? addLen(sum, e[1], g) : addLen({}, e[1], g);
+        if (tok(q) !== "+" && tok(q) !== "-") return [e[0], sum];
+        g = tok(q) === "-" ? -1 : 1; k = q + 1;
+      }
+    };
+    return { at, sp, word, amount, stretch, expr, num };
+  };
+  // (the nodes' tokens for scan; a group is none)
+  proto.toks = function (nodes) { return (k) => { const n = nodes[k]; return !n || n.t !== "x" ? undefined : isCs(n.v) ? "\\" + this.I.name(n.v) : catOf(n.v) === CAT.SPACE ? " " : String.fromCodePoint(codeOf(n.v)); }; };
+  // (an expression not ended by its \relax, read by the grammar to where it stops, is said, as where TeX ends it may
+  //  differ; so is one nested too deep to read)
+  proto.sayScan = function (at, nm) {
+    if (at.deep) this.problem("expansion", nm + ": a \\dimexpr or \\glueexpr nested more than " + EXPR_DEPTH + " deep, not read");
+    else if (at.open) this.problem("lengthexpr", nm.slice(1));
+  };
+  // (the text's size against the document's: a length's em is the size's where it is set)
+  proto.fontEm = function (ctx) { const s = ctx?.st; return SIZE_EM[(s?.size === "=" ? s.inh : s?.size) || ""] ?? 1; };
+  // (a length register met in the text: an assignment, \textwidth=10pt or \parskip 4pt plus 1pt or \textwidth=\linewidth,
+  //  read whole and shown as nothing, as TeX shows nothing; a register alone, a command's argument the preview didn't
+  //  read, shows nothing too)
+  // (op: \advance's, \multiply's and \divide's, "by" and an amount or a number after the length; the number the machine's)
+  proto.lengthAssign = function (nodes, i, ctx, op) {
+    const tok = this.toks(nodes), s = this.scan(tok, ctx), nm = this.I.name(nodes[i].v), own = "\\" + nm, glue = SKIPS.has(nm) || this.lenNames.get(own);
+    let j = s.sp(i + 1), e;
+    const eq = !op && tok(j) === "="; if (eq) j++;
+    if (op) { const w = s.word(j, "by"); if (w >= 0) j = w; }
+    if (op && op !== "advance") {
+      e = s.num(j); if (!e) return i;
+      const x = this.lenOf(own, ctx); if (x && (e[1] || op !== "divide")) { const y = addLen({}, x, op === "divide" ? 1 / e[1] : e[1]); if (y.pt) y.pt = inSp(y.pt, 1e-4); this.setLen(ctx, own, y); }
+      return tok(e[0]) === "\\relax" ? e[0] : e[0] - 1;
+    }
+    // (plus and minus parts after a dimen; a \glueexpr is a whole glue, its stretch its own, so none after it)
+    e = s.amount(j, false, 0); if (e && glue && tok(s.sp(j)) !== "\\glueexpr") e = s.stretch(e, 0);
+    this.sayScan(s.at, own);
+    if (!e) { if (this.lenNames.has(own)) { this.problem("command", nm); this.setLen(ctx, own, { bad: nm }); } return eq ? j - 1 : i; }
+    this.setLen(ctx, own, e[1], op === "advance");
+    return e[0] - 1;
+  };
+  // (a length of the document's own, or one of LENS, set to the length x, or added to it with plus. Others as before)
+  proto.setLen = function (ctx, nm, v, plus) {
+    const y = this.lenOf(nm, ctx); if (!y) return;
+    const x = Array.isArray(v) ? this.len(this.str(v), ctx) : v;
+    ctx.lens = Object.assign(Object.create(null), ctx.lens, { [nm]: !x || x.reg ? { bad: "setlength" } : plus ? addLen(y, x, 1) : x });
+  };
+  proto.lenOf = function (nm, ctx) { return ctx?.lens?.[nm] ?? (this.lenNames.has(nm) ? {} : LENS[nm]); };
+  // (an argument's text as a length, a sum of amounts too, calc's and \dimexpr's; null for what isn't read)
+  proto.len = function (t, ctx) {
+    if (t.length > 200) return null;
+    const T = t.match(/\\[A-Za-z@]+|\s+|[^]/gu) ?? [], s = this.scan((k) => (/^\s/.test(T[k] ?? "") ? " " : T[k]), ctx), e = s.expr(0, true, 1);
+    return e && s.sp(e[0]) >= T.length ? e[1] : null;
+  };
+  // (an argument's text for CSS: of a named length or a sum, its parts')
+  proto.dimText = function (s, ctx, abs) {
+    const x = this.len(s, ctx);
+    if (x && !x.bad) return this.css(x, ctx, abs);
+    if (x && !x.reg) this.problem("command", x.bad);
+    // (half of a length that isn't known isn't half a point; a known one's share, less something not read, is kept)
+    return /^\s*[-+]?[\d.]+\s*\\(?!(?:textwidth|linewidth|columnwidth|hsize|textheight)(?![A-Za-z@]))/.test(s) ? null : cssDim(s);
+  };
+  // (a line's share: of the box the text is in, whose width is boxw, or pctw for a box that isn't the line (\makebox's);
+  //  boxes as wide as their text (pctw "none"), where CSS has no share, and heights: against article's 345pt)
+  proto.css = function (x, ctx, abs) {
+    let line = x.line || 0, pt = x.pt || 0; const em = (x.em || 0) / this.fontEm(ctx), b = ctx?.pctw ?? ctx?.boxw ?? { line: 1 };
+    if (line && (abs || typeof b === "string" || !b.line)) { pt += 345 * line; line = 0; }
+    else if (line) { const q = line / b.line; pt -= q * (b.pt || 0); line = q; }
+    const lone = Math.abs(pt) < 0.005 && !em && !x.page, at = (v, m) => Math.max(-m, Math.min(m, v));
+    const parts = [line && at(line * 100, lone ? 100 : 1000).toFixed(2) + "%", x.page && cssDim(x.page + "\\textheight"), Math.abs(pt) >= 0.005 && at(pt, 2000).toFixed(2) + "pt", em && at(em, 200).toFixed(3) + "em"].filter(Boolean);
+    return parts.length > 1 ? "calc(" + parts.join(" + ") + ")" : parts[0] ?? "0.00pt";
+  };
+  // (the width of a box, for the lengths used in it: the outermost line's share and a fixed part)
+  proto.boxw = function (a, ctx) {
+    const s = typeof a === "string" ? a : this.str(a), x = this.len(/^\s*[\d.]+\s*$/.test(s) ? s + "\\linewidth" : s, ctx);
+    return x && !x.bad && (x.line > 0 || x.pt > 0 || x.em > 0) ? { line: x.line || 0, pt: (x.pt || 0) + 10 * (x.em || 0) } : ctx.boxw;
+  };
+  // (\the of a length of the document's, as TeX writes a dimension; one whose value here isn't only points, or with a
+  //  stretch, is said)
+  proto.theLen = function (nm, ctx) {
+    const x = this.lenOf("\\" + nm, ctx);
+    if (Object.keys(x).some((k) => k !== "pt" && x[k])) { this.problem("command", nm); return ""; }
+    const v = Math.round((x.pt || 0) * 65536), a = Math.abs(v); let s = 10 * (a % 65536) + 5, d = 10, r = "";
+    do { if (d > 65536) s += 32768 - 50000; r += Math.floor(s / 65536); s = 10 * (s % 65536); d *= 10; } while (s > d);
+    return (v < 0 ? "-" : "") + Math.floor(a / 65536) + "." + r + "pt";
+  };
+  // (\kern's, \hskip's and \vskip's amount after i, with its stretch and shrink for glue: [the amount for CSS or "", the
+  //  index of its last node]. What follows is text: \vskip\z@ B (#13720), \kern0pt plus2 (a kern takes no stretch) and a
+  //  second plus after a skip's. A register the preview doesn't keep is said, its amount "")
+  proto.dimen = function (nodes, i, ctx, glue = true, abs = false) {
+    const s = this.scan(this.toks(nodes), ctx); let d = s.amount(i + 1, false, 0);
+    this.sayScan(s.at, "\\" + (this.csName(nodes[i]) ?? ""));
+    if (!d) return ["", i];
+    if (glue) d = s.stretch(d, 0);
+    if (d[1].bad) this.problem("command", d[1].bad);
+    return [d[1].bad ? "" : this.css(d[1], ctx, abs), d[0] - 1];
+  };
+}

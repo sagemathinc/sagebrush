@@ -14,8 +14,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installFigures } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installAlgorithms, installFigures, installNatbib } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
+import * as algorithmsCode from "./engine/algorithms.mjs";
 import * as figuresCode from "./engine/figures.mjs";
+import * as natbibCode from "./engine/natbib.mjs";
 import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
 import { tokens, compare, htmlText } from "../../bench/latex/fidelity.mjs";
@@ -40,6 +44,8 @@ export function texTokens(name) {
 export function renderFixture(name) {
   setKatex((src, o) => katex.renderToString(src, { ...o, output: "html" }), katex.__renderToHTMLTree);
   installFigures(figuresCode);
+  installAlgorithms(algorithmsCode);
+  installNatbib(natbibCode);
   const r = new Engine().update(readFileSync(join(FIXTURES, name, "main.tex"), "utf8"));
   const html = r.chunks.join("\n");
   // (the problems as check says them: packages and misspelt commands made exact with the names, as the editor's worker

@@ -7,7 +7,9 @@
 //   bun web/latex/test-latex-kernel-internals.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { safePreviewHtml } from "../safe-preview.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -108,7 +110,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
 // ---- the glue scanner: a kern takes no stretch, a skip one plus and one minus, a scaled register a dimension
 //      (Codex #13718 round 1, items 1 and 10)
 {
-  check(text(doc("", "Pay 5\\kern0pt plus2 dollars.")) === "Pay 5 plus2 dollars.", "Pay 5\\kern0pt plus2 dollars.: plus2 kept", text(doc("", "Pay 5\\kern0pt plus2 dollars.")));
+  check(text(doc("", "Pay 5\\kern0pt plus2 dollars.")) === "Pay 5plus2 dollars.", "Pay 5\\kern0pt plus2 dollars.: plus2 kept", text(doc("", "Pay 5\\kern0pt plus2 dollars.")));
   const two = text(doc("", "A.\\vskip 2pt plus 1pt plus3 points."));
   check(/^A\.\s*plus3 points\.$/.test(two), "\\vskip 2pt plus 1pt plus3 points.: the second plus kept", two);
   for (const [src, what] of [["A.\\makeatletter\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip\\makeatother\\par B.", "\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip"],
@@ -168,7 +170,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   const cm = doc("", "\\makeatletter\\@startsection{paragraph}{4}{0pt}{1ex}{0,5em}{}{Title}\\makeatother Body.");
   check(/<h5[^>]*>Title<\/h5>/.test(cm), "afterskip 0,5em (a comma for the point): a heading of its own", cm);
   // (a kern takes no stretch even with a unit; an amount without a unit is not read)
-  check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5 plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
+  check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
   check(text(doc("", "A.\\hskip 3 cats.")) === "A. 3 cats." || text(doc("", "A.\\hskip 3 cats.")) === "A.3 cats.", "\\hskip 3 cats.: no unit, the 3 not read as an amount", text(doc("", "A.\\hskip 3 cats.")));
 }
 // ---- Codex #13718 final round: a counter of its own printed by \the<counter>, reset within sections

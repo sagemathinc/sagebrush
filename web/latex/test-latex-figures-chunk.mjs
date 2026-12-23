@@ -1,7 +1,7 @@
 // ci: checks.3 order=159 runner=bun
 // The LaTeX worker and its lazy chunks as BUILT (Codex on #18025: the source modules share one copy of every module,
 // the bundles don't, so a test of the sources can't see what crosses a chunk's boundary). The worker
-// (worker.ts), beamer's, PythonTeX's and the figures' chunks are bundled here as web/build.ts bundles them, and each
+// (worker.ts), beamer's, PythonTeX's, algorithms', tables' and figures' chunks are bundled here as web/build.ts bundles them, and each
 // case runs a fresh copy of the bundled worker in a folder of its own, its message handler called as the page calls
 // it; a chunk can be replaced by one whose import fails, as a 404 does:
 // - TikZ's problems are named through the chunk's boundary: a node's text width, an empty picture, an axis, a node's
@@ -15,6 +15,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, rmSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import { algorithmPlugins } from "./algorithm-build.mjs";
 import { Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
 
@@ -26,8 +27,8 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"]]) {
-    const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
+    const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define, plugins: algorithmPlugins(entry) });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
   // (the site's shared KaTeX, sagebrush-math.js, as the worker imports it: renderToString and the layout tree)
@@ -35,19 +36,23 @@ try {
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
   const FAILS = 'throw new Error("HTTP 404");\n';
 
-  // one request to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
+  // A request or sequence of requests to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
   let n = 0;
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
     }
     const out = [];
     const worker = pathToFileURL(join(dir, "sagebrush-latex-worker.js")).href;
     Object.defineProperty(globalThis, "self", { value: { location: { href: worker }, postMessage: (m) => out.push(m) }, configurable: true, writable: true });
     await import(worker);
-    await self.onmessage({ data: { doc: 1, rev: 1, ...msg } });
-    return out[0];
+    if (!Array.isArray(msg)) {
+      await self.onmessage({ data: { doc: 1, rev: 1, ...msg } });
+      return out[0];
+    }
+    for (const [i, data] of msg.entries()) await self.onmessage({ data: { doc: i + 1, rev: 1, ...data } });
+    return out.filter((r) => !r.checkOnly);
   }
   const html = (rep) => (rep?.items || []).map((it) => it.h).join("");
   const probs = (rep) => rep?.check?.problems || [];
@@ -79,6 +84,74 @@ try {
     const rep = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, ["\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}"]) } });
     const h = html(rep);
     check("bundled-pythontex-picture-first-response", rep?.ok && /class="tikz"/.test(h) && !h.includes('class="placeholder">[tikzpicture]') && !probs(rep).some((p) => p.kind === "figures"), { problems: probs(rep), h: h.slice(0, 300) });
+  }
+
+  // ---- the tables' chunk: a table made by a macro (so nothing is fetched early) drawn by the first response, with a
+  // picture in a cell; one a PythonTeX result makes; without the chunk a placeholder and a notice, kept under the
+  // figures'; and never fetched for a document without a table
+  {
+    const file = "sagebrush-latex-tables.js", missing = (rep) => probs(rep).filter((p) => p.kind === "tables").length;
+    const tab = (cell) => "\\B{tabular}{r@{:}l}\\multicolumn{2}{c}{Head}\\\\ 1 & " + cell + "\\E{tabular}";
+    const ok = await ask({ text: doc("A " + tab("two " + pic("\\draw (0,0) -- (1,1);")) + " B", B) });
+    check("tables-first-response", ok?.ok && !probs(ok).length && /<td colspan="3" class="al-c"[^>]*>Head<\/td>/.test(html(ok)) && html(ok).includes('class="tikz"') && !html(ok).includes("placeholder"), { problems: probs(ok), h: html(ok).slice(0, 600) });
+    const declared = await ask([{ text: doc("\\begin{longtable}{l}x\\end{longtable}") }, { text: doc("\\begin{tabularx}{\\textwidth}{X}y\\end{tabularx}") }]);
+    check("tables-declared", declared.length === 2 && declared.every((r) => r.ok && /<table class="tabular"/.test(html(r)) && !probs(r).length), declared.map(probs));
+    const py = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, ["\\begin{tabular}{l}RESULT\\end{tabular}"]) } });
+    check("tables-pythontex", py?.ok && /<td class="al-l">RESULT<\/td>/.test(html(py)) && !probs(py).length, { problems: probs(py), h: html(py).slice(0, 300) });
+    // (a table in an \\input, which the text doesn't declare: its \\cite has its entry in the .bbl made from the .bib, and an
+    //  overlay command in a cell asks for beamer's chunk, in the first response)
+    const known = [["/p/main.bbl", { absent: true }], ["/p/refs.bib", { text: "@book{knuth, author={Donald Knuth}, title={The Book}, publisher={AW}, year=1984}\n@book{other, author={Ann Other}, title={Uncited}, publisher={AW}, year=1990}\n" }], ["/p/tab.tex", { text: "\\begin{tabular}{l}See \\cite{knuth} \\only<1>{OVER}\\end{tabular}\n" }]];
+    const inp = await ask({ text: "\\documentclass{article}\n\\usepackage{beamerarticle}\n\\begin{document}\nHi \\input{tab}\n\\bibliographystyle{plain}\\bibliography{refs}\n\\end{document}\n", inputs: { docPath: "/p/main.tex", version: 1, known } });
+    const it = html(inp).replace(/<[^>]*>/g, "");
+    check("tables-in-an-input-cite-and-overlay", inp?.ok && /See \[1\]/.test(it) && it.includes("Donald Knuth") && !it.includes("Ann Other") && it.includes("OVER") && !probs(inp).some((p) => p.name === "only" || p.name === "knuth"), { problems: probs(inp), it: it.slice(0, 400) });
+    const failed = await ask({ text: doc("A " + tab("two") + " B " + pic("\\draw (0,0) -- (1,1);"), B) }, { fail: [file] });
+    check("tables-failed", failed?.ok && missing(failed) === 1 && /The tables could not be loaded \(HTTP 404\)/.test(html(failed)) && html(failed).includes('class="placeholder">[table]') && html(failed).includes('class="tikz"'), { problems: probs(failed), h: html(failed).slice(0, 400) });
+    const plain = await ask({ text: doc("plain % \\begin{tabular}{l}x\\end{tabular}\n$\\begin{array}{c}1\\end{array}$") }, { fail: [file] });
+    check("tables-not-needed", plain?.ok && !probs(plain).length, probs(plain));
+  }
+
+  // ---- the lengths' chunk: a length declared in the text, and one made where the text doesn't show it, in the first
+  // response, in a table's columns too; without the chunk a notice and the rest of the document; and never fetched for
+  // LaTeX's own lengths set and plain widths
+  {
+    const file = "sagebrush-latex-lengths.js", missing = (rep) => probs(rep).filter((p) => p.kind === "lengths").length;
+    const L = (mk) => mk + "{\\tw}\\setlength{\\tw}{20pt}A\\rule{2\\tw}{1pt} B \\begin{tabular}{p{3\\tw}}x\\end{tabular}";
+    for (const [name, b, want] of [["declared", L("\\newlength"), ["40", "60"]], ["hidden", "A\\rule{2\\fboxsep}{1pt}\\begin{tabular}{p{3\\fboxsep}}x\\end{tabular}", ["6", "9"]]]) {
+      const r = await ask({ text: doc(b) });
+      check("lengths-" + name, r?.ok && !probs(r).length && want.every((w) => html(r).includes("width:" + w + ".00pt")), { problems: probs(r), h: html(r).slice(0, 500) });
+    }
+    const failed = await ask({ text: doc(L("\\newlength")) }, { fail: [file] });
+    check("lengths-failed", failed?.ok && missing(failed) === 1 && /The document's lengths could not be loaded \(HTTP 404\)/.test(html(failed)) && />x<\/td>/.test(html(failed)), { problems: probs(failed), h: html(failed).slice(0, 500) });
+    const plain = await ask({ text: doc("\\setlength{\\parindent}{0pt}\\setlength{\\tabcolsep}{4pt}\\rule{.5\\linewidth}{1pt}\\vspace{2ex}\\hspace*{1em}\\begin{minipage}{5cm}a\\end{minipage}\\begin{tabular}{p{.5\\textwidth}}b\\end{tabular}") }, { fail: [file] });
+    check("lengths-not-needed", plain?.ok && !probs(plain).length, probs(plain));
+  }
+
+  // ---- algorithms are installed on demand, including a failed import beside a later picture
+  {
+    const file = "sagebrush-latex-algorithms.js";
+    const body = "\\begin{algorithm}\\caption{Fetch}\\begin{algorithmic}[1]\\State ready\\end{algorithmic}\\end{algorithm}";
+    const pre = "\\usepackage{algorithm,algpseudocode}\n";
+    const plain = await ask({ text: doc("plain") }, { fail: [file] });
+    check("algorithms-not-needed", plain?.ok && !probs(plain).length, probs(plain));
+    const ok = await ask({ text: doc(body, pre) });
+    check("algorithms-first-response", ok?.ok && !probs(ok).length && html(ok).includes("Algorithm 1") && html(ok).includes("1:</span>") && html(ok).includes("ready"), ok);
+    const probe = "\\ifdefined\\State LOADED\\else ABSENT\\fi";
+    const [first, other, again] = await ask([
+      { text: doc(probe + body, pre + "\\newcommand{\\State}{BAD}\n") },
+      { text: doc(probe), reset: true },
+      { text: doc(probe + body, pre.replace("usepackage", "RequirePackage")) },
+    ]);
+    check("algorithms-first-collision", first?.ok && probs(first).some((p) => p.kind === "redefined" && p.name === "State") &&
+      html(first).includes("LOADED") && html(first).includes("1:</span>") && !html(first).includes("BAD"), first);
+    check("algorithms-other-document", other?.ok && html(other).includes("ABSENT") && !probs(other).length, other);
+    check("algorithms-warm-reload", again?.ok && html(again).includes("LOADED") && html(again).includes("1:</span>") && !probs(again).length, again);
+    const py = doc(body.replace("ready", "\\py{read()}"), pre + "\\usepackage{pythontex}\n");
+    const result = await ask({ text: py, sage: { wrapper: WRAPPER_VERSION, saved: saved(py, ["\\Return done"]) } });
+    check("algorithms-pythontex", result?.ok && html(result).includes("1:</span>") && html(result).includes("<b>return</b>") &&
+      html(result).split("done").length === 2 && !probs(result).length, result);
+    const failed = await ask({ text: doc(body + pic("\\draw (0,0) -- (1,1);"), pre + B) }, { fail: [file] });
+    check("algorithms-failed-kept-under-figures", failed?.ok && probs(failed).filter((p) => p.kind === "algorithms").length === 1 &&
+      html(failed).includes("Algorithms could not be loaded") && html(failed).includes("ready") && html(failed).includes('class="tikz"'), failed);
   }
 
   // ---- a failed chunk's notice stays when another chunk's load renders again

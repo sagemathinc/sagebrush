@@ -7,7 +7,9 @@
 // page, a4paper and geometry were dropped, and the preview's page was always Letter at one width.
 //   bun web/latex/test-latex-geometry.mjs
 import katex from "katex";
-import { setKatex, installGeometry } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installGeometry } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { Engine, declaresGeometry } from "./engine/pipeline.mjs";
 import { pageOf } from "./engine/page.mjs";
 import * as geometryCode from "./engine/geometry.mjs";

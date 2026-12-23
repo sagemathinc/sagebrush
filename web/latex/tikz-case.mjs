@@ -7,7 +7,9 @@
 //   echo '{"src": "\\draw (0,0) -- (1,0);"}' | bun web/latex/tikz-case.mjs
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, TIKZ_LIMITS } from "./engine/tikz.mjs";
-import { setKatex, tikzLabel } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, tikzLabel } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 
 const { src, limits, label } = JSON.parse(readFileSync(0, "utf8"));
 // (label: true, node text typeset by KaTeX, as the renderer does; {stub: html}, every line's HTML that string, its box
