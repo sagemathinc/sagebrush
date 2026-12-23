@@ -343,8 +343,8 @@ def _form_indices(X, *, newform=False):
     for i, n in enumerate(it):
         if i >= count:
             ms._reserve(ch, 1, 1)
-        # (Sage truncates for a newform only, and takes '2')
-        n = int(n) if newform and not isinstance(n, (bytes, bytearray)) else _index(n)
+        # (Sage truncates for a newform only, and takes '2' and b'2')
+        n = int(n) if newform and not isinstance(n, bytearray) else _index(n)
         if newform and n <= 0:
             raise IndexError("n must be a positive integer")
         indices.append(n)

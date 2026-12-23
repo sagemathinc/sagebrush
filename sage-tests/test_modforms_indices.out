@@ -34,3 +34,52 @@ tuple -> TypeError
 (11, 1099511627776, 11) -> 916259689812
 (11, 2147483646, 11) -> 1789569704
 (11, 0, 11) -> 0
+('newform list', b'2') -> [1, -2, -1]
+('newform', b'2') -> -2
+('form list', b'2') -> TypeError
+('form', b'2') -> -2
+('newform list', b' 2 ') -> [1, -2, -1]
+('newform', b' 2 ') -> -2
+('form list', b' 2 ') -> TypeError
+('form', b' 2 ') -> -2
+('newform list', bytearray(b'2')) -> TypeError
+('newform', bytearray(b'2')) -> -2
+('form list', bytearray(b'2')) -> TypeError
+('form', bytearray(b'2')) -> TypeError
+('newform list', '2') -> [1, -2, -1]
+('newform', '2') -> -2
+('form list', '2') -> TypeError
+('form', '2') -> -2
+('newform list', b'x') -> ValueError
+('newform', b'x') -> ValueError
+('form list', b'x') -> TypeError
+('form', b'x') -> TypeError
+('newform list', b'') -> ValueError
+('newform', b'') -> ValueError
+('form list', b'') -> TypeError
+('form', b'') -> TypeError
+('newform list', '2.5') -> ValueError
+('newform', '2.5') -> ValueError
+('form list', '2.5') -> TypeError
+('form', '2.5') -> TypeError
+('newform list', b'0') -> IndexError
+('newform', b'0') -> IndexError
+('form list', b'0') -> TypeError
+('form', b'0') -> 0
+('newform list', b'-1') -> IndexError
+('newform', b'-1') -> IndexError
+('form list', b'-1') -> TypeError
+('form', b'-1') -> 0
+('newform list', None) -> TypeError
+('newform', None) -> TypeError
+('form list', None) -> TypeError
+('form', None) -> 0
+('newform list', [2]) -> TypeError
+('newform', [2]) -> TypeError
+('form list', [2]) -> TypeError
+('form', [2]) -> TypeError
+('newform list', (2,)) -> TypeError
+('newform', (2,)) -> TypeError
+('form list', (2,)) -> TypeError
+('form', (2,)) -> TypeError
+quadratic -> ([a0, -2*a0 - 1], a0, a0)

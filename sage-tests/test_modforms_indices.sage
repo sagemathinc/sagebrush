@@ -18,3 +18,9 @@ for F in (g, f, h):
         show(type(n).__name__, lambda: F[n])
 for N, k, p in [(11, 2^31, 11), (11, 2^31 + 1, 11), (11, 2^40, 11), (11, 2^31 - 2, 11), (11, 0, 11)]:
     show((N, k, p), lambda: Gamma0(N).dimension_new_cusp_forms(k, p))
+for n in (b'2', b' 2 ', bytearray(b'2'), '2', b'x', b'', '2.5', b'0', b'-1', None, [2], (2,)):
+    # (a newform's list takes numeric bytes, its [n] does not)
+    show(("newform list", n), lambda: h.coefficients([1, n, 3])); show(("newform", n), lambda: h.coefficient(n))
+    show(("form list", n), lambda: f.coefficients([1, n, 3])); show(("form", n), lambda: f.coefficient(n))
+h23 = Newforms(23, names='a')[0]
+show("quadratic", lambda: (h23.coefficients([b'2', 3]), h23.coefficient(b'2'), h23.coefficient(bytearray(b'2'))))
