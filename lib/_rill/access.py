@@ -199,7 +199,7 @@ def index(sess, call, args):
 
 def _index_factor(sess, call, args):
     from .eval import _condition
-    from .factors import make
+    from .factors import make, used_levels
     from .values import Lang, sym
     x = args[0][1]
     rest = args[1:]
@@ -263,10 +263,10 @@ def _index_factor(sess, call, args):
             err = RError("malformed factor", PLAIN)
             err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
             raise err
-        # (only the levels the elements use, in level order; NA stays NA)
-        used = sorted({c for c in codes if c is not None})
+        # (only the levels the elements use)
+        used, na = used_levels(codes, levels)
         remap = {c: j + 1 for j, c in enumerate(used)}
-        return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
+        return make([remap.get(na if c is None else c) for c in codes], [levels[c - 1] for c in used], ordered,
                     picked_names)
 
 

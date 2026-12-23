@@ -241,11 +241,13 @@ def _take_need(v):
 # ---------------------------------------------------------------- interaction
 
 def _missing_dropped(f):
-    """f's codes with those at an NA level missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
-    if None not in levels_of(f):
+    """f without its NA level, whose elements are missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
+    levels = levels_of(f)
+    if None not in levels:
         return f
-    levels = list(levels_of(f))
-    return RVector(f.type, [None if c is None or levels[c - 1] is None else c for c in f.data], f.attrs)
+    na = levels.index(None) + 1
+    return RVector(f.type, [None if c is None or c == na else c - (c > na) for c in f.data],
+                   {**f.attrs, "levels": RVector("character", [l for l in levels if l is not None])})
 
 
 def _unused_dropped(sess, f):
@@ -763,9 +765,16 @@ EXTENT_BUILTINS = STRIPPED | RESHAPED | {
     "[", "list", "round", "cat", "is.na", "paste0", "sprintf", "%in%", "signif", "abs", "sqrt", "log", "exp", "quantile",
     "format", "is.vector", "rep", "Reduce", "unlist", "as.list"}
 # and those a factor with an NA level may reach
-NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof", "is.na",
-                               "is.factor", "is.ordered", "is.null", "as.integer", "as.character", "as.vector", "c", "list",
-                               "==", "!=", "<", ">", "<=", ">="))
+NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof",
+                               "is.na", "is.factor", "is.ordered", "is.null", "as.integer", "as.character",
+                               "as.vector", "c", "list", "==", "!=", "<", ">", "<=", ">=", "factor", "ordered", "[",
+                               "[[", "[<-", "[[<-", "droplevels", "table", "summary", "str", "unique", "duplicated",
+                               "sort", "order", "rev", "rep", "paste", "match", "%in%", "min", "max", "range", "head",
+                               "tail", "data.frame", "model.matrix", "identical", "seq_along", "$", "+", "-", "*",
+                               "/", "^", "%%", "%/%", "toupper", "tolower", "tabulate", "substr", "sprintf", "rank",
+                               "quantile", "paste0", "nchar", "names<-", "median", "mean", "is.vector", "is.numeric",
+                               "is.list", "is.finite", "is.character", "inherits", "format", "dim", "cat",
+                               "as.numeric", "as.logical", "as.double"))
 
 
 def print_grouped(sess, v, digits=None):
