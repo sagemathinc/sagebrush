@@ -2763,7 +2763,7 @@ async function firstTrashFolder() {
         const nb = await a.create(dir + "/n.ipynb");
         await a.remove(dir);
         ca = viewClient(a);
-        check(await until(() => settled(a, ca), 20_000), `${what}: up`);
+        check(await until(() => settled(a, ca), 20_000), `${what}: up: ` + J([ca.status, ca.debug()]));
         const { all } = await serverOps(a), at = (g) => all.findIndex(g), rm = at((o) => o.op === "remove");
         check(at((o) => o.fid === f.fid) >= 0 && at((o) => o.fid === f.fid) < rm && at((o) => o.ref === nb.ref) >= 0 && at((o) => o.ref === nb.ref) < rm && all.filter((o) => o.op === "remove").length === 1, `${what}: its files sent, then its removal, once: ` + J(await log(a)));
         const here = await a.list("/", { recursive: true }), listed = await metaGet(a.ws, `sync:${nsOf(ca)}:listed`);
@@ -2805,7 +2805,7 @@ async function firstTrashFolder() {
         await until(() => settled(a, ca), 20_000);
         cb = viewClient(b);
         const last = {};
-        check(await until(agreeing(a, b, last, (o) => o["/f.txt"] === "A's newer"), 12_000), `${what}: A's newer text on both: ` + J([last, await log(a)]));
+        check(await until(agreeing(a, b, last, (o) => J(Object.values(o)) === J(["A's newer"])), 12_000), `${what}: A's newer text on both, and no other: ` + J([last, await log(a)]));
       } finally { await stop(ca); await stop(cb); }
     }
   }
