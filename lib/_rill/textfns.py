@@ -25,6 +25,10 @@ SPECIAL = frozenset("\\.|()[]{}^$*+?")
 # (a longer pattern is an error in R 4.5.3's default dialect, "Out of memory": measured, more than 1,463 characters in
 # sub() and strsplit(), 2,559 in grepl(); a few less with groups around them)
 LONGEST = 1400
+# the same limits for plain text, exactly: characters for the default dialect, in ASCII and beyond; for perl = TRUE
+# characters + UTF-8 bytes (measured, 32,764 of one byte, 21,843 of two, 16,382 of three and 13,105 of four pass and
+# one more is an error)
+PLAIN_LONGEST, PLAIN_LONGEST_ASKED, PLAIN_LONGEST_PERL = 1463, 2559, 65529
 _INT_MAX = 2147483647
 # the host's bytes for one vector of a list result beyond its elements (its object and its list), and for one with
 # gregexpr()'s attributes (their dict and the match.length vector): 129 and 430 measured
@@ -134,16 +138,19 @@ def _options(sess, call, a, fn):
     return fixed, perl, fold and not fixed
 
 
-def _check_long(p, fn):
-    if len(p) > LONGEST and SPECIAL.isdisjoint(p):
-        raise NotSupported("%s() with a pattern of more than %d characters" % (fn, LONGEST))
+def _check_long(p, fn, perl):
+    """Refuse a plain pattern that R has no answer for."""
+    if len(p) > PLAIN_LONGEST and SPECIAL.isdisjoint(p):
+        most = PLAIN_LONGEST_ASKED if fn in ("grepl", "grep") else PLAIN_LONGEST
+        if len(p) + len(p.encode("utf-8", "surrogatepass")) > PLAIN_LONGEST_PERL if perl else len(p) > most:
+            raise NotSupported("%s() with a pattern this long" % fn)
 
 
 def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False, share=1):
     """Pattern p as a regular expression for texts, None where plain text search does."""
     if fixed or p is None or not fold and SPECIAL.isdisjoint(p):
         if not fixed and p is not None:
-            _check_long(p, fn)
+            _check_long(p, fn, perl)
         return None
     if not p:
         return None
@@ -168,12 +175,10 @@ def _first(sess, call, a, name, fn, na_error=False):
 
 def _constant(call, plan, name):
     """The argument that matched `name`, if the call has it as a constant: MISSING where there is none, None where
-    it is an expression."""
+    it is an expression (T and F too: they are variables, and may have another value)."""
     if name not in plan:
         return MISSING
     v = call.args[plan.index(name)][1]
-    if isinstance(v, Sym) and v.name in ("T", "F"):
-        return lgl([v.name == "T"])  # (as good as constants: a call that gives them another value may be refused early)
     return v if isinstance(v, RVector) or v is NULL else None
 
 
@@ -202,8 +207,8 @@ def preflight(call, plan):
         ps = _text(p, "%s(%s =)" % (fn, key))[:None if fn == "strsplit" else 1]
         wide = _wide(ps) or isinstance(r, RVector) and r.type == "character" and _wide(r.data[:1])
         for s in ps:
-            if s:
-                _check_long(s, fn)
+            if s and perl is not None:
+                _check_long(s, fn, perl)
             if s and None not in (perl, fold) and (fold or not SPECIAL.isdisjoint(s)):
                 from . import regex
                 regex.check(s, fn, perl, fold, bool(groups), min(25, len(set(ps))), wide)
