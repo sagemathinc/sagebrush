@@ -231,6 +231,111 @@ export type MystIndex = {
 
 const num = (chapter: number, n: number) => (chapter > 0 ? `${chapter}.${n}` : `${n}`);
 const KNOWN = (name: string) => has(PRF, name) || has(ADMON, name) || ["prf:proof", "math", "table", "figure", "tableofcontents"].includes(name);
+// what a count of the published book's numbers also reads the bodies of (Full): the directives of docutils, Sphinx,
+// sphinx-design, sphinx-togglebutton and the book's theme that hold Markdown; an unknown one is an error there, its
+// body never read
+const HOLDS = new Set(["dropdown", "tab-set", "tab-item", "grid", "grid-item", "grid-item-card", "card", "div", "margin", "sidebar", "aside", "container", "compound", "topic", "epigraph", "highlights", "pull-quote", "only", "toggle"]);
+// (docutils' that take no argument: text on the opening line is their body's first line)
+const NO_ARG = (name: string) => (has(ADMON, name) && name !== "admonition") || ["prf:proof", "epigraph", "highlights", "pull-quote", "compound", "grid-item"].includes(name);
+// (of those, the ones that are an error without their argument)
+const NEEDS_ARG = new Set(["tab-item", "topic", "only"]);
+/** A count of what the published book numbers in a chapter, for the chapters after it (web/myst/book.ts): also what
+ * the notebook shows as text or doesn't number: labelled $$ math, a footnote's, an {include}'s and any container's
+ * directives.  `all`: the book's math_number_all; `dollars`, `amsmath`: whether it reads $$ math, and LaTeX's
+ * environments (each unstarred one numbered); `include`: an included file's text, or null (none, or not read yet). */
+export type Full = { all: boolean; dollars: boolean; amsmath: boolean; include(path: string): string | null };
+// (nesting past these isn't read; the includes' bounds how many times a chapter is read again with their files)
+const FULL_DEPTH = 64, INCLUDES = 8;
+/** The most text the includes of one chapter may come to, each time one is included, and the most read of their files
+ * for it (a few lines of a large one); an include past either isn't counted. */
+export const INCLUDED = 4 * 1024 * 1024, INCLUDED_READ = 32 * 1024 * 1024;
+// $$ math starting at `pos`, a line's start, as the published book's parser (mdit-py-plugins' dollarmath) reads it: where
+// it ends, whether it is labelled ("$$ (label)"); null: not math; "open": never closed
+const EQNO = /\$\$\s*\([^)$\r\n]+\)\s*$/;
+function dollars(text: string, pos: number): { end: number; labelled: boolean } | "open" | null {
+  for (let at = pos, first = true; at < text.length; first = false) {
+    const nl = text.indexOf("\n", at), line = text.slice(at, nl < 0 ? text.length : nl).trim(), end = nl < 0 ? text.length : nl + 1;
+    if (!first || line.length > 3) {
+      if (line.endsWith("$$")) return { end, labelled: false };
+      if (EQNO.test(line)) return { end, labelled: true };
+      // (closed inside its first line, text after it: a paragraph)
+      if (first && line.includes("$$", 2)) return null;
+    }
+    at = end;
+  }
+  return "open";
+}
+// LaTeX's environments the parser's amsmath extension reads (mdit-py-plugins): from a line that starts with one to the
+// first line that ends with its \end
+const AMS = /^ {0,3}\\begin\{((?:equation|multline|gather|align|alignat|flalign|[pbBvV]?matrix|eqnarray)(\*?))\}/;
+function endOfEnv(text: string, pos: number, name: string): number {
+  for (let tag = `\\end{${name}}`, at = text.indexOf(tag, pos); at >= 0; at = text.indexOf(tag, at + 1)) {
+    const nl = text.indexOf("\n", at), end = nl < 0 ? text.length : nl;
+    if (!text.slice(at + tag.length, end).trim()) return nl < 0 ? end : nl + 1;
+  }
+  return -1;
+}
+// What a block of reStructuredText ({eval-rst}) numbers, in order: its labelled (or named) math and its boxes, also in
+// other directives; not in a comment, a literal block, code, or a directive that isn't known
+const RST_CODE = new Set(["math", "tableofcontents"]);
+function rstNumbered(text: string, all: boolean): string[] {
+  const out: string[] = [], lines = text.split("\n");
+  // (past here, a block that isn't read: every line blank or indented more than this)
+  let skip = -1;
+  for (let i = 0; i < lines.length; i++) {
+    // (a list item's marker, a table's cell: what follows it is as far in as it stands)
+    const l = lines[i].replace(/^\s*(?:[-*+][ \t]+)+(?=\.\.\s)/, (m) => " ".repeat(m.length)), at = indent(l, Infinity);
+    if (!l.trim() || (skip >= 0 && at > skip)) continue;
+    skip = -1;
+    const d = /^\s*\.\.[ \t]+([\w:.+-]*\w)::(?:\s|$)/.exec(l), name = d?.[1].toLowerCase() ?? "";
+    if (!d) { if (/^\s*\.\.(?:\s|$)/.test(l) || /::\s*$/.test(l)) skip = at; continue; }
+    const opts = new Set<string>();
+    for (let k = i + 1; k < lines.length && indent(lines[k], Infinity) > at; k++) {
+      const o = /^\s*:([\w-]+):(?:\s|$)/.exec(lines[k]);
+      if (!o) break;
+      opts.add(o[1].toLowerCase());
+    }
+    if (name === "math" ? all || opts.has("label") || opts.has("name") : has(PRF, name) && !opts.has("nonumber")) out.push(name);
+    if (RST_CODE.has(name) || !(KNOWN(name) || HOLDS.has(name) || name === "list-table")) skip = at;
+  }
+  return out;
+}
+// a {list-table}'s body: a bullet list whose items are each a bullet list, all as long
+function listOfRows(body: string): boolean {
+  const first = /^\s*?( {0,3})([-*+]) +([-*+]) /.exec(body);
+  if (!first) return false;
+  const row = new RegExp(`^ {${first[1].length}}\\${first[2]} `), cell = new RegExp(`^ {${first[0].length - 2 - first[0].lastIndexOf("\n") - 1}}\\${first[3]} `);
+  const cols: number[] = [];
+  for (const l of body.split("\n")) {
+    if (row.test(l)) cols.push(1);
+    else if (cols.length && cell.test(l)) cols[cols.length - 1]++;
+  }
+  return cols.every((n) => n === cols[0]);
+}
+// where a link's definition at `pos` ends ("[a]: http://x.y 'title'", its address maybe on the next line), or 0
+function linkDefined(text: string, pos: number): number {
+  const line = (at: number) => { const nl = text.indexOf("\n", at); return nl < 0 ? text.length : nl; };
+  let end = line(pos), l = text.slice(pos, end);
+  if (!/^ {0,3}\[(?!\^)[^\]]+\]:/.test(l)) return 0;
+  if (/\]:[ \t]*$/.test(l) && end < text.length) { const to = line(end + 1); l += " " + text.slice(end + 1, to); end = to; }
+  return /^ {0,3}\[[^\]]+\]:[ \t]*[^\s]+(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/.test(l) ? Math.min(end + 1, text.length) : 0;
+}
+// the part of an included file its options ask for (its lines as Python slices them, then the text after and before
+// two marks); null: a mark that isn't there (an error)
+function included(text: string, opts: Map<string, string>): string | null {
+  const line = (k: string) => { const v = opts.get(k); return v !== undefined && /^[-+]?\d+$/.test(v) ? parseInt(v, 10) : undefined; };
+  let t = text;
+  if (opts.has("start-line") || opts.has("end-line")) t = t.replace(/\n$/, "").split("\n").slice(line("start-line") ?? 0, line("end-line")).join("\n");
+  const from = opts.get("start-after"), to = opts.get("end-before");
+  if (from) { const k = t.indexOf(from); if (k < 0) return null; t = t.slice(k + from.length); }
+  if (to) { const k = t.indexOf(to); if (k < 0) return null; t = t.slice(0, k); }
+  return t;
+}
+// A plain page's text after its front matter as myst-parser (markdown-it's front-matter rule) reads it: a byte-order
+// mark before it, a first line of three or more dashes (trailing blanks allowed), up to a line of dashes or "..."
+const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
+// (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
+export const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
 // {numref}'s words for a table's and a figure's number (Sphinx's numfig_format)
 const NUMREF: Record<string, string> = { table: "Table %s", figure: "Fig. %s" };
 // a math directive's TeX, as Sphinx makes it: its argument (the opening line's equation), a blank line, its body; each
@@ -308,8 +413,9 @@ const INTERRUPTS = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+][ \t]+\S|1
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
  * (an unnumbered chapter's: the book numbers those on through the chapters, as jupyter-book does).  A cell's `apart`:
- * another kind of cell comes between it and the Markdown cell before it. */
-export function buildIndex(cells: { id: string; text: string; apart?: boolean }[], chapter: number, start?: Iterable<readonly [string, number]>): MystIndex {
+ * another kind of cell comes between it and the Markdown cell before it.  `full`: only its counts are for use, the
+ * published book's. */
+export function buildIndex(cells: { id: string; text: string; apart?: boolean }[], chapter: number, start?: Iterable<readonly [string, number]>, full?: Full): MystIndex {
   const counts = new Map<string, number>(start ?? []);
   const idx: MystIndex = { chapter, labels: new Map(), ambiguous: new Set(), directives: new Map(), targets: new Map(), texts: new Map(), counts };
   let anchors = 0;
@@ -324,13 +430,56 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
   // (the (label)= targets right above a table or figure: that object's labels, numbered, once it is read; `carry`: ones
   // at the end of a cell, naming the next cell's first object)
   let pending: { lab: string; o: Occurrence }[] = [], carry = false, following = "";
-  const scan = (text: string, cell: string, depth: number, quote = 0) => {
+  // (a full count's footnotes: the labels the text refers to, null in a footnote's own; each label's first
+  // definition; the files being included, and how much text they came to)
+  let refs: Set<string> | null = null, notes = new Map<string, string>();
+  const files: string[] = [];
+  let came = 0, seen = 0;
+  const refer = (t: string) => {
+    if (!full || !refs || !t.includes("[^")) return;
+    // (not in a code span or in math, nor escaped)
+    const text = codeSpans(t, []).replace(/\$[^$\n]+\$/g, "");
+    for (const m of text.matchAll(/\[\^([^\]\s]{1,999})\]/g)) {
+      let k = m.index!;
+      while (k > 0 && text[k - 1] === "\\") k--;
+      if ((m.index! - k) % 2 === 0) refs.add(m[1]);
+    }
+  };
+  // (a full count of a text read on its own, a cell's, a directive's or an included file's: of the footnotes defined in
+  // it, those it refers to itself are drawn; what it refers to counts for the text around it too.  A label is drawn
+  // once: its outermost definition, so all wait for the cell's end)
+  let drawn: { label: string; body: string; depth: number }[] = [];
+  const whole = (text: string, cell: string, depth: number) => {
+    const outer = refs, around = notes;
+    refs = new Set();
+    notes = new Map();
+    scan(text, cell, depth);
+    for (const [label, body] of notes) if (refs.has(label)) drawn.push({ label, body, depth });
+    if (outer) for (const l of refs) outer.add(l);
+    refs = outer;
+    notes = around;
+  };
+  const cellWhole = (text: string, cell: string) => {
+    const done = new Set<string>();
+    refs = null;
+    whole(text, cell, 0);
+    while (drawn.length) {
+      const now = drawn.sort((a, b) => a.depth - b.depth);
+      drawn = [];
+      for (const { label, body, depth } of now) if (!done.has(label)) { done.add(label); scan(body, cell, depth); }
+    }
+  };
+  // (says whether it ends in an open paragraph)
+  const scan = (text: string, cell: string, depth: number, quote = 0): boolean => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
     let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true, para = false;
     // (the run of targets being read: where what follows it starts, what that is, and whether it is the next cell's)
     let run: { at: number; title: string | null; obj: Directive | null; atEnd: boolean } = { at: -1, title: null, obj: null, atEnd: false };
+    // (a full count: no $$ closes past here, nor these environments)
+    let unclosed = false;
+    const open = new Set<string>();
     // (where the last thing that may be indexed starts: past it, a list item is read as lines)
-    const last = Math.max(text.lastIndexOf("```"), text.lastIndexOf("~~~"), text.lastIndexOf(":::"), text.lastIndexOf(")="));
+    const last = full ? text.length : Math.max(text.lastIndexOf("```"), text.lastIndexOf("~~~"), text.lastIndexOf(":::"), text.lastIndexOf(")="));
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
       const next = nl < 0 ? text.length : nl + 1;
@@ -371,8 +520,28 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
       blank = !line.trim();
       const d = matchDirective(text.slice(pos));
       if (d) {
+        refer(d.arg);
+        const body = full && d.arg && NO_ARG(d.name) ? d.arg + "\n" + d.body : d.body;
+        if (full && !KNOWN(d.name)) {
+          if (d.name === "include") {
+            // (shown as code: nothing in it counts, so it isn't asked for)
+            const got = files.length < INCLUDES && d.arg && !files.includes(d.arg) && !d.opts.has("literal") && !d.opts.has("code") ? full.include(d.arg) : null;
+            const part = got === null || (seen += got.length) > INCLUDED_READ ? null : included(got, d.opts);
+            if (part !== null && (came += part.length) <= INCLUDED) {
+              files.push(d.arg);
+              whole(plainBody(part), cell, depth + 1);
+              files.pop();
+            }
+          } else if (d.name === "eval-rst") for (const kind of rstNumbered(d.arg + "\n" + d.body, full.all)) bump(kind);
+          // (its cells: a list of lists, else it is an error)
+          else if (d.name === "list-table") { if (depth < FULL_DEPTH && listOfRows(d.body)) whole(d.body, cell, depth + 1); }
+          else if (depth < FULL_DEPTH && HOLDS.has(d.name) && (d.arg || !NEEDS_ARG.has(d.name)) && (d.name !== "tab-set" || /^\s*(?:`{3,}|~{3,}|:{3,})\{tab-item\}/i.test(d.body))) {
+            // (a card's header ends at its ^^^ line)
+            whole(d.name === "card" || d.name === "grid-item-card" ? body.replace(/^\^{3,}[ \t]*$/m, "") : body, cell, depth + 1);
+          }
+        }
         // (as the renderer: past MAX_DEPTH, or not known, shown as text: no number, nothing inside scanned)
-        if (depth < MAX_DEPTH && KNOWN(d.name)) {
+        if (depth < (full ? FULL_DEPTH : MAX_DEPTH) && KNOWN(d.name)) {
           const o: Occurrence = { name: d.name };
           ds.push(o);
           // (a name as docutils normalizes it: case-folded, its spaces collapsed and trimmed; a table's or a figure's
@@ -386,7 +555,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
             if (!nonumber) o.number = bump(d.name);
             label(lab, d.name, o.number ? `${PRF[d.name]} ${o.number}` : PRF[d.name], cell, o);
           } else if (d.name === "math") {
-            if (lab && !nonumber) o.number = bump("math");
+            // (:nonumber: isn't one of Sphinx's options for math: the book numbers a labelled one all the same)
+            if (full ? lab || full.all : lab && !nonumber) o.number = bump("math");
             label(lab, "math", o.number ? `(${o.number})` : lab ?? "", cell, o);
           } else if (d.name === "table" || d.name === "figure") {
             // (numbered as Sphinx's numfig numbers them: a table with its title, a figure with its caption, its first
@@ -400,13 +570,57 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
             const own = new Set([...(lab && o.anchor ? [lab] : []), ...before.filter((b) => b.o.anchor).map((b) => b.lab)]);
             for (const b of before) if (b.o.dup && own.has(b.o.dup)) { idx.labels.delete(b.o.dup); idx.ambiguous.add(b.o.dup); }
           } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
-          if (d.name !== "math") scan(d.body, cell, depth + 1);
+          // (a table directive holds a table only, a figure's body starts with its caption, else it is an error there)
+          if (d.name !== "math" && !(full && (d.name === "table" || (d.name === "figure" && /^\s*(?:`{3}|~{3}|:{3}|\$\$)/.test(d.body))))) (full ? whole : scan)(body, cell, depth + 1);
         }
         pos += d.raw.length || next - pos;
         continue;
       }
       const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
       if (f) { fence = [f[1][0], f[1].length]; pos = next; continue; }
+      const env = full?.amsmath ? AMS.exec(line) : null;
+      if (env && !open.has(env[1])) {
+        const end = endOfEnv(text, pos, env[1]);
+        if (end < 0) open.add(env[1]);
+        else {
+          if (!env[2]) bump("math");
+          pos = end;
+          continue;
+        }
+      }
+      if (full?.dollars && !afterPara && !unclosed && /^ {0,3}\$\$/.test(line)) {
+        const m = dollars(text, pos);
+        if (m === "open") unclosed = true;
+        else if (m) {
+          if (m.labelled) bump("math");
+          pos = m.end;
+          continue;
+        }
+      }
+      if (full) {
+        // (a comment, a cell break: they end a paragraph; a link's definition, which can't be in one)
+        if (/^ {0,3}(?:%|\+{3})/.test(line)) { pos = next; continue; }
+        const def = afterPara ? null : linkDefined(text, pos);
+        if (def) { pos = def; continue; }
+      }
+      // (a footnote's definition: its text, and the lines indented under it or continuing its paragraph)
+      const fn = full ? /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*/.exec(line) : null;
+      if (fn) {
+        const own = [line.slice(fn[0].length)];
+        let end = next, gap = !own[0].trim();
+        while (end < text.length) {
+          const nl2 = text.indexOf("\n", end), l2 = text.slice(end, nl2 < 0 ? text.length : nl2);
+          const deep = indent(l2, 4) >= 4;
+          if (l2.trim() && !deep && (gap || INTERRUPTS.test(l2) || /^ {0,3}\[\^[^\]\s]+\]:/.test(l2))) break;
+          gap = !l2.trim();
+          own.push(deep ? tabs(l2).slice(4) : l2.trim());
+          end = nl2 < 0 ? text.length : nl2 + 1;
+        }
+        if (refs && !notes.has(fn[1])) notes.set(fn[1], own.join("\n"));
+        pos = end;
+        blank = gap;
+        continue;
+      }
       // (a blockquote: its lines without their "> ", every level at once (nested quotes are read in the same order, and
       // a cell of thousands of ">" never recurses per level), scanned as the renderer draws them)
       if (/^ {0,3}>/.test(line)) {
@@ -419,7 +633,9 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         // (one level at a time, as the renderer reads them, so a quoted code sample's own quotes stay in it; past
         // MAX_QUOTES levels, the rest at once: a cell of thousands of ">" never recurses per level)
         const strip = quote < MAX_QUOTES ? /^ {0,3}>[ \t]?/ : /^(?: {0,3}>[ \t]?)+/;
-        scan(text.slice(pos, end).split("\n").map((l) => l.replace(strip, "")).join("\n"), cell, depth, quote + 1);
+        const open = scan(text.slice(pos, end).split("\n").map((l) => l.replace(strip, "")).join("\n"), cell, depth, quote + 1);
+        // (a full count: the line after it goes on with its last paragraph)
+        para = !!full && open;
         pos = end;
         continue;
       }
@@ -445,7 +661,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
           if (!l2.trim()) prevBlank = true;
           else {
             if (indent(l2, w) >= w) { if (/^[ \t]*(?:`{3,}|~{3,}|:{3,})/.test(l2)) inFence = !inFence; }
-            else if (prevBlank || inFence || /^ {0,3}(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>#<]|`{3}|~{3}|:{3}|\([^()\s]+\)=|(?:[-*_][ \t]*){3,}$|=+[ \t]*$)/.test(l2)) break;
+            else if (prevBlank || inFence || /^ {0,3}(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>#<]|`{3}|~{3}|:{3}|\([^()\s]+\)=|(?:[-*_][ \t]*){3,}$|=+[ \t]*$)/.test(l2) || (full && (/^ {0,3}(?:%|\+{3})/.test(l2) || (full.amsmath && AMS.test(l2))))) break;
             prevBlank = false;
             last2 = nl2 < 0 ? text.length : nl2 + 1;
           }
@@ -453,7 +669,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         }
         // (the blank lines after its last text are the list's, not its content)
         const span = text.slice(pos, last2);
-        if (/`{3}|~{3}|:{3}|\)=/.test(span)) {
+        if (full || /`{3}|~{3}|:{3}|\)=/.test(span)) {
           // (each line with its first w columns taken off: as is when no tab is in them, else its tabs expanded)
           const inner = span.replace(/\n$/, "").split("\n").map((l, k) => {
             if (!k) return xl.slice(w);
@@ -461,12 +677,13 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
             if (indent(l, w) < w) return l.trim();
             return l.slice(0, w).includes("\t") ? l.replace(/^[ \t]+/, (m) => m.replace(/\t/g, "    ")).slice(w) : l.slice(w);
           }).join("\n");
-          scan(inner, cell, depth, quote + 1);
+          para = scan(inner, cell, depth, quote + 1) && !!full && !prevBlank;
         }
         pos = end;
         blank = prevBlank;
         continue;
       }
+      refer(line);
       const t = /^ {0,3}\(([^()\s]+)\)=[ \t]*$/.exec(line);
       if (t) {
         const o: Occurrence = { name: "target" };
@@ -497,6 +714,7 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
       para = !!line.trim() && !t && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$|(?:[-*_][ \t]*){3,}$)/.test(line) && (afterPara || indent(line, 4) < 4);
       pos = next;
     }
+    return para;
   };
   // (past each cell's end: the next Markdown cell's first text past what docutils passes over, through cells that hold
   // nothing else, up to another kind of cell; `empty`: a cell that holds nothing else)
@@ -511,7 +729,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
     idx.directives.set(c.id, []);
     idx.targets.set(c.id, []);
     following = after[i];
-    scan(c.text, c.id, 0);
+    if (full) cellWhole(c.text, c.id);
+    else scan(c.text, c.id, 0);
     // (targets carried into a cell of nothing else go on to the object after it)
     if (!carry && !(empty[i] && after[i])) pending = [];
     carry = false;

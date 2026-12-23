@@ -7,8 +7,8 @@ import { pathToFileURL } from "node:url";
 import { parseFragment } from "parse5";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
-import { parseToc, buildBook, titleOf, BOUNDS, type BookCap, type Book } from "../web/myst/book";
-import { badChapterName, chapterFile, resolveIn, insideOf } from "../web/workspace/book-names";
+import { parseToc, buildBook, titleOf, bookConfig, BOUNDS, type BookCap, type Book } from "../web/myst/book";
+import { badChapterName, chapterFile, resolveIn, resolvePart, insideOf } from "../web/workspace/book-names";
 
 // MyST notebooks P2, the book (plan-myst-notebooks-p2 r2): the _toc.yml reader and its refusals, the bounds, the book
 // index (numbers from the TOC, labels as each chapter numbers them, the I/O it does), cross-chapter references
@@ -371,4 +371,172 @@ test("R-5: payloads in a TOC's captions and names, chapters' titles and labels, 
   assert.deepEqual(problems(html), []);
   assert.ok(!/<script|onerror=/i.test(html.replace(/&lt;script|onerror=alert\(1\)&gt;/g, "")), "no live script or handler");
   assert.match(html, /myst-ref-missing">toString \(in another chapter\)/, "an inherited name isn't a label");
+});
+
+// What a chapter numbers for the chapters after it, in a book without numbered parts: its text (and other files), then
+// the number Jupyter Book 1.0.4 (Sphinx 7.4.7, MyST-Parser 3.0.1, sphinx-proof 0.4.1) gives the next chapter's first
+// labelled equation and first lemma.
+const EQ = "```{math}\n:label: m\nx\n```\n", LEM = "```{prf:lemma}\n:label: l\nt\n```\n";
+const deep = (s: string, n = 4) => s.replace(/^(?=.)/gm, " ".repeat(n));
+const inside = (name: string, body = EQ) => `\`\`\`\`{${name}}\n${body}\`\`\`\`\n`;
+const COUNTED: [string, number, number, Record<string, string>?][] = [
+  ["hi", 1, 1],
+  // (#7620: $$ math with a label)
+  ["$$\nx=1\n$$ (eq-a)", 2, 1], ["$$x=1$$ (eq-a)", 2, 1], ["$$\nx=1\n\ny=2\n$$(eq-a)", 2, 1], ["$$x$$ (a)\n\n$$y$$ (b)", 3, 1], ["- item\n\n  $$x$$ (a)", 2, 1], ["> $$x$$ (a)", 2, 1],
+  ["$$\nx=1\n$$", 1, 1], ["text $$x$$ (a) more", 1, 1], ["text\n$$x$$ (a)", 1, 1], ["```\n$$x$$ (a)\n```", 1, 1], ["    $$x$$ (a)", 1, 1], ["$$x$$ ()", 1, 1], ["$$x$$ (a) tail", 1, 1],
+  ["$$\nx (eq-a)\n\n" + EQ, 2, 1], ["$$\n" + EQ + "$$ (a)", 2, 1],
+  // (#7621: a list item's, a footnote's, a container's)
+  ["1.  Item\n\n" + deep(EQ + "\n" + LEM), 2, 2], ["x[^1]\n\n[^1]: note\n\n" + deep(EQ + "\n" + LEM), 2, 2], ["x\n\n[^1]: note\n\n" + deep(EQ), 1, 1],
+  ["`x[^1]`\n\n[^1]: note\n\n" + deep(EQ), 1, 1], ["x\\[^1]\n\n[^1]: note\n\n" + deep(EQ), 1, 1], ["x[^1]\n\n[^1]: note\nlazy\n\n" + deep(EQ), 2, 1], ["x[^1]\n\n[^1]: a[^2]\n\n[^2]: b\n\n" + deep(EQ), 1, 1],
+  ["x[^1]\n\n[^1]: a\n\n" + deep(EQ) + "\n[^1]: b\n\n" + deep(EQ), 2, 1], ["```{note}\nx[^1]\n```\n\n[^1]: note\n\n" + deep(EQ), 2, 1], ["x[^1]\n\n" + inside("note", "[^1]: n\n\n" + deep(EQ)), 1, 1],
+  [inside("dropdown} T {", EQ + "\n" + LEM).replace("} T {}", "} T"), 2, 2], [inside("dropdown"), 2, 1], [inside("margin"), 2, 1], [inside("epigraph"), 2, 1], [inside("only} latex {").replace("} latex {}", "} latex"), 2, 1],
+  [inside("nosuch"), 1, 1], [inside("figure} a.png {").replace("} a.png {}", "} a.png"), 1, 1], [inside("tab-set"), 1, 1], ["`````{tab-set}\n````{tab-item} T\n" + EQ + "````\n`````", 2, 1],
+  ["```{math}\n:label: q\n:nonumber:\nx\n```", 2, 1],
+  // (#7588: an included file's)
+  ["```{include} snippet.txt\n```", 2, 2, { "snippet.txt": EQ + "\n" + LEM }], ["```{include} ./sub/s.txt\n```", 2, 1, { "sub/s.txt": "```{include} t.txt\n```\n", "t.txt": EQ }],
+  ["```{include} sub/s.txt\n```", 1, 1, { "sub/s.txt": "```{include} t.txt\n```\n", "sub/t.txt": EQ }], ["```{include} /s.md\n```\n\n```{include} s.md\n```", 3, 1, { "s.md": "---\na: 1\n---\n" + EQ }],
+  ["```{include} s.txt\n:start-line: 5\n```", 1, 2, { "s.txt": EQ + "\n" + LEM }], ["```{include} s.txt\n:start-line: -4\n```", 1, 2, { "s.txt": EQ + "\n" + LEM }], ["```{include} s.txt\n:start-after: MARK\n```", 1, 2, { "s.txt": EQ + "\nMARK\n\n" + LEM }],
+  ["```{include} s.txt\n:end-before: MARK\n```", 2, 1, { "s.txt": EQ + "\nMARK\n\n" + LEM }], ["```{include} s.txt\n:start-after: NO\n```", 1, 1, { "s.txt": EQ }], ["```{include} s.txt\n:literal:\n```", 1, 1, { "s.txt": EQ }],
+  ["```{include} s.txt\n```\n\n" + EQ, 2, 1, { "s.txt": "````\nopen\n" }], ["```{include} none.txt\n```", 1, 1],
+  // (#7589: every {math} numbered, not $$ math)
+  ["```{math}\nx\n```\n\n$$y$$", 2, 1, { "_config.yml": "title: t\nsphinx:\n  config:\n    math_number_all: true  # all\n" }], ["```{math}\nx\n```", 1, 1, { "_config.yml": "sphinx:\n  config:\n    math_number_all: false\nmath_number_all: true\n" }],
+  // (LaTeX environments, a directive's first line, what a paragraph goes on through, footnotes in a block or a file, reStructuredText, tables)
+  ["\\begin{equation}\nx\n\\end{equation}\n\n\\begin{align*}\nx\n\\end{align*}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{equation}\nx\n\\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [amsmath, dollarmath]\n"}],
+  ["\\begin{equation}\nx\n\\end{equation}\n\n$$y$$ (b)", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n  - amsmath\n"}],
+  ["$$y$$ (b)", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: []\n"}],
+  ["\\begin{equation}\nx\n\\end{equation}\n\n$$y$$ (b)", 2, 1, {"_config.yml": "sphinx:\n  config:\n    myst_enable_extensions: [amsmath]\n"}], ["\\begin{equation}\nx\n\\end{equation}", 1, 1],
+  ["text\n\\begin{equation}\nx\n\\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{align}x\\end{align}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{align}\nx\n\\end{align} tail", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{align}\nx\n\n$$\nx=1\n$$ (eq-a)", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{align}\nx\n\ny\n\\end{align}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{pmatrix}\nx\n\\end{pmatrix}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{split}\nx\n\\end{split}", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["- t\n\n  \\begin{equation}\n  x\n  \\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["> \\begin{equation}\n> x\n> \\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["```{note}\n\\begin{equation}\nx\n\\end{equation}\n```", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["$$\n\\begin{equation}\nx\n\\end{equation}\n$$", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["    \\begin{equation}\n    x\n    \\end{equation}", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["```\n\\begin{equation}\nx\n\\end{equation}\n```", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["```{math}\nx\n```", 2, 1, {"_config.yml": "sphinx:\n  config: {math_number_all: true}\n"}],
+  ["```{math}\nx\n```", 2, 1, {"_config.yml": "sphinx: {config: {math_number_all: true}, extra_extensions: [sphinx_proof]}\n"}],
+  ["\\begin{equation}\nx\n\\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: ['amsmath', \"dollarmath\"] # c\n"}],
+  [":::{note}\n```{math}\n:label: m1\nx\n```\n:::", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - dollarmath\n"}], ["```{note} Some text\n$$x$$ (a)\n```", 1, 1],
+  ["```{note} Some text\n\n$$x$$ (a)\n```", 2, 1], ["```{note} $$x$$ (a)\n```", 2, 1], ["```{epigraph} T\n$$x$$ (a)\n```", 1, 1], ["```{tip} See\n$$\nx=1\n$$ (eq-a)\n```", 1, 1],
+  ["```{note} T\n:class: c\n$$x$$ (a)\n```", 1, 1], ["```{admonition} T\n$$x$$ (a)\n```", 2, 1], ["```{seealso} T\n$$x$$ (a)\n```", 1, 1], ["```{seealso} $$x$$ (a)\n```", 2, 1],
+  ["```{prf:proof} T\n$$x$$ (a)\n```", 1, 1], ["```{prf:lemma} T\n$$x$$ (a)\n```", 2, 2], ["```{compound} T\n$$x$$ (a)\n```", 1, 1], ["```{toggle} T\n$$x$$ (a)\n```", 2, 1],
+  ["```{div} T\n$$x$$ (a)\n```", 2, 1], ["`````{grid} 2\n````{grid-item} T\n$$x$$ (a)\n````\n`````", 1, 1], ["```{pull-quote} T\n$$x$$ (a)\n```", 1, 1], ["```{highlights} T\n$$x$$ (a)\n```", 1, 1],
+  ["````{note} T\n```{math}\n:label: m1\nx\n```\n````", 2, 1], ["```{aside} T\n$$x$$ (a)\n```", 2, 1], ["```{container} T\n$$x$$ (a)\n```", 2, 1], ["```{margin} T\n$$x$$ (a)\n```", 2, 1],
+  ["`````{tab-set} T\n````{tab-item} T\n$$x$$ (a)\n````\n`````", 2, 1], ["```{warning} - x\n\n  $$x$$ (a)\n```", 2, 1], ["> text\n$$\nx=1\n$$ (eq-a)", 1, 1], ["> text\n\n$$\nx=1\n$$ (eq-a)", 2, 1],
+  ["> text\n>\n$$\nx=1\n$$ (eq-a)", 2, 1], ["> # H\n$$\nx=1\n$$ (eq-a)", 2, 1], ["> ```\n> x\n> ```\n$$\nx=1\n$$ (eq-a)", 2, 1], ["- text\n$$\nx=1\n$$ (eq-a)", 1, 1],
+  ["> - text\n$$\nx=1\n$$ (eq-a)", 1, 1], ["> ```{note}\n> x\n> ```\n$$\nx=1\n$$ (eq-a)", 2, 1], ["> $$x$$ (b)\n$$\nx=1\n$$ (eq-a)", 3, 1], [">     code\n$$\nx=1\n$$ (eq-a)", 2, 1],
+  ["% a comment\n$$\nx=1\n$$ (eq-a)", 2, 1], ["+++\n$$\nx=1\n$$ (eq-a)", 2, 1], ["text\n+++\n$$\nx=1\n$$ (eq-a)", 2, 1], ["text\n% c\n$$\nx=1\n$$ (eq-a)", 2, 1],
+  ["+++ {\"a\": 1}\n$$\nx=1\n$$ (eq-a)", 2, 1], ["```{card} T\nh\n^^^\n$$x$$ (a)\n+++\n$$y$$ (b)\n```", 3, 1], ["````{card} T\nx\n+++\ny\n+++\n$$y$$ (b)\n````", 2, 1],
+  ["^^^\n$$\nx=1\n$$ (eq-a)", 1, 1], ["[a]: http://x.y\n$$x$$ (a)", 2, 1], ["[a]: http://x.y 'T'\n$$x$$ (a)", 2, 1], ["text\n[a]: http://x.y\n$$x$$ (a)", 1, 1], ["[a]: http://x.y z\n$$x$$ (a)", 1, 1],
+  ["[a]:\nhttp://x.y\n$$x$$ (a)", 2, 1], ["`````{grid} 2\n````{grid-item-card} T\nh\n^^^\n$$x$$ (a)\n````\n`````", 2, 1], ["- x\n  +++\n  $$x$$ (a)", 2, 1], ["(t)=\n$$x$$ (a)", 2, 1],
+  ["text\n(t)=\n$$x$$ (a)", 2, 1], ["<!-- c -->\n$$x$$ (a)", 2, 1], ["---\n$$x$$ (a)", 2, 1], ["T\n---\n$$x$$ (a)", 2, 1], ["| a |\n|---|\n| b |\n$$x$$ (a)", 1, 1],
+  ["```{include} r.md\n```", 2, 1, {"r.md": "R[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n"}], ["x[^1]\n\n```{include} r.md\n```", 1, 1, {"r.md": "[^1]: n\n\n    $$x$$ (a)\n"}],
+  ["x[^1]\n\n[^1]: q\n\n    ```{math}\n    :label: m9\n    x\n    ```\n\n```{include} r.md\n```", 2, 1, {"r.md": "R[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n"}],
+  ["```{note}\nR[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n```", 2, 1], ["```{dropdown} T\nR[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n```", 2, 1],
+  ["````{note}\n```{include} r.md\n```\n````", 2, 1, {"r.md": "R[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n"}],
+  ["```{include} r.md\n```", 1, 1, {"r.md": "R[^1]\n\n```{include} s.md\n```\n", "s.md": "[^1]: n\n\n    $$x$$ (a)\n"}], ["```{eval-rst}\n.. math::\n   :label: q\n\n   x\n```", 2, 1],
+  ["```{eval-rst}\n.. math::\n\n   x\n```", 1, 1], ["```{eval-rst}\n.. math:: x\n   :name: q\n```", 2, 1], ["```{eval-rst}\n.. note::\n\n   .. math::\n      :label: q\n\n      x\n```", 2, 1],
+  ["```{eval-rst}\n.. code-block:: rst\n\n   .. math::\n      :label: q\n\n      x\n```", 1, 1], ["```{eval-rst}\n.. prf:lemma:: T\n\n   x\n```", 1, 2],
+  ["```{eval-rst}\n.. prf:lemma:: T\n   :nonumber:\n\n   x\n```", 1, 1], ["```{eval-rst}\n.. note that\n\n   .. math::\n      :label: q\n\n      x\n```", 1, 1],
+  ["```{eval-rst}\nSo::\n\n   .. math::\n      :label: q\n\n      x\n```", 1, 1], ["```{eval-rst}\n.. math::\n\n   x\n```", 2, 1, {"_config.yml": "sphinx:\n  config:\n    math_number_all: true\n"}],
+  ["```{list-table}\n* - a\n  - b\n* - $$x$$ (a)\n  - c\n```", 2, 1], ["```{list-table} T\n:header-rows: 1\n\n* - a\n  - b\n* - t\n\n    $$x$$ (a)\n  - c\n```", 2, 1],
+  ["```{list-table}\n* - a\n  - b\n* - $$x$$ (a)\n```", 1, 1], ["```{list-table}\nhi\n\n* - $$x$$ (a)\n```", 1, 1],
+  ["$$y$$ (b)", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n  - amsmath\n"}], ["$$y$$ (b)", 1, 1, {"_config.yml": "sphinx:\n  config:\n    myst_enable_extensions: [amsmath]\n"}],
+  ["\\begin{equation}\nx\n\\end{equation}", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath]\nsphinx:\n  config:\n    myst_enable_extensions: [amsmath]\n"}],
+  ["$$y$$ (b)", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath]\nsphinx:\n  config:\n    myst_enable_extensions: [amsmath]\n"}],
+  ["\\begin{equation}\nx\n\\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions: [dollarmath,\n    amsmath]  # c\n"}],
+  ["> t\n\\begin{equation}\nx\n\\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{equation*}\nx\n\\end{equation*}", 1, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["x[^1]\n\n[^1]: n\n\n    \\begin{equation}\n    x\n    \\end{equation}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["```{eval-rst}\n.. math:: x\n   :label: q\n\n.. math:: y\n   :label: r\n\ntext\n\n.. prf:theorem:: T\n   :label: tt\n\n   .. math:: z\n      :label: s\n```", 4, 1],
+  ["```{eval-rst}\n.. nosuch::\n\n   .. math:: x\n      :label: q\n```", 1, 1], ["> R[^1]\n>\n> [^1]: n\n>\n>     $$x$$ (a)", 2, 1], ["```{note}\nR[^1]\n```\n\n[^1]: n\n\n    $$x$$ (a)", 2, 1],
+  ["R[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n\n```{note}\nR[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n```", 2, 1],
+  ["x[^1]\n\n[^1]: q\n\n    ```{prf:lemma} \n    :label: l9\n    t\n    ```\n\n```{include} r.md\n```", 1, 2, {"r.md": "R[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n"}],
+  ["x[^1]\n\n[^1]: q\n\n    ```{prf:lemma} \n    :label: l9\n    t\n    ```\n\n```{note}\nR[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n```", 1, 2],
+  ["```{note}\nR[^1]\n\n[^1]: n\n\n    $$x$$ (a)\n```\n\nx[^1]\n\n[^1]: q\n\n    ```{prf:lemma} \n    :label: l9\n    t\n    ```", 1, 2],
+  ["````{list-table}\n* - a\n  - - b\n    - c\n* - x\n  - $$x$$ (a)\n````", 2, 1], ["```{list-table}\n:widths: 1 1\n* - $$x$$ (a)\n  - b\n\n* - c\n  - d\n```", 2, 1],
+  ["```{list-table}\n*   - $$x$$ (a)\n    - b\n*   - c\n    - d\n```", 2, 1],
+  ["\\begin{equation}\nx\n\\end{equation}", 2, 1, {"_config.yml": "parse:\n    myst_enable_extensions:\n    # c\n    - amsmath   # yes\n\n    - dollarmath\n"}],
+  ["```{eval-rst}\n.. math:: x\n   :label:\n```", 2, 1], ["```{eval-rst}\n.. list-table::\n\n   * - .. math:: x\n          :label: q\n```", 2, 1],
+  ["```{eval-rst}\nterm\n   .. math:: x\n      :label: q\n```", 2, 1], ["[a]: http://x.y\ntext\n$$x$$ (a)", 1, 1],
+  ["\\begin{align}\nx\n\\end{align} t\n\\end{align}", 2, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+  ["\\begin{align}\n\\begin{split}\nx\n\\end{split}\n\\end{align}\n\\begin{equation}\nx\n\\end{equation}", 3, 1, {"_config.yml": "parse:\n  myst_enable_extensions:\n    - amsmath\n    - dollarmath\n    - colon_fence\n"}],
+];
+const PLAIN_TOC = "format: jb-book\nroot: root\nchapters:\n- file: a\n- file: b\n";
+const nextOf = (book: Book) => { const m = new Map(book.chapters[2].counts ?? []); return [1 + (m.get("math") ?? 0), 1 + (m.get("prf:lemma") ?? 0)]; };
+const plainBook = (a: string, more: Record<string, string> = {}) => new Map(Object.entries({ "_toc.yml": PLAIN_TOC, "root.md": "# R\n", "a.md": "# A\n\n" + a + "\n", "b.md": MYST_FM + "# B\n\n" + EQ + "\n" + LEM, ...more }).map(([k, v]) => [k, enc(v)]));
+const withParts = (f: ReturnType<typeof fakeCap>) => { const asked: string[] = []; f.cap.part = async (n, max) => { asked.push(n); const r = await f.cap.read(n, max); f.reads.pop(); return r; }; return { ...f, asked }; };
+
+test("an unnumbered book's counts go on after all a chapter numbers in the published book (#7620, #7621, #7588, #7589)", async () => {
+  for (const [a, eq, lem, more] of COUNTED) {
+    for (const head of ["", MYST_FM]) {
+      const files = plainBook(a, more);
+      if (head) files.set("a.md", enc(head + "# A\n\n" + a + "\n"));
+      const { cap } = withParts(fakeCap(files, "b.ipynb"));
+      assert.deepEqual(nextOf(bookOf(await go(cap))), [eq, lem], (head ? "a MyST notebook: " : "") + a + JSON.stringify(more ?? {}));
+    }
+  }
+});
+
+test("what a chapter includes: read again when it changes, only from the book's folder, within bounds", async () => {
+  const files = plainBook("```{include} s.txt\n```", { "s.txt": EQ });
+  const f = withParts(fakeCap(files, "b.ipynb"));
+  assert.deepEqual(nextOf(bookOf(await go(f.cap))), [2, 1]);
+  files.set("s.txt", enc(EQ + "\n" + EQ + "\n" + LEM));
+  assert.deepEqual(nextOf(bookOf(await go(f.cap))), [3, 2]);
+  files.delete("s.txt");
+  assert.deepEqual(nextOf(bookOf(await go(f.cap))), [1, 1]);
+  files.set("s.txt", enc(EQ));
+  assert.deepEqual(nextOf(bookOf(await go(f.cap))), [2, 1]);
+  files.set("_config.yml", enc("sphinx:\n  config:\n    math_number_all: true\n"));
+  files.set("s.txt", enc("```{math}\nx\n```\n"));
+  assert.deepEqual(nextOf(bookOf(await go(f.cap))), [2, 1]);
+  // (never asked for: outside the folder, docutils' own, a URL)
+  const out = withParts(fakeCap(plainBook(["../x.txt", "sub/../../x.txt", "/../x.txt", "<isonum.txt>", "http://a.b/x.txt", "a\\\\b.txt"].map((n) => "```{include} " + n + "\n```").join("\n\n")), "b.ipynb"));
+  assert.deepEqual(nextOf(bookOf(await go(out.cap))), [1, 1]);
+  assert.deepEqual(out.asked, ["_config.yml"]);
+  // (a file that includes itself, or two each other: once around)
+  const self = withParts(fakeCap(plainBook("```{include} s.txt\n```", { "s.txt": EQ + "\n```{include} t.txt\n```\n", "t.txt": EQ + "\n```{include} s.txt\n```\n" }), "b.ipynb"));
+  assert.deepEqual(nextOf(bookOf(await go(self.cap))), [3, 1]);
+  // (a large file shown as text isn't read; one too large to count, or a book of very many, still has its numbers)
+  const csv = withParts(fakeCap(plainBook("```{include} d.csv\n:literal:\n```\n\n```{include} big.txt\n```\n\n" + EQ, { "d.csv": "1,2\n", "big.txt": "x\n".repeat(1100000) }), "b.ipynb"));
+  assert.deepEqual(nextOf(bookOf(await go(csv.cap))), [2, 1]);
+  assert.deepEqual(csv.asked, ["_config.yml", "big.txt"]);
+  const names = Array.from({ length: 300 }, (_, i) => `p${i}.txt`);
+  assert.deepEqual(nextOf(bookOf(await go(withParts(fakeCap(plainBook(names.map((n) => "```{include} " + n + "\n```\n").join("\n"), Object.fromEntries(names.map((n) => [n, EQ]))), "b.ipynb")).cap))), [301, 1]);
+  // (a line of a large file, thousands of times; files that include the next one ten times each: counted as far as the
+  // bound, never a long wait)
+  const many: Record<string, string> = {};
+  for (let i = 0; i < 8; i++) many[`f${i}.txt`] = ("```{include} f" + (i + 1) + ".txt\n```\n\n").repeat(10) + "x".repeat(500);
+  const t0 = Date.now();
+  const big = await go(withParts(fakeCap(plainBook("```{include} f0.txt\n```", many), "b.ipynb")).cap);
+  bookOf(big);
+  bookOf(await go(withParts(fakeCap(plainBook("```{include} d.txt\n:end-line: 1\n```\n\n".repeat(5000), { "d.txt": "a line of text\n".repeat(130000) }), "b.ipynb")).cap));
+  assert.ok(Date.now() - t0 < 10000, `${Date.now() - t0} ms`);
+  // (a page whose capability has no part(): as before)
+  assert.deepEqual(nextOf(bookOf(await go(fakeCap(plainBook("```{include} s.txt\n```\n\n" + EQ, { "s.txt": EQ }), "b.ipynb").cap))), [2, 1]);
+});
+
+test("a chapter's count stays linear in its text", () => {
+  const full = { all: false, dollars: true, amsmath: true, include: () => null };
+  for (const [name, line] of Object.entries({ open: "$$ a", closed: "$$ a $$ b", note: "[^1]: a", ref: "[^", back: "\\", quote: "> $$x$$ (a)", list: "- $$x$$ (a)", ticks: "`", env: "\\begin{align}", tail: "\\begin{align}\n\\end{align} t", link: "[a]:", card: "````{card} T\n^^^", rst: "```{eval-rst}\n.. math:: x\n   :a:", rows: "* - a" })) {
+    for (const text of [(line + "\n").repeat(40000), line.repeat(40000)]) {
+      const t0 = Date.now();
+      buildIndex([{ id: "b", text }], 0, [], full);
+      assert.ok(Date.now() - t0 < 4000, `${name}: ${Date.now() - t0} ms`);
+    }
+  }
+});
+
+test("the names of a book's other files: any extension, never outside its folder", () => {
+  for (const n of ["_config.yml", "s.txt", "sub/s.tex", "Makefile"]) assert.deepEqual(resolvePart("/b", n), { path: "/b/" + n });
+  for (const n of ["../x", "a/../../x", "/etc/passwd", "//h/x", "a\\b", "file:x", "", "."]) assert.ok("refused" in resolvePart("/b", n), n);
+  for (const [text, want] of [["sphinx:\n  config:\n    math_number_all: true", true], ["sphinx:\n  config:\n    math_number_all: Yes", true], ["sphinx:\n  config:\n    math_number_all: 0", false], ["sphinx:\n  other:\n    math_number_all: true", false],
+    ["x:\n  sphinx:\n    config:\n      math_number_all: true", false], ["sphinx:\n  config:\n    a:\n      math_number_all: true", false], ["# sphinx:\nsphinx:\n    config:\n        b: 1\n        'math_number_all': on", true], ["sphinx: {config: {math_number_all: false}}", false], ["sphinx: {config: {math_number_all: 'x', a: [1, {b: c}]}}", true], ["sphinx: {config: {math_number_all: true}", false]] as [string, boolean][]) assert.equal(bookConfig(text).all, want, text);
 });

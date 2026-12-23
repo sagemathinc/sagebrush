@@ -6,10 +6,10 @@
 // asks, one chapter at a time, and stops when the document it was built for isn't the open one any more.
 import { badChapterName, chapterFile } from "../workspace/book-names";
 import { isMystHead, frontMatter, lf, TEXT } from "../notebook/myst-head.js";
-import { buildIndex, headingText } from "./index";
+import { buildIndex, headingText, plainBody } from "./index";
 
 /** The bounds (r3 §8.3): past any, the book isn't linked, and the notebook is drawn on its own. */
-export const BOUNDS = { toc: 64 * 1024, chapters: 200, chapter: 2 * 1024 * 1024, total: 32 * 1024 * 1024, labels: 20000, scalar: 255 };
+export const BOUNDS = { toc: 64 * 1024, config: 64 * 1024, chapters: 200, parts: 1000, chapter: 2 * 1024 * 1024, total: 32 * 1024 * 1024, labels: 20000, scalar: 255 };
 
 /** The page's book capability, as this asset sees it (web/workspace/book-cap.ts makes it). */
 export type BookCap = {
@@ -23,6 +23,9 @@ export type BookCap = {
   has(name: string): Promise<boolean>;
   /** a file's bytes, up to `max` (else refused: "large"); refused with a reason code for a name it won't read */
   read(name: string, max: number): Promise<{ bytes?: Uint8Array; refused?: string }>;
+  /** a file the book is made with that isn't a chapter, for its numbers only (its _config.yml, what a chapter includes):
+   * any name inside the book's folder, else as read() */
+  part?(name: string, max: number): Promise<{ bytes?: Uint8Array; refused?: string }>;
   /** open a chapter as a notebook (its copy, or one made after asking): what happened */
   open(name: string, target: OpenTarget): Promise<OpenResult>;
   /** what the document that opened this one asked to be shown here, once (and only by the document opened for it) */
@@ -189,14 +192,110 @@ export function titleOf(body: string): string {
 // (a test's hold on a step (the stale-work rows: hold one, switch documents, release); unset in use)
 export const hold = (phase: string): unknown => (globalThis as any).__sbBookHold?.(phase);
 
-let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string, string?][]; markdown: boolean; counts: [string, number][] }> } | null = null;
+let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string, string?][]; markdown: boolean; counts: [string, number][]; parts: [string, string][] }> } | null = null;
 const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
-// A plain chapter's body: after its front matter as myst-parser (markdown-it's front-matter rule) reads it: a byte-order
-// mark before it, a first line of three or more dashes (trailing blanks allowed), up to a line of dashes or "..."
-const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
-// (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
-const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
+type Flow = string | Flow[] | Map<string, Flow>;
+// A YAML flow value ("[a, 'b']", "{a: {b: true}}"): its scalars as written, or null if it isn't one
+function flow(text: string): Flow | null {
+  const toks = text.match(/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[[\]{},]|:(?=[\s,[\]{}]|$)|(?:^|\s)#.*|(?:[^\s,[\]{}:]|:(?=[^\s,[\]{}]))+/g)?.filter((t) => !/^\s*#/.test(t)) ?? [];
+  let i = 0;
+  const value = (depth: number): Flow | null => {
+    const t = toks[i++];
+    if (t === undefined || depth > 16) return null;
+    if (t === "[") {
+      const out: Flow[] = [];
+      while (toks[i] !== "]") {
+        const v = value(depth + 1);
+        if (v === null) return null;
+        out.push(v);
+        if (toks[i] === ",") i++;
+        else if (toks[i] !== "]") return null;
+      }
+      i++;
+      return out;
+    }
+    if (t === "{") {
+      const out = new Map<string, Flow>();
+      while (toks[i] !== "}") {
+        const k = value(depth + 1);
+        if (typeof k !== "string" || toks[i++] !== ":") return null;
+        const v = /^[,}]$/.test(toks[i] ?? "") ? "" : value(depth + 1);
+        if (v === null) return null;
+        out.set(bare(k), v);
+        if (toks[i] === ",") i++;
+        else if (toks[i] !== "}") return null;
+      }
+      i++;
+      return out;
+    }
+    if (/^[\]},:]$/.test(t)) return null;
+    // (a plain scalar's words)
+    let s = t;
+    if (!/^["']/.test(t)) while (toks[i] !== undefined && !/^(?:[[\]{},:]$|["'])/.test(toks[i])) s += " " + toks[i++];
+    return s;
+  };
+  const v = value(0);
+  return i === toks.length ? v : null;
+}
+const bare = (s: string) => (/^(["'])[^]*\1$/.test(s) && s.length > 1 ? s.slice(1, -1) : s);
+
+/** What a _config.yml says of what the book numbers: Sphinx's math_number_all, and which of the parser's extensions
+ * that read math are on (jupyter-book's own: dollarmath, not amsmath). */
+export function bookConfig(text: string): { all: boolean; dollars: boolean; amsmath: boolean } {
+  const at: { indent: number; key: string }[] = [], lines = lf(text).split("\n");
+  const found = new Map<string, string | string[]>();
+  const put = (path: string, v: Flow) => {
+    if (v instanceof Map) for (const [k, x] of v) put(path + "\n" + k, x);
+    else found.set(path, typeof v === "string" ? v : v.filter((x) => typeof x === "string").map((x) => bare(x as string)));
+  };
+  const plain = (s: string) => s.replace(/(?:^|\s)#.*$/, "").trim();
+  for (let i = 0; i < lines.length; i++) {
+    const item = /^( *)- +(.*)$/.exec(lines[i]), path = at.map((x) => x.key).join("\n");
+    if (item && at.length && item[1].length >= at[at.length - 1].indent) {
+      const had = found.get(path);
+      if (Array.isArray(had)) had.push(bare(plain(item[2])));
+      else if (!had) found.set(path, [bare(plain(item[2]))]);
+      continue;
+    }
+    const m = /^( *)(?:"([^"]*)"|'([^']*)'|([\w.-]+)) *:(?: +(.*))?$/.exec(lines[i]);
+    if (!m) continue;
+    while (at.length && at[at.length - 1].indent >= m[1].length) at.pop();
+    at.push({ indent: m[1].length, key: m[2] ?? m[3] ?? m[4] });
+    if (at[0].indent !== 0) continue;
+    const key = at.map((x) => x.key).join("\n");
+    let v = m[5] ?? "";
+    if (/^[[{]/.test(v)) {
+      // (on to the line that ends it: every line after it indented more)
+      while (i + 1 < lines.length && (!lines[i + 1].trim() || /^ */.exec(lines[i + 1])![0].length > m[1].length)) v += "\n" + lines[++i];
+      const got = flow(v);
+      if (got !== null) put(key, got);
+    } else found.set(key, plain(v));
+  }
+  const all = found.get("sphinx\nconfig\nmath_number_all") ?? "";
+  const list = (k: string) => { const v = found.get(k); return Array.isArray(v) && v.length ? v : null; };
+  const exts = list("parse\nmyst_enable_extensions") ?? list("sphinx\nconfig\nmyst_enable_extensions") ?? ["dollarmath"];
+  return {
+    // (as Python has it: any value but false, nothing, zero or empty text)
+    all: Array.isArray(all) ? all.length > 0 : !(YAML_BOOL.get(all) === false || /^(?:|~|null|Null|NULL|[-+]?0+(?:\.0*)?|""|'')$/.test(all)),
+    dollars: exts.includes("dollarmath"),
+    amsmath: exts.includes("amsmath"),
+  };
+}
+
+// The name in the book's folder of the file a chapter's {include} names, as Sphinx has it: from the chapter's folder,
+// or from the book's for "/name"; null when outside it (or docutils' own, "<name>")
+export function includedName(chapter: string, arg: string): string | null {
+  if (/^<.*>$/.test(arg)) return null;
+  const segs = arg.startsWith("/") ? [] : chapter.split("/").slice(0, -1);
+  for (const s of arg.split("/")) {
+    if (s === "" || s === ".") continue;
+    if (s !== "..") segs.push(s);
+    else if (segs.pop() === undefined) return null;
+  }
+  const name = segs.join("/");
+  return name && !badChapterName(name) ? name : null;
+}
 
 /** The book `cap`'s folder is, built one chapter at a time; null if stopped (another document opened: `signal`, or
  * the capability not live), refused if its TOC isn't read or it's past a bound. */
@@ -219,6 +318,19 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   // (the counts the unnumbered chapters carry on, in the TOC's order: jupyter-book numbers their boxes and equations
   // on through the book)
   let flat: [string, number][] = [];
+  // (each file that isn't a chapter, read once: its text and its hash; "" for one that isn't there or isn't read, also
+  // one too large, or past the most read: what it numbers isn't counted)
+  const parts = new Map<string, { text: string | null; sha: string }>();
+  let came = 0;
+  const part = async (name: string, max = BOUNDS.chapter): Promise<void> => {
+    if (parts.has(name)) return;
+    const r = parts.size < BOUNDS.parts && came < BOUNDS.total ? await cap.part?.(name, Math.min(max, BOUNDS.total - came)) : undefined;
+    came += r?.bytes?.length ?? 0;
+    parts.set(name, r?.bytes ? { text: lf(new TextDecoder(TEXT.encoding, TEXT).decode(r.bytes)), sha: await sha(r.bytes) } : { text: null, sha: "" });
+  };
+  await part("_config.yml", BOUNDS.config);
+  if (!live()) return null;
+  const config = bookConfig(parts.get("_config.yml")?.text ?? "");
   // (its name in the book's folder: a chapter in a subfolder has its folder in it, as its TOC entry does)
   const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
@@ -251,12 +363,19 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
     if (!r.bytes) continue;
     ch.present = true;
     total += r.bytes.length;
-    const key = (await sha(r.bytes)) + ":" + n + (n ? "" : ":" + JSON.stringify(flat));
+    const key = (await sha(r.bytes)) + ":" + n + (n ? "" : ":" + JSON.stringify([config, flat]));
     if (!live()) return null;
     let got = cache.files.get(file);
-    if (got?.key !== key) {
+    // (the files it included, as they are now)
+    let same = got?.key === key;
+    if (same) for (const [name, was] of got!.parts) {
+      await part(name);
+      if (!live()) return null;
+      if (parts.get(name)!.sha !== was) { same = false; break; }
+    }
+    if (!got || !same) {
       const text = new TextDecoder(TEXT.encoding, TEXT).decode(r.bytes);
-      got = { key, title: "", labels: [], markdown: false, counts: flat };
+      got = { key, title: "", labels: [], markdown: false, counts: flat, parts: [] };
       // (a non-MyST .md: listed, no labels)
       if (isMystHead(text)) {
         // (its body indexed as one text: the indexer skips fenced blocks, and a ```{code-cell} is one, so only the
@@ -265,12 +384,29 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
         const idx = buildIndex([{ id: "b", text: body }], n, n ? [] : flat);
         got.markdown = true;
         got.labels = [...idx.labels].map(([l, x]) => (x.number ? [l, x.kind, x.display, x.number] : [l, x.kind, x.display]));
-        if (!n) got.counts = [...idx.counts];
         got.title = titleOf(body);
-      } else if (!n) {
-        // (a non-MyST .md in an unnumbered part: no labels, but jupyter-book reads it through myst-parser too, so its
-        // boxes and equations count, and the chapters after it number on from them)
-        got.counts = [...buildIndex([{ id: "b", text: plainBody(lf(text)) }], 0, flat).counts];
+      }
+      if (!n) {
+        // (what it numbers in the published book, for the chapters after it, MyST notebook or not, as jupyter-book reads
+        // both through myst-parser: also what the notebook itself shows as text.  The files it includes are found by
+        // reading it: read again with them until it names no other)
+        const body = plainBody(lf(text)), used = new Set<string>();
+        for (let more = true; more;) {
+          const want = new Set<string>();
+          got.counts = [...buildIndex([{ id: "b", text: body }], 0, flat, { ...config, include: (arg) => {
+            const name = includedName(file, arg);
+            if (!name) return null;
+            used.add(name);
+            if (!parts.has(name)) want.add(name);
+            return parts.get(name)?.text ?? null;
+          } }).counts];
+          for (const name of want) {
+            await part(name);
+            if (!live()) return null;
+          }
+          more = want.size > 0;
+        }
+        got.parts = [...used].map((name) => [name, parts.get(name)!.sha]);
       }
       cache.files.set(file, got);
     }
