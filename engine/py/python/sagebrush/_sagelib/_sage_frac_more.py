@@ -6,11 +6,13 @@ reduction), as Sage; and what the polynomial rings ask for rarely: inverses
 modulo a polynomial over Z/n, a modulus given by a constant or a list, and the
 common ring of an evaluation's values and of two lists of variables, and the
 order of polynomials in several variables; the ring where the elements of two
-quotients of R[x] meet, and the ideals of a field."""
+quotients of R[x] meet, the ideals of a field, the exponents and roots of a
+fraction's power, and the value of a constant polynomial or fraction."""
 
 from fractions import Fraction as _F
 
-from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod
+from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod, _sa
+from _sage_poly import _RING_ELEMENTS
 
 
 def partial_fraction_decomposition(self):
@@ -517,3 +519,123 @@ class FieldIdeal(PrincipalIdeal):
         """
         f = self._R(f)
         return f - f if self._g else f
+
+
+def _fraction_exponent(f, n):
+    """The exponent n of a fraction with numerator f, as Sage reads one: an
+    int, or (p, q) for a fractional p/q; TypeError for another (int(n)
+    truncated 1/2 to 0 and 1.5 to 1)."""
+    if type(n) is int:
+        return n
+    from _sage_poly import Polynomial
+    kind = type(f).__name__
+    if kind == "MPolynomial":
+        # (any number with a rational value)
+        if isinstance(n, str) or n is None:
+            raise TypeError("%r is neither an integer nor a rational" % (n,))
+        try:
+            q = _sa().QQ(n)
+        except (TypeError, ValueError):
+            raise TypeError("%s is neither an integer nor a rational" % (n,)) from None
+        return int(q.numerator()) if q.denominator() == 1 else (int(q.numerator()), int(q.denominator()))
+    if kind == "Polynomial_ff":
+        if type(n) is _F or not (isinstance(n, (int, _F)) or type(n).__name__ in ("Expression", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp")):
+            raise TypeError("'%s' object cannot be interpreted as an integer" % type(n).__name__)
+        if isinstance(n, _F) and n.denominator != 1:
+            raise TypeError("unable to convert rational %s to an integer" % (n,))
+        return int(_sa().ZZ(n))
+    try:
+        return Polynomial._exponent(n)
+    except TypeError:
+        raise TypeError("no canonical coercion from %s to Rational Field" % (
+            type(n) if isinstance(n, (float, complex, str)) or type(n) is _F or n is None else _sa().parent(n),)) from None
+
+
+def _not_a_power(q):
+    return ValueError("not a %d%s power" % (q, "th" if q % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(q % 10, "th")))
+
+
+def _polynomial_root(f, q):
+    """The q-th root of a polynomial over ZZ or QQ (its own nth_root over
+    another ring), ValueError when it is not a q-th power.
+
+    EXAMPLES::
+
+        sage: from _sage_frac_more import _polynomial_root  # sagebrush only
+        sage: R.<x> = QQ[]; _polynomial_root(4*x^2 + 8*x + 4, 2)  # sagebrush only
+        2*x + 2
+    """
+    from _sage_poly import Polynomial
+    if not isinstance(f, Polynomial) or not f:
+        return f.nth_root(q) if f else f
+    QQ = _sa().QQ
+    # (cheap refusals first: the degree and the valuation of a q-th power)
+    c = f.list()
+    low = next(i for i, x in enumerate(c) if x)
+    if (len(c) - 1) % q or low % q:
+        raise _not_a_power(q)
+    try:
+        root = QQ(c[low]).nth_root(q)
+    except ValueError:
+        raise _not_a_power(q) from None
+    g = f.parent().change_ring(QQ)(1)
+    if f.degree() > 0:
+        for p, e in f.change_ring(QQ).factor():
+            if e % q:
+                raise _not_a_power(q)
+            g *= p ** (e // q)
+    # (f is the unit c/g^q times g^q.  The lowest coefficient of the root is
+    # the root of f's, the positive one of two, as Sage; its q-th power has
+    # f's lowest coefficient, so it is f)
+    return f.parent()(g * (root / g[low // q]))
+
+
+def _constant_value(R, x, lift=False):
+    """What ZZ(x) or QQ(x) converts in place of x, an element of one of
+    _RING_ELEMENTS: the value of a constant polynomial or fraction, the lift
+    of a residue into ZZ (into QQ only when lift is true: QQ(GF(5)(4)) is
+    refused by ruling, an entry of matrix(QQ, ...) is lifted as in Sage);
+    Sage's TypeError where there is none."""
+    name = type(x).__name__
+    if name.startswith("IntegerMod"):
+        if R._field and not lift:
+            raise TypeError("unable to convert %s to a rational" % (x,))
+        return int(x._v)
+    if name == "FiniteFieldElement":
+        if R._field:
+            raise TypeError("unable to convert %s to a rational" % (x,))
+        c = list(x._c)
+        if any(c[1:]):
+            raise TypeError("not in prime subfield")
+        return int(c[0]) if c else 0
+    if name == "FractionFieldElement":
+        n, d = x._num, x._den
+        for f in (d, n):
+            if (f.degree() if not hasattr(f, "is_constant") else 0 if f.is_constant() else 1) > 0:
+                raise TypeError("%s is not a constant polynomial" % (f,))
+        n, d = _sa().QQ(n), _sa().QQ(d)
+        return n if d == 1 else n / d
+    if name == "MPolynomial":
+        if not x.is_constant():
+            raise TypeError("%s is not a constant polynomial" % (x,))
+        c = x.constant_coefficient()
+    elif x.degree() > 0:
+        raise TypeError("%s is not a constant polynomial" % (x,))
+    else:
+        c = x[0]
+    return _constant_value(R, c, lift) if type(c).__name__ in _RING_ELEMENTS else c
+
+
+def _fraction_power(self, n):
+    """self^n for a fraction self of polynomials and an n that is no int."""
+    n = _fraction_exponent(self._num, n)
+    if type(n) is not tuple:
+        return self ** int(n)
+    p, q = n
+    try:
+        r = FractionFieldElement(_polynomial_root(self._num, q), _polynomial_root(self._den, q))
+    except ValueError:
+        raise _not_a_power(q) from None
+    except AttributeError:
+        raise NotImplementedError("fractional powers in %r are not available in sagebrush yet" % (self.parent(),)) from None
+    return r ** p

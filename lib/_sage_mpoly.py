@@ -1530,7 +1530,7 @@ def _mpolynomial_root(f, q):
         sage: R.<u,v> = QQ[]; _mpolynomial_root(4*(u - v)^2, 2)  # sagebrush only
         2*u - 2*v
     """
-    from _sage_frac import _not_a_power
+    from _sage_frac_more import _not_a_power
     if not f._d:
         return f
     R = f._ring

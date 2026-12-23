@@ -3,7 +3,7 @@ sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
 import sage_all as _sa
-from sage_all import (GAPError, Integer, QQ, RR, SR, ZZ, _Fraction, _Polynomial, _QQ, _c_long, _math, _q, _real_kind, _symbolic, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x)
+from sage_all import (GAPError, Integer, QQ, RR, SR, ZZ, _Expr, _Fraction, _Polynomial, _QQ, _c_long, _math, _poly_like, _q, _real_kind, _real_qq, _residue, _symbolic, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, power_mod, prod, sign, sum, valuation, x)
 
 def is_pseudoprime(n):
     """Whether n passes the probable prime test.
@@ -893,13 +893,9 @@ def residue_valuation(n, p):
         n, p = _prime_field_integer(n), _prime_field_integer(p)
         return valuation(n, p) if n else _sa.oo
     if type(p).__name__ in _RESIDUES and p.parent() != R:
-        # (an element of another ring, known modulo the common one, is a unit where it is one there: 2 mod 9 is
-        # invertible modulo 3, so it has no valuation at 6 mod 12)
-        q = _prime_field_integer(p)
-        P = p.parent()
-        if _math.gcd(q, int(P.characteristic()), R._n) == 1:
-            raise ValueError("Valuation with respect to a unit is not defined.")
-        p = q
+        # (an element of another ring is known modulo the common one: the ideal it generates there, that of
+        # its gcd with both moduli, whichever representative is taken: 4 mod 6 is 2 at 2 mod 12)
+        p = _math.gcd(_prime_field_integer(p), int(p.parent().characteristic()), R._n)
     if type(p).__name__ not in _RESIDUES:
         p = _sa.ZZ(p)
     p = R(p)
@@ -956,3 +952,66 @@ def residue_factor(n):
     if not n:
         raise ArithmeticError("factorization of 0 is not defined")
     return _sa.Factorization([], n)
+
+
+def _power_mod(a, k, m):
+    # (not three integers)
+    if isinstance(a, int) and not isinstance(k, int):
+        # (pow(3, 2.0, 7) was 9.0, the modulus dropped)
+        k = __import__("_sage_ff")._exponent(k)
+    if _residue(a):
+        # (a has a modulus already: the second one was ignored)
+        N = a.parent().characteristic()
+        if isinstance(m, int) and m and N % m == 0 and type(a).__name__ != "FiniteFieldElement":
+            return __import__("_sage_ff").IntegerModRing(abs(m))(a ** k)
+        raise ArithmeticError("reduction modulo %s not defined" % (m,))
+    if (_real_kind(a) or _real_kind(m)) and all(_real_kind(x) or isinstance(x, (int, _Fraction)) for x in (a, m)):
+        # (likewise, 2.0^2 modulo 3 was 4.0)
+        # (from the exact values: 3.0^50 rounds, and its remainder modulo 7 was 0)
+        k = __import__("_sage_ff")._exponent(k)
+        if not m:
+            raise ZeroDivisionError("float modulo by zero")
+        if any(_real_kind(x) and x - x != 0 for x in (a, m)):
+            raise ValueError("power_mod of a real number that is not finite")
+        if k < 0:
+            return power_mod(inverse_mod(a, m), -k, m)
+        q, m1 = (_Fraction(_real_qq(x)) if _real_kind(x) else _Fraction(x) for x in (a, m))
+        a = a if _real_kind(a) else m
+        if q.denominator != 1 and k * max(q.numerator.bit_length(), q.denominator.bit_length()) > 1 << 24:
+            raise NotImplementedError("power_mod of a non-integral real number with an exponent this large")
+        n, d = q.numerator, (q.denominator ** k)
+        # (r = q^k - m1 floor(q^k/m1), rounded once; over RR the quotient is the nearest integer, a tie
+        # to even, as RR(4) % 5 is -1: so the power is taken modulo 2 m1 first)
+        near = _real_kind(a) == "rr"
+        m2 = 2 * m1 if near else m1
+        r = _Fraction(pow(n, k, int(m2.numerator * d)) if m2.denominator == 1 else n ** k % (m2 * d), d)
+        if near:
+            r -= m1 * round(r / m1)
+        return float(r) if type(a) is float else a.parent()(r)
+    return pow(a, k, m)
+
+
+def _inverse_mod(a, m):
+    # (not two integers)
+    if not isinstance(a, int) and (_residue(a) or type(a).__name__ in ("ComplexNumber", "ComplexDoubleElement", "ComplexNumberMP", "complex") or type(a).__name__.startswith("pAdic")):
+        if not (isinstance(m, (int, str)) or type(m).__name__.startswith("IntegerMod") or _real_kind(m) or type(m) is _Fraction):
+            return a ** -1  # (a field's or polynomial ring's unit ideal, as Sage)
+        # (1/a was returned, whatever m)
+        raise TypeError("inverse_mod of an element of %s modulo %s is not defined" % (parent(a), m))
+    if _real_kind(a) == "rr":
+        return inverse_mod(Integer(_integer_value(a)), m if isinstance(m, int) else Integer(_integer_value(m)))
+    return pow(a, -1, m)
+
+
+def _integer_value(n):
+    """The integer equal to n (not an int), else TypeError."""
+    from _sage_padic import _exact_number
+    try:
+        q = _exact_number(n)
+    except TypeError:
+        if isinstance(n, _Expr) or _poly_like(n) or type(n).__name__ in ("NumberFieldElement", "PolynomialInexact") or type(n).__name__.startswith("pAdic"):
+            raise
+        return int(ZZ(n))
+    if q.denominator != 1 or type(n) is _Fraction:
+        raise TypeError("unable to convert %r to an integer" % (n,))
+    return q.numerator

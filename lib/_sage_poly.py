@@ -166,42 +166,6 @@ _RING_ELEMENTS = frozenset(("IntegerMod", "IntegerMod_int", "IntegerMod_int64", 
                             "MPolynomial", "FractionFieldElement"))
 
 
-def _constant_value(R, x, lift=False):
-    """What ZZ(x) or QQ(x) converts in place of x, an element of one of
-    _RING_ELEMENTS: the value of a constant polynomial or fraction, the lift
-    of a residue into ZZ (into QQ only when lift is true: QQ(GF(5)(4)) is
-    refused by ruling, an entry of matrix(QQ, ...) is lifted as in Sage);
-    Sage's TypeError where there is none."""
-    name = type(x).__name__
-    if name.startswith("IntegerMod"):
-        if R._field and not lift:
-            raise TypeError("unable to convert %s to a rational" % (x,))
-        return int(x._v)
-    if name == "FiniteFieldElement":
-        if R._field:
-            raise TypeError("unable to convert %s to a rational" % (x,))
-        c = list(x._c)
-        if any(c[1:]):
-            raise TypeError("not in prime subfield")
-        return int(c[0]) if c else 0
-    if name == "FractionFieldElement":
-        n, d = x._num, x._den
-        for f in (d, n):
-            if (f.degree() if not hasattr(f, "is_constant") else 0 if f.is_constant() else 1) > 0:
-                raise TypeError("%s is not a constant polynomial" % (f,))
-        n, d = QQ(n), QQ(d)
-        return n if d == 1 else n / d
-    if name == "MPolynomial":
-        if not x.is_constant():
-            raise TypeError("%s is not a constant polynomial" % (x,))
-        c = x.constant_coefficient()
-    elif x.degree() > 0:
-        raise TypeError("%s is not a constant polynomial" % (x,))
-    else:
-        c = x[0]
-    return _constant_value(R, c, lift) if type(c).__name__ in _RING_ELEMENTS else c
-
-
 class _Ring:
     """ZZ and QQ, which also make polynomial rings: ZZ['x']."""
 
@@ -235,6 +199,7 @@ class _Ring:
             TypeError: not in prime subfield
         """
         if not isinstance(x, (int, _F, float, complex, str)) and type(x).__name__ in _RING_ELEMENTS:
+            from _sage_frac_more import _constant_value
             x = _constant_value(self, x)
         if isinstance(x, Polynomial):
             if x.degree() > 0:
@@ -998,6 +963,7 @@ def _ring_coefficient(B, c):
             raise TypeError("no conversion of this rational to integer")
         return c
     if type(c).__name__ in _RING_ELEMENTS:
+        from _sage_frac_more import _constant_value
         c = _constant_value(B, c, True)
     return B(c)
 
@@ -1697,34 +1663,10 @@ class Polynomial:
         import _sage_rpoly
         return _sage_rpoly.lift(self, other)
 
-    def _over_residue(self, other, scalar=False):
-        """This polynomial over the ring of other, an element of GF(q) or
-        Z/nZ, where the two meet; None if they don't.  A field also acts, as
-        a scalar, on the polynomials over QQ whose denominators it can
-        invert, as in Sage::
-
-            sage: f = ZZ['x']([1, 2]); f + GF(7)(6), f*Mod(2, 4), QQ['x']([1/2, 2])*GF(7)(3)
-            (2*x, 2, 6*x + 5)
-            sage: QQ['x']([1/2, 2]) + GF(7)(3)
-            Traceback (most recent call last):
-            ...
-            TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Rational Field' and 'Finite Field of size 7'
-        """
-        if isinstance(other, (int, _F, float, complex, str)) or type(other).__name__ not in _RING_ELEMENTS:
-            return None
-        import _sage_ffmat
-        S = _sage_ffmat._scalar_parent(other)
-        if not _sage_ffmat._mod_ring(S):
-            return None
-        if self._ring._base is not ZZ and not (scalar and S.is_field()):
-            return None
-        return self.change_ring(S)
-
     def __add__(self, other):
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other)
-            L = self._over_residue(other) if L is None else L
             return NotImplemented if L is None else L + other
         # (in the engine: sagebrush.poly.qadd, refused past its caps)
         from _sagebrush_lib import poly
@@ -1735,7 +1677,6 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other)
-            L = self._over_residue(other) if L is None else L
             return NotImplemented if L is None else other + L
         return self.__add__(other)
 
@@ -1751,7 +1692,6 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other)
-            L = self._over_residue(other) if L is None else L
             return NotImplemented if L is None else L - other
         # (in the engine: sagebrush.poly.qsub, one call)
         from _sagebrush_lib import poly
@@ -1762,7 +1702,6 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other)
-            L = self._over_residue(other) if L is None else L
             return NotImplemented if L is None else other - L
         from _sagebrush_lib import poly
         ring = self._ring if self._ring._base is QQ else o._ring
@@ -1772,7 +1711,6 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other, True)
-            L = self._over_residue(other, True) if L is None else L
             return NotImplemented if L is None else L * other
         if not self._c or not o._c:
             return self._make([], o)
@@ -1800,7 +1738,6 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other, True)
-            L = self._over_residue(other, True) if L is None else L
             return NotImplemented if L is None else other * L
         return self.__mul__(other)
 
@@ -1901,7 +1838,7 @@ class Polynomial:
             if q % 2 == 0:
                 raise ValueError("cannot take even root of negative number")
             return self if p % 2 else Polynomial(self._ring, [1])
-        from _sage_frac import _polynomial_root
+        from _sage_frac_more import _polynomial_root
         r = _polynomial_root(self, q)
         return r ** p if p > 0 else r._ring.fraction_field()(r) ** p
 
@@ -2036,8 +1973,6 @@ class Polynomial:
         o = self._coerce(other)
         if o is None:
             L = self._inexact(other, True)
-            if L is None:
-                L = self._over_residue(other, True)
             if L is not None and type(other).__name__.startswith("IntegerMod_") and not other.is_unit() and not other.parent().is_field():
                 # (by a zero divisor of Z/n, as Sage)
                 raise TypeError("self must be an integral domain")
@@ -2074,7 +2009,6 @@ class Polynomial:
             # (an inexact number: over its field, as Sage, RR(1.5)/t in Frac(RR[t]))
             # (a Python float or complex is refused, as Sage)
             L = None if (type(other) is float or type(other) is complex) else self._inexact(other)
-            L = self._over_residue(other) if L is None else L
             return NotImplemented if L is None else other / L
         if not self._c:
             raise ZeroDivisionError("fraction field element division by zero")

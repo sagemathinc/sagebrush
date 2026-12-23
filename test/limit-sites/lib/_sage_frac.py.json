@@ -1,9 +1,4 @@
 {
- "lib/_sage_frac.py :: FractionFieldElement.__pow__ :: raise NotImplementedError(\"fractional powers in %r are not available in sagebrush yet\" % (self.parent(),)) from None #0": {
-  "class": "coverage",
-  "owner": "coercion between rings",
-  "reason": "an operation Sagebrush does not have yet, refused for its rings and not for size"
- },
  "lib/_sage_frac.py :: PrincipalIdeal.__getattr__ :: if name == \"is_maximal\": #0": {
   "class": "none",
   "owner": "number theory",

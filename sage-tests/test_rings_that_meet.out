@@ -450,3 +450,121 @@
 513 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
 514 [9] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
 515 NotImplementedError
+620 (False, False, False, False)
+620 (False, False, False, False)
+620 (False, False, False, False)
+620 (False, False, False, False)
+620 (False, False, False, False)
+621 (False, False, False, False)
+621 (False, False, False, False)
+621 (False, False, False, False)
+621 (False, False, False, False)
+621 (False, False, False, False)
+622 (False, False, False, False)
+622 (False, False, False, False)
+622 (False, False, False, False)
+622 (False, False, False, False)
+622 (False, False, False, False)
+623 (False, False, False, False)
+623 (False, False, False, False)
+623 (False, False, False, False)
+623 (False, False, False, False)
+623 (False, False, False, False)
+624 (False, False, False, False)
+624 (False, False, False, False)
+624 (False, False, False, False)
+624 (False, False, False, False)
+624 (False, False, False, False)
+1106 ['+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1106 ['0', 'ValueError', '0', 'ValueError']
+1106 ['+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1106 ['0', 'ValueError', '0', 'ValueError']
+1106 ['+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1106 ['0', 'ValueError', '0', 'ValueError']
+1112 ['+Infinity', 'ValueError', '+Infinity', '+Infinity', '+Infinity', 'ValueError']
+1112 ['0', 'ValueError', '0', '0', '0', 'ValueError']
+1112 ['0', 'ValueError', '1', '0', '1', 'ValueError']
+1112 ['0', 'ValueError', '0', '+Infinity', '0', 'ValueError']
+1112 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1112 ['0', 'ValueError', '0', '0', '0', 'ValueError']
+1112 ['1', 'ValueError', '1', '+Infinity', '1', 'ValueError']
+1112 ['0', 'ValueError', '0', '0', '0', 'ValueError']
+1112 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1112 ['0', 'ValueError', '0', '+Infinity', '0', 'ValueError']
+1112 ['0', 'ValueError', '1', '0', '1', 'ValueError']
+1112 ['0', 'ValueError', '0', '0', '0', 'ValueError']
+1112 ['+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1112 ['+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1112 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1112 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1112 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1112 ['+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1112 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1112 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1112 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1112 ['+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1112 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1112 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1112 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1118 ['+Infinity', 'ValueError', '+Infinity', '+Infinity', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', '+Infinity', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '0', '0', 'ValueError', '0', 'ValueError', '0', '0', '0', 'ValueError']
+1118 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError', '0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '1', '0', 'ValueError', '0', 'ValueError', '0', '1', '0', 'ValueError']
+1118 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError', '0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '0', '0', 'ValueError', '0', 'ValueError', '0', '0', '0', 'ValueError']
+1118 ['1', 'ValueError', '+Infinity', '1', '+Infinity', 'ValueError', '1', 'ValueError', '+Infinity', '1', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '0', '0', 'ValueError', '0', 'ValueError', '0', '0', '0', 'ValueError']
+1118 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError', '0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '+Infinity', '0', 'ValueError', '0', 'ValueError', '0', '+Infinity', '0', 'ValueError']
+1118 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError', '0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '0', '0', 'ValueError', '0', 'ValueError', '0', '0', '0', 'ValueError']
+1118 ['1', 'ValueError', '+Infinity', '1', '+Infinity', 'ValueError', '1', 'ValueError', '+Infinity', '1', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '0', '0', 'ValueError', '0', 'ValueError', '0', '0', '0', 'ValueError']
+1118 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError', '0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '1', '0', 'ValueError', '0', 'ValueError', '0', '1', '0', 'ValueError']
+1118 ['0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError', '0', 'ValueError', '+Infinity', '0', '+Infinity', 'ValueError']
+1118 ['0', 'ValueError', '0', '0', '0', 'ValueError', '0', 'ValueError', '0', '0', '0', 'ValueError']
+1108 ['+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1108 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1108 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1108 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1108 ['1', 'ValueError', '2', 'ValueError', '1', 'ValueError', '2', 'ValueError', '1', 'ValueError', '2', 'ValueError']
+1108 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1108 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1108 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1109 ['+Infinity', 'ValueError', 'ValueError', '+Infinity', 'ValueError', 'ValueError']
+1109 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1109 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1109 ['1', 'ValueError', 'ValueError', '1', 'ValueError', 'ValueError']
+1109 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1109 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1109 ['1', 'ValueError', 'ValueError', '1', 'ValueError', 'ValueError']
+1109 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1109 ['0', 'ValueError', 'ValueError', '0', 'ValueError', 'ValueError']
+1116 ['+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError', '+Infinity', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1116 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1116 ['1', 'ValueError', '2', 'ValueError', '1', 'ValueError', '2', 'ValueError', '1', 'ValueError', '2', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1116 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1116 ['1', 'ValueError', '3', 'ValueError', '1', 'ValueError', '3', 'ValueError', '1', 'ValueError', '3', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1116 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1116 ['1', 'ValueError', '2', 'ValueError', '1', 'ValueError', '2', 'ValueError', '1', 'ValueError', '2', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']
+1116 ['0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError', '0', 'ValueError', '1', 'ValueError']
+1116 ['0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError', '0', 'ValueError']

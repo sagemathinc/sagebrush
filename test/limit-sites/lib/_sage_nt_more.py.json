@@ -4,6 +4,11 @@
   "owner": "number theory",
   "reason": "Positive definiteness is undefined over finite fields."
  },
+ "lib/_sage_nt_more.py :: _power_mod :: raise NotImplementedError(\"power_mod of a non-integral real number with an exponent this large\") #0": {
+  "class": "coverage",
+  "owner": "number theory (Sage mode)",
+  "reason": "the exact power of a non-integral real number has (bits of the number)*k bits: past 2^24 of them it is refused rather than reduced from a rounded power, a wrong value"
+ },
  "lib/_sage_nt_more.py :: _residue_meet :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion between rings",

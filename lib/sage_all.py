@@ -3467,20 +3467,6 @@ def _valuation_base(p):
     return p
 
 
-def _integer_value(n):
-    """The integer equal to n (not an int), else TypeError."""
-    from _sage_padic import _exact_number
-    try:
-        q = _exact_number(n)
-    except TypeError:
-        if isinstance(n, _Expr) or _poly_like(n) or type(n).__name__ in ("NumberFieldElement", "PolynomialInexact") or type(n).__name__.startswith("pAdic"):
-            raise
-        return int(ZZ(n))
-    if q.denominator != 1 or type(n) is _Fraction:
-        raise TypeError("unable to convert %r to an integer" % (n,))
-    return q.numerator
-
-
 def valuation(n, p):
     """The exponent of the prime p in n.
 
@@ -3502,7 +3488,7 @@ def valuation(n, p):
         return valuation(n.numerator, p) - valuation(n.denominator, p)
     if not isinstance(n, int):
         # (exactly: int(n) truncated, and the valuation at 3 of 3.5 was 1)
-        n = _integer_value(n)
+        n = _residues()._integer_value(n)
     n, v = int(n), 0
     if n == 0:
         raise ValueError("valuation of 0 is infinite")
@@ -4055,29 +4041,22 @@ def inverse_mod(a, m):
         ...
         TypeError: inverse_mod of an element of Finite Field of size 7 modulo 11 is not defined
     """
-    if not isinstance(a, int) and (_residue(a) or type(a).__name__ in ("ComplexNumber", "ComplexDoubleElement", "ComplexNumberMP", "complex") or type(a).__name__.startswith("pAdic")):
-        if not (isinstance(m, (int, str)) or type(m).__name__.startswith("IntegerMod") or _real_kind(m) or type(m) is _Fraction):
-            return a ** -1  # (a field's or polynomial ring's unit ideal, as Sage)
-        # (1/a was returned, whatever m)
-        raise TypeError("inverse_mod of an element of %s modulo %s is not defined" % (parent(a), m))
-    if _real_kind(a) == "rr":
-        a, m = Integer(_integer_value(a)), m if isinstance(m, int) else Integer(_integer_value(m))
-    if isinstance(a, int) and isinstance(m, int):
-        if abs(m) == 1:
-            return 0
-        if _exact_int(a) and _exact_int(m) and m != 0 and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
-            x = _zz("zz_invmod", a, abs(m))["inv"]
-            if x is None:
-                raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
-            # (the type pow(a, -1, |m|) gives: an Integer for an Integer a,
-            # whose __pow__ wraps its result, else int)
-            x = int(x, 16)
-            return _Integer(x) if type(a) is not int else x
-        try:
-            return pow(a, -1, abs(m))
-        except ValueError:
-            raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
-    return pow(a, -1, m)
+    if not (isinstance(a, int) and isinstance(m, int)):
+        return _residues()._inverse_mod(a, m)
+    if abs(m) == 1:
+        return 0
+    if _exact_int(a) and _exact_int(m) and m != 0 and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
+        x = _zz("zz_invmod", a, abs(m))["inv"]
+        if x is None:
+            raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+        # (the type pow(a, -1, |m|) gives: an Integer for an Integer a,
+        # whose __pow__ wraps its result, else int)
+        x = int(x, 16)
+        return _Integer(x) if type(a) is not int else x
+    try:
+        return pow(a, -1, abs(m))
+    except ValueError:
+        raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
 
 
 def power_mod(a, k, m):
@@ -4100,39 +4079,9 @@ def power_mod(a, k, m):
         ...
         ArithmeticError: reduction modulo 5 not defined
     """
-    if isinstance(a, int) and not isinstance(k, int):
-        # (pow(3, 2.0, 7) was 9.0, the modulus dropped)
-        k = __import__("_sage_ff")._exponent(k)
-    if _residue(a):
-        # (a has a modulus already: the second one was ignored)
-        N = a.parent().characteristic()
-        if isinstance(m, int) and m and N % m == 0 and type(a).__name__ != "FiniteFieldElement":
-            return __import__("_sage_ff").IntegerModRing(abs(m))(a ** k)
-        raise ArithmeticError("reduction modulo %s not defined" % (m,))
-    if (_real_kind(a) or _real_kind(m)) and all(_real_kind(x) or isinstance(x, (int, _Fraction)) for x in (a, m)):
-        # (likewise, 2.0^2 modulo 3 was 4.0)
-        # (from the exact values: 3.0^50 rounds, and its remainder modulo 7 was 0)
-        k = __import__("_sage_ff")._exponent(k)
-        if not m:
-            raise ZeroDivisionError("float modulo by zero")
-        if any(_real_kind(x) and x - x != 0 for x in (a, m)):
-            raise ValueError("power_mod of a real number that is not finite")
-        if k < 0:
-            return power_mod(inverse_mod(a, m), -k, m)
-        q, m1 = (_Fraction(_real_qq(x)) if _real_kind(x) else _Fraction(x) for x in (a, m))
-        a = a if _real_kind(a) else m
-        if q.denominator != 1 and k * max(q.numerator.bit_length(), q.denominator.bit_length()) > 1 << 24:
-            raise NotImplementedError("power_mod of a non-integral real number with an exponent this large")
-        n, d = q.numerator, (q.denominator ** k)
-        # (r = q^k - m1 floor(q^k/m1), rounded once; over RR the quotient is the nearest integer, a tie
-        # to even, as RR(4) % 5 is -1: so the power is taken modulo 2 m1 first)
-        near = _real_kind(a) == "rr"
-        m2 = 2 * m1 if near else m1
-        r = _Fraction(pow(n, k, int(m2.numerator * d)) if m2.denominator == 1 else n ** k % (m2 * d), d)
-        if near:
-            r -= m1 * round(r / m1)
-        return float(r) if type(a) is float else a.parent()(r)
-    return pow(a, k, m)
+    if isinstance(a, int) and isinstance(k, int) and isinstance(m, int):
+        return pow(a, k, m)
+    return _residues()._power_mod(a, k, m)
 
 
 def _kronecker_int(x):

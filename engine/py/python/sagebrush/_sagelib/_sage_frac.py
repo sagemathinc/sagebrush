@@ -232,75 +232,6 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
-def _fraction_exponent(f, n):
-    """The exponent n of a fraction with numerator f, as Sage reads one: an
-    int, or (p, q) for a fractional p/q; TypeError for another (int(n)
-    truncated 1/2 to 0 and 1.5 to 1)."""
-    if type(n) is int:
-        return n
-    from _sage_poly import Polynomial
-    kind = type(f).__name__
-    if kind == "MPolynomial":
-        # (any number with a rational value)
-        if isinstance(n, str) or n is None:
-            raise TypeError("%r is neither an integer nor a rational" % (n,))
-        try:
-            q = _sa().QQ(n)
-        except (TypeError, ValueError):
-            raise TypeError("%s is neither an integer nor a rational" % (n,)) from None
-        return int(q.numerator()) if q.denominator() == 1 else (int(q.numerator()), int(q.denominator()))
-    if kind == "Polynomial_ff":
-        if type(n) is _F or not (isinstance(n, (int, _F)) or type(n).__name__ in ("Expression", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp")):
-            raise TypeError("'%s' object cannot be interpreted as an integer" % type(n).__name__)
-        if isinstance(n, _F) and n.denominator != 1:
-            raise TypeError("unable to convert rational %s to an integer" % (n,))
-        return int(_sa().ZZ(n))
-    try:
-        return Polynomial._exponent(n)
-    except TypeError:
-        raise TypeError("no canonical coercion from %s to Rational Field" % (
-            type(n) if isinstance(n, (float, complex, str)) or type(n) is _F or n is None else _sa().parent(n),)) from None
-
-
-def _not_a_power(q):
-    return ValueError("not a %d%s power" % (q, "th" if q % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(q % 10, "th")))
-
-
-def _polynomial_root(f, q):
-    """The q-th root of a polynomial over ZZ or QQ (its own nth_root over
-    another ring), ValueError when it is not a q-th power.
-
-    EXAMPLES::
-
-        sage: from _sage_frac import _polynomial_root  # sagebrush only
-        sage: R.<x> = QQ[]; _polynomial_root(4*x^2 + 8*x + 4, 2)  # sagebrush only
-        2*x + 2
-    """
-    from _sage_poly import Polynomial
-    if not isinstance(f, Polynomial) or not f:
-        return f.nth_root(q) if f else f
-    QQ = _sa().QQ
-    # (cheap refusals first: the degree and the valuation of a q-th power)
-    c = f.list()
-    low = next(i for i, x in enumerate(c) if x)
-    if (len(c) - 1) % q or low % q:
-        raise _not_a_power(q)
-    try:
-        root = QQ(c[low]).nth_root(q)
-    except ValueError:
-        raise _not_a_power(q) from None
-    g = f.parent().change_ring(QQ)(1)
-    if f.degree() > 0:
-        for p, e in f.change_ring(QQ).factor():
-            if e % q:
-                raise _not_a_power(q)
-            g *= p ** (e // q)
-    # (f is the unit c/g^q times g^q.  The lowest coefficient of the root is
-    # the root of f's, the positive one of two, as Sage; its q-th power has
-    # f's lowest coefficient, so it is f)
-    return f.parent()(g * (root / g[low // q]))
-
-
 def _tower(x):
     """Whether x is made of polynomials over a polynomial ring (_sage_tower),
     which have their own coercion."""
@@ -750,16 +681,9 @@ class FractionFieldElement:
             ...
             ValueError: not a 2nd power
         """
-        n = _fraction_exponent(self._num, n)
-        if type(n) is tuple:
-            p, q = n
-            try:
-                r = FractionFieldElement(_polynomial_root(self._num, q), _polynomial_root(self._den, q))
-            except ValueError:
-                raise _not_a_power(q) from None
-            except AttributeError:
-                raise NotImplementedError("fractional powers in %r are not available in sagebrush yet" % (self.parent(),)) from None
-            return r ** p
+        if type(n) is not int:
+            from _sage_frac_more import _fraction_power
+            return _fraction_power(self, n)
         if n < 0:
             return FractionFieldElement(self._den ** (-n), self._num ** (-n))
         return FractionFieldElement(self._num ** n, self._den ** n, False)

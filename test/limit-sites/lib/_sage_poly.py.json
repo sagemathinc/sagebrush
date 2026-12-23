@@ -9,11 +9,6 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
- "lib/_sage_poly.py :: Polynomial._over_residue :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Rational Field' and 'Finite Field of size 7' #0": {
-  "class": "none",
-  "owner": "coercion between rings",
-  "reason": "a doctest's expected output: Sage's own TypeError where two parents have no common one"
- },
  "lib/_sage_poly.py :: Polynomial.gcd :: raise TypeError(\"unsupported operand for gcd\") #0": {
   "class": "none",
   "owner": "univariate polynomials (Sage mode)",

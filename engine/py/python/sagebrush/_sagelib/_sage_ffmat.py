@@ -1169,8 +1169,8 @@ def _constant_vector(v, K):
     """For a vector v of polynomials or fractions and a space over a ring K
     of scalars: the vector of their values when all are constants, False when
     one is not; None for any other vector or K."""
-    from _sage_matrix import _coefficient_ring, SeriesVector
-    if not isinstance(v, list) or isinstance(v, SeriesVector) or K is _sa().SR:
+    if not isinstance(v, list) or _vec_base(v) is None or K is _sa().SR:
+        # (a list or tuple is no vector)
         return None
     x = next((x for x in list.__iter__(v) if type(x).__name__ in _POLYNOMIALS), None)
     if x is None or _coefficient_ring(K) is not K:
@@ -3734,7 +3734,7 @@ class FFMatrix:
             for x in e if R is _sa().SR else ():
                 # (a vector of polynomials)
                 Q = _scalar_parent(x)
-                if Q is not None and not _sage_matrix._rings_meet(self._base, Q):
+                if Q is not None and not _rings_meet(self._base, Q):
                     raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._base, Q))
                 if not isinstance(x, (int, _F)) and type(x).__name__ != "Expression":
                     raise NotImplementedError("stacking a matrix over %r with a vector over %r is not available in sagebrush yet" % (self._base, Q))
@@ -3754,7 +3754,7 @@ class FFMatrix:
                 rows = [[F(x) for x in r] for M in (self, other) for r in M._rows]
                 return _divided(FFMatrix(F, rows, self._ncols), subdivide, [self.nrows()], [])
         if other._base is not self._base:
-            P = _sage_matrix._stacked_ring(self._base, other._base)
+            P = _stacked_ring(self._base, other._base)
             if P is _sa().SR:
                 return _sage_matrix._sr_matrix(self).stack(_sage_matrix._sr_matrix(other), subdivide)
             if P is not self._base:
@@ -5101,3 +5101,144 @@ def _load_more():
             for k in names:
                 setattr(cls, k, vars(more)[k])
     return True
+
+
+def _stacked_ring(R, S):
+    """The ring where matrices over R and S meet for stacking, or Sage's
+    TypeError."""
+    if _is_padic(R) or _is_padic(S):
+        P, o = (R, S) if _is_padic(R) else (S, R)
+        if o is _sa().ZZ or o is _sa().QQ:
+            return P if o is _sa().ZZ else P.fraction_field()
+        P = None
+    else:
+        P = _vector_pushout(R, S)
+    if P is None:
+        if _sa().SR in (R, S) and not (_is_padic(R) or _is_padic(S)):
+            raise TypeError("positive characteristic not allowed in symbolic computations")
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
+    return P
+
+
+def _scalar_ring(base, c, op):
+    """The ring where a matrix or vector over base (ZZ or QQ) meets the
+    scalar c, an element of GF(q), Z/n, a number field, AA or QQbar; False
+    where Sage's coercion has none; None for any other c or base.  A field of
+    positive characteristic acts on the matrices and vectors over QQ whose
+    denominators it can invert, though 1/2*GF(7)(3) is refused, as in Sage."""
+    sa = _sa()
+    if base is sa.SR and not isinstance(c, (int, _F)) and _mod_ring(_scalar_parent(c)):
+        # (a matrix over SR kept elements of GF(7) as its entries)
+        return False
+    if (base is not sa.ZZ and base is not sa.QQ) or isinstance(c, (int, _F, float, complex, str, list, tuple)):
+        return None
+    S = _scalar_parent(c)
+    if S is None or not _strict_base(S):
+        return None
+    P = _vector_pushout(base, S)
+    if P is None and _mod_ring(S) and S.is_field():
+        return S
+    return False if P is None else P
+
+
+def _is_padic(R):
+    import _sage_padic
+    return _sage_padic._is_padic_ring(R)
+
+
+def _coefficient_ring(P):
+    """The ring of scalars under a ring P of polynomials, series or
+    fractions (GF(7) for Frac(GF(7)[x])), P itself for a ring of scalars;
+    None for a parent that is not one of these (a matrix space, a module)."""
+    sa = _sa()
+    for _ in range(8):
+        if (P is sa.ZZ or P is sa.QQ or P is sa.SR or _is_ff(P) or _is_padic(P)
+                or _num_kind(P)):
+            return P
+        if type(P).__name__ not in _OVER_COEFFICIENTS:
+            return None
+        P = P.base_ring()
+    return None
+
+
+_OVER_COEFFICIENTS = frozenset(("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact",
+                                "MPolynomialRing_", "SeriesRing_", "FractionField_", "_FractionField"))
+
+
+def _rings_meet(P, Q):
+    """Whether elements of the rings P and Q have a common parent in Sage's
+    coercion, decided on their coefficient rings: False only where they
+    provably have none (GF(7)[x] and QQ, a number field and Qp)."""
+    if P is Q:
+        return True
+    A, B = _coefficient_ring(P), _coefficient_ring(Q)
+    if A is None or B is None:
+        return True
+    sa = _sa()
+    for a, b, R in ((A, B, Q), (B, A, P)):
+        if _is_padic(a):
+            if _is_padic(b):
+                return a._p == b._p
+            return b is sa.ZZ or b is sa.QQ or (_mod_ring(b) and int(b.characteristic()) == int(a._p))
+        if a is sa.SR and type(R).__name__ == "SeriesRing_":
+            return False
+        if type(a).__name__.startswith("NumberField") and b is sa.QQ and type(R).__name__ == "FractionField_":
+            # (QQ(x) does not extend to K(x) in Sage)
+            return False
+    if A is not P and B is not Q:
+        # (rings of polynomials or series in different variables: ZZ[x] and
+        # QQ[[t]]; two multivariate ones may meet in all their variables)
+        m, n = set(map(str, P.variable_names())), set(map(str, Q.variable_names()))
+        if not (m <= n or n <= m) and not (len(m) > 1 and len(n) > 1):
+            return False
+    try:
+        return _vector_pushout(A, B) is not None
+    except NotImplementedError:
+        return True
+
+
+def _meeting_entries(rows, is_matrix=True):
+    """rows, whose entries give no field of _inferred_field, checked to
+    have a common ring: Sage's TypeError for 1/2 beside a polynomial over
+    GF(7), a number field element beside 1/x, or an entry of no ring at all
+    (they were kept side by side, labelled as entries in SR).  Entries
+    beside polynomials of positive characteristic are converted: [10, x]
+    over GF(7)[x] is [3, x]."""
+    from itertools import chain
+    sa = _sa()
+    seen = []
+    for x in chain.from_iterable(rows):
+        if isinstance(x, (int, str)) or x is None:
+            P = sa.ZZ
+        elif isinstance(x, _F):
+            P = sa.QQ
+        elif type(x).__name__ == "Expression":
+            P = sa.SR
+        elif isinstance(x, (list, tuple, dict, set)):
+            raise TypeError("unable to find a common ring for all elements")
+        else:
+            P = _scalar_parent(x)
+            if P is None:
+                continue
+        if not any(P is Q for Q in seen):
+            seen.append(P)
+    if all(P is sa.ZZ or P is sa.QQ or P is sa.SR for P in seen):
+        return rows
+    for i, P in enumerate(seen):
+        for Q in seen[:i]:
+            if not _rings_meet(Q, P):
+                if not is_matrix:
+                    raise TypeError("unable to find a common ring for all elements")
+                if sa.SR in (P, Q) and not (_is_padic(P) or _is_padic(Q)) and _coefficient_ring(P if Q is sa.SR else Q).characteristic():
+                    raise TypeError("positive characteristic not allowed in symbolic computations")
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (Q, P))
+    if len(seen) > 1:
+        R = [P for P in seen if type(P).__name__ in ("PolynomialRing_ff_", "PolynomialRingInexact") or _is_padic(P)
+             or type(P).__name__ in _OVER_COEFFICIENTS and getattr(_coefficient_ring(P), "characteristic", int)()]
+        if R:
+            try:
+                z = sum((P(0) for P in R[1:]), R[0](0))
+                return [[z + x for x in r] for r in rows]
+            except (TypeError, ValueError, NotImplementedError):
+                pass
+    return rows

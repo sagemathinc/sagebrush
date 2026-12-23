@@ -266,3 +266,11 @@ for i,(R,W) in enumerate([(QQ['x'],V),(GF(7)['x'],V),(QQ['x'],QQ^2),(QQ['x,y'],Q
     g=R.gen(); t(600+i,lambda:(vector(R,[1,2]) in W, vector(R,[1,3]) in W, vector(R,[g,2*g]) in W, vector(R,[0,0]) in W, vector(R,[g-g+1,2]) in W))
 for i,e in enumerate([SR(2),SR(2.0),SR(2.5),2.0,RR(2),RDF(2),2.5]): s(500+i,lambda:matrix(GF(7),[[3]])^e)
 for i,e in enumerate([SR(2),SR(2.0),2.0,RR(2),RDF(2),2.5]): s(510+i,lambda:matrix(ZZ,[[3]])^e)
+# (a list or tuple is no vector, whatever its entries are)
+for i,W in enumerate([QQ^2,V,ZI,GF(7)^2,VectorSpace(RR,2)]):
+    for R in (QQ['x'],ZZ['x'],QQ['x,y'],GF(7)['x'],Frac(QQ['x'])): t(620+i,lambda:([R(1),R(2)] in W, (R(1),R(2)) in W, [R(0),R(0)] in W, [R(1),2] in W))
+def v(a,n,p,m):
+    try: return str(valuation(Mod(a,n),Mod(p,m)))
+    except Exception as e: return type(e).__name__
+for n,m in ((6,4),(12,6),(12,9),(12,8),(18,12),(8,12),(9,6),(16,12)):
+    for a in range(n): t(1100+n,lambda:[v(a,n,p,m) for p in range(m)])
