@@ -1210,7 +1210,7 @@ class IntegerMod:
             sage: GF(7)(2).is_square(), GF(7)(3).is_square(), Mod(4, 15).is_square()
             (True, False, True)
         """
-        return not self or _ff_roots()._sqrt_mod_classes(self._v, self._parent._n) is not None
+        return not self or _ff_roots()._sqrt_mod_local(self._v, self._parent._n) is not None
 
     def sqrt(self, extend=True, all=False):
         """A square root, or all roots in the residue ring in sorted order.
@@ -1703,8 +1703,6 @@ def _guard_residue_list(count, n, what, degree=1):
     need = count * entry
     if need > cap:
         raise _memguard.memory_guard(what, need, cap, "this result")
-
-
 
 
 
@@ -4349,6 +4347,9 @@ class PolynomialRing_ff_(_ParentMethods):
         """
         return self._name
 
+    def variable_names(self):
+        return (self._name,)
+
     def gen(self, i=0):
         """The variable.
 
@@ -4612,7 +4613,7 @@ class PolynomialRing_ff_(_ParentMethods):
             yield Polynomial_ff(self, c + [self._base.one()])
 
     def __getitem__(self, names):
-        raise NotImplementedError("iterated polynomial rings")
+        return _sa().PolynomialRing(self, names)
 
 
 def PolynomialRing_ff(base, name="x"):

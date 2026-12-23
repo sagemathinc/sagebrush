@@ -1,4 +1,14 @@
 {
+ "lib/_sage_ff_roots.py ::  :: _SQRT_ALL_MAX = 1 << 22 #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
+ "lib/_sage_ff_roots.py ::  :: _SQRT_LEAST_MAX = 1 << 12 #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
+ },
  "lib/_sage_ff_roots.py :: _FiniteFieldElement_log :: raise NotImplementedError(\"unchecked order differs from the order of the base\") #0": {
   "class": "coverage",
   "owner": "sage"
@@ -96,5 +106,20 @@
    }
   },
   "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
+ },
+ "lib/_sage_ff_roots.py :: _sqrt_mod_all :: if count > _SQRT_ALL_MAX: #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True)'s list cap: more than 2^22 square roots (a modulus with a large square factor) are refused as unsupported rather than listed; is_square() and sqrt() never list roots"
+ },
+ "lib/_sage_ff_roots.py :: _sqrt_mod_all :: raise NotImplementedError(\"listing the %d square roots of %s modulo %d is not supported yet (at most %d)\" % (count, a, n, _SQRT_ALL_MAX)) #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "sqrt(all=True) lists every square root; a list of more than 2^22 roots (a modulus with a large square factor) is refused as unsupported; is_square() and sqrt() never list roots"
  }
 }

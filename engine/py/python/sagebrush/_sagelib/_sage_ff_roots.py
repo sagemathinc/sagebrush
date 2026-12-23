@@ -19,13 +19,18 @@ def _IntegerMod_sqrt(self, extend=True, all=False):
     K, n = self._parent, self._parent._n
     if not self and not all:
         return self
-    roots = _sqrt_mod_all(self._v, n, first=not all)
-    if roots:
-        return [_elt(K, r) for r in roots] if all else _elt(K, roots[0])
     if all:
-        if extend and (not isinstance(self, IntegerMod_int) or (n > 100 and n % 4 == 3 and K.is_field())):
+        roots = _sqrt_mod_all(self._v, n)
+        if roots:
+            return [_elt(K, r) for r in roots]
+        # (Sage 10.10 raises for these moduli, unless extend=False)
+        if extend and (not isinstance(self, IntegerMod_int) or (n > 100 and n % 4 == 3 and K.is_field())
+                       or (n >= 10000 and len(_factor_int(n)) == 1)):
             raise NotImplementedError("Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).")
         return []
+    r = _sqrt_mod_one(self._v, n)
+    if r is not None:
+        return _elt(K, r)
     if not extend:
         raise ValueError("self must be a square")
     name = "sqrt%s" % self
@@ -127,67 +132,159 @@ def _IntegerMod_log(self, b=None, order=None, check=False):
         raise ValueError("no logarithm of %s found to base %s modulo %d" % (self, b, n))
     return _Integer(k)
 
-def _sqrt_mod_classes(a, n, algorithm=None):
-    """Local square-root classes with their periods, or None if insoluble.
+def _sqrt_unit_mod_pk(u, p, f):
+    """The square roots of the unit u modulo p^f (f >= 1), as residues
+    modulo p^f; [] when u is not a square there."""
+    pf = p ** f
+    u %= pf
+    if p == 2:
+        if f == 1:
+            return [1]
+        if f == 2:
+            return [1, 3] if u % 4 == 1 else []
+        if u % 8 != 1:
+            return []
+        # 2-adic lifting: r^2 = u mod 2^i, then fix bit i-1 for 2^(i+1)
+        r = 1
+        for i in range(3, f):
+            if (r * r - u) % (1 << (i + 1)):
+                r += 1 << (i - 1)
+        h = pf >> 1
+        return sorted({r % pf, -r % pf, (r + h) % pf, (h - r) % pf})
+    r = _sqrt_unit_lift(u, p, f)
+    return [] if r is None else sorted({r, pf - r})
 
-    For v_p(a) = 2s < e, write x = p^s y and solve the unit equation
-    y^2 = a/p^(2s) modulo p^(e-2s). Each solution gives one class of
-    x modulo p^(e-s), including every singular lift. For a = 0 modulo
-    p^e there is just the class of zero modulo p^ceil(e/2).
-    """
-    parts = []
+
+def _sqrt_unit_lift(u, p, f):
+    """For odd p: the square root of the unit u modulo p^f lifted from the
+    least one modulo p (Newton, precision p^k -> p^(2k)); None when u is
+    not a square."""
+    rs = _sqrt_mod_prime(u, p)
+    if not rs:
+        return None
+    r, k = rs[0], 1
+    while k < f:
+        k = min(2 * k, f)
+        pk = p ** k
+        r = (r - (r * r - u) * pow(2 * r, -1, pk)) % pk
+    return r
+
+
+def _sqrt_mod_pe_classes(a, p, e):
+    """The square roots of a modulo p^e as (residues, m): the roots are
+    exactly the x = c mod m, c in residues, with m | p^e."""
+    pe = p ** e
+    a %= pe
+    if a == 0:
+        m = p ** ((e + 1) // 2)
+        return [0], m
+    v = 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    if v % 2:
+        return [], pe
+    k = v // 2
+    ys = _sqrt_unit_mod_pk(a, p, e - v)
+    # x = p^k y with y^2 = a mod p^(e-2k): x is determined modulo p^(e-k)
+    return sorted(p ** k * y for y in ys), p ** (e - k)
+
+
+_SQRT_ALL_MAX = 1 << 22
+_SQRT_LEAST_MAX = 1 << 12
+
+# Sage 10.10's sqrt() modulo an odd prime power p^e from this size on, for
+# a = p^(2k) u (u a unit, 2k < e): x = p^k y with y the root of u modulo
+# p^(e-k) lifted from the least root modulo p, then the lesser of x and
+# p^e - x (inferred from Sage's outputs: 1,800 rows, and every such residue
+# modulo 3^8, 7^4, 5^5, 19^3 and other powers below 12167, where Sage gives
+# the least root).  Other moduli: the least root (see
+# design/sage-deviations.md, "Square roots modulo n").
+_SQRT_SAGE_LIFT_FROM = 12167
+
+
+def _sqrt_mod_one(a, n):
+    """The square root sqrt() returns (None when a is not a square)."""
+    a %= n
+    if n >= _SQRT_SAGE_LIFT_FROM and a:
+        f = _factor_int(n)
+        if len(f) == 1 and f[0][0] != 2:
+            p, e = f[0]
+            v, u = 0, a
+            while u % p == 0:
+                u //= p
+                v += 1
+            if v % 2:
+                return None
+            k = v // 2
+            y = _sqrt_unit_lift(u, p, e - k)
+            if y is None:
+                return None
+            x = p ** k * y % n
+            return min(x, n - x)
+    rs = _sqrt_mod_all(a, n, first=True)
+    return rs[0] if rs else None
+
+
+def _sqrt_mod_local(a, n, algorithm=None):
+    """The square roots of a modulo each prime power of n, as (residues, m)
+    (see _sqrt_mod_pe_classes); None when some prime power has none. No
+    root modulo n is formed, so this settles is_square().  algorithm is
+    nth_root's: an unknown name is an error where a root of a unit other
+    than 1 modulo p is taken."""
+    out = []
     for p, e in _factor_int(n):
-        u = a % (p ** e)
-        if not u:
-            parts.append(([0], p ** ((e + 1) // 2)))
-            continue
-        v = 0
-        while u % p == 0:
-            v += 1
-            u //= p
-        if v % 2:
+        rs, m = _sqrt_mod_pe_classes(a, p, e)
+        if not rs:
             return None
-        roots = _sqrt_mod_prime(u, p)
-        if roots and u % p != 1 and algorithm not in (None, "Johnston"):
-            raise ValueError("unknown algorithm")
-        power = p
-        for _ in range(1, e - v):
-            if p == 2:
-                # Both lifts are roots, or neither is. For units there
-                # are at most four roots at each level.
-                roots = [r for r in roots for r in (r, r + power)
-                         if (r * r - u) % (2 * power) == 0]
-            else:
-                # The derivative of a unit root is invertible at odd p.
-                roots = [r + power * (((u - r * r) // power) * pow(2 * r, -1, p) % p)
-                         for r in roots]
-            if not roots:
-                break
-            power *= p
-        if not roots:
-            return None
-        scale = p ** (v // 2)
-        parts.append(([scale * r for r in roots], scale * power))
-    return parts
+        if algorithm not in (None, "Johnston") and a % p ** e:
+            u = a % p ** e
+            while u % p == 0:
+                u //= p
+            if u % p != 1:
+                raise ValueError("unknown algorithm")
+        out.append((rs, m))
+    return out
+
+
+def _sqrt_mod_crt(local):
+    """Every combination of the local roots, as (residues, M)."""
+    classes, M = [0], 1
+    for rs, m in local:
+        inv = pow(M, -1, m)
+        classes = [x + M * ((r - x) * inv % m) for x in classes for r in rs]
+        M *= m
+    return classes, M
+
 
 def _sqrt_mod_all(a, n, first=False, algorithm=None):
-    """Square roots of a modulo n, sorted, or just the least root."""
-    parts = _sqrt_mod_classes(a, n, algorithm)
-    if parts is None:
+    """All square roots of a modulo n (sorted; first=True: one only, the
+    least unless there are too many combinations of local roots to compare),
+    via the prime powers and CRT."""
+    a %= n
+    if n == 1:
+        return [0]
+    local = _sqrt_mod_local(a, n, algorithm)
+    if local is None:
         return []
-    period = _m.prod(m for _, m in parts)
-    count = _m.prod(len(rs) for rs, _ in parts)
-    _guard_residue_list(count if first else count * (n // period), n, "The square roots")
-    out = [0]
-    M = 1
-    for rs, m in parts:
-        inv = pow(M, -1, m)
-        out = [x + M * ((r - x) * inv % m) for x in out for r in rs]
+    # (counted before any combination is formed: a product of 30 odd primes
+    # has 2^30 of them)
+    count = M = 1
+    for rs, m in local:
+        count *= len(rs)
         M *= m
     if first:
-        return [min(out)]
-    out.sort()
-    return [r + offset for offset in range(0, n, period) for r in out]
+        if count <= _SQRT_LEAST_MAX:
+            return [min(_sqrt_mod_crt(local)[0])]
+        x = _sqrt_mod_crt([(rs[:1], m) for rs, m in local])[0][0]
+        return [min(x, M - x)]
+    count *= n // M
+    if count > _SQRT_ALL_MAX:
+        raise NotImplementedError("listing the %d square roots of %s modulo %d is not supported yet (at most %d)" % (count, a, n, _SQRT_ALL_MAX))
+    _guard_residue_list(count, n, "The square roots")
+    classes, M = _sqrt_mod_crt(local)
+    classes.sort()
+    return [c + t for t in range(0, n, M) for c in classes]
 
 # (FiniteFieldElement.sqrt, moved from _sage_ff: its docstring is there)
 def _FiniteFieldElement_sqrt(self, extend=False, all=False):
