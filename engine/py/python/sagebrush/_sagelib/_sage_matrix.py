@@ -37,9 +37,54 @@ def _norm(c):
 
 def _sr_inexact(x):
     """x in SR when it is an inexact number (0.3, RDF(0.3), a Python float), which stays a decimal there; else x."""
-    P = None if type(x) is int else _inexact_parent(x)
-    # (a Python float by way of RDF, as Sage prints it)
-    return x if P is None else _sa().SR(P(x) if type(x) in (float, complex) else x)
+    if type(x) is int:
+        return x
+    if _inexact_parent(x) is not None and type(x) is not float and type(x) is not complex:
+        return _sa().SR(x)
+    if isinstance(x, (float, complex)):
+        # (a Python float, NumPy's float64 too, by way of RDF, as Sage prints it)
+        return _sa().SR(_sa().RDF(float(x)) if isinstance(x, float) else _sa().CDF(complex(x)))
+    return x
+
+
+def _exact_value(x):
+    """The exact number of a symbolic decimal (SR(0.3) is 3/10, as QQ(0.3)), a complex one by its real and imaginary
+    parts; anything else, an infinity or NaN too, as it is."""
+    if not _is_sr_scalar(x) or "." not in str(x):
+        return x
+    from _sage_expr import _py_number
+    QQ = _sa().QQ
+    parts = (x,) if _py_number(x._s) is not None else (x.real_part(), x.imag_part()) if not x.variables() else ()
+    vals = [_py_number(a._s) for a in parts]
+    if not vals or None in vals:
+        return x
+    try:
+        vals = [QQ(v) for v in vals]
+    except (TypeError, ValueError, OverflowError, ArithmeticError):
+        return x
+    return vals[0] if len(vals) == 1 or not vals[1] else _sa().SR(vals[0]) + vals[1] * _sa().SR(_sa().I)
+
+
+def _decimal(x):
+    """The number x (a symbolic or complex one too) as a decimal, 0 and 1 and anything else as it is."""
+    from _sage_expr import _py_number
+    if not _is_sr_scalar(x):
+        v = x
+    else:
+        v = _py_number(x._s)
+        if v is None and not x.variables():
+            c = [_py_number(a._s) for a in (x.real_part(), x.imag_part())]
+            return x if None in c else _sa().SR(_sa().CC(*c))
+    return x if not isinstance(v, (int, _F)) or v == 0 or v == 1 else _sa().SR(_sa().RR(v))
+
+
+def _exactly(method):
+    """The Matrix method on the exact values of a symbolic matrix's decimals: elimination and factoring need to know
+    which entries are zero (as Sage, whose eigenvalues of matrix(SR, [[0.5, 1], [2, 3]]) are exact too)."""
+    def run(self, *args, **kwds):
+        return method(self._exact_decimals() or self, *args, **kwds)
+    run.__name__, run.__qualname__, run.__doc__, run.__wrapped__ = method.__name__, method.__qualname__, method.__doc__, method
+    return run
 
 
 def _exact_entry(base, x):
@@ -48,7 +93,7 @@ def _exact_entry(base, x):
     it (their TypeError if not), None as 0, anything else as it is."""
     if x is None:
         return 0
-    if isinstance(x, str) or _is_sr_scalar(x):
+    if isinstance(x, str) or _is_sr_scalar(x) or hasattr(x, "variable_name"):
         # (a symbolic entry by its value too: an irrational one was kept, matrix(QQ, [[pi]]))
         return base(x)
     return x
@@ -605,8 +650,9 @@ class Vector(list):
             # Sage's norm over SR: sqrt(sum |a|^2)
             sa = _sa()
             from _sage_expr import _expr
-            return sa.sqrt(sum(_norm(abs(_expr(a))) ** 2 for a in self)).simplify_rational() if False else \
-                _sqrt_content(sum(abs(_expr(a)) ** 2 for a in self))
+            s = sum(abs(_expr(a)) ** 2 for a in self)
+            # (no square factor is taken out of a decimal: sqrt(abs(x)^2 + 1.25))
+            return sa.sqrt(s) if "." in str(s) else _sqrt_content(s)
         return _sa().sqrt(sum(a * a for a in self))
 
     def _rational_norm(self, p):
@@ -1886,7 +1932,10 @@ class Matrix:
             [0.3333333333333333               0.25]
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
-            return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
+            rows = self._rows
+            if self._base is _sa().SR and type(R).__name__.startswith("NumberField"):
+                rows = [[_exact_value(x) for x in r] for r in rows]
+            return matrix(R, self.nrows(), self._nc, [x for r in rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
         return Matrix(R, self._rows, self._nc)
@@ -1938,6 +1987,15 @@ class Matrix:
         if F is None or self._base not in (_sa().ZZ, _sa().QQ):
             return None
         return self.change_ring(F)
+
+    def _exact_decimals(self):
+        """self with the exact values of its decimal entries (_exact_value) when it is over SR and has some, else None."""
+        if self._base is not _sa().SR:
+            return None
+        rows = [[_exact_value(x) for x in r] for r in self._rows]
+        if all(a is b for r, q in zip(rows, self._rows) for a, b in zip(r, q)):
+            return None
+        return Matrix(self._base, rows, self._nc)
 
     def _sr_number(self, other):
         """other, an inexact number made symbolic when self is over SR
@@ -2291,6 +2349,7 @@ class Matrix:
         from _sagebrush_lib import linalg
         return linalg.rref(self._rows)
 
+    @_exactly
     def rank(self):
         """The rank.
 
@@ -2307,6 +2366,7 @@ class Matrix:
         from _sagebrush_lib import linalg
         return linalg.rank(self._rows)
 
+    @_exactly
     def pivots(self):
         """The pivot columns of the echelon form.
 
@@ -2335,10 +2395,15 @@ class Matrix:
             raise ArithmeticError("self must be a square matrix")
         if self._base is _sa().SR:
             import _sage_matrix_sr
-            return _sage_matrix_sr.inverse(self)
+            E = self._exact_decimals()
+            if E is None:
+                return _sage_matrix_sr.inverse(self)
+            # (exactly, then in decimals again)
+            return _sage_matrix_sr.inverse(E).apply_map(_decimal)
         from _sagebrush_lib import linalg
         return Matrix(_sa().QQ, linalg.inverse(self._rows))
 
+    @_exactly
     def charpoly(self, var="x", algorithm=None):
         """The characteristic polynomial det(x I - self).
 
@@ -2355,6 +2420,7 @@ class Matrix:
 
     characteristic_polynomial = charpoly
 
+    @_exactly
     def minpoly(self, var="x"):
         """The minimal polynomial: the monic polynomial of least degree that
         self satisfies, over the base ring (ZZ[x] for an integer matrix, as
@@ -2407,6 +2473,7 @@ class Matrix:
 
     minimal_polynomial = minpoly
 
+    @_exactly
     def row_space(self):
         """The span of the rows: over QQ a vector space with the reduced
         echelon basis, over ZZ the lattice with its Hermite basis (Sage's
@@ -2435,6 +2502,7 @@ class Matrix:
 
     image = row_space
 
+    @_exactly
     def column_space(self):
         """The span of the columns (the row space of the transpose).
 
@@ -2448,6 +2516,7 @@ class Matrix:
         """
         return self.transpose().row_space()
 
+    @_exactly
     def left_kernel(self):
         """{v : v self = 0}: over QQ a vector space with the echelon basis,
         over ZZ the saturated lattice with its Hermite basis (as Sage).
@@ -2469,6 +2538,7 @@ class Matrix:
 
     kernel = left_kernel
 
+    @_exactly
     def right_kernel(self):
         """{v : self v = 0}.
 
@@ -2485,6 +2555,7 @@ class Matrix:
             return _sage_matrix_sr.right_kernel(self)
         return _kernel(self, self._base)
 
+    @_exactly
     def right_kernel_matrix(self):
         """A matrix whose rows are a basis of the right kernel: over QQ the
         echelon basis, as Sage's default.
@@ -2500,6 +2571,7 @@ class Matrix:
             raise NotImplementedError("right_kernel_matrix over %s is not available in sagebrush yet" % (self._base,))
         return Matrix(self._base, [list(v) for v in _kernel(self, self._base).basis_matrix()._rows], self.ncols())
 
+    @_exactly
     def is_invertible(self):
         """Whether the matrix has an inverse over its base ring: square, with
         a determinant that is a unit there (nonzero over QQ, +-1 over ZZ).
@@ -2516,7 +2588,7 @@ class Matrix:
         d = self.det()
         if self._base is _sa().ZZ:
             return d in (1, -1)
-        return d != 0
+        return bool(d != 0)
 
     def is_symmetric(self):
         """Whether the matrix is square and equal to its transpose.
@@ -3074,6 +3146,7 @@ class Matrix:
         """
         return self.nrows() - self.rank()
 
+    @_exactly
     def is_singular(self):
         """Whether the (square) matrix is singular.
 
@@ -3082,7 +3155,7 @@ class Matrix:
             sage: matrix(QQ, [[1, 2], [2, 4]]).is_singular(), matrix(QQ, [[1, 2], [3, 4]]).is_singular()
             (True, False)
         """
-        return self.det() == 0
+        return bool(self.det() == 0)
 
     def trace(self):
         """The trace.
@@ -3104,6 +3177,7 @@ class Matrix:
         return self._out(sum(self._rows[i][i] for i in range(self.nrows())))
 
     # ---- eigenvalues and eigenvectors (exact: QQ and QQbar)
+    @_exactly
     def _eigen_factors(self):
         """[(g, e)]: the irreducible factors of the characteristic polynomial
         (primitive integer coefficients, constant first) in Sage's order."""
@@ -3116,6 +3190,7 @@ class Matrix:
                 out.append((_primitive(g.list()), int(e)))
         return out
 
+    @_exactly
     def eigenvalues(self, extend=True):
         """The eigenvalues with multiplicity, in QQ or QQbar (as Sage orders
         them: by the factors of the characteristic polynomial, each factor's
@@ -3183,6 +3258,7 @@ class Matrix:
                     out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))  # (a plain list here, as Sage's)
         return out
 
+    @_exactly
     def eigenvectors_right(self, other=None, extend=True):
         """[(eigenvalue, [eigenvectors], multiplicity)] for self v = lambda v:
         an echelonized basis of each eigenspace.
@@ -3201,6 +3277,7 @@ class Matrix:
 
     right_eigenvectors = eigenvectors_right
 
+    @_exactly
     def eigenvectors_left(self, other=None, extend=True):
         """[(eigenvalue, [eigenvectors], multiplicity)]: v self = lambda v.
 
@@ -3249,6 +3326,7 @@ class Matrix:
             out.append((lam, sp, e) if algebraic_multiplicity else (lam, sp))
         return out
 
+    @_exactly
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, eigenspace)]: the right eigenspaces, over QQ or QQbar
         (format='all') or one per irreducible factor over its number field
@@ -3273,6 +3351,7 @@ class Matrix:
 
     right_eigenspaces = eigenspaces_right
 
+    @_exactly
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, eigenspace)] for v self = lambda v.
 
@@ -3309,8 +3388,10 @@ class Matrix:
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
-        return Matrix(_sa().QQ, D), Matrix(_sa().QQ, P)
+        B = _sa().SR if self._base is _sa().SR else _sa().QQ
+        return Matrix(B, D), Matrix(B, P)
 
+    @_exactly
     def eigenmatrix_right(self, other=None):
         """(D, P) with D diagonal (the eigenvalues) and self P = P D; P's
         columns are eigenvectors (zero columns where self is not
@@ -3333,6 +3414,7 @@ class Matrix:
         _no_generalized(self, other)
         return self._eigenmatrix("right")
 
+    @_exactly
     def eigenmatrix_left(self, other=None):
         """(D, P) with D diagonal and P self = D P; P's rows are eigenvectors.
 
@@ -3355,6 +3437,7 @@ class Matrix:
         """
         return [self._out(self._rows[i][i]) for i in range(min(self.nrows(), self.ncols()))]
 
+    @_exactly
     def nullity(self):
         """The left nullity: nrows - rank (Sage's nullity).
 
@@ -3393,6 +3476,7 @@ class Matrix:
         evals = sorted(A.charpoly().roots(), key=lambda t: (t[1], -t[0]))
         return A, evals
 
+    @_exactly
     def is_diagonalizable(self, base_field=None):
         """Whether self is diagonalizable over its base field (or base_field):
         the eigenvalues' algebraic multiplicities fill the dimension and each
@@ -3418,6 +3502,7 @@ class Matrix:
                 return False
         return True
 
+    @_exactly
     def diagonalization(self, base_field=None):
         """(D, P) with D diagonal and P^-1 self P = D: the eigenvalues in the
         order of Sage's roots(), each eigenspace's echelon basis as P's
@@ -3451,6 +3536,7 @@ class Matrix:
             bas += list(b)
         return _sa().diagonal_matrix(dia), _sa().matrix(bas).transpose()
 
+    @_exactly
     def jordan_form(self, base_ring=None, sparse=False, subdivide=True, transformation=False, eigenvalues=None, check_input=True):
         """The Jordan form over QQ (an integer matrix's too), its blocks
         subdivided when there are several (subdivide=True); with
@@ -4284,7 +4370,7 @@ def vector(*args):
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
         return SeriesVector(ring, entries)
-    if any(isinstance(x, str) or x is None or _is_sr_scalar(x) for x in entries):
+    if any(isinstance(x, str) or x is None or _is_sr_scalar(x) or hasattr(x, "variable_name") for x in entries):
         if ring is sa.QQ or ring is sa.ZZ:
             # (converted as QQ(s) and ZZ(s) do, None as 0, else Sage's
             # TypeError; a string or None was kept as an entry)
