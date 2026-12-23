@@ -81,12 +81,23 @@ def _taker(x):
     """A function of positions: x's elements there, as x[positions]."""
     if isinstance(x, range):
         return lambda at: int_([i + 1 for i in at])
-    names = (x.attrs or {}).get("names")
+    names, dim, title = (x.attrs or {}).get("names"), (x.attrs or {}).get("dim"), None
+    # (of an array of one dimension, tapply()'s value: an array of one again, or its named element, R 4.5.3)
+    single = dim is not None and len(dim.data) == 1
+    if single and x.attrs.get("dimnames") is not None:
+        title = x.attrs["dimnames"].attrs
+        names = x.attrs["dimnames"].data[0]
+        names = None if names is NULL else names
     kept = {k: x.attrs[k] for k in ("levels", "class") if k in (x.attrs or ())}
 
     def take(at):
         attrs = dict({"names": chr_([names.data[i] for i in at])} if names is not None else (), **kept) or None
         data = [x.data[i] for i in at]
+        if single and len(at) > 1:
+            # (one without elements has no dimension: named integer(0))
+            attrs = {"dim": int_([len(at)])}
+            if names is not None:
+                attrs["dimnames"] = RList([chr_([names.data[i] for i in at])], title)
         return RList(data, attrs) if isinstance(x, RList) else RVector(x.type, data, attrs)
     return take
 

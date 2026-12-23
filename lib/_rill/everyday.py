@@ -15,7 +15,7 @@ Memory (design §8.5): each reserves its result before it builds it.
 
 from . import mem
 from .eval import NotSupported, RError
-from .frames import _repair_names, dollar_assign, is_df, make_name, unique_bytes
+from .frames import _repair_names, is_df, make_name, unique_bytes
 from .onneed import flag, on_need, value
 from .strings import CHAR_BYTES, _as_chars, _trim_value
 from .values import NULL, RList, RVector, Sym, chr_
@@ -112,13 +112,14 @@ def _modified(sess, call, x, val, keep, depth=0):
     for s, v in zip(new, val.data):
         first.setdefault(s, v)
     if is_df(x):
+        from .framecol import dollar_column
         for s in new:
             if s:
                 v = first[s]
                 if keep or isinstance(v, RList):
                     raise NotSupported("modifyList() of a data frame this way")
                 try:
-                    x = dollar_assign(sess, call, [(None, x), (None, chr_([s])), ("value", v)])
+                    x = dollar_column(x, s, v)
                 except RError:
                     raise NotSupported("modifyList() of a data frame with a column of another length") from None
         return x
