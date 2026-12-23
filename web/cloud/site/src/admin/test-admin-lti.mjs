@@ -1,4 +1,4 @@
-// ci: web-sync.11 order=12
+// ci: web-sync.13 order=50
 // The admin page's LTI tool section, /admin/lti (web/cloud/site/src/admin/lti.ts), in Miniflare: the site Worker (the
 // admin page and the share API, as test-admin runs them) with a real D1, and the LTI tool's Worker (web/cloud/lti) with
 // its D1s, R2 and objects, the site reaching the tool's LtiAdmin entrypoint over the LTI_ADMIN service binding only.
