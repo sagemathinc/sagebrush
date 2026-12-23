@@ -633,7 +633,7 @@ class Renderer {
     this.frameList = []; this.problems = []; this.lastPos = -1; this.lastFile = null; this.ov = null;
     this.ctr = { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, paragraph: 0, subparagraph: 0, equation: 0, figure: 0, table: 0, footnote: 0 };
     this.appendix = false;
-    this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.win = {}; this.pfx = {}; this.kopts = []; this.matter = 0;
+    this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.win = {}; this.pfx = {}; this.matter = 0; this.kpre = this.kap = null;
     this.labels = new Map(); this.target = { text: "", id: "", kind: "" };
     this.refs = []; this.toc = []; this.fnotes = []; this.bib = new Map(); this.bibN = 0;
     this.meta = { title: null, author: null, date: null, thanks: [] };
@@ -969,7 +969,7 @@ class Renderer {
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
           if (FM_CLASS.test(n.cls)) { if (frontmatter) this.fm = this.fmKind(n.cls); else this.needFrontmatter = true; }
-          this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.kopts = [this.clsOpt = typeof n.opt === "string" ? n.opt : ""]; this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); this.secnumdepth = depthOf(n.cls);
+          this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); this.secnumdepth = depthOf(n.cls);
           // (classes that load amsthm themselves, as pdflatex's theorem heads show ("Claim 1."): the AMS classes, acmart,
           //  elsarticle, and beamer unless [noamsthm]; revtex4-2 and llncs don't ("Claim 1"))
           if (/^(ams(art|book|proc)|acmart|elsarticle)$/.test(n.cls) || (n.cls === "beamer" && !/(^|,)\s*noamsthm\s*(,|$)/.test(this.clsOpt))) this.amsthm = true;
@@ -1088,6 +1088,8 @@ class Renderer {
     for (const c of ["equation", "figure", "table", "footnote"]) { const w = this.win[c]; if (w ? SEC_LEVEL[w] >= level : !level && !(c === "equation" && this.cls === "amsbook")) this.ctr[c] = 0; }
     for (const [k, th] of Object.entries(this.thms)) if (SEC_LEVEL[th.within] >= level) this.thmCtr[k] = 0;
   }
+  // (KOMA's chapterprefix; appendixprefix before \appendix is chapterprefix from there on, after it the same option)
+  komaPrefix(o) { for (const [, k, v] of o.matchAll(/(chapter|appendix)prefix\b\s*(?:=[\s{]*(\w+))?/g)) this[k === "chapter" || this.appendix ? "kpre" : "kap"] = !/^(false|no|off)$/.test(v); }
   // (amsbook's sections, and scrbook's in the front and back matter, without their chapter's number)
   secTop() { return this.book && this.cls !== "amsbook" && !(this.koma && this.matter) ? 0 : 1; }
 
@@ -1138,10 +1140,7 @@ class Renderer {
     // (KOMA's chapter: its number alone, beside the title, without chapterprefix or an appendix's appendixprefix; so
     //  amsbook's back matter's)
     else if (n.cmd === "chapter") {
-      // (KOMA's chapterprefix, for an appendix appendixprefix before it: of the last options given with either)
-      const last = (s, k) => s.match(RegExp(k + "prefix\\b(\\s*=[\\s{]*\\w+)?", "g"))?.pop();
-      const pre = this.kopts.map((s) => (this.appendix && last(s, "appendix")) || last(s, "chapter")).filter(Boolean).pop();
-      const bare = this.koma ? !pre || /(false|no|off)$/.test(pre) : this.cls === "amsbook" && this.matter > 1;
+      const bare = this.koma ? !this.kpre : this.cls === "amsbook" && this.matter > 1;
       flow.block('<h1 class="chapter" id="' + id + '">' + (!num ? "" : bare ? '<span class="secnum">' + esc(num) + "</span>" : '<div class="chapnum">' + (this.appendix ? "Appendix " : "Chapter ") + esc(num) + "</div>") + title + "</h1>");
     }
     // (a run-in heading: \paragraph's, and any \@startsection's with an afterskip not above zero; in the AMS classes
@@ -2266,7 +2265,7 @@ const CMDS = {
   appendix: function (nodes, i) {
     // (LaTeX's \appendix sets \thesection (\thechapter in a book) to \Alph: the machine marks that format, globally, so a
     //  group's end gives it back, not the one before \appendix)
-    this.appendix = true; if (this.book) this.ctr.chapter = this.ctr.section = 0; else if (this.cls !== "beamer") this.ctr.section = this.ctr.subsection = 0; return i; },
+    this.appendix = true; this.kpre = this.kap ?? this.kpre; if (this.book) this.ctr.chapter = this.ctr.section = 0; else if (this.cls !== "beamer") this.ctr.section = this.ctr.subsection = 0; return i; },
   url: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const u = this.str(a).replace(/\\([#%&_~$])/g, "$1"); const s = safeUrl(u); flow.html(s ? '<a class="url" href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + "</a>" : '<span class="url">' + esc(u) + "</span>", ctx.st); return j; },
   nolinkurl: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="url">' + esc(this.str(a)) + "</span>", ctx.st); return j; },
   // hyperref's \hyperlink{name}{text} (a link to \hypertarget{name}{text}'s text; the kernel's \MakeLinkTarget*{name} a
@@ -2396,7 +2395,7 @@ const CMDS = {
   },
   theoremstyle: function (nodes, i) { const [a, j] = this.arg(nodes, i); const s = this.str(a).trim(); this.thmStyle = s === "definition" ? "definition" : s === "remark" ? "remark" : "plain"; return j; },
   // (KOMA's options given later, as if the class's)
-  KOMAoptions: function (nodes, i) { const [a, j] = this.arg(nodes, i), o = "," + this.str(a); this.clsOpt += o; this.kopts.push(o); return j; },
+  KOMAoptions: function (nodes, i) { const [a, j] = this.arg(nodes, i), o = "," + this.str(a); this.clsOpt += o; this.komaPrefix(o); return j; },
   // (of an equation, a figure, a table, a footnote, a theorem or a heading (its format, whatever the document's was), within a heading)
   numberwithin: function (nodes, i) {
     const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), c = this.str(a).trim(), w = this.str(b).trim();

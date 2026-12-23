@@ -282,10 +282,11 @@ export class Machine extends CoreMachine {
   }
   defThe(c, body) { this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true); }
   setDepth(d) { this.pushList(this.tokenizeString("\\setcounter{secnumdepth}{" + d + "}")); }
+  noArgs(d) { return (d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0); }
   theText(name) {
     const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
     let t = "\\the" + name + " ";
-    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && this.noArgs(d) ? this.toks2str(d.body) : m; });
     // (a counter the renderer numbers itself, an item's, a figure's: its name, the renderer's value filled in)
     t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
     return /[\\{}]/.test(t) ? String(val(name)) : t;
@@ -297,7 +298,7 @@ export class Machine extends CoreMachine {
   markFormat(name, before) {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
-    const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+    const plain = d && this.noArgs(d);
     this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
@@ -315,7 +316,7 @@ export class Machine extends CoreMachine {
       // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
       //  for it (\theenumii is \alph in LaTeX))
       const base = this.getS("fmtbase:" + n), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
-      const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+      const plain = d && this.noArgs(d);
       this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
     });
   }
@@ -401,10 +402,12 @@ export class Machine extends CoreMachine {
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
   }
-  // (a counter's name given as an argument, its macros expanded: \numberwithin{equation}{\parent})
+  // (a counter's name given as an argument, by macros without arguments too: \numberwithin{equation}{\parent}; a few
+  //  steps, so one that names itself ends)
   expName(raw) {
-    if (!raw.some(isCs)) return this.toks2str(raw).trim();
-    this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]); return this.toks2str(this.readGroupExpanded()).trim();
+    let t = this.toks2str(raw);
+    for (let k = 0; k < 8 && t.length < 999 && t.includes("\\"); k++) t = t.replace(/\\([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:" + c); return d && this.noArgs(d) && d.body.length < 99 ? this.toks2str(d.body) : m; });
+    return t.trim();
   }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
@@ -737,7 +740,7 @@ export class Machine extends CoreMachine {
       //  ntheorem's [amsthm] option)
       {
         const one = names.trim(), mm = /^\\([A-Za-z@]+)$/.exec(one), md = mm ? this.getS("m:" + mm[1]) : null;
-        const shown = md && ((md.type === "macro" && !md.delims.length) || (md.type === "lmacro" && md.n === 0)) ? this.toks2str(md.body) : names;
+        const shown = md && this.noArgs(md) ? this.toks2str(md.body) : names;
         const ns = shown.split(",").map((x) => x.trim()), os = (opt ? this.toks2str(opt) : "").split(",").map((x) => x.trim());
         if (ns.includes("amsthm") || (ns.includes("ntheorem") && os.includes("amsthm"))) this.mark({ k: "amsthm" });
       }
