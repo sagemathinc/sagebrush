@@ -44,6 +44,8 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; li
   owner?: Promise<Whose>; asking?: boolean; me?: string; loaded?: string;
   /** who the site last said is signed in, also while the hosts here can't be made theirs yet (the old key's deletion) */
   said?: string;
+  /** the account another tab said is signed in, while this one was asking the site */
+  named?: string;
   /** the last word of another tab's that was heard (it comes twice, by the channel and by the storage) */
   word?: string };
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
@@ -88,6 +90,7 @@ function heard(word: unknown) {
   const id = /^other \S+ (.*)$/s.exec(String(word))?.[1];
   // (this tab's own account, and this tab already knows it: what's here is that person's)
   if (id && id === links.me) return;
+  if (id && links.asking) links.named = id;
   // (nobody's in particular (ownerLeft), or still being asked: the answer says whose this tab is; or it's who the site
   //  told this tab too, so a link they're asked about here is their own. Else it's somebody else's, left open)
   dropLinks(true, id === "" || (id !== undefined && (links.asking || id === links.said)) ? "other" : "signed out");
@@ -198,10 +201,14 @@ export const ownerLeft = (): Promise<boolean> => inTurn(async () => {
 async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Promise<Whose> {
   // (`first` may have been asked for at any time since the page loaded)
   // (asked again in a page that knew: whose it was)
-  let at = first ? links.loaded! : stamp(), me = links.me;
+  // (whose it was: also one the hosts here couldn't be made theirs yet, for a link they're asked about stays open)
+  let at = first ? links.loaded! : stamp(), me = links.me ?? links.said;
+  links.named = undefined;
   for (let i = 0; i < 4; i++) {
     const a = await (i === 0 && first ? first : read());
     const id = a.state === "in" ? a.id : "";
+    // (no answer, but another tab has one: somebody else is signed in now)
+    if (a.state === "none" && me && links.named && links.named !== me) { dropLinks(false); return "none"; }
     // (this tab was somebody else's a moment ago: what they had open goes)
     if (me && id && id !== me) { const was = stamp(); dropLinks(false); if (at === was) at = stamp(); }
     me = id || me;

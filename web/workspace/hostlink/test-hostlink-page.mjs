@@ -373,6 +373,44 @@ try {
         await K.ev(`h.release()`);
       }
     }
+    // (a link kept so, "Try again" shown, is still that person's alone: somebody else signed in by the time it's pressed)
+    {
+      const UNSETTLED = `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`;
+      const kept = async (query) => {
+        const K = await fresh("acct-1"); signedIn = true; acct = "acct-2"; await K.ev(`h.publicKey()`); await K.ev(`h.hold()`);
+        const P = await B.tab(); await go(P, pairingUrl(site, query)); await seen(P, `!!${YES}`, 5000); await P.ev(`${YES}.click()`);
+        const had = await seen(P, UNSETTLED, 20_000); await K.ev(`h.release()`);
+        return { P, had };
+      };
+      // (`theirs`: another tab of the second person's makes the hosts theirs first; `says`: the third person's own tab
+      //  comes up while this one asks; `none`: and the site has no answer for this one)
+      for (const [n, theirs, says, none, what] of [[1, true, false, false, "after another tab of the person's own"], [2, true, true, false, "…heard from that one's tab as the site is asked"], [3, false, true, false, "with no tab of the person's own between"], [4, false, true, true, "…the site not answering this tab"]]) {
+        const { P, had } = await kept(H.pairing().query), n0 = H.sessions.list().devices.length;
+        if (theirs) { const T = await B.tab(); await go(T, site + "/agents/"); await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000); await new Promise((r) => setTimeout(r, 300)); }
+        const open = await P.ev(`!!${YES}`);
+        acct = "acct-3";
+        if (!says) await P.ev(`${YES}.click()`);
+        else {
+          let free = null;
+          meAnswer = async () => { const id = acct; if (!free) { await new Promise((r) => { free = r; }); if (none) return new Response("no", { status: 503 }); } return Response.json({ account_id: id, name: id, email: "", usage: 0, limits: null }); };
+          await P.ev(`${YES}.click()`); await until(() => !!free, 5000);
+          const C = await B.tab(); await go(C, site + "/agents/"); await seen(C, `localStorage.getItem("sb-hosts-owner") === "acct-3"`, 5000); await new Promise((r) => setTimeout(r, 300));
+          free();
+        }
+        const gone = await seen(P, `!document.querySelector("dialog.sb-hosts-dlg")`, 8000); await new Promise((r) => setTimeout(r, 300)); meAnswer = null;
+        ok(had && open && gone && (await P.ev(`h.records().length`)) === 0 && H.sessions.list().devices.length === n0, `E-13.${n}: a kept link, and somebody else signed in, ${what}: it goes, and nothing is paired`, { had, open, gone, devices: H.sessions.list().devices.length - n0, records: await P.ev(`h.records().length`) });
+      }
+      // (the person's own tab heard while the site is asked whether it serves the link's relay: the pairing goes on)
+      const q = new URLSearchParams(H.pairing().query); q.set("relay", `${site.replace("http:", "ws:")}/relay`);
+      const { P, had } = await kept(String(q)); let free = null, at = 0; dialed.length = 0;
+      const mine = () => new Response(JSON.stringify({ account_id: "acct-2", name: "Ada", email: "", usage: 0, limits: null, relay: "self" }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      meAnswer = async () => { const i = at++; if (i === 0) return new Response("no", { status: 503 }); if (i === 1) await new Promise((r) => { free = r; }); return mine(); };
+      await P.ev(`${YES}.click()`); const waits = await until(() => !!free, 5000);
+      const T = await B.tab(); await go(T, site + "/agents/"); await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000); await new Promise((r) => setTimeout(r, 300));
+      free?.();
+      ok(had && waits && await seen(P, `${YES} && !${YES}.disabled && ${YES}.textContent === "Try again"`, 15_000) && dialed.length > 0, "E-14: a kept link, and another tab of the person's own heard as the site is asked for its relay: the relay is dialed, and Pair can be pressed again", { had, waits, dialed: dialed.length, yes: await P.ev(`${YES}?.textContent`) });
+      meAnswer = null; dialed.length = 0; asked.length = 0; await P.ev(`h.forget()`);
+    }
     meAnswer = null; acct = "acct-1"; signedIn = false;
   }
   // ---- forgetHosts in a tab: its own open links closed; nothing paired, or twice: safe
