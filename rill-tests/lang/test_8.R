@@ -105,3 +105,6 @@ m <- matrix(1:4, 2); m[]; x <- factor(c("a", "b")); x[]
 if (expression(a, b, 3)) 1
 #-- lang-dots-of-no-function
 f(1, ...)
+#-- lang-no-index-more
+k <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
+`[[`(1:3, 2, exact = TRUE); k(`[[`(y ~ x)); k(`[`()); k(if (expression()) 1)

@@ -106,6 +106,9 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
+    if not args:
+        # (`[`() with no argument at all, R 4.5.3)
+        return NULL
     if isinstance(args[0][1], (RClosure, RBuiltin)):
         from .callfns import not_subsettable
         raise not_subsettable(sess, args[0][1], call)

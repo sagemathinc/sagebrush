@@ -2161,7 +2161,7 @@ def _dot_index(name):
 
 
 def _condition(v, call):
-    if v is NULL or isinstance(v, (RVector, RList)) and len(v) == 0:
+    if v is NULL or isinstance(v, (RVector, RList, RExpr)) and len(v) == 0:
         raise RError("argument is of length zero", call)
     if (isinstance(v, (RVector, RList, RExpr)) and len(v) > 1) or (isinstance(v, Lang) and v.args):
         raise RError("the condition has length > 1", call)

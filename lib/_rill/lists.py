@@ -98,7 +98,8 @@ def index_list(x, i, call):
 def double_bracket(sess, call, args):
     """x[[i]] (and x[[i, exact = FALSE]]): one element, by a single position or name, of a list or an atomic
     vector; R 4.5.3's errors and NULLs (rill-tests/list/)."""
-    if sum(name != "exact" for name, _ in args) < 2 and not (args and "class" in (getattr(args[0][1], "attrs", None) or ())):
+    if all(name == "exact" for name, _ in args[1:]) and not (args and (args[0][0] == "exact" or not isinstance(
+            args[0][1], Lang) and "class" in (getattr(args[0][1], "attrs", None) or ()))):
         # (`[[` called by its name with no subscript, not even an empty one, R 4.5.3)
         raise RError("no index specified", call)
     if isinstance(args[0][1], (RClosure, RBuiltin)):

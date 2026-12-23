@@ -191,6 +191,12 @@
    "status": 1,
    "stderr": "Error in f(1, ...) : could not find function \"f\"\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "lang-no-index-more",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"no index specified\"\nNULL\n[1] \"argument is of length zero\"\n"
   }
  ],
  "file": "rill-tests/lang/test_8.R",
