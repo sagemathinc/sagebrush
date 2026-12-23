@@ -196,7 +196,7 @@ def quiver(self, *args, color=_K, cmap=None, norm=None, label=None, alpha=None, 
         # (over matplotlib's span: the Axes' width in pixels mapped back to widths, 1 give or take its rounding)
         try:
             fw = self.figure._size[0] * self.figure.dpi
-            pos = self.get_position()
+            pos = self._active_position()
             x0, x1 = pos.x0 * fw, pos.x1 * fw
             span = x1 * (1.0 / (x1 - x0)) - x0 * (1.0 / (x1 - x0))
         except Exception:

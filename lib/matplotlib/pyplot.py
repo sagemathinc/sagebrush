@@ -3500,7 +3500,7 @@ class Axes:
         if rcParams.get("axes.autolimit_mode") == "round_numbers" and not self._opts.get("_tight"):
             o["autolimit_round"] = True
             size = self._opts.get("tick_size", self._style["_sizes"]["tick_size"])
-            o["tick_bins"] = self._locator_axes(a)._tick_bins(size)
+            o["tick_bins"] = self._tick_bins(size)
         r = self._limit_panel(a, group, **o).ranges(500, 400)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
@@ -7128,6 +7128,15 @@ class Axes:
     clear = cla
 
     def _tick_bins(self, size):
+        """_axis_bins on each axis, of the Axes whose locator it is: an Axes sharing it has that one's ticks"""
+        bins = self._axis_bins(size)
+        for a in ("x", "y"):
+            ax = self._locator_axes(a)
+            if ax is not self:
+                bins[a] = ax._axis_bins(ax._opts.get("tick_size", ax._style["_sizes"]["tick_size"]))[a]
+        return bins
+
+    def _axis_bins(self, size):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
@@ -7159,9 +7168,8 @@ class Axes:
                         self._tick_box_busy = False
                 # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
                 w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
-        elif self.__dict__.get("_box_aspect") is not None and self.get_adjustable() == "datalim":
-            from matplotlib._axes_geometry import position
-            b = position(self)
+        elif self.__dict__.get("_applied") is not None or self.__dict__.get("_box_aspect") is not None:
+            b = self._active_position()  # (its box once its aspect is applied: a draw, get_position)
             w, h, grid = b.width, b.height, None
         if grid is not None and not self._opts.get("exact"):
             from matplotlib._axes_geometry import subplot_params
