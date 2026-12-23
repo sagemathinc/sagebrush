@@ -3859,7 +3859,8 @@ def _draw_axes(ax, mx, mfig):
 
 
 class _ColorbarBands:
-    """what the shim's colorbar draws: the colormap over CLim, as (at most 64) bands"""
+    """what the shim's colorbar draws: the colormap over CLim, as (at most 64) bands, on a linear scale with its own ticks"""
+    _linear = True
 
     def __init__(self, cmap, clim):
         lo, hi = (clim[0], clim[1]) if len(clim) == 2 and clim[1] > clim[0] else (0.0, 1.0)

@@ -152,8 +152,11 @@ class Colorbar:
         steps = False  # (whether the axis goes by equal steps between the boundaries)
         if contours:
             self._bounds, colors = [float(v) for v in getattr(m, "_L", m.levels)], list(m._band)
-            self._tips = m._rgba[0], m._rgba[-1]
-            steps = not log
+            if getattr(m, "_linear", False):
+                pass  # (MATLAB mode's bar, bands of a colormap over its range: a linear scale with its own ticks)
+            else:
+                self._tips = m._rgba[0], m._rgba[-1]
+                steps = not log
         else:
             self._bounds, colors = self._boundary_bands(boundaries, values)
             steps = self._bounds is not None and (values is None or boundaries is not None or isinstance(norm, BoundaryNorm))
@@ -246,7 +249,8 @@ class Colorbar:
         minor one at each boundary of a BoundaryNorm. Its limits stay the bar's: ticks outside them aren't drawn"""
         norm, contours, (boundaries, values) = self.norm, _is_contours(self.mappable), self._given
         listed = isinstance(norm, BoundaryNorm)
-        if ticks is None and self._bounds is not None and (values is None or boundaries is not None or listed or contours):
+        if ticks is None and self._bounds is not None and not getattr(self.mappable, "_linear", False) and (
+                values is None or boundaries is not None or listed or contours):
             L = list(self.mappable.levels if contours and (first or not listed) else
                      norm.boundaries.tolist() if listed else self._bounds)
             step = max(1, -(-len(L) // 10))
