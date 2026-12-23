@@ -335,7 +335,7 @@ class DirichletCharacter:
         for a, b in ((self, other), (other, self)):
             if a._G._has_coercion_from(b._G):
                 if not a._G._finite and not b._G._finite:
-                    return a._phases() == b._phases()
+                    return a._embedded_phases() == b._embedded_phases()
                 try:
                     return a._e == a._G(b)._e
                 except (TypeError, ValueError):
@@ -347,13 +347,22 @@ class DirichletCharacter:
         lam, phase = self._G._lam, self._G._root_phase()
         return tuple(_Fr(phase * e % lam, lam) for e in self._e)
 
+    def _embedded_phases(self):
+        """The same with the values as complex numbers, by the embedding of a quadratic field."""
+        return tuple(self._embedded_phase(e) for e in self._e)
+
+    def _embedded_phase(self, e):
+        """The t in [0, 1) with the group's root to the power e equal to e^(2 pi i t)."""
+        G = self._G
+        return _Fr(G._embedded_root_phase() * e % G._lam, G._lam)
+
     def __hash__(self):
         # (equal characters over different rings hash alike: a value in a finite field, equal only to
         # one in ZZ or in the same field, by its order)
         if self._G._finite:
             lam = self._G._lam
             return hash(("chi", self._G._N, tuple(_Fr(int(e != 0), lam // _gcd(lam, e)) for e in self._e)))
-        return hash(("chi", self._G._N, self._phases()))
+        return hash(("chi", self._G._N, self._embedded_phases()))
 
     def galois_orbit(self, sort=True):
         """The conjugates of the character by the automorphisms of its field of values, in Sage's order.
@@ -408,7 +417,8 @@ class DirichletCharacter:
 
     def gauss_sum(self, a=1):
         """The exact sum of chi(r) times zeta_N^(a*r) over residues r modulo N."""
-        from sage_all import ZZ
+        from sage_all import ZZ, _refuse_decimal
+        _refuse_decimal(a)
         if self._G._finite or self._G._base is ZZ:
             raise NotImplementedError("Gauss sums only currently implemented when the base ring is a cyclotomic field, QQ, QQbar, or a complex field")
         a, n, lam = _qfrac(a), self.modulus(), self._G._lam
@@ -439,8 +449,9 @@ class DirichletCharacter:
 
     def gauss_sum_numerical(self, prec=53, a=1):
         """The Gauss sum in the complex field of precision prec."""
-        from sage_all import ComplexField, QQ
+        from sage_all import ComplexField, QQ, _refuse_decimal
         from _sage_real import ComplexField_
+        _refuse_decimal(a)
         if self._G._finite:
             raise NotImplementedError("complex Gauss sums of finite-field-valued Dirichlet characters")
         C = ComplexField(prec)
@@ -596,6 +607,30 @@ class DirichletGroup:
         K = self._base
         return not (K is None or K is QQ or K is ZZ or self._finite or hasattr(K, "_cyclotomic_order"))
 
+    def _quadratic(self):
+        """The discriminant of a quadratic field of the values that has an embedding in the complex
+        numbers and is no CyclotomicField, else None."""
+        from _sage_nf import _nf_embedded
+        K = self._base
+        return int(K.discriminant()) if self._custom_field() and _nf_embedded(K) and K.degree() == 2 else None
+
+    def _conjugate_root(self):
+        """Whether the root of unity taken for e^(2 pi i/n) in a quadratic field is its conjugate."""
+        n = self._roots() if self._custom_field() else 2
+        return n > 2 and self._base.degree() == 2 and self._root(n).list()[1] < 0
+
+    def _embedded_root_phase(self):
+        """_root_phase, by the embedding of a quadratic field."""
+        conjugate = self._quadratic() is not None and self._conjugate_root()
+        return -self._root_phase() if conjugate else self._root_phase()
+
+    def _exponent(self, t):
+        """The k with the group's root to the power k equal to e^(2 pi i t)."""
+        k = t * self._lam
+        if k.denominator != 1:
+            raise ValueError("no root of unity of order %d in %r" % (t.denominator, self._base))
+        return int(k) * pow(self._embedded_root_phase(), -1, self._lam) % self._lam if self._lam > 1 else 0
+
     def _field(self):
         """The n of the cyclotomic field Q(zeta_n) of the values."""
         if self._base is None:
@@ -618,7 +653,7 @@ class DirichletGroup:
                          for v in values)
         if (_phi(self._lam) if K is None else K.degree()) != 2:
             return ()
-        sign = -1 if self._custom_field() and self._root(self._roots()).list()[1] < 0 else 1
+        sign = -1 if self._conjugate_root() else 1
         return tuple((abs(2 * t - 1), -sign * t) for t in chi._phases())
 
     def base_ring(self):
@@ -713,7 +748,21 @@ class DirichletGroup:
         if self._base is QQ:
             return False
         if self._custom_field() or other._custom_field():
-            return self._base == other._base
+            if self._base == other._base:
+                return True
+            # (a quadratic field with its embedding: from Q(zeta_n) if that is the same field, and
+            # into each Q(zeta_m) that has it, those with the discriminant's absolute value dividing m)
+            c, d = self._quadratic(), other._quadratic()
+            if d is None:
+                n = other._lam if other._base is None else getattr(other._base, "_cyclotomic_order", 0)
+                if n in (1, 2):
+                    from _sage_nf import _nf_embedded
+                    return _nf_embedded(self._base)
+                return c is not None and c == {3: -3, 4: -4, 6: -3}.get(n)
+            if self._custom_field():
+                return c == d
+            m = self._lam if self._base is None else self._base._cyclotomic_order
+            return _lcm(2, m) % abs(d) == 0
         m = self._lam if self._base is None else self._base._cyclotomic_order
         n = other._lam if other._base is None else getattr(other._base, "_cyclotomic_order", None)
         return _lcm(2, m) % n == 0
@@ -735,7 +784,21 @@ class DirichletGroup:
                 if D % p:
                     avoid *= p
             step = pow(D, -1, avoid) if avoid > 1 else 0
-            x = [x(g + D * ((1 - g) * step % avoid)) for g, _ in self._gens]
+            lifts = [g + D * ((1 - g) * step % avoid) for g, _ in self._gens]
+            into = self._has_coercion_from(x._G)
+            if (self._quadratic() and (into or x._G._quadratic() or not (x._G._finite or x._G._custom_field()))
+                    or into and x._G._quadratic()):
+                return DirichletCharacter(self, [self._exponent(x._embedded_phase(x._value_exponent(a))) for a in lifts])
+            from sage_all import QQ, ZZ
+            if x._G._finite or self._finite or self._custom_field():
+                refused = False
+            elif self._base is QQ or self._base is ZZ or x._G._custom_field() and x._G._quadratic() is None:
+                refused = x.order() > 2
+            else:
+                refused = not (x._G._custom_field() or into or x._G._has_coercion_from(self))
+            if refused:
+                raise TypeError("cannot convert %r to an element of %r" % (x, self))
+            x = [x(a) for a in lifts]
         elif x == 1:
             return DirichletCharacter(self, [0] * len(self._gens))
         if not isinstance(x, list):

@@ -1,0 +1,221 @@
+[[True, True, True, False, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [False, True, True, True, False, True], [True, True, True, False, True, False], [True, True, True, True, False, True]]
+CuspForms 2 ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field']
+[[True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True]] True True
+[True, True, True, True, True, True] 1
+ModularForms 2 ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field']
+[[True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True]] True True
+[True, True, True, True, True, True] 1
+ModularSymbols 2 ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field']
+[[True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True]] True True
+[True, True, True, True, True, True] 1
+[[True, True, True, False, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [False, True, True, True, False, True], [True, True, True, False, True, False], [True, True, True, True, False, True]]
+CuspForms 4 ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field']
+[[True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True]] True True
+[True, True, True, True, True, True] 1
+ModularForms 4 ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field']
+[[True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True]] True True
+[True, True, True, True, True, True] 1
+ModularSymbols 4 ['Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field', 'Rational Field']
+[[True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True]] True True
+[True, True, True, True, True, True] 1
+[True] [True, True]
+[[True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, True, True], [True, True, True, True, False, True], [True, True, True, False, True, False], [True, True, True, True, False, True]]
+CuspForms 2 ['Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 3 and degree 2']
+[[True, False, True, False, False, False], [False, True, False, True, True, True], [True, False, True, False, False, False], [False, True, False, True, True, True], [False, True, False, True, True, True], [False, True, False, True, True, True]] True True
+[True, True, True, True, True, True] 2
+ModularForms 2 ['Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 3 and degree 2']
+[[True, False, True, False, False, False], [False, True, False, True, True, True], [True, False, True, False, False, False], [False, True, False, True, True, True], [False, True, False, True, True, True], [False, True, False, True, True, True]] True True
+[True, True, True, True, True, True] 2
+ModularSymbols 2 ['Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 3 and degree 2', 'Cyclotomic Field of order 3 and degree 2']
+[[True, False, True, False, False, False], [False, True, False, True, True, True], [True, False, True, False, False, False], [False, True, False, True, True, True], [False, True, False, True, True, True], [False, True, False, True, True, True]] True True
+[True, True, True, True, True, True] 2
+[[True, False], [False, True]]
+CuspForms 2 ['Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 6 and degree 2']
+[[True, False], [False, True]] True True
+[True, True] 2
+ModularForms 2 ['Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 6 and degree 2']
+[[True, False], [False, True]] True True
+[True, True] 2
+ModularSymbols 2 ['Cyclotomic Field of order 6 and degree 2', 'Cyclotomic Field of order 6 and degree 2']
+[[True, False], [False, True]] True True
+[True, True] 2
+True True False False True
+[True]
+1.5 TypeError
+1.5 TypeError
+1.5 TypeError
+1.5 TypeError
+1.5 TypeError
+1.5 TypeError
+1.5 TypeError
+2 TypeError
+2 TypeError
+2 TypeError
+2 TypeError
+2 TypeError
+2 TypeError
+2 TypeError
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta4 | TypeError | False | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | TypeError | False | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -i | TypeError | False | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -w | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -j | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | ValueError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta4 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | TypeError | False | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta4 | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta4 | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta4 | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta4 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta12^3 | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta12^3 | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta12^3 | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> zeta12^3 | True | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -i | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> i | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> i | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> i | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> i | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -w | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> w | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> w | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> w | True | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> w | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | ValueError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[1, 0, 0, 0], [0, 0, 1, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -zeta12^3 | ValueError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 5 of conductor 1 mapping 2 |--> 1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 0], [0, 1], [0, 0]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -j | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | False | 
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1 | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> j | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta3 - 1 | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> 1/2*w - 1/2 | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta3 - 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta3 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta3 + 1 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | TypeError | False | 
+[[1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta12^2 - 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta3 + 1 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 1, 0], [0, 0, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta3 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta12^2 - 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta12^2 | True | 
+[[1, 0], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta12^2 - 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta12^2 | True | 
+[[1, 0], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 1, 0], [0, 0, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 + 1 | True | 
+[[1, 0], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 0], [0, 0], [0, 1], [0, 0], [0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> 1/2*w - 1/2 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 1, 0], [0, 0, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> 1/2*w + 1/2 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 1, 0], [0, 0, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> 1/2*w + 1/2 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1/2*w - 1/2 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1/2*w + 1/2 | True | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0]] | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta12^2 | ValueError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | ValueError | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] | TypeError | TypeError | False | 
+[[0, 0], [0, 0]] | TypeError | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | False | 
+[[1, 0], [0, 1]] | Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1 | Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -1 | True | 
+[True, False, False, False, False, False, False, False, False]
+[True, True, True, True, True, True]

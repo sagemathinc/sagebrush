@@ -2791,6 +2791,12 @@ def _nf_element_is_prime(K, a):
     return True
 
 
+def _refuse_decimal(x):
+    """A TypeError for a Decimal, which Sage does not take as a number."""
+    if any(c.__module__ == "decimal" for c in type(x).__mro__):
+        raise TypeError("unable to convert %r to an integer" % (x,))
+
+
 def _integer_exactly(n):
     """n as a Python int when it is exactly an integer, else TypeError (as
     Sage's ZZ conversion): never truncated, so is_prime and factor never prove
@@ -3645,6 +3651,7 @@ def divisors(n):
         sage: divisors(28)
         [1, 2, 4, 7, 14, 28]
     """
+    _refuse_decimal(n)
     if type(n) is _Fraction:
         # (Sage takes a Python Fraction as a rational, which has no divisors method)
         raise AttributeError("'sage.rings.rational.Rational' object has no attribute 'divisors'")
@@ -3709,6 +3716,7 @@ def sigma(n, k=1):
     # nothing larger than the result is formed: q^(e+1) could pass the integer
     # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
     # k raises as Sage does.  Any other input takes the sum as before)
+    _refuse_decimal(n)
     if _inexact_number(n):
         n = ZZ(n)  # (an integer or a TypeError, as Sage)
     if isinstance(n, (int, float)) and isinstance(k, int):

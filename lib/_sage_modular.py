@@ -306,6 +306,13 @@ def _ring_key(R):
     return (repr(R), names)
 
 
+def _char_key(chi):
+    """A character's values, for the equality of its spaces and forms: Sage's
+    spaces of one character with values given in Q(zeta_4) and in Q(zeta_6)
+    are equal, though the characters have no common parent."""
+    return chi and chi._embedded_phases()
+
+
 def _field_order(chi):
     """The cyclotomic field of a character's spaces, as Sage's
     minimize_base_ring picks it: the group's Q(zeta_lambda) if that is
@@ -1148,7 +1155,7 @@ class ModularSymbols:
     def _key(self):
         # (the coefficient field too: equal characters with values in different cyclotomic fields give distinct
         # spaces, as Sage's)
-        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1, _ring_key(self.base_ring()))
+        return (self._N, _char_key(self._chi), self._k, self._sign, self._sagemath_basis, self._gamma1, _ring_key(self.base_ring()))
 
     def __eq__(self, other):
         if not isinstance(other, ModularSymbols):
@@ -2553,7 +2560,7 @@ class ModularForms(_QSpace):
 
     def _key(self):
         # (the coefficient ring too: equal characters with values in different fields give distinct spaces)
-        return (self._N, self._chi, self._k, self._gamma1, _ring_key(self.base_ring()))
+        return (self._N, _char_key(self._chi), self._k, self._gamma1, _ring_key(self.base_ring()))
 
     def _ambient_repr(self):
         if self._chi is None:
@@ -5734,7 +5741,7 @@ class Newform:
         return QQ(self._o._known(n)[n - 1])
 
     def _key(self):
-        return (self._o._N, self._o._k, self._o._chi, self._o._letter)
+        return (self._o._N, self._o._k, _char_key(self._o._chi), self._o._letter)
 
     def __eq__(self, other):
         # (the same newform, however made: Newforms(11)[0] == Newforms(Gamma0(11))[0])
