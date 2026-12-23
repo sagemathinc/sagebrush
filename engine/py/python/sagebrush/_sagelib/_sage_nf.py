@@ -17,6 +17,7 @@ _QUADRATIC_SHORTCUT_DISCRIMINANT = 1000
 _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
+from _sage_poly import FactorizationOrder
 import functools as _ft
 from _erh import unproven as _unproven
 import sys as _sys
@@ -26,6 +27,12 @@ def _is_nf_polynomial(x):
     """Whether x is a polynomial over a number field (_sage_nfpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_nfpoly")
     return m is not None and isinstance(x, m.Polynomial_nf)
+
+
+def _is_mpolynomial(x):
+    """Whether x is a polynomial in several variables or a quotient of two (_sage_mpoly, loaded on demand)."""
+    m = _sys.modules.get("_sage_mpoly")
+    return m is not None and isinstance(x, (m.MPolynomial, m.MFraction))
 
 
 def _sa():
@@ -1383,6 +1390,17 @@ class NumberFieldElement:
         rel = _sys.modules.get("_sage_nf_relative")
         if rel is not None and isinstance(other, rel.QuotientElement) and isinstance(other.parent(), rel.NumberField_relative):
             return NotImplemented  # compare in the extension
+        if _is_nf_polynomial(other):
+            return NotImplemented  # (the polynomial compares, in its ring: a == K['y'](a) as K['y'](a) == a)
+        if _is_mpolynomial(other):
+            # (a constant polynomial, or a quotient that is one, is its constant)
+            if hasattr(other, "numerator") and hasattr(other, "_den"):
+                if not other._den.is_one():
+                    return NotImplemented
+                other = other._num
+            if not other.is_constant():
+                return False
+            other = other.constant_coefficient()
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
@@ -2051,7 +2069,7 @@ class PrimeIdeal:
         return IdealFactorization([(self, _exact_int(e, "an exponent"))])
 
 
-class IdealFactorization(list):
+class IdealFactorization(FactorizationOrder, list):
     """A factorization of an ideal into prime ideals.
 
     EXAMPLES::

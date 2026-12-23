@@ -2610,6 +2610,29 @@ class Expression:
         x = _var_name(x if x is not None else self._default_var())
         return [Expression(s) for s in _call("coefficients", self._s, x)]
 
+    def _coefficients_in(self, ring):
+        """The coefficients, constant term first, for the conversion into the
+        polynomial ring in one variable; TypeError unless self is a
+        polynomial in that variable, the rule of Sage.
+
+        EXAMPLES::
+
+            sage: t = var('t'); QQ['t'](t^2/2 + 3), GF(7)['t'](t/2), GF(7)['t']((x + 1)^2 - x^2 - 2*x)
+            Traceback (most recent call last):
+            ...
+            TypeError: x is not a variable of Univariate Polynomial Ring in t over Finite Field of size 7
+        """
+        name = ring.variable_name()
+        for n in self._names():
+            if n != name:
+                raise TypeError("%s is not a variable of %s" % (n, ring))
+        try:
+            cs = self.list(name)
+        except ValueError:
+            raise TypeError("%s is not a polynomial in %s" % (self, name)) from None
+        vs = [_py_number(c._s) for c in cs]
+        return [c if v is None or _inexact(v) else v for c, v in zip(cs, vs)]
+
     def coefficients(self, x=None, sparse=True):
         """[[c, n], ...] for the nonzero terms c*x^n (sparse=False: list()).
 

@@ -12,6 +12,7 @@ engine (engine/mpoly): such a polynomial may hold only the engine's bytes,
 and its dict is made when something asks for it."""
 
 from fractions import Fraction as _F
+from _sage_poly import FactorizationOrder
 import math
 
 try:  # the CPython package
@@ -806,6 +807,7 @@ class MPolynomialRing_(_ParentMethods):
                 if not isinstance(e, tuple) or (not inexact and len(e) != self._n):
                     raise TypeError("tuple key must have same length as ngens")
                 e = tuple(_dict_int(t) for t in e)
+                given = e
                 if inexact and len(e) != self._n:
                     if not c:
                         continue
@@ -816,10 +818,19 @@ class MPolynomialRing_(_ParentMethods):
                     raise OverflowError("can't convert negative value to unsigned long")
                 # In exact rings, terms coinciding after truncation drop
                 # out in pairs, irrespective of their nonzero coefficients.
-                if not inexact and e in d:
-                    del d[e]
+                c = c if dom.generic else dom._conv(c)
+                if inexact:
+                    # (a later key equal to an earlier one once truncated, as
+                    # (3/2, 0) and (1, 0), replaces it; keys of different
+                    # lengths, (1,) and (1, 0), name one monomial, whose
+                    # coefficient is their sum)
+                    d.setdefault(e, {})[given] = c
+                elif e not in d:
+                    d[e] = c
                 else:
-                    d[e] = c if dom.generic else dom._conv(c)
+                    del d[e]
+            if inexact:
+                d = {e: sum(list(t.values())[1:], next(iter(t.values()))) for e, t in d.items()}
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)
@@ -3272,7 +3283,7 @@ def _squarefree_decomposition(f):
     return MPolyFactorization(items, R(unit), R)
 
 
-class MPolyFactorization(list):
+class MPolyFactorization(FactorizationOrder, list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a multivariate polynomial.
 

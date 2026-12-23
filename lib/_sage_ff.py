@@ -20,6 +20,7 @@ import math as _m
 import random as _random
 import collections as _collections
 from fractions import Fraction as _F
+from _sage_poly import FactorizationOrder
 import sys as _sys
 import struct as _struct
 
@@ -1288,11 +1289,31 @@ class IntegerMod:
             Traceback (most recent call last):
             ...
             ValueError: no logarithm of 3 found to base 6 modulo 7
+
+        Both must be units::
+
+            sage: Mod(0, 7).log(Mod(0, 7))
+            Traceback (most recent call last):
+            ...
+            ValueError: logarithm of 0 is not defined since it is not a unit modulo 7
+            sage: Mod(1, 8).log(Mod(2, 8))
+            Traceback (most recent call last):
+            ...
+            ValueError: logarithm with base 2 is not defined since it is not a unit modulo 8
         """
         n = self._parent._n
+        if n == 1:
+            return _Integer(0)
+        if _m.gcd(self._v, n) != 1:
+            raise ValueError("logarithm of %s is not defined since it is not a unit modulo %d" % (self, n))
         if b is None:
-            b = self._parent.multiplicative_generator()
+            try:
+                b = self._parent.multiplicative_generator()
+            except ValueError:
+                raise ValueError("multiplicative group of this ring is not cyclic") from None
         b = self._parent(b)
+        if _m.gcd(b._v, n) != 1:
+            raise ValueError("logarithm with base %s is not defined since it is not a unit modulo %d" % (b, n))
         k = _dlog(self._v, b._v, n, _order_mod(b._v, n), lambda x, y: x * y % n, 1)
         if k is None:
             raise ValueError("no logarithm of %s found to base %s modulo %d" % (self, b, n))
@@ -4509,7 +4530,9 @@ class PolynomialRing_ff_(_ParentMethods):
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if _has_coefficients(x) or _is_symbolic(x):
+        if _is_symbolic(x):
+            return Polynomial_ff(self, [B(c) for c in x._coefficients_in(self)])
+        if _has_coefficients(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
             # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
@@ -6334,7 +6357,7 @@ def _sqf_items(f):
     return out
 
 
-class _FFFactorization(list):
+class _FFFactorization(FactorizationOrder, list):
     """A factorization of a polynomial over a finite field: (factor,
     exponent) pairs and a unit, printed as Sage prints it."""
 

@@ -864,6 +864,9 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        if hasattr(x, "_coefficients_in"):
+            # (a symbolic expression)
+            return Polynomial(self, [self._base(c) for c in x._coefficients_in(self)])
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -2670,7 +2673,81 @@ def _latex_univariate(terms, name):
     return " + ".join(out).replace("+ -", "- ") if out else "0"
 
 
-class PolyFactorization(list):
+class FactorizationOrder:
+    """How the factorizations (lists of (factor, exponent) pairs with a
+    unit) compare, as Sage's: equal when their units and their pairs are,
+    and only to another factorization, never to a list; ordered by their
+    values.
+
+    EXAMPLES::
+
+        sage: factor(6) == factor(6), factor(6) == factor(-6), factor(6) == [(2, 1), (3, 1)]
+        (True, False, False)
+        sage: factor(9) < factor(10), len({factor(6), factor(6), factor(-6)})
+        (True, 2)
+        sage: R.<x> = ZZ[]; sorted([(x^2 - 1).factor(), (x - 1).factor(), (2*x).factor()])
+        [x - 1, 2 * x, (x - 1) * (x + 1)]
+    """
+
+    _unit = 1
+
+    def __eq__(self, other):
+        if isinstance(other, FactorizationOrder):
+            return self._unit == other._unit and list.__eq__(self, other)
+        return False if isinstance(other, list) else NotImplemented
+
+    def __ne__(self, other):
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
+
+    def __hash__(self):
+        # (equal factorizations have equal pairs)
+        return hash(tuple(self))
+
+    def _order(self, other, op):
+        if not isinstance(other, FactorizationOrder):
+            if isinstance(other, list):
+                # (a list's own comparison would answer)
+                raise TypeError("'%s' not supported between instances of '%s' and '%s'"
+                                % (op, type(self).__name__, type(other).__name__))
+            return None
+        if not hasattr(self, "value") or not hasattr(other, "value"):
+            # (factorizations of ideals, which have no order: by their pairs)
+            a, b = list(self), list(other)
+            return (a > b) - (a < b)
+        a, b = self.value(), other.value()
+        if all(isinstance(v, (int, _F)) for v in (a, b)):
+            return (a > b) - (a < b)
+        # polynomials in one variable: by degree, then by the coefficients
+        # from the leading one
+        if any(hasattr(v, "ngens") or not (isinstance(v, (int, _F)) or hasattr(v, "list")) for v in (a, b)):
+            return (a > b) - (a < b)
+        a, b = ([v] if isinstance(v, (int, _F)) else list(v.list())[::-1] for v in (a, b))
+        if len(a) != len(b):
+            return -1 if len(a) < len(b) else 1
+        for s, t in zip(a, b):
+            if s != t:
+                return -1 if s < t else 1
+        return 0
+
+    def __lt__(self, other):
+        r = self._order(other, "<")
+        return NotImplemented if r is None else r < 0
+
+    def __le__(self, other):
+        r = self._order(other, "<=")
+        return NotImplemented if r is None else r <= 0
+
+    def __gt__(self, other):
+        r = self._order(other, ">")
+        return NotImplemented if r is None else r > 0
+
+    def __ge__(self, other):
+        r = self._order(other, ">=")
+        return NotImplemented if r is None else r >= 0
+
+
+class PolyFactorization(FactorizationOrder, list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a polynomial.
 
@@ -2681,6 +2758,8 @@ class PolyFactorization(list):
         2 * (x - 1) * (x + 1)
         sage: list(F), F.unit()
         ([(2, 1), (x - 1, 1), (x + 1, 1)], 1)
+        sage: F = R(-12).factor(); F, list(F), latex(F)
+        (-1 * 2^2 * 3, [(2, 2), (3, 1)], -1 \\cdot 2^{2} \\cdot 3)
     """
 
     def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
@@ -2690,6 +2769,9 @@ class PolyFactorization(list):
             f, e = it
             if by_exponent:
                 return e
+            if constant is not None:
+                # (an integer's prime factors, as its own factorization)
+                return f
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e, [_F(f)])
@@ -2741,7 +2823,7 @@ class PolyFactorization(list):
         if self._constant is not None or (self._cv is not None and not self):
             s = repr(self._constant) if self._constant is not None else ""
             if self._unit == -1:
-                return "-" + s if s else "-1"
+                return "-1 * " + s if s else "-1"
             return s or "1"
 
         # Sage's Factorization._repr_: parenthesize compound factors unless
@@ -2778,7 +2860,9 @@ class PolyFactorization(list):
         """
         from _sage_expr import latex
         if self._constant is not None or (self._cv is not None and not self):
-            return str(latex(self._constant)) if self._constant is not None else ("-1" if self._unit == -1 else "1")
+            if self._constant is None:
+                return "-1" if self._unit == -1 else "1"
+            return ("-1 \\cdot " if self._unit == -1 else "") + str(latex(self._constant))
         if not self:
             return str(latex(self._unit))
         return _latex_factorization([(str(latex(f)), e) for f, e in self],

@@ -138,7 +138,7 @@ def show(obj, *more, **options):
 
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
-from _sage_poly import ZZ, QQ, PolynomialRing, polygen, Polynomial as _Polynomial
+from _sage_poly import ZZ, QQ, PolynomialRing, polygen, Polynomial as _Polynomial, FactorizationOrder as _FactorizationOrder
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 true, false = True, False
 
@@ -3021,7 +3021,7 @@ def _factor_into(n, out):
     _factor_into(n // d, out)
 
 
-class Factorization(list):
+class Factorization(_FactorizationOrder, list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
     EXAMPLES::
@@ -3035,13 +3035,23 @@ class Factorization(list):
     """
     def __init__(self, pairs, unit=1):
         super().__init__(pairs)
-        self.unit = unit
+        self._unit = unit
+
+    def unit(self):
+        """The unit, 1 or -1.
+
+        EXAMPLES::
+
+            sage: factor(-6).unit(), factor(6).unit(), factor(-3/4).unit()
+            (-1, 1, -1)
+        """
+        return Integer(self._unit)
 
     def __repr__(self):
         if not self:
-            return str(self.unit)
+            return str(self._unit)
         s = " * ".join(f"{p}^{e}" if e != 1 else str(p) for p, e in self)
-        return ("-1 * " if self.unit == -1 else "") + s
+        return ("-1 * " if self._unit == -1 else "") + s
 
     __str__ = __repr__
 
@@ -3055,9 +3065,9 @@ class Factorization(list):
         """
         from _sage_poly import _latex_factorization
         if not self:
-            return str(latex(self.unit))
+            return str(latex(self._unit))
         return _latex_factorization([(str(latex(p)), e) for p, e in self],
-                                    "-1" if self.unit == -1 else None, bare_unit=True)
+                                    "-1" if self._unit == -1 else None, bare_unit=True)
 
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
@@ -3078,7 +3088,7 @@ class Factorization(list):
             -360
         """
         # exact (rationally for negative exponents): never a float
-        v = self.unit
+        v = self._unit
         for p, e in self:
             v *= (QQ(p) ** e) if e < 0 else p ** e
         return v
@@ -3107,6 +3117,8 @@ def factor(n, proof=None, **kwds):
         -1 * 2^3 * 3^2 * 5
         sage: factor(2/15)
         2 * 3^-1 * 5^-1
+        sage: factor(SR(15/2), proof=True)
+        15/2
         sage: R.<x> = ZZ[]
         sage: factor(x^4 - 1)
         (x - 1) * (x + 1) * (x^2 + 1)
@@ -3125,7 +3137,7 @@ def factor(n, proof=None, **kwds):
         _records.refuse_later_options("factor", kwds)
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
-        if proof:
+        if proof and not isinstance(F, _Expr):
             # the integer factors (a polynomial's content, ...) proven prime
             for p, _ in F:
                 if isinstance(p, int) and not is_prime(p, proof=True):
@@ -3134,7 +3146,7 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit)
+        return Factorization(pairs, num._unit)
     n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")

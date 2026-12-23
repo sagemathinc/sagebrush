@@ -22,6 +22,7 @@ is negative (_element_key).
 """
 
 from fractions import Fraction as _F
+from _sage_poly import FactorizationOrder
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
 
@@ -260,9 +261,28 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        import _sage_ff
+        if _sage_ff._is_symbolic(x):
+            return Polynomial_nf(self, [self._base(c) for c in x._coefficients_in(self)])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
+
+    def __contains__(self, x):
+        """Whether x equals an element of the ring.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: a in R, 1/2 in R, y^2 in R, QQ['z'].gen() in R, "y" in R
+            (True, True, True, False, False)
+        """
+        if isinstance(x, (str, list, tuple, dict)):
+            return False
+        try:
+            return bool(self(x) == x)
+        except (TypeError, ValueError, ArithmeticError):
+            return False
 
     def __getitem__(self, names):
         raise NotImplementedError("iterated polynomial rings over number fields are not available in sagebrush yet")
@@ -1263,7 +1283,7 @@ def _cmp_factor(s, t, cmp):
     return 0
 
 
-class NFFactorization(list):
+class NFFactorization(FactorizationOrder, list):
     """A factorization of a polynomial over a number field: (factor,
     exponent) pairs and a unit, printed as Sage prints it.
 
