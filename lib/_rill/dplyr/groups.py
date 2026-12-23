@@ -173,11 +173,18 @@ def combine(parts, rows_of, n):
         raise NotSupported("group results of different types")
     t = max(kinds, key=lambda k: _RANK.get(k, 0)) if len(kinds) > 1 else first.type
     attrs = {k: a for k, a in (first.attrs or {}).items() if k != "names"} or None
-    named = None
     for p in parts[1:]:
         if (p.attrs or {}).get("class") is not None or attrs and "class" in attrs:
             if not (attrs and p.attrs and _same_class(attrs, p.attrs)):
                 raise NotSupported("group results of different classes")
+    # (the column, its values' names, and the largest part converted or recycled)
+    named_parts = any(p.attrs and "names" in p.attrs for p in parts)
+    with mem.reserve(n, t, (n if named_parts else 0, "list"), (max((len(r) for r in rows_of), default=0), t)):
+        return _combined(parts, rows_of, n, t, attrs)
+
+
+def _combined(parts, rows_of, n, t, attrs):
+    named = None
     data = [None] * n
     for p, rows in zip(parts, rows_of):
         vals = p.data
@@ -635,13 +642,15 @@ def summarise_steps(sess, call, args):
             if name is None and is_df(v) and nrow_of(v) <= 1:
                 for k, c in columns(v):
                     empty.set(k, _plain(c, "summarise()"))
-                    out = _put(out, k, _empty_of(c))
+                    full[k] = _empty_of(c)
+                    out = _put(out, k, full[k])
                 continue
             v = _plain(v, "summarise()")
             if len(v.data) > 1:
                 raise RlangError("Can't recycle `%s` (size %d) to size 0." % (col, len(v.data)), call, "summarise")
             empty.set(col, v)
-            out = _put(out, col, _empty_of(v))
+            full[col] = _empty_of(v)
+            out = _put(out, col, full[col])
             continue
 
         plan, wrong = planned(name, e), []

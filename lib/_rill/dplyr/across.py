@@ -12,8 +12,10 @@ group_map() and group_walk(): what they do, observed as black boxes on R 4.5.3 (
 """
 
 import contextlib
+import re
 
-from ..eval import Callback, LazyArg, NotSupported, RError, _Promise
+from .. import mem
+from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
@@ -37,10 +39,25 @@ def _plan(call):
 def _evaluated(sess, call, e):
     plan = _plan(call)
     if plan is None:
-        return sess.evaluate(e)
+        return _detached(sess, e)
     if id(e) not in plan.values:
-        plan.values[id(e)] = sess.evaluate(e)
+        plan.values[id(e)] = _detached(sess, e)
     return plan.values[id(e)]
+
+
+def _detached(sess, e):
+    """.fns' value.  What its call leaves unevaluated, and a function written inside it, sees only the global
+    environment once .fns has been read, neither the caller's variables nor the columns (dplyr 1.2.1: with
+    h <- function(k) function(v) v + k, w <- function(d, k) mutate(d, across(x, h(k))) adds the global k, or doesn't
+    find one; h with k evaluated first adds w's)."""
+    if sess.frame is None or not isinstance(e, Lang):
+        return sess.evaluate(e)
+    held = sess.frame
+    sess.frame = frame = EnvFrame(held, None)
+    try:
+        return sess.evaluate(e)
+    finally:
+        sess.frame, frame.parent = held, None
 
 
 # (calls with columns of their own: a pick() among their arguments is dplyr's to select from the outer verb's)
@@ -337,7 +354,6 @@ def _glue(sess, mask, e, in_list):
     v = sess.evaluate(e)
     if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0]):
         raise NotSupported("across(.names =) other than one string")
-    import re
     parts = re.split(r"\{(\.?col|\.?fn)\}", v.data[0])
     if any("{" in p or "}" in p for p in parts[::2]):
         raise NotSupported("across(.names =) with other code than {.col} and {.fn}")
@@ -381,6 +397,13 @@ def _with_column(e, body, names, col):
     return put(e) if inside(body) else e
 
 
+def _of_its_argument(sess, err, f):
+    """Whether err, a name not found, is of code function f was made with, an argument used only now, not of f's own."""
+    name = isinstance(f, RClosure) and re.fullmatch("object '(.*)' not found", err.message)
+    return bool(name) and (name.group(1) not in _symbols(f.definition.args[1][1]) or
+                           sess._binding(name.group(1), f.enclosing)[0] is not None)
+
+
 def _computed(sess, fn, col, value, f, name, apart):
     """f(value) for column col; an error in it says which output, dplyr 1.2.1, and is fn()'s own unless dplyr took
     the across() apart."""
@@ -413,7 +436,7 @@ def _computed(sess, fn, col, value, f, name, apart):
             by_stop = inline and err.call is not None and not (err.message.startswith("object '") and
                                                                err.message.endswith(" not found"))
             raise RError(err.message, err.call if not own else Lang(Sym("stop"), []) if by_stop else None)
-        where = "" if own and apart else "fn()" if own else _call_text(err.call)
+        where = "" if own and (apart or _of_its_argument(sess, err, f)) else "fn()" if own else _call_text(err.call)
         raise RError("Can't compute column `%s`.%s"
                      % (name, caused(" in `%s`" % where if where else "", err.message)), Lang(Sym(fn), []))
     finally:
@@ -476,9 +499,13 @@ def _tibble(cols, fn):
     n = max(sizes, default=1)
     if len(sizes - {1}) > 1 or 0 in sizes and len(sizes) > 1:
         raise NotSupported("%s() giving columns of different lengths" % fn)
-    if len(sizes) > 1:
-        cols = [(k, v if len(v.data) == n else take(v, [0] * n)) for k, v in cols]
-    return tibble_of(cols, n)
+    if len(sizes) == 1 or not sizes:
+        return tibble_of(cols, n)
+    short = [v for _, v in cols if len(v.data) != n]
+    # (every recycled column at once, their names, and the row numbers)
+    with mem.reserve(n * len(short), "list", (n * sum("names" in (v.attrs or ()) for v in short), "list"), (n, "list")):
+        rows = [0] * n
+        return tibble_of([(k, v if len(v.data) == n else take(v, rows)) for k, v in cols], n)
 
 
 def pick_(sess, call, args):
@@ -637,18 +664,23 @@ def _modify(sess, call, fn, data, f, keep):
     if any(classed(p, "grouped_df") for p in parts) or any(h != heads[0] for h in heads) or \
             len(set(heads[0])) != len(heads[0]) or set(heads[0]) & set(names):
         raise NotSupported("group_modify() whose function gives these columns")
-    rows_of, n = [], 0
-    for p in parts:
-        k = nrow_of(p)
-        rows_of.append(list(range(n, n + k)))
-        n += k
     if any(not isinstance(c, RVector) or c.attrs and "dim" in c.attrs for p in parts for c in p.data):
         raise NotSupported("group_modify() giving a list or matrix column")
-    out = [(k, take(dict(cols)[k], [first for (first, _), rs in zip(split, rows_of) for _ in rs])) for k in names]
-    for j, k in enumerate(heads[0]):
-        # (a part of no rows gives its type too)
-        out.append((k, combine([p.data[j] for p in parts], rows_of, n)))
-    return regroup(tibble_of(out, n), names)
+    sizes = [nrow_of(p) for p in parts]
+    n = sum(sizes)
+    # (each row's place and its group's first row, then the grouping columns and the function's, combine()'s part held
+    # with the rest: all of it is the result's peak)
+    with mem.reserve(n, "integer", (n, "list"), (n * (len(names) + len(heads[0])), "list")):
+        rows_of, at = [], 0
+        for k in sizes:
+            rows_of.append(range(at, at + k))
+            at += k
+        firsts = [first for (first, _), k in zip(split, sizes) for _ in range(k)]
+        out = [(k, take(dict(cols)[k], firsts)) for k in names]
+        for j, k in enumerate(heads[0]):
+            # (a part of no rows gives its type too)
+            out.append((k, combine([p.data[j] for p in parts], rows_of, n)))
+        return regroup(tibble_of(out, n), names)
 
 
 across_.unevaluated = pick_.unevaluated = where_.unevaluated = True

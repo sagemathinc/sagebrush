@@ -695,9 +695,8 @@ class _Gone(_Entry):
 def _show(mask, there):
     """mask's columns as they are now in the frames made for them, or, when its argument has run, gone from them."""
     if mask.frames:
-        scope = mask.scope()
-        if not there:
-            scope = {k: _Promise(_Gone(), None) for k in scope}
+        # (one promise for all of them: entered, it always stops)
+        scope = mask.scope() if there else dict.fromkeys([*mask.cols, ".data"], _Promise(_Gone(), None))
         for frame in mask.frames:
             frame.bindings = scope
 
