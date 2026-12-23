@@ -23,3 +23,8 @@ for n, u in W:
         V2("lcm([%s, %s])" % (n, m), lambda: lcm([u, v])); V2("gcd([%s, %s])" % (n, m), lambda: gcd([u, v]))
         for k, w in W[:3]: V2("lcm([%s, %s, %s])" % (n, m, k), lambda: lcm([u, v, w]))
 print(gcd([AA(6), 4]), lcm([AA(6), 4]), gcd(AA(6), 4), lcm(4, AA(6)), gcd(AA(2).sqrt(), 4), gcd([AA(6), 7/2]), parent(gcd([AA(6), 4])))
+# a finite field's element beside a power series over it (not a field: refused, not 1); a Laurent series (a field)
+t = GF(5)[["t"]].gen(); s = LaurentSeriesRing(GF(5), "s").gen()
+for f in (lambda: lcm(GF(5)(2), t), lambda: lcm([GF(5)(1), t]), lambda: gcd(GF(5)(0), t^2), lambda: gcd(t, GF(5)(2)), lambda: lcm(2.5, Infinity), lambda: lcm(GF(5)(2), s), lambda: gcd([GF(5)(0), s^-2])):
+    try: r = f(); print(r, parent(r))
+    except (TypeError, ValueError): print("refused")

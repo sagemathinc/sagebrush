@@ -725,3 +725,10 @@ lcm([CC 6, CC 6, 2.5]) | 1.00000000000000
 lcm([CC 6, CC 6, 6.0]) | 1.00000000000000
 lcm([CC 6, CC 6, 6]) | 1.00000000000000
 2 12 2 12 1 1 Algebraic Real Field
+refused
+refused
+refused
+refused
+refused
+1 Laurent Series Ring in s over Finite Field of size 5
+1 Laurent Series Ring in s over Finite Field of size 5

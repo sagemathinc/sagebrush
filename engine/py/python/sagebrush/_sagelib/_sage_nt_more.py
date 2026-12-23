@@ -813,6 +813,8 @@ def _xgcd_inexact(a, b):
 def _lcm_inexact(a, b):
     K = _inexact_field((a, b))
     a, b = K(a), K(b)
+    if a - a != 0 or b - b != 0:
+        raise ValueError("lcm of an infinite or undefined number")
     z = _integral_reals(a, b)
     if z is not None:
         return K(_math.lcm(*z))
