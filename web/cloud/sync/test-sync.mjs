@@ -1004,7 +1004,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(typeof etag === "string" && etag.length > 0 && etag.length <= 64, "(the blob's etag)");
   const ck = "0123456789abcdef0123456789abcdef";
   const dayOf = (ms) => { const d = new Date(ms); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
-  const today = dayOf(Date.now()), yesterday = dayOf(Date.now() - 86_400_000);
+  const today = dayOf(Date.now()), yesterday = () => dayOf(Date.now() - 86_400_000);   // (asked for when it is used: the run may cross midnight)
   const cid = "c".repeat(64);
   const grant = (o = {}) => ({ course_key: ck, day: today, exp: Date.now() + 300_000, cid, sha256: sha(blob), etag, key, ...o });
   const seal = async (g) => (await (await dispatch(mf, `${SITE}/__test/seal-blob-token`, { method: "POST", body: JSON.stringify(g) })).json());
@@ -1056,7 +1056,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(r.status === 200 && r.headers.get("content-length") === String(blob.length), "HEAD answers the length");
   r = await read(t.token, { headers: { range: "bytes=2-5" } });
   ok(r.status === 206 && Buffer.from(await r.arrayBuffer()).equals(blob.subarray(2, 6)), "a range reads its bytes");
-  r = await read((await seal(grant({ day: yesterday }))).token);
+  r = await read((await seal(grant({ day: yesterday() }))).token);
   ok(r.status === 200, "yesterday's key is accepted (a URL issued before midnight)");
   // refused: 403, never a redirect, never the /p/<key> form
   const refused = async (token, what, code = 403) => { const x = await read(token, { redirect: "manual" }); ok(x.status === code && !x.headers.get("location"), `${what}: ${code}, no redirect (${x.status})`); };

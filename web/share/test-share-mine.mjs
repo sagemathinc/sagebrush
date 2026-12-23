@@ -73,7 +73,10 @@ const makeShare = (title, versions = 1) => ev(`(async () => {
   for (let v = 1; v < ${versions}; v++) await new Promise((r) => setTimeout(r, 1100)), await fetch("/api/share/collections/" + id + "/versions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: ${J(title)}, files }) });
   return id;
 })()`);
-const today = new Date().toISOString().slice(0, 10);
+// (a share's dates are the server's, in UTC, and the run may cross midnight: what f makes has the date just before or just
+// after it)
+const today = () => new Date().toISOString().slice(0, 10);
+const dated = async (f) => { const before = today(), made = await f(); return [made, [before, today()]]; };
 
 try {
   await send("Page.navigate", { url: dev.site + "/" });
@@ -90,9 +93,9 @@ try {
   ok((await status()) === MINE.empty && (await rows()).length === 0, "no shares: board's empty line");
 
   // ---- 3. two shares, newest first; the Share dialog's footer opens it too
-  const alpha = await makeShare("Alpha");
+  const [alpha, alphaDays] = await dated(() => makeShare("Alpha"));
   await sleep(1100);
-  const beta = await makeShare("Beta", 2);
+  const [beta, betaDays] = await dated(() => makeShare("Beta", 2));
   await ev("(() => { document.querySelector('#sbminedlg')?.close(); document.querySelector('#sharemenu').click(); return 1; })()");
   await until("document.querySelector('#sharedlg').open && !!document.querySelector('#sharemine')");
   ok((await ev("document.querySelector('#sharemine').textContent")) === "Your shares", "the Share dialog's footer has Your shares");
@@ -102,7 +105,7 @@ try {
   ok(!(await ev("document.querySelector('#sharedlg').open")), "…which opens Your shares in place of the Share dialog");
   const r3 = await rows();
   ok(J(r3.map((r) => r.id)) === J([beta, alpha]), "the shares, newest first (" + J(r3.map((r) => r.id)) + ")");
-  ok(r3[0].text.includes("Beta") && r3[0].text.includes(`updated ${today}`) && r3[1].text.includes("Alpha") && r3[1].text.includes(`published ${today}`), "each with its title, \"published\" or \"updated\", and its date (" + J(r3.map((r) => r.text)) + ")");
+  ok(r3[0].text.includes("Beta") && betaDays.some((d) => r3[0].text.includes(`updated ${d}`)) && r3[1].text.includes("Alpha") && alphaDays.some((d) => r3[1].text.includes(`published ${d}`)), "each with its title, \"published\" or \"updated\", and its date (" + J(r3.map((r) => r.text)) + ")");
   ok(J(r3[0].buttons) === J(["Versions", "Copy link", "Open", "Delete"]) && (await ev(`[...document.querySelector('#sbminedlg .row[data-id="${beta}"]').querySelectorAll('button')].find((b) => b.textContent === 'Open').title`)) === "Open in a new tab", "…and Copy link, Open (in a new tab), Delete");
 
   // ---- 4. Copy link, Open
