@@ -105,7 +105,7 @@ def _recycled_attrs(recycle1, n, x, y, rtype=None, call=None):
     if recycle1 == "vector-first":
         # (complex arithmetic first coerces a non-complex vector to a new one, with its names, which it reuses)
         coerced = rtype == "complex" and x.type != "complex"
-        if rtype is not None and not coerced and (x.type != rtype or call is None or _shared(call.args[0][1])):
+        if rtype is not None and not coerced and (x.type != rtype or call is None or call.args and _shared(call.args[0][1])):
             return None
         return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
     if recycle1:

@@ -75,7 +75,7 @@
   {
    "id": "intro-1-13",
    "status": 1,
-   "stderr": "Error in file(filename, \"r\", encoding = encoding) : \n  cannot open the connection\nCalls: source -> file\nIn addition: Warning message:\nIn file(filename, \"r\", encoding = encoding) :\n  cannot open file 'commands.R': No such file or directory\nExecution halted\n",
+   "stderr": "Error: cannot open the connection\nIn addition: Warning message:\ncannot open file 'commands.R': No such file or directory \nExecution halted\n",
    "stdout": ""
   },
   {

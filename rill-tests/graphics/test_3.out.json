@@ -153,13 +153,13 @@
   {
    "id": "hist-freq-length-zero",
    "status": 1,
-   "stderr": "Error in if (freq) x$counts else x$density : argument is of length zero\nCalls: hist -> hist.default -> plot -> plot.histogram\nExecution halted\n",
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "hist-plot-na",
    "status": 1,
-   "stderr": "Error in if (plot) { : missing value where TRUE/FALSE needed\nCalls: hist -> hist.default\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -177,7 +177,7 @@
   {
    "id": "barplot-plot-na",
    "status": 1,
-   "stderr": "Error in if (plot && axisnames && is.null(names.arg)) names.arg <- if (is.matrix(height)) colnames(height) else names(height) : \n  missing value where TRUE/FALSE needed\nCalls: barplot -> barplot.default\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -195,7 +195,7 @@
   {
    "id": "barplot-beside-one-space",
    "status": 0,
-   "stderr": "Warning message:\nIn matrix(w.m, ncol = NC) :\n  data length [2] is not a sub-multiple or multiple of the number of columns [3]\n",
+   "stderr": "Warning message:\ndata length [2] is not a sub-multiple or multiple of the number of columns [3] \n",
    "stdout": "     [,1] [,2]\n[1,]  0.5  1.5\n     [,1] [,2] [,3]\n[1,]  0.8  2.1  0.8\n"
   },
   {
@@ -249,7 +249,7 @@
   {
    "id": "boxplot-names-too-many",
    "status": 1,
-   "stderr": "Error in attr(groups, \"names\") <- names : \n  'names' attribute [3] must be the same length as the vector [2]\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stderr": "Error: 'names' attribute [3] must be the same length as the vector [2]\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -261,13 +261,13 @@
   {
    "id": "boxplot-range-negative",
    "status": 1,
-   "stderr": "Error in boxplot.stats(unclass(groups[[i]]), range) : \n  'coef' must not be negative\nCalls: boxplot -> boxplot.default -> boxplot.stats\nExecution halted\n",
+   "stderr": "Error: 'coef' must not be negative\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "boxplot-range-na",
    "status": 1,
-   "stderr": "Error in if (coef < 0) stop(\"'coef' must not be negative\") : \n  missing value where TRUE/FALSE needed\nCalls: boxplot -> boxplot.default -> boxplot.stats\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -285,7 +285,7 @@
   {
    "id": "boxplot-plot-na",
    "status": 1,
-   "stderr": "Error in if (plot) { : missing value where TRUE/FALSE needed\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -345,13 +345,13 @@
   {
    "id": "barplot-infinite-height",
    "status": 1,
-   "stderr": "Error in plot.window(xlim, ylim, log = log, ...) : \n  need finite 'ylim' values\nCalls: barplot -> barplot.default -> plot.window\nExecution halted\n",
+   "stderr": "Error: need finite 'ylim' values\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "barplot-infinite-height-horizontal",
    "status": 1,
-   "stderr": "Error in plot.window(xlim, ylim, log = log, ...) : \n  need finite 'xlim' values\nCalls: barplot -> barplot.default -> plot.window\nExecution halted\n",
+   "stderr": "Error: need finite 'xlim' values\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -363,7 +363,7 @@
   {
    "id": "barplot-subnormal-span",
    "status": 0,
-   "stderr": "Warning message:\nIn plot.window(xlim, ylim, log = log, ...) :\n  axis(2, *): range of values (    0) is small wrt |M| =       0 --> not pretty()\n",
+   "stderr": "Warning message:\naxis(2, *): range of values (    0) is small wrt |M| =       0 --> not pretty() \n",
    "stdout": "[1]  6.400000e-02  3.736000e+00  0.000000e+00 4.940656e-324\n"
   },
   {
@@ -399,13 +399,13 @@
   {
    "id": "barplot-space-recycled-warning",
    "status": 0,
-   "stderr": "Warning messages:\n1: In space + width :\n  longer object length is not a multiple of shorter object length\n2: In space + width :\n  longer object length is not a multiple of shorter object length\n",
+   "stderr": "Warning messages:\n1: longer object length is not a multiple of shorter object length \n2: longer object length is not a multiple of shorter object length \n",
    "stdout": "     [,1]\n[1,]  0.6\n[2,]  2.1\n[3,]  3.2\n"
   },
   {
    "id": "barplot-stacked-space-recycled-warning",
    "status": 0,
-   "stderr": "Warning messages:\n1: In space + width :\n  longer object length is not a multiple of shorter object length\n2: In space + width :\n  longer object length is not a multiple of shorter object length\n",
+   "stderr": "Warning messages:\n1: longer object length is not a multiple of shorter object length \n2: longer object length is not a multiple of shorter object length \n",
    "stdout": "[1] 0.6 2.1 3.2\n"
   },
   {
@@ -423,13 +423,13 @@
   {
    "id": "boxplot-infinite-outlier-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outlier (Inf) in boxplot 1 is not drawn\n",
+   "stderr": "Warning message:\nOutlier (Inf) in boxplot 1 is not drawn \n",
    "stdout": "[1] 0.46 1.54 0.88 4.12\n"
   },
   {
    "id": "boxplot-infinite-outliers-by-group",
    "status": 0,
-   "stderr": "Warning messages:\n1: In bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outliers (Inf, -Inf) in boxplot 1 are not drawn\n2: In bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outlier (Inf) in boxplot 2 is not drawn\n",
+   "stderr": "Warning messages:\n1: Outliers (Inf, -Inf) in boxplot 1 are not drawn \n2: Outlier (Inf) in boxplot 2 is not drawn \n",
    "stdout": ""
   },
   {
@@ -441,7 +441,7 @@
   {
    "id": "boxplot-repeated-infinite-outlier",
    "status": 0,
-   "stderr": "Warning message:\nIn bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outlier (Inf) in boxplot 1 is not drawn\n",
+   "stderr": "Warning message:\nOutlier (Inf) in boxplot 1 is not drawn \n",
    "stdout": ""
   },
   {

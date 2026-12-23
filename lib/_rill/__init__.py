@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, Session, Shortened
+from .eval import NotSupported, RError, Session, Shortened, is_plain
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -34,7 +34,7 @@ def _error_text(message, call, frames=None, scipen=None):
     """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
     first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
-    if call is None or call is PLAIN:
+    if call is None or is_plain(call):
         return "Error: " + message
     head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
     first = message.split("\n", 1)[0]
@@ -363,7 +363,7 @@ def _run_statements(sess, src, write_err, error):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            if not hasattr(e, "top_level") and e.call is not None and e.call is not PLAIN and fmt.warning_call(e.call) is None:
+            if not hasattr(e, "top_level") and e.call is not None and not is_plain(e.call) and fmt.warning_call(e.call) is None:
                 # (a call of values, do.call(data.frame, list(1:2, 1:3)): R shows the function's own source there)
                 what = _not_supported("an error in a call made with values")
                 return fail(what[len("Error: "):], what + "\n")
