@@ -8493,7 +8493,8 @@ function objSpec(x: any): boolean {
 // What np.dtype(x) gives: a number dtype, a string or the object dtype (toDtype refuses the last two); a class
 // (classSpec) or another object with a dtype attribute as NumPy's
 function anySpec(x: any): DType | StrDType | ObjDType {
-  if (Array.isArray(x)) x = dtypeSpelling(x);
+  // (np.str_('>i2') and b'>i2' spell a dtype, as the str does: never the string's own)
+  x = dtypeSpelling(x);
   if (x instanceof DType || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || typeof x === "string" || x === null || x === undefined) return objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x);
   if (x instanceof StrDType || x instanceof ObjDType) return x;
   if (Obj.isType(x)) return classSpec(x);
