@@ -306,7 +306,7 @@ def _nf_inside(S, K):
 
 
 def _embedded_eq(x, y):
-    """Whether the elements x and y of two fields with embeddings (quadratic or cyclotomic) are one complex
+    """Whether the elements x and y of two fields with embeddings, one of which holds the other, are one complex
     number, exactly."""
     if x._is_rational() or y._is_rational():
         return x._is_rational() and y._is_rational() and x._c[0] == y._c[0]
@@ -316,7 +316,8 @@ def _embedded_eq(x, y):
     if s is None:
         x, y, s, t = y, x, t, s
     if s is None or (t is None and not _cyclo_order(y._K)):
-        raise NotImplementedError("comparing elements of %r and %r is not available in sagebrush yet" % (x._K, y._K))
+        ab = _embedded_pair(x, y)
+        return ab is not None and ab[0] == ab[1]
     p, q, D = s
     if t is not None:
         return p == t[0] and q * q * D == t[1] * t[1] * t[2] and (q > 0) == (t[1] > 0)
@@ -477,11 +478,33 @@ def _embedded_gen(L, K):
 def _gen_among_roots(L, K):
     """The generator of L in K as a root there of its polynomial, the one of the same complex number."""
     if L._n * K._n > 100:
+        if _not_inside(L, K):
+            return None
         raise NotImplementedError("the inclusion of %r in %r is not available in sagebrush yet" % (L, K))
     try:
         return K(_sa().QQbar(L.gen()))
     except (TypeError, ValueError):
         return None
+
+
+def _not_inside(L, K):
+    """Whether a small prime shows that L is not isomorphic to a subfield of K: the residue degree of a prime of K is a
+    multiple of that of the prime of L below it, and each prime of L has one of K above it.  (For primes modulo which both polynomials are squarefree, of the
+    same degree and with integral coefficients, the degrees of the factors are the residue degrees.)"""
+    sa = _sa()
+
+    def degrees(M, p):
+        f = [_F(c) for c in M._uf]
+        if any(c.denominator % p == 0 for c in f) or f[-1].numerator % p == 0:
+            return None
+        F = sa.PolynomialRing(sa.GF(p), "x")([c.numerator * pow(c.denominator, -1, p) for c in f]).factor()
+        return None if any(e > 1 for _, e in F) else {g.degree() for g, _ in F}
+    for p in sa.primes(1200):
+        k = degrees(K, p)
+        l = k and degrees(L, p)
+        if l and (any(all(b % a for a in l) for b in k) or any(all(b % a for b in k) for a in l)):
+            return True
+    return False
 
 
 def _root(L):

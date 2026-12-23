@@ -445,7 +445,15 @@ class NumberField_absolute(_ParentMethods):
             raise ValueError("need a real or complex embedding to convert a non rational element of a different ring into a number field")
         coordinates = [self._to_user(r._c) for r in roots]
         size = max(_F(c).numerator.bit_length() + _F(c).denominator.bit_length() for cs in coordinates for c in cs)
-        prec = 64 + 2 * size
+        # (x and a root of f in the field are the same root when they are closer than two roots of f can be: K. Mahler,
+        # An inequality for the discriminant of a polynomial, 1964; f's other roots need not be in the field)
+        import math
+        cs = [_F(c) for c in f.list()]
+        common = math.lcm(*(c.denominator for c in cs))
+        cs = [c * common for c in cs]
+        d = len(cs) - 1
+        apart = (d + 2) * d.bit_length() // 2 + 1 + (d - 1) * (max(c.numerator.bit_length() for c in cs) + d.bit_length())
+        prec = 64 + 2 * size + apart
         while prec <= 1 << 20:
             # (each root of f in the field, by the embedding, against x: those within the error of both values)
             C = _sa().ComplexField(prec)
@@ -455,8 +463,11 @@ class NumberField_absolute(_ParentMethods):
                 w, bound = C(0), abs(z) + 1
                 for c in reversed(cs):
                     w, bound = w * g + C(c), bound * (abs(g) + 1) + abs(C(c))
-                if abs(w - z) <= bound * _sa().RealField(prec)(2) ** (16 - prec):
+                error = bound * _sa().RealField(prec)(2) ** (16 - prec)
+                if abs(w - z) <= error:
                     near.append(r)
+                    if 2 * error >= _sa().RealField(prec)(2) ** -apart:
+                        near += [r]  # (not decided yet)
             if not near:
                 raise no
             if len(near) == 1:
@@ -1643,6 +1654,10 @@ class NumberFieldElement(_RationalValue):
             # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
             # hashes, audit B1356)
             return hash(_more()._cyclo_lowest(n, self._c))
+        if _nf_embedded(self._K):
+            # (the mean of the conjugates and that of their squares: the same in every field that holds the number)
+            d = self._K._n
+            return hash((_F((self * self).trace()) / d, _F(self.trace()) / d))
         return hash(tuple(self._c))
 
     def multiplicative_order(self):

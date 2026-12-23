@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SHARDS } from "./node-test-shards.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dir = join(root, ".github", "workflows");
@@ -601,22 +602,16 @@ for (const [text, want] of [
         left++;
         continue;
       }
-      // (the one exception, for now: cloud-selfhost.yml's compare runs for pull requests, but its workflow is under code
-      //  owner review, so its fork clause lands in a separate code-owner pull request (issue 13154); until then its
-      //  runs-on is pinned exactly as it is, and that pull request removes this exception)
-      if (file === "cloud-selfhost.yml" && name === "compare") {
-        assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}: as it is, until its code-owner pull request`);
-        excepted++;
-        continue;
-      }
+      // (no exceptions: every job that names CI_RUNNER in a workflow a pull request can start carries the fork clause,
+      //  cloud-selfhost.yml's compare included since #15952)
       assert.equal(on, UNROUTED, `${file} ${name}: names CI_RUNNER, so it carries the fork clause, exactly`);
       routedJobs.push([`${file} ${name}`, on, "ubuntu-24.04"]);
       unrouted++;
     }
   }
-  // (ci.yml's 6 off the lists, optional.yml's packages and sync-slowed.yml's job, cloud-selfhost.yml's compare excepted;
+  // (ci.yml's 6 off the lists, optional.yml's packages, sync-slowed.yml's job and cloud-selfhost.yml's compare;
   //  checks and web-browser moved to the Q7 rule on master, which carries the fork clause too and is checked above)
-  assert.ok(unrouted >= 8 && excepted === 1 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
+  assert.ok(unrouted >= 9 && excepted === 0 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
   for (const name of ["webkit", "engine-cpython", "records", "engine-native", ...Q7_HOSTED]) assert.ok(!spec.jobs.includes(name), `${name}: off the runner list`);
   const forks = ["pull_request", "pull_request_target"].flatMap((event_name) =>
     ["someone/sagebrush", "sagemathinc/sagebrush-x", "sagemathinc/sagebrus", "sagemathinc-x/sagebrush", null].flatMap((head_repo) =>
@@ -717,6 +712,25 @@ for (const w of ["ci", "app"]) {
 for (const w of ["ci", "app"]) {
   assert.equal(String((w === "ci" ? ci : app).concurrency["cancel-in-progress"]), "${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}");
   n++;
+}
+// ---- node-tests' shards, every file in exactly one: the matrix is the changes job's list alone (nothing included or
+// excluded), a full run's list is 1..N, and the step's name and its one --shard are over the same N, which is also the
+// planner's (scripts/node-test-shards.mjs SHARDS).  Checked here, in checks, not only by a Node test
+// (test/ci-paths.test.ts): that is itself one shard's file, so a wrong N (/8) or a short list ([1, 2]) can leave it out
+// of the run, among the files it would have missed.
+{
+  const job = ci.jobs["node-tests"];
+  assert.deepEqual(job.strategy.matrix, { shard: "${{ fromJSON(needs.changes.outputs.node_tests_shards) }}" }, "node-tests' matrix is the changes job's shard list alone, with no include or exclude");
+  assert.equal(ci.jobs.changes.outputs.node_tests_shards, "${{ steps.paths.outputs.node_tests_shards }}", "the changes job passes ci-paths' shard list on");
+  const env = { ...process.env, GITHUB_EVENT_NAME: "merge_group", GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-1-x", CI_PATHS_FILES: "/dev/null", CI_PATHS_PINS: "current" };
+  for (const k of ["CI_PR_LABELS", "CI_PR_FAST_FILE", "GITHUB_BASE_REF", "GITHUB_HEAD_REF", "GITHUB_REF_NAME", "GITHUB_OUTPUT"]) delete env[k];
+  const out = execFileSync(process.execPath, [join(root, "scripts", "ci-paths.mjs")], { cwd: root, encoding: "utf8", env, stdio: "pipe" });
+  const all = Array.from({ length: SHARDS }, (_, i) => i + 1);
+  assert.deepEqual(JSON.parse(/^node_tests_shards=(.*)$/m.exec(out)[1]), all, `a merge group runs node-tests' shards 1..${SHARDS}`);
+  const steps = job.steps.filter((s) => /quarantine\.mjs run\b|--(test-)?shard\b/.test(s.run ?? ""));
+  assert.deepEqual(steps.map((s) => s.name), [`Node tests, shard \${{ matrix.shard }}/${SHARDS}`], "node-tests has one test step, named over the same N");
+  assert.deepEqual([...steps[0].run.matchAll(/--(?:test-)?shard[= ](\$\{\{[^}]*\}\}\S*|\S+)/g)].map((m) => m[1]), [`\${{ matrix.shard }}/${SHARDS}`], "the test step's one --shard is over the same N");
+  n += 5;
 }
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched

@@ -101,12 +101,6 @@ def _plain(v):
     return _sage_matrix.Vector(list(v))
 
 
-def _entry_products(rows, v):
-    """The vector of the sums of the products of each of the rows with v, which holds polynomials, in the ring
-    where the entries meet."""
-    return _plain([sum((x * y for x, y in zip(r, v)), _sa().ZZ(0)) for r in rows])
-
-
 def _sr_vector(entries):
     """The vector over SR of entries."""
     import _sage_matrix
@@ -127,8 +121,8 @@ def _scalar_op(M, c, op, left, P):
     import operator
     import _sage_nf
     K = M._base
-    if op == "*" and not _rel_base(K) and getattr(c, "_sb_ring_element", False) and _ring_class(P) is None:
-        # (a polynomial: the products, in the ring where it meets the entries)
+    if op == "*" and not _rel_base(K) and _ring_class(P) is None:
+        # (a polynomial or a fraction: the products, in the ring where it meets the entries)
         import _sage_matrix
         return _sage_matrix.Matrix(_sa().SR, [[c * x for x in r] for r in M._rows], M.ncols())
     if left and op == "/" or P is K or _rel_base(K) or not _sage_nf._nf_embedded(K) or _ring_class(P) in (None, "nf", "rel"):
@@ -220,6 +214,76 @@ def _algebraic_roots(g, K):
     raise NotImplementedError("the roots of %r are too close to other roots of its norm to tell them apart in sagebrush" % (g,))
 
 
+def _eigen_kernels(M):
+    """[(eigenvalue, multiplicity, echelonized basis of {v : M v = eigenvalue v})] over QQbar for M over a number
+    field K with an embedding, in the order of _over_qqbar; None when the eigenvalues are in K.  For a factor g of the
+    characteristic polynomial and a root r of it, K(r) is QQ(t) for some t = r + k a (a generates K): the kernel is
+    computed there, with polynomials in t, and read at each value of t in QQbar."""
+    import _sage_qqbar as q
+    A, ev = _over_qqbar(M)
+    if ev is None:
+        return None
+    sa, K, n = _sa(), M._base, M.nrows()
+    out = []
+    for g, e in M.charpoly().factor():
+        if g.degree() == 1:
+            r = -g[0] / g[1]
+            D = FFMatrix(K, [[x - r if i == j else x for j, x in enumerate(row)] for i, row in enumerate(M._rows)], n)
+            out.append((sa.QQbar(r), int(e), [[sa.QQbar(x) for x in v] for v in D._kernel_basis()]))
+            continue
+        m, d = g.degree(), K._n
+        N = m * d
+        # (the products of r and of a with the basis r^i a^j of K(r), as rows over QQ)
+        R, S = ([[sa.QQ(0)] * N for _ in range(N)] for _ in range(2))
+        for i in range(m):
+            for B, blocks in ((S, [(i, K.gen())]), (R, [(i + 1, K(1))] if i + 1 < m else [(j, -K(g[j]) / K(g[m])) for j in range(m)])):
+                for j, x in blocks:
+                    for s, row in enumerate(x.matrix().rows()):
+                        B[i * d + s][j * d:j * d + d] = list(row)
+        R, S = sa.matrix(sa.QQ, R), sa.matrix(sa.QQ, S)
+        for k in itertools.count():
+            T = R + k * S
+            f = T.charpoly()
+            if f.is_squarefree():
+                break
+        powers = [[sa.QQ(1)] + [sa.QQ(0)] * (N - 1)]
+        while len(powers) < N:
+            powers.append(list(sa.vector(sa.QQ, powers[-1]) * T))
+        inverse = sa.matrix(sa.QQ, powers).inverse()
+        f = q._primitive(f.list())
+
+        def poly(x):
+            # (x of K as a polynomial in t)
+            v = sa.vector(sa.QQ, list(x.matrix().rows()[0]) + [0] * (N - d)) * inverse
+            return q._pmod([_F(c) for c in v], f)
+        a = poly(K.gen())
+        r = q._psub([0, 1], [k * c for c in a])
+        D = [[q._psub(poly(x), r) if i == j else poly(x) for j, x in enumerate(row)] for i, row in enumerate(M._rows)]
+        basis = q._nf_rref(q._nf_kernel(D, f, n), f, n)[0]
+        for t in _values_over(q._roots_of(f), a, K, m):
+            out.append((q._embed_nf(r, t), int(e), [[q._embed_nf(c, t) for c in v] for v in basis]))
+    C = sa.ComplexField(100)
+    return sorted(out, key=lambda t: (C(t[0]).real(), C(t[0]).imag()))
+
+
+def _values_over(ts, a, K, m):
+    """The m of the numbers ts at which the polynomial a is the generator of K by its embedding."""
+    p = 100
+    while p <= 1 << 14:
+        C = _sa().ComplexField(p)
+        w, near = C(K.gen()), []
+        for t in ts:
+            z, v, bound = C(t), C(0), 0
+            for c in reversed(a):
+                v, bound = v * z + C(c), bound * (abs(z) + 1) + abs(C(c)) + 1
+            if abs(v - w) <= (bound + abs(w)) * _sa().RealField(p)(2) ** (16 - p):
+                near.append(t)
+        if len(near) == m:
+            return near
+        p *= 2
+    raise NotImplementedError("the conjugates of %r are too close to tell apart in sagebrush" % (K.gen(),))
+
+
 def _matrix_times_vector(M, v, left):
     """_sage_ffmat._matrix_times_vector for a matrix M over SR, or a TypeError."""
     if _nf_ring(v._base):
@@ -237,23 +301,26 @@ def _matrix_times_vector(M, v, left):
     raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
 
 
-def _solve_right(M, v):
+def _solve_right(M, v, check=True):
     """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector v,
     over the ring where they meet."""
     M = _nf_view(M)
     if isinstance(M, FFMatrix):
-        return M.solve_right(v)
+        return M.solve_right(v, check)
     P = _vector_pushout(M._base, v._base)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), v.parent()))
     if P is _sa().SR:
-        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]))
-    return FFMatrix(P, M._rows, M.ncols()).solve_right(v)
+        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]), check)
+    return FFMatrix(P, M._rows, M.ncols()).solve_right(v, check)
 
 
 def _nf_unrelated(R, S):
     import _sage_nf
-    return not (_sage_nf._more()._nf_inside(R, S) or _sage_nf._more()._nf_inside(S, R))
+    more = _sage_nf._more()
+    if more._cyclo_order(R) and more._cyclo_order(S):
+        return not (more._nf_inside(R, S) or more._nf_inside(S, R))
+    return more._embedded_gen(R, S) is None and more._embedded_gen(S, R) is None
 
 
 def _nf_eq(x, y, R, S, rows, other):

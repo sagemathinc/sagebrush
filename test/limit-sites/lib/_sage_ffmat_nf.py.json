@@ -35,5 +35,9 @@
  "lib/_sage_ffmat_nf.py :: _solve_operands :: raise NotImplementedError(\"solving over %r with entries of another ring than its elements is not available in sagebrush yet\" % (M._base,)) #0": {
   "class": "coverage",
   "owner": "number fields"
+ },
+ "lib/_sage_ffmat_nf.py :: _values_over :: raise NotImplementedError(\"the conjugates of %r are too close to tell apart in sagebrush\" % (K.gen(),)) #0": {
+  "class": "coverage",
+  "owner": "number fields"
  }
 }

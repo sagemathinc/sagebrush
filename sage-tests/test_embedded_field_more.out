@@ -1,0 +1,154 @@
+close 4 @ (False, False, False, True)
+close 5 @ (False, False, False, True)
+close 6 @ (False, False, False, True)
+close 12 @ (False, False, False, True)
+sl M x @ True
+slm M x @ True
+sr M x @ True
+sl M y @ True
+slm M y @ True
+sr M y @ True
+sl M sqrt3 @ True
+slm M sqrt3 @ True
+sr M sqrt3 @ True
+sl M t @ True
+slm M t @ True
+sr M t @ True
+sl M Kx @ True
+slm M Kx @ True
+sr M Kx @ True
+sl M half @ True
+slm M half @ True
+sr M half @ True
+sl M pi @ True
+slm M pi @ True
+sr M pi @ True
+sl M px @ ((4/7*a + 2/7)*x - 2/7*a - 1/7, (-2/7*a - 1/7)*x + 1/7*a + 4/7)
+slm M px @ [ (4/7*a + 2/7)*x - 2/7*a - 1/7 (-2/7*a - 1/7)*x + 1/7*a + 4/7]
+pow M 1/2 @ Err NotImplementedError
+pow M 3/2 @ Err NotImplementedError
+pow M 2.5 @ Err NotImplementedError
+pow M QQ(4/2) @ [    3 a + 2] / [a + 2     5]
+pow M -1 @ [ 4/7*a + 2/7 -2/7*a - 1/7] / [-2/7*a - 1/7  1/7*a + 4/7]
+pow M "2" @ Err NotImplementedError
+pow M GF(5)(2) @ [    3 a + 2] / [a + 2     5]
+pow M -2 @ [ 20/49*a + 45/49 -17/49*a - 26/49] / [-17/49*a - 26/49  12/49*a + 27/49]
+pow M -1/2 @ Err NotImplementedError
+pow M True @ [a 1] / [1 2]
+pow M I @ Err NotImplementedError
+pow M 0 @ [1 0] / [0 1]
+sl M0 x @ True
+slm M0 x @ True
+sr M0 x @ True
+sl M0 y @ True
+slm M0 y @ True
+sr M0 y @ True
+sl M0 sqrt3 @ Err TypeError
+slm M0 sqrt3 @ Err TypeError
+sr M0 sqrt3 @ Err TypeError
+sl M0 t @ Err TypeError
+slm M0 t @ Err TypeError
+sr M0 t @ Err TypeError
+sl M0 Kx @ True
+slm M0 Kx @ True
+sr M0 Kx @ True
+sl M0 half @ True
+slm M0 half @ True
+sr M0 half @ True
+sl M0 pi @ Err TypeError
+slm M0 pi @ Err TypeError
+sr M0 pi @ Err TypeError
+sl M0 px @ ((4/7*k + 2/7)*x - 2/7*k - 1/7, (-2/7*k - 1/7)*x + 1/7*k + 4/7)
+slm M0 px @ [ (4/7*k + 2/7)*x - 2/7*k - 1/7 (-2/7*k - 1/7)*x + 1/7*k + 4/7]
+pow M0 1/2 @ Err NotImplementedError
+pow M0 3/2 @ Err NotImplementedError
+pow M0 2.5 @ Err NotImplementedError
+pow M0 QQ(4/2) @ [    3 k + 2] / [k + 2     5]
+pow M0 -1 @ [ 4/7*k + 2/7 -2/7*k - 1/7] / [-2/7*k - 1/7  1/7*k + 4/7]
+pow M0 "2" @ Err NotImplementedError
+pow M0 GF(5)(2) @ [    3 k + 2] / [k + 2     5]
+pow M0 -2 @ [ 20/49*k + 45/49 -17/49*k - 26/49] / [-17/49*k - 26/49  12/49*k + 27/49]
+pow M0 -1/2 @ Err NotImplementedError
+pow M0 True @ [k 1] / [1 2]
+pow M0 I @ Err NotImplementedError
+pow M0 0 @ [1 0] / [0 1]
+pow G5 QQ((1,2)) @ Err TypeError
+pow G5 2.5 @ Err TypeError
+pow G5 2.0 @ [4 3] / [0 1]
+pow G5 SR(2) @ [4 3] / [0 1]
+pow G5 SR(QQ((1,2))) @ Err TypeError
+pow G5 t @ Err TypeError
+pow G5 GF(5)(2) @ [4 3] / [0 1]
+pow G5 -1 @ [3 2] / [0 1]
+pow G5 QQ(2) @ [4 3] / [0 1]
+pow G5 RDF(2) @ [4 3] / [0 1]
+ord CC @ (True, False, False, True, True, False)
+ordCDF CC @ (True, False, True, False)
+ordCC CC @ (True, False, True)
+ord RR @ (True, False, False, True, True, False)
+ordCDF RR @ (True, False, True, False)
+ordCC RR @ (True, False, True)
+ord float @ (True, False, False, True, True, False)
+ordCDF float @ (True, False, True, False)
+ordCC float @ (True, False, True)
+ord RDF @ (True, False, False, True, True, False)
+ordCDF RDF @ (True, False, True, False)
+ordCC RDF @ (True, False, True)
+ord CDF @ (True, False, False, True, True, False)
+ordCDF CDF @ (True, False, True, False)
+ordCC CDF @ (True, False, True)
+ordCDF complex @ (True, False, True, False)
+ordCC complex @ (True, False, True)
+ord Q @ (True, False, False, True, True, False)
+ordCDF Q @ (True, False, True, False)
+ordCC Q @ (True, False, True)
+ord int @ (True, False, True, False, False, True)
+ordCDF int @ (True, False, False, True)
+ordCC int @ (True, False, False)
+ord big @ (True, False, True, False, False, True)
+ordCDF big @ (True, False, False, True)
+ordCC big @ (True, False, False)
+ord C200 @ (True, False, False, True, True, False)
+ordCDF C200 @ (True, False, True, False)
+ordCC C200 @ (True, False, True)
+ord AA @ (False, True, False, True, True, False)
+ordCDF AA @ (True, False, False, True)
+ordCC AA @ (True, False, False)
+ord R20 @ (True, False, False, True, True, False)
+ordCDF R20 @ (True, False, True, False)
+ordCC R20 @ (True, False, True)
+G5 esp @ [ / (2, Vector space of degree 2 and dimension 1 over Finite Field of size 5 / User basis matrix: / [1 0], 1), / (1, Vector space of degree 2 and dimension 1 over Finite Field of size 5 / User basis matrix: / [1 4], 1) / ]
+G5 espl @ [ / (2, Vector space of degree 2 and dimension 1 over Finite Field of size 5 / User basis matrix: / [1 1], 1), / (1, Vector space of degree 2 and dimension 1 over Finite Field of size 5 / User basis matrix: / [0 1], 1) / ]
+G5 evF @ []
+k11 @ (False, True, False, False)
+hash @ (True, 1, 4)
+M.augment(M,subdivide=True) @ [a 1|a 1] / [1 2|1 2]
+M.augment(M,subdivide=False) @ [a 1 a 1] / [1 2 1 2]
+M.augment(M,True) @ [a 1|a 1] / [1 2|1 2]
+M.stack(M,subdivide=True) @ [a 1] / [1 2] / [---] / [a 1] / [1 2]
+M.stack(M,True) @ [a 1] / [1 2] / [---] / [a 1] / [1 2]
+M.augment(vector([1,2]),subdivide=True) @ [a 1|1] / [1 2|2]
+G5.augment(G5,subdivide=True) @ [2 1|2 1] / [0 1|0 1]
+G5.stack(G5,subdivide=True) @ [2 1] / [0 1] / [---] / [2 1] / [0 1]
+block_diagonal_matrix(M,M) @ [a 1|0 0] / [1 2|0 0] / [---+---] / [0 0|a 1] / [0 0|1 2]
+block_diagonal_matrix(M,M,subdivide=False) @ [a 1 0 0] / [1 2 0 0] / [0 0 a 1] / [0 0 1 2]
+block_diagonal_matrix(M,matrix(QQ,[[1]])) @ [a 1|0] / [1 2|0] / [---+-] / [0 0|1]
+block_diagonal_matrix([M]) @ [a 1] / [1 2]
+block_diagonal_matrix(G5,G5) @ [2 1|0 0] / [0 1|0 0] / [---+---] / [0 0|2 1] / [0 0|0 1]
+block_matrix([[M,M]]) @ [a 1|a 1] / [1 2|1 2]
+block_matrix([[M,1],[0,M]]) @ [a 1|1 0] / [1 2|0 1] / [---+---] / [0 0|a 1] / [0 0|1 2]
+block_matrix([[G5,1],[0,G5]]) @ [2 1|1 0] / [0 1|0 1] / [---+---] / [0 0|2 1] / [0 0|0 1]
+block_matrix([[M,M]],subdivide=False) @ [a 1 a 1] / [1 2 1 2]
+block_matrix(2,2,[M,0,1,M]) @ [a 1|0 0] / [1 2|0 0] / [---+---] / [1 0|a 1] / [0 1|1 2]
+M*(1/x) @ [a/x 1/x] / [1/x 2/x]
+(1/x)*M @ [a/x 1/x] / [1/x 2/x]
+M0*(1/x) @ [k/x 1/x] / [1/x 2/x]
+(1/x)*M0 @ [k/x 1/x] / [1/x 2/x]
+M.derivative(t) @ [0 0] / [0 0]
+M0.derivative(t) @ Err TypeError
+M.derivative(x) @ [0 0] / [0 0]
+G5.derivative(t) @ Err TypeError
+matrix(QQbar,[[I]])*1.5 @ [1.5*I]
+matrix(AA,[[sqrt(2)]])+matrix(RR,[[1]]) @ [2.41421356237309]
+matrix(K,0,2).n().base_ring() @ Real Field with 53 bits of precision
+matrix(K,0,2).n(100).base_ring() @ Real Field with 100 bits of precision

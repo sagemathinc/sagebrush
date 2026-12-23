@@ -19,11 +19,6 @@
   "owner": "number fields",
   "reason": "an embedding= expression that isn't exactly algebraic is read as a complex number; only the nearest root is chosen from it, so no value is lost"
  },
- "lib/_sage_nf_more.py :: _embedded_eq :: raise NotImplementedError(\"comparing elements of %r and %r is not available in sagebrush yet\" % (x._K, y._K)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "equality of irrational elements of two embedded fields that are neither quadratic nor cyclotomic; not available yet"
- },
  "lib/_sage_nf_more.py :: _from_expression :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
   "class": "none",
   "owner": "number fields",
