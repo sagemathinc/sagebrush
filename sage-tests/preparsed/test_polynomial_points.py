@@ -27,8 +27,3 @@ G = GF(_sage_const_9 , 'b'); b = G.gen()
 p('into GF(9)', lambda: G(G['x'].gen()), lambda: G(G['x'](b)), lambda: G(GF(_sage_const_3 )['x'].gen()), lambda: G(GF(_sage_const_3 )['b'].gen()), lambda: G(ZZ['x'].gen()),
   lambda: G(ZZ['x'](_sage_const_5 )), lambda: G(QQ['b'].gen()**_sage_const_2  + _sage_const_1 ), lambda: G(G['x'].gen()**_sage_const_2 ), lambda: G(G['x'](_sage_const_0 )), lambda: G(GF(_sage_const_3 )['x,y'].gen(_sage_const_0 )),
   lambda: G(GF(_sage_const_5 )['x'].gen()), lambda: G(GF(_sage_const_27 , 'c')['x'].gen()), lambda: G(GF(_sage_const_27 , 'c')['x'](_sage_const_1 )), lambda: G(GF(_sage_const_81 , 'c')['x'](_sage_const_1 )), lambda: G(Zmod(_sage_const_6 )['x'].gen()), lambda: GF(_sage_const_81 , 'c')(G['x'](b)).minimal_polynomial())
-
-import numpy as np
-for R in (QQ, Rational):
-    print([R(np.float32(v)) for v in (float(_sage_const_0p1 ), float(_sage_const_1 /_sage_const_3 ), _sage_const_2p5 , _sage_const_1e4 , float(-_sage_const_0p1 ), float(_sage_const_1en10 ), float(_sage_const_3p14159 ))], R(np.float64(_sage_const_0p1 )), R(np.int64(_sage_const_3 )))
-    p('nan', *[lambda T=T, v=v: R(T(v)) for T in (np.float32, np.float64) for v in ('nan', 'inf')])

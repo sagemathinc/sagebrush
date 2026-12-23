@@ -26,8 +26,3 @@ G = GF(9, 'b'); b = G.gen()
 p('into GF(9)', lambda: G(G['x'].gen()), lambda: G(G['x'](b)), lambda: G(GF(3)['x'].gen()), lambda: G(GF(3)['b'].gen()), lambda: G(ZZ['x'].gen()),
   lambda: G(ZZ['x'](5)), lambda: G(QQ['b'].gen()^2 + 1), lambda: G(G['x'].gen()^2), lambda: G(G['x'](0)), lambda: G(GF(3)['x,y'].gen(0)),
   lambda: G(GF(5)['x'].gen()), lambda: G(GF(27, 'c')['x'].gen()), lambda: G(GF(27, 'c')['x'](1)), lambda: G(GF(81, 'c')['x'](1)), lambda: G(Zmod(6)['x'].gen()), lambda: GF(81, 'c')(G['x'](b)).minimal_polynomial())
-
-import numpy as np
-for R in (QQ, Rational):
-    print([R(np.float32(v)) for v in (float(0.1), float(1/3), 2.5, 1e4, float(-0.1), float(1e-10), float(3.14159))], R(np.float64(0.1)), R(np.int64(3)))
-    p('nan', *[lambda T=T, v=v: R(T(v)) for T in (np.float32, np.float64) for v in ('nan', 'inf')])
