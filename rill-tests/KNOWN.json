@@ -1514,6 +1514,16 @@
    "class": "not-implemented",
    "reason": "a complex power whose angle is past 2^25, by a logarithm near 0 (B)",
    "sha256": "f848d342de56617e636569458c26b40e6da10361a38b04b3b5356bffe5883fa0"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-the-largest-double-negative-sine-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double: refused (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
+  },
+  "rill-tests/arith/test_9.R#cx-exp-next-to-the-largest-double-negative-cosine-refused": {
+   "class": "not-implemented",
+   "reason": "exp() of a complex number with a part next to the largest double: refused (B)",
+   "sha256": "70044d1ced865534d611ab5326ae6666baac4e120cc0a3e916ebb30f2d4db0f5"
   }
  },
  "format": 1

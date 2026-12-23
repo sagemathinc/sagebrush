@@ -409,7 +409,7 @@ def _past(x, f):
         return math.copysign(math.inf, f)
     h = math.exp(x / 4)
     # (the size of e^x f / 2^1024, by factors that neither overflow nor lose digits)
-    if abs((f * h * h) * 2.0 ** -500 * h * h * 2.0 ** -524 - 1) < 2.0 ** -40:
+    if abs((abs(f) * h * h) * 2.0 ** -500 * h * h * 2.0 ** -524 - 1) < 2.0 ** -40:
         raise NotSupported("exp() of a complex number whose value is next to the largest double")
     return f * h * h * h * h
 

@@ -118,6 +118,10 @@ n / complex(real = b, imaginary = b / 2); n / complex(real = b * (1 - 2^-53), im
 exp(complex(real = 1420, imaginary = 1e-310)); exp(complex(real = 1455, imaginary = 5e-324)); exp(complex(real = 1454, imaginary = -5e-324))
 #-- cx-exp-next-to-the-largest-double-refused
 exp(complex(real = 710, imaginary = 0.9351681238115965))
+#-- cx-exp-next-to-the-largest-double-negative-sine-refused
+exp(complex(real = 710, imaginary = -0.9351681238115965))
+#-- cx-exp-next-to-the-largest-double-negative-cosine-refused
+exp(complex(real = 710, imaginary = 2.505964450606493))
 #-- cx-exp-next-to-an-overflow-refused
 exp(complex(real = 735, imaginary = 1.117561317580626e-11))
 #-- cx-power-large-angle

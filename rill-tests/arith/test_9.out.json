@@ -169,6 +169,18 @@
    "stdout": "[1] 1.326285e+308+1.797693e+308i\n"
   },
   {
+   "id": "cx-exp-next-to-the-largest-double-negative-sine-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.326285e+308-1.797693e+308i\n"
+  },
+  {
+   "id": "cx-exp-next-to-the-largest-double-negative-cosine-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1.797693e+308+1.326285e+308i\n"
+  },
+  {
    "id": "cx-exp-next-to-an-overflow-refused",
    "status": 0,
    "stderr": "",
