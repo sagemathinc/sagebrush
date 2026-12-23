@@ -10,10 +10,11 @@ from .eval import MISSING, NotSupported, RError
 from .values import Lang, NULL, RList, RVector, Sym, sym
 from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED, _TEXT_PX, _TITLE_STYLE, _add, _arg,
                        _border, _boxplot,
-                       _check_dots, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
+                       _check_dots, _check_limits, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
                        _formula_var, _geometry, _grouped_boxes, _is_flat, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
-                       _method_call, _named_list, _new_page, _number1, _numbers, _only, _page, _pch,
-                       _plot_default, _plot_sig, _plot_titles, _plot_window, _ratio, _refuse, _started, _string1, _strings, _style,
+                       _method_call, _named_list, _new_page, _number1, _numbers, _only, _open, _page, _pch,
+                       _plot_default, _plot_sig, _plot_titles, _plot_window, _ratio, _read, _read_given, _refuse,
+                       _started, _string1, _strings,
                        _type, _under, _windowed, _xy, _yes, abline, axis, barplot, box)
 
 
@@ -42,7 +43,8 @@ def _series_colour(v, i, fn, ink=False):
         return None
     if c is not MISSING and c.data[0] in (None, "transparent"):
         return _BACKGROUND
-    return _colour(c, fn, fn + "(...)", [fn])
+    # (legend()'s error names its call, those of matplot(), matlines() and matpoints() have none: matplot-bad-colour)
+    return _colour(c, fn, fn + "(...)" if fn == "legend" else None, [fn] if fn == "legend" else None)
 
 
 def _line_type(v, i, fn):
@@ -89,6 +91,28 @@ def _series_style(args, i, fn, cex):
             "pch": marker, "cex": size, "bg": bg}
 
 
+def _mat_add(v):
+    """matplot()'s add: true or false, or R 4.5.3's error for each kind of value (graphics/test_14 matplot-add-kinds)."""
+    if v is MISSING:
+        return False
+    if v is not NULL and not (isinstance(v, RList) or isinstance(v, RVector) and v.type in
+                              ("logical", "integer", "double", "complex", "raw", "character")):
+        raise NotSupported("matplot(add =) of this kind")
+    if v is not NULL and v.attrs and "class" in v.attrs:
+        raise NotSupported("matplot(add =) of a classed value")
+    kind = v is NULL or isinstance(v, RList) or v.type == "character"
+    if v is not NULL and not v.data:
+        raise _error("argument is of length zero")
+    if kind:
+        raise _error("invalid argument type")
+    if len(v.data) > 1:
+        raise _error("the condition has length > 1")
+    one = v.data[0]
+    if one is None or one != one:
+        raise _error("missing value where TRUE/FALSE needed")
+    return bool(one)
+
+
 def _matplot(sess, call, args, fn):
     from . import mem
     _only(args, ("x", "y", "type", "col", "lty", "lwd", "pch", "cex", "bg", "xlim", "ylim", "log", "add",
@@ -97,11 +121,10 @@ def _matplot(sess, call, args, fn):
         # (they always add, ?matplot, and R 4.5.3 has an error for a second add =)
         raise NotSupported("%s(add =)" % fn)
     _refuse(args, fn)
-    # (evaluated in this order, whatever the call's; the titles last, and not when adding: R 4.5.3)
+    # (evaluated in this order, whatever the call's; the titles' colours and sizes, main and sub once the window is made,
+    # and not when adding: graphics/test_14 matplot-order, matplot-order-stops)
     args = _force_each(sess, args, ("x", "y", "type", "pch", "log", "xlab", "ylab", "xlim", "ylim", "lty", "lwd", "col",
                                     "bg", "cex", "add"))
-    add = fn != "matplot" or _flag(_arg(args, "add", _lv(False)), call_text="matplot(add =)")
-    args = _force(sess, args, unused=("main", "sub") + _TITLE_STYLE if add else ())
     _refuse(args, fn, ("col", "lty", "type", "bg"))
     x, y = _arg(args, "x"), _arg(args, "y")
     source = "y"
@@ -116,6 +139,10 @@ def _matplot(sess, call, args, fn):
         raise RError(msg, call)
     if not n or not nx or not ny:
         raise NotSupported(fn + "() of an empty matrix")
+    # (add is looked at after the rows, on an open device: matplot-add-kinds)
+    _open(sess)
+    add = fn != "matplot" or _mat_add(_arg(args, "add"))
+    args = _without(args, *(("main", "sub") + _TITLE_STYLE)) if add else args
     if add:
         _started(sess)
     count = max(nx, ny)
@@ -128,7 +155,15 @@ def _matplot(sess, call, args, fn):
             raise NotSupported(fn + "() with nonpositive logarithmic coordinates")
         xs, ys = _logged(xs, "x", log), _logged(ys, "y", log)
         if not add:
-            usr = _under([fn], ["plot"], lambda: _windowed(sess, lambda: _plot_window(sess, args, xs, ys, log, fn)))
+            def window():
+                _read_given(sess, args, _TITLE_STYLE)
+                _check_limits(args)
+                # (a title's bad colour: after limits that aren't two, before ones that aren't finite: matplot-order-stops)
+                for name in ("col.main", "col.sub", "col.lab"):
+                    _colour(_arg(args, name), fn, None, None)
+                return _plot_window(sess, args, xs, ys, log, fn)
+
+            usr = _under([fn], ["plot"], lambda: _windowed(sess, window))
             xl = _string1(_arg(args, "xlab"), "matplot(xlab =)")
             yl = _string1(_arg(args, "ylab"), "matplot(ylab =)")
             if xl is None:
@@ -136,27 +171,55 @@ def _matplot(sess, call, args, fn):
                 xl = _label(call, "x", _formals(fn)) if x is not MISSING else "" if source == "x" else "x[, 1L]"
             if yl is None:
                 yl = _label(call, source, _formals(fn))
-            page = Page(usr, xl, yl, _string1(_arg(args, "main"), "matplot(main =)"))
+            page = Page(usr, xl, yl, None)
             page.log = log
-            _plot_titles(page, args, fn)
-            _new_page(sess, page)
         default = "l" if fn == "matlines" else "p"
         types = _arg(args, "type")
-        if isinstance(types, RVector) and types.type == "character" and len(types.data) == 1 and len(types.data[0] or "") > 1:
-            # (one string of several letters gives the columns' types in turn, R 4.5.3: type = "lp")
+        if isinstance(types, RVector) and types.type == "character" and types.data and len(types.data[0] or "") > 1:
+            # (a first string of several letters gives the columns' types in turn, and the other strings aren't used, R 4.5.3:
+            # "lp" and c("lp", "b") draw lines, points, lines)
             types = RVector("character", list(types.data[0]))
         lty = _arg(args, "lty")
         if isinstance(lty, RVector) and None in lty.data:
             raise NotSupported(fn + "(lty =) with NA")
+        drawn, failed = [], None
         for i in range(count):
-            typ = _element(types, i, fn + "(type =)")
-            t = _type([("type", typ)], default, fn, None, None)
-            _series_colour(_arg(args, "bg"), i, fn)  # (checked for every type and symbol, R 4.5.3)
+            try:
+                t = _type([("type", _element(types, i, fn + "(type =)"))], default, fn, None, None)
+                # (checked for every column, type "n" too, first col, then bg; colours past the last column aren't:
+                # matplot-bad-colour)
+                _series_colour(_arg(args, "col"), i, fn)
+                _series_colour(_arg(args, "bg"), i, fn)
+            except RError as e:
+                failed = e
+                break
             if t != "n":
                 a, b = n * (i % nx), n * (i % ny)
                 pairs = list(zip(xs[a:a + n], ys[b:b + n]))
-                style = _series_style(args, i, fn, 1)
-                _add(sess, page, ("xy", pairs, t, style))
+                drawn.append(("xy", pairs, t, _series_style(args, i, fn, 1)))
+        if not add:
+            # (R draws the first column with the axes and titles, then the others: an error in the first leaves a blank page
+            # of the new window, one in main or sub that column with axes and no titles, one in a later column the
+            # columns before it: R 4.5.3's pdf())
+            if failed is not None and i == 0:
+                page.bare = True
+                _new_page(sess, page)
+                raise failed
+            try:
+                _read(sess, args, "main", "sub")
+            except RError:
+                page.xlab = page.ylab = ""
+                _new_page(sess, page)
+                if drawn and _type([("type", _element(types, 0, fn))], default, fn, None, None) != "n":
+                    _add(sess, page, drawn[0])
+                raise
+            page.main = _string1(_arg(args, "main"), "matplot(main =)")
+            _plot_titles(page, args, fn)
+            _new_page(sess, page)
+        for item in drawn:
+            _add(sess, page, item)
+        if failed is not None:
+            raise failed
     sess.visible = False
     return NULL
 
@@ -810,6 +873,8 @@ def _plot_table(sess, call, args):
     """A one-way table: spikes at the numeric levels in increasing order, else at 1, 2, ..."""
     from .access import _parse_number
     x = _arg(args, "x")
+    # (the rest by _plot_default, in this order: graphics/test_14 plot-table-order)
+    args = _read(sess, list(args), "xlab", "ylab", "log")
     _refuse(args, "plot", ("xlab", "ylab", "type"))
     if _arg(args, "log") not in (MISSING, NULL) and _arg(args, "log").data != [""]:
         raise NotSupported("plot() of a table on a logarithmic axis")
@@ -833,23 +898,15 @@ def _plot_table(sess, call, args):
         xs = _dbl(positions[i] for i in order)
         ys = _dbl(x.data[i] for i in order)
         xlab = dn.attrs["names"].data[0] if dn.attrs and "names" in dn.attrs else ""
-        dots = _without(args, "x", "type")
-        kind = _string1(_arg(args, "type"), "plot.table(type =)")
-        kind = "h" if kind is None else kind
+        dots = _without(args, "x")
         if _arg(dots, "lwd") is MISSING:
             # (R 4.5.3's pdf() draws plot(table(x))'s spikes 1.50 wide, lwd 1 being 0.75)
             dots.append(("lwd", _dv(2)))
         defaults = [("xlab", _cv(xlab)), ("ylab", _cv(_label(call, "x", _plot_sig()))),
                     ("ylim", _dv(0, max(ys.data)))]
-        _plot_default(sess, call, [("x", xs), ("y", ys), ("type", _cv("n" if kind == "h" else kind))] +
-                      dots + defaults)
-        page = _page(sess)
-        page.frame = numeric  # (names that aren't numbers: no box around the plot, R 4.5.3)
-        page.xaxis = (xs.data, ["" if labels[i] is None else labels[i] for i in order])
-        if kind == "h":
-            style = _style(dots, "plot.table", None, None)
-            quads = [(p, 0, p, h) for p, h in zip(xs.data, ys.data)]
-            page.items.append(("segments", quads, style["col"], 0, style["lwd"], 0.0, 0.0))
+        # (names that aren't numbers: no box around the plot, R 4.5.3)
+        _plot_default(sess, call, [("x", xs), ("y", ys)] + dots + defaults,
+                      (xs.data, ["" if labels[i] is None else labels[i] for i in order], numeric))
         return xs
 
 

@@ -881,3 +881,56 @@ print(json.dumps([_rill.run_cases([["x", p]])[0]["stderr"].split("\\nCalls: ")[0
 `);
   assert.deepEqual(got, cases.map(([, header]) => header));
 });
+
+test("R graphics: curve(), matplot() and plot() of functions and tables as drawn, and what an error leaves", () => {
+  const got = run(SHOW + `
+import html, re
+def drawn(src, fails=False):
+    shown.clear()
+    assert (_rill.run_cell(src) != 0) == fails, _rill.cell_error()
+    svg = shown[-1]["image/svg+xml"]
+    texts = [html.unescape(re.sub("<[^>]*>", "", t)) for t in re.findall("<text[^>]*>(.*?)</text>", svg, re.S)]
+    return svg, texts
+def lines(src, fails=False):
+    # the drawn series, each as its corners
+    out = []
+    for d in re.findall('<path d="(M[^"]*)"', drawn(src, fails)[0]):
+        if "h-4" not in d and "v4" not in d and "V" not in d and "H" not in d:
+            out.append([float(v) for v in re.findall("-?[0-9.]+", d)])
+    return out
+labels = [drawn(s)[1][-1] for s in (
+    "plot(sin)", "plot(sin, 0, 1, ylab = NULL)", "plot(function(x)x+1)", "plot(function(x) { x + 1 })",
+    "plot((function(x) x), 0, 1)", "\`a b\` <- function(x) x; plot(\`a b\`, 0, 1)", "curve(\`a b\`, 0, 1)")]
+blank = [drawn(s, True)[1] for s in (
+    'plot(1:3, type = "z")', 'plot(1:3, col = "nocol")', "plot(1:3, xlim = 1:3)", 'plot(table(1:3), col = "nocol")',
+    'curve(sin, type = "z")', 'matplot(1:3, col = "nocol", main = "M")')]
+bare = drawn('plot(1:3, type = "z")', True)[0]
+untitled = [drawn(s, True)[1] for s in (
+    'plot(1:3, main = stop("no"))', 'plot(table(c("a", "b", "b")), main = stop("no"))', 'matplot(1:3, main = stop("no"))')]
+two = lines("curve(x + 1, n = 2)")
+none = [len(lines(s)) for s in ("curve(sin, n = 5)", "curve(sin, n = 5, col = NULL)", "plot(table(1:2), col = NULL)")]
+m4 = "matplot(cbind(1:3, 2:4, 3:5, 4:6), type = %s)"
+mat = [len(lines(m4 % t)) for t in ('c("lp", "b")', 'c("l", "p")', '"l"')]
+later = [len(lines("matplot(cbind(1:3, 2:4, 3:5), type = 'l', col = c(1, 2, 'nocol'))", True)),
+         drawn("matplot(cbind(1:3, 2:4), type = 'l', col = c(1, 'nocol'), main = 'M')", True)[1][-1]]
+print(json.dumps(dict(labels=labels, blank=blank, bare=bare.count('<path d="M'), untitled=untitled, two=two, none=none,
+                      mat=mat, later=later)))
+`);
+  // (R 4.5.3's pdf() texts: the first line of the function's expression)
+  assert.deepEqual(got.labels, ["sin", "sin", "function(x) x + 1", "function(x) {", "(function(x) x)", "a b", "`a b`(x)"]);
+  // (an error in type, a colour or the limits: a page with nothing on it)
+  assert.deepEqual(got.blank, [[], [], [], [], [], []]);
+  assert.equal(got.bare, 0);
+  // (an error in main: axes with their numbers, no titles; a table's names aren't there yet)
+  const ticks = ["1.0", "1.5", "2.0", "2.5", "3.0"];
+  assert.deepEqual(got.untitled.map((t: string[]) => t.length), [10, 5, 13]);
+  assert.deepEqual(got.untitled[0], [...ticks, ...ticks]);
+  // (R's pdf(): 74.40 87.20 m 458.40 431.20 l in the box 59.04 73.44 to 473.76 444.96, so 0.037 to 0.963 of the box each way)
+  assert.deepEqual(got.two, [[78.1, 414.95, 454.7, 74.65]]);
+  // (col = NULL draws no line and no spikes)
+  assert.deepEqual(got.none, [1, 0, 0]);
+  // (R's pdf(): lines for columns 1 and 3, the digits 2 and 4 for the others)
+  assert.deepEqual(got.mat, [2, 2, 4]);
+  // (a bad colour for a later column: the columns before it stay, with the titles)
+  assert.deepEqual(got.later, [2, "M"]);
+});

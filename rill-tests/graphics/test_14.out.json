@@ -1,0 +1,187 @@
+{
+ "cases": [
+  {
+   "id": "curve-expression-without-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'expr' must be a function, or a call or an expression containing 'x' | 0 1 0 1 \nerror: 'expr' must be a function, or a call or an expression containing 'x' | 0 1 0 1 \nerror: 'expr' must be a function, or a call or an expression containing 'x' | 0 1 0 1 \nerror: 'expr' must be a function, or a call or an expression containing 'x' | 0 1 0 1 \nerror: 'expr' must be a function, or a call or an expression containing 'x' | 0 1 0 1 \nerror: 'expr' must be a function, or a call or an expression containing 'x' | 0 1 0 1 \nerror: could not find function \"x\" | 0 1 0 1 \nerror: could not find function \"x\" | 0 1 0 1 \ninteger 0 1 | integer 0 1 | -0.04  1.04 -0.04  1.04 \nerror: 'expr' must be a function, or a call or an expression containing 'x' | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "curve-add-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ndouble 0.0 0.5 1.0 | double 0.00 0.05 0.10 | -0.040  1.040 -0.004  0.104 \ninteger  0  5 10 | double 0.0 0.5 1.0 | -0.40 10.40 -0.04  1.04 \ndouble 0.0 0.5 1.0 | double 0.00 0.05 0.10 | -0.040  1.040 -0.004  0.104 \n"
+  },
+  {
+   "id": "curve-add-no-device",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double 0.0 0.5 1.0 | double 1.0 1.5 2.0 | -0.04  1.04  0.96  2.04 \n"
+  },
+  {
+   "id": "curve-device-without-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: plot.new has not been called yet | 0 1 0 1 \nerror: invalid plot type 'z' | 0 1 0 1 \nerror: plot.new has not been called yet | 0 1 0 1 \ndouble 2.111111 3.500000 4.888889 | double 3.111111 4.500000 5.888889 | 2 5 3 6 \n"
+  },
+  {
+   "id": "curve-limits-bad",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'from' must be a finite number | 0.92 3.08 0.92 3.08 \nerror: 'to' must be a finite number | 0.92 3.08 0.92 3.08 \nerror: 'to' must be a finite number | 0.92 3.08 0.92 3.08 \nerror: 'to' must be a finite number | 0.92 3.08 0.92 3.08 \nerror: 'from' must be a finite number | 0.92 3.08 0.92 3.08 \ninteger 0 1 | double 1 2 | -0.04  1.04  0.96  2.04 \ninteger 1 2 | double 2 3 | 0.92 3.08 0.92 3.08 \ninteger 0 1 | double 1 2 | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "limits-not-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| done | 0.96 2.04 0.92 3.08 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "window-which-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n| error: need finite 'xlim' values | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid \"log=z\" specification | -0.04  1.04 -0.04  1.04 \n| error: invalid \"log=z\" specification | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "title-colour-or-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid 'ylim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'nocol' | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'nocol' | -0.04  1.04 -0.04  1.04 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n| error: invalid color name 'nocol' | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "curve-which-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'expr' must be a function, or a call or an expression containing 'x' | 0 1 0 1 \nerror: 'length.out' must be a finite number | 0 1 0 1 \nerror: 'length.out' must be a non-negative number | 0 1 0 1 \nerror: 'from' must be a finite number | 0 1 0 1 \nerror: 'to' must be a finite number | 0 1 0 1 \nerror: 'length.out' must be a non-negative number | 0 1 0 1 \nerror: 'from' must be a finite number | 0 1 0 1 \nerror: could not find function \"nosuch\" | 0 1 0 1 \nerror: 'expr' did not evaluate to an object of length 'n' | 0 1 0 1 \nerror: invalid plot type 'z' | -0.04  1.04  0.96  2.04 \n"
+  },
+  {
+   "id": "curve-n-near-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: 'length.out' must be a non-negative number | 0 1 0 1 \ninteger  | integer  | -0.04  1.04 -0.04  1.04 \ninteger  | integer  | -0.04  1.04 -0.04  1.04 \ninteger  | integer  | -0.04  1.04 -0.04  1.04 \ninteger 0 | integer 0 | -0.04  1.04 -0.04  1.04 \ninteger 0 | integer 0 | -0.04  1.04 -0.04  1.04 \ninteger 0 3 | integer 0 3 | -0.04  1.04 -0.04  1.04 \ninteger 0 3 | integer 0 3 | -0.04  1.04 -0.04  1.04 \ndouble 0.0 1.5 3.0 | double 0.0 1.5 3.0 | -0.04  1.04 -0.04  1.04 \ndouble 0.0 1.5 3.0 | double 0.0 1.5 3.0 | -0.04  1.04 -0.04  1.04 \nerror: need finite 'xlim' values | -0.04  1.04 -0.04  1.04 \ninteger  | double  | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "curve-n-zero-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer  | integer  | -0.04  1.04 -0.04  1.04 \nerror: 'from' must be a finite number | -0.04  1.04 -0.04  1.04 \ninteger  | integer  | -0.04  1.04 -0.04  1.04 \nerror: 'to' must be a finite number | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "curve-integer-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 | integer 0 | -1.08  1.08 -1.08  1.08 \ndouble 0.5 | double 0.5 | 0.284 0.716 0.284 0.716 \ninteger 3 2 1 | integer 3 2 1 | 0.92 3.08 0.92 3.08 \ninteger 0 3 6 9 | integer 0 3 6 9 | -0.36  9.36 -0.36  9.36 \ndouble  0.000000  3.333333  6.666667 10.000000 | double  0.000000  3.333333  6.666667 10.000000 | -0.4 10.4 -0.4 10.4 \ninteger 0 1 | integer 0 1 | -0.04  1.04 -0.04  1.04 \ndouble 0.0 0.5 1.0 | double 0.0 0.5 1.0 | -0.04  1.04 -0.04  1.04 \ndouble 0.5 1.5 2.5 | double 0.5 1.5 2.5 | 0.42 2.58 0.42 2.58 \ninteger          0 2147483647 | integer          0 2147483647 |  -85899346 2233382993  -85899346 2233382993 \ndouble          0 2147483648 | double          0 2147483648 |  -85899346 2233382994  -85899346 2233382994 \ninteger 0 | integer 0 | -1.08  1.08 -1.08  1.08 \ndouble 0 | double 0 | -1.08  1.08 -1.08  1.08 \ndouble 2147483648 | double 2147483648 | 1219770712 3075196584 1219770712 3075196584 \ninteger 0 1 2 | integer 1 2 3 | -0.08  2.08  0.92  3.08 \ninteger 0 1 2 | double 0.0 0.5 1.0 | -0.08  2.08 -0.04  1.04 \ninteger 0 1 2 3 4 | double  0.0000000  0.8414710  0.9092974  0.1411200 -0.7568025 | -0.1600000  4.1600000 -0.8234465  0.9759414 \ninteger  0  1  2  3  4  5  6  7  8  9 10 | double 0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 | -0.40 10.40 -0.04  1.04 \ninteger      0  50000 100000 | integer  0 NA NA |  -4000.00 104000.00     -1.08      1.08 \n"
+  },
+  {
+   "id": "curve-colour-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 0 1 | double 1 2 | -0.04  1.04  0.96  2.04 \ninteger 0 1 | double 1 2 | -0.04  1.04  0.96  2.04 \nerror: invalid plot type 'z' | -0.04  1.04  0.96  2.04 \n"
+  },
+  {
+   "id": "plot-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y log xlab ylab xlim ylim col.main cex.main font.main col.lab col.sub type pch col cex lwd main sub | done | 0.96 2.04 0.96 2.04 \nx y xlab ylab col.lab pch col cex main sub | done | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "plot-order-stops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y | error: 'x' and 'y' lengths differ | 0.92 3.08 1.92 4.08 \nx ylim | error: object 'nosuch' not found | 0.92 3.08 1.92 4.08 \nx xlim | error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \nx xlim | error: need finite 'xlim' values | -0.04  1.04 -0.04  1.04 \nx xlim type | error: invalid plot type 'z' | 0.96 2.04 0.92 3.08 \nx type col lwd | error: invalid color name 'nocol' | 0.92 3.08 0.92 3.08 \nx type col cex main | error: object 'nosuch' not found | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "plot-order-no-room",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x xlab xlim | error: figure margins too large | 0 1 0 1 \n"
+  },
+  {
+   "id": "points-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x type y pch col cex lwd | done | 0.92 3.08 1.92 4.08 \nx type y | error: 'x' and 'y' lengths differ | 0.92 3.08 1.92 4.08 \nx type | error: invalid plot type 'z' | 0.92 3.08 1.92 4.08 \nx type col cex lwd | error: invalid color name 'nocol' | 0.92 3.08 1.92 4.08 \nx points.zz | done | 0.92 3.08 1.92 4.08 \n"
+  },
+  {
+   "id": "points-opens-device",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: 'x' and 'y' lengths differ | no device \n| error: invalid plot type 'z' | no device \n| error: 'x' is a list, but does not have components 'x' and 'y' | no device \n| error: object 'nosuch' not found | no device \n| error: plot.new has not been called yet | device open \n| error: plot.new has not been called yet | device open \n| error: plot.new has not been called yet | device open \n| error: object 'nosuch' not found | device open \n"
+  },
+  {
+   "id": "plot-opens-device",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: 'x' and 'y' lengths differ | no device \n| error: object 'nosuch' not found | no device \n| error: invalid 'xlim' value | device open \n| error: 'x' and 'y' must have same number of rows | no device \n| error: missing value where TRUE/FALSE needed | device open \n| error: 'expr' must be a function, or a call or an expression containing 'x' | no device \n| error: object 'nosuch' not found | no device \n| error: 'length.out' must be a finite number | no device \n| error: invalid plot type 'z' | device open \n"
+  },
+  {
+   "id": "curve-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "add ylab from to n expr xlab xlim ylim type col lwd main | done | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "curve-add-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "add ylab from to n expr type col lwd main ylim | done | 0.92 3.08 0.92 3.08 \ntype | error: invalid plot type 'z' | 0.92 3.08 0.92 3.08 \ntype col main | error: invalid color name 'nocol' | 0.92 3.08 0.92 3.08 \n"
+  },
+  {
+   "id": "curve-order-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "add ylab xlim to n | done | 0.960 2.040 1.136 2.864 \nadd ylab from xlim n | done | 0.92 3.08 0.92 3.08 \nadd ylab from to n xlim | done | 0.96 2.04 1.96 3.04 \n"
+  },
+  {
+   "id": "curve-order-stops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: 'expr' must be a function, or a call or an expression containing 'x' | 0.92 3.08 0.92 3.08 \nfrom to n | error: 'length.out' must be a non-negative number | 0.92 3.08 0.92 3.08 \nxlab type | error: invalid plot type 'z' | -0.04  1.04  0.96  2.04 \nxlab col | error: invalid color name 'nocol' | -0.04  1.04  0.96  2.04 \nmain | error: object 'nosuch' not found | -0.04  1.04  0.96  2.04 \n"
+  },
+  {
+   "id": "plot-function-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "from ylab to n called xlab ylim type col main | done | -0.04  1.04 -0.04  1.04 \nf y ylab to n called main | done | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "plot-table-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x xlab ylab log xlim ylim col.lab type pch col cex lwd main sub | done | -0.20  5.20 -0.08  2.08 \ntype | error: invalid plot type 'z' |  0.88  4.12 -0.08  2.08 \ncol | error: invalid color name 'nocol' |  0.88  4.12 -0.08  2.08 \n| done |  0.88  4.12 -0.08  2.08 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \n"
+  },
+  {
+   "id": "matplot-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x type pch log xlab xlim lty lwd col bg cex add col.main main sub | done | 0.92 3.08 0.80 6.20 \n| done | 0.92 3.08 0.80 6.20 \n"
+  },
+  {
+   "id": "matplot-order-stops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid color name 'nocol' | 0.92 3.08 0.80 6.20 \nmain | error: object 'nosuch' not found | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| error: invalid 'xlim' value | -0.04  1.04 -0.04  1.04 \nmain | error: object 'nosuch' not found | 0.92 3.08 0.80 6.20 \n"
+  },
+  {
+   "id": "matplot-add-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid argument type | 0.92 3.08 1.92 4.08 \n| error: invalid argument type | 0.92 3.08 1.92 4.08 \n| error: argument is of length zero | 0.92 3.08 1.92 4.08 \n| error: invalid argument type | 0.92 3.08 1.92 4.08 \n| error: argument is of length zero | 0.92 3.08 1.92 4.08 \n| error: argument is of length zero | 0.92 3.08 1.92 4.08 \n| error: missing value where TRUE/FALSE needed | 0.92 3.08 1.92 4.08 \n| error: missing value where TRUE/FALSE needed | 0.92 3.08 1.92 4.08 \n| error: the condition has length > 1 | 0.92 3.08 1.92 4.08 \n| error: the condition has length > 1 | 0.92 3.08 1.92 4.08 \n| done | 0.92 3.08 0.80 6.20 \n| done | 0.92 3.08 0.80 6.20 \n| done | 0.92 3.08 1.92 4.08 \n| done | 0.92 3.08 1.92 4.08 \n| done | 0.92 3.08 1.92 4.08 \n| done | 0.92 3.08 0.80 6.20 \n| done | 0.92 3.08 1.92 4.08 \n| error: 'x' and 'y' must have same number of rows | 0.92 3.08 1.92 4.08 \n"
+  },
+  {
+   "id": "matplot-bad-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| error: invalid color name 'nocol' | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| error: invalid color name 'nocol' | 0.92 3.08 0.80 6.20 \n| error: invalid color name 'nobg' | 0.92 3.08 0.80 6.20 \n| error: invalid color name 'nocol' | 0.92 3.08 0.80 6.20 \n| done | 0.92 3.08 0.80 6.20 \n| error: invalid color name 'nocol' | 0.92 3.08 0.80 6.20 \n| error: invalid color name 'nocol' | 0.92 3.08 0.80 6.20 \n"
+  },
+  {
+   "id": "matplot-type-letters",
+   "status": 0,
+   "stderr": "",
+   "stdout": "| done | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| error: invalid plot type 'z' | 0.92 3.08 0.80 6.20 \n| done | 0.92 3.08 0.80 6.20 \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_14.R",
+ "format": "rill-out",
+ "v": 1
+}

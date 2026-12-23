@@ -778,11 +778,17 @@ def _window(lo_hi, values, which):
 _TITLE_STYLE = ("col.main", "col.sub", "col.lab", "font.main", "cex.main")
 
 
+_LOGS = ("", "x", "y", "xy", "yx")
+
+
 def _log_axes(args, fn):
     if _arg(args, "log") is NULL:
         raise NotSupported(fn + "(log = NULL)")
     log = _string1(_arg(args, "log"), fn + "(log =)") or ""
-    if log not in ("", "x", "y", "xy", "yx"):
+    if fn == "plot" and len(log) == 1:
+        # (one letter that is neither is an error once the page is there, R 4.5.3 for "z" and "q": _new_plot)
+        return log
+    if log not in _LOGS:
         raise NotSupported("%s(log =) other than x, y or xy" % fn)
     return log
 
@@ -798,12 +804,29 @@ def _logged(values, axis, log, sess=None):
     return [math.log10(v) if v is not None and v > 0 and math.isfinite(v) else None for v in values]
 
 
-def _plot_window(sess, args, xs, ys, log, fn):
+def _no_range(args, axis, values):
+    """Whether an axis has neither limits nor a finite value to take them from."""
+    return _arg(args, axis + "lim") in (MISSING, NULL) and not any(v is not None and math.isfinite(v) for v in values)
+
+
+def _check_limits(args):
+    """The error for limits that aren't two numbers: 1 or 3 values, none, or strings; ylim's before the one for an xlim
+    that isn't finite, a bad log or a title's bad colour (graphics/test_14 limits-not-two, window-which-error)."""
+    for axis in ("x", "y"):
+        v = _arg(args, axis + "lim")
+        if isinstance(v, RVector) and (len(v.data) != 2 or v.type == "character"):
+            if v.attrs and "class" in v.attrs:
+                raise NotSupported("%slim = with a class" % axis)
+            raise _error("invalid '%slim' value" % axis)
+
+
+def _plot_window(sess, args, xs, ys, log, fn, warned=False):
+    """The new plot's par("usr"). warned: the warnings for an axis without a range were given already."""
     usr = ()
-    empty = [axis for axis, values in (("x", xs), ("y", ys)) if _arg(args, axis + "lim") in (MISSING, NULL)
-             and not any(v is not None and math.isfinite(v) for v in values)]
+    empty = [axis for axis, values in (("x", xs), ("y", ys)) if _no_range(args, axis, values)]
     for _ in empty:
-        _warn_empty(sess)  # (for both axes before the first one's error, R 4.5.3)
+        if not warned:
+            _warn_empty(sess)  # (for both axes before the first one's error, R 4.5.3)
     for axis, values in (("x", xs), ("y", ys)):
         limits = _lim(_arg(args, axis + "lim"), "%s(%slim =)" % (fn, axis), axis)
         if axis in log and limits is not None:
@@ -857,10 +880,26 @@ def _plot_sig():
     return PLOT_DEFAULT
 
 
-def _plot_args(sess, call, args, method, sig):
+def _read(sess, args, *names):
+    """Evaluate the arguments in names, one after the other, where they stand in args, a list of (name, value) pairs, an
+    argument not evaluated yet being a LazyArg. Returns args."""
+    from .eval import force_arg
+    for name in names:
+        for i, (n, v) in enumerate(args):
+            if n == name:
+                args[i] = (n, force_arg(sess, v))
+    return args
+
+
+def _read_given(sess, args, names):
+    """The same in the order of args: the arguments of the call that stand in names, as the call has them."""
+    return _read(sess, args, *[n for n, _ in args if n in names])
+
+
+def _plot_args(sess, call, args, method, sig, lazy=False):
     """args, matched by R's generic plot(x, y, ...), matched again to the method's formals, as the method R
     dispatches to matches them: its errors under plot.default's call (R 4.5.3, plot(1:3, pan = 1) is "Error in
-    plot.default(1:3, pan = 1) : argument 2 matches multiple formal arguments", Calls: plot)."""
+    plot.default(1:3, pan = 1) : argument 2 matches multiple formal arguments", Calls: plot). lazy: they are left for the method to evaluate."""
     from .args import check_required
     from .eval import force_arg
     probe = Lang(sym(method), list(args))
@@ -887,7 +926,7 @@ def _plot_args(sess, call, args, method, sig):
         # R 4.5.3: plot(y ~ x, d, ylim = range(y)) is d$y's range)
         out.sort(key=lambda a: a[0] == "ylab")
         return _box_dots(sess, call, out, {name for name, _ in out} - {"ylab", None}, "plot")
-    return [(name, force_arg(sess, v)) for name, v in out]
+    return out if lazy else [(name, force_arg(sess, v)) for name, v in out]
 
 
 def plot(sess, call, args):
@@ -907,28 +946,38 @@ def plot(sess, call, args):
         return plots._plot_factor(sess, call, _plot_args(sess, call, args, "plot.factor", sig))
     if has_class(x, "table"):
         sig = Closure("x", "type", "ylim", "lwd", "xlab", "ylab", "frame.plot", DOTS)
-        return plots._plot_table(sess, call, _plot_args(sess, call, args, "plot.table", sig))
+        return plots._plot_table(sess, call, _plot_args(sess, call, args, "plot.table", sig, True))
     cls = getattr(x, "attrs", None) and x.attrs.get("class")
     if cls is not None and not set(cls.data) <= {"Date", "difftime", "AsIs", "data.frame"}:
         raise NotSupported('plot() of an object of class "%s"' % cls.data[0])
-    return _plot_default(sess, call, _plot_args(sess, call, args, "plot.default", _plot_sig()))
+    return _plot_default(sess, call, _plot_args(sess, call, args, "plot.default", _plot_sig(), True))
 
 
-def _plot_default(sess, call, args):
+def _plot_default(sess, call, args, table=None):
+    """plot(x, y, ...): the points or lines on a new page. table: plot() of a table, its names under the axis, their
+    places, and whether there is a box; its "h" is drawn too."""
     frames = ["plot", "plot.default"]
     from .values import RClosure, RBuiltin
+    args = list(args)
     x = _arg(args, "x")
     if isinstance(x, (RClosure, RBuiltin)):
         return _plot_function(sess, call, args, x)
     own = ("x", "y", "type", "xlim", "ylim", "main", "sub", "xlab", "ylab", "log")
     _check_dots(args, own + _TITLE_STYLE, "plot")
-    log = _log_axes(args, "plot")
+    # (R evaluates an argument when it comes to it: x, y, log, xlab, ylab, then those of _new_plot, whatever the call's
+    # order; one after an error is never evaluated. graphics/test_14 plot-order and plot-order-stops)
+    _read(sess, args, "y")
     for n in ("x", "y"):
         if has_class(_arg(args, n), "Date") or has_class(_arg(args, n), "difftime"):
             # (R 4.5.3 labels a Date axis with calendar dates, and its plot method for difftime isn't fitted)
             raise NotSupported("plot() of dates or time differences")
     xs, ys, has_y, labels = _xy_labelled(call, args, "plot", None, frames)
+    _read(sess, args, "log")
+    log = _log_axes(args, "plot")
+    good = log if log in _LOGS else ""
+    xs, ys = _logged(xs, "x", good, sess), _logged(ys, "y", good, sess)
     sig = _plot_sig()
+    _read(sess, args, "xlab", "ylab")
     xlab, ylab = _string1(_arg(args, "xlab"), "plot(xlab =)"), _string1(_arg(args, "ylab"), "plot(ylab =)")
     if labels is not None:
         # (x alone held both: a data frame's column names, else x's expression with $x and $y, or [,1] and [,2])
@@ -944,35 +993,88 @@ def _plot_default(sess, call, args):
         xlab = _label(call, "x", sig) if has_y else "Index"
     if ylab is None:
         ylab = _label(call, "y" if has_y else "x", sig)
-    xs, ys = _logged(xs, "x", log, sess), _logged(ys, "y", log, sess)
-    pairs = list(zip(xs, ys))
-    usr = _windowed(sess, lambda: _plot_window(sess, args, xs, ys, log, "plot"))
-    page = Page(usr, xlab, ylab, _string1(_arg(args, "main"), "plot(main =)"))
-    page.log = log
-    # (R starts the new page before R checks the type and style (R 4.5.3, a black box: an error there leaves
-    #  the new page current, bare, so a later points() draws on it): an R error from those checks does the same)
-    try:
-        t = _type(args, "p", "plot", None, frames)
-        style = _style(args, "plot", None, frames)
-    except RError:
-        page.bare = True
-        _new_page(sess, page)
-        raise
-    _plot_titles(page, args, "plot")
-    _new_page(sess, page)
-    if t != "n" and _arg(args, "col") is not NULL:
-        page.items.append(("xy", pairs, t, style))
+    _new_plot(sess, args, xs, ys, log, xlab, ylab, "plot", "p", frames, table)
     sess.visible = False
     return NULL
 
 
-def _low_level(sess, call, args, fn, default_type):
-    frames = [fn, fn + ".default"]
-    # (the call opens the device, also when it then fails for want of a plot (R 4.5.3: dev.off() after it closes it))
+def _new_plot(sess, args, xs, ys, log, xlab, ylab, fn, default_type, frames, table=None):
+    """A new page with one series, plot()'s and curve()'s. args: the arguments still to evaluate, in the order R 4.5.3
+    does it: xlim, ylim; the new page; the titles' colours and sizes as the call has them; type; pch, col, cex, lwd;
+    main, sub (graphics/test_14 plot-order, curve-order, plot-table-order).
+
+    What an error leaves (R 4.5.3's par("usr") and pdf(), graphics/test_14 plot-order-stops): up to ylim the plot before;
+    in the titles' arguments or the window a blank page of the window 0 to 1; from type to lwd a blank page of the new
+    window; in main or sub the plot with its axes and box, and no titles."""
+    for axis, values in (("x", xs), ("y", ys)):
+        _read(sess, args, axis + "lim")
+        if _no_range(args, axis, values):
+            _warn_empty(sess)
     _open(sess)
+    # (a page without room is an error before anything of it is evaluated: test_14 plot-order-no-room)
+    _check_room(sess)
+
+    def window():
+        _read_given(sess, args, _TITLE_STYLE)
+        _check_limits(args)
+        if log not in _LOGS:
+            raise _error('invalid "log=%s" specification' % log)
+        # (a title's colour that isn't one: after limits that aren't two numbers, before two that aren't finite;
+        # test_14 title-colour-or-limits)
+        for name in ("col.main", "col.sub", "col.lab"):
+            _colour(_arg(args, name), fn, None, frames)
+        return _plot_window(sess, args, xs, ys, log, fn, True)
+
+    page = Page(_windowed(sess, window), xlab, ylab, None)
+    page.log = log
+    spikes = False
+    try:
+        _read(sess, args, "type")
+        t = _arg(args, "type")
+        if table is not None and t is NULL:
+            raise NotSupported("plot(type = NULL) of a table")
+        spikes = table is not None and (t is MISSING or isinstance(t, RVector) and t.type == "character" and t.data == ["h"])
+        t = "h" if spikes else _type(args, default_type, fn, None, frames)
+        style = _style(_read(sess, args, "pch", "col", "cex", "lwd"), fn, None, frames)
+    except RError:
+        page.bare = True
+        _new_page(sess, page)
+        raise
+    shown = []
+    if t != "n" and _arg(args, "col") is not NULL:
+        # (col = NULL draws nothing, in curve() and for a table's spikes too: R 4.5.3's pdf())
+        shown = [("segments", [(a, 0, a, b) for a, b in zip(xs, ys)], style["col"], 0, style["lwd"], 0.0, 0.0) if spikes
+                 else ("xy", list(zip(xs, ys)), t, style)]
+    if table is not None:
+        page.frame = table[2]
+    try:
+        _read(sess, args, "main", "sub")
+    except RError:
+        page.xlab = page.ylab = ""
+        page.items.extend(shown)
+        if table is not None:
+            page.xaxis = [], []
+        _new_page(sess, page)
+        raise
+    page.main = _string1(_arg(args, "main"), "%s(main =)" % fn)
+    _plot_titles(page, args, fn)
+    _new_page(sess, page)
+    page.items.extend(shown)
+    if table is not None:
+        page.xaxis = table[:2]
+
+
+def _low_level(sess, call, args, fn, default_type):
+    """points() and lines(). R 4.5.3 evaluates x, type and then y, and a bad type or lengths that differ are errors
+    before a device is opened; then, on the device, pch, col, cex and lwd, before it looks for a plot (graphics/test_14
+    points-order, points-opens-device)."""
+    frames = [fn, fn + ".default"]
+    args = list(args)
     _check_dots(args, ("x", "y", "type"), fn)
-    xs, ys, _ = _xy(sess, call, args, fn, None, frames)
-    t = _type(args, default_type, fn, None, frames)
+    t = _type(_read(sess, args, "type"), default_type, fn, None, frames)
+    xs, ys, _ = _xy(sess, call, _read(sess, args, "y"), fn, None, frames)
+    _open(sess)
+    _read(sess, args, "pch", "col", "cex", "lwd")
     page = _started(sess, frames=frames)
     style = _style(args, fn, None, frames)
     if t != "n" and _arg(args, "col") is not NULL:
@@ -1165,7 +1267,8 @@ def _panel(page):
         else:
             prims.extend(_annotation_prims(G, item, page))
     if page.bare:
-        opts = dict(xlabel="", ylabel="", xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=False, legend=False,
+        # (nothing at all, R 4.5.3's pdf(): without a frame the renderer would draw its two axis lines)
+        opts = dict(xlabel="", ylabel="", xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True, frame_hidden=True, legend=False,
                     xticks=[], xticklabels=[], yticks=[], yticklabels=[], margins=0)
     else:
         xt, xv = _axis_values(*page.usr0[:2], "x" in page.log)
@@ -1454,8 +1557,9 @@ def _line_prim(G, line, style, usr):
 
 
 def _plot_function(sess, call, args, f):
-    """plot(f, from, to): plot.function's curve of f (its y argument is `from`); ylab f's expression for a named
-    function, none for one written in place (R 4.5.3, read from its PostScript output)."""
+    """plot(f, from, to): curve() of f, its y argument being `from` (?curve). The y label is f's expression as the call
+    wrote it, "function(x) x + 1" too, and of one that takes several lines the first (R 4.5.3's pdf(); a new line starts
+    past 60 characters there)."""
     vals = {}
     # (plot.function's formals are x, y = 0, to = 1, from = y: R matches the call's arguments to them afresh, the named
     # ones by name and then the ones given by position, in their order, to the formals still unnamed, x, y, to, from;
@@ -1496,10 +1600,20 @@ def _plot_function(sess, call, args, f):
         if name not in ("n", "xlab", "ylab", "main", "col", "lwd", "ylim", "type"):
             raise NotSupported("plot(%s =) of a function" % name)
         vals[name] = v
-    e = _expression(call, "x", _plot_sig())
-    if "ylab" not in vals:
-        vals["ylab"] = _cv(e.name if isinstance(e, Sym) else "")
-    return _curve(sess, call, e, vals, f)
+    from .eval import argument_expr
+    e = argument_expr(_expression(call, "x", _plot_sig()))
+    if isinstance(e, Sym):
+        label = e.name
+    elif isinstance(e, Lang):
+        label = fmt.deparse_lines(e)[0]
+    elif "ylab" in vals:
+        label = None  # (a function's value itself, do.call(plot, list(sin)): refused by _curve unless ylab is given)
+    else:
+        raise NotSupported("plot() of a function's value without ylab")
+    # (from, or y without it, is evaluated before ylab, to and the others: graphics/test_14 plot-function-order)
+    args = _read(sess, list(vals.items()), "from")
+    return _curve(sess, call, e, args, f, label)
+
 # ------------------------------------------------------------------ the device and par()
 #
 # R's graphics device, as Rscript's: opened by the first graphics call (par() too, and a call that fails because no
@@ -2423,27 +2537,24 @@ def polygon(sess, call, args):
 def curve(sess, call, args):
     """curve(expr, from, to, n, add): expr, an expression in x or a function's name, at n points from `from` to
     `to`; a new plot, or lines on the current one (add = TRUE). Its value is list(x, y), invisibly."""
-    from .eval import force_arg
-    vals = {}
+    vals = []
     expr = None
     for name, v in args:
         if name == "expr":
             expr = v.expr
         elif name in ("from", "to", "n", "add", "type", "xlab", "ylab", "main", "col", "lwd", "xlim", "ylim"):
-            vals[name] = force_arg(sess, v)
+            vals.append((name, v))
         elif name is not None and v is not MISSING:
             raise NotSupported("curve(%s =)" % name)
     return _curve(sess, call, expr, vals, None)
 
 
 def _mentions(e, name):
-    """Whether the expression uses the variable `name` anywhere."""
-    from .values import Lang
+    """Whether the expression uses the variable `name`. A function that is called isn't one: x(2) and (x)(2) don't use
+    x, x(x) does; nor is a default of a function's own argument (graphics/test_14 curve-expression-without-x)."""
     if isinstance(e, Sym):
         return e.name == name
-    if isinstance(e, Lang):
-        return _mentions(e.fn, name) or any(_mentions(v, name) for _, v in e.args)
-    return False
+    return isinstance(e, Lang) and any(_mentions(v, name) for _, v in e.args)
 
 
 def _seq_error(message):
@@ -2451,57 +2562,92 @@ def _seq_error(message):
     return _error(message, None, ["curve"])
 
 
-def _curve(sess, call, expr, vals, fn_value):
-    add = vals.get("add", MISSING)
-    if add is MISSING or add is NULL:
+def _curve_add(sess, call, v):
+    """curve()'s add: True, False, or "na" for anything else (R 4.5.3: NULL, 1, 0, "TRUE", c(TRUE, FALSE) and list(TRUE) are
+    all taken as NA; names don't count: graphics/test_14 curve-add-kinds)."""
+    add = "na"
+    if v is MISSING:
         add = False
-    elif isinstance(add, RVector) and add.type == "logical" and len(add.data) == 1:
-        add = "na" if add.data[0] is None else add.data[0]
-    else:
-        raise NotSupported("curve(add =) other than TRUE, FALSE or NA")
+    elif isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+        if set(v.attrs or ()) - {"names"}:
+            raise NotSupported("curve(add =) with attributes")
+        add = v.data[0]
     if add is not False and not getattr(sess, "graphics_open", False):
-        # (?curve: add is taken as FALSE, with a warning, when no device is open)
+        # (?curve: "Taken as FALSE (with a warning if a different value is supplied) if no graphics device is open")
         sess.warn("'add' will be ignored as there is no existing plot", call)
-        add = False
-    n = _one(vals.get("n", MISSING), "curve(n =)", 101.0)
-    # (from and to: NA is seq's "must be a finite number", below)
-    lo = _one(vals.get("from", MISSING), "curve(from =)", None)
-    hi = _one(vals.get("to", MISSING), "curve(to =)", None)
-    lo = math.nan if lo is None and vals.get("from", MISSING) not in (MISSING, NULL) else lo
-    hi = math.nan if hi is None and vals.get("to", MISSING) not in (MISSING, NULL) else hi
-    read = lambda: _lim(vals.get("xlim", MISSING), "curve(xlim =)", "x")
-    xlim = _windowed(sess, read) if add is False else read()
-    if xlim is not None:
-        # (from and to default to xlim's ends, and the plot's x range is xlim's; xlim before the current plot's range, with add too, R 4.5.3)
-        lo = xlim[0] if lo is None else lo
-        hi = xlim[1] if hi is None else hi
-    page = _page(sess)
-    if add is not False and page is not None:
-        if page.log:
+        return False
+    return add
+
+
+def _curve_whole(lo, hi, n):
+    """Whether curve()'s x is integer: R 4.5.3 gives integers for no points; for one, when `from` is whole; for more,
+    when `from` and the step are; and only where neither end is past 2147483647 (graphics/test_14 curve-integer-x)."""
+    if n == 0:
+        return True
+    top = 2147483647
+    if min(lo, hi) == -top - 1 and max(lo, hi) <= top:
+        raise NotSupported("curve() from or to -2147483648")  # (R has NA there)
+    return max(abs(lo), abs(hi)) <= top and lo == int(lo) and (n == 1 or (hi - lo) % (n - 1) == 0)
+
+
+def _curve(sess, call, expr, args, fn_value, label=None):
+    """curve() of expr, or of the function fn_value. args: the other arguments, evaluated when R comes to them: add, ylab,
+    from, to (xlim before to when it is wanted for from, after to when only for to), n, then expr at the points
+    (graphics/test_14 curve-order, curve-order-limits, curve-order-stops). label: the y label without ylab."""
+    if fn_value is None and not isinstance(expr, Sym) and not _mentions(expr, "x"):
+        # (before any argument is evaluated: curve-order-stops)
+        raise RError("'expr' must be a function, or a call or an expression containing 'x'", call)
+    add = _curve_add(sess, call, _arg(_read(sess, args, "add"), "add"))
+    _read(sess, args, "ylab")
+    ends = []
+    for i, name in enumerate(("from", "to")):
+        v = _arg(_read(sess, args, name), name)
+        if v not in (MISSING, NULL):
+            end = _one(v, "curve(%s =)" % name, None)
+            ends.append(math.nan if end is None else end)
+            continue
+        # (?curve: "it defaults to the corresponding element of xlim if that is not NULL"; an element that isn't there, or
+        # isn't a number, is the seq error below, with the plot before kept: test_14 curve-limits-bad)
+        v = _arg(_read(sess, args, "xlim"), "xlim")
+        if v in (MISSING, NULL):
+            ends.append(None)
+        else:
+            lim = _numbers(v, "curve(xlim =)")
+            ends.append(math.nan if len(lim) <= i or lim[i] is None else lim[i])
+    lo, hi = ends
+    if add is not False and None in ends:
+        page = _page(sess)
+        if page is not None and page.log:
             raise NotSupported("curve(add =) on logarithmic axes")
-        # (the current plot's x range: par("usr") without the 4% xaxs = "r" added at each end, so the curve spans
-        # the plotted data (R 4.5.3: plot(c(0, 10), ...); curve(sqrt, add = TRUE) runs from 0 to 10); with add = NA,
-        # the defaults of a new plot)
-        trim = (page.usr[1] - page.usr[0]) * 0.04 / 1.08
-        lo = page.usr[0] + trim if lo is None else lo
-        hi = page.usr[1] - trim if hi is None else hi
-    elif add == "na":
-        raise NotSupported("curve(add = NA) without a plot")
+        # (?curve: "taken from the x-limits used for the previous plot": par("usr") without the 4% added at each end
+        # (R 4.5.3: plot(c(0, 10), ...); curve(sqrt, add = TRUE) runs from 0 to 10). A device without a plot has a
+        # window too: test_14 curve-device-without-plot)
+        usr = sess.graphics_usr if page is None else page.usr
+        trim = (usr[1] - usr[0]) * 0.04 / 1.08
+        lo = usr[0] + trim if lo is None else lo
+        hi = usr[1] - trim if hi is None else hi
+    # (?curve: "the defaults are (0, 1)")
     lo = 0.0 if lo is None else lo
     hi = 1.0 if hi is None else hi
-    for v, which in ((lo, "from"), (hi, "to")):
-        if not math.isfinite(v):
-            raise _seq_error("'%s' must be a finite number" % which)
+    n = _arg(_read(sess, args, "n"), "n")
+    if n is NULL:
+        raise NotSupported("curve(n = NULL)")  # (R has points 1 apart then)
+    n = _one(n, "curve(n =)", 101.0)
+    # (n's errors before those of from and to: test_14 curve-which-error)
     if n is None or not math.isfinite(n):
         raise _seq_error("'length.out' must be a finite number")
-    if n < 0:
+    if n <= -0.5:
+        # (-0.4999999 is no points, -0.5 this error: test_14 curve-n-near-zero)
         raise _seq_error("'length.out' must be a non-negative number")
-    # (rounded up: n = 2.5 is 3 points, R 4.5.3)
+    for v, which in ((lo, "from"), (hi, "to")):
+        # (not looked at for no points: test_14 curve-n-zero-ends)
+        if n > 0 and not math.isfinite(v):
+            raise _seq_error("'%s' must be a finite number" % which)
+    # (rounded up: n = 2.5 is 3 points, 1e-9 is 1, R 4.5.3)
     n = int(math.ceil(n))
-    if n < 1:
-        raise NotSupported("curve(n =) below 1")
     if n > 2 ** 31 - 1:
         raise NotSupported("curve(n =) past the integer range")
+    whole = _curve_whole(lo, hi, n)
     reservation = mem.reserve(n, "double", (n, "double"), (2 * n, "double"))
     if fn_value is None and isinstance(expr, Sym):
         # (a name: the function it names, called on x (curve(sin), curve(f)), found as R finds a function, past
@@ -2518,17 +2664,16 @@ def _curve(sess, call, expr, vals, fn_value):
             err = RError('could not find function "%s"' % expr.name, Lang(sym(expr.name), [(None, sym("x"))]))
             err.frames = ["curve"]
             raise err
-    elif fn_value is None and not _mentions(expr, "x"):
-        raise RError("'expr' must be a function, or a call or an expression containing 'x'", call)
-    ylab_text = fmt.deparse(expr) + "(x)" if fn_value is not None and isinstance(expr, Sym) else (fmt.deparse(expr) if expr is not None else "y")
-    where, frames = None, ["curve"]
+    if label is None and expr is not None:
+        label = fmt.deparse(expr) + ("(x)" if isinstance(expr, Sym) else "")
+    frames = ["curve"]
 
     def run():
       # (its n points, their values and pairs reserved before anything is built (§8.5), inside the generator, so
       # an error or a Stop anywhere after gives them back)
       with reservation:
-        if n == 1:
-            xs = [lo]
+        if n < 2:
+            xs = [lo][:n]
         else:
             # (n equally spaced points, as ?curve: from + i * by, by = (to - from) / (n - 1), the last one
             # `to`; when to - from overflows, by halves, so a finite interval's points stay finite: R 4.5.3, a black
@@ -2542,7 +2687,7 @@ def _curve(sess, call, expr, vals, fn_value):
                 xs = [2 * (lo / 2 + i * half) for i in range(n)]
                 xs[0] = lo
             xs[-1] = hi
-        xv = RVector("double", xs)
+        xv = RVector("integer", [int(v) for v in xs]) if whole else RVector("double", xs)
         if fn_value is not None:
             from .eval import Callback
             # (R calls it as f(x): curve(cbind) has a column "x", R 4.5.3)
@@ -2556,34 +2701,25 @@ def _curve(sess, call, expr, vals, fn_value):
         ys = _numbers(y, "curve() of this kind of value")
         if len(ys) != n:
             raise RError("'expr' did not evaluate to an object of length 'n'", call)
-        style = lambda: {"col": _colour(vals.get("col", MISSING), "curve", where, frames), "pch": 1,
-                         "lwd": _number1(vals.get("lwd", MISSING), "curve(lwd =)", 1.0), "cex": 1.0}
-        pairs = list(zip(xs, ys))
         if add is True:
+            # (type first, a bad one being the error also without a plot; then col and lwd; then the others, which R
+            # evaluates and doesn't use, xlab and xlim excepted; then the plot is looked for: test_14 curve-add-order)
+            t = _type(_read(sess, args, "type"), "l", "curve", None, frames)
+            _read(sess, args, "col", "lwd")
+            _read_given(sess, args, ("main", "ylim"))
             page = _started(sess, frames=frames)
-            t = _type(list(vals.items()), "l", "curve", where, frames)
-            drawn = style()
-            if t != "n":
-                _add(sess, page, ("xy", pairs, t, drawn))
+            drawn = _style([a for a in args if a[0] in ("col", "lwd")], "curve", None, frames)
+            if t != "n" and _arg(args, "col") is not NULL:
+                if page.log:
+                    raise NotSupported("curve(add =) on logarithmic axes")
+                _add(sess, page, ("xy", list(zip(xs, ys)), t, drawn))
         else:
-            usr = _windowed(sess, lambda: _window(xlim, xs, "x") + _window(_lim(
-                vals.get("ylim", MISSING), "curve(ylim =)", "y"), ys, "y"))
-            xlab = _string1(vals.get("xlab", MISSING), "curve(xlab =)")
-            ylab = _string1(vals.get("ylab", MISSING), "curve(ylab =)")
-            xlab = "x" if xlab is None else xlab
-            ylab = ylab_text if ylab is None else ylab
-            page = Page(usr, xlab, ylab, _string1(vals.get("main", MISSING), "curve(main =)"))
-            # (the page starts before R checks the type and style, as plot()'s: an error there leaves it bare)
-            try:
-                t = _type(list(vals.items()), "l", "curve", where, frames)
-                drawn = style()
-            except RError:
-                page.bare = True
-                _new_page(sess, page)
-                raise
-            _new_page(sess, page)
-            if t != "n":
-                page.items.append(("xy", pairs, t, drawn))
+            xlab = _string1(_arg(_read(sess, args, "xlab"), "xlab"), "curve(xlab =)")
+            ylab = _string1(_arg(args, "ylab"), "curve(ylab =)")
+            if ylab is None and label is None:
+                raise NotSupported("plot() of a function's value without ylab")
+            _new_plot(sess, args, xs, ys, "", "x" if xlab is None else xlab, label if ylab is None else ylab, "curve", "l",
+                      frames)
         sess.visible = False
         # (y as the expression gave it: its type and names kept, as R's)
         return RList([xv, y], {"names": _cv("x", "y")})

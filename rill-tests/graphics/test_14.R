@@ -1,0 +1,275 @@
+# curve(): which expressions it takes, its limits, n and add, and the values it returns (R 4.5.3; ?curve).
+
+#-- curve-expression-without-x
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+v(curve(x(2), n = 2))
+v(curve((x)(2), n = 2))
+v(curve(5, n = 2))
+v(curve("sin", n = 2))
+v(curve(NULL, n = 2))
+v(curve(function(a = x) 2, n = 2))
+v(curve(x(x), n = 2))
+v(curve(x(2) + x, n = 2))
+v(curve((x), n = 2))
+v(curve(x(2), add = stop("no"), n = stop("no")))
+#-- curve-add-kinds
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = NULL, n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = 1, n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = 0, n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = "TRUE", n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = c(TRUE, FALSE), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = list(TRUE), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = logical(0), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = NA, n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = c(a = TRUE), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = c(a = FALSE), n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = TRUE, n = 3))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = FALSE, n = 3))
+#-- curve-add-no-device
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+v(suppressWarnings(curve(x + 1, add = NA, n = 3)))
+#-- curve-device-without-plot
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+invisible(par("mar")); v(curve(x + 1, add = TRUE, n = 3)); v(curve(x + 1, add = TRUE, n = 3, type = "z")); v(curve(x + 1, add = TRUE, n = 3, col = "nocol"))
+par(usr = c(2, 5, 1, 3)); v(curve(x + 1, add = NA, n = 3))
+#-- curve-limits-bad
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+plot(1:3); v(curve(x + 1, xlim = c(NA, 1), n = 2))
+plot(1:3); v(curve(x + 1, xlim = c(0, NA), n = 2))
+plot(1:3); v(curve(x + 1, xlim = c(0, Inf), n = 2))
+plot(1:3); v(curve(x + 1, xlim = 1, n = 2))
+plot(1:3); v(curve(x + 1, xlim = numeric(0), n = 2))
+plot(1:3); v(curve(x + 1, xlim = c(0, 1), n = 2))
+plot(1:3); v(curve(x + 1, xlim = 1:3, n = 2, add = TRUE))
+plot(1:3); v(curve(x + 1, 0, 1, xlim = c(NA, 2), n = 2, add = TRUE))
+#-- limits-not-two
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(plot(1:3, xlim = 1:3))
+z(plot(1:3, xlim = 1:2))
+z(plot(1:3, xlim = 1))
+z(plot(1:3, xlim = numeric(0)))
+z(plot(1:3, xlim = c("1", "2")))
+z(plot(1:3, ylim = 1))
+z(curve(x + 1, 0, 1, xlim = 1:3))
+z(curve(x + 1, 0, 1, ylim = 2))
+z(matplot(m, xlim = 1:3))
+z(plot(table(1:3), ylim = 1:3))
+#-- window-which-error
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(plot(1:3, ylim = 1:3, xlim = c(NA, 1)))
+z(plot(1:3, ylim = 1:2, xlim = c(NA, 1)))
+z(plot(1:3, log = "z", ylim = 1:3))
+z(plot(1:3, log = "z", xlim = c(NA, 1)))
+z(plot(1:3, log = "z", col.main = "nocol"))
+z(matplot(m, ylim = 1:3, xlim = c(NA, 1)))
+#-- title-colour-or-limits
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(plot(1:3, col.main = "nocol", xlim = 1:3))
+z(plot(1:3, col.main = "nocol", ylim = 1:3))
+z(plot(1:3, col.main = "nocol", xlim = c(NA, 1)))
+z(plot(1:3, col.main = "nocol", type = "z"))
+z(matplot(m, col.main = "nocol", xlim = 1:3))
+z(matplot(m, col.main = "nocol", xlim = c(NA, 1)))
+#-- curve-which-error
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+v(curve(5, n = NA))
+v(curve(x + 1, from = Inf, n = NA))
+v(curve(x + 1, from = Inf, n = -1))
+v(curve(x + 1, from = Inf, to = NaN))
+v(curve(x + 1, to = NaN))
+v(curve(nosuch, n = -1))
+v(curve(nosuch(x), from = Inf))
+v(curve(nosuch(x), n = 3))
+v(curve(1:2 + x[1], n = 3, type = "z"))
+v(curve(1:2 + x[1], n = 2, type = "z"))
+#-- curve-n-near-zero
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+v(curve((x), 0, 3, n = -0.5, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = -0.4999999, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = -1e-9, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = 0, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = 1e-9, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = 1, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = 1 + 1e-9, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = 2, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = 2.5, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, 3, n = 3, xlim = 0:1, ylim = 0:1))
+v(suppressWarnings(curve((x), n = 0)))
+plot(1:3); v(curve(x + 1, n = 0, add = TRUE))
+#-- curve-n-zero-ends
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+v(curve((x), NA, 2, n = 0, xlim = 0:1, ylim = 0:1))
+v(curve((x), NA, 2, n = 1, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, Inf, n = 0, xlim = 0:1, ylim = 0:1))
+v(curve((x), 0, Inf, n = 1, xlim = 0:1, ylim = 0:1))
+#-- curve-integer-x
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+v(curve((x), 0, 1.5, n = 1))
+v(curve((x), 0.5, 1, n = 1))
+v(curve((x), 3, 1, n = 3))
+v(curve((x), 0, 9, n = 4))
+v(curve((x), 0, 10, n = 4))
+v(curve((x), 0, 1, n = 2))
+v(curve((x), 0, 1, n = 3))
+v(curve((x), 0.5, 2.5, n = 3))
+v(curve((x), 0, 2147483647, n = 2))
+v(curve((x), 0, 2147483648, n = 2))
+v(curve((x), 0, 2147483647, n = 1))
+v(curve((x), 0, 2147483648, n = 1))
+v(curve((x), 2147483648, 0, n = 1))
+v(curve(x + 1L, 0, 2, n = 3)); v(curve(x / 2, 0, 2, n = 3)); v(plot(sin, 0, 4, n = 5))
+plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = TRUE, n = 11))
+v(suppressWarnings(curve(x * x, 0, 100000, n = 3)))
+#-- curve-colour-null
+v <- function(x) { r <- tryCatch(x, error = function(e) paste("error:", conditionMessage(e))); if (is.list(r)) cat(typeof(r$x), format(r$x), "|", typeof(r$y), format(r$y)) else cat(r); cat(" |", format(par("usr")), "\n") }
+v(curve(x + 1, n = 2, col = NULL)); v(curve(x + 1, n = 2, col = NULL, add = TRUE)); v(curve(x + 1, n = 2, col = NULL, type = "z"))
+
+# The order in which the arguments are evaluated, which ones an error leaves alone, and the window it leaves (R
+# 4.5.3).
+
+#-- plot-order
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+z(plot(main = p("main", "m"), col = p("col", 1), ylim = p("ylim", 1:2), xlim = p("xlim", 1:2), lwd = p("lwd", 1), pch = p("pch", 1), cex = p("cex", 1), log = p("log", ""), type = p("type", "l"), sub = p("sub", "s"), xlab = p("xlab", "a"), ylab = p("ylab", "b"), y = p("y", 1:3), x = p("x", 1:3), col.main = p("col.main", 1), cex.main = p("cex.main", 1), font.main = p("font.main", 1), col.lab = p("col.lab", 1), col.sub = p("col.sub", 1)))
+z(plot(col.lab = p("col.lab", 1), cex = p("cex", 1), pch = p("pch", 1), ylab = p("ylab", "b"), xlab = p("xlab", "b"), sub = p("sub", "s"), col = p("col", 1), main = p("main", "m"), p("x", 1:3), p("y", 1:3)))
+#-- plot-order-stops
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(2:4); z(plot(p("x", 1:3), p("y", 1:4), xlab = p("xlab", "a"), col = p("col", 1), main = p("main", "m"), type = p("type", "p")))
+plot(2:4); z(plot(p("x", 1:3), ylim = p("ylim", nosuch), col = p("col", 1), main = p("main", "m"), type = p("type", "p")))
+plot(2:4); z(plot(p("x", 1:3), xlim = p("xlim", "a"), col = p("col", 1), main = p("main", "m"), type = p("type", "p")))
+plot(2:4); z(plot(p("x", 1:3), xlim = p("xlim", c(NA, 1)), col = p("col", 1), main = p("main", "m"), type = p("type", "p")))
+plot(2:4); z(plot(p("x", 1:3), xlim = p("xlim", 1:2), col = p("col", 1), main = p("main", "m"), type = p("type", "z")))
+plot(2:4); z(plot(p("x", 1:3), lwd = p("lwd", 1), col = p("col", "nocol"), main = p("main", "m"), type = p("type", "p")))
+plot(2:4); z(plot(p("x", 1:3), cex = p("cex", 1), col = p("col", 1), main = p("main", nosuch), type = p("type", "p")))
+#-- plot-order-no-room
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+par(mfrow = c(6, 1)); z(plot(p("x", 1:3), xlab = p("xlab", ""), xlim = p("xlim", 1:3), col.main = p("col.main", 1), type = p("type", "p")))
+#-- points-order
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(2:4); z(lines(col = p("col", 1), type = p("type", "p"), lwd = p("lwd", 1), y = p("y", 1:3), cex = p("cex", 1), pch = p("pch", 1), x = p("x", 1:3)))
+plot(2:4); z(points(p("x", 1:3), p("y", 1:4), type = p("type", "p"), col = p("col", 1)))
+plot(2:4); z(points(p("x", 1:3), p("y", 1:4), type = p("type", "z"), col = p("col", 1)))
+plot(2:4); z(lines(p("x", 1:3), lwd = p("lwd", 1), col = p("col", "nocol"), type = p("type", "p"), cex = p("cex", 1)))
+points.zz <- function(x, ...) cat("points.zz "); z(points(structure(p("x", 1), class = "zz"), type = p("type", "z")))
+#-- points-opens-device
+o <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", tryCatch({ dev.off(); "device open" }, error = function(e) "no device"), "\n") }
+o(lines(1:3, 1:4))
+o(points(1:3, type = "z"))
+o(points(list(a = 1)))
+o(points(1:3, nosuch))
+o(points(1:3))
+o(points(1:3, type = NULL))
+o(points(1:3, col = "nocol"))
+o(lines(1:3, col = nosuch))
+#-- plot-opens-device
+o <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", tryCatch({ dev.off(); "device open" }, error = function(e) "no device"), "\n") }
+m <- matrix(1:6, 3)
+o(plot(1:3, 1:4))
+o(plot(1:3, ylim = nosuch))
+o(plot(1:3, xlim = 1:3))
+o(matplot(1:3, 1:4))
+o(matplot(m, add = NA))
+o(curve(5))
+o(curve(x + nosuch))
+o(curve(x + 1, n = NA))
+o(curve(x + 1, type = "z"))
+#-- curve-order
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+z(curve({ cat("expr "); x + 1 }, n = p("n", 3), to = p("to", 1), from = p("from", 0), xlab = p("xlab", "a"), ylab = p("ylab", "b"), type = p("type", "l"), col = p("col", 1), lwd = p("lwd", 1), main = p("main", "m"), xlim = p("xlim", 0:1), ylim = p("ylim", 0:1), add = p("add", FALSE)))
+#-- curve-add-order
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(1:3); z(curve({ cat("expr "); x + 1 }, n = p("n", 3), to = p("to", 1), from = p("from", 0), xlab = p("xlab", "a"), ylab = p("ylab", "b"), type = p("type", "l"), col = p("col", 1), lwd = p("lwd", 1), main = p("main", "m"), xlim = p("xlim", 0:1), ylim = p("ylim", 0:1), add = p("add", TRUE)))
+plot(1:3); z(curve(x + 1, n = 2, type = p("type", "z"), col = p("col", 1), add = TRUE)); z(curve(x + 1, n = 2, type = p("type", "l"), col = p("col", "nocol"), main = p("main", ""), add = TRUE))
+#-- curve-order-limits
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(1:3); z(curve(x + 1, n = p("n", 3), to = p("to", 1), ylab = p("ylab", "b"), xlim = p("xlim", 1:2), add = p("add", NA)))
+plot(1:3); z(curve(x + 1, n = p("n", 3), from = p("from", 1), ylab = p("ylab", "b"), xlim = p("xlim", 1:2), add = p("add", TRUE)))
+plot(1:3); z(curve(x + 1, n = p("n", 3), from = p("from", 1), to = p("to", 2), ylab = p("ylab", "b"), xlim = p("xlim", 1:2), add = p("add", NA)))
+#-- curve-order-stops
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(1:3); z(curve(x(2), n = p("n", 3), add = p("add", FALSE)))
+plot(1:3); z(curve(x + 1, n = p("n", -1), from = p("from", 1), to = p("to", 1), xlab = p("xlab", "b")))
+plot(1:3); z(curve(x + 1, n = 2, xlab = p("xlab", "b"), col = p("col", 1), type = p("type", "z"), main = p("main", "m")))
+plot(1:3); z(curve(x + 1, n = 2, xlab = p("xlab", "b"), col = p("col", "nocol"), main = p("main", "m")))
+plot(1:3); z(curve(x + 1, n = 2, main = p("main", nosuch)))
+#-- plot-function-order
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+f <- function(x) { cat("called "); x }
+z(plot(f, n = p("n", 3), to = p("to", 1), from = p("from", 0), ylab = p("ylab", "b"), xlab = p("xlab", "a"), type = p("type", "l"), col = p("col", 1), main = p("main", "m"), ylim = p("ylim", 0:1)))
+z(plot(p("f", f), main = p("main", "m"), p("y", 0), p("to", 1), ylab = p("ylab", "b"), n = p("n", 3)))
+#-- plot-table-order
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+t1 <- table(c(1, 1, 2, 4))
+z(plot(p("x", t1), sub = p("sub", "s"), main = p("main", "m"), lwd = p("lwd", 1), cex = p("cex", 1), col = p("col", 1), pch = p("pch", 1), type = p("type", "h"), col.lab = p("col.lab", 1), ylim = p("ylim", c(0, 2)), xlim = p("xlim", c(0, 5)), log = p("log", ""), ylab = p("ylab", ""), xlab = p("xlab", "")))
+z(plot(t1, type = p("type", "z"), col = p("col", 1))); z(plot(t1, col = p("col", "nocol"), main = p("main", ""))); z(plot(t1, col = NULL)); z(plot(t1, xlim = 1:3, type = p("type", "h")))
+#-- matplot-order
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(matplot(p("x", m), main = p("main", "a"), sub = p("sub", "b"), col.main = p("col.main", 2), xlim = p("xlim", c(1, 3)), xlab = p("xlab", "x"), type = p("type", "p"), col = p("col", 1), log = p("log", ""), add = p("add", FALSE), bg = p("bg", 1), cex = p("cex", 1), lty = p("lty", 1), lwd = p("lwd", 1), pch = p("pch", 1)))
+z(matlines(m, main = p("main", "a"), col.main = p("col.main", 1)))
+#-- matplot-order-stops
+p <- function(name, value) { cat(name, ""); value }
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(matplot(m, main = p("main", nosuch), col = "nocol"))
+z(matplot(m, main = p("main", nosuch), col = c("red", "nocol")))
+z(matplot(m, main = p("main", nosuch), type = "z"))
+z(matplot(m, main = p("main", nosuch), xlim = 1:3))
+z(matplot(m, main = p("main", nosuch), col = 1))
+
+# matplot(): its add, colours and types (R 4.5.3; ?matplot).
+
+#-- matplot-add-kinds
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+plot(2:4); z(matplot(m, add = NULL))
+plot(2:4); z(matplot(m, add = "TRUE"))
+plot(2:4); z(matplot(m, add = character(0)))
+plot(2:4); z(matplot(m, add = list(TRUE)))
+plot(2:4); z(matplot(m, add = list()))
+plot(2:4); z(matplot(m, add = logical(0)))
+plot(2:4); z(matplot(m, add = NA))
+plot(2:4); z(matplot(m, add = NaN))
+plot(2:4); z(matplot(m, add = c(TRUE, FALSE)))
+plot(2:4); z(matplot(m, add = c(1, 1)))
+plot(2:4); z(matplot(m, add = 0))
+plot(2:4); z(matplot(m, add = 0L))
+plot(2:4); z(matplot(m, add = 0.1))
+plot(2:4); z(matplot(m, add = 2L))
+plot(2:4); z(matplot(m, add = 1i))
+plot(2:4); z(matplot(m, add = FALSE))
+plot(2:4); z(matplot(m, add = TRUE))
+plot(2:4); z(matplot(1:3, 1:2, add = NA))
+#-- matplot-bad-colour
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(matplot(m, col = "nocol", type = "n"))
+z(matplot(m, col = "nocol", type = "z"))
+z(matplot(m, col = "nocol", bg = "nobg"))
+z(matplot(m, bg = "nobg", type = "n"))
+z(matplot(m, col = c("red", "nocol")))
+z(matplot(m, col = c("red", "blue", "nocol")))
+z(matlines(m, col = "nocol", type = "n"))
+z(matpoints(m, col = c(1, "nocol")))
+#-- matplot-type-letters
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+z(matplot(m, type = c("lp", "z")))
+z(matplot(m, type = c("l", "z")))
+z(matplot(m, type = "lz"))
+z(matplot(m, type = "zl"))
+z(matplot(m, type = c("lp", "b")))
