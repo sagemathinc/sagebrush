@@ -85,8 +85,10 @@ try {
   const poly = run(["--magma", "-c", "R<y> := PolynomialRing(Integers()); b := Polynomial(R,[1]); A := Parent(b); b eq 1; b in A; A!b; Polynomial([1,2]);"]);
   check(poly.stdout === "true\ntrue\n1\n2*y + 1\n" && poly.seen.coeffpoly === 1,
     `Polynomial: both signatures decode the module once (${JSON.stringify(poly.stdout)}, ${poly.seen.coeffpoly})`);
-  check(JSON.stringify(poly.seen.coeffpolyNames) === JSON.stringify(["_magma_coeffpoly.py"]),
-    `magma-more contains only the Polynomial module (${JSON.stringify(poly.seen.coeffpolyNames)})`);
+  // (the family is exactly LAZY_FAMILIES["magma-more"]: the Polynomial module and the other Magma modules loaded on use)
+  check(JSON.stringify([...poly.seen.coeffpolyNames].sort()) === JSON.stringify([...LAZY_FAMILIES["magma-more"]].sort())
+      && poly.seen.coeffpolyNames.includes("_magma_coeffpoly.py"),
+    `magma-more contains exactly its family's modules (${JSON.stringify(poly.seen.coeffpolyNames)})`);
   // (the Rill start, hidden until A1.7: decodes its own family once, and not pathlib's)
   const rill = run(["--rill", "-c", "1"]);
   check(rill.stdout === "[1] 1\n", `--rill: runs (${JSON.stringify(rill.stdout)})`);

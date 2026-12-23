@@ -1,18 +1,165 @@
 """Rill's environments (the best-80% plan's R item 1): new.env, local, assign/get/get0/mget/exists/ls/rm with
 envir, delayedAssign, list2env, as.environment, as.list and eapply of an environment, parent.env, parent.frame,
-environmentName, topenv, nargs, $ and [[ on an environment, and the search path (attach, detach, find,
-pos.to.env), as R 4.5.3 gives them (rill-tests/env/test_3.R, test_4.R).  The model, R's order of names and what is
+environmentName, topenv, nargs, $ and [[ on an environment, and the search path's environments
+(pos.to.env; attach, detach and searchpaths are searchpath.py's), as R 4.5.3 gives them (rill-tests/env/test_3.R, test_4.R).  The model, R's order of names and what is
 refused: design/rill.md section 5.9."""
+
+import collections
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
-                   _missing_error, force_arg)
+from .eval import (DATASETS, PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
+                   _missing_error, force_arg, plain_call)
 from .r_names import NAMES
-from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
-                     SpecialFrame, Sym, sym)
+from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, PathFrame, RBuiltin, RClosure, REnv, RList,
+                     RVector, SpecialFrame, Sym, sym)
 
 HASH_SIZE = 29
+
+
+# ---------------------------------------------------------------- the search path's environments
+
+class AttachedFrame(EnvFrame):
+    """The environment of an attached data frame, list or environment (searchpath.py): its bindings are the search
+    path's own map.  Its parent is the next entry (_next), which changes as others are attached, or base once detached: code
+    evaluated in it finds the names past it through _Past.  copied, whether attach() copied an environment, whose order R's copy may keep.
+    older: for a list with a name more than once, the name's earlier values, oldest first, which R keeps under the
+    last one: ls() lists each and rm() uncovers the one before; given, that list's names in order."""
+    __slots__ = ("name", "copied", "older", "given")
+
+    def __init__(self, sess, name, bindings, copied, older=None, given=()):
+        EnvFrame.__init__(self, _PastFrame(sess, self), HASH_SIZE)
+        self.name, self.bindings, self.copied, self.older, self.given = name, bindings, copied, older, given
+
+    def values_of(self, names, values):
+        """values, of names in R's order, with a repeated name's earlier values in place of its last one again."""
+        seen, out = {}, []
+        for n, v in zip(names, values):
+            k = seen[n] = seen.get(n, -1) + 1
+            out.append(self.older[n][-k] if k else v)
+        return out
+
+
+def names_of(frame, bindings):
+    """The names of frame's bindings, one an attached list repeats as often as R has it."""
+    older = getattr(frame, "older", None)
+    if not older:
+        return bindings
+    return list(bindings) + [n for n, vs in older.items() for _ in vs]
+
+
+def unbind(sess, frame, bindings, name):
+    """rm() of a name bindings has; frame is False for with()'s environment."""
+    older = getattr(frame, "older", None)
+    if older and older.get(name):
+        bindings[name] = older[name].pop()
+    else:
+        del bindings[name]
+    if frame is not False:
+        mark_removed(sess, frame, name)
+        if frame is not None:
+            frame.missing.discard(name)
+
+
+class _Past:
+    """The bindings between an AttachedFrame and the global environment, where the evaluator's lookup goes next, before
+    the search path from its start: none.  A name R's lookup, which goes on past the attached object and never reaches
+    the global environment, would find otherwise is refused; a global binding is passed over (get() gives None, from
+    which a function's lookup goes on past the global environment too)."""
+    __slots__ = ("sess", "frame")
+
+    def __init__(self, sess, frame):
+        self.sess, self.frame = sess, frame
+
+    def __contains__(self, name):
+        _check_past(self.sess, self.frame, name, "evaluating in an attached object's environment")
+        return name in self.sess.globals
+
+    def get(self, name, default=None):
+        return default
+
+
+class _PastFrame(EnvFrame):
+    """The frame of those bindings, an AttachedFrame's parent."""
+    __slots__ = ("sess", "frame")
+
+    def __init__(self, sess, frame):
+        EnvFrame.__init__(self, None, None)
+        self.sess, self.frame = sess, frame
+        self.bindings = _Past(sess, frame)
+
+    def past(self, name):
+        """The frame <<- binds name in from here (Session.home): a later entry's, or the global environment (None)."""
+        k = _attached_index(self.sess, self.frame)
+        if k is None and _maybe_r(name):
+            from .base_names import BASE
+            if name not in BASE:
+                raise NotSupported("<<- of '%s' from a detached object's environment" % name)
+        return self.sess._past_global(name, len(self.sess.attached) if k is None else k + 1)
+
+
+def _maybe_r(name):
+    """Whether one of R's own packages may have name (a name with a dot first, or last.warning, R may make itself)."""
+    return name in NAMES or name in DATASETS or name.startswith(".") or name == "last.warning"
+
+
+def _check_past(sess, frame, name, what):
+    """Refuse a lookup of name past an AttachedFrame where Rill's, along the whole search path, may find what R's
+    doesn't: in an entry before it, or, once it is detached, anywhere but in base."""
+    k = _attached_index(sess, frame)
+    maps = sess.values.maps if hasattr(sess.values, "maps") else [sess.values]
+    if any(name in m for m in maps[:len(sess.attached) if k is None else k]):
+        raise NotSupported("%s, of a name an earlier entry of the search path has" % what)
+    if k is None and _maybe_r(name):
+        from .base_names import BASE
+        if name not in BASE:
+            raise NotSupported("%s once detached, of '%s'" % (what, name))
+
+
+_PATH_FRAMES = {}
+
+
+def _path_frame(name):
+    return _PATH_FRAMES.setdefault(name, PathFrame(name))
+
+
+def _entry(sess, pos):
+    """The frame at position pos of the search path (1 is the global environment); the empty environment's just past
+    its end, as R 4.5.3 gives it; _NOT_FOUND at any other."""
+    from .packages import search
+    from .searchpath import Database
+    names = search(sess, None, []).data
+    if pos == 1:
+        return None
+    if pos == len(names) + 1:
+        return EMPTY_ENV.frame
+    if pos < 1 or pos > len(names):
+        return _NOT_FOUND
+    if pos == len(names):
+        return BASE_ENV.frame
+    a = sess.attached[pos - 2] if pos - 2 < len(sess.attached) else None
+    return a.frame if isinstance(a, Database) else _path_frame(names[pos - 1])
+
+
+def _attached_index(sess, frame):
+    """The index in sess.attached (and in sess.values' maps) of an AttachedFrame; None once it is detached."""
+    for k, a in enumerate(sess.attached):
+        if getattr(a, "frame", None) is frame:
+            return k
+    return None
+
+
+def _next(sess, frame):
+    """The frame after frame on the search path: its parent; base's, for a detached object's (R 4.5.3)."""
+    if frame is None:
+        return _entry(sess, 2)
+    if isinstance(frame, AttachedFrame):
+        k = _attached_index(sess, frame)
+        return BASE_ENV.frame if k is None else _entry(sess, k + 3)
+    pos = 2
+    while _entry(sess, pos) is not frame:
+        pos += 1
+    return _entry(sess, pos + 1)
 
 
 # ---------------------------------------------------------------- arguments
@@ -104,19 +251,8 @@ def _frame(sess, v, call, what, error="invalid 'envir' argument", kind="envir"):
         raise NotSupported("%s with envir = a frame number" % what)
     if kind != "pos":
         raise RError(error, call)
-    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and not v.attrs:
-        if v.data[0] == -1:
-            return _current(sess, what)
-        if v.data[0] == 1:
-            return None
-        raise NotSupported("%s of a position on the search path other than 1" % what)
-    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and not v.attrs:
-        if v.data[0] == ".GlobalEnv":
-            return None
-        if v.data[0] == "package:base":
-            return BASE_ENV.frame
-        raise NotSupported("%s of this search path entry" % what)
-    raise RError(error, call)
+    from .searchpath import position
+    return position(sess, v, call, what)
 
 
 def _env(frame):
@@ -147,7 +283,7 @@ def _bindings(sess, frame, what):
     if isinstance(frame, SpecialFrame):
         if frame is EMPTY_ENV.frame:
             return {}
-        raise NotSupported("%s of base's environment" % what)
+        raise NotSupported("%s of base's or a package's environment" % what)
     return frame.bindings
 
 
@@ -212,15 +348,17 @@ def _matches(sess, v, mode):
 _NOT_FOUND = object()
 
 
-def _beyond(sess, name, mode, what, probe=False):
-    """name past the global environment."""
-    if probe and mode == "any" and (name in sess.values or name in sess.builtins or name in DATASETS
+def _beyond(sess, name, mode, what, probe=False, start=0):
+    """name past the global environment, from entry start of the attached ones."""
+    maps = getattr(sess.values, "maps", None)
+    values = sess.values if maps is None or not start else collections.ChainMap(*maps[start:])
+    if probe and mode == "any" and (name in values or name in sess.builtins or name in DATASETS
                                     or name in NAMES or name == "ifelse"):
         return True
-    if mode != "any" and name in sess.values and hasattr(sess.values, "maps"):
+    if mode != "any" and maps is not None and name in values:
         # (a typed lookup goes on down the search path past a binding of another mode, R 4.5.3:
         # attach(list(mean = 5)); exists("mean", mode = "function") is TRUE)
-        for m in sess.values.maps:
+        for m in maps[start:]:
             if name in m and _matches(sess, m[name], mode):
                 return m[name]
         # (none of the search path's own bindings is of the mode: base's functions and the datasets next, else
@@ -240,8 +378,8 @@ def _beyond(sess, name, mode, what, probe=False):
                 raise NotSupported("dataset '%s'" % name)
             return v if _matches(sess, v, mode) else _NOT_FOUND
         return _NOT_FOUND
-    if name in sess.values:
-        v = sess.values[name]
+    if name in values:
+        v = values[name]
     elif name in sess.builtins or name == "ifelse":
         v = RBuiltin(name)
     elif name in DATASETS:
@@ -261,12 +399,20 @@ def _beyond(sess, name, mode, what, probe=False):
 
 def find(sess, frame, name, inherits, mode, what, probe=False):
     """name's value from frame (None is the global environment), up its parents with inherits; else _NOT_FOUND."""
+    from .packages import DEFAULT
+    n = len(sess.attached)
     while True:
         if isinstance(frame, SpecialFrame):
             if frame is EMPTY_ENV.frame:
                 return _NOT_FOUND
-            # (base's own names: Rill doesn't tell them from the other packages')
-            raise NotSupported("%s() through base's environment" % what)
+            if frame is BASE_ENV.frame or frame.name[8:] in DEFAULT:
+                if not _maybe_r(name):
+                    return _NOT_FOUND
+                from .base_names import BASE
+                if inherits and frame is _entry(sess, n + 2) or name in BASE and (inherits or frame is BASE_ENV.frame):
+                    # (the first of R's own packages: all the names Rill has are past it; base's, past any of them)
+                    return _beyond(sess, name, mode, what, probe, n)
+            raise NotSupported("%s() through base's or a package's environment" % what)
         bindings = sess.globals if frame is None else frame.bindings
         if name in bindings:
             v = bindings[name]
@@ -282,6 +428,13 @@ def find(sess, frame, name, inherits, mode, what, probe=False):
             return _NOT_FOUND
         if frame is None:
             return _beyond(sess, name, mode, what, probe)
+        if isinstance(frame, AttachedFrame):
+            k = _attached_index(sess, frame)
+            if k is None and _maybe_r(name):
+                from .base_names import BASE
+                if name not in BASE:
+                    raise NotSupported("%s() from an attached object's environment once detached, of '%s'" % (what, name))
+            return _beyond(sess, name, mode, what, probe, n if k is None else k + 1)
         frame = frame.parent
 
 
@@ -328,8 +481,10 @@ def order(sess, frame, every, what):
         names = _hashed(list(sess.globals), HASH_SIZE)
     elif isinstance(frame, SpecialFrame):
         if frame is not EMPTY_ENV.frame:
-            raise NotSupported("%s of base's environment" % what)
+            raise NotSupported("%s of base's or a package's environment" % what)
         names = []
+    elif isinstance(frame, AttachedFrame):
+        names = _attached_order(frame, what)
     elif isinstance(frame, EnvFrame):
         if frame.size is None:
             names = list(reversed(list(frame.bindings)))
@@ -345,6 +500,19 @@ def order(sess, frame, every, what):
         rest = [n for n in frame.bindings if n not in formals]
         names = rest[::-1] + formals
     return [n for n in names if every or not n.startswith(".")]
+
+
+def _attached_order(frame, what):
+    """An attached object's names: a table of 29 in the order attached (R 4.5.3).  More than 24, where R's table is
+    larger or grows, or a copied environment's names sharing a chain, are refused."""
+    names = list(frame.bindings)
+    if frame.older:
+        given = set(frame.given)
+        names = list(frame.given) + [n for n in names if n not in given]
+    if frame.removed or len(names) > 24 or (
+            frame.copied and len({_pjw(n) % HASH_SIZE for n in names}) < len(names)):
+        raise NotSupported("%s of this attached object in R's order" % what)
+    return _hashed(names, HASH_SIZE)
 
 
 def mark_removed(sess, frame, name=None):
@@ -397,7 +565,6 @@ def _named_list(x, call):
     return names
 
 
-_NEW_ENV_CALL = Lang(sym("new.env"), [(n, sym(n)) for n in ("hash", "parent", "size")])
 
 
 def list2env(sess, call, args):
@@ -416,7 +583,7 @@ def list2env(sess, call, args):
                 # (an omitted hash or size defaults to a length of x, which forces x then: R 4.5.3,
                 # list2env(x, NULL, parent = {x <- ...; globalenv()}) binds x's first value)
                 # (inside new.env's frame: a call-less warning names new.env(hash = hash, ...), R 4.5.3)
-                konts.append(("callback", Callback(iter(()), frame_call=_NEW_ENV_CALL)))
+                konts.append(("callback", Callback(iter(()), frame_call=PLAIN)))
                 try:
                     f2 = given.get("x")
                     forced["x"] = force_arg(sess, f2) if isinstance(f2, LazyArg) else f2
@@ -452,6 +619,7 @@ def _list2env_forced(sess, call, args):
         bindings, out = frame.bindings, REnv(frame)
     # (a binding holds two references, its name and its value, which the list shares)
     with mem.reserve(len(names), "list", (len(names), "list")):
+        sess.note_bindings(names)
         for n, v in zip(names, x.data):
             bindings[n] = v
             if frame is not None and not isinstance(frame, SpecialFrame):
@@ -468,24 +636,80 @@ def as_environment(sess, call, args):
             for n, v in zip(names, x.data):
                 frame.bindings[n] = v
         return REnv(frame)
-    return _env(_primitive_pos(sess, x, call, "as.environment()", "invalid object for 'as.environment'"))
+    if isinstance(x, REnv):
+        return _env(_frame(sess, x, call, "as.environment()"))
+    from .searchpath import position
+    return position(sess, x, call, "as.environment()")
 
 
-def _primitive_pos(sess, x, call, what, error):
-    """A position given to as.environment() or pos.to.env(), primitives."""
-    if isinstance(x, RVector) and x.type in ("integer", "double") and x.data == [-1]:
-        # (the innermost function running, even while it forces a promise of its caller's: R 4.5.3,
-        # g(as.environment(-1)$x) inside f reads f's x)
-        _current(sess, what)
-        for konts in reversed(sess.stacks):
-            for i in range(len(konts) - 1, -1, -1):
-                k = konts[i]
-                if k[0] in ("closure", "closure_exit"):
-                    if i and konts[i - 1][0] == "callback":
-                        raise NotSupported("%s of -1 in a function a builtin called" % what)
-                    return k[2]
-        raise RError("no enclosing environment", call)
-    return _frame(sess, x, call, what, error, "pos")
+def pos_to_env(sess, call, args):
+    """pos.to.env(x): the environment at position x of the search path."""
+    x = args[0][1] if args else MISSING
+    if x is NULL or isinstance(x, RVector) and x.type in ("integer", "double", "logical") and not x.data:
+        raise RError("invalid 'pos' argument", call)
+    if not (isinstance(x, RVector) and x.type in ("integer", "double", "logical")):
+        raise NotSupported("pos.to.env() of anything but a number")
+    from .searchpath import position
+    # (TRUE is 1: R 4.5.3)
+    return position(sess, RVector("integer", x.data) if x.type == "logical" else x, call, "pos.to.env()")
+
+
+# (the arguments, of builtins that are closures in R, that R forces in the function's own frame, besides sysframes.py's:
+# R 4.5.3, f <- function() { x <- 2; mget("x", envir = as.environment(-1)) }; f() has f's x)
+_OWN_FRAME = {("environmentName", "env"), ("parent.env", "env"), ("mget", "envir"), ("rm", "envir"),
+              ("list2env", "envir"), ("new.env", "parent")}
+
+
+def _calling(sess, call, what):
+    """as.environment(-1): where the innermost function running was called from, even while it forces a promise of its
+    caller's (R 4.5.3: g(as.environment(-1)$x) inside f reads f's x).  R's own closures count: an argument one forces
+    in its own frame is where that call is; one it runs further inside (tryCatch()'s, try()'s, local()'s,
+    suppressWarnings()'s) is refused, as is a tryCatch() handler."""
+    from . import sysframes
+    _current(sess, what)
+    unknown = NotSupported("%s of -1 in an argument of this function of R's" % what)
+    # (here: the frame at that point of the stack, a promise's own on the way down to where it is forced: R 4.5.3,
+    # f <- function(...) environmentName(...); f(as.environment(-1)) is f's frame, not the global environment)
+    here = sess.frame
+    for s in range(len(sess.stacks) - 1, -1, -1):
+        konts = sess.stacks[s]
+        for i in range(len(konts) - 1, -1, -1):
+            k = konts[i]
+            if k[0] in ("closure", "closure_exit"):
+                if i and konts[i - 1][0] == "callback":
+                    raise NotSupported("%s of -1 in a function a builtin called" % what)
+                if i and konts[i - 1][0] == "handler":
+                    raise unknown
+                return _caller(sess, k[1]) if k[1].via_recall else k[2]
+            if k[0] in ("promise", "environment"):
+                here = k[2] if k[0] == "promise" else k[1]
+                continue
+            if k[0] in ("catching", "catch_error", "error_handler"):
+                raise unknown
+            if k[0] == "callback" and k[1].depth == 1:
+                return here
+            try:
+                if k[0] == "args":
+                    _, e, _, _, n, plan, order = k
+                    own = plan is not None and (e.fn.name, plan[order[n - 1]]) in _OWN_FRAME
+                    frames = 1 if own else sysframes._argument_frames(sess, k)
+                elif k[0] == "callback":
+                    frames = sysframes._callback_frames(k[1], konts[i + 1] if i + 1 < len(konts) else ("eval",))
+                else:
+                    frames = sysframes._frames(sess, konts, i)
+            except NotSupported:
+                raise unknown
+            if frames == 1:
+                return here
+            if frames:
+                raise unknown
+        if s:
+            # (a builtin evaluating an argument itself: known where its own Callback says so)
+            top = sess.stacks[s - 1][-1] if sess.stacks[s - 1] else None
+            if top is None or top[0] != "callback" or top[1].depth != 1:
+                raise unknown
+            return here
+    raise RError("no enclosing environment", call)
 
 
 def local(sess, call, args):
@@ -496,14 +720,17 @@ def local(sess, call, args):
     envir = _arg(args, "envir")
     if envir is None:
         frame = _new_frame(_current(sess, "local()"), True, HASH_SIZE)
-        written = Lang(sym("new.env"), [])
     else:
-        frame = _frame(sess, force_arg(sess, envir), call, "local()", kind="pos")
-        written = envir.expr
+        envir = force_arg(sess, envir)
+        if not isinstance(envir, REnv):
+            # (R's eval() takes a list, or a number as a frame's: never a position on the search path)
+            raise NotSupported("local(envir =) other than an environment")
+        frame = _frame(sess, envir, call, "local()")
         if not isinstance(frame, EnvFrame):
             # (R names an error there by local()'s call, which Rill keeps only on an environment of its own)
             raise NotSupported("local() in the global environment, base's or a function's")
-    frame_call = Lang(sym("eval"), [(None, Lang(sym("quote"), [(None, expr.expr)])), (None, written)])
+    # (read by name in sysframes.py)
+    frame_call = plain_call("eval")
     return Callback(_local(frame, frame_call, expr.expr), preserve_visibility=True, frame_call=frame_call,
                     frame_names=("local", "eval.parent", "eval", "eval", "eval", "eval"))
 
@@ -520,7 +747,7 @@ def _local(frame, frame_call, expr):
 # ---------------------------------------------------------------- assign, get and the others
 
 def assign(sess, call, args):
-    return Callback(framed(_assign(sess, call, args), call, "assign"), preserve_visibility=True)
+    return Callback(framed(_assign(sess, call, args), call, "assign"), preserve_visibility=True, depth=1)
 
 
 def _assign(sess, call, args):
@@ -535,19 +762,15 @@ def _assign(sess, call, args):
     inherits = _arg(args, "inherits")
     if inherits is not None and _flag(inherits, "inherits"):
         # (as <<- does: where name is bound, else in the global environment; R 4.5.3)
-        f = frame
-        while f is not None and not isinstance(f, SpecialFrame) and name not in f.bindings:
-            f = f.parent
+        try:
+            f = sess.home(name, frame)
+        except RError as err:
+            # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
+            err.call = call
+            raise
         if isinstance(f, SpecialFrame):
             raise NotSupported("assign(inherits = TRUE) in an environment whose parents end at base or the empty "
                                "environment")
-        if f is None and name not in sess.globals:
-            # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
-            try:
-                sess._superassign_check(name)
-            except RError as err:
-                err.call = call
-                raise
         frame = f
     bind(sess, frame, name, value, call)
     sess.visible = False
@@ -558,7 +781,8 @@ def bind(sess, frame, name, value, call):
     if isinstance(frame, SpecialFrame):
         if frame is EMPTY_ENV.frame:
             raise RError("cannot assign values in the empty environment", call)
-        raise NotSupported("assigning in base's environment")
+        raise NotSupported("assigning in base's or a package's environment")
+    sess.note_bindings((name,))
     if frame is None:
         sess.globals[name] = value
     else:
@@ -571,7 +795,9 @@ def _forced_value(sess, v, call):
     try:
         v = _value(sess, v)
     except RError as err:
-        if call is not None and err.call is None:
+        # (but R names no call for a name the promise doesn't find: get("y"), y a promise of nope, is "Error: object
+        # 'nope' not found", R 4.5.3)
+        if call is not None and err.call is None and not err.message.startswith("object '"):
             err.call = call
         raise
     sess.visible = True
@@ -579,7 +805,7 @@ def _forced_value(sess, v, call):
 
 
 def get(sess, call, args):
-    return Callback(framed(_get(sess, call, args), call, "get"))
+    return Callback(framed(_get(sess, call, args), call, "get"), depth=1)
 
 
 def _get(sess, call, args):
@@ -596,7 +822,7 @@ def _get(sess, call, args):
 
 def get0(sess, call, args):
     # (its arguments run in get0's frame: a call-less warning in ifnotfound names get0's call, R 4.5.3, #16133)
-    return Callback(framed(_get0(sess, call, args), call, "get0"), frame_call=call)
+    return Callback(framed(_get0(sess, call, args), call, "get0"), frame_call=call, depth=1)
 
 
 def _get0(sess, call, args):
@@ -690,10 +916,16 @@ def delayed_assign(sess, call, args):
         raise NotSupported("delayedAssign() without a value")
     ev, av = _arg(args, "eval.env"), _arg(args, "assign.env")
     here = _current(sess, "delayedAssign()") if ev is None or av is None else None
-    eval_frame = here if ev is None else _frame(sess, force_arg(sess, ev), call, "delayedAssign()",
-                                                "invalid 'eval.env' argument", "env")
-    assign_frame = here if av is None else _frame(sess, force_arg(sess, av), call, "delayedAssign()",
-                                                  "invalid 'assign.env' argument", "env")
+    # (both are forced in delayedAssign()'s own frame)
+    konts = sess.stacks[-1]
+    konts.append(("callback", Callback(iter(()), depth=1)))
+    try:
+        eval_frame = here if ev is None else _frame(sess, force_arg(sess, ev), call, "delayedAssign()",
+                                                    "invalid 'eval.env' argument", "env")
+        assign_frame = here if av is None else _frame(sess, force_arg(sess, av), call, "delayedAssign()",
+                                                      "invalid 'assign.env' argument", "env")
+    finally:
+        konts.pop()
     f = eval_frame
     while f is not None:
         if isinstance(f, SpecialFrame):
@@ -736,16 +968,28 @@ def environment_name(sess, call, args):
         return RVector("character", ["R_GlobalEnv"])
     if isinstance(v, REnv) and isinstance(v.frame, SpecialFrame):
         return RVector("character", [v.frame.name])
+    if isinstance(v, REnv) and isinstance(v.frame, AttachedFrame):
+        return RVector("character", [v.frame.name])
     if isinstance(v, REnv) and v.frame is None:
         raise NotSupported("environmentName() of an environment made by with() or a formula")
     return RVector("character", [""])
 
 
+def attributes(v):
+    """An environment's attributes, for attr(): an entry of the search path has its name, and a package's its path
+    (None: the directory R has it in)."""
+    if not isinstance(v.frame, (AttachedFrame, PathFrame)):
+        return {}
+    out = {"name": RVector("character", [v.frame.name])}
+    if v.frame.name.startswith("package:") and isinstance(v.frame, PathFrame):
+        out["path"] = None
+    return out
+
+
 def parent_env(sess, call, args):
     frame = _env_arg(sess, call, args, "parent.env()")
-    if frame is None:
-        # (the search path: package:stats, part 2)
-        raise NotSupported("parent.env() of the global environment")
+    if frame is None or isinstance(frame, (AttachedFrame, PathFrame)):
+        return _env(_next(sess, frame))
     if isinstance(frame, SpecialFrame):
         if frame is EMPTY_ENV.frame:
             raise RError("the empty environment has no parent", call)
@@ -771,9 +1015,10 @@ def topenv(sess, call, args):
         # (an environment binding .packageName is a package's, so top level: R 4.5.3, #16133)
         if not isinstance(frame, SpecialFrame) and ".packageName" in getattr(frame, "bindings", ()):
             return _env(frame)
-        if isinstance(frame, SpecialFrame):
-            raise NotSupported("topenv() of an environment on the search path")
-        frame = frame.parent
+        # (an attached object's too, whose name says it is one, R 4.5.3: attach(list(a = 1), name = "package:xyz"))
+        if isinstance(frame, (AttachedFrame, PathFrame)) and frame.name.startswith("package:"):
+            return _env(frame)
+        frame = _next(sess, frame) if isinstance(frame, (AttachedFrame, PathFrame)) else frame.parent
     return GLOBAL_ENV
 
 
@@ -802,13 +1047,18 @@ def parent_frame(sess, call, args):
 
 
 def _caller(sess, frame):
-    """The environment frame's function was called from: its closure's entry on the evaluator's stacks."""
+    """The environment frame's function was called from: its closure's entry on the evaluator's stacks; for one
+    Recall() called, that of the function calling Recall() (R 4.5.3: f <- function(n) if (n) Recall(n - 1) else
+    parent.frame(); f(3) is the global environment)."""
     if not isinstance(frame, _Frame):
         raise NotSupported("parent.frame() in an environment that isn't a function's")
     for konts in reversed(sess.stacks):
         for i in range(len(konts) - 1, -1, -1):
             k = konts[i]
             if k[0] in ("closure", "closure_exit") and k[1] is frame:
+                if frame.via_recall:
+                    frame = k[2]
+                    continue
                 if i and konts[i - 1][0] == "callback":
                     # (R's apply functions are closures: their frame would be FUN's parent)
                     raise NotSupported("parent.frame() of a function a builtin called")
@@ -818,22 +1068,18 @@ def _caller(sess, frame):
 
 def nargs(sess, call, args):
     frame = sess.frame
-    if frame is None:
+    if frame is None or frame.left:
         return RVector("integer", [None])
     if not isinstance(frame, _Frame):
         raise NotSupported("nargs() in an environment that isn't a function's")
-    if frame.via_recall:
-        # (R counts Recall()'s arguments; Rill keeps the first call's)
-        raise NotSupported("nargs() in a function Recall() called")
-    if any(isinstance(a, Sym) and a.name == "..." for _, a in frame.call.args):
-        raise NotSupported("nargs() of a call passing ...")
-    return RVector("integer", [len(frame.call.args)])
+    # (the arguments given, an empty one and each of a forwarded ... counted: R 4.5.3)
+    return RVector("integer", [len(frame.actuals)])
 
 
 def _count(sess, frame, every, what):
     """(every binding, the names order() will give), counted without a copy."""
-    bindings = _bindings(sess, frame, what)
-    return len(bindings), sum(1 for k in bindings if every or not k.startswith("."))
+    names = names_of(frame, _bindings(sess, frame, what))
+    return len(names), sum(1 for k in names if every or not k.startswith("."))
 
 
 def order_temps(total):
@@ -870,6 +1116,8 @@ def as_list(sess, call, args):
         method = Lang(sym("as.list.environment"), [call.args[0]]) if call is not None and call.args else None
         values = [_forced_member(sess, bindings, k, method, ["as.list", "as.list.environment"], "as.list()")
                   for k in names]
+        if getattr(frame, "older", None):
+            values = frame.values_of(names, values)
         pairs = sorted(zip(names, values), key=lambda p: key(p[0])) if srt else list(zip(names, values))
         sess.visible = True
         return RList([v for _, v in pairs], {"names": RVector("character", [k for k, _ in pairs])} if pairs else None)
@@ -882,7 +1130,7 @@ def _forced_member(sess, bindings, k, call, frames, what):
     try:
         return _value(sess, bindings[k])
     except RError as err:
-        if call is not None and err.call is None:
+        if call is not None and err.call is None and not err.message.startswith("object '"):
             err.call = call
             err.frames = frames
         raise
@@ -898,15 +1146,20 @@ def _as_list_value(x, args):
     if isinstance(x, RList) and not (x.attrs and "class" in x.attrs):
         return x
     if isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"}):
-        with mem.reserve(len(x.data), "list"):
+        from .assign import ELEMENT_BYTES
+        with mem.reserve(len(x.data), "list", extra_bytes=ELEMENT_BYTES * len(x.data)):
             return RList([RVector(x.type, [e]) for e in x.data], dict(x.attrs) if x.attrs else None)
+    from .dates import elements, is_time
+    if is_time(x):
+        return elements(x)
     raise NotSupported("as.list() of this kind of value")
 
 
 def eapply(sess, call, args):
     from .apply import _args, _condition, _force, _invoke, _target
     # (frame_call: an error a promise raises without a call is under eapply()'s, as R names it)
-    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target), frame_call=call)
+    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target), frame_call=call,
+                    depth=1)
 
 
 def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
@@ -917,6 +1170,7 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
     env = yield from _force(vals["env"], call)
     if not isinstance(env, REnv):
         raise RError("argument must be an environment", call)
+    from .apply import FUN_ARGS
     frame = _frame(sess, env, call, "eapply()")
     every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
     use = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
@@ -934,9 +1188,11 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
             if isinstance(v, _Promise):
                 v = yield v
             values.append(v)
+        if getattr(frame, "older", None):
+            values = frame.values_of(names, values)
         out = []
         for v in values:
-            out.append((yield _invoke(target, [(None, v)], extra)))
+            out.append((yield _invoke(target, [(None, v)], extra, written=FUN_ARGS)))
         return RList(out, {"names": RVector("character", names)} if use else None)
 
 
@@ -944,7 +1200,12 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
 
 def env_dollar(sess, x, name):
     """x$name and x[["name"]] of an environment: its own binding, else NULL."""
-    bindings = _bindings(sess, _frame(sess, x, None, "$"), "$")
+    frame = _frame(sess, x, None, "$")
+    if isinstance(frame, PathFrame) and not _maybe_r(name):
+        from .packages import DEFAULT
+        if frame.name[8:] in DEFAULT:
+            return NULL
+    bindings = _bindings(sess, frame, "$")
     v = bindings.get(name, NULL)
     if v is MISSING:
         raise NotSupported("$ of a missing argument")
@@ -991,7 +1252,8 @@ def env_names(sess, x):
 
 
 def env_length(sess, x):
-    return RVector("integer", [len(_bindings(sess, _frame(sess, x, None, "length()"), "length()"))])
+    frame = _frame(sess, x, None, "length()")
+    return RVector("integer", [len(names_of(frame, _bindings(sess, frame, "length()")))])
 
 
 def _closure(f, name):
@@ -1007,6 +1269,7 @@ def _closure(f, name):
 
 
 ENTRIES = {"new.env": new_env, "list2env": list2env, "as.environment": as_environment, "local": local,
+           "pos.to.env": pos_to_env,
            "assign": assign, "get": get, "get0": get0, "mget": mget, "delayedAssign": delayed_assign,
            "is.environment": is_environment, "globalenv": globalenv, "emptyenv": emptyenv, "baseenv": baseenv,
            "environmentName": environment_name, "parent.env": parent_env, "topenv": topenv,

@@ -19,7 +19,7 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .values import MISSING, NULL, RVector, cplx_na, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
@@ -560,6 +560,8 @@ class _Arg:
 
     def convert(self, sess, call, spec, conv):
         v = self.v
+        if self.type == "complex" and conv != "s":
+            self.refuse_complex(conv, call)
         if conv in "dixXo" and self.type == "double":
             # (a double for an integer conversion is taken if every element is NA or a whole number of integer range,
             # -2^31 being NA with a warning: sprintf("%d", 2147483648) errs, sprintf("%d", -2147483648) is "NA")
@@ -578,10 +580,19 @@ class _Arg:
         elif conv == "s" and self.type != "character":
             self.type = "character"
 
+    def refuse_complex(self, conv, call):
+        """A complex value is taken by %s alone, as as.character() writes it (R 4.5.3)."""
+        if conv in "feEgGaA":
+            # (R takes its real part, with a warning)
+            raise NotSupported("sprintf()'s %%%s of complex values" % conv)
+        raise RError("unsupported type", call)
+
     def pieces(self, i, spec, text, flags, width, prec, call, kind=None):
         conv = spec.group("conv")
         e = self.v.data[i % len(self.v.data)]
         t = self.type if kind is None else kind
+        if t == "complex":
+            self.refuse_complex(conv, call)
         nonfinite_float = (conv in "feEgGaA" and t == "double"
                            and (e is None or e != e or abs(e) == math.inf))
         if prec is not None and prec < 0 and not nonfinite_float:
@@ -733,7 +744,7 @@ def _sprintf_bytes(p):
 def sprintf(sess, call, args):
     fmt_v = _arg(args, "fmt")
     if not (isinstance(fmt_v, RVector) and fmt_v.type == "character"):
-        raise NotSupported("sprintf(fmt =) other than character")
+        raise RError("'fmt' is not a character vector", call)
     vals = [v for name, v in args if name != "fmt"]
     if any(v is NULL for v in vals):
         return RVector("character", [])
@@ -744,7 +755,7 @@ def sprintf(sess, call, args):
     if min(lens) == 0:
         return RVector("character", [])
     for v in vals:
-        if v.type not in _USE:
+        if v.type not in _USE and v.type != "complex":
             raise NotSupported("sprintf() of %s values" % v.type)
     n = max(lens)
     # (every argument recycles to the longest only if its length divides it: R 4.5.3, sprintf("%d:%d", 1:2, 1:3))
@@ -899,12 +910,6 @@ def _scipen(v, sess, call):
     return int(e), True
 
 
-# the call R names in format()'s errors and warnings: format.default's call to prettyNum, whose deparse R cuts after
-# its first line (R 4.5.3: "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : ", then
-# "Calls: format -> format.default -> prettyNum"); only that line is ever shown
-_FORMAT_CALL = []
-
-
 def format_(sess, call, args):
     x = _arg(args, "x")
     if has_class(x, "Date"):
@@ -916,10 +921,8 @@ def format_(sess, call, args):
         from .dates import format_date
         return format_date(sess, call, args)
     if has_class(_arg(args, "x"), "difftime"):
-        raise NotSupported("format() of a difftime value")
-    if not _FORMAT_CALL:
-        from .parse import parse
-        _FORMAT_CALL.append(parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0])
+        from .dates import format_duration
+        return format_duration(sess, call, args)
     # (strings are formatted in format.default itself, which R's errors then name: R 4.5.3, format("abc", width =
     # NA) is "Error in format.default("abc", width = NA)", with "Calls: format -> format.default")
     x = _arg(args, "x")
@@ -927,7 +930,7 @@ def format_(sess, call, args):
         from .values import Lang, sym
         where, frames = Lang(sym("format.default"), call.args), ("format", "format.default")
     else:
-        where, frames = _FORMAT_CALL[0], ("format", "format.default", "prettyNum")
+        where, frames = PLAIN, ("format", "format.default", "prettyNum")
     try:
         return _format(sess, where, args)
     except RError as e:

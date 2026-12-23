@@ -1,0 +1,283 @@
+{
+ "cases": [
+  {
+   "id": "boxplot-empty-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid first argument \nerror: invalid first argument \n"
+  },
+  {
+   "id": "boxplot-undrawn-notch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-add",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-ann",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-varwidth",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-pars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-horizontal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "boxplot-undrawn-log-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "type-n-col-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "col-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "axis-logical-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 1 2 3\n[1] 1 2 3\n[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1 2 3\n"
+  },
+  {
+   "id": "layout-zero-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  NaN 5.16\n[1]       Inf      -Inf 0.1457143 0.8828571\n[1] 1 1 0 1\n[1] 0 7\n"
+  },
+  {
+   "id": "layout-zero-width-plots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\nerror: outer margins too large (figure region too small) \n[1] 1 1 1 2\n"
+  },
+  {
+   "id": "layout-limit-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many columns in layout, limit 200 \n"
+  },
+  {
+   "id": "layout-limit-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many rows in layout, limit 200 \n"
+  },
+  {
+   "id": "layout-limit-cells",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many cells in layout, limit 10007 \n"
+  },
+  {
+   "id": "layout-limit-rows-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: too many rows in layout, limit 200 \n"
+  },
+  {
+   "id": "layout-limit-reached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 200\n[1] 200\n[1] 10000\n"
+  },
+  {
+   "id": "margins-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \nerror: figure margins too large \n[1] 1 2 1 2\n"
+  },
+  {
+   "id": "margins-layout-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\nerror: figure margins too large \n[1] 1 1 1 2\n"
+  },
+  {
+   "id": "margins-mfrow-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-barplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-boxplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-hist",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-curve",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-matplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mfrow-colour",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n[1] 9 1 9 1\n"
+  },
+  {
+   "id": "margins-mar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n"
+  },
+  {
+   "id": "margins-oma",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: figure margins too large \n"
+  },
+  {
+   "id": "margins-just-fit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "formula-subset-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.16  4.16 -0.16  4.16\nerror: need finite 'xlim' values \nerror: need finite 'xlim' values \nerror: need finite 'ylim' values \n"
+  },
+  {
+   "id": "plot-nothing-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: need finite 'ylim' values \nerror: need finite 'xlim' values \nerror: need finite 'xlim' values \nerror: need finite 'ylim' values \n[1] 0.568 1.432 0.568 1.432\n[1] -0.04  1.04 -0.04  1.04\n"
+  },
+  {
+   "id": "factor-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.42 2.58 3.92 6.08\n"
+  },
+  {
+   "id": "formula-label-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 3.92 6.08\n"
+  },
+  {
+   "id": "legend-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \nerror: argument \"legend\" is missing, with no default \n[1] 0.175375\n[1] 0.175375\n[1] 0.175375\n"
+  },
+  {
+   "id": "table-type-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: invalid plot type \n[1] 1 2\n"
+  },
+  {
+   "id": "unread-qqnorm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 5\n"
+  },
+  {
+   "id": "unread-qqplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 5\n"
+  },
+  {
+   "id": "unread-matplot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 6\n[1] 7\n"
+  },
+  {
+   "id": "unread-legend",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n[1] 24\n[1] 25\n[1] 26\n"
+  },
+  {
+   "id": "wrapped-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 0.2511628\n[1] 0.92 3.08 0.88 4.12\n[1] 0.92 3.08 0.92 3.08\n[1] 0.1666667 0.5000000 0.8333333\n"
+  },
+  {
+   "id": "ppoints-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  n \n0.5 \n[1] 0.2777778 0.7222222\n[1] 0.2777778 0.7222222\n"
+  },
+  {
+   "id": "ppoints-unread",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\nnumeric(0)\nerror: used \n"
+  },
+  {
+   "id": "ppoints-a",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.0 0.5 1.0\n[1] NaN\n[1] -Inf  NaN  Inf\n[1] 0.3333333 0.5000000 0.6666667\n[1] -Inf -Inf  NaN  Inf  Inf\n"
+  },
+  {
+   "id": "label-descending",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4:1\"\n[1] \"4:3\"\n[1] \"2:-2\"\n[1] \"1:4\"\n[1] \"c(4L, 2L)\"\n[1] \"c(1L, 2L, 1L)\"\n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

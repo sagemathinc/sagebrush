@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session, Shortened
+from .eval import NotSupported, RError, Session, Shortened, is_plain
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -34,10 +34,13 @@ def _error_text(message, call, frames=None, scipen=None):
     """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
     first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
-    from .eval import PLAIN
-    if call is None or call is PLAIN:
+    if call is None or is_plain(call):
         return "Error: " + message
-    head = "Error in %s : " % fmt.deparse_call_line(call, scipen=scipen)
+    line = fmt.deparse_call_line(call, scipen=scipen)
+    if ("<vector>" in line or "<object>" in line) and fmt.warning_call(call) is None:
+        # (a value R writes and Rill doesn't deparse yet: refused, never a placeholder for it)
+        raise NotSupported("an error that names a call with this kind of value")
+    head = "Error in %s : " % line
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
@@ -70,6 +73,18 @@ def _calls_line(frames):
         if i and isinstance(frames[i], Shortened) and len(line.encode("utf-8")) <= SHOW_N_CALLS:
             return None
     return line
+
+
+def _shown_message(e):
+    """The message as the top-level error report shows it: its own final newline ends the line (R 4.5.3: stop("a\\n")
+    prints one), and a long one is cut, on a character, to 1000 bytes with "Error: ", or 991 under a call."""
+    m = e.message
+    if len(m) > 240:
+        limit = 993 if e.call is None else 991
+        b = m.encode("utf-8", "surrogatepass")
+        if len(b) > limit:
+            return b[:limit].decode("utf-8", "ignore")
+    return m.removesuffix("\n")
 
 
 def _warning_lines(sess):
@@ -340,7 +355,7 @@ def _run_statements(sess, src, write_err, error):
         try:
             expr = parser.statement()
         except ParseError as e:
-            return fail(e.message, _error_text(e.message, e.call, scipen=sess.options["scipen"]) + "\n")
+            return fail(e.message, _error_text(e.message.removesuffix("\n"), e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
@@ -352,9 +367,16 @@ def _run_statements(sess, src, write_err, error):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
+            if not hasattr(e, "top_level") and e.call is not None and not is_plain(e.call) and fmt.warning_call(e.call) is None:
+                # (a call of values, do.call(data.frame, list(1:2, 1:3)): R shows the function's own source there)
+                what = _not_supported("an error in a call made with values")
+                return fail(what[len("Error: "):], what + "\n")
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+            try:
+                text = (e.top_level() if hasattr(e, "top_level") else
+                        _error_text(_shown_message(e), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+            except NotSupported as n:
+                return fail(_not_supported(n.what)[len("Error: "):], _not_supported(n.what) + "\n")
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

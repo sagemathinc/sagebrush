@@ -3,9 +3,9 @@
 them (rill-more), so Rill's start carries only the registry."""
 import collections
 
-from .eval import Callback, LazyArg, NotSupported, RError, _Literal, _Promise
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, _Literal, _Promise
 from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
-from .values import MISSING, Lang, RBuiltin, RVector, Sym, lgl, sym
+from .values import MISSING, Lang, RBuiltin, RVector, Sym, lgl
 
 
 class Namespace:
@@ -96,16 +96,11 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
 
 def attached_names(sess):
     """The attached packages, newest first and base last, as library() returns them."""
-    # (the packages only: an attached data frame, list or environment, searchpath.Database, isn't one)
-    return RVector("character", [n for n in sess.attached if isinstance(n, str)] + list(DEFAULT))
+    # (an attached data frame, list or environment, searchpath.Database, is one when its name says so, R 4.5.3)
+    return RVector("character", [n if isinstance(n, str) else n.name[8:] for n in sess.attached
+                                 if isinstance(n, str) or n.name.startswith("package:")] + list(DEFAULT))
 
 
-# (require()'s warning is library()'s, from the call require makes, R 4.5.3)
-_REQUIRE_CALL = Lang(sym("library"), [(None, sym("package")), ("lib.loc", sym("lib.loc")), ("character.only", lgl([True])),
-                                      ("logical.return", lgl([True])), ("warn.conflicts", sym("warn.conflicts")),
-                                      ("quietly", sym("quietly")), ("mask.ok", sym("mask.ok")),
-                                      ("exclude", sym("exclude")), ("include.only", sym("include.only")),
-                                      ("attach.required", sym("attach.required"))])
 _LENGTH = "'package' must be of length 1"
 
 
@@ -252,7 +247,7 @@ def _require(sess, call, args):
         raise NotSupported("package '%s'" % name)
     elif name not in PACKAGES:
         if not quietly:
-            sess.warn("there is no package called %s" % _quote(sess, name), _REQUIRE_CALL)
+            sess.warn("there is no package called %s" % _quote(sess, name), PLAIN)
     else:
         try:
             yield from _attach_flags(sess, args, call, name)
@@ -284,18 +279,10 @@ def _suppress(sess, call, args):
         sess.suppress_startup -= 1
 
 
-# (R evaluates suppressPackageStartupMessages()'s expr inside this call of its own, which its errors and warnings
-# name, R 4.5.3)
-_HANDLERS = 'withCallingHandlers(expr, packageStartupMessage = function(c) tryInvokeRestart("muffleMessage"))'
-_HANDLERS_CALL = []
-
-
 def suppress_startup(sess, call, args):
-    if not _HANDLERS_CALL:
-        from .parse import parse
-        _HANDLERS_CALL.append(parse(_HANDLERS)[0])
-    return Callback(_suppress(sess, call, args), preserve_visibility=True, frame_call=_HANDLERS_CALL[0],
-                    frame_names=("suppressPackageStartupMessages", "withCallingHandlers"))
+    # (an error or a warning in expr is under a call of R's own code: no call shown)
+    return Callback(_suppress(sess, call, args), preserve_visibility=True, frame_call=PLAIN,
+                    frame_names=("suppressPackageStartupMessages", "withCallingHandlers"), depth=2)
 
 
 ENTRIES = {"library": library, "require": require, "suppressPackageStartupMessages": suppress_startup}

@@ -11,7 +11,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, settled
+from .eval import EMPTY_DOT, PLAIN, TEXT_ORDER, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, plain_call, settled
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -122,6 +122,9 @@ def matrix(sess, call, args):
     """matrix(data, nrow, ncol, byrow, dimnames): data recycled in column order (row order with byrow)."""
     a = dict(args)
     data = a.get("data", RVector("logical", [None]))
+    if isinstance(data, RVector) and data.attrs and "class" in data.attrs:
+        from .dates import numbers
+        data = numbers(data)
     _atomic(data, "matrix()")
     vals = data.data
     n = len(vals)
@@ -334,6 +337,7 @@ def bind(sess, call, args, cols):
     then); otherwise it is dropped, though its type still counts.  The whole peak is reserved before anything
     is copied (§8.5)."""
     from .base import coerce
+    from .eval import argument_expr
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":
@@ -341,9 +345,14 @@ def bind(sess, call, args, cols):
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
         if v is not NULL:
+            if isinstance(v, RVector) and v.attrs and "class" in v.attrs:
+                from .dates import numbers
+                v = numbers(v)
             _atomic(v, "cbind/rbind")
         if tag is None:
-            e = call.args[i][1]
+            e = argument_expr(call.args[i][1])
+            if e is None:
+                raise NotSupported("cbind/rbind() called by this function")
             tag = e.name if isinstance(e, Sym) else None
         parts.append((i + 1, tag, v))
     typed = [v for _, _, v in parts if v is not NULL]
@@ -359,7 +368,10 @@ def bind(sess, call, args, cols):
             if ext is None:
                 ext = e
             elif e != ext:
-                raise RError("number of %s of matrices must match (see arg %d)" % ("rows" if cols else "columns", k), call)
+                err = RError("number of %s of matrices must match (see arg %d)" % ("rows" if cols else "columns", k), call)
+                # (its own frame on the "Calls:" line, under the caller's name: "Calls: Reduce -> f", R 4.5.3)
+                err.frames = ["cbind" if cols else "rbind"]
+                raise err
     matrices = ext is not None
     if ext is None:
         ext = max(len(v.data) for v in typed)
@@ -1055,8 +1067,7 @@ def preflight_det(call, plan):
     evaluated (R 4.5.3: det({ cat("forced"); matrix(1) }, logarithm = FALSE) prints nothing)."""
     if any(formal is None and name == "logarithm" for (name, _), formal in zip(call.args, plan or [])):
         err = RError('formal argument "logarithm" matched by multiple actual arguments',
-                     Lang(sym("determinant"), [(None, sym("x")), ("logarithm", RVector("logical", [True])),
-                                               (None, sym("..."))]))
+                     PLAIN)
         err.frames = ["det"]
         raise err
 
@@ -1068,12 +1079,11 @@ def det(sess, call, args):
     # (det(x, ...) passes its dots to determinant(x, logarithm = TRUE, ...), which ignores them, never forced; a
     # second logarithm is preflight_det's error)
     x = dict(args)["x"]
-    head = Lang(sym("determinant.matrix"), [(None, sym("x")), ("logarithm", RVector("logical", [True])), (None, sym("..."))])
     if isinstance(x, RVector) and dims(x) is not None and dims(x)[0] != dims(x)[1]:
-        raise RError("'x' must be a square matrix", head)
+        raise RError("'x' must be a square matrix", PLAIN)
     if dims(x) is None:
         raise NotSupported("det() of a vector")
-    n, data = _square(x, head, "determinant.matrix")
+    n, data = _square(x, PLAIN, "determinant.matrix")
     if n == 0:
         return RVector("double", [1.0])
     # (x as an array, and the factorization's own copy of it)
@@ -1346,7 +1356,7 @@ def _in_outer(err):
 
 
 def outer(sess, call, args):
-    """outer(X, Y, FUN = "*", ...), as R's closure computes it: "*" as tcrossprod(as.vector(X), as.vector(Y));
+    """outer(X, Y, FUN = "*", ...), as ?outer describes it: "*" as as.vector(X) %*% t(as.vector(Y));
     any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
     the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names."""
     x = y = fun = None
@@ -1361,25 +1371,25 @@ def outer(sess, call, args):
         else:
             extra.append((name, v))
     if isinstance(fun, RBuiltin) and fun.name == "eigen":
-        # (R's dim(robj) <- c(dX, dY) on eigen's list dispatches to any dim<- method, which Rill doesn't. Before the
+        # (R's dim<- on eigen's list dispatches to any dim<- method, which Rill doesn't. Before the
         # operands are checked, FUN runs or anything is forced, outer() behaves as on track/r, where the missing
         # eigen was an error tryCatch() catches; #3593)
         raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet", call))
     if fun is None or fun is MISSING:
         fun = RVector("character", ["*"])
     if isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == [None]):
-        # (R's own test of FUN, if (is.character(FUN) && FUN == "*") { ... }, meets the NA)
-        test = Lang(sym("&&"), [(None, Lang(sym("is.character"), [(None, sym("FUN"))])),
-                                (None, Lang(sym("=="), [(None, sym("FUN")), (None, RVector("character", ["*"]))]))])
-        raise _in_outer(RError("missing value where TRUE/FALSE needed",
-                               Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, sym("..."))]))])))
+        raise _in_outer(RError("missing value where TRUE/FALSE needed", PLAIN))
     if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) != 1:
-        # (the same test of a character FUN: sum <- c("a", "b"); outer(1, 2, sum) is an error, R 4.5.3)
+        # (a character FUN of another length: sum <- c("a", "b"); outer(1, 2, sum) is an error, R 4.5.3)
         raise RError("'length = %d' in coercion to 'logical(1)'" % len(fun.data) if fun.data
                      else "missing value where TRUE/FALSE needed", PLAIN)
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
+    if star and any(isinstance(v, RVector) and v.attrs and "class" in v.attrs for v in (x, y)):
+        # (as.vector() of each: a Date's or time difference's numbers, a plain matrix, R 4.5.3)
+        from .dates import numbers
+        x, y = numbers(x), numbers(y)
     for v in (x, y):
         if v is not NULL and not isinstance(v, RVector):
             raise NotSupported("outer() of this kind of value")
@@ -1410,13 +1420,18 @@ def outer(sess, call, args):
 PRIMITIVE_SUMMARIES = frozenset(("sum", "prod", "min", "max", "range"))
 
 
+# (outer()'s ... in the call it applies FUN under)
+DOTS = Sym("...")
+
+
 def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
-    """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now,
+    """FUN on the extended operands, as R calls it: the extra arguments, unevaluated until now,
     evaluated first (a nested outer forces them as R does), then a function's arguments matched and an
-    operator's count checked; errors and warnings under FUN(X, Y, ...), "Calls: outer -> FUN" from
-    inside a closure; the result's own attributes kept under its new dim."""
+    operator's count checked; errors and warnings under no call, R's being one of its own
+    code; the result's own attributes kept under its new dim."""
     from .args import Closure
-    fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
+    fun_call = plain_call("FUN")
+    own = lambda c: PLAIN if c is None or any(e is DOTS for _, e in c.args) else c
     if x is NULL:
         xr = NULL if not nx * ny else xr
     if y is NULL:
@@ -1426,10 +1441,13 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
     if name in ("rm", "with"):
-        # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
+        # (they read their arguments as language, which R hands them under names of its own: refused)
         raise NotSupported("outer(FUN = %s)" % name)
-    # Nested outer, warning and pretty need their own argument order.
-    lazy = name in ("outer", "warning", "pretty")
+    if any((v.expr if isinstance(v, LazyArg) else v) in (MISSING, EMPTY_DOT) for _, v in extra):
+        # (R passes it on to FUN, which dispatches on it or counts it)
+        raise NotSupported("outer() with an empty argument for FUN")
+    # Nested outer, warning, pretty and the text functions need their own argument order.
+    lazy = name in ("outer", "warning", "pretty") or name in TEXT_ORDER
     if not lazy:
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
@@ -1460,16 +1478,21 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
             n, v = actual[j]
             actual[j] = (n, force_arg(sess, v))
     actual = _named(actual, plan)
-    # (applied as the function itself, which may read its own name, but reported under FUN(X, Y, ...), the call
-    # R makes, its warnings without a call at top level included)
-    as_call = Lang(sym(name), fun_call.args)
+    # (applied as the function itself, which may read its own name, but reported under no call: DOTS marks every call made
+    # from this one, a method's too)
+    as_call = Lang(sym(name), [(None, sym("X")), (None, sym("Y")), (None, DOTS)])
     seen = len(sess.warnings)
     try:
         r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
             sess._apply(f, as_call, actual))
     except RError as err:
-        if err.call is as_call or err.call is None:
-            err.call = fun_call
+        if name == "stop":
+            # (its error is under outer's own call, or none: R 4.5.3)
+            if not err.callless:
+                err.call, err.frames = call, ["FUN"]
+                raise _in_outer(err)
+            raise
+        err.call = own(err.call)
         # (a builtin may set its frames as a tuple)
         frames = list(err.frames or [])
         if frames[:1] == [name]:
@@ -1481,16 +1504,14 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         raise _in_outer(err)
     finally:
         if name != "warning":  # call.=FALSE deliberately leaves the call empty
-            sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
-    dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
-                                (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
+            sess.warnings[seen:] = [(own(c), m) for c, m in sess.warnings[seen:]]
     if r is NULL:
-        raise _in_outer(RError("attempt to set an attribute on NULL", dim_call))
+        raise _in_outer(RError("attempt to set an attribute on NULL", PLAIN))
     if not isinstance(r, RVector):
         raise NotSupported("outer() whose FUN returns this kind of value")
     if len(r.data) != nx * ny:
         raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r.data)),
-                               dim_call))
+                               PLAIN))
     out = _outer_result(r.type, r.data, nx, ny, xn, yn)
     if r.attrs:
         # (the result's other attributes stay, R 4.5.3: outer(1, 1:2, "factor") is a factor; its names don't)
@@ -1574,7 +1595,7 @@ def _bound_function(sess, name):
                 raise RError(NESTED_TOO_DEEPLY) from None
         if isinstance(target, (RBuiltin, RClosure)):
             return target
-        if owner is None:
+        if owner is None or target is None:
             return None
         frame = owner.parent
 
@@ -1605,38 +1626,33 @@ def _match_fun(sess, fun, written=None):
         from .eval import _later
         if _later(name):
             raise NotSupported("outer(FUN = \"%s\")" % name)
-        get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
-                                ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
-        err = RError("object '%s' of mode 'function' was not found" % name, get)
+        err = RError("object '%s' of mode 'function' was not found" % name, PLAIN)
         err.frames = ["outer", "match.fun", "get"]
         raise err
     from .apply import deparsed
     text = None if isinstance(fun, RClosure) else deparsed(fun if written is None or isinstance(written, Sym) else written)
     if text is None:
         raise NotSupported("outer(FUN =) of this kind of value")
-    err = RError("'%s' is not a function, character or symbol" % text, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+    err = RError("'%s' is not a function, character or symbol" % text, PLAIN)
     err.frames = ["outer", "match.fun"]
     raise err
 
 
 def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
-    """FUN = "*": tcrossprod(as.vector(X), as.vector(Y)), so a product is summed onto 0 (outer(0, -1) is 0, not
+    """FUN = "*": the matrix product as.vector(X) %*% t(as.vector(Y)) (?outer), so a product is summed onto 0 (outer(0, -1) is 0, not
     -0), integers and logicals as doubles, complex as complex."""
     from .base import _cplx_op
     for v in (x, y) if x is NULL or y is not NULL else (x,):
         cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
         if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None:
-            av = lambda n: Lang(sym("as.vector"), [(None, sym(n))])
             err = RError("requires numeric/complex matrix/vector arguments",
-                         Lang(sym("tcrossprod"), [(None, av("X")), (None, av("Y"))]))
+                         PLAIN)
             err.frames = ["outer"]
             raise err
     if y is NULL:
         # (tcrossprod(x, NULL) is tcrossprod(x), x's own products: R's dim<- then wants length(X) * 0 of them)
         if nx:
-            dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
-                                        (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
-            raise _in_outer(RError("dims [product 0] do not match the length of object [%d]" % (nx * nx), dim_call))
+                    raise _in_outer(RError("dims [product 0] do not match the length of object [%d]" % (nx * nx), PLAIN))
         return _outer_result("complex" if xs.type == "complex" else "double", [], 0, 0, xn, None)
     cplx = "complex" in (xs.type, ys.type)
     t = "complex" if cplx else "double"
@@ -1917,9 +1933,12 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts, quote=True):
+def print_matrix(x, write, opts, quote=True, right=False, limit=None):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
-    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width."""
+    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width.  Strings and the names above
+    them are left-justified, or right-justified with right, where a [,j] stays left-justified (R 4.5.3).  limit
+    (max.print, 1 or more, of a matrix it shortens): the first limit columns at most, and as many whole rows as limit
+    entries hold, one at least, each column as wide as with every row, then a line counting what is left out."""
     nr, nc = dims(x)
     if nr == 0 and nc == 0:
         write("<0 x 0 matrix>\n")
@@ -1931,7 +1950,12 @@ def print_matrix(x, write, opts, quote=True):
         ["[,%d]" % (j + 1) for j in range(nc)]
     if rn is not None:
         rn = RVector("character", [None if s is None else fmt.escape_string(s, "") for s in rn.data])
-    cols = _column_strings(x, nr, nc, opts, quote)
+    shown_nr, shown_nc = nr, nc
+    if limit is not None and (nr * nc > limit or nc > limit):
+        shown_nc = min(nc, limit)
+        shown_nr = min(nr, max(1, limit // nc))
+    heads = heads[:shown_nc]
+    cols = _column_strings(x, nr, shown_nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
     if titles is not None:
@@ -1945,16 +1969,40 @@ def print_matrix(x, write, opts, quote=True):
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
     # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
     # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
-                         titles=titles, strict=True)
+    left = x.type == "character"
+    print_columns(nr, rn, heads, cols, write, opts.width, left=left and not right, empty=empty,
+                  left_head=left and cn is None, titles=titles, strict=True, rows=shown_nr)
+    omitted = ["%d %s%s" % (k, what, "" if k == 1 else "s")
+               for k, what in ((nr - shown_nr, "row"), (nc - shown_nc, "column")) if k]
+    if omitted:
+        write(" [ reached 'max' / getOption(\"max.print\") -- omitted %s ]\n" % " and ".join(omitted))
+    return True
+
+
+def print_cut(sess, v, opts, limit, right=False):
+    """A matrix max.print shortens (print_matrix's limit): True if v is one, printed."""
+    if not set(v.attrs) <= {"dim", "dimnames"}:
+        return False
+    d = v.attrs["dim"].data
+    if len(d) != 2 or (len(v.data) <= limit and d[1] <= limit) or not d[1]:
+        return False
+    if not limit:
+        # (R 4.5.3 writes the row labels alone and counts one row omitted)
+        raise NotSupported("printing a matrix with max = 0")
+    from .base import _print_reservation
+    # (R formats every row, so that the columns shown are as wide as the whole matrix's)
+    with _print_reservation(v):
+        print_matrix(v, sess.write_out, opts, right=right, limit=limit)
+    return True
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
-                  titles=None, strict=False):
+                  titles=None, strict=False, rows=None):
     """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of
     named dimnames), each block starts with a line of the columns' title, then the rows' title before the column
     heads, the row labels indented by two (as a table prints, R 4.5.3).  strict: a line must be narrower than
-    width (a matrix's rule); otherwise a line of exactly width fits when there are rows."""
+    width (a matrix's rule); otherwise a line of exactly width fits when there are rows.  rows: only the first so
+    many are written, every row still counting for the widths."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
@@ -1991,7 +2039,7 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
             write(" " * rw + titles[1] + "\n")
         write((corner or " " * rw) + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
                                              for j in range(j0, j1)) + "\n")
-        for i in range(nr):
+        for i in range(nr if rows is None else rows):
             write(rlab[i] + "".join(spacer + fmt._pad(cols[j][i], widths[j], left) for j in range(j0, j1)) + "\n")
         j0 = j1
     return True

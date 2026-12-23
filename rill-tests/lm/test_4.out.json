@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "perfect-int-ones",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.0000000000000001e-15\"\n"
+  },
+  {
+   "id": "perfect-int-mix",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.5968719422671311e-15\"\n"
+  },
+  {
+   "id": "perfect-int-zero",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.0954451150103323e-15\"\n"
+  },
+  {
+   "id": "perfect-int-big",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"2.2803508501982762e-10\"\n"
+  },
+  {
+   "id": "perfect-int-tiny",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.5968719422671316e-24\"\n"
+  },
+  {
+   "id": "perfect-noint-ones",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.0000000000000001e-15\"\n"
+  },
+  {
+   "id": "perfect-noint-mix",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.5968719422671313e-15\"\n"
+  },
+  {
+   "id": "perfect-noint-big",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"2.2803508501982764e-10\"\n"
+  },
+  {
+   "id": "perfect-only-zero",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.0954451150103325e-15\"\n"
+  },
+  {
+   "id": "perfect-only-tiny",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"1.5968719422671315e-24\"\n"
+  },
+  {
+   "id": "perfect-weights",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(below) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] \"2.9087989121132302e-15\"\n"
+  },
+  {
+   "id": "alone-r2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "perfect-zero-residuals-overflow",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(m) : essentially perfect fit: summary may be unreliable\n",
+   "stdout": "[1] 0\n"
+  }
+ ],
+ "file": "rill-tests/lm/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

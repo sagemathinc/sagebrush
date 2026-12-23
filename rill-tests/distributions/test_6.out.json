@@ -1,0 +1,181 @@
+{
+ "cases": [
+  {
+   "id": "d6-midpoint-lower",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "d6-midpoint-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "d6-midpoint-beside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n[1] 1 0\n"
+  },
+  {
+   "id": "d6-near-one-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 371 373 373 374\n[1] 495909 495956 495967 495990\n"
+  },
+  {
+   "id": "d6-near-one-lower",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 624 623 623 623\n[1] 503930 503925 503923 503919\n"
+  },
+  {
+   "id": "d6-near-one-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 499995908650 499995956410 499996152023 499996153522 499996136063\n[6] 499996137973\n[1] 500003930181 500003924955 500003833535 500003832332\n"
+  },
+  {
+   "id": "d6-near-one-quarters",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 0\n[1] 1 1 0\n"
+  },
+  {
+   "id": "d6-three-quarters",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 511 511 511 511\n[1] 499999662755 499999662755 499999662755 499999662755\n"
+  },
+  {
+   "id": "d6-qpois-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "d6-zero-start",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf -Inf\n"
+  },
+  {
+   "id": "d6-zero-qpois-top",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n"
+  },
+  {
+   "id": "d6-zero-qpois-bottom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf -Inf\n"
+  },
+  {
+   "id": "d6-zero-qpois-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n"
+  },
+  {
+   "id": "d6-zero-qpois-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n[1]  Inf -Inf\n"
+  },
+  {
+   "id": "d6-zero-qpois-upper-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n"
+  },
+  {
+   "id": "d6-zero-qbinom-top",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf -Inf\n"
+  },
+  {
+   "id": "d6-zero-qbinom-bottom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf -Inf\n"
+  },
+  {
+   "id": "d6-zero-qbinom-upper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n"
+  },
+  {
+   "id": "d6-zero-qbinom-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf -Inf\n"
+  },
+  {
+   "id": "d6-zero-qbinom-upper-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n"
+  },
+  {
+   "id": "d6-zero-qbinom-prob",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "d6-zero-qpois-support",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d6-zero-dpois",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d6-zero-dbinom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d6-zero-pbinom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d6-zero-ppois",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d6-zero-rounded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] -Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "d6-zero-pnorm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf  Inf -Inf -Inf\n[1] -Inf -Inf  Inf  Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d6-zero-punif-pexp",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] -Inf\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

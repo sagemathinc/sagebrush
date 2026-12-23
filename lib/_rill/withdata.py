@@ -15,10 +15,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 - Errors and warnings inside expr are R's eval()'s: the frames of their "Calls:" line begin with "with ->
   with.default -> eval -> eval", then the R closure whose argument was being evaluated (a generic such as mean
   or median, by its own name), then the error's own (seq -> seq.default).  A lookup that fails, and a warning
-  that would name its caller's call, name eval's call, "eval(substitute(expr), data, enclos = parent.frame())",
-  or the closure's call when its argument was being evaluated (In mean(log10(a))).
+  that would name its caller's call, show no call (R names
+  one of its own code's), or name the closure's call when its argument was being evaluated (In mean(log10(a))).
 - data of another kind: a string or a logical is "invalid 'envir' argument of type 'character'", numbers not of
-  length one "numeric 'envir' arg not of length one", in eval's call with the frames "with -> with.default ->
+  length one "numeric 'envir' arg not of length one", with the frames "with -> with.default ->
   eval".  with() without data is with.default()'s "argument "data" is missing, with no default"; without expr,
   eval's "argument is missing, with no default".
 - break or next inside expr with no loop of its own is eval()'s "no loop for break/next, jumping to top level"
@@ -34,8 +34,8 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import Forcing, LazyArg, NotSupported, RError, _LoopJump, pending_calls
-from .values import NULL, Lang, RList, RVector, sym
+from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, pending_calls
+from .values import NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -46,19 +46,17 @@ is.null is.numeric length list max min names names<- prod range rep seq_along se
 ( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif if""".split())
 
 FRAMES = ("with", "with.default", "eval", "eval")
-EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, sym("expr"))])), (None, sym("data")),
-                               ("enclos", Lang(sym("parent.frame"), []))])
 
 
 def _eval_error(message):
-    err = RError(message, EVAL_CALL)
+    err = RError(message, PLAIN)
     err.frames = FRAMES[:3]
     return err
 
 
-def _closure_frames(calls):
+def _closure_frames(sess, calls):
     """The frames R adds for the calls whose arguments were being evaluated, outermost first: a primitive adds
-    none, a generic its own name (its argument is forced where it dispatches); any other closure is refused."""
+    none, a generic or another closure its own name (its argument is forced where it dispatches)."""
     from .base import METHODS
     out = []
     for c in calls:
@@ -68,9 +66,9 @@ def _closure_frames(calls):
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
-        if name not in METHODS:
+        if name not in METHODS and not sess._r_closure(name):
             raise NotSupported("an error or warning inside with() while %s()'s arguments are evaluated" % name)
-        out.append(METHODS[name][0])
+        out.append(METHODS[name][0] if name in METHODS else name)
     return out
 
 
@@ -79,27 +77,28 @@ def _pending(sess, base):
     return [c for konts in sess.stacks[base:] for c in pending_calls(konts)]
 
 
-def warning_call(sess):
+def warning_call(sess, scopes=None):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
     argument is being evaluated, else eval's; None where a builtin forces its own formal, whose warnings are named
     as outside with() (Session._context_call)."""
     from .base import METHODS
-    for c in reversed(_pending(sess, sess.scopes[-1][1])):
+    scopes = scopes or sess.scopes
+    for c in reversed(_pending(sess, scopes[-1][1])):
         if isinstance(c, Forcing):
             return None
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
-        if name not in METHODS:
+        if name not in METHODS and not sess._r_closure(name):
             raise NotSupported("a warning inside with() while %s()'s arguments are evaluated" % name)
         # (a copy: the generic's own call, which its method's renaming of its warnings doesn't reach)
         return Lang(c.fn, c.args)
-    scope = sess.scopes[-1][0]
+    scope = scopes[-1][0]
     # (subset()'s scopes name their own eval() call: subset.py)
     own = getattr(scope, "eval_call", None)
     if own is not None:
         return own
-    return TRANSFORM_EVAL_CALL if isinstance(scope, TransformScope) else EVAL_CALL
+    return PLAIN
 
 
 class NullScope(dict):
@@ -131,6 +130,55 @@ def _scope(data):
     raise NotSupported("with() of this kind of value")
 
 
+# (the variables of R's functions that call a callback, which its expression would see: lapply(d, with, X) gives lapply's)
+_CALLER_NAMES = frozenset(("X", "FUN", "FUN.VALUE", "USE.NAMES", "simplify", "i", "..."))
+
+
+def _own_expression(sess, expr, data, what):
+    """An expression with() or transform() evaluates.  One that came through a callback's `...`, sapply(frames, with,
+    sum(v)), reaches every call as one promise, but R evaluates it afresh in each, among that frame's columns: here
+    its expression, where the callback was given at top level and names none of the calling function's own
+    variables, which R would find (lapply's X); else it is refused."""
+    if not isinstance(expr, _Promise) or not isinstance(expr.expr, (Sym, Lang, _Promise)):
+        return expr
+    while isinstance(expr.expr, _Promise):
+        expr = expr.expr
+    if not isinstance(expr.expr, (Sym, Lang)):
+        return expr
+    columns = data.attrs.get("names") if isinstance(data, RList) and data.attrs else None
+    if expr.env is not None or sess.frame is not None or _uses(expr.expr, _CALLER_NAMES - set(columns.data if columns else ())):
+        raise NotSupported("%s() called by lapply() or another function's callback" % what)
+    return expr.expr
+
+
+class _DataScope:
+    """scope, a data argument's values, as the innermost scope while its expression runs.  A callback's (alone) is
+    enclosed by the global environment, as lapply's own frame is: with(batch, sapply(frames, with, sum(x > cutoff)))
+    finds the global cutoff, never batch's (R 4.5.3), nor a dplyr verb's columns."""
+    __slots__ = ("sess", "scope", "alone", "held")
+
+    def __init__(self, sess, scope, alone):
+        self.sess, self.scope, self.alone = sess, scope, alone
+
+    def __enter__(self):
+        sess = self.sess
+        self.held = sess.scopes, sess.data_columns
+        if self.alone:
+            sess.scopes, sess.data_columns = [], None
+        sess.scopes.append((self.scope, len(sess.stacks)))
+
+    def __exit__(self, *error):
+        self.sess.scopes.pop()
+        self.sess.scopes, self.sess.data_columns = self.held
+
+
+def _uses(e, names):
+    """Whether e has a symbol among names, or one like ..1."""
+    if isinstance(e, Lang):
+        return _uses(e.fn, names) or any(_uses(a, names) for _, a in e.args)
+    return isinstance(e, Sym) and (e.name in names or _dot_index(e.name) is not None)
+
+
 def _match_expr(call, rest):
     """with()'s expr among the arguments after data, matched as R matches a formal: an exact name first, then a
     unique partial one, then the first unnamed argument; a formal matched twice is R's error in the call.  The
@@ -156,36 +204,45 @@ def with_(sess, call, args):
     expr = _match_expr(call, rest)
     if data is None:
         raise NotSupported("with() without data")
+    given, expr = expr, _own_expression(sess, expr, data, "with")
     # (its environment: a name and a binding per element of data, the vectors themselves shared, never copied;
     # reserved while expr runs, as it lives that long)
     with mem.reserve(len(data.data) if isinstance(data, RList) else 0, "character"):
         scope = _scope(data)
         if expr is None:
-            err = RError("argument is missing, with no default", EVAL_CALL)
+            err = RError("argument is missing, with no default", PLAIN)
             err.frames = FRAMES
             raise err
         if isinstance(scope, dict):
             # (an element named like syntax is a binding R's call lookup sees: eval.SYNTAX_CALLS)
             sess.note_bindings(scope)
-        sess.scopes.append((scope, len(sess.stacks)))
         try:
-            return sess.evaluate(expr)
+            with _DataScope(sess, scope, expr is not given):
+                return sess.evaluate(expr)
+        except (RError, _LoopJump) if expr is not given else ():
+            # (R's frames begin with the callback's: lapply -> FUN -> with.default)
+            raise NotSupported("an error inside with() called by lapply() or another function's callback")
         except _LoopJump:
             # (break or next with no loop inside expr: R's eval() has none to jump to)
-            err = RError("no loop for break/next, jumping to top level", EVAL_CALL)
+            err = RError("no loop for break/next, jumping to top level", PLAIN)
             err.frames = FRAMES
             raise err
         except RError as err:
-            frames = list(FRAMES) + _closure_frames(getattr(err, "pending", None) or ())
+            if err.outside and err.call is None and err.message.startswith("object '"):
+                raise
+            pending = getattr(err, "pending", None) or ()
+            frames = list(FRAMES) + _closure_frames(sess, pending)
             if err.call is None:
                 if not err.message.startswith("object '"):
                     raise NotSupported("this error inside with()")
-                err.call = EVAL_CALL
+                err.call = PLAIN
             elif err.frames is None:
                 # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
                 # primitive none, and a function that isn't found none)
                 name = getattr(err.call.fn, "name", None)
-                if name not in PRIMITIVES and not err.message.startswith("could not find function"):
+                if name not in PRIMITIVES and not err.message.startswith("could not find function") and not any(
+                        c is err.call or getattr(c, "written", None) is err.call for c in pending):
+                    # (a stop() in an argument is under the call it is the argument of, pending already)
                     frames.append(name)
             frames += list(err.frames or ())
             from . import _calls_line
@@ -194,8 +251,6 @@ def with_(sess, call, args):
             err.frames = tuple(frames)
             err.pending = None
             raise
-        finally:
-            sess.scopes.pop()
 
 
 # ---------------------------------------------------------------- transform()
@@ -207,12 +262,10 @@ def _syntactic(name):
 
 # (data.frame()'s own arguments: given to transform() they are options, not columns)
 _FRAME_OPTIONS = frozenset(("row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"))
-TRANSFORM_EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, Lang(sym("list"), [(None, sym("..."))]))])),
-                                        (None, sym("_data")), (None, Lang(sym("parent.frame"), []))])
 
 
 class TransformScope(dict):
-    """transform()'s scope: its warnings name eval(substitute(list(...)), `_data`, parent.frame()), R 4.5.3."""
+    """transform()'s scope: its warnings show no call, R's being one of its own code's."""
 
 
 def _jumps(e):
@@ -244,6 +297,8 @@ def transform_(sess, call, args):
     if not is_df(data):
         raise NotSupported("transform() of something other than a data frame")
     dots = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "_data"]
+    given, dots = dots, [(n, _own_expression(sess, e, data, "transform")) for n, e in dots]
+    alone = any(a is not b for (_, a), (_, b) in zip(given, dots))
     names = list(data.attrs["names"].data)
     if any(n is None for n, _ in dots):
         raise NotSupported("transform() with an unnamed argument")
@@ -257,13 +312,11 @@ def transform_(sess, call, args):
     n = nrow_of(data)
     with mem.reserve(len(data.data), "character"):
         scope = TransformScope(_scope(data))
-        sess.scopes.append((scope, len(sess.stacks)))
         try:
-            values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
+            with _DataScope(sess, scope, alone):
+                values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
         except (RError, _LoopJump):
             raise NotSupported("an error inside transform()")
-        finally:
-            sess.scopes.pop()
     cols, cnames = list(data.data), list(names)
     for tag, v in values:
         if not isinstance(v, RVector) or (v.attrs and not is_factor(v) and set(v.attrs) - {"names"}):

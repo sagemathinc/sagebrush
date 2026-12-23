@@ -3,91 +3,91 @@
   {
    "id": "lapply-name-not-found",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: lapply -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'noFun' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "lapply-number",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: lapply -> match.fun\nExecution halted\n",
+   "stderr": "Error: '3' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "sapply-null",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : 'NULL' is not a function, character or symbol\nCalls: sapply -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'NULL' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "vapply-list",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : \n  'list(1, \"a\")' is not a function, character or symbol\nCalls: vapply -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'list(1, \"a\")' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-number",
    "status": 1,
-   "stderr": "Error in match.fun(f) : '3' is not a function, character or symbol\nCalls: Map -> match.fun\nExecution halted\n",
+   "stderr": "Error: '3' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "map-name-not-found",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: Map -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'noFun' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mapply-na",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : 'NA' is not a function, character or symbol\nCalls: mapply -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'NA' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "reduce-call",
    "status": 1,
-   "stderr": "Error in match.fun(f) : '1 + 2' is not a function, character or symbol\nCalls: Reduce -> match.fun\nExecution halted\n",
+   "stderr": "Error: '1 + 2' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "filter-symbol-not-a-function",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'y' of mode 'function' was not found\nCalls: Filter -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'y' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-null",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : 'NULL' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: 'NULL' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "apply-empty-name",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  invalid first argument\nCalls: apply -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: invalid first argument\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "eapply-name-not-found",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: eapply -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'noFun' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "aliased-sapply",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: s -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'noFun' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "inside-closure",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'h' of mode 'function' was not found\nCalls: g -> lapply -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'h' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "through-do-call",
    "status": 1,
-   "stderr": "Error in match.fun(f) : '3' is not a function, character or symbol\nCalls: do.call -> <Anonymous> -> match.fun\nExecution halted\n",
+   "stderr": "Error: '3' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -111,25 +111,25 @@
   {
    "id": "symbol-callback-not-found",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: lapply -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'noFun' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "callback-before-arguments-map",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'f' of mode 'function' was not found\nCalls: Map -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'f' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "callback-before-arguments-filter",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'f' of mode 'function' was not found\nCalls: Filter -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'f' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "callback-before-arguments-reduce",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'f' of mode 'function' was not found\nCalls: Reduce -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'f' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -141,7 +141,7 @@
   {
    "id": "callback-before-env-eapply",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'f' of mode 'function' was not found\nCalls: eapply -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'f' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -153,13 +153,13 @@
   {
    "id": "argument-error-map",
    "status": 1,
-   "stderr": "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : x\nCalls: Map -> mapply\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "argument-error-filter",
    "status": 1,
-   "stderr": "Error in lapply(x, f) : x\nCalls: Filter -> unlist -> lapply\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -183,7 +183,7 @@
   {
    "id": "outer-null-name-not-found",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'x' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'x' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {

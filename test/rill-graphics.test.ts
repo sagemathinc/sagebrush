@@ -339,3 +339,42 @@ print(json.dumps(out))
   ]);
   assert.equal(got[4][0], "3 y values <= 0 omitted from logarithmic plot");
 });
+
+test("R graphics: labels, category axes and NULL colours are drawn as R draws them", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+D = 'd <- data.frame(x = 1:3, y = 4:6, f = factor(c("a", "b", "a"))); v <- c(1.5, 2); w <- c(2, 9); '
+labels = [[p.xlab or "", p.ylab or ""] for p in (page(D + c) for c in (
+    'plot(d$f, 1:3, xlab = "XX")', 'plot(d$f, 1:3, ylab = "YY")', 'plot(d$f, 1:3, xlab = "XX", horizontal = TRUE)',
+    'plot(d$f, 1:3, horizontal = TRUE)', 'plot(d$f, 1:3, xlab = NULL)', 'plot(y ~ f, d, xlab = "XX", ylab = "YY")',
+    'plot(y ~ f, d, xlab = "XX", horizontal = TRUE)', 'plot(y ~ f, d, ylab = "YY", horizontal = TRUE)', 'plot(y ~ f, d, xlab = NULL)',
+    'plot(y ~ x, d, xlab = NULL)', 'plot(y ~ x, d, ylab = NULL)', 'plot(w ~ v, xlab = NULL)', 'plot(4:1)'))]
+none = [len(page(c).items) for c in ('plot(1:3, col = NULL)', 'plot(1:3, type = "l", col = NULL)',
+                                     'plot(1:3, type = "n"); points(1:3, col = NULL); lines(1:3, col = NULL)')]
+rows = len(page(D + 'plot(y ~ x, d, subset = NULL, xlim = c(0, 4), ylim = c(0, 4))').items[0][1])
+axis = [page('plot(1:3); axis(3, at = 1:3, labels = %s)' % l).items[-1][3] for l in ('c(NA, NA, NA)', 'c(TRUE, FALSE, NA)', 'c(FALSE, TRUE)', 'logical(0)')]
+import re
+numbers = lambda svg: re.findall(r'text-anchor="middle"[^>]*>([^<]*)<', svg)
+bars = [numbers(figures(c)[0][0]) for c in ('plot(factor(c("a", "b", "a")))', 'barplot(1:3)', 'barplot(c(u = 1, v = 2))')]
+s.write_err = lambda t: None
+s.last_warnings = []
+_rill.run_cell('try(plot(numeric(0)), silent = TRUE)')
+print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings]]))
+`);
+  // (the labels, axes and colours read from R 4.5.3's pdf(compress = FALSE) output of the same calls)
+  assert.deepEqual(got[0], [
+    ["XX", "y"], ["x", "YY"], ["XX", "x"], ["y", "x"], ["", "y"], ["XX", "YY"], ["y", "XX"], ["YY", "f"], ["", "y"],
+    ["1:3", "y"], ["x", "4:6"], ["c(1.5, 2)", "w"], ["Index", "4:1"],
+  ]);
+  assert.deepEqual(got[1], [0, 0, 0], "col = NULL draws nothing");
+  assert.equal(got[2], 0, "subset = NULL keeps no row");
+  assert.deepEqual(got[3], [["", "", ""], ["1", "2", "3"], ["", "", ""], ["1", "2", "3"]], "the first logical label decides for all");
+  assert.deepEqual(got[4], [["a", "b"], [], ["u", "v"]], "the bars' axis has names only");
+  const [lo, hi] = ["no non-missing arguments to min; returning Inf", "no non-missing arguments to max; returning -Inf"];
+  assert.deepEqual(got[5], [lo, hi, lo, hi]);
+});

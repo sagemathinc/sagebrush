@@ -6,8 +6,8 @@ evaluates each of its variables with data's columns in front of the global varia
 frame of data's rows:
 
 - a variable that isn't data's column is looked up and evaluated as R would at the top level; its errors are R's
-  under "Calls: model.frame -> model.frame.default -> eval -> eval", an unknown name's naming
-  eval(predvars, data, env).  Every variable must have the first one's length, else "variable lengths differ (found
+  under "Calls: model.frame -> model.frame.default -> eval -> eval", without the
+  call.  Every variable must have the first one's length, else "variable lengths differ (found
   for 'x')".
 - na.action "na.omit" (R's default) or "na.exclude" drops each row with a missing value (NA or NaN, a missing
   string or level) and records them in the na.action attribute: their positions, named by their row names, of class
@@ -31,7 +31,7 @@ matrix of a column per coefficient, rows named by the frame's rows:
 """
 
 from . import mem
-from .eval import NotSupported, RError, Shortened
+from .eval import PLAIN, NotSupported, RError, Shortened
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, sym
 
 # a number's one pick in a term's plan, shared
@@ -109,7 +109,7 @@ def _check_environment(sess, formula, fn):
 
 
 def _eval_variable(sess, expr, columns):
-    """One variable's value, data's columns in front of the global variables (R's eval(predvars, data, env))."""
+    """One variable's value, data's columns in front of the global variables."""
     if isinstance(expr, type(sym("x"))) and columns is not None and expr.name in columns:
         return columns[expr.name]
     saved = sess.data_columns, sess.visible
@@ -120,7 +120,7 @@ def _eval_variable(sess, expr, columns):
         return sess.evaluate(expr)
     except RError as err:
         if err.call is None:
-            err.call = Lang(sym("eval"), [(None, sym("predvars")), (None, sym("data")), (None, sym("env"))])
+            err.call = PLAIN
         if err.frames is not None:
             # (R lists the functions below eval, and shortens a long line: not fitted yet)
             raise NotSupported("an error inside a function a model frame's variable calls")
@@ -133,7 +133,8 @@ def _eval_variable(sess, expr, columns):
 def model_frame(sess, call, args):
     """model.frame(formula, data = NULL, na.action): see the module's docstring."""
     from .formula import is_formula, terms_formula
-    from .frames import _auto_rows, is_df, make_df, nrow_of
+    from .frames import _auto_rows, is_df, make_df, make_unique, nrow_of
+    from .lists import names_of
     formula, data, action = MISSING, NULL, "na.omit"
     for name, v in args:
         if name == "formula":
@@ -160,7 +161,7 @@ def model_frame(sess, call, args):
         t = formula
     else:
         try:
-            t = terms_formula(formula, False, Lang(sym("terms.formula"), [(None, sym("formula")), ("data", sym("data"))]),
+            t = terms_formula(formula, False, PLAIN,
                               sess.warn, data_names=list(data.attrs["names"].data) if columns is not None else None)
         except RError as err:
             err.frames = ["model.frame", "model.frame.default", "terms", "terms.formula"]
@@ -188,10 +189,15 @@ def model_frame(sess, call, args):
     # (the rows kept, a flag each; the columns, the row names and the dropped rows' positions and names, each at
     # most n; the frame's and the terms' attribute lists)
     k = len(values)
-    with mem.reserve(n, "logical", *[(n, v.type) for v in values], (2 * n, "integer"), (2 * n, "character"),
+    with mem.reserve(n, "logical", *[(n, v.type) for v in values], (2 * n, "integer"), (5 * n, "character"),
                      (2 * k + 16, "list")):
         # (the frame's own row names, 1..n, built within the reservation)
-        rows = data.attrs["row.names"] if data_rows else _auto_rows(n)
+        own = names_of(values[0]) if data is NULL and values and t.attrs["response"].data[0] else None
+        if own is not None:
+            # (without data, a response's names are the rows', R 4.5.3)
+            rows = RVector("character", make_unique(["NA" if s is None else s for s in own.data]))
+        else:
+            rows = data.attrs["row.names"] if data_rows else _auto_rows(n)
         keep = [True] * n
         if kind is not None:
             for v in values:
@@ -204,7 +210,8 @@ def model_frame(sess, call, args):
             rn = RVector(rows.type, [x for x, kp in zip(rows.data, keep) if kp])
         else:
             cols = values
-            rn = rows
+            # (never automatic ones: data.frame(m, w = c(a = 1, b = 2, c = 3)) keeps m's 1 2 3, R 4.5.3)
+            rn = RVector(rows.type, rows.data)
         tattrs = dict(t.attrs)
         tattrs["predvars"] = t.attrs["variables"]
         tattrs["dataClasses"] = RVector("character", [_data_class(v) for v in values],
@@ -279,9 +286,8 @@ def _matrix_frame(sess, call, obj, data):
     from .frames import is_df
     t = obj
     if "terms" not in obj.attrs["class"].data:
-        head = [(None, sym("object"))] + ([("data", sym("data"))] if data is not NULL else [])
         try:
-            t = terms_formula(obj, False, Lang(sym("terms.formula"), head),
+            t = terms_formula(obj, False, PLAIN,
                               sess.warn, data_names=list(data.attrs["names"].data) if is_df(data) else None)
         except RError as err:
             err.frames = ["model.matrix", "model.matrix.default", "terms", "terms.formula"]
@@ -290,8 +296,7 @@ def _matrix_frame(sess, call, obj, data):
         return model_frame(sess, call, [("formula", t), ("data", data)])
     except RError as err:
         if err.call is call:
-            err.call = Lang(sym("model.frame.default"), [(None, sym("object")), (None, sym("data")),
-                                                         ("xlev", sym("xlev"))])
+            err.call = PLAIN
             err.frames = ["model.frame", "model.frame.default"]
         if err.frames and err.frames[0] == "model.frame":
             err.frames = [Shortened("model.matrix ... model.matrix.default")] + err.frames
@@ -324,7 +329,7 @@ def model_matrix(sess, call, args):
         else:
             from .formula import terms_formula
             try:
-                t = terms_formula(obj, False, Lang(sym("terms.formula"), [(None, sym("object")), ("data", sym("data"))]),
+                t = terms_formula(obj, False, PLAIN,
                                   sess.warn, data_names=list(data.attrs["names"].data))
             except RError as err:
                 err.frames = ["model.matrix", "model.matrix.default", "terms", "terms.formula"]

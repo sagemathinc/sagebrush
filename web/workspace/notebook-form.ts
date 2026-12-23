@@ -23,13 +23,23 @@ export function cellForm(c: any): Record<string, unknown> {
   if (c?.metadata) out.metadata = c.metadata;
   return out;
 }
-/** What a store keeps beside a notebook's content, for itself (its record's envelope), and its name (its path's). */
-export const ENVELOPE = ["id", "rev", "updated", "baseRev", "name", "j", "hash", "unjournaled", "at", "from", "proof"];
+export function hasRawAttachments(doc: any): boolean {
+  return doc.cells.some((c: any) => c?.type === "raw" && c.attachments && Object.keys(c.attachments).length > 0);
+}
+/** What a store keeps beside a notebook's content, for itself (its record's envelope; `historyAutosaveId`: a save's
+ * outside sync's journal, stores.js), and its name (its path's). */
+export const ENVELOPE = ["id", "rev", "updated", "baseRev", "name", "j", "hash", "unjournaled", "at", "from", "proof", "historyAutosaveId"];
 /** A whole document's value: every field but the envelope (its language too unless `withMode` is false), each cell
  * whole in the notebook's form: equal for a document and the record a save of it leaves. */
 export function docValue(d: any, withMode = true): string {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(d ?? {})) if (!ENVELOPE.includes(k) && k !== "cells" && (withMode || k !== "mode")) out[k] = v;
-  out.cells = (Array.isArray(d?.cells) ? d.cells : []).map(cellForm);
+  out.cells = (Array.isArray(d?.cells) ? d.cells : []).map((c: any) => {
+    // A raw cell's attachments are its content, in a direct write and in the editor's snapshot alike: counted, so two
+    // writes that differ only in them aren't coalesced, and the stored record is verified whole.
+    const cell = cellForm(c);
+    if (c?.type === "raw" && c.attachments) cell.attachments = c.attachments;
+    return cell;
+  });
   return canonical(out);
 }

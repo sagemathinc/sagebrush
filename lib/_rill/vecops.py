@@ -23,7 +23,7 @@ import itertools
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .values import NULL, PartNA, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
@@ -189,8 +189,7 @@ def _range_recursive(call, args):
     first = firsts[0]
     if isinstance(first, (RVector, RList)) and first.attrs and "class" in first.attrs:
         raise NotSupported("range() with recursive = and a classed value first")
-    from .parse import parse
-    err = RError("repeated formal argument 'recursive'", parse("c(..., recursive = TRUE)")[0])
+    err = RError("repeated formal argument 'recursive'", PLAIN)
     err.frames = ["range", ".rangeNum"]
     raise err
 
@@ -228,9 +227,11 @@ def range_(sess, call, args):
                                                                         has_class(data[0], "difftime")):
             # (range.Date's values, use.names among them, R 4.5.3: range(as.Date(4), use.names = NA) is NA NA)
             args = [(None if name == "use.names" else name, v) for name, v in args]
-        if data and has_class(data[0], "difftime") and any(has_class(v, "Date") for v in data):
-            # (Summary.difftime rejects Dates among the differences, R 4.5.3; refused rather than ranged as days)
-            raise NotSupported("range() of time differences and Dates together")
+        if data and has_class(data[0], "difftime"):
+            if any(name in ("finite", "use.names") for name, _ in args):
+                raise NotSupported("range() of time differences with finite = or use.names =")
+            from .dates import summary
+            return summary(sess, call, args, "range")
     if any(_is_factor_value(v) for _, v in args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
@@ -262,15 +263,14 @@ def range_(sess, call, args):
     if not isinstance(x, RVector):
         raise NotSupported("range() of this kind of value")
     if na_rm is None:
-        # (any other na.rm: numbers go to .rangeNum's if (na.rm), whose condition is if's, R 4.5.3: list() and
+        # (any other na.rm: numbers read it as a condition, R 4.5.3: list() and
         # logical(0) are "argument is of length zero", list(TRUE, FALSE) "the condition has length > 1", list(TRUE)
         # not interpretable, 1 and "T" are TRUE; #3149. Logicals and strings go elsewhere: still refused)
         if finite or x.type not in ("integer", "double") or x.attrs and set(x.attrs) - {"names"}:
             raise NotSupported("na.rm = other than TRUE or FALSE")
         from .eval import _condition
-        from .parse import parse
         try:
-            na_rm = _condition(na_arg, parse("if (na.rm) x <- x[!is.na(x)]")[0])
+            na_rm = _condition(na_arg, PLAIN)
         except RError as err:
             err.frames = ["range", ".rangeNum"]
             raise
@@ -309,16 +309,8 @@ def _cumulative(sess, call, args, op):
         from .sumfactor import math_error
         raise math_error(op, call)
     if has_class(x, "Date") or has_class(x, "difftime"):
-        # (Math.Date's and Math.difftime's errors, the argument as written, whatever its name: R 4.5.3,
-        # cumsum(z = as.Date(0)) is 'cumsum not defined for "Date" objects' in Math.Date(z = as.Date(0)); #16668)
-        from .values import Lang, sym
-        if has_class(x, "Date"):
-            err = RError('%s not defined for "Date" objects' % op, Lang(sym("Math.Date"), call.args))
-            err.frames = ["Math.Date"]
-        else:
-            err = RError("'%s' not defined for \"difftime\" objects" % op, Lang(sym("Math.difftime"), call.args))
-            err.frames = ["Math.difftime"]
-        raise err
+        from .dates import math_error
+        raise math_error(op, call, x)
     if x.attrs and "class" in x.attrs:
         raise NotSupported("%s() of a classed value" % op)
     if x.type in ("character", "complex"):
@@ -389,8 +381,8 @@ def _int_arg(v, what, call):
             raise NotSupported("diff() with an NA %s" % what)
         if e >= 1:
             return math.inf if math.isinf(e) else int(e)
-    from .values import Lang, sym, written_args
-    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), written_args(call)))
+    from .eval import method_call
+    e = RError("'lag' and 'differences' must be integers >= 1", method_call(call, "diff.default"))
     e.frames = ["diff", "diff.default"]
     raise e
 
@@ -429,10 +421,7 @@ def diff(sess, call, args):
         if factor and x.type != "integer" and n:
             # (R's x[0] of a factor stored as doubles, as arithmetic like / leaves it: an error, R 4.5.3; an empty
             # one is R's plain empty vector, its diff of length 0)
-            from .values import Lang, sym
-            err = RError('adding class "factor" to an invalid object', Lang(sym("<-"), [
-                (None, Lang(sym("class"), [(None, sym("y"))])),
-                (None, Lang(sym("oldClass"), [(None, sym("x"))]))]))
+            err = RError('adding class "factor" to an invalid object', PLAIN)
             err.frames = ["diff", "diff.default", "[", "[.factor"]
             raise err
         return _with(x.type, [], [] if nm is not None else None)
@@ -463,16 +452,8 @@ def diff(sess, call, args):
         if overflowed > 1:
             raise NotSupported("an integer diff() that overflows more than once")
         if overflowed:
-            sess.warn("NAs produced by integer overflow", _DIFF_CALL())
+            sess.warn("NAs produced by integer overflow", PLAIN)
         return _with(rtype, data, list(nm.data[lag * times:]) if nm is not None else None)
-
-
-def _DIFF_CALL(matrix=False):
-    """The call R's overflow warning names, as R 4.5.3 prints it for diff (a matrix's rows by the second)."""
-    from .parse import parse
-    if matrix:
-        return parse("r[i1, , drop = FALSE] - r[-nrow(r):-(nrow(r) - lag + 1L), , drop = FALSE]")[0]
-    return parse("r[i1] - r[-length(r):-(length(r) - lag + 1L)]")[0]
 
 
 def _diff_matrix(sess, x, dim, lag, times):
@@ -505,7 +486,7 @@ def _diff_matrix(sess, x, dim, lag, times):
         if len(overflowed) > 1:
             raise NotSupported("an integer diff() that overflows more than once")
         if overflowed:
-            sess.warn("NAs produced by integer overflow", _DIFF_CALL(matrix=True))
+            sess.warn("NAs produced by integer overflow", PLAIN)
         attrs = {"dim": RVector("integer", [left, nc])}
         if dn is not None:
             rows, cols = dn.data
@@ -764,7 +745,10 @@ def unique(sess, call, args):
 # ---------------------------------------------------------------- any and all
 
 def _any_all(sess, call, args, which_):
-    from .summary import factor_summary
+    from .summary import factor_summary, time_class
+    if time_class(args):
+        from .dates import summary
+        return summary(sess, call, args, which_)
     factor_summary(sess, call, args, which_)
     with mem.reserve(1, "logical"):
         return _any_all_(sess, call, args, which_)
@@ -778,7 +762,7 @@ def _any_all_(sess, call, args, which_):
             continue
         if not isinstance(v, RVector) or v.type == "complex":
             raise NotSupported("%s() of this kind of value" % which_)
-        if v.type in ("double", "character"):
+        if v.type in ("double", "character") and v.data:
             sess.warn("coercing argument of type '%s' to logical" % v.type, call)
         for e in v.data:
             if v.type == "character":
@@ -963,13 +947,12 @@ def sort(sess, call, args):
 def _match_arg(sess, v, choices, formal, fn):
     """An argument checked as R's match.arg checks it against its default's choices (errors under Calls:
     fn -> match.arg): none, NULL or the whole choices vector is the first; else one string, a prefix of one."""
-    from .values import Lang, sym
     # (only the bare choices vector: with names, even empty ones, or a dim it isn't, and R 4.5.3 rejects it for its
     # length)
     if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices
                                   and not v.attrs):
         return choices[0]
-    where = Lang(sym("match.arg"), [(None, sym(formal))])
+    where = PLAIN
 
     def fail(message):
         e = RError(message, where)
@@ -991,6 +974,14 @@ def _match_arg(sess, v, choices, formal, fn):
 def _order_method(sess, v, call):
     """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
     return _match_arg(sess, v, ("auto", "shell", "radix"), "method", "order")
+
+
+def _order_error(message, call):
+    """An error of order()'s own, its frame on the "Calls:" line (R 4.5.3: f <- function(x) order(x, 1:3); f(1) is
+    under "Calls: f -> order")."""
+    e = RError(message, call)
+    e.frames = ["order"]
+    return e
 
 
 def order(sess, call, args):
@@ -1016,7 +1007,7 @@ def order(sess, call, args):
     for k, v in enumerate(keys):
         # (NULL or no vector at all, a function, symbol or environment, R 4.5.3: order(rank) with no rank column)
         if v is NULL or not isinstance(v, (RVector, RList)):
-            raise RError("argument %d is not a vector" % (k + 1), call)
+            raise _order_error("argument %d is not a vector" % (k + 1), call)
     # (R 4.5.3's radix sort takes no unclassed list or complex first key, checked after a NULL key and before or
     # after the lengths: order(list(1), method = "radix"), order(1i, method = "radix"); a classed one, I(1i) or a
     # data frame, goes by its class)
@@ -1024,13 +1015,16 @@ def order(sess, call, args):
     radix_bad = method == "radix" and isinstance(k0, (RList, RVector)) and not (k0.attrs or {}).get("class") and (
         isinstance(k0, RList) or k0.type == "complex")
     if radix_bad and isinstance(keys[0], RList):
-        raise RError("First arg is type 'list', not yet supported", call)
+        raise _order_error("First arg is type 'list', not yet supported", call)
     vs = [_vec(v, "order") for v in keys]
     n = len(vs[0].data)
     if any(len(v.data) != n for v in vs):
-        raise RError("argument lengths differ", call)
+        raise _order_error("argument lengths differ", call)
     if radix_bad:
-        raise RError("First arg is type 'complex', not yet supported", call)
+        raise _order_error("First arg is type 'complex', not yet supported", call)
+    if method == "radix":
+        from .vecchecks import radix_checked
+        radix_checked(vs, na_where == "drop", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])
@@ -1073,7 +1067,6 @@ def _rank_na_last(v, has_na):
     as NA (a factor by its label, a list by its element), a number or logical is TRUE (last) unless 0 (first),
     and anything else is ||'s error."""
     from .factors import is_factor, labels_of
-    from .parse import parse
     if v is None or not has_na:
         return "last"
 
@@ -1095,7 +1088,7 @@ def _rank_na_last(v, has_na):
             or (inner.type == "character" and not is_factor(inner) and inner.data[0] == "keep")):
         return "keep"
     if isinstance(v, RList) or is_factor(v) or v.type == "character":
-        e = RError("invalid 'y' type in 'x || y'", parse("NAkeep || na.last")[0])
+        e = RError("invalid 'y' type in 'x || y'", PLAIN)
         e.frames = ["rank"]
         raise e
     return "last" if v.data[0] != 0 else "first"
@@ -1106,7 +1099,6 @@ def rank(sess, call, args):
     result, the others integer), NA and NaN ranked after (or before) the rest in their order, or dropped, or
     kept as NA; strings in R's collation; names kept."""
     from .factors import is_factor
-    from .values import Lang, sym
     x = _arg(args, "x")
     na_last = _arg(args, "na.last")
     _rank_na_last_length(na_last, call)
@@ -1114,16 +1106,14 @@ def rank(sess, call, args):
     rtype = "double" if method == "average" else "integer"
     if x is NULL:
         if method == "random":
-            # (R breaks ties with order(x, runif(...)), which meets NULL first: no random numbers drawn, R 4.5.3)
-            from .parse import parse
-            e = RError("argument 1 is not a vector", parse("order(x, stats::runif(sum(!nas)))")[0])
+            # (R's error comes before any random number is drawn, R 4.5.3)
+            e = RError("argument 1 is not a vector", PLAIN)
             e.frames = ["rank", "sort.list", "order"]
             raise e
         if method in ("first", "last"):
-            # (R sorts NULL with sort.list for these two: its error, decreasing for "last", R 4.5.3)
-            where = [(None, sym("x"))] + ([("decreasing", RVector("logical", [True]))] if method == "last" else [])
+            # (sort.list's error for these two, R 4.5.3)
             e = RError("'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\n"
-                       "Have you called 'sort' on a list?", Lang(sym("sort.list"), where))
+                       "Have you called 'sort' on a list?", PLAIN)
             e.frames = ["rank", "sort.list"] + (["rev.default"] if method == "last" else []) + ["sort.list"]
             raise e
         return RVector(rtype, [])

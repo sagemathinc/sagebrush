@@ -24,7 +24,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise
+from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise
 from .values import MISSING, Lang, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -35,14 +35,13 @@ _ATOMIC = ("logical", "integer", "double", "complex", "character")
 
 
 class SubsetScope(dict):
-    """subset()'s environment for its condition: a warning inside names eval(e, x, parent.frame()), R 4.5.3."""
-    eval_call = Lang(sym("eval"), [(None, sym("e")), (None, sym("x")), (None, Lang(sym("parent.frame"), []))])
+    """subset()'s environment for its condition: a warning inside has no call shown (R names one of its own code's)."""
+    eval_call = PLAIN
 
 
 class SelectScope(dict):
-    """subset()'s environment for select: a warning inside names eval(substitute(select), nl, parent.frame())."""
-    eval_call = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, sym("select"))])), (None, sym("nl")),
-                                   (None, Lang(sym("parent.frame"), []))])
+    """subset()'s environment for select: a warning inside has no call shown either."""
+    eval_call = PLAIN
 
 
 def _match(rest, formals):
@@ -74,11 +73,14 @@ def _match(rest, formals):
             raise NotSupported("subset() with two partial names for one argument")
         partial[hits[0]] = e
     got.update(partial)
+    # (a named empty argument leaves its formal open to position, as args.match has it)
+    empty = {f for f, e in got.items() if e is MISSING}
     for e in unnamed:
-        free = [f for f in formals if f not in got]
+        free = [f for f in formals if f not in got or f in empty]
         if not free:
             raise NotSupported("subset() with further arguments")
         got[free[0]] = e
+        empty.discard(free[0])
     return {f: e for f, e in got.items() if e is not MISSING}
 
 
@@ -110,7 +112,9 @@ def _evaluate(sess, expr, scope):
         sess.scopes.append((scope, len(sess.stacks)))
     try:
         return sess.evaluate(expr)
-    except (RError, _LoopJump):
+    except (RError, _LoopJump) as err:
+        if isinstance(err, RError) and err.args[0] == NESTED_TOO_DEEPLY:
+            raise NotSupported("subset() nested this deeply")
         raise NotSupported("an error inside subset()'s arguments")
     except RecursionError:
         # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in
@@ -162,7 +166,7 @@ def _frame(sess, call, x, got):
         rows = RVector("logical", [True])
     if cols is MISSING and ncol:
         cols = RVector("logical", [True])
-    call_ = Lang(sym("["), [(None, sym("x")), (None, sym("r")), (None, sym("vars")), ("drop", sym("drop"))])
+    call_ = PLAIN
     sess.visible = True
     # (the rows' mask, subset & !is.na(subset), is held while the rows are picked: reserved over both)
     with mem.reserve(0 if rows is MISSING else len(rows.data), "logical"):

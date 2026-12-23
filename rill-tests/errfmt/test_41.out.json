@@ -1,0 +1,289 @@
+{
+ "cases": [
+  {
+   "id": "stop-pastes",
+   "status": 1,
+   "stderr": "Error: a1bc\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-vector",
+   "status": 1,
+   "stderr": "Error: ab\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-numbers",
+   "status": 1,
+   "stderr": "Error: 1.5 x 2TRUENA1+2i\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-digits",
+   "status": 1,
+   "stderr": "Error: 0.333333333333333 3141592.65358979 1e+05 100000 1e-20 0.3 123456789012\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-nonfinite",
+   "status": 1,
+   "stderr": "Error: NaNInf-InfNA\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-null",
+   "status": 1,
+   "stderr": "Error: ab\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-only-null",
+   "status": 1,
+   "stderr": "Error in f() : \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-factor-date",
+   "status": 1,
+   "stderr": "Error: z2020-01-01\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-matrix",
+   "status": 1,
+   "stderr": "Error: 1234\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-in-function",
+   "status": 1,
+   "stderr": "Error in f(3) : value 3 is bad\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-long-line",
+   "status": 1,
+   "stderr": "Error in f(TRUE) : \n  long message that goes past the width of the line TRUE and then some\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-false",
+   "status": 1,
+   "stderr": "Error: x is 5; should be <= 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-false-top",
+   "status": 1,
+   "stderr": "Error: a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-na",
+   "status": 1,
+   "stderr": "Error in f() : a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-zero",
+   "status": 1,
+   "stderr": "Error: a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-string",
+   "status": 1,
+   "stderr": "Error in f() : a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-string-false",
+   "status": 1,
+   "stderr": "Error: a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-null",
+   "status": 1,
+   "stderr": "Error in f() : a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-first-of-two",
+   "status": 1,
+   "stderr": "Error: a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-error",
+   "status": 1,
+   "stderr": "Error in stop(\"x\", call. = stop(\"call\")) : call\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-call-partial",
+   "status": 1,
+   "stderr": "Error: aFALSE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-domain-na",
+   "status": 1,
+   "stderr": "Error in f() : a1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-domain-string",
+   "status": 1,
+   "stderr": "Error in f() : a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-dots",
+   "status": 1,
+   "stderr": "Error: pa2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-order-one",
+   "status": 1,
+   "stderr": "Error: a\nExecution halted\n",
+   "stdout": "AC"
+  },
+  {
+   "id": "stop-order-two",
+   "status": 1,
+   "stderr": "Error: ab\nExecution halted\n",
+   "stdout": "CAB"
+  },
+  {
+   "id": "stop-nested",
+   "status": 1,
+   "stderr": "Error in stop(stop(\"inner\")) : inner\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-coercion-warning",
+   "status": 1,
+   "stderr": "Error in f() : NA\nIn addition: Warning message:\nIn stop(as.integer(\"x\")) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-coercion-warning-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"aNA\"\n"
+  },
+  {
+   "id": "stop-after-warning",
+   "status": 1,
+   "stderr": "Error: e1\nIn addition: Warning message:\nIn f() : w\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-newline",
+   "status": 1,
+   "stderr": "Error: a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-newline-calls",
+   "status": 1,
+   "stderr": "Error in f() : a\nCalls: g -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-two-newlines",
+   "status": 1,
+   "stderr": "Error: a\n\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-newline-only",
+   "status": 1,
+   "stderr": "Error: \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-newline-warning",
+   "status": 1,
+   "stderr": "Error: a\nIn addition: Warning message:\nw \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a1\"\nError in try(stop(\"a\", 2), silent = TRUE) : a2\n"
+  },
+  {
+   "id": "stop-try-no-call",
+   "status": 0,
+   "stderr": "Error : a2\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-alias",
+   "status": 1,
+   "stderr": "Error in f() : a1\nCalls: f -> s\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-do-call",
+   "status": 1,
+   "stderr": "Error in do.call(stop, list(\"a\", 1)) : a1\nCalls: do.call -> <Anonymous>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-do-call-name",
+   "status": 1,
+   "stderr": "Error in do.call(\"stop\", list(\"a\", 1)) : a1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-lapply",
+   "status": 1,
+   "stderr": "Error in lapply(1, stop) : 1\nCalls: lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a1\"\n"
+  },
+  {
+   "id": "stop-map",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "stop-in-callback",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : bad 1\nCalls: sapply -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-local",
+   "status": 1,
+   "stderr": "Error: a1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-on-exit",
+   "status": 1,
+   "stderr": "Error in f() : a1\nExecution halted\n",
+   "stdout": "bye\n"
+  },
+  {
+   "id": "stop-recursive",
+   "status": 1,
+   "stderr": "Error in f(n - 1) : d0\nCalls: f -> f -> f\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/errfmt/test_41.R",
+ "format": "rill-out",
+ "v": 1
+}

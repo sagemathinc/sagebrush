@@ -44,7 +44,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, sym
+from .values import NULL, Lang, RList, RVector, has_class, sym
 
 NONNUM = "non-numeric argument to mathematical function"
 NAN = float("nan")
@@ -81,7 +81,13 @@ def _values(x, call, name, arg_expr=True):
                 raise RError("‘%s’ not meaningful for factors" % name, Lang(sym("Math.factor"), call.args))
             raise NotSupported("%s() of a factor as this argument" % name)
         # (a table is its counts with their dim, dimnames and class, all of which the result keeps)
-        if list(x.attrs["class"].data) != ["table"]:
+        if has_class(x, "difftime"):
+            # (Math.difftime keeps the class and unit, R 4.5.3: round(d), floor(d), sign(d); any other is its error)
+            from .dates import _unit, math_error
+            if name not in ("round", "signif", "floor", "ceiling", "trunc", "sign", "log"):
+                raise math_error(name, call, x)
+            _unit(x)
+        elif list(x.attrs["class"].data) != ["table"]:
             raise NotSupported("%s() of a classed value" % name)
     return x
 
@@ -162,7 +168,7 @@ def _log2(e):
 
 
 def _exp(e):
-    return math.exp(e) if e < 709.8 else (INF if e > 710 else _exp_edge(e))
+    return math.exp(e) if e < 709.7 else (INF if e > 710 else _exp_edge(e))
 
 
 def _exp_edge(e):
@@ -332,6 +338,9 @@ def _logb(e, b):
 def log(sess, call, args):
     x = _arg(args, "x")
     base = _arg(args, "base")
+    if any(has_class(v, "difftime") for v in (x, base)):
+        from .dates import math_error
+        raise math_error("log", call, x) if has_class(x, "difftime") else NotSupported("log() to this base")
     x = _values(x, call, "log")
     if base is None:
         fast = len(x.data) >= KERNEL_MIN and _packed_double(x.data)
@@ -485,6 +494,8 @@ def _round_like(name, default, one):
         _factor_round(x, call, name, d)
         x = _values(x, call, name, arg_expr=False)
         if d is not None:
+            # (where digits is the longer its attributes are the result's, a table's or time difference's class too:
+            # round(1.235, table(c("a", "b"))) is a table, R 4.5.3)
             d = _digits(d, call)
         nd = 1 if d is None else len(d.data)
         n = 0 if not x.data else max(len(x.data), nd)
@@ -500,7 +511,8 @@ def _round_like(name, default, one):
                     out.append(NAN)
                 else:
                     out.append(one(e, k))
-            return RVector("double", out, _result_attrs(n, x, d))
+            timed = {k: a for k, a in x.attrs.items() if k in ("class", "units")} if has_class(x, "difftime") else {}
+            return RVector("double", out, {**(_result_attrs(n, x, d) or {}), **timed} or None)
     return run
 
 
