@@ -964,7 +964,9 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype, copy, "K" if order is None else _array_order(order))
+    if isinstance(copy, str):
+        raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
+    return _np.asarray(a, dtype, None if copy is None else bool(copy), "K" if order is None else _array_order(order))
 
 
 def asanyarray(a, dtype=None, order=None, *, copy=None, like=None):
