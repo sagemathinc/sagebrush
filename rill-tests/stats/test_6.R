@@ -131,3 +131,29 @@ print(summary(as.Date("2001-01-01")))
 #-- stats-sum-own-date-format-refused
 format.summaryDefault <- function(x, ...) "mine"
 format(summary(as.Date("2001-01-01")))
+#-- stats-sum-digits-named
+precision <- c(price = 3, weight = 2.4)
+s <- summary(c(1.23456, NA, 700))
+format(s, digits = precision["price"])
+format(s, digits = precision["weight"])
+format(s, precision["price"])
+format(s, digits = matrix(3))
+d <- data.frame(price = c(1.234, 5.678), weight = c(10.12345, 20.5))
+sapply(names(d), function(n) format(summary(d[[n]]), digits = precision[n]))
+#-- stats-sum-digits-several
+s <- summary(c(1.23456, 2, 700))
+format(s, digits = c(2, 4))
+format(s, digits = c(4, 2))
+format(s, digits = c(4, 0))
+format(s, digits = c(3, NA))
+format(s, digits = c(3, NaN))
+format(summary(c(1.5, NA, 700)), digits = c(3, NA))
+format(summary(c(1e-7, 1)), digits = c(2, 4))
+format(summary(c(1e-7, 2, 700)), digits = c(2, 9))
+format(summary(c(1e-7, 2, 700)), digits = c(9, 2))
+format(summary(c(1e-7, 1.5, 700)), digits = c(2.6, 5.5))
+tryCatch(format(s, digits = c(0, 4)), error = function(e) conditionMessage(e))
+#-- stats-sum-own-table-factor
+format.table <- function(x, ...) { cat("called\n"); rep("mine", length(x)) }
+summary(data.frame(g = factor(c("u", "v", "u"))))
+summary(data.frame(g = factor(c("u", NA)), d = as.Date(c("2024-01-01", "2024-01-03"))))

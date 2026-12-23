@@ -143,6 +143,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "stats-sum-digits-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n\"  1.23\" \"175.93\" \"350.62\" \"350.62\" \"525.31\" \"700.00\"      \"1\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n\"  1.2\" \"175.9\" \"350.6\" \"350.6\" \"525.3\" \"700.0\"     \"1\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n\"  1.23\" \"175.93\" \"350.62\" \"350.62\" \"525.31\" \"700.00\"      \"1\" \n    Min.  1st Qu.   Median     Mean  3rd Qu.     Max.     NA's \n\"  1.23\" \"175.93\" \"350.62\" \"350.62\" \"525.31\" \"700.00\"      \"1\" \n        price  weight\nMin.    \"1.23\" \"10\"  \n1st Qu. \"2.35\" \"13\"  \nMedian  \"3.46\" \"15\"  \nMean    \"3.46\" \"15\"  \n3rd Qu. \"4.57\" \"18\"  \nMax.    \"5.68\" \"20\"  \n"
+  },
+  {
+   "id": "stats-sum-digits-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n\"  1.2\" \"  1.6\" \"  2.0\" \"234.4\" \"351.0\" \"700.0\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"  1.235\" \"  1.617\" \"  2.000\" \"234.412\" \"351.000\" \"700.000\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"  1.235\" \"  1.617\" \"  2.000\" \"234.412\" \"351.000\" \"700.000\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"NaN\"   \"NaN\"   \"NaN\"   \"NaN\"   \"NaN\"   \"NaN\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n   \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"    \"NA\"      NA \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"1.0e-07\" \"2.5e-01\" \"5.0e-01\" \"5.0e-01\" \"7.5e-01\" \"1.0e+00\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"1.0e-07\" \"1.0e+00\" \"2.0e+00\" \"2.3e+02\" \"3.5e+02\" \"7.0e+02\" \n          Min.        1st Qu.         Median           Mean        3rd Qu. \n\"  0.00000010\" \"  1.00000005\" \"  2.00000000\" \"234.00000003\" \"351.00000000\" \n          Max. \n\"700.00000000\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"1.0e-07\" \"7.5e-01\" \"1.5e+00\" \"2.3e+02\" \"3.5e+02\" \"7.0e+02\" \n[1] \"invalid value 0 for 'digits' argument\"\n"
+  },
+  {
+   "id": "stats-sum-own-table-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": " g    \n u:2  \n v:1  \n    g           d             \n u   :1   Min.   :2024-01-01  \n NA's:1   1st Qu.:2024-01-01  \n          Median :2024-01-02  \n          Mean   :2024-01-02  \n          3rd Qu.:2024-01-02  \n          Max.   :2024-01-03  \n"
   }
  ],
  "file": "rill-tests/stats/test_6.R",

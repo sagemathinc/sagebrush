@@ -1162,6 +1162,8 @@ def format_summary(sess, call, args):
     elif digits is not MISSING:
         places, shown = _summary_digits(digits)
         d = shown.data[0]
+    if _missing(places):
+        places, vals = d, [places] * len(vals)
     count = len(vals) > 0 and names is not NULL and names.data[-1] == "NA's"
     top = max((abs(v) for v in vals if not _missing(v) and v not in (math.inf, -math.inf)), default=0)
     if places != int(places):
@@ -1202,14 +1204,20 @@ def _summary_digits(v):
         raise RError("non-numeric argument to binary operator", PLAIN)
     if v.type == "complex":
         raise RError("invalid 'type' (complex) of argument", PLAIN)
-    if v.attrs or len(v.data) > 1 or v.type not in ("logical", "integer", "double"):
+    if v.attrs and "class" in v.attrs or v.type not in ("logical", "integer", "double"):
         raise NotSupported("format(digits =) of a summary, this value")
     if not v.data:
         raise RError("invalid 'digits'", PLAIN)
+    # (its names and dim don't count; of several the first formats and the largest zaps, and a missing one makes every
+    # value missing: stats-sum-digits-several in rill-tests/stats/test_6.R)
     e = v.data[0]
     if _missing(e) or not abs(e) < 2 ** 31:
         return 0, RVector("integer", [None])
-    return e, RVector("integer", [int(e)])
+    lost = {k is None for k in v.data if _missing(k)}
+    most = max(v.data) if not lost else None if lost == {True} else math.nan
+    if len(lost) > 1 or not lost and not abs(most) < 2 ** 31:
+        raise NotSupported("format(digits =) of a summary, this value")
+    return most, RVector("integer", [int(e)])
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1217,9 +1225,6 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
     to their widest, under its name indented by floor(names' width - nchar(name) / 2); a "table" of strings,
     NA where a column has fewer cells (digits = max(3, digits - 3) by default, maxsum = 7)."""
     from . import fmt
-    from .dispatch import refuse_own_method
-    # (R 4.5.3 formats each column's cells as a "table")
-    refuse_own_method(sess, "format", ["table"], True)
     if digits is MISSING:
         d = max(3, sess.options["digits"] - 3)
     elif digits is NULL:
@@ -1280,7 +1285,12 @@ def _label_width(s):
 def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     from . import fmt
     lengths = []
+    from .dispatch import refuse_own_method
     for col, name in zip(df.data, df.attrs["names"].data):
+        if not _is_factor(col) and not has_class(col, "Date"):
+            # (R 4.5.3 formats these columns' cells as a "table", a factor's and a Date's not:
+            # stats-sum-own-table-factor in rill-tests/stats/test_6.R)
+            refuse_own_method(sess, "format", ["table"], True)
         if _is_factor(col):
             names, counts = _factor_counts(col, m if isinstance(m, (int, float)) else _number(m, "summary(maxsum =)"))
             names = ["NA" if nm is None else nm for nm in names]
