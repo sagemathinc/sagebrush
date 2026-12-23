@@ -3668,8 +3668,6 @@ class Axes:
     def _unstale(self):
         """matplotlib's _unstale_viewLim, what every read of the view does first: an autoscale asked of any Axes sharing
         either axis is made now, by this one"""
-        if self.__dict__.get("_frozen"):
-            return  # (an animation's frames: the limits as they were at its first)
         need = {a: any(g._opts.get("_" + a + "stale") for g in self._group(a)) for a in ("x", "y")}
         if need["x"] or need["y"]:
             for a in ("x", "y"):
@@ -4829,6 +4827,8 @@ class Axes:
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
             edgecolor=None, tick_label=None, alpha=None, **kw):
         kw, lw_iter = _lw_once(kw)
+        if kw.pop("log", False):
+            self.set_yscale("log")
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
         bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
@@ -4887,6 +4887,8 @@ class Axes:
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
         kw, lw_iter = _lw_once(kw)
+        if kw.pop("log", False):
+            self.set_xscale("log")
         ys = list(y) if not isinstance(y, (int, float, str)) else [y]
         ws = _list(width) if not isinstance(width, (int, float)) else [width] * len(ys)
         if ys and isinstance(ys[0], str):
@@ -4915,6 +4917,7 @@ class Axes:
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
         stacked = kw.pop("stacked", False)
         kw, lw_iter = _lw_once(kw)
+        log = kw.pop("log", False)
         if label is not None:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
             # (as np.asarray reads it: a NumPy array by its dimensions; any other object with a length and
@@ -4935,6 +4938,8 @@ class Axes:
         sets = _hist_datasets(x)
         if sets == []:
             sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
+        if log:
+            self.set_xscale("log") if kw.get("orientation") == "horizontal" else self.set_yscale("log")
         if sets is not None and len(sets) > 1:
             return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
                                    edgecolor, histtype, stacked or histtype == "barstacked", kw=kw)
@@ -6873,10 +6878,10 @@ class Axes:
         except TypeError:
             raise TypeError("labels=%r must be a sequence" % (labels,)) from None
         fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
+        if fixed is None:
+            self._locator_read(a)
+            self._unstale()  # (matplotlib asks for the ticks to label)
         if not labels:
-            if fixed is None:
-                self._locator_read(a)
-                self._unstale()  # (matplotlib asks for the ticks to label)
             fmt = ("null",)
         elif fixed is not None:
             if len(fixed) != len(labels):
@@ -8113,6 +8118,9 @@ class Figure:
         would. Keywords as matplotlib's: pad=1.08, h_pad and w_pad in multiples of the font size; rect = (left, bottom,
         right, top), the part of the figure the subplots and their labels fit in."""
         from matplotlib._tight_layout import tight_layout
+        for ax in self.axes:
+            if getattr(ax, "_cb_of", None) is None:
+                ax._unstale()  # (each one's tight box is asked for)
         bad = [k for k in kw if k not in ("pad", "h_pad", "w_pad", "rect")]
         if bad:
             raise TypeError("Figure.tight_layout() got an unexpected keyword argument %r" % bad[0])
@@ -9578,6 +9586,10 @@ def ylim(*args, **kw):
 def xticks(ticks=None, labels=None, **kw):
     if ticks is not None:
         gca().set_xticks(ticks, labels)
+    else:
+        # (matplotlib's asks for the ticks there are)
+        gca()._locator_read("x")
+        gca()._unstale()
     if kw.get("rotation") is not None:
         gca()._opts["xtick_rotation"] = _rotation(kw["rotation"])
     if ticks is None and labels is None and not kw:
@@ -9590,6 +9602,10 @@ def xticks(ticks=None, labels=None, **kw):
 def yticks(ticks=None, labels=None, **kw):
     if ticks is not None:
         gca().set_yticks(ticks, labels)
+    else:
+        # (matplotlib's asks for the ticks there are)
+        gca()._locator_read("y")
+        gca()._unstale()
     if kw.get("rotation") is not None:
         gca()._opts["ytick_rotation"] = _rotation(kw["rotation"])
     if ticks is None and labels is None and not kw:
