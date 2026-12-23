@@ -64,7 +64,9 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { cert: readFile
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
         S.reads = (S.reads ?? 0) + 1;
-        if (S.sent && S.chainDown) return json(503, {});
+        if (S.sent && (S.chainDown || S.reads > (S.downAfter || Infinity))) return json(503, {});
+        // (S.downReads: so many reads after the POST fail)
+        if (S.sent && S.downReads > 0) { S.downReads--; return json(503, {}); }
         const after = url.searchParams.has("after") ? Number(url.searchParams.get("after")) : -1;
         // (S.lateReads: so many reads after the POST don't show its entry yet)
         const held = S.sent && S.lateReads > 0 ? (S.lateReads--, S.chain.slice(0, S.sent)) : S.chain;
@@ -76,6 +78,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { cert: readFile
         const answer = S.answer;
         S.answer = null; S.sent = S.chain.length; S.reads = 0;
         if (S.keep) { S.state = (await core.applyChainEntry(S.state, body, { aud: AUD, fleet })).state; S.chain.push(td.decode(body)); }
+        await S.before?.();
         return answer();
       }
       try {
@@ -112,9 +115,9 @@ async function attach(t) {
 }
 const tab = async (url) => { const t = await (await fetch(`http://127.0.0.1:${cdp}/json/new?about:blank`, { method: "PUT" })).json(); const P = await attach(t); if (url) await P.go(url); return P; };
 /** The signer popup a page opened (its target, attached). */
-async function popup() {
+async function popup(not) {
   for (const t0 = Date.now(); Date.now() - t0 < 15000; await sleep(100)) {
-    const t = (await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json()).find((x) => x.type === "page" && x.url.startsWith(SIGNER + "/fleet/"));
+    const t = (await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json()).find((x) => x.type === "page" && x.url.startsWith(SIGNER + "/fleet/") && x.id !== not);
     if (t) return attach(t);
   }
   throw new Error("no signer popup");
@@ -307,6 +310,8 @@ try {
       ["kept, then a 409 (the entry sent twice)", { answer: fork, keep: true }, allowed, 1],
       ["kept, and on the chain only at the second read", { answer: gone, keep: true, lateReads: 1 }, allowed, 2],
       ["kept, then a 503, and the chain can't be read", { answer: gone, keep: true, chainDown: true }, unread, 2],
+      ["kept, a 409, and the one chain read that succeeds is stale", { answer: fork, keep: true, downReads: 1, lateReads: 1 }, unconfirmed, 2],
+      ["kept, a 409, and only the stale read comes first", { answer: fork, keep: true, lateReads: 1, downAfter: 1 }, unread, 2],
       ["not kept, a 503", { answer: gone, keep: false }, unconfirmed, 2],
       ["not kept, a 409", { answer: fork, keep: false }, /^Not allowed: the server refused \(chain_fork\)\.$/, 2],
       ["not kept, another sign-in", { answer: moved, keep: false, chainDown: true }, /^Not allowed: the server refused \(session_changed\)\.$/, 1],
@@ -314,14 +319,45 @@ try {
     ]) {
       const Q = await openAllow();
       const before = chainPosts();
-      Object.assign(S, { lateReads: 0, chainDown: false, ...set });
+      Object.assign(S, { lateReads: 0, downReads: 0, downAfter: 0, chainDown: false, ...set });
       await Q.click("Allow");
       await W.until(`heard.some((m) => m.type === "sagebrush.bind.done" || m.type === "sagebrush.bind.refused")`);
       const m = (await W.ev(`heard`)).at(-1), text = await statusText(Q), n = S.reads;
-      Object.assign(S, { sent: 0, lateReads: 0, chainDown: false });
+      Object.assign(S, { sent: 0, lateReads: 0, downReads: 0, downAfter: 0, chainDown: false });
       const e = core.parseCanonical(core.enc(S.chain[S.chain.length - 1])).body;
       ok(says.test(text) && chainPosts() === before + 1 && n === reads && (says === allowed ? m.type === "sagebrush.bind.done" && m.binding === e.binding : m.type === "sagebrush.bind.refused" && m.reason === "failed"),
         `B-19/#7870: ${what}: ${says === allowed ? "Allowed, 'done' to the site" : says.source.startsWith("^Not allowed") ? "Not allowed" : "Not confirmed, never Not allowed"}`, { text, m, n });
+    }
+    // (two Allow windows for the same browser key: the second's binding, made while the first still waits for its answer,
+    //  replaces the first's. The first was allowed: never "Not allowed", nor "doesn't show it")
+    for (const [what, answer] of [["409", fork], ["503", gone]]) {
+      const key = await W.ev(`newKey()`), again = { key: key.key, request: (await W.ev(`newKey()`)).request };
+      const V = await tab(`${SITE}/`);
+      const open2 = async (T, k, not) => {
+        await T.ev(`(heard.length = 0, openSigner())`);
+        const Q = await popup(not);
+        await T.until(`heard.some((m) => m.type === "sagebrush.bind.ready")`);
+        await T.ev(`send(${JSON.stringify({ type: "sagebrush.bind.request", fleet, ...k })})`);
+        await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Allow")`);
+        return Q;
+      };
+      await closePopups();
+      const Q1 = await open2(W, key);
+      let second = null;
+      S.before = async () => {
+        S.before = null; S.sent = 0;
+        const Q2 = await open2(V, again, Q1.id);
+        await Q2.click("Allow");
+        await V.until(`heard.some((m) => m.type === "sagebrush.bind.done")`);
+        second = await statusText(Q2);
+      };
+      Object.assign(S, { answer, keep: true });
+      await Q1.click("Allow");
+      await W.until(`heard.some((m) => m.type === "sagebrush.bind.done" || m.type === "sagebrush.bind.refused")`);
+      const text = await statusText(Q1), m = (await W.ev(`heard`)).at(-1);
+      S.sent = 0;
+      ok(/^Allowed, but your fleet has replaced or ended this permission since\./.test(text) && m.type === "sagebrush.bind.done" && allowed.test(second ?? ""), `B-19/#7870: kept, replaced from a second window, then a ${what}: Allowed, and replaced since`, { text, m, second });
+      await V.close();
     }
     // (no answer at all: the connection fails once the entry is with the server)
     const Q = await openAllow();
