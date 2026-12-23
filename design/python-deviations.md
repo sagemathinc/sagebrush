@@ -377,3 +377,15 @@ their type, as SciPy's do.
 | `trapezoid([1.0, 2.0, 3.0], x=[0j, 1j, 2j])` | `0.0` | `4j` |
 
 Pinned by `test/scipy-deviations.test.ts`.
+
+## scipy.integrate.simpson: narrow integers do not wrap around
+
+For an even number of samples SciPy multiplies the spacing by itself in the common type of the samples and the spacing,
+so `int8` and `int16` products wrap around (with a RuntimeWarning).  Sagebrush gives the integral.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `simpson([True] * 4, dx=np.int8(100))` | 541.0909... | 300.0 |
+| `simpson(np.int16([0, 1, 2, 3]), dx=np.int16(100))` | 296.0251... | 450.0 |
+
+Pinned by `test/scipy-deviations.test.ts`.

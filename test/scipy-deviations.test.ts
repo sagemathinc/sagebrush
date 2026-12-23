@@ -99,7 +99,7 @@ test("scipy.special and scipy.stats give the value at the edges of the doubles",
 import numpy as np
 import scipy.special as sp
 from scipy import stats
-from scipy.integrate import trapezoid
+from scipy.integrate import simpson, trapezoid
 inf = np.inf
 def near(a, b, tol=1e-13):
     assert abs(a - b) <= tol * abs(b), (a, b)
@@ -127,5 +127,7 @@ for x, y, re in ((1e-310, 27, 4499169.622955824), (1e-310, 30, 8.26968128796497e
 v = trapezoid([1.0, 2.0, 3.0], x=[0j, 1j, 2j])
 assert v == 4j and v.dtype == np.complex128
 assert trapezoid(np.array([1, 2, 3], "F"), x=[0.0, 1.0, 2.0]).dtype == np.complex64
+near(simpson([True] * 4, dx=np.int8(100)), 300.0)
+near(simpson(np.int16([0, 1, 2, 3]), dx=np.int16(100)), 450.0)
 `);
 });
