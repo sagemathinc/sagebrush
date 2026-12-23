@@ -104,7 +104,7 @@
     "differs": [
       "The generalized problem (b, type), subset_by_index, subset_by_value and driver are refused (NotImplementedError).",
       "Complex (Hermitian) matrices are refused (NotImplementedError).",
-      "The eigenvalues of a diagonal matrix with entries as far apart as 1e200 and 1e-200 are its entries; SciPy 1.18.1's small one is off in the first digits.",
+      "With rows as different in size as 1e200 and 1e-200 the small eigenvalues keep their digits; SciPy 1.18.1's can lose them.",
       "Eigenvalues can differ from SciPy's in their last bits.",
       "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
@@ -475,7 +475,7 @@
       }
     ],
     "differs": [
-      "Results agree with SciPy's to rounding, not to the last bit. For a triangular matrix with nearly equal diagonal entries SciPy 1.18.1 loses digits, and for some whose powers or exponentials overflow it gives NaN; Sagebrush does neither.",
+      "Results agree with SciPy's to rounding, not to the last bit. Where SciPy 1.18.1 loses digits (a triangular matrix with nearly equal diagonal entries, a generator of a Markov process of large norm) or gives NaN (entries or exponentials near the ends of float64's range), Sagebrush does neither.",
       "Complex matrices other than diagonal ones are refused (NotImplementedError).",
       "float32 input is computed in float64 and returned as float32."
     ],

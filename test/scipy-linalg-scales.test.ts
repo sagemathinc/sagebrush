@@ -33,6 +33,61 @@ print(json.dumps([expm(a).tolist() for a in json.loads('''${JSON.stringify(EXPM.
   })));
 });
 
+// The same, for matrices near the ends of float64's range, and exact generators of Markov processes (rows or columns of
+// sum 0) of large norm, whose exponentials keep that sum; SciPy gives NaN, or few digits, for most.
+const EDGES: [string, number[][], number[][]][] = [
+  ["generator of norm 1e16", [[-6000000000000000.0, 6000000000000000.0], [6000000000000000.0, -6000000000000000.0]], [[0.5, 0.5], [0.5, 0.5]]],
+  ["generator, 3 x 3", [[-3000000000000.0, 1000000000000.0, 2000000000000.0], [400000.0, -500000.0, 100000.0], [7, 8000000000.0, -8000000007]], [[1.333272048330974e-07, 0.9999540354461839, 4.583122661124932e-05], [1.333272048330974e-07, 0.9999540354461839, 4.583122661124932e-05], [1.333272048330974e-07, 0.9999540354461839, 4.583122661124932e-05]]],
+  ["generator by columns", [[-3000000000000.0, 400000.0, 7], [1000000000000.0, -500000.0, 8000000000.0], [2000000000000.0, 100000.0, -8000000007]], [[1.333272048330974e-07, 1.333272048330974e-07, 1.333272048330974e-07], [0.9999540354461839, 0.9999540354461839, 0.9999540354461839], [4.583122661124932e-05, 4.583122661124932e-05, 4.583122661124932e-05]]],
+  ["generator beside a number", [[-1e+308, 1e+308, 0], [1e+308, -1e+308, 0], [0, 0, 1]], [[0.5, 0.5, 0.0], [0.5, 0.5, 0.0], [0.0, 0.0, 2.718281828459045]]],
+  ["subnormal above the diagonal", [[700, 5e-324], [0, 1]], [[1.0142320547350045e+304, 7.16877274900636e-23], [0.0, 2.718281828459045]]],
+  ["decay of 1e300", [[1000, 1e-130], [0, -1e+300]], [[Infinity, 19700.71114017047], [0.0, 0.0]]],
+  ["two steps of 1e-300", [[1500, 1e-300, 0], [0, 0, 1e-300], [0, 0, 0]], [[Infinity, Infinity, 1.2289673263337766e+45], [0.0, 1.0, 1e-300], [0.0, 0.0, 1.0]]],
+  ["three steps of 1e-300", [[1500, 1e-300, 0, 0], [0, 0, 1e-300, 0], [0, 0, 0, 1e-300], [0, 0, 0, 1]], [[Infinity, Infinity, 1.2289673263337766e+45, 8.198581229711652e-259], [0.0, 1.0, 1e-300, 0.0], [0.0, 0.0, 1.0, 1.7182818284590452e-300], [0.0, 0.0, 0.0, 2.718281828459045]]],
+  ["1e308 and -1e308", [[1e+308, 1], [0, -1e+308]], [[Infinity, Infinity], [0.0, 0.0]]],
+  ["badly balanced, a diagonal", [[1, 1e+300], [1e-300, 1]], [[4.194528049465325, 3.194528049465325e+300], [3.194528049465325e-300, 4.194528049465325]]],
+  ["badly balanced, 3 x 3", [[1, 1e+250, 0], [1e-250, -1, 3], [0, 2, 0.5]], [[3.922740983563868, 2.755786282503002e+250, 3.098482599840877e+250], [2.755786282503002e-250, 4.608133618239618, 6.718117547588567], [2.0656550665605848e-250, 4.478745031725712, 6.934364858753609]]],
+  ["badly balanced, turning", [[-1.25, 2e-57, 0], [-3e+57, -1, 0], [0, 0, -1]], [[-0.25991638911105663, 1.7003333295694302e-58, 0.0], [-2.5504999943541453e+56, -0.23866222249143876, 0.0], [0.0, 0.0, 0.36787944117144233]]],
+  ["cancelling", [[900, -901], [902, -903]], [[209.89016574045294, -209.5222862992815], [209.75483045721631, -209.3869510160449]]],
+  ["all large", [[1.7e+308, 1.7e+308, 1.7e+308], [1.7e+308, 1.7e+308, 1.7e+308], [1.7e+308, 1.7e+308, 1.7e+308]], [[Infinity, Infinity, Infinity], [Infinity, Infinity, Infinity], [Infinity, Infinity, Infinity]]],
+  ["negative above the diagonal", [[800, -1], [0, 900]], [[Infinity, -Infinity], [0.0, Infinity]]],
+  ["nearly defective", [[0, -1], [25, 10.0000001]], [[-593.6526982491255, -148.41317889099886], [3710.329472274972, 890.4791055021811]]],
+];
+
+test("expm at the ends of float64's range: each entry is right, infinite and 0 only where it should be", () => {
+  // (json's NaN and Infinity aren't JavaScript's: strings)
+  const got: string[][][] = JSON.parse(py(`
+import json
+from scipy.linalg import expm
+print(json.dumps([[[repr(x) for x in r] for r in expm(a).tolist()] for a in json.loads('''${JSON.stringify(EDGES.map((c) => c[1]))}''')]))
+`));
+  EDGES.forEach(([name, , want], c) => want.forEach((row, i) => row.forEach((x, j) => {
+    const y = Number(got[c][i][j].replace("inf", "Infinity"));
+    if (Number.isFinite(x) && x !== 0) assert.ok(Math.abs(y - x) <= 1e-13 * Math.abs(x), `${name} [${i}, ${j}]: ${y}, not ${x}`);
+    else assert.ok(y === x, `${name} [${i}, ${j}]: ${y}, not ${x}`);
+  })));
+});
+
+test("eigenvalues of matrices with entries of very different sizes (SciPy loses the small ones of these)", () => {
+  const got = py(`
+import numpy as np
+from scipy.linalg import eig, eigvals, eigh, eigvalsh
+def near(got, want):
+    got = np.sort(np.asarray(got).real).tolist()
+    return all(abs(x - y) <= 1e-14 * abs(y) for x, y in zip(got, want)) and len(got) == len(want)
+print(near(eigvals([[0, 1e300], [1e-300, 0]]), [-1, 1]))
+print(near(eigvals([[1, 1e200, 0], [4e-200, 1, 0], [0, 1e300, 1e-250]]), [-1, 1e-250, 3]))
+a = [[1e200, 0, 0], [0, 2e-200, 1e-200], [0, 1e-200, 3e-200]]
+w = [1.381966011250105e-200, 3.618033988749895e-200, 1e200]
+print(near(eigvalsh(a), w), near(eigh(a)[0], w), near(eigvals(a), w))
+v = eigh(a)[1]
+print(np.abs(v[1:, :2].T @ v[1:, :2] - np.eye(2)).max() < 1e-15, np.abs(v[0]).tolist())
+w, v = eig([[1e300, 5], [0, 2]])
+print(w.real.tolist(), (v[0, 1] / v[1, 1]).item())
+`);
+  assert.equal(got, "True\nTrue\nTrue True True\nTrue [0.0, 0.0, 1.0]\n[1e+300, 2.0] -5e-300\n");
+});
+
 test("expm of a matrix whose powers overflow decays to 0, and one too large is inf (SciPy: NaN)", () => {
   assert.equal(py(`
 from scipy.linalg import expm
@@ -49,7 +104,7 @@ for a, i, j, x in (([[800, 1e-300], [0, 801]], 0, 1, 4.684679884833828e47), ([[7
                    ([[-800, 1e300], [0, -800]], 0, 1, 3.6678745841776874e-48), ([[800, 0, 1], [0, 801, 0], [0, 0, 1]], 0, 1, 0),
                    ([[2000, 1], [0, 1]], 1, 0, 0), ([[800, 1], [0, 900]], 0, 1, float("inf"))):
     y = float(expm(a)[i, j])
-    print(y == x or abs(y - x) <= 1e-13 * x, y)
+    print(y == x or x not in (0, float("inf")) and abs(y - x) <= 1e-13 * x, y)
 print(any(expm([[-1.7e308, 1.7e308, 1.7e308], [0, -1.7e308, 1.7e308], [0, 0, -1.7e308]]).ravel().tolist()))
 print(expm([[-1.7e308, 1.7e308], [0, -1.7e308]]).tolist())
 `);

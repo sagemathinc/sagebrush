@@ -147,3 +147,25 @@ show("int8-inverse", lambda: linalg.inv(np.array([[3]], np.int8)))
 for lwork in (None, -1, 0, 2, 3, -2, 2.5, 100, "a"):
     show("qr-lwork-%s" % lwork, lambda: linalg.qr(A, lwork=lwork)[1].shape)
 show("qr-no-lwork", lambda: linalg.qr(A)[1].shape)
+
+# ---------------------------------------------------------------- entries of very different sizes, each eigenvalue on its own scale
+for name, a, symmetric in (("1e308 beside 0.001", [[1e308, 0, 0], [0, 0, 0.001], [0, 0.001, 0]], True), ("coupled above", [[1e308, 1, 0], [0, 0, 0.001], [0, 0.001, 0]], False),
+                           ("coupled below", [[1e308, 0, 0], [5.0, 0, 0.001], [0, 0.001, 0]], False), ("1e200 beside a block", [[1e200, 0, 0], [0, 2, 1], [0, 1, 3]], True),
+                           ("1e20 beside a block", [[1e20, 0, 0], [0, 2, 1], [0, 1, 3]], True), ("graded", [[1e200, 1e190], [1e190, 1]], True), ("graded 1e90", [[1e100, 1e90], [1e90, 1]], True)):
+    for f in ("eigvals", "eigvalsh") if symmetric else ("eigvals",):
+        w = np.sort(np.asarray(getattr(linalg, f)(a)).real)
+        print(name, f, np.sign(w).tolist())
+        check("%s %s" % (f, name), [math.log2(abs(x)) for x in w.tolist()], 1e-14)
+    w, v = linalg.eig(a)
+    print(name, "eig", v.dtype, bool(np.abs(np.asarray(a) / 1e308 @ v - v * (w / 1e308)).max() < 1e-15), bool(np.abs((np.abs(v) ** 2).sum(axis=0) - 1).max() < 1e-14))
+    check("eig " + name, np.sort(np.array([math.log2(abs(x)) for x in w.tolist()])).tolist(), 1e-14)
+for name, a in (("generator", [[-6e15, 6e15], [6e15, -6e15]]), ("generator-3", [[-3000.0, 1000, 2000], [4, -5, 1], [7, 80, -87]])):
+    near("expm-" + name, lambda: linalg.expm(a), 1e-12)
+for t in ("i2", "u2", "i4", "f4", "f8"):
+    for shape in ((1, 1), (2, 1, 1), (2, 2), (0, 0), (1,)):
+        show("expm-dtype-%s-%r" % (t, shape), lambda: dtypes(linalg.expm(np.ones(shape, t))))
+for a, b in (([[1.0]], [1j]), ([[1j]], [1.0]), ([[1.0, 2], [3, 4]], [1j, 2]), ([[1.0]], [2.0]), ([[1.0, 2], [3, 4]], [1.0, 2]), (np.zeros((0, 0)), np.zeros(0, complex))):
+    try:
+        print("solve-transposed", linalg.solve(a, b, transposed=True).dtype)
+    except NotImplementedError:
+        print("solve-transposed refused")
