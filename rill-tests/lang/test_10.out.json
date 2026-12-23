@@ -1,0 +1,13 @@
+{
+ "cases": [
+  {
+   "id": "match-arg-one-choice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be “one” \n'arg' should be one of “one”, “two” \n'arg' should be “y” \n"
+  }
+ ],
+ "file": "rill-tests/lang/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

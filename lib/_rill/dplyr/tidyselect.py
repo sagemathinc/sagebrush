@@ -17,7 +17,7 @@ from ..eval import NotSupported, RError
 from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import MASKS, Quosure, argument_text, failing_call, written_in
+from .mask import MASKS, MaskScope, Quosure, argument_text, check_env, failing_call, run, written_in
 from .rlang import RlangError
 
 
@@ -43,14 +43,36 @@ def _fn_name(e):
 
 def _value(sess, e, helper):
     """The value of e, an argument of a helper such as all_of(); an error in it is the helper's (dplyr 1.2.1: "In
-    argument: `all_of(nope)`.")."""
+    argument: `all_of(nope)`.").  It is no function's code, as another verb's argument isn't (Session.masked)."""
+    check_env(e, True)
+    framed, handlers = _calls_any(e, _FRAMED), sess.handlers
+    if handlers is not None:
+        from ..conditions import SELECTION
+        sess.handlers = (SELECTION, handlers)
+    if framed:
+        sess.scopes.append((MaskScope(), len(sess.stacks)))
     try:
-        return sess.evaluate(e)
+        return run(sess, e)
     except (NotSupported, RlangError):
         raise
     except RError as err:
         raise SelectError("\u2139 In argument: `%s`.\nCaused by error%s:\n! %s" % (
             argument_text(None, helper), failing_call(sess, err, e), err.message))
+    finally:
+        sess.handlers = handlers
+        if framed:
+            sess.scopes.pop()
+
+
+# (the calls that ask for the function they are in)
+_FRAMED = frozenset(("return", "Recall", "missing", "nargs", "on.exit", "match.arg", "environment"))
+
+
+def _calls_any(e, names):
+    if isinstance(e, Quosure):
+        return _calls_any(e.expr, names)
+    return isinstance(e, Lang) and (_fn_name(e) in names or _calls_any(e.fn, names)
+                                    or any(_calls_any(a, names) for _, a in e.args))
 
 
 def _string(sess, e, what, helper):
@@ -151,6 +173,9 @@ def positions(sess, e, names):
     if name in ("&", "|") and len(e.args) == 2:
         a, b = (positions(sess, x[1], names) for x in e.args)
         if name == "&":
+            if all(isinstance(x, Sym) for _, x in e.args):
+                raise SelectError("Can't take the intersection of two columns.\n\u2139 `%s` is always an empty selection."
+                                  % argument_text(None, e))
             return [i for i in a if i in set(b)]
         return a + [i for i in b if i not in set(a)]
     if name in ("starts_with", "ends_with", "contains", "matches"):
@@ -199,12 +224,19 @@ def positions(sess, e, names):
             # (its names rename the columns in select() and are an error where renaming isn't allowed (drop_na());
             # neither is done here yet: refused rather than the names dropped)
             raise NotSupported("%s() of a named vector" % name)
-        out = []
-        for s in v.data:
-            if s in names:
-                out.append(names.index(s))
-            elif name == "all_of":
-                raise SelectError("Can't subset elements that don't exist.\n✖ Element `%s` doesn't exist." % s)
+        out = [names.index(s) for s in v.data if s in names]
+        lost = [s for s in v.data if s not in names]
+        if lost and name == "all_of":
+            if None in lost:
+                raise NotSupported("all_of() of an NA name")
+            # (of more than five the first five: `a`, `b`, `c`, `d`, `e`, etc.)
+            some = ["`%s`" % s for s in lost[:5]] + ["etc."] * (len(lost) > 5)
+            raise SelectError(
+                "\u2139 In argument: `%s`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n"
+                "\u2716 Element%s %s do%s exist." % (
+                    argument_text(None, e), "s" * (len(lost) > 1), some[0] if len(lost) == 1 else
+                    " and ".join(some) if len(lost) == 2 else "%s, %s%s" % (", ".join(some[:-1]), "" if len(lost) > 5 else "and ", some[-1]),
+                    "n't" if len(lost) > 1 else "esn't"))
         return out
     raise NotSupported("this selection in select()")
 

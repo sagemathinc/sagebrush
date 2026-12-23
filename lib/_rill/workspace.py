@@ -61,6 +61,8 @@ def _target(sess, call, args, what):
         pos = _arg(args, "name")
         pos = _arg(args, "pos") if pos is None else pos
         if pos is None:
+            if sess.masked():
+                raise NotSupported("%s in a dplyr verb's argument" % what)
             return _frame(sess), (False if sess.scopes else sess.frame)
         frame = envs._frame(sess, pos, call, what, kind="pos")
     return envs._bindings(sess, frame, what), frame
@@ -231,6 +233,8 @@ def _exists(sess, call, args):
             frame = envs._current(sess, "exists(mode =)")
         found = envs.find(sess, frame, n, inherits, mode, "exists", probe=True)
         return RVector("logical", [found is not envs._NOT_FOUND])
+    if not inherits and sess.masked():
+        raise NotSupported("exists(inherits = FALSE) in a dplyr verb's argument")
     found = n in _frame(sess) or inherits and (
         any(n in scope for scope, _ in sess.scopes)
         or envs.find(sess, sess.frame, n, True, "any", "exists", probe=True) is not envs._NOT_FOUND)

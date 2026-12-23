@@ -66,6 +66,20 @@ class Handler:
 SUPPRESS = Handler("warning", None, None)
 
 
+class Barrier(Handler):
+    """Stands in front of the handlers outside a dplyr verb while it evaluates an argument: a condition of one of kinds
+    doesn't reach them, the verb's own error or warning does."""
+    __slots__ = ("kinds",)
+
+    def __init__(self, *kinds):
+        Handler.__init__(self, None, None, object())
+        self.kinds = kinds
+
+
+VERB = Barrier("error", "warning")
+SELECTION = Barrier("error")
+
+
 def established(sess, handlers, body):
     """Steps evaluating body with handlers established, the first innermost."""
     # (steps that Stop left can be closed when another run is under way: they change nothing then)
@@ -219,6 +233,11 @@ def _next(node, classes):
         h = node[0]
         if h.cls in classes:
             return node
+        if isinstance(h, Barrier):
+            if any(kind in classes for kind in h.kinds):
+                return None
+            node = node[1]
+            continue
         if isinstance(classes, Classes) and h.cls not in OTHERS:
             raise NotSupported("a handler for class '%s' of this error" % h.cls)
         node = node[1]
@@ -351,9 +370,10 @@ def refuse_message(sess):
         raise NotSupported("a handler for a message of R's own")
 
 
-def warned(sess, message, call, no_call):
-    """Offer a builtin's warning to the handlers as it is raised: whether one muffled it."""
-    if not handled(sess, WARNING):
+def warned(sess, message, call, no_call, classes=WARNING):
+    """Offer a builtin's warning to the handlers as it is raised: whether one muffled it.  classes: other than a simple
+    warning's, those of a condition Rill gives the message of alone."""
+    if not handled(sess, classes):
         return False
     if no_call:
         call = NULL
@@ -367,7 +387,8 @@ def warned(sess, message, call, no_call):
     depth = len(sess.stacks)
     sess.nested[depth] = ()
     try:
-        steps = _muffled(sess, "muffleWarning", make(message, call, WARNING), WARNING, (), None)
+        condition = make(message, call, WARNING) if classes is WARNING else Partial(message)
+        steps = _muffled(sess, "muffleWarning", condition, classes, (), None)
         return sess.evaluate(Running(Callback(steps, frame_call=ANONYMOUS, frame_names=())))
     except RecursionError:
         raise NotSupported("condition handlers nested this deeply")

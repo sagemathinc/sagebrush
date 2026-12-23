@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, column_name, evaluate, pronoun_get, quosures
+from .mask import Dot, Mask, Quosure, column_name, env_get, evaluate, pronoun_get, quosures, warning_once
 from .tidyselect import SelectError, select_columns
 
 
@@ -35,7 +35,7 @@ def _trampolined(steps, preserve_visibility=False):
     """A verb whose generator `steps` yields the expressions the evaluator evaluates for it (.data, a pipe's sides):
     the evaluator's own loop runs them, so a verb inside a recursive function doesn't nest the host's stack."""
     def verb(sess, call, args):
-        return Callback(steps(sess, call, args), preserve_visibility=preserve_visibility)
+        return Callback(warning_once(sess, steps(sess, call, args)), preserve_visibility=preserve_visibility)
     verb.unevaluated = True
     verb.__name__ = steps.__name__
     return verb
@@ -446,4 +446,6 @@ METHODS = {
     "tail.tbl_df": tail_tbl_df,
     "$.rlang_data_pronoun": pronoun_get,
     "[[.rlang_data_pronoun": pronoun_get,
+    "$.rill_env_pronoun": env_get,
+    "[[.rill_env_pronoun": env_get,
 }

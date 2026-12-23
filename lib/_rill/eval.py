@@ -65,6 +65,19 @@ FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "o
               "unlink": ("x", "recursive"), "textConnection": ("object", "open"),
               "scan": ("na.strings", "n", "file", "text", "fileEncoding", "what", "nmax", "sep", "skip", "nlines", "quiet",
                        "encoding")}
+# (functions of which every argument given is evaluated, in one order however the call is written, R 4.5.3; None for
+# `...`: rill-tests/apply/test_10.R order-*)
+ARG_ORDER = {"append": ("x", "after", "values"), "sweep": ("FUN", "x", "MARGIN", "check.margin", "STATS"),
+             "aperm": ("a", "perm"), "scale": ("x", "center", "scale"), "rep_len": ("x", "length.out"),
+             "diff": ("x", "lag", "differences"), "tabulate": ("bin", "nbins"), "substr": ("x", "start", "stop"),
+             "substring": ("text", "first", "last"), "duplicated": ("x", "incomparables", "fromLast"),
+             "unique": ("x", "incomparables"), "mean": ("x", "na.rm", "trim"), "median": ("x", "na.rm"),
+             "match": ("x", "table", "nomatch"), "startsWith": ("x", "prefix"), "choose": ("n", "k"),
+             "diag": ("x", "nrow", "ncol"), "factor": ("x", "ordered", "levels", "exclude", "labels"),
+             "quantile": ("x", "type", "na.rm", "probs", "names"), "paste": (None, "sep", "collapse"),
+             "cut": ("x", "breaks", "labels", "right", "include.lowest", "ordered_result"),
+             "merge": ("x", "y", "by", "all", "sort"), "as.Date": ("x", "format"), "var": ("na.rm", "x", "y"), "dnorm": ("x", "mean", "sd", "log"),
+             "pbinom": ("q", "size", "prob", "lower.tail")}
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -81,12 +94,14 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
-             "seq"} | CALLBACK_DOTS
+             "seq", "model.frame"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
-                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}}
+                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}, "model.frame": {"subset"},
+                # (read among data's columns)
+                "lm": {"subset", "weights", "na.action", "offset"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -227,6 +242,15 @@ def argument_expr(e):
     while isinstance(e, _Promise):
         e = e.expr
     return e.written if isinstance(e, _Literal) else e
+
+
+class Embraced:
+    """The code of a {{ x }} inside another expression, in its "environment" continuation: R runs it as a function of its
+    own whose call it is, which a stop() in it names (dplyr 1.2.1, rill-tests/dplyr/test_9.R)."""
+    __slots__ = ("expr",)
+
+    def __init__(self, expr):
+        self.expr = expr
 
 
 class ValuesCall(Lang):
@@ -518,6 +542,7 @@ state.x77 sunspot.m2014 sunspot.month sunspot.year sunspots swiss treering trees
 class Session:
     """One Rill session: its global variables, options and pending warnings."""
     eval_used = False       # (whether an eval() has run: _in_eval)
+    digits_set = False      # (whether digits or scipen has been other than 7 and 0 anywhere: language.as_name)
 
     def __init__(self, write_out, write_err):
         from . import args, base
@@ -619,6 +644,17 @@ class Session:
             if name in scope:
                 scope[name] = val
                 return
+        if self.masked():
+            if name in self.scopes[-1][0]:
+                # (an error of rlang's own)
+                raise NotSupported("<<- of a column's name in a dplyr verb's argument")
+            if self.frame is not None:
+                # (in a function: its variables are around the columns)
+                frame = self.home(name, self.frame)
+                self._bindings(frame)[name] = val
+                if frame is not None:
+                    frame.missing.discard(name)
+                return
         home = None if self.scopes and name in self.globals else self._past_global(name)
         (self.globals if home is None else home.bindings)[name] = val
 
@@ -706,7 +742,7 @@ class Session:
             if method_variable(self.frame, ".Generic") is not None:
                 raise NotSupported("%s in a method" % name)
         from .errors import _lacking
-        raise _lacking("object '%s' not found" % name, name)
+        raise _lacking("object '%s' not found" % name, name, None, self)
 
     def lookup(self, name):
         """A value for builtin operations that evaluate outside the continuation loop."""
@@ -721,7 +757,7 @@ class Session:
             if name == ExitFunction.NAME:
                 raise NotSupported("%s called by this builtin" % name)
             from .errors import _lacking
-            raise _lacking('could not find function "%s"' % name, name, call)
+            raise _lacking('could not find function "%s"' % name, name, call, self)
         return f
 
     # ---------------------------------------------------------------- evaluation
@@ -1319,6 +1355,11 @@ class Session:
                 return value.absent
             name, frame = value.expr.name, value.env
         return frame is not None
+
+    def masked(self):
+        """Whether the code running is a dplyr verb's argument, which is no function's code though it was written in one:
+        it has nothing to return() from, and Recall() no function to call (dplyr 1.2.1)."""
+        return bool(self.scopes) and getattr(self.scopes[-1][0], "quosure", False)
 
     def _in_eval(self):
         """Whether what runs in the current environment is an eval() (evalenv.py)."""
@@ -2349,6 +2390,13 @@ def _argument_order(name, sig, plan, count):
                 if "n" in plan:
                     fs = ("na.strings", "n", "what") + tuple(f for f in fs[2:] if f != "what")
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
+        if name in ARG_ORDER and count > 1:
+            fs = ARG_ORDER[name]
+            order.sort(key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs))
+            for formal in sig.required:
+                if formal not in plan and formal in fs:
+                    # (those after a missing one never run)
+                    order = [j for j in order if plan[j] in fs[:fs.index(formal)]]
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:

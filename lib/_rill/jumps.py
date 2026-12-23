@@ -195,6 +195,11 @@ def returned(sess, e, val, konts):
     if sess.frame is not None and sess.frame.left:
         from .errors import context_call
         raise RError("no function to return from, jumping to top level", context_call(sess))
+    if sess.masked():
+        from .errors import context_call
+        err = RError("no function to return from, jumping to top level", context_call(sess, body=False))
+        err.callless = err.call is None
+        raise err
     jump = _ReturnJump(sess.frame, val, sess.visible)
     if sess.scopes or sess.data_columns is not None:
         raise jump
@@ -214,6 +219,37 @@ def returned(sess, e, val, konts):
                 k[1][4] if k[0] == "eval_exit" else UNFORCED) is sess.frame:
             raise jump
     raise RError("no function to return from, jumping to top level", _argument_call(sess, konts) or (e if context else None))
+
+
+def by_eval(sess, expr):
+    """expr's value where R's own code evaluates it with eval(), a formula's subset =: a return() in it ends it with its
+    value, and a break or next finds no loop (R 4.5.3, rill-tests/ctrl/ subset-*)."""
+    from .eval import PLAIN, _LoopJump
+    frame = sess.frame
+    try:
+        return sess.evaluate(expr)
+    except _ReturnJump as jump:
+        if jump.frame is not frame:
+            # (an argument's of the function around, f(return(1)): it leaves the caller)
+            raise
+        return jump.value
+    except _LoopJump:
+        raise RError("no loop for break/next, jumping to top level", PLAIN)
+
+
+def in_variable(sess, expr):
+    """expr's value, a variable of a model frame's.  A return() in it would end the list of them all (R 4.5.3: "invalid
+    variables"): refused, as a break or next is."""
+    from .eval import _LoopJump
+    frame = sess.frame
+    try:
+        return sess.evaluate(expr)
+    except _LoopJump:
+        pass
+    except _ReturnJump as jump:
+        if jump.frame is not frame:
+            raise
+    raise NotSupported("return, break or next in a model formula's variable")
 
 
 def _compiled_call(call):

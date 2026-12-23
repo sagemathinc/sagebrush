@@ -923,6 +923,7 @@ def options(sess, call, args):
         if name is None:
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
+            sess.digits_set = True
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "expressions":
             from .base import _integer_scalar
@@ -951,6 +952,7 @@ def options(sess, call, args):
             used = 0 if k is None else max(-9, min(9999, k))
             if used != k:
                 sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)
+            sess.digits_set = True
             sess.options["scipen"] = used
         elif name in ("width", "max.print"):
             if v is NULL:

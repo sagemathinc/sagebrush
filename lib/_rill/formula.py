@@ -253,6 +253,8 @@ def environment(sess, call, args):
     fun = args[0][1] if args else NULL
     if fun is NULL:
         from .envs import _env
+        if sess.masked():
+            raise NotSupported("environment() in a dplyr verb's argument")
         return _env(sess.frame)
     if isinstance(fun, RClosure):
         return GLOBAL_ENV if fun.enclosing is None else REnv(fun.enclosing)

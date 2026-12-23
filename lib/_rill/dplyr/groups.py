@@ -20,7 +20,7 @@ from ..deparse import deparse
 from ..frames import is_df, nrow_of
 from ..values import NULL, RList, RVector, lgl
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import SIZES, Mask, Quosure, argument_text, column_name, evaluate, pronoun_name
+from .mask import SIZES, Mask, Quosure, argument_text, column_name, evaluate, option, pronoun_name
 from .rlang import RlangError
 
 GROUPED_CLASS = ["grouped_df"] + TBL_CLASS
@@ -320,7 +320,7 @@ def group_by_steps(sess, call, args):
     plain = []
     for name, e in dots:
         if name == ".add":
-            v = sess.evaluate(e)
+            v = option(sess, e)
             if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("group_by(.add =) other than TRUE or FALSE")
             add = v.data[0]
@@ -519,7 +519,7 @@ def summarise_steps(sess, call, args):
     exprs = []
     for name, e in dots:
         if name == ".groups":
-            v = sess.evaluate(e)
+            v = option(sess, e)
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1
                     and v.data[0] in ("drop", "drop_last", "keep")):
                 raise NotSupported('summarise(.groups =) other than "drop", "drop_last" or "keep"')
@@ -597,12 +597,12 @@ def _count_options(sess, dots, verb):
     sort, col, rest = False, None, []
     for name, e in dots:
         if name == "sort":
-            v = sess.evaluate(e)
+            v = option(sess, e)
             if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("%s(sort =) other than TRUE or FALSE" % verb)
             sort = v.data[0]
         elif name == "name":
-            v = sess.evaluate(e)
+            v = option(sess, e)
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0]):
                 raise NotSupported("%s(name =) other than one name" % verb)
             col = v.data[0]

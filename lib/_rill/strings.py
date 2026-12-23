@@ -917,6 +917,8 @@ def _scipen(v, sess, call):
 
 def format_(sess, call, args):
     x = _arg(args, "x")
+    if _arg(args, "digits") is not MISSING:
+        sess.digits_set = True
     if isinstance(x, RVector) and has_class(x, "summaryDefault"):
         from .dispatch import refuse_own_method
         refuse_own_method(sess, "format", x.attrs["class"].data)

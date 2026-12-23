@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "order-append",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x after values [1] 1 3 2\nx after values [1] 1 3 2\nx values [1] 1 2 3\n"
+  },
+  {
+   "id": "order-append-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x after \n"
+  },
+  {
+   "id": "order-sweep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FUN x MARGIN check.margin STATS      [,1] [,2]\n[1,]    2    4\n[2,]    4    6\nx MARGIN STATS      [,1] [,2]\n[1,]    0    2\n[2,]    0    2\n"
+  },
+  {
+   "id": "order-sweep-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fun \nx check \n"
+  },
+  {
+   "id": "order-aperm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a perm      [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"
+  },
+  {
+   "id": "order-scale-diag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x c s x nrow ncol "
+  },
+  {
+   "id": "order-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x l x l b n x f x t n \n"
+  },
+  {
+   "id": "order-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x s p t f l a sep collapse x p \n"
+  },
+  {
+   "id": "order-statistics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x na.rm trim x na.rm x type na.rm probs names na.rm x y x mean sd log q size prob lower n k \n"
+  },
+  {
+   "id": "order-factor-cut-merge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x ordered levels exclude labels x breaks labels right lowest ordered x y by all sort x format \n"
+  }
+ ],
+ "file": "rill-tests/apply/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

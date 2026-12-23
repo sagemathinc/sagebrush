@@ -204,6 +204,8 @@ def match_arg(sess, call):
     else:
         frame = sess.frame
         formal = args["arg"]
+        if sess.masked():
+            raise NotSupported("match.arg() without choices in a dplyr verb's argument")
         if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
                 sess._in_eval():
             raise NotSupported("match.arg() without choices outside a function's own formal")
@@ -252,7 +254,8 @@ def match_arg(sess, call):
             hits.append(pre[0])
     if not hits:
         left, right = ("\u201c", "\u201d") if sess.options["useFancyQuotes"] else ('"', '"')
-        raise fail("'arg' should be one of " + ", ".join(left + c + right for c in keys))
+        # (one choice: 'arg' should be "a", R 4.5.3)
+        raise fail("'arg' should be " + "one of " * (len(keys) > 1) + ", ".join(left + c + right for c in keys))
     return pick(hits)
 
 
@@ -343,7 +346,7 @@ def closure_special(sess, name, call, konts):
         return sess._resume(Callback(ifelse(sess, call), frame_call=getattr(call, "written", call),
                                      frame_names=("ifelse",)), None, konts)
     if name == "Recall":
-        if sess._in_eval():
+        if sess._in_eval() or sess.masked():
             err = RError("'Recall' called from outside a closure", call)
             err.frames = ["Recall"]
             raise err
@@ -370,6 +373,9 @@ def closure_special(sess, name, call, konts):
             raise NotSupported("match.call() in an argument of Tailcall() or Exec()")
         return sess._resume(Callback(match_call(sess, call)), None, konts)
     if name == "on.exit":
+        if sess.scopes or sess.data_columns is not None:
+            # (with()'s runs when it ends, R 4.5.3; a dplyr verb's argument's never does)
+            raise NotSupported("on.exit() in with(), a model formula's variable or a dplyr verb's argument")
         if isinstance(sess.frame, EnvFrame) and not sess._in_eval():
             # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
             raise NotSupported("on.exit() in local()")
@@ -383,6 +389,12 @@ def closure_special(sess, name, call, konts):
     if not isinstance(arg, Sym):
         raise RError("invalid use of 'missing'", call)
     frame = sess.frame
+    if sess.masked():
+        from .deparse import deparse_call_line
+        from .errors import context_call
+        err = RError("'%s' did not find an argument" % deparse_call_line(call), context_call(sess, body=False))
+        err.callless = err.call is None
+        raise err
     if frame is None and arg.name in sess.globals:
         # (R 4.5.3: x <- 1; missing(x) is FALSE, and TRUE where x is the empty symbol)
         if isinstance(sess.globals[arg.name], _Promise):

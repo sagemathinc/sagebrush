@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "env-pronoun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v z\n1 a 1 9\n2 b 2 9\n3 a 3 9\n  g v  z\n1 a 1 10\n2 b 2 11\n3 a 3 12\n  g v .env$v\n1 a 1      9\n2 b 2      9\n3 a 3      9\n"
+  },
+  {
+   "id": "env-pronoun-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g v\n1 b 2\n  g v   z\n1 a 1 105\n2 b 2 105\n3 a 3 105\n  g v   z\n1 a 1 101\n2 b 2 102\n3 a 3 103\n"
+  },
+  {
+   "id": "env-pronoun-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = .env$nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "all-of-lost",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `all_of(letters[1:n])`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n✖ Element `a` doesn't exist. \nℹ In argument: `all_of(letters[1:n])`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n✖ Elements `a` and `b` don't exist. \nℹ In argument: `all_of(letters[1:n])`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n✖ Elements `a`, `b`, and `c` don't exist. \nℹ In argument: `all_of(letters[1:n])`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n✖ Elements `a`, `b`, `c`, `d`, and `e` don't exist. \nℹ In argument: `all_of(letters[1:n])`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n✖ Elements `a`, `b`, `c`, `d`, `e`, etc. don't exist. \nℹ In argument: `all_of(x)`.\nCaused by error in `all_of()`:\n! Can't subset elements that don't exist.\n✖ Element `q` doesn't exist. \n"
+  },
+  {
+   "id": "select-and-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't take the intersection of two columns.\nℹ `g & v` is always an empty selection. \n[1] \"g\"\n"
+  },
+  {
+   "id": "mask-stopifnot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = stopifnot(v > 1)`.\nCaused by error in `stopifnot()`:\n! v > 1 are not all TRUE \nℹ In argument: `sum(stopifnot(k = FALSE)) > 1`.\nCaused by error in `stopifnot()`:\n! k \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

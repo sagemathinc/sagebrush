@@ -4,7 +4,7 @@ line lists, its text, and the report of an error whose exit expressions a jump l
 import contextlib
 
 from . import fmt
-from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, EnvFrame, NotSupported, RError, Shortened, _aliased,
+from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Embraced, EnvFrame, NotSupported, RError, Shortened, _aliased,
                    _AliasCall, _DefaultCall, _is_forcing, is_plain, method_call, plain_error)
 from .values import ANONYMOUS, HIDDEN, HIDDEN_CALL, INNER, UNKNOWN, HiddenCall, Lang, RVector, ShownCall, Sym
 
@@ -14,16 +14,29 @@ ERROR = ("simpleError", "error", "condition")
 HANDLING = frozenset(("tryCatch", "withCallingHandlers", "withRestarts"))
 
 
-def _later(name):
-    """For a name R has and Rill doesn't implement yet, the note that says so."""
+def _later(name, sess=None):
+    """For a name R, or a package sess has attached, has and Rill doesn't implement yet, the note that says so."""
     from .r_names import NAMES
-    return " (R has it: not implemented in Sagebrush yet)" if name in NAMES else ""
+    if name in NAMES:
+        return " (R has it: not implemented in Sagebrush yet)"
+    p = package_with(name, sess) if sess is not None else None
+    return " (%s has it: not implemented in Sagebrush yet)" % p if p else ""
 
 
-def _lacking(message, name, call=None):
+def package_with(name, sess):
+    """The attached package that exports name where Rill lacks it; None without one."""
+    if any(p in ("dplyr", "tidyr", "tibble") for p in sess.attached if isinstance(p, str)):
+        from .dplyr.exports import LATER
+        for p in sess.attached:
+            if isinstance(p, str) and name in LATER.get(p, ()):
+                return p
+    return None
+
+
+def _lacking(message, name, call=None, sess=None):
     """The error for a name found nowhere.  Where R has it and Rill doesn't, no handler catches the error, as none
     catches a refusal: tryCatch(tapply(1, 1, sum), error = function(e) "no") is a value in R, never "no" here."""
-    note = _later(name)
+    note = _later(name, sess)
     err = RError(message + note, call)
     err.lacking = bool(note)
     return err
@@ -168,7 +181,7 @@ def _as_method(e, err):
 
 def warn(sess, message, call, caller):
     """Session.warn(), of a warning suppressWarnings() doesn't drop."""
-    if caller is not False and call is None and sess.scopes:
+    if caller is not False and call is None and sess.scopes and not sess.masked():
         from .withdata import warning_call
         call = warning_call(sess)
     if caller is not False and call is None:
@@ -346,13 +359,23 @@ def context_call(sess, explicit=False, body=True):
         # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own;
         # stop()'s own body, body False, is looked past)
         return None
-    for konts in reversed(sess.stacks[sess.scopes[-1][1]:] if sess.scopes else sess.stacks):
-        inner = None
+    base = sess.scopes[-1][1] if sess.scopes else 0
+    for i in range(len(sess.stacks) - 1, -1, -1):
+        if i < base:
+            break
+        konts, inner = sess.stacks[i], None
         for k in reversed(konts):
             if explicit is not False and k[0] == "environment" and k[2] and inner == "promise":
                 # (a promise forced inside with(): a warning in it is under the call one beside it would be)
+                scope, depth = k[2][-1]
+                if getattr(scope, "quosure", False):
+                    # (in a dplyr verb's argument: under no call from outside it)
+                    base, inner = max(base, depth), k[0]
+                    continue
                 from .withdata import warning_call
                 return warning_call(sess, k[2])
+            if k[0] == "environment" and isinstance(k[4], Embraced):
+                return k[4].expr if isinstance(k[4].expr, Lang) else None
             inner = k[0]
             if k[0] in ("closure", "closure_exit"):
                 # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made

@@ -3063,8 +3063,9 @@ def _in_formula(sess, call, x, expr, fn, data=None, scope=None, here=False):
         sess.scopes = list(sess.scopes)
     if scope is not None:
         sess.scopes.append((scope, len(sess.stacks)))
+    from .jumps import by_eval
     try:
-        return sess.evaluate(expr)
+        return by_eval(sess, expr)
     finally:
         sess.frame, sess.scopes, sess.data_columns = saved
 

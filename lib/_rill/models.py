@@ -32,6 +32,7 @@ matrix of a column per coefficient, rows named by the frame's rows:
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, Shortened
+from .jumps import in_variable
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, sym
 
 # a number's one pick in a term's plan, shared
@@ -108,8 +109,8 @@ def _check_environment(sess, formula, fn):
         raise NotSupported("%s() of a formula made inside with()" % fn)
 
 
-def _eval_variable(sess, expr, columns):
-    """One variable's value, data's columns in front of the global variables."""
+def _eval_variable(sess, expr, columns, run=in_variable):
+    """One variable's value, data's columns in front of the global variables.  run: by_eval for a subset."""
     if isinstance(expr, type(sym("x"))) and columns is not None and expr.name in columns:
         return columns[expr.name]
     saved = sess.data_columns, sess.visible
@@ -117,7 +118,7 @@ def _eval_variable(sess, expr, columns):
     # nested model.frame()'s assignments local too)
     sess.data_columns = columns if columns is not None else {}
     try:
-        return sess.evaluate(expr)
+        return run(sess, expr)
     except RError as err:
         if err.call is None:
             err.call = PLAIN
