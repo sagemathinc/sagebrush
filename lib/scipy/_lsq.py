@@ -6,7 +6,7 @@ from math import copysign
 from warnings import warn
 import numpy as np
 from scipy.optimize import (Bounds, OptimizeResult, approx_derivative,
-                            _call_callback_maybe_halt, _unsupported, _wrap_callback)
+                            _call_callback_maybe_halt, _unsupported, _workers_map, _wrap_callback)
 from scipy._minpack import c_double, c_int, lm, multiply_add, workspace
 
 EPS = np.finfo(float).eps
@@ -576,6 +576,11 @@ class VectorFunction:
         self.workers = workers
         self.x = None
 
+    def evaluate(self, x, *args, **kwargs):
+        # A copy: the function may return one buffer from every call, which
+        # makes SciPy's differences vanish (a stated difference).
+        return np.array(np.atleast_1d(self.fun(x, *args, **kwargs)))
+
     def update(self, x):
         if self.x is None or not np.array_equal(self.x, x):
             self.x = x.copy()
@@ -584,7 +589,7 @@ class VectorFunction:
     def residual(self, x):
         self.update(x)
         if self.f is None:
-            self.f = np.atleast_1d(self.fun(x.copy(), *self.args, **self.kwargs))
+            self.f = self.evaluate(x.copy(), *self.args, **self.kwargs)
         return self.f.copy()
 
     def derivative(self, x):
@@ -593,7 +598,7 @@ class VectorFunction:
             if callable(self.jac):
                 J = self.jac(x.copy(), *self.args, **self.kwargs)
             else:
-                J = approx_derivative(self.fun, x, method=self.jac, f0=self.residual(x),
+                J = approx_derivative(self.evaluate, x, method=self.jac, f0=self.residual(x),
                                       rel_step=self.diff_step, bounds=self.bounds,
                                       args=self.args, kwargs=self.kwargs, workers=self.workers)
             self.J = np.atleast_2d(J)
@@ -789,6 +794,13 @@ def least_squares(
         jac_sparsity=None, max_nfev=None, verbose=0, args=(), kwargs=None,
         callback=None, workers=None
 ):
+    if workers is not None and not callable(workers):
+        # (SciPy's MapWrapper reads it first, for any method and jac, and takes no false value for map)
+        if isinstance(workers, np.ndarray) and workers.ndim:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        if int(workers) < 1 and int(workers) != -1:
+            raise RuntimeError("Number of workers specified must be -1, an int >= 1, or an object with a 'map' method")
+        workers = _workers_map(workers)
     if method not in ['trf', 'dogbox', 'lm']:
         raise ValueError("`method` must be 'trf', 'dogbox' or 'lm'.")
 
@@ -849,6 +861,9 @@ def least_squares(
     if method == 'trf':
         x0 = make_strictly_feasible(x0, lb, ub)
 
+    if tr_options is None:
+        tr_options = {}
+
     if method == 'dogbox':
         _unsupported("least_squares method='dogbox'")
     if tr_solver == 'lsmr':
@@ -859,7 +874,9 @@ def least_squares(
         if method == 'lm':
             raise ValueError("method='lm' does not support `jac_sparsity`.")
         _unsupported("least_squares jac_sparsity")
-    if max_nfev is not None and method != 'lm' and max_nfev != np.inf and int(max_nfev) != max_nfev:
+    if method != 'lm' and isinstance(max_nfev, np.ndarray):
+        max_nfev = max_nfev.item()  # (one number, or the test above had no truth value)
+    if max_nfev is not None and method != 'lm' and max_nfev != np.inf and (max_nfev != max_nfev or int(max_nfev) != max_nfev):
         # (SciPy stops when the count equals the limit, so never)
         _unsupported("least_squares with non-integer max_nfev")
     if not x0.size:
@@ -916,6 +933,7 @@ def least_squares(
                  stacklevel=2)
         result = call_minpack(vector, x0, f0, ftol, xtol, gtol, max_nfev, x_scale)
     else:
+        tr_options.copy()  # (SciPy's exact solver reads nothing of it, but takes a copy)
         result = trf(vector, x0, f0, J0, lb, ub, ftol, xtol, gtol, max_nfev,
                      x_scale, loss_function, verbose, _wrap_callback(callback))
 

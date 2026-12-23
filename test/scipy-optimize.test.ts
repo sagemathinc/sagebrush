@@ -275,6 +275,16 @@ def g(x):
 for method in ("trf", "lm"):
     r = least_squares(g, [4.0], method=method)
     print(method, r.success, abs(np.dot(A, A * r.x[0] - b)) < 1e-6)
+one = np.zeros(1)
+def line(x):
+    one[0] = x[0] - 2
+    return one
+for method in ("trf", "lm"):
+    for jac in ("2-point", "3-point"):
+        r = least_squares(line, [1.0], jac=jac, method=method)
+        s = least_squares(lambda x: line(x).copy(), [1.0], jac=jac, method=method)
+        print(method, jac, r.success, abs(r.x[0] - 2) < 1e-6, r.x.tolist() == s.x.tolist(), r.nfev == s.nfev)
 `);
-  assert.equal(out, "hybr True True True\nlm True True True\ntrf True True\nlm True True\n");
+  assert.equal(out, "hybr True True True\nlm True True True\ntrf True True\nlm True True\n"
+    + ["trf 2-point", "trf 3-point", "lm 2-point", "lm 3-point"].map((l) => l + " True True True True\n").join(""));
 });

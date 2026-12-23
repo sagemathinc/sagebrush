@@ -161,3 +161,29 @@ for case in [guide_model, reductions, diagonal, lambda: seeded('lm', 329), lambd
         case()
     except Exception as exc:
         print(type(exc).__name__, str(exc))
+
+
+# workers is read first, for every method and Jacobian; tr_options is copied by
+# trf; max_nfev may be an array of one number.
+def row(name, call):
+    try:
+        r = call()
+        print(name, r.success, r.status, r.nfev, r.njev, r.x.tolist(), r.fun.tolist(), r.jac.tolist())
+    except Exception as exc:
+        print(name, type(exc).__name__, exc)
+
+
+for w in (0, 1, -2, 1.5, None, 'a', True, False, [], np.array([1]), np.array([1, 2]), np.int64(1), map, float('nan')):
+    for method in ('trf', 'lm', 'no'):
+        for jac in ('2-point', lambda x: np.eye(1)):
+            row(f'workers {w!r} {method} {callable(jac)}', lambda: least_squares(lambda x: x - 2, [1.], jac=jac,
+                                                                                method=method, workers=w))
+for method in ('trf', 'lm'):
+    for t in (True, False, 0, None, {}, {'a': 1}, [], (1,), 'a', np.ones(2), {'regularize': False}, 1.5, set()):
+        row(f'tr_options {t!r} {method}', lambda: least_squares(lambda x: x - 2, [1.], method=method, tr_options=t))
+    for limit in (np.array([2]), np.array([1]), np.array([100]), np.array(2), np.array([2, 3]), np.array([[2]]), [2],
+                  np.array([np.inf]), 1e300, 2**70, '2'):
+        row(f'max_nfev {limit!r} {method}', lambda: least_squares(lambda x: x - 10, [1.], method=method, max_nfev=limit))
+for s in (1e-320, 1e-300, 1e-160, 1e160, 1e300, 1e308):
+    for x0 in (0., 1., 1e-320, 1e300):
+        row(f'range {s} {x0}', lambda: least_squares(lambda x: s*(x - 2), [x0], method='lm'))

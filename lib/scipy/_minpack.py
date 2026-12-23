@@ -10,7 +10,8 @@ from operator import index as _index
 from warnings import warn
 import numpy as np
 from scipy.optimize import (MemoizeJac, OptimizeResult, _admit, _unsupported,
-                            _check_unknown_options, _lb_two_prod, _lb_div as divide)
+                            _check_unknown_options, _lb_two_prod, _lb_div as divide,
+                            _lb_fmax as fmax, _lb_fmin as fmin, _lb_sqrt as c_sqrt)
 
 EPS = 2.220446049250313e-16
 TINY = 2.2250738585072014e-308
@@ -44,7 +45,7 @@ def enorm(x):
         elif b != 0:
             small += square(divide(a, lo))
     if large:
-        return hi * sqrt(large + (middle / hi) / hi)
+        return hi * sqrt(large + (middle / hi) / hi) if small == small else small  # (NaN)
     if middle:
         if middle >= lo:
             return sqrt(middle * (1.0 + (lo / middle) * (lo * small)))
@@ -98,8 +99,8 @@ def qrfac(a, f, pivot):
                 reflect(v, a[k], j)
                 if pivot and rdiag[k]:
                     t = a[k][j] / rdiag[k]
-                    rdiag[k] *= sqrt(max(0.0, 1.0 - t * t))
-                    if 0.05 * square(rdiag[k] / work[k]) <= EPS:
+                    rdiag[k] *= sqrt(fmax(0.0, 1.0 - t * t))
+                    if 0.05 * square(divide(rdiag[k], work[k])) <= EPS:
                         rdiag[k] = work[k] = enorm(a[k][j+1:])
             reflect(v, qtf, j)
         rdiag[j] = -norm
@@ -134,7 +135,7 @@ def dogleg(r, diag, qtb, delta):
     for j in range(n):
         for i in range(j, n):
             g[i] += r[j][i] * qtb[j]
-        g[j] /= diag[j]
+        g[j] = divide(g[j], diag[j])
     gnorm = enorm(g)
     sgnorm = 0.0
     alpha = divide(delta, qnorm)
@@ -144,11 +145,11 @@ def dogleg(r, diag, qtb, delta):
         sgnorm = divide(divide(gnorm, t), t)
         alpha = 0.0
         if sgnorm < delta:
-            u, v = sgnorm / delta, delta / qnorm
+            u, v = divide(sgnorm, delta), divide(delta, qnorm)
             bnorm = enorm(qtb)
-            t = (bnorm / gnorm) * (bnorm / qnorm) * u
+            t = divide(bnorm, gnorm) * divide(bnorm, qnorm) * u
             t = t - v * square(u) + sqrt(square(t - v) + (1.0 - square(v)) * (1.0 - square(u)))
-            alpha = v * (1.0 - square(u)) / t
+            alpha = divide(v * (1.0 - square(u)), t)
     t = (1.0 - alpha) * min(sgnorm, delta)
     return [t * a + alpha * b for a, b in zip(g, x)]
 
@@ -158,7 +159,7 @@ def rotation(a, b):
         cot = a / b
         s = 0.5 / sqrt(0.25 + 0.25 * cot * cot)
         return s * cot, s
-    t = b / a
+    t = divide(b, a)
     c = 0.5 / sqrt(0.25 + 0.25 * t * t)
     return c, c * t
 
@@ -225,14 +226,14 @@ def hybrid(fun, jac, x, f, diag, factor, xtol, maxfev):
         r = [[0.0] * i + [rd[i]] + [a[j][i] for j in range(i+1, n)] for i in range(n)]
         q = qform(a)
         if auto:
-            diag = [max(v, d) for v, d in zip(norms, diag)]
+            diag = [fmax(v, d) for v, d in zip(norms, diag)]
         fresh = True
         while True:
             p = [-v for v in dogleg(r, diag, qtf, delta)]
             trial = [v + d for v, d in zip(x, p)]
             pnorm = enorm(scaled(diag, p))
             if it == 1:
-                delta = min(delta, pnorm)
+                delta = fmin(delta, pnorm)
             ft = fun(trial)
             nfev += 1
             fnorm1 = enorm(ft)
@@ -249,7 +250,7 @@ def hybrid(fun, jac, x, f, diag, factor, xtol, maxfev):
                 fails = 0
                 good += 1
                 if ratio >= 0.5 or good > 1:
-                    delta = max(delta, pnorm / 0.5)
+                    delta = fmax(delta, pnorm / 0.5)
                 if abs(ratio - 1.0) <= 0.1:
                     delta = pnorm / 0.5
             accepted = ratio >= 0.0001
@@ -346,19 +347,19 @@ def lmpar(r, perm, diag, qtb, delta, par):
         return x, 0.0
     lower = 0.0
     if rank == n:
-        w = [diag[k] * (dx[k] / dxnorm) for k in perm]
+        w = [diag[k] * divide(dx[k], dxnorm) for k in perm]
         for j in range(n):
-            w[j] = (w[j] - dot(r[j], w, 0, j)) / r[j][j]
+            w[j] = divide(w[j] - dot(r[j], w, 0, j), r[j][j])
         t = enorm(w)
-        lower = ((fp / delta) / t) / t
-    gnorm = enorm([dot(r[j], qtb, 0, j+1) / diag[perm[j]] for j in range(n)])
-    upper = gnorm / delta or TINY / min(delta, 0.1)
-    par = min(max(par, lower), upper) or gnorm / dxnorm
+        lower = divide(divide(divide(fp, delta), t), t)
+    gnorm = enorm([divide(dot(r[j], qtb, 0, j+1), diag[perm[j]]) for j in range(n)])
+    upper = divide(gnorm, delta) or divide(TINY, min(delta, 0.1))
+    par = fmin(fmax(par, lower), upper) or divide(gnorm, dxnorm)
     rd = [r[j][j] for j in range(n)]
     for iteration in range(10):
         if not par:
-            par = max(TINY, 0.001 * upper)
-        x, sd = qrsolv(r, perm, [sqrt(par) * d for d in diag], qtb)
+            par = fmax(TINY, 0.001 * upper)
+        x, sd = qrsolv(r, perm, [c_sqrt(par) * d for d in diag], qtb)
         for j in range(n):
             r[j][j] = rd[j]
         dx = scaled(diag, x)
@@ -366,18 +367,18 @@ def lmpar(r, perm, diag, qtb, delta, par):
         prev, fp = fp, dxnorm - delta
         if abs(fp) <= 0.1 * delta or (lower == 0 and fp <= prev < 0) or iteration == 9:
             return x, par
-        w = [diag[k] * (dx[k] / dxnorm) for k in perm]
+        w = [diag[k] * divide(dx[k], dxnorm) for k in perm]
         for j in range(n):
-            w[j] /= sd[j]
+            w[j] = divide(w[j], sd[j])
             for i in range(j+1, n):
                 w[i] -= r[j][i] * w[j]
         t = enorm(w)
-        correction = ((fp / delta) / t) / t
+        correction = divide(divide(divide(fp, delta), t), t)
         if fp > 0:
-            lower = max(lower, par)
+            lower = fmax(lower, par)
         elif fp < 0:
-            upper = min(upper, par)
-        par = max(lower, par + correction)
+            upper = fmin(upper, par)
+        par = fmax(lower, par + correction)
 
 
 def lm(fun, jac, x, f, diag, factor, ftol, xtol, gtol, maxfev):
@@ -404,18 +405,18 @@ def lm(fun, jac, x, f, diag, factor, ftol, xtol, gtol, maxfev):
                 s = 0.0
                 for i in range(j+1):
                     s += r[j][i] * (qtf[i] / fnorm)
-                gnorm = max(gnorm, abs(s / norms[k]))
+                gnorm = fmax(gnorm, abs(s / norms[k]))
         if gnorm <= gtol:
             return x, f, 4, nfev, njev, r, perm, qtf
         if auto:
-            diag = [max(v, d) for v, d in zip(norms, diag)]
+            diag = [fmax(v, d) for v, d in zip(norms, diag)]
         while True:
             p, par = lmpar(r, perm, diag, qtf, delta, par)
             p = [-a for a in p]
             trial = [v + a for v, a in zip(x, p)]
             pnorm = enorm(scaled(diag, p))
             if it == 1:
-                delta = min(delta, pnorm)
+                delta = fmin(delta, pnorm)
             ft = fun(trial)
             nfev += 1
             fnorm1 = enorm(ft)
@@ -424,16 +425,16 @@ def lm(fun, jac, x, f, diag, factor, ftol, xtol, gtol, maxfev):
             for j, k in enumerate(perm):
                 for i in range(j+1):
                     w[i] += r[j][i] * p[k]
-            t1 = square(enorm(w) / fnorm)
-            t2 = square((sqrt(par) * pnorm) / fnorm)
+            t1 = square(divide(enorm(w), fnorm))
+            t2 = square(divide(c_sqrt(par) * pnorm, fnorm))
             pred = t1 + t2 / 0.5
             deriv = -(t1 + t2)
             ratio = act / pred if pred else 0.0
             if ratio <= 0.25:
-                t = 0.5 if act >= 0 else 0.5 * deriv / (deriv + 0.5 * act)
+                t = 0.5 if act >= 0 else divide(0.5 * deriv, deriv + 0.5 * act)
                 if 0.1 * fnorm1 >= fnorm or t < 0.1:
                     t = 0.1
-                delta = t * min(delta, pnorm / 0.1)
+                delta = t * fmin(delta, pnorm / 0.1)
                 par /= t
             elif not par or ratio >= 0.75:
                 delta = pnorm / 0.5
@@ -458,7 +459,7 @@ def lm(fun, jac, x, f, diag, factor, ftol, xtol, gtol, maxfev):
                     status = 5
             if status:
                 return x, f, status, nfev, njev, r, perm, qtf
-            if ratio >= 0.0001:
+            if not ratio < 0.0001:  # (a NaN too: a new Jacobian)
                 break
 
 
@@ -508,7 +509,8 @@ def covariance(r, perm):
                 else:
                     inv[i][j] += inv[i][k] * r[j][k]
         for i in range(j):
-            inv[i][j] *= -inv[j][j]
+            # (dscal by zero stores zero, whatever was there)
+            inv[i][j] = inv[i][j] * -inv[j][j] if inv[j][j] else 0.0
     # The symmetric product on the pinned wheel accumulates with FMA.
     a = unpivot(perm, inv)
     cov = np.empty((n, n))
@@ -518,6 +520,12 @@ def covariance(r, perm):
             for x, y in zip(a[i], a[j]):
                 total = multiply_add(x, y, total)
             cov[i, j] = cov[j, i] = total
+    if not np.all(np.isfinite(cov)) and hasattr(np.linalg, '_fp_error'):
+        # NumPy's flags of the product invR @ invR.T, set where finite factors give no finite sum.
+        if all(isfinite(v) for row in a for v in row):
+            np.linalg._fp_error('over', 'matmul')
+        if np.any(np.isnan(cov)) and all(v == v for row in a for v in row):
+            np.linalg._fp_error('invalid', 'matmul')
     return cov
 
 
@@ -554,7 +562,17 @@ def root(fun, x0, args, method, jac, tol, callback, options):
         return counted(*fargs)
 
     counted = fun
-    sol = solve(_wrapped_fun, x0, args, meth, jac, **opts)
+    # (what SciPy's call _root_hybr(func, x0, args=args, jac=jac, **options) makes of an option of a parameter's name)
+    inner = '_root_hybr' if meth == 'hybr' else '_root_leastsq'
+    for k in opts:
+        if not isinstance(k, str):
+            raise TypeError("keywords must be strings")
+        if k in ('args', 'jac'):
+            raise TypeError(f"scipy.optimize.{'_minpack_py' if meth == 'hybr' else '_root'}.{inner}() got multiple values for keyword argument '{k}'")
+    for k in ('func' if meth == 'hybr' else 'fun', 'x0'):
+        if k in opts:
+            raise TypeError(f"{inner}() got multiple values for argument '{k}'")
+    sol = solve(_wrapped_fun, x0, args, meth, jac, opts)
     sol.nfev = calls[0]
     return sol
 
@@ -621,9 +639,13 @@ def check_func(checker, argname, fn, x0, args, output_shape=None):
 _DEFAULT = object()
 
 
-def solve(fun, x0, args, meth, jac, col_deriv=False, xtol=1.49012e-08,
-          eps=_DEFAULT, factor=100, diag=None, **opts):
+def solve(fun, x0, args, meth, jac, opts):
     hybr = meth == 'hybr'
+    col_deriv = opts.pop('col_deriv', False)
+    xtol = opts.pop('xtol', 1.49012e-08)
+    eps = opts.pop('eps', _DEFAULT)
+    factor = opts.pop('factor', 100)
+    diag = opts.pop('diag', None)
     if eps is _DEFAULT:
         eps = None if hybr else 0.0
     if hybr:
@@ -703,7 +725,17 @@ def solve(fun, x0, args, meth, jac, col_deriv=False, xtol=1.49012e-08,
     if diag is not None and not hybr:
         diag = scale()
     first = call(fun, x, 1, None)
-    if first.size != m:
+    if hybr and not first.size:
+        # (no equations: MINPACK's status 0, and factors of size 0; r, which SciPy leaves unset, is zero here)
+        sol = OptimizeResult(x=np.array(x), success=False, status=0, method=meth, nfev=0)
+        if jac is not None:
+            sol.njev = 0
+        sol.fjac, sol.r, sol.qtf = np.empty((0, 0)), np.zeros(n * (n + 1) // 2), np.empty(0)
+        sol.fun, sol.message = np.empty(0), HYBR_MESSAGES[0]
+        return sol
+    if hybr:
+        m = n  # (MINPACK's system is square; what each call returns is held to n)
+    elif first.size != m:
         _unsupported("root with a residual that changes size at x0")
     if diag is not None and hybr:
         diag = scale()

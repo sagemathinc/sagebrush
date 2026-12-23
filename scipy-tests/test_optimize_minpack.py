@@ -148,3 +148,53 @@ for case in [guide, covariance, lambda: seeded('hybr', 327), lambda: seeded('lm'
         case()
     except Exception as exc:
         print(type(exc).__name__, str(exc))
+
+
+# Values near both ends of the float range, NaN at a later call, sizes, a
+# covariance beyond the floats, and options named as a parameter.
+warnings.simplefilter('always')
+warnings.showwarning = lambda message, category, *rest, **more: str(message).endswith('matmul') and print(message)
+
+
+def row(name, call):
+    try:
+        r = call()
+        cov = r.get('cov_x')
+        print(name, r.success, r.status, r.nfev, r.x.tolist(), r.fun.tolist(), r.fjac.tolist(), r.qtf.tolist(),
+              None if cov is None else cov.tolist())
+    except Exception as exc:
+        print(name, type(exc).__name__, exc)
+
+
+for s in (1e-320, 5e-324, 1e-310, 1e-300, 1e-200, 1e-160, 1e-155, 1., 1e155, 1e200, 1e300, 1e308):
+    f = lambda x: np.array([s*(x[0] + x[1] - 3), x[0]*x[1] - 2])
+    J = lambda x: np.array([[s, s], [x[1], x[0]]])
+    for method in ('hybr', 'lm'):
+        for x0 in (0., 1., -3., 1e-320, 1e300, 1e-300):
+            row(f'range {s} {x0} {method}', lambda: root(lambda x: s*(x - 2), [x0], method=method))
+        for x0 in ([1., 5.], [0., 0.]):
+            for jac in (None, J):
+                row(f'range 2 {s} {x0} {method}', lambda: root(f, x0, method=method, jac=jac))
+for method in ('hybr', 'lm'):
+    for bad in (np.nan, np.inf, -np.inf):
+        for at in (1, 2, 3, 4, 5, 6, 7, 9):
+            calls = []
+
+            def late(x):
+                calls.append(0)
+                return np.array([bad, x[1]]) if len(calls) >= at else np.array([x[0] - 2, x[1] - 3])
+            row(f'late {bad} {at} {method}', lambda: root(late, [1., 1.], method=method))
+    for n in (1, 2, 3):
+        for m in range(5):
+            row(f'size {method} {n} {m}', lambda: root(lambda x: [x[0] - i - 1 for i in range(m)], [0.]*n, method=method))
+            row(f'jac size {method} {n} {m}', lambda: root(lambda x: [x[0] - i - 1 for i in range(n)], [0.]*n,
+                                                           method=method, jac=lambda x: np.ones((n, m))))
+r = root(lambda x: [], [1.], jac=lambda x: [[1.]])
+print([k for k in r], r.njev, r.nfev, r.message, r.fjac.shape, r.r.shape, r.fun.shape)
+with np.errstate(over='raise'):
+    row('covariance', lambda: root(lambda x: 1e-160*(x - 2), [1.], method='lm'))
+warnings.showwarning = lambda message, category, *rest, **more: print(category.__name__, message)
+for method in ('hybr', 'lm'):
+    for name in ('meth', 'fun', 'x0', 'args', 'jac', 'func', 'method', 'opts', 'options', 'callback', 'tol', 'ftol',
+                 'x', 'self', 'col_deriv', 'band', 'epsfcn', 1):
+        row(f'option {name} {method}', lambda: root(lambda x: x - 2, [1.], method=method, options={name: None}))
