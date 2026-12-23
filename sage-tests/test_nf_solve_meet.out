@@ -1,0 +1,1256 @@
+(1/2*sqrt(2) - 1/2, 1/2*sqrt(2)) Vector space of dimension 2 over Symbolic Ring
+(1/2*sqrt(2), 1/4*sqrt(2)) Vector space of dimension 2 over Symbolic Ring
+(1.414213562373095?, 2.828427124746190?) (1.414213562373095?, 2.828427124746190?) (0.7071067811865475?, 1.414213562373095?) Algebraic Real Field
+(1.414213562373095?, 2.828427124746190?) Algebraic Field
+(1.0*I, 2.0*I) (1.0*I, 2.0*I) (-1.0*I, -2.0*I) [1.0*I 2.0*I]
+[3.0*I 5.0*I] [1.0*I 2.0*I]
+[3.0*I 5.0*I] [-1.0*I -2.0*I]
+[-3.0*I -5.0*I] Complex Double Field Complex Double Field Real Double Field
+(1.0000000000*I, 2.0000000000*I) (1.0000000000*I, 2.0000000000*I) (-1.0000000000*I, -2.0000000000*I) [1.0000000000*I 2.0000000000*I]
+[3.0000000000*I 5.0000000000*I] [1.0000000000*I 2.0000000000*I]
+[3.0000000000*I 5.0000000000*I] [-1.0000000000*I -2.0000000000*I]
+[-3.0000000000*I -5.0000000000*I] Complex Field with 40 bits of precision Complex Field with 40 bits of precision Real Field with 40 bits of precision
+ZZ K right | (2/5*a - 1/5, -1/5*a + 3/5) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K left | (3/5*a - 1/5, -1/5*a + 2/5) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K Mright | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K Mleft | [ 3/5*a - 1/5 -1/5*a + 2/5] / [         3/5         -1/5] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K M1 | [ 2/5*a - 1/5] / [-1/5*a + 3/5] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K wide | (2/5*a - 1/5, -1/5*a + 3/5, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K tall | (2/5*a - 1/5, -1/5*a + 3/5) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K none | ValueError
+ZZ K zero | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K int | (6/5, 2/5) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+ZZ K short | ValueError
+ZZ K long | ValueError
+ZZ L right | (2/5*b - 1/5, -1/5*b + 3/5) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L left | (3/5*b - 1/5, -1/5*b + 2/5) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L Mright | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L Mleft | [ 3/5*b - 1/5 -1/5*b + 2/5] / [         3/5         -1/5] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L M1 | [ 2/5*b - 1/5] / [-1/5*b + 3/5] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L wide | (2/5*b - 1/5, -1/5*b + 3/5, 0) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L tall | (2/5*b - 1/5, -1/5*b + 3/5) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L none | ValueError
+ZZ L zero | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L int | (6/5, 2/5) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+ZZ L short | ValueError
+ZZ L long | ValueError
+ZZ C right | (2/5*zeta4 - 1/5, -1/5*zeta4 + 3/5) | Cyclotomic Field of order 4 and degree 2
+ZZ C left | (3/5*zeta4 - 1/5, -1/5*zeta4 + 2/5) | Cyclotomic Field of order 4 and degree 2
+ZZ C Mright | Cyclotomic Field of order 4 and degree 2
+ZZ C Mleft | [ 3/5*zeta4 - 1/5 -1/5*zeta4 + 2/5] / [             3/5             -1/5] | Cyclotomic Field of order 4 and degree 2
+ZZ C M1 | [ 2/5*zeta4 - 1/5] / [-1/5*zeta4 + 3/5] | Cyclotomic Field of order 4 and degree 2
+ZZ C wide | (2/5*zeta4 - 1/5, -1/5*zeta4 + 3/5, 0) | Cyclotomic Field of order 4 and degree 2
+ZZ C tall | (2/5*zeta4 - 1/5, -1/5*zeta4 + 3/5) | Cyclotomic Field of order 4 and degree 2
+ZZ C none | ValueError
+ZZ C zero | Cyclotomic Field of order 4 and degree 2
+ZZ C int | (6/5, 2/5) | Cyclotomic Field of order 4 and degree 2
+ZZ C short | ValueError
+ZZ C long | ValueError
+ZZ N right | (2/5*n - 1/5, -1/5*n + 3/5) | Number Field in n with defining polynomial x^2 - 7
+ZZ N left | (3/5*n - 1/5, -1/5*n + 2/5) | Number Field in n with defining polynomial x^2 - 7
+ZZ N Mright | Number Field in n with defining polynomial x^2 - 7
+ZZ N Mleft | [ 3/5*n - 1/5 -1/5*n + 2/5] / [         3/5         -1/5] | Number Field in n with defining polynomial x^2 - 7
+ZZ N M1 | [ 2/5*n - 1/5] / [-1/5*n + 3/5] | Number Field in n with defining polynomial x^2 - 7
+ZZ N wide | (2/5*n - 1/5, -1/5*n + 3/5, 0) | Number Field in n with defining polynomial x^2 - 7
+ZZ N tall | (2/5*n - 1/5, -1/5*n + 3/5) | Number Field in n with defining polynomial x^2 - 7
+ZZ N none | ValueError
+ZZ N zero | Number Field in n with defining polynomial x^2 - 7
+ZZ N int | (6/5, 2/5) | Number Field in n with defining polynomial x^2 - 7
+ZZ N short | ValueError
+ZZ N long | ValueError
+ZZ SR right | (2/5*sqrt(2) - 1/5, -1/5*sqrt(2) + 3/5) | Symbolic Ring
+ZZ SR left | (3/5*sqrt(2) - 1/5, -1/5*sqrt(2) + 2/5) | Symbolic Ring
+ZZ SR Mright | Symbolic Ring
+ZZ SR Mleft | [ 3/5*sqrt(2) - 1/5 -1/5*sqrt(2) + 2/5] / [               3/5               -1/5] | Symbolic Ring
+ZZ SR M1 | [ 2/5*sqrt(2) - 1/5] / [-1/5*sqrt(2) + 3/5] | Symbolic Ring
+ZZ SR wide | (2/5*sqrt(2) - 1/5, -1/5*sqrt(2) + 3/5, 0) | Symbolic Ring
+ZZ SR tall | (2/5*sqrt(2) - 1/5, -1/5*sqrt(2) + 3/5) | Symbolic Ring
+ZZ SR none | ValueError
+ZZ SR zero | Symbolic Ring
+ZZ SR int | (6/5, 2/5) | Symbolic Ring
+ZZ SR short | ValueError
+ZZ SR long | ValueError
+ZZ AA right | (0.3656854249492381?, 0.3171572875253810?) | Algebraic Real Field
+ZZ AA left | (0.6485281374238570?, 0.1171572875253810?) | Algebraic Real Field
+ZZ AA Mright | Algebraic Real Field
+ZZ AA Mleft | [0.6485281374238570? 0.1171572875253810?] / [                3/5                -1/5] | Algebraic Real Field
+ZZ AA M1 | [0.3656854249492381?] / [0.3171572875253810?] | Algebraic Real Field
+ZZ AA wide | (0.3656854249492381?, 0.3171572875253810?, 0) | Algebraic Real Field
+ZZ AA tall | (0.3656854249492381?, 0.3171572875253810?) | Algebraic Real Field
+ZZ AA none | ValueError
+ZZ AA zero | Algebraic Real Field
+ZZ AA int | (6/5, 2/5) | Algebraic Real Field
+ZZ AA short | ValueError
+ZZ AA long | ValueError
+ZZ QQb right | (2/5*I - 1/5, -1/5*I + 3/5) | Algebraic Field
+ZZ QQb left | (3/5*I - 1/5, -1/5*I + 2/5) | Algebraic Field
+ZZ QQb Mright | Algebraic Field
+ZZ QQb Mleft | [ 3/5*I - 1/5 -1/5*I + 2/5] / [         3/5         -1/5] | Algebraic Field
+ZZ QQb M1 | [ 2/5*I - 1/5] / [-1/5*I + 3/5] | Algebraic Field
+ZZ QQb wide | (2/5*I - 1/5, -1/5*I + 3/5, 0) | Algebraic Field
+ZZ QQb tall | (2/5*I - 1/5, -1/5*I + 3/5) | Algebraic Field
+ZZ QQb none | ValueError
+ZZ QQb zero | Algebraic Field
+ZZ QQb int | (6/5, 2/5) | Algebraic Field
+ZZ QQb short | ValueError
+ZZ QQb long | ValueError
+QQ K right | (4/11*a - 1/11, -2/11*a + 6/11) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K left | (6/11*a - 1/11, -2/11*a + 4/11) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K Mright | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K Mleft | [ 6/11*a - 1/11 -2/11*a + 4/11] / [          6/11          -2/11] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K M1 | [ 4/11*a - 1/11] / [-2/11*a + 6/11] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K wide | (4/11*a - 1/11, -2/11*a + 6/11, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K tall | (4/11*a - 1/11, -2/11*a + 6/11) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K none | ValueError
+QQ K zero | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K int | (14/11, 4/11) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+QQ K short | ValueError
+QQ K long | ValueError
+QQ L right | (4/11*b - 1/11, -2/11*b + 6/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L left | (6/11*b - 1/11, -2/11*b + 4/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L Mright | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L Mleft | [ 6/11*b - 1/11 -2/11*b + 4/11] / [          6/11          -2/11] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L M1 | [ 4/11*b - 1/11] / [-2/11*b + 6/11] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L wide | (4/11*b - 1/11, -2/11*b + 6/11, 0) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L tall | (4/11*b - 1/11, -2/11*b + 6/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L none | ValueError
+QQ L zero | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L int | (14/11, 4/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+QQ L short | ValueError
+QQ L long | ValueError
+QQ C right | (4/11*zeta4 - 1/11, -2/11*zeta4 + 6/11) | Cyclotomic Field of order 4 and degree 2
+QQ C left | (6/11*zeta4 - 1/11, -2/11*zeta4 + 4/11) | Cyclotomic Field of order 4 and degree 2
+QQ C Mright | Cyclotomic Field of order 4 and degree 2
+QQ C Mleft | [ 6/11*zeta4 - 1/11 -2/11*zeta4 + 4/11] / [              6/11              -2/11] | Cyclotomic Field of order 4 and degree 2
+QQ C M1 | [ 4/11*zeta4 - 1/11] / [-2/11*zeta4 + 6/11] | Cyclotomic Field of order 4 and degree 2
+QQ C wide | (4/11*zeta4 - 1/11, -2/11*zeta4 + 6/11, 0) | Cyclotomic Field of order 4 and degree 2
+QQ C tall | (4/11*zeta4 - 1/11, -2/11*zeta4 + 6/11) | Cyclotomic Field of order 4 and degree 2
+QQ C none | ValueError
+QQ C zero | Cyclotomic Field of order 4 and degree 2
+QQ C int | (14/11, 4/11) | Cyclotomic Field of order 4 and degree 2
+QQ C short | ValueError
+QQ C long | ValueError
+QQ N right | (4/11*n - 1/11, -2/11*n + 6/11) | Number Field in n with defining polynomial x^2 - 7
+QQ N left | (6/11*n - 1/11, -2/11*n + 4/11) | Number Field in n with defining polynomial x^2 - 7
+QQ N Mright | Number Field in n with defining polynomial x^2 - 7
+QQ N Mleft | [ 6/11*n - 1/11 -2/11*n + 4/11] / [          6/11          -2/11] | Number Field in n with defining polynomial x^2 - 7
+QQ N M1 | [ 4/11*n - 1/11] / [-2/11*n + 6/11] | Number Field in n with defining polynomial x^2 - 7
+QQ N wide | (4/11*n - 1/11, -2/11*n + 6/11, 0) | Number Field in n with defining polynomial x^2 - 7
+QQ N tall | (4/11*n - 1/11, -2/11*n + 6/11) | Number Field in n with defining polynomial x^2 - 7
+QQ N none | ValueError
+QQ N zero | Number Field in n with defining polynomial x^2 - 7
+QQ N int | (14/11, 4/11) | Number Field in n with defining polynomial x^2 - 7
+QQ N short | ValueError
+QQ N long | ValueError
+QQ SR right | (4/11*sqrt(2) - 1/11, -2/11*sqrt(2) + 6/11) | Symbolic Ring
+QQ SR left | (6/11*sqrt(2) - 1/11, -2/11*sqrt(2) + 4/11) | Symbolic Ring
+QQ SR Mright | Symbolic Ring
+QQ SR Mleft | [ 6/11*sqrt(2) - 1/11 -2/11*sqrt(2) + 4/11] / [                6/11                -2/11] | Symbolic Ring
+QQ SR M1 | [ 4/11*sqrt(2) - 1/11] / [-2/11*sqrt(2) + 6/11] | Symbolic Ring
+QQ SR wide | (4/11*sqrt(2) - 1/11, -2/11*sqrt(2) + 6/11, 0) | Symbolic Ring
+QQ SR tall | (4/11*sqrt(2) - 1/11, -2/11*sqrt(2) + 6/11) | Symbolic Ring
+QQ SR none | ValueError
+QQ SR zero | Symbolic Ring
+QQ SR int | (14/11, 4/11) | Symbolic Ring
+QQ SR short | ValueError
+QQ SR long | ValueError
+QQ AA right | (0.4233503863174891?, 0.2883248068412555?) | Algebraic Real Field
+QQ AA left | (0.6804801249307791?, 0.10650662502307363?) | Algebraic Real Field
+QQ AA Mright | Algebraic Real Field
+QQ AA Mleft | [ 0.6804801249307791? 0.10650662502307363?] / [                6/11                -2/11] | Algebraic Real Field
+QQ AA M1 | [0.4233503863174891?] / [0.2883248068412555?] | Algebraic Real Field
+QQ AA wide | (0.4233503863174891?, 0.2883248068412555?, 0) | Algebraic Real Field
+QQ AA tall | (0.4233503863174891?, 0.2883248068412555?) | Algebraic Real Field
+QQ AA none | ValueError
+QQ AA zero | Algebraic Real Field
+QQ AA int | (14/11, 4/11) | Algebraic Real Field
+QQ AA short | ValueError
+QQ AA long | ValueError
+QQ QQb right | (4/11*I - 1/11, -2/11*I + 6/11) | Algebraic Field
+QQ QQb left | (6/11*I - 1/11, -2/11*I + 4/11) | Algebraic Field
+QQ QQb Mright | Algebraic Field
+QQ QQb Mleft | [ 6/11*I - 1/11 -2/11*I + 4/11] / [          6/11          -2/11] | Algebraic Field
+QQ QQb M1 | [ 4/11*I - 1/11] / [-2/11*I + 6/11] | Algebraic Field
+QQ QQb wide | (4/11*I - 1/11, -2/11*I + 6/11, 0) | Algebraic Field
+QQ QQb tall | (4/11*I - 1/11, -2/11*I + 6/11) | Algebraic Field
+QQ QQb none | ValueError
+QQ QQb zero | Algebraic Field
+QQ QQb int | (14/11, 4/11) | Algebraic Field
+QQ QQb short | ValueError
+QQ QQb long | ValueError
+K ZZ right | (-2/17*a + 5/17, 1/17*a + 6/17) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ left | (-3/34*a + 8/17, 1/34*a + 3/17) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ Mright | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ Mleft | [-3/34*a + 8/17  1/34*a + 3/17] / [ 3/34*a + 9/17 -1/34*a - 3/17] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ M1 | [-2/17*a + 5/17] / [ 1/17*a + 6/17] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ wide | (-2/17*a + 5/17, 1/17*a + 6/17, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ tall | (-2/17*a + 5/17, 1/17*a + 6/17) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ none | ValueError
+K ZZ zero | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ int | (-2/17*a + 22/17, 1/17*a + 6/17) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K ZZ short | ValueError
+K ZZ long | ValueError
+K QQ right | (-5/34*a + 2/17, 5/68*a + 15/34) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ left | (-9/68*a + 7/34, 3/68*a + 9/34) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ Mright | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ Mleft | [-9/68*a + 7/34  3/68*a + 9/34] / [ 3/34*a + 9/17 -1/34*a - 3/17] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ M1 | [-5/34*a + 2/17] / [5/68*a + 15/34] | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ wide | (-5/34*a + 2/17, 5/68*a + 15/34, 0) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ tall | (-5/34*a + 2/17, 5/68*a + 15/34) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ none | ValueError
+K QQ zero | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ int | (-2/17*a + 22/17, 1/17*a + 6/17) | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K QQ short | ValueError
+K QQ long | ValueError
+K L right | TypeError
+K L left | TypeError
+K L Mright | TypeError
+K L Mleft | TypeError
+K L M1 | TypeError
+K L wide | TypeError
+K L tall | TypeError
+K L none | TypeError
+K L zero | TypeError
+K L int | TypeError
+K L short | ValueError
+K L long | ValueError
+K C right | TypeError
+K C left | TypeError
+K C Mright | TypeError
+K C Mleft | TypeError
+K C M1 | TypeError
+K C wide | TypeError
+K C tall | TypeError
+K C none | TypeError
+K C zero | TypeError
+K C int | TypeError
+K C short | ValueError
+K C long | ValueError
+K N right | TypeError
+K N left | TypeError
+K N Mright | TypeError
+K N Mleft | TypeError
+K N M1 | TypeError
+K N wide | TypeError
+K N tall | TypeError
+K N none | TypeError
+K N zero | TypeError
+K N int | TypeError
+K N short | ValueError
+K N long | ValueError
+K SR right | (-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1, (sqrt(2) - 3)/(sqrt(2) - 6)) | Symbolic Ring
+K SR left | (-3*(sqrt(2) - 2)/(sqrt(2) - 6) + 1, (sqrt(2) - 2)/(sqrt(2) - 6)) | Symbolic Ring
+K SR Mright | Symbolic Ring
+K SR Mleft | [-3*(sqrt(2) - 2)/(sqrt(2) - 6) + 1        (sqrt(2) - 2)/(sqrt(2) - 6)] / [                  -3/(sqrt(2) - 6)                    1/(sqrt(2) - 6)] | Symbolic Ring
+K SR M1 | [-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1] / [       (sqrt(2) - 3)/(sqrt(2) - 6)] | Symbolic Ring
+K SR wide | (-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1, (sqrt(2) - 3)/(sqrt(2) - 6), 0) | Symbolic Ring
+K SR tall | (-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1, (sqrt(2) - 3)/(sqrt(2) - 6)) | Symbolic Ring
+K SR none | ValueError
+K SR zero | Symbolic Ring
+K SR int | (4/(sqrt(2) - 6) + 2, -2/(sqrt(2) - 6)) | Symbolic Ring
+K SR short | ValueError
+K SR long | ValueError
+K AA right | (0.3083906286540756?, 0.3458046856729622?) | Algebraic Real Field
+K AA left | (0.6167812573081512?, 0.1277395808972830?) | Algebraic Real Field
+K AA Mright | Algebraic Real Field
+K AA Mleft | [ 0.6167812573081512?  0.1277395808972830?] / [ 0.6541953143270378? -0.2180651047756793?] | Algebraic Real Field
+K AA M1 | [0.3083906286540756?] / [0.3458046856729622?] | Algebraic Real Field
+K AA wide | (0.3083906286540756?, 0.3458046856729622?, 0) | Algebraic Real Field
+K AA tall | (0.3083906286540756?, 0.3458046856729622?) | Algebraic Real Field
+K AA none | ValueError
+K AA zero | Algebraic Real Field
+K AA int | (1.127739580897283?, 0.4361302095513586?) | Algebraic Real Field
+K AA short | ValueError
+K AA long | ValueError
+K QQb right | (-0.3083906286540756? + 0.4361302095513586?*I, 0.6541953143270378? - 0.2180651047756793?*I) | Algebraic Field
+K QQb left | (-0.3083906286540756? + 0.6541953143270378?*I, 0.4361302095513586? - 0.2180651047756793?*I) | Algebraic Field
+K QQb Mright | Algebraic Field
+K QQb Mleft | [-0.3083906286540756? + 0.6541953143270378?*I  0.4361302095513586? - 0.2180651047756793?*I] / [                         0.6541953143270378?                         -0.2180651047756793?] | Algebraic Field
+K QQb M1 | [-0.3083906286540756? + 0.4361302095513586?*I] / [ 0.6541953143270378? - 0.2180651047756793?*I] | Algebraic Field
+K QQb wide | (-0.3083906286540756? + 0.4361302095513586?*I, 0.6541953143270378? - 0.2180651047756793?*I, 0) | Algebraic Field
+K QQb tall | (-0.3083906286540756? + 0.4361302095513586?*I, 0.6541953143270378? - 0.2180651047756793?*I) | Algebraic Field
+K QQb none | ValueError
+K QQb zero | Algebraic Field
+K QQb int | (1.127739580897283?, 0.4361302095513586?) | Algebraic Field
+K QQb short | ValueError
+K QQb long | ValueError
+K RR right | Real Field with 40 bits of precision
+K RR left | Real Field with 40 bits of precision
+K RR Mright | Real Field with 40 bits of precision
+K RR Mleft | Real Field with 40 bits of precision
+K RR M1 | Real Field with 40 bits of precision
+K RR wide | Real Field with 40 bits of precision
+K RR zero | Real Field with 40 bits of precision
+K RR int | Real Field with 40 bits of precision
+K RR short | ValueError
+K RR long | ValueError
+K RDF right | Real Double Field
+K RDF left | Real Double Field
+K RDF Mright | Real Double Field
+K RDF Mleft | Real Double Field
+K RDF M1 | Real Double Field
+K RDF wide | Real Double Field
+K RDF zero | Real Double Field
+K RDF int | Real Double Field
+K RDF short | ValueError
+K RDF long | ValueError
+K GF right | TypeError
+K GF left | TypeError
+K GF Mright | TypeError
+K GF Mleft | TypeError
+K GF M1 | TypeError
+K GF wide | TypeError
+K GF tall | TypeError
+K GF none | TypeError
+K GF zero | TypeError
+K GF int | TypeError
+K GF short | ValueError
+K GF long | ValueError
+L ZZ right | (-4/33*b + 3/11, 2/33*b + 4/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ left | (-1/11*b + 5/11, 1/33*b + 2/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ Mright | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ Mleft | [-1/11*b + 5/11  1/33*b + 2/11] / [ 1/11*b + 6/11 -1/33*b - 2/11] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ M1 | [-4/33*b + 3/11] / [ 2/33*b + 4/11] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ wide | (-4/33*b + 3/11, 2/33*b + 4/11, 0) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ tall | (-4/33*b + 3/11, 2/33*b + 4/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ none | ValueError
+L ZZ zero | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ int | (-4/33*b + 14/11, 2/33*b + 4/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L ZZ short | ValueError
+L ZZ long | ValueError
+L QQ right | (-5/33*b + 1/11, 5/66*b + 5/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ left | (-3/22*b + 2/11, 1/22*b + 3/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ Mright | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ Mleft | [-3/22*b + 2/11  1/22*b + 3/11] / [ 1/11*b + 6/11 -1/33*b - 2/11] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ M1 | [-5/33*b + 1/11] / [ 5/66*b + 5/11] | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ wide | (-5/33*b + 1/11, 5/66*b + 5/11, 0) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ tall | (-5/33*b + 1/11, 5/66*b + 5/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ none | ValueError
+L QQ zero | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ int | (-4/33*b + 14/11, 2/33*b + 4/11) | Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?
+L QQ short | ValueError
+L QQ long | ValueError
+L K right | TypeError
+L K left | TypeError
+L K Mright | TypeError
+L K Mleft | TypeError
+L K M1 | TypeError
+L K wide | TypeError
+L K tall | TypeError
+L K none | TypeError
+L K zero | TypeError
+L K int | TypeError
+L K short | ValueError
+L K long | ValueError
+L C right | TypeError
+L C left | TypeError
+L C Mright | TypeError
+L C Mleft | TypeError
+L C M1 | TypeError
+L C wide | TypeError
+L C tall | TypeError
+L C none | TypeError
+L C zero | TypeError
+L C int | TypeError
+L C short | ValueError
+L C long | ValueError
+L N right | TypeError
+L N left | TypeError
+L N Mright | TypeError
+L N Mleft | TypeError
+L N M1 | TypeError
+L N wide | TypeError
+L N tall | TypeError
+L N none | TypeError
+L N zero | TypeError
+L N int | TypeError
+L N short | ValueError
+L N long | ValueError
+L SR right | (-2*(sqrt(2) - 3)/(sqrt(3) - 6) + 1, (sqrt(2) - 3)/(sqrt(3) - 6)) | Symbolic Ring
+L SR left | (-3*(sqrt(2) - 2)/(sqrt(3) - 6) + 1, (sqrt(2) - 2)/(sqrt(3) - 6)) | Symbolic Ring
+L SR Mright | Symbolic Ring
+L SR Mleft | [-3*(sqrt(2) - 2)/(sqrt(3) - 6) + 1        (sqrt(2) - 2)/(sqrt(3) - 6)] / [                  -3/(sqrt(3) - 6)                    1/(sqrt(3) - 6)] | Symbolic Ring
+L SR M1 | [-2*(sqrt(2) - 3)/(sqrt(3) - 6) + 1] / [       (sqrt(2) - 3)/(sqrt(3) - 6)] | Symbolic Ring
+L SR wide | (-2*(sqrt(2) - 3)/(sqrt(3) - 6) + 1, (sqrt(2) - 3)/(sqrt(3) - 6), 0) | Symbolic Ring
+L SR tall | (-2*(sqrt(2) - 3)/(sqrt(3) - 6) + 1, (sqrt(2) - 3)/(sqrt(3) - 6)) | Symbolic Ring
+L SR none | ValueError
+L SR zero | Symbolic Ring
+L SR int | (4/(sqrt(3) - 6) + 2, -2/(sqrt(3) - 6)) | Symbolic Ring
+L SR short | ValueError
+L SR long | ValueError
+L AA right | (0.2568859814736434?, 0.3715570092631783?) | Algebraic Real Field
+L AA left | (0.5882426819894540?, 0.1372524393368487?) | Algebraic Real Field
+L AA Mright | Algebraic Real Field
+L AA Mleft | [ 0.5882426819894540?  0.1372524393368487?] / [ 0.7029137097789889? -0.2343045699263297?] | Algebraic Real Field
+L AA M1 | [0.2568859814736434?] / [0.3715570092631783?] | Algebraic Real Field
+L AA wide | (0.2568859814736434?, 0.3715570092631783?, 0) | Algebraic Real Field
+L AA tall | (0.2568859814736434?, 0.3715570092631783?) | Algebraic Real Field
+L AA none | ValueError
+L AA zero | Algebraic Real Field
+L AA int | (1.062781720294682?, 0.4686091398526593?) | Algebraic Real Field
+L AA short | ValueError
+L AA long | ValueError
+L QQb right | (-0.4058274195579777? + 0.4686091398526593?*I, 0.7029137097789889? - 0.2343045699263297?*I) | Algebraic Field
+L QQb left | (-0.4058274195579777? + 0.7029137097789889?*I, 0.4686091398526593? - 0.2343045699263297?*I) | Algebraic Field
+L QQb Mright | Algebraic Field
+L QQb Mleft | [-0.4058274195579777? + 0.7029137097789889?*I  0.4686091398526593? - 0.2343045699263297?*I] / [                         0.7029137097789889?                         -0.2343045699263297?] | Algebraic Field
+L QQb M1 | [-0.4058274195579777? + 0.4686091398526593?*I] / [ 0.7029137097789889? - 0.2343045699263297?*I] | Algebraic Field
+L QQb wide | (-0.4058274195579777? + 0.4686091398526593?*I, 0.7029137097789889? - 0.2343045699263297?*I, 0) | Algebraic Field
+L QQb tall | (-0.4058274195579777? + 0.4686091398526593?*I, 0.7029137097789889? - 0.2343045699263297?*I) | Algebraic Field
+L QQb none | ValueError
+L QQb zero | Algebraic Field
+L QQb int | (1.062781720294682?, 0.4686091398526593?) | Algebraic Field
+L QQb short | ValueError
+L QQb long | ValueError
+L RR right | Real Field with 40 bits of precision
+L RR left | Real Field with 40 bits of precision
+L RR Mright | Real Field with 40 bits of precision
+L RR Mleft | Real Field with 40 bits of precision
+L RR M1 | Real Field with 40 bits of precision
+L RR wide | Real Field with 40 bits of precision
+L RR zero | Real Field with 40 bits of precision
+L RR int | Real Field with 40 bits of precision
+L RR short | ValueError
+L RR long | ValueError
+L RDF right | Real Double Field
+L RDF left | Real Double Field
+L RDF Mright | Real Double Field
+L RDF Mleft | Real Double Field
+L RDF M1 | Real Double Field
+L RDF wide | Real Double Field
+L RDF zero | Real Double Field
+L RDF int | Real Double Field
+L RDF short | ValueError
+L RDF long | ValueError
+L GF right | TypeError
+L GF left | TypeError
+L GF Mright | TypeError
+L GF Mleft | TypeError
+L GF M1 | TypeError
+L GF wide | TypeError
+L GF tall | TypeError
+L GF none | TypeError
+L GF zero | TypeError
+L GF int | TypeError
+L GF short | ValueError
+L GF long | ValueError
+C ZZ right | (-4/37*zeta4 + 13/37, 2/37*zeta4 + 12/37) | Cyclotomic Field of order 4 and degree 2
+C ZZ left | (-3/37*zeta4 + 19/37, 1/37*zeta4 + 6/37) | Cyclotomic Field of order 4 and degree 2
+C ZZ Mright | Cyclotomic Field of order 4 and degree 2
+C ZZ Mleft | [-3/37*zeta4 + 19/37   1/37*zeta4 + 6/37] / [ 3/37*zeta4 + 18/37  -1/37*zeta4 - 6/37] | Cyclotomic Field of order 4 and degree 2
+C ZZ M1 | [-4/37*zeta4 + 13/37] / [ 2/37*zeta4 + 12/37] | Cyclotomic Field of order 4 and degree 2
+C ZZ wide | (-4/37*zeta4 + 13/37, 2/37*zeta4 + 12/37, 0) | Cyclotomic Field of order 4 and degree 2
+C ZZ tall | (-4/37*zeta4 + 13/37, 2/37*zeta4 + 12/37) | Cyclotomic Field of order 4 and degree 2
+C ZZ none | ValueError
+C ZZ zero | Cyclotomic Field of order 4 and degree 2
+C ZZ int | (-4/37*zeta4 + 50/37, 2/37*zeta4 + 12/37) | Cyclotomic Field of order 4 and degree 2
+C ZZ short | ValueError
+C ZZ long | ValueError
+C QQ right | (-5/37*zeta4 + 7/37, 5/74*zeta4 + 15/37) | Cyclotomic Field of order 4 and degree 2
+C QQ left | (-9/74*zeta4 + 10/37, 3/74*zeta4 + 9/37) | Cyclotomic Field of order 4 and degree 2
+C QQ Mright | Cyclotomic Field of order 4 and degree 2
+C QQ Mleft | [-9/74*zeta4 + 10/37   3/74*zeta4 + 9/37] / [ 3/37*zeta4 + 18/37  -1/37*zeta4 - 6/37] | Cyclotomic Field of order 4 and degree 2
+C QQ M1 | [-5/37*zeta4 + 7/37] / [5/74*zeta4 + 15/37] | Cyclotomic Field of order 4 and degree 2
+C QQ wide | (-5/37*zeta4 + 7/37, 5/74*zeta4 + 15/37, 0) | Cyclotomic Field of order 4 and degree 2
+C QQ tall | (-5/37*zeta4 + 7/37, 5/74*zeta4 + 15/37) | Cyclotomic Field of order 4 and degree 2
+C QQ none | ValueError
+C QQ zero | Cyclotomic Field of order 4 and degree 2
+C QQ int | (-4/37*zeta4 + 50/37, 2/37*zeta4 + 12/37) | Cyclotomic Field of order 4 and degree 2
+C QQ short | ValueError
+C QQ long | ValueError
+C K right | TypeError
+C K left | TypeError
+C K Mright | TypeError
+C K Mleft | TypeError
+C K M1 | TypeError
+C K wide | TypeError
+C K tall | TypeError
+C K none | TypeError
+C K zero | TypeError
+C K int | TypeError
+C K short | ValueError
+C K long | ValueError
+C L right | TypeError
+C L left | TypeError
+C L Mright | TypeError
+C L Mleft | TypeError
+C L M1 | TypeError
+C L wide | TypeError
+C L tall | TypeError
+C L none | TypeError
+C L zero | TypeError
+C L int | TypeError
+C L short | ValueError
+C L long | ValueError
+C N right | TypeError
+C N left | TypeError
+C N Mright | TypeError
+C N Mleft | TypeError
+C N M1 | TypeError
+C N wide | TypeError
+C N tall | TypeError
+C N none | TypeError
+C N zero | TypeError
+C N int | TypeError
+C N short | ValueError
+C N long | ValueError
+C SR right | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37) | Symbolic Ring
+C SR left | ((3/37*I + 18/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 2/37*I + 12/37) | Symbolic Ring
+C SR Mright | Symbolic Ring
+C SR Mleft | [ (3/37*I + 18/37)*sqrt(2) - 6/37*I + 1/37 -(1/37*I + 6/37)*sqrt(2) + 2/37*I + 12/37] / [                           3/37*I + 18/37                            -1/37*I - 6/37] | Symbolic Ring
+C SR M1 | [ (2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37] / [-(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37] | Symbolic Ring
+C SR wide | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37, 0) | Symbolic Ring
+C SR tall | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37) | Symbolic Ring
+C SR none | ValueError
+C SR zero | Symbolic Ring
+C SR int | (-4/37*I + 50/37, 2/37*I + 12/37) | Symbolic Ring
+C SR short | ValueError
+C SR long | ValueError
+C AA right | TypeError
+C AA left | TypeError
+C AA Mright | TypeError
+C AA Mleft | TypeError
+C AA M1 | TypeError
+C AA wide | TypeError
+C AA tall | TypeError
+C AA none | TypeError
+C AA zero | TypeError
+C AA int | TypeError
+C AA short | ValueError
+C AA long | ValueError
+C QQb right | (6/37*I - 1/37, -3/37*I + 19/37) | Algebraic Field
+C QQb left | (12/37*I - 2/37, -4/37*I + 13/37) | Algebraic Field
+C QQb Mright | Algebraic Field
+C QQb Mleft | [ 12/37*I - 2/37 -4/37*I + 13/37] / [ 3/37*I + 18/37  -1/37*I - 6/37] | Algebraic Field
+C QQb M1 | [  6/37*I - 1/37] / [-3/37*I + 19/37] | Algebraic Field
+C QQb wide | (6/37*I - 1/37, -3/37*I + 19/37, 0) | Algebraic Field
+C QQb tall | (6/37*I - 1/37, -3/37*I + 19/37) | Algebraic Field
+C QQb none | ValueError
+C QQb zero | Algebraic Field
+C QQb int | (-4/37*I + 50/37, 2/37*I + 12/37) | Algebraic Field
+C QQb short | ValueError
+C QQb long | ValueError
+C GF right | TypeError
+C GF left | TypeError
+C GF Mright | TypeError
+C GF Mleft | TypeError
+C GF M1 | TypeError
+C GF wide | TypeError
+C GF tall | TypeError
+C GF none | TypeError
+C GF zero | TypeError
+C GF int | TypeError
+C GF short | ValueError
+C GF long | ValueError
+N ZZ right | (-4/29*n + 5/29, 2/29*n + 12/29) | Number Field in n with defining polynomial x^2 - 7
+N ZZ left | (-3/29*n + 11/29, 1/29*n + 6/29) | Number Field in n with defining polynomial x^2 - 7
+N ZZ Mright | Number Field in n with defining polynomial x^2 - 7
+N ZZ Mleft | [-3/29*n + 11/29   1/29*n + 6/29] / [ 3/29*n + 18/29  -1/29*n - 6/29] | Number Field in n with defining polynomial x^2 - 7
+N ZZ M1 | [-4/29*n + 5/29] / [2/29*n + 12/29] | Number Field in n with defining polynomial x^2 - 7
+N ZZ wide | (-4/29*n + 5/29, 2/29*n + 12/29, 0) | Number Field in n with defining polynomial x^2 - 7
+N ZZ tall | (-4/29*n + 5/29, 2/29*n + 12/29) | Number Field in n with defining polynomial x^2 - 7
+N ZZ none | ValueError
+N ZZ zero | Number Field in n with defining polynomial x^2 - 7
+N ZZ int | (-4/29*n + 34/29, 2/29*n + 12/29) | Number Field in n with defining polynomial x^2 - 7
+N ZZ short | ValueError
+N ZZ long | ValueError
+N QQ right | (-5/29*n - 1/29, 5/58*n + 15/29) | Number Field in n with defining polynomial x^2 - 7
+N QQ left | (-9/58*n + 2/29, 3/58*n + 9/29) | Number Field in n with defining polynomial x^2 - 7
+N QQ Mright | Number Field in n with defining polynomial x^2 - 7
+N QQ Mleft | [-9/58*n + 2/29  3/58*n + 9/29] / [3/29*n + 18/29 -1/29*n - 6/29] | Number Field in n with defining polynomial x^2 - 7
+N QQ M1 | [-5/29*n - 1/29] / [5/58*n + 15/29] | Number Field in n with defining polynomial x^2 - 7
+N QQ wide | (-5/29*n - 1/29, 5/58*n + 15/29, 0) | Number Field in n with defining polynomial x^2 - 7
+N QQ tall | (-5/29*n - 1/29, 5/58*n + 15/29) | Number Field in n with defining polynomial x^2 - 7
+N QQ none | ValueError
+N QQ zero | Number Field in n with defining polynomial x^2 - 7
+N QQ int | (-4/29*n + 34/29, 2/29*n + 12/29) | Number Field in n with defining polynomial x^2 - 7
+N QQ short | ValueError
+N QQ long | ValueError
+N K right | TypeError
+N K left | TypeError
+N K Mright | TypeError
+N K Mleft | TypeError
+N K M1 | TypeError
+N K wide | TypeError
+N K tall | TypeError
+N K none | TypeError
+N K zero | TypeError
+N K int | TypeError
+N K short | ValueError
+N K long | ValueError
+N L right | TypeError
+N L left | TypeError
+N L Mright | TypeError
+N L Mleft | TypeError
+N L M1 | TypeError
+N L wide | TypeError
+N L tall | TypeError
+N L none | TypeError
+N L zero | TypeError
+N L int | TypeError
+N L short | ValueError
+N L long | ValueError
+N C right | TypeError
+N C left | TypeError
+N C Mright | TypeError
+N C Mleft | TypeError
+N C M1 | TypeError
+N C wide | TypeError
+N C tall | TypeError
+N C none | TypeError
+N C zero | TypeError
+N C int | TypeError
+N C short | ValueError
+N C long | ValueError
+N SR right | TypeError
+N SR left | TypeError
+N SR Mright | TypeError
+N SR Mleft | TypeError
+N SR M1 | TypeError
+N SR wide | TypeError
+N SR tall | TypeError
+N SR none | TypeError
+N SR zero | TypeError
+N SR int | TypeError
+N SR short | ValueError
+N SR long | ValueError
+N AA right | TypeError
+N AA left | TypeError
+N AA Mright | TypeError
+N AA Mleft | TypeError
+N AA M1 | TypeError
+N AA wide | TypeError
+N AA tall | TypeError
+N AA none | TypeError
+N AA zero | TypeError
+N AA int | TypeError
+N AA short | ValueError
+N AA long | ValueError
+N QQb right | TypeError
+N QQb left | TypeError
+N QQb Mright | TypeError
+N QQb Mleft | TypeError
+N QQb M1 | TypeError
+N QQb wide | TypeError
+N QQb tall | TypeError
+N QQb none | TypeError
+N QQb zero | TypeError
+N QQb int | TypeError
+N QQb short | ValueError
+N QQb long | ValueError
+N RR right | TypeError
+N RR left | TypeError
+N RR Mright | TypeError
+N RR Mleft | TypeError
+N RR M1 | TypeError
+N RR wide | TypeError
+N RR zero | TypeError
+N RR int | TypeError
+N RR short | ValueError
+N RR long | ValueError
+N RDF right | TypeError
+N RDF left | TypeError
+N RDF Mright | TypeError
+N RDF Mleft | TypeError
+N RDF M1 | TypeError
+N RDF wide | TypeError
+N RDF zero | TypeError
+N RDF int | TypeError
+N RDF short | ValueError
+N RDF long | ValueError
+N GF right | TypeError
+N GF left | TypeError
+N GF Mright | TypeError
+N GF Mleft | TypeError
+N GF M1 | TypeError
+N GF wide | TypeError
+N GF tall | TypeError
+N GF none | TypeError
+N GF zero | TypeError
+N GF int | TypeError
+N GF short | ValueError
+N GF long | ValueError
+SR ZZ right | (4/(sqrt(2) - 6) + 1, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR ZZ left | (3/(sqrt(2) - 6) + 1, -1/(sqrt(2) - 6)) | Symbolic Ring
+SR ZZ Mright | Symbolic Ring
+SR ZZ Mleft | [3/(sqrt(2) - 6) + 1    -1/(sqrt(2) - 6)] / [   -3/(sqrt(2) - 6)     1/(sqrt(2) - 6)] | Symbolic Ring
+SR ZZ M1 | [4/(sqrt(2) - 6) + 1] / [   -2/(sqrt(2) - 6)] | Symbolic Ring
+SR ZZ wide | (4/(sqrt(2) - 6) + 1, -2/(sqrt(2) - 6), 0) | Symbolic Ring
+SR ZZ tall | (4/(sqrt(2) - 6) + 1, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR ZZ none | ValueError
+SR ZZ zero | Symbolic Ring
+SR ZZ int | (4/(sqrt(2) - 6) + 2, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR ZZ short | ValueError
+SR ZZ long | ValueError
+SR QQ right | (5/(sqrt(2) - 6) + 1, -5/2/(sqrt(2) - 6)) | Symbolic Ring
+SR QQ left | (9/2/(sqrt(2) - 6) + 1, -3/2/(sqrt(2) - 6)) | Symbolic Ring
+SR QQ Mright | Symbolic Ring
+SR QQ Mleft | [9/2/(sqrt(2) - 6) + 1    -3/2/(sqrt(2) - 6)] / [     -3/(sqrt(2) - 6)       1/(sqrt(2) - 6)] | Symbolic Ring
+SR QQ M1 | [5/(sqrt(2) - 6) + 1] / [ -5/2/(sqrt(2) - 6)] | Symbolic Ring
+SR QQ wide | (5/(sqrt(2) - 6) + 1, -5/2/(sqrt(2) - 6), 0) | Symbolic Ring
+SR QQ tall | (5/(sqrt(2) - 6) + 1, -5/2/(sqrt(2) - 6)) | Symbolic Ring
+SR QQ none | ValueError
+SR QQ zero | Symbolic Ring
+SR QQ int | (4/(sqrt(2) - 6) + 2, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR QQ short | ValueError
+SR QQ long | ValueError
+SR K right | (-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1, (sqrt(2) - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR K left | (-3*(sqrt(2) - 2)/(sqrt(2) - 6) + 1, (sqrt(2) - 2)/(sqrt(2) - 6)) | Symbolic Ring
+SR K Mright | Symbolic Ring
+SR K Mleft | [-3*(sqrt(2) - 2)/(sqrt(2) - 6) + 1        (sqrt(2) - 2)/(sqrt(2) - 6)] / [                  -3/(sqrt(2) - 6)                    1/(sqrt(2) - 6)] | Symbolic Ring
+SR K M1 | [-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1] / [       (sqrt(2) - 3)/(sqrt(2) - 6)] | Symbolic Ring
+SR K wide | (-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1, (sqrt(2) - 3)/(sqrt(2) - 6), 0) | Symbolic Ring
+SR K tall | (-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1, (sqrt(2) - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR K none | ValueError
+SR K zero | Symbolic Ring
+SR K int | (4/(sqrt(2) - 6) + 2, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR K short | ValueError
+SR K long | ValueError
+SR L right | (-2*(sqrt(3) - 3)/(sqrt(2) - 6) + 1, (sqrt(3) - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR L left | (-3*(sqrt(3) - 2)/(sqrt(2) - 6) + 1, (sqrt(3) - 2)/(sqrt(2) - 6)) | Symbolic Ring
+SR L Mright | Symbolic Ring
+SR L Mleft | [-3*(sqrt(3) - 2)/(sqrt(2) - 6) + 1        (sqrt(3) - 2)/(sqrt(2) - 6)] / [                  -3/(sqrt(2) - 6)                    1/(sqrt(2) - 6)] | Symbolic Ring
+SR L M1 | [-2*(sqrt(3) - 3)/(sqrt(2) - 6) + 1] / [       (sqrt(3) - 3)/(sqrt(2) - 6)] | Symbolic Ring
+SR L wide | (-2*(sqrt(3) - 3)/(sqrt(2) - 6) + 1, (sqrt(3) - 3)/(sqrt(2) - 6), 0) | Symbolic Ring
+SR L tall | (-2*(sqrt(3) - 3)/(sqrt(2) - 6) + 1, (sqrt(3) - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR L none | ValueError
+SR L zero | Symbolic Ring
+SR L int | (4/(sqrt(2) - 6) + 2, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR L short | ValueError
+SR L long | ValueError
+SR C right | (-(2*I - 6)/(sqrt(2) - 6) + 1, (I - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR C left | (-(3*I - 6)/(sqrt(2) - 6) + 1, (I - 2)/(sqrt(2) - 6)) | Symbolic Ring
+SR C Mright | Symbolic Ring
+SR C Mleft | [-(3*I - 6)/(sqrt(2) - 6) + 1        (I - 2)/(sqrt(2) - 6)] / [            -3/(sqrt(2) - 6)              1/(sqrt(2) - 6)] | Symbolic Ring
+SR C M1 | [-(2*I - 6)/(sqrt(2) - 6) + 1] / [       (I - 3)/(sqrt(2) - 6)] | Symbolic Ring
+SR C wide | (-(2*I - 6)/(sqrt(2) - 6) + 1, (I - 3)/(sqrt(2) - 6), 0) | Symbolic Ring
+SR C tall | (-(2*I - 6)/(sqrt(2) - 6) + 1, (I - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR C none | ValueError
+SR C zero | Symbolic Ring
+SR C int | (4/(sqrt(2) - 6) + 2, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR C short | ValueError
+SR C long | ValueError
+SR N right | TypeError
+SR N left | TypeError
+SR N Mright | TypeError
+SR N Mleft | TypeError
+SR N M1 | TypeError
+SR N wide | TypeError
+SR N tall | TypeError
+SR N none | TypeError
+SR N zero | TypeError
+SR N int | TypeError
+SR N short | ValueError
+SR N long | ValueError
+SR AA right | Symbolic Ring
+SR AA left | Symbolic Ring
+SR AA Mright | Symbolic Ring
+SR AA Mleft | Symbolic Ring
+SR AA M1 | Symbolic Ring
+SR AA wide | Symbolic Ring
+SR AA zero | Symbolic Ring
+SR AA int | Symbolic Ring
+SR AA short | ValueError
+SR AA long | ValueError
+SR QQb right | (-(2*I - 6)/(sqrt(2) - 6) + 1, (I - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR QQb left | (-(3*I - 6)/(sqrt(2) - 6) + 1, (I - 2)/(sqrt(2) - 6)) | Symbolic Ring
+SR QQb Mright | Symbolic Ring
+SR QQb Mleft | [-(3*I - 6)/(sqrt(2) - 6) + 1        (I - 2)/(sqrt(2) - 6)] / [            -3/(sqrt(2) - 6)              1/(sqrt(2) - 6)] | Symbolic Ring
+SR QQb M1 | [-(2*I - 6)/(sqrt(2) - 6) + 1] / [       (I - 3)/(sqrt(2) - 6)] | Symbolic Ring
+SR QQb wide | (-(2*I - 6)/(sqrt(2) - 6) + 1, (I - 3)/(sqrt(2) - 6), 0) | Symbolic Ring
+SR QQb tall | (-(2*I - 6)/(sqrt(2) - 6) + 1, (I - 3)/(sqrt(2) - 6)) | Symbolic Ring
+SR QQb none | ValueError
+SR QQb zero | Symbolic Ring
+SR QQb int | (4/(sqrt(2) - 6) + 2, -2/(sqrt(2) - 6)) | Symbolic Ring
+SR QQb short | ValueError
+SR QQb long | ValueError
+SR RR right | Symbolic Ring
+SR RR left | Symbolic Ring
+SR RR Mright | Symbolic Ring
+SR RR Mleft | Symbolic Ring
+SR RR M1 | Symbolic Ring
+SR RR wide | Symbolic Ring
+SR RR zero | Symbolic Ring
+SR RR int | Symbolic Ring
+SR RR short | ValueError
+SR RR long | ValueError
+SR RDF right | Symbolic Ring
+SR RDF left | Symbolic Ring
+SR RDF Mright | Symbolic Ring
+SR RDF Mleft | Symbolic Ring
+SR RDF M1 | Symbolic Ring
+SR RDF wide | Symbolic Ring
+SR RDF zero | Symbolic Ring
+SR RDF int | Symbolic Ring
+SR RDF short | ValueError
+SR RDF long | ValueError
+SR GF right | TypeError
+SR GF left | TypeError
+SR GF Mright | TypeError
+SR GF Mleft | TypeError
+SR GF M1 | TypeError
+SR GF wide | TypeError
+SR GF tall | TypeError
+SR GF none | TypeError
+SR GF zero | TypeError
+SR GF int | TypeError
+SR GF short | ValueError
+SR GF long | ValueError
+AA ZZ right | (0.1277395808972830?, 0.4361302095513586?) | Algebraic Real Field
+AA ZZ left | (0.3458046856729622?, 0.2180651047756793?) | Algebraic Real Field
+AA ZZ Mright | Algebraic Real Field
+AA ZZ Mleft | [ 0.3458046856729622?  0.2180651047756793?] / [ 0.6541953143270378? -0.2180651047756793?] | Algebraic Real Field
+AA ZZ M1 | [0.1277395808972830?] / [0.4361302095513586?] | Algebraic Real Field
+AA ZZ wide | (0.1277395808972830?, 0.4361302095513586?, 0) | Algebraic Real Field
+AA ZZ tall | (0.1277395808972830?, 0.4361302095513586?) | Algebraic Real Field
+AA ZZ none | ValueError
+AA ZZ zero | Algebraic Real Field
+AA ZZ int | (1.127739580897283?, 0.4361302095513586?) | Algebraic Real Field
+AA ZZ short | ValueError
+AA ZZ long | ValueError
+AA QQ right | (-0.0903255238783964?, 0.5451627619391982?) | Algebraic Real Field
+AA QQ left | (0.01870702850944331?, 0.3270976571635189?) | Algebraic Real Field
+AA QQ Mright | Algebraic Real Field
+AA QQ Mleft | [0.01870702850944331?  0.3270976571635189?] / [ 0.6541953143270378? -0.2180651047756793?] | Algebraic Real Field
+AA QQ M1 | [-0.0903255238783964?] / [ 0.5451627619391982?] | Algebraic Real Field
+AA QQ wide | (-0.0903255238783964?, 0.5451627619391982?, 0) | Algebraic Real Field
+AA QQ tall | (-0.0903255238783964?, 0.5451627619391982?) | Algebraic Real Field
+AA QQ none | ValueError
+AA QQ zero | Algebraic Real Field
+AA QQ int | (1.127739580897283?, 0.4361302095513586?) | Algebraic Real Field
+AA QQ short | ValueError
+AA QQ long | ValueError
+AA K right | (0.3083906286540756?, 0.3458046856729622?) | Algebraic Real Field
+AA K left | (0.6167812573081512?, 0.1277395808972830?) | Algebraic Real Field
+AA K Mright | Algebraic Real Field
+AA K Mleft | [ 0.6167812573081512?  0.1277395808972830?] / [ 0.6541953143270378? -0.2180651047756793?] | Algebraic Real Field
+AA K M1 | [0.3083906286540756?] / [0.3458046856729622?] | Algebraic Real Field
+AA K wide | (0.3083906286540756?, 0.3458046856729622?, 0) | Algebraic Real Field
+AA K tall | (0.3083906286540756?, 0.3458046856729622?) | Algebraic Real Field
+AA K none | ValueError
+AA K zero | Algebraic Real Field
+AA K int | (1.127739580897283?, 0.4361302095513586?) | Algebraic Real Field
+AA K short | ValueError
+AA K long | ValueError
+AA L right | (0.4470090530045386?, 0.2764954734977307?) | Algebraic Real Field
+AA L left | (0.8247088938338458?, 0.05843036872205142?) | Algebraic Real Field
+AA L Mright | Algebraic Real Field
+AA L Mleft | [ 0.8247088938338458? 0.05843036872205142?] / [ 0.6541953143270378? -0.2180651047756793?] | Algebraic Real Field
+AA L M1 | [0.4470090530045386?] / [0.2764954734977307?] | Algebraic Real Field
+AA L wide | (0.4470090530045386?, 0.2764954734977307?, 0) | Algebraic Real Field
+AA L tall | (0.4470090530045386?, 0.2764954734977307?) | Algebraic Real Field
+AA L none | ValueError
+AA L zero | Algebraic Real Field
+AA L int | (1.127739580897283?, 0.4361302095513586?) | Algebraic Real Field
+AA L short | ValueError
+AA L long | ValueError
+AA C right | TypeError
+AA C left | TypeError
+AA C Mright | TypeError
+AA C Mleft | TypeError
+AA C M1 | TypeError
+AA C wide | TypeError
+AA C tall | TypeError
+AA C none | TypeError
+AA C zero | TypeError
+AA C int | TypeError
+AA C short | ValueError
+AA C long | ValueError
+AA N right | TypeError
+AA N left | TypeError
+AA N Mright | TypeError
+AA N Mleft | TypeError
+AA N M1 | TypeError
+AA N wide | TypeError
+AA N tall | TypeError
+AA N none | TypeError
+AA N zero | TypeError
+AA N int | TypeError
+AA N short | ValueError
+AA N long | ValueError
+AA SR right | Symbolic Ring
+AA SR left | Symbolic Ring
+AA SR Mright | Symbolic Ring
+AA SR Mleft | Symbolic Ring
+AA SR M1 | Symbolic Ring
+AA SR wide | Symbolic Ring
+AA SR zero | Symbolic Ring
+AA SR int | Symbolic Ring
+AA SR short | ValueError
+AA SR long | ValueError
+AA QQb right | (-0.3083906286540756? + 0.4361302095513586?*I, 0.6541953143270378? - 0.2180651047756793?*I) | Algebraic Field
+AA QQb left | (-0.3083906286540756? + 0.6541953143270378?*I, 0.4361302095513586? - 0.2180651047756793?*I) | Algebraic Field
+AA QQb Mright | Algebraic Field
+AA QQb Mleft | [-0.3083906286540756? + 0.6541953143270378?*I  0.4361302095513586? - 0.2180651047756793?*I] / [                         0.6541953143270378?                         -0.2180651047756793?] | Algebraic Field
+AA QQb M1 | [-0.3083906286540756? + 0.4361302095513586?*I] / [ 0.6541953143270378? - 0.2180651047756793?*I] | Algebraic Field
+AA QQb wide | (-0.3083906286540756? + 0.4361302095513586?*I, 0.6541953143270378? - 0.2180651047756793?*I, 0) | Algebraic Field
+AA QQb tall | (-0.3083906286540756? + 0.4361302095513586?*I, 0.6541953143270378? - 0.2180651047756793?*I) | Algebraic Field
+AA QQb none | ValueError
+AA QQb zero | Algebraic Field
+AA QQb int | (1.127739580897283?, 0.4361302095513586?) | Algebraic Field
+AA QQb short | ValueError
+AA QQb long | ValueError
+AA RR right | Real Field with 40 bits of precision
+AA RR left | Real Field with 40 bits of precision
+AA RR Mright | Real Field with 40 bits of precision
+AA RR Mleft | Real Field with 40 bits of precision
+AA RR M1 | Real Field with 40 bits of precision
+AA RR wide | Real Field with 40 bits of precision
+AA RR zero | Real Field with 40 bits of precision
+AA RR int | Real Field with 40 bits of precision
+AA RR short | ValueError
+AA RR long | ValueError
+AA RDF right | Real Double Field
+AA RDF left | Real Double Field
+AA RDF Mright | Real Double Field
+AA RDF Mleft | Real Double Field
+AA RDF M1 | Real Double Field
+AA RDF wide | Real Double Field
+AA RDF zero | Real Double Field
+AA RDF int | Real Double Field
+AA RDF short | ValueError
+AA RDF long | ValueError
+AA GF right | TypeError
+AA GF left | TypeError
+AA GF Mright | TypeError
+AA GF Mleft | TypeError
+AA GF M1 | TypeError
+AA GF wide | TypeError
+AA GF tall | TypeError
+AA GF none | TypeError
+AA GF zero | TypeError
+AA GF int | TypeError
+AA GF short | ValueError
+AA GF long | ValueError
+QQb ZZ right | (-4/37*I + 13/37, 2/37*I + 12/37) | Algebraic Field
+QQb ZZ left | (-3/37*I + 19/37, 1/37*I + 6/37) | Algebraic Field
+QQb ZZ Mright | Algebraic Field
+QQb ZZ Mleft | [-3/37*I + 19/37   1/37*I + 6/37] / [ 3/37*I + 18/37  -1/37*I - 6/37] | Algebraic Field
+QQb ZZ M1 | [-4/37*I + 13/37] / [ 2/37*I + 12/37] | Algebraic Field
+QQb ZZ wide | (-4/37*I + 13/37, 2/37*I + 12/37, 0) | Algebraic Field
+QQb ZZ tall | (-4/37*I + 13/37, 2/37*I + 12/37) | Algebraic Field
+QQb ZZ none | ValueError
+QQb ZZ zero | Algebraic Field
+QQb ZZ int | (-4/37*I + 50/37, 2/37*I + 12/37) | Algebraic Field
+QQb ZZ short | ValueError
+QQb ZZ long | ValueError
+QQb QQ right | (-5/37*I + 7/37, 5/74*I + 15/37) | Algebraic Field
+QQb QQ left | (-9/74*I + 10/37, 3/74*I + 9/37) | Algebraic Field
+QQb QQ Mright | Algebraic Field
+QQb QQ Mleft | [-9/74*I + 10/37   3/74*I + 9/37] / [ 3/37*I + 18/37  -1/37*I - 6/37] | Algebraic Field
+QQb QQ M1 | [-5/37*I + 7/37] / [5/74*I + 15/37] | Algebraic Field
+QQb QQ wide | (-5/37*I + 7/37, 5/74*I + 15/37, 0) | Algebraic Field
+QQb QQ tall | (-5/37*I + 7/37, 5/74*I + 15/37) | Algebraic Field
+QQb QQ none | ValueError
+QQb QQ zero | Algebraic Field
+QQb QQ int | (-4/37*I + 50/37, 2/37*I + 12/37) | Algebraic Field
+QQb QQ short | ValueError
+QQb QQ long | ValueError
+QQb K right | (0.4856908850939768? - 0.08571818581767054?*I, 0.2571545574530116? + 0.04285909290883527?*I) | Algebraic Field
+QQb K left | (0.7150228141274517? - 0.04749619764542473?*I, 0.0949923952908495? + 0.01583206588180825?*I) | Algebraic Field
+QQb K Mright | Algebraic Field
+QQb K Mleft | [0.7150228141274517? - 0.04749619764542473?*I 0.0949923952908495? + 0.01583206588180825?*I] / [                              3/37*I + 18/37                               -1/37*I - 6/37] | Algebraic Field
+QQb K M1 | [0.4856908850939768? - 0.08571818581767054?*I] / [0.2571545574530116? + 0.04285909290883527?*I] | Algebraic Field
+QQb K wide | (0.4856908850939768? - 0.08571818581767054?*I, 0.2571545574530116? + 0.04285909290883527?*I, 0) | Algebraic Field
+QQb K tall | (0.4856908850939768? - 0.08571818581767054?*I, 0.2571545574530116? + 0.04285909290883527?*I) | Algebraic Field
+QQb K none | ValueError
+QQb K zero | Algebraic Field
+QQb K int | (-4/37*I + 50/37, 2/37*I + 12/37) | Algebraic Field
+QQb K short | ValueError
+QQb K long | ValueError
+QQb L right | (0.5887732348872034? - 0.06853779418546609?*I, 0.2056133825563983? + 0.03426889709273305?*I) | Algebraic Field
+QQb L left | (0.8696463388172916? - 0.02172561019711806?*I, 0.04345122039423611? + 0.007241870065706019?*I) | Algebraic Field
+QQb L Mright | Algebraic Field
+QQb L Mleft | [  0.8696463388172916? - 0.02172561019711806?*I 0.04345122039423611? + 0.007241870065706019?*I] / [                                3/37*I + 18/37                                 -1/37*I - 6/37] | Algebraic Field
+QQb L M1 | [0.5887732348872034? - 0.06853779418546609?*I] / [0.2056133825563983? + 0.03426889709273305?*I] | Algebraic Field
+QQb L wide | (0.5887732348872034? - 0.06853779418546609?*I, 0.2056133825563983? + 0.03426889709273305?*I, 0) | Algebraic Field
+QQb L tall | (0.5887732348872034? - 0.06853779418546609?*I, 0.2056133825563983? + 0.03426889709273305?*I) | Algebraic Field
+QQb L none | ValueError
+QQb L zero | Algebraic Field
+QQb L int | (-4/37*I + 50/37, 2/37*I + 12/37) | Algebraic Field
+QQb L short | ValueError
+QQb L long | ValueError
+QQb C right | (6/37*I - 1/37, -3/37*I + 19/37) | Algebraic Field
+QQb C left | (12/37*I - 2/37, -4/37*I + 13/37) | Algebraic Field
+QQb C Mright | Algebraic Field
+QQb C Mleft | [ 12/37*I - 2/37 -4/37*I + 13/37] / [ 3/37*I + 18/37  -1/37*I - 6/37] | Algebraic Field
+QQb C M1 | [  6/37*I - 1/37] / [-3/37*I + 19/37] | Algebraic Field
+QQb C wide | (6/37*I - 1/37, -3/37*I + 19/37, 0) | Algebraic Field
+QQb C tall | (6/37*I - 1/37, -3/37*I + 19/37) | Algebraic Field
+QQb C none | ValueError
+QQb C zero | Algebraic Field
+QQb C int | (-4/37*I + 50/37, 2/37*I + 12/37) | Algebraic Field
+QQb C short | ValueError
+QQb C long | ValueError
+QQb N right | TypeError
+QQb N left | TypeError
+QQb N Mright | TypeError
+QQb N Mleft | TypeError
+QQb N M1 | TypeError
+QQb N wide | TypeError
+QQb N tall | TypeError
+QQb N none | TypeError
+QQb N zero | TypeError
+QQb N int | TypeError
+QQb N short | ValueError
+QQb N long | ValueError
+QQb SR right | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37) | Symbolic Ring
+QQb SR left | ((3/37*I + 18/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 2/37*I + 12/37) | Symbolic Ring
+QQb SR Mright | Symbolic Ring
+QQb SR Mleft | [ (3/37*I + 18/37)*sqrt(2) - 6/37*I + 1/37 -(1/37*I + 6/37)*sqrt(2) + 2/37*I + 12/37] / [                           3/37*I + 18/37                            -1/37*I - 6/37] | Symbolic Ring
+QQb SR M1 | [ (2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37] / [-(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37] | Symbolic Ring
+QQb SR wide | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37, 0) | Symbolic Ring
+QQb SR tall | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37) | Symbolic Ring
+QQb SR none | ValueError
+QQb SR zero | Symbolic Ring
+QQb SR int | (-4/37*I + 50/37, 2/37*I + 12/37) | Symbolic Ring
+QQb SR short | ValueError
+QQb SR long | ValueError
+QQb AA right | (0.4856908850939768? - 0.08571818581767054?*I, 0.2571545574530116? + 0.04285909290883527?*I) | Algebraic Field
+QQb AA left | (0.7150228141274517? - 0.04749619764542473?*I, 0.0949923952908495? + 0.01583206588180825?*I) | Algebraic Field
+QQb AA Mright | Algebraic Field
+QQb AA Mleft | [0.7150228141274517? - 0.04749619764542473?*I 0.0949923952908495? + 0.01583206588180825?*I] / [                              3/37*I + 18/37                               -1/37*I - 6/37] | Algebraic Field
+QQb AA M1 | [0.4856908850939768? - 0.08571818581767054?*I] / [0.2571545574530116? + 0.04285909290883527?*I] | Algebraic Field
+QQb AA wide | (0.4856908850939768? - 0.08571818581767054?*I, 0.2571545574530116? + 0.04285909290883527?*I, 0) | Algebraic Field
+QQb AA tall | (0.4856908850939768? - 0.08571818581767054?*I, 0.2571545574530116? + 0.04285909290883527?*I) | Algebraic Field
+QQb AA none | ValueError
+QQb AA zero | Algebraic Field
+QQb AA int | (-4/37*I + 50/37, 2/37*I + 12/37) | Algebraic Field
+QQb AA short | ValueError
+QQb AA long | ValueError
+QQb GF right | TypeError
+QQb GF left | TypeError
+QQb GF Mright | TypeError
+QQb GF Mleft | TypeError
+QQb GF M1 | TypeError
+QQb GF wide | TypeError
+QQb GF tall | TypeError
+QQb GF none | TypeError
+QQb GF zero | TypeError
+QQb GF int | TypeError
+QQb GF short | ValueError
+QQb GF long | ValueError
+RR K right | Real Field with 40 bits of precision
+RR K left | Real Field with 40 bits of precision
+RR K Mright | Real Field with 40 bits of precision
+RR K Mleft | Real Field with 40 bits of precision
+RR K M1 | Real Field with 40 bits of precision
+RR K wide | Real Field with 40 bits of precision
+RR K zero | Real Field with 40 bits of precision
+RR K int | Real Field with 40 bits of precision
+RR K short | ValueError
+RR K long | ValueError
+RR L right | Real Field with 40 bits of precision
+RR L left | Real Field with 40 bits of precision
+RR L Mright | Real Field with 40 bits of precision
+RR L Mleft | Real Field with 40 bits of precision
+RR L M1 | Real Field with 40 bits of precision
+RR L wide | Real Field with 40 bits of precision
+RR L zero | Real Field with 40 bits of precision
+RR L int | Real Field with 40 bits of precision
+RR L short | ValueError
+RR L long | ValueError
+RR C right | Complex Field with 40 bits of precision
+RR C left | Complex Field with 40 bits of precision
+RR C Mright | Complex Field with 40 bits of precision
+RR C Mleft | Complex Field with 40 bits of precision
+RR C M1 | Complex Field with 40 bits of precision
+RR C wide | Complex Field with 40 bits of precision
+RR C zero | Complex Field with 40 bits of precision
+RR C int | Complex Field with 40 bits of precision
+RR C short | ValueError
+RR C long | ValueError
+RR N right | TypeError
+RR N left | TypeError
+RR N Mright | TypeError
+RR N Mleft | TypeError
+RR N M1 | TypeError
+RR N wide | TypeError
+RR N zero | TypeError
+RR N int | TypeError
+RR N short | ValueError
+RR N long | ValueError
+RR SR right | Symbolic Ring
+RR SR left | Symbolic Ring
+RR SR Mright | Symbolic Ring
+RR SR Mleft | Symbolic Ring
+RR SR M1 | Symbolic Ring
+RR SR wide | Symbolic Ring
+RR SR zero | Symbolic Ring
+RR SR int | Symbolic Ring
+RR SR short | ValueError
+RR SR long | ValueError
+RR AA right | Real Field with 40 bits of precision
+RR AA left | Real Field with 40 bits of precision
+RR AA Mright | Real Field with 40 bits of precision
+RR AA Mleft | Real Field with 40 bits of precision
+RR AA M1 | Real Field with 40 bits of precision
+RR AA wide | Real Field with 40 bits of precision
+RR AA zero | Real Field with 40 bits of precision
+RR AA int | Real Field with 40 bits of precision
+RR AA short | ValueError
+RR AA long | ValueError
+RR QQb right | Complex Field with 40 bits of precision
+RR QQb left | Complex Field with 40 bits of precision
+RR QQb Mright | Complex Field with 40 bits of precision
+RR QQb Mleft | Complex Field with 40 bits of precision
+RR QQb M1 | Complex Field with 40 bits of precision
+RR QQb wide | Complex Field with 40 bits of precision
+RR QQb zero | Complex Field with 40 bits of precision
+RR QQb int | Complex Field with 40 bits of precision
+RR QQb short | ValueError
+RR QQb long | ValueError
+RDF K right | Real Double Field
+RDF K left | Real Double Field
+RDF K Mright | Real Double Field
+RDF K Mleft | Real Double Field
+RDF K M1 | Real Double Field
+RDF K wide | Real Double Field
+RDF K zero | Real Double Field
+RDF K int | Real Double Field
+RDF K short | ValueError
+RDF K long | ValueError
+RDF L right | Real Double Field
+RDF L left | Real Double Field
+RDF L Mright | Real Double Field
+RDF L Mleft | Real Double Field
+RDF L M1 | Real Double Field
+RDF L wide | Real Double Field
+RDF L zero | Real Double Field
+RDF L int | Real Double Field
+RDF L short | ValueError
+RDF L long | ValueError
+RDF C right | Complex Double Field
+RDF C left | Complex Double Field
+RDF C Mright | Complex Double Field
+RDF C Mleft | Complex Double Field
+RDF C M1 | Complex Double Field
+RDF C wide | Complex Double Field
+RDF C zero | Complex Double Field
+RDF C int | Complex Double Field
+RDF C short | ValueError
+RDF C long | ValueError
+RDF N right | TypeError
+RDF N left | TypeError
+RDF N Mright | TypeError
+RDF N Mleft | TypeError
+RDF N M1 | TypeError
+RDF N wide | TypeError
+RDF N zero | TypeError
+RDF N int | TypeError
+RDF N short | ValueError
+RDF N long | ValueError
+RDF SR right | Symbolic Ring
+RDF SR left | Symbolic Ring
+RDF SR Mright | Symbolic Ring
+RDF SR Mleft | Symbolic Ring
+RDF SR M1 | Symbolic Ring
+RDF SR wide | Symbolic Ring
+RDF SR zero | Symbolic Ring
+RDF SR int | Symbolic Ring
+RDF SR short | ValueError
+RDF SR long | ValueError
+RDF AA right | Real Double Field
+RDF AA left | Real Double Field
+RDF AA Mright | Real Double Field
+RDF AA Mleft | Real Double Field
+RDF AA M1 | Real Double Field
+RDF AA wide | Real Double Field
+RDF AA zero | Real Double Field
+RDF AA int | Real Double Field
+RDF AA short | ValueError
+RDF AA long | ValueError
+RDF QQb right | Complex Double Field
+RDF QQb left | Complex Double Field
+RDF QQb Mright | Complex Double Field
+RDF QQb Mleft | Complex Double Field
+RDF QQb M1 | Complex Double Field
+RDF QQb wide | Complex Double Field
+RDF QQb zero | Complex Double Field
+RDF QQb int | Complex Double Field
+RDF QQb short | ValueError
+RDF QQb long | ValueError
+GF K right | TypeError
+GF K left | TypeError
+GF K Mright | TypeError
+GF K Mleft | TypeError
+GF K M1 | TypeError
+GF K wide | TypeError
+GF K tall | TypeError
+GF K none | TypeError
+GF K zero | TypeError
+GF K int | TypeError
+GF K short | ValueError
+GF K long | ValueError
+GF L right | TypeError
+GF L left | TypeError
+GF L Mright | TypeError
+GF L Mleft | TypeError
+GF L M1 | TypeError
+GF L wide | TypeError
+GF L tall | TypeError
+GF L none | TypeError
+GF L zero | TypeError
+GF L int | TypeError
+GF L short | ValueError
+GF L long | ValueError
+GF C right | TypeError
+GF C left | TypeError
+GF C Mright | TypeError
+GF C Mleft | TypeError
+GF C M1 | TypeError
+GF C wide | TypeError
+GF C tall | TypeError
+GF C none | TypeError
+GF C zero | TypeError
+GF C int | TypeError
+GF C short | ValueError
+GF C long | ValueError
+GF N right | TypeError
+GF N left | TypeError
+GF N Mright | TypeError
+GF N Mleft | TypeError
+GF N M1 | TypeError
+GF N wide | TypeError
+GF N tall | TypeError
+GF N none | TypeError
+GF N zero | TypeError
+GF N int | TypeError
+GF N short | ValueError
+GF N long | ValueError
+GF SR right | TypeError
+GF SR left | TypeError
+GF SR Mright | TypeError
+GF SR Mleft | TypeError
+GF SR M1 | TypeError
+GF SR wide | TypeError
+GF SR tall | TypeError
+GF SR none | TypeError
+GF SR zero | TypeError
+GF SR int | TypeError
+GF SR short | ValueError
+GF SR long | ValueError
+GF AA right | TypeError
+GF AA left | TypeError
+GF AA Mright | TypeError
+GF AA Mleft | TypeError
+GF AA M1 | TypeError
+GF AA wide | TypeError
+GF AA tall | TypeError
+GF AA none | TypeError
+GF AA zero | TypeError
+GF AA int | TypeError
+GF AA short | ValueError
+GF AA long | ValueError
+GF QQb right | TypeError
+GF QQb left | TypeError
+GF QQb Mright | TypeError
+GF QQb Mleft | TypeError
+GF QQb M1 | TypeError
+GF QQb wide | TypeError
+GF QQb tall | TypeError
+GF QQb none | TypeError
+GF QQb zero | TypeError
+GF QQb int | TypeError
+GF QQb short | ValueError
+GF QQb long | ValueError
