@@ -2393,7 +2393,8 @@ def _int_value(x=0, base=0):
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
-    if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
+    # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
+    if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
             v = int(x)
         except (TypeError, OverflowError):
