@@ -882,6 +882,7 @@ def contour_bands_given_colors_under_a_log_norm():
         print(hexes(np.asarray(cs.get_facecolor()).tolist()))
     cs.set_cmap(ListedColormap(["lime", "black"]))
     print(hexes(np.asarray(cs.get_facecolor()).tolist()))
+    plt.close("all")
     print(bands(plt.contourf([[1, 10, 100]] * 2, levels=[1, 10, 100], colors=["#ff0000", "#0000ff"], norm=LogNorm())))
 
 
