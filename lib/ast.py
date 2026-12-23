@@ -605,6 +605,8 @@ def _positions(obj, node, owner):
 
 
 def _fields(obj, node, name):
+    # (the first required field given as None is returned: its error comes when everything of the node is converted)
+    none = None
     _, fields, _, kinds = _NODES[name]
     for field, kind, typ in zip(fields, kinds, _FIELD_TYPES[name].split()):
         v = getattr(obj, field, _MISSING)
@@ -621,20 +623,28 @@ def _fields(obj, node, name):
             if v is _MISSING:
                 raise TypeError(f'required field "{field}" missing from {name}')
             v = _conv(v, typ)
-            if v is None and typ not in _SIMPLE and typ != "constant":
-                raise ValueError(f"field '{field}' is required for {name}")
+            if v is None and none is None and typ not in _SIMPLE and typ != "constant":
+                none = field
         setattr(node, field, v)
+    return none
+
+
+def _required(field, name):
+    if field is not None:
+        raise ValueError(f"field '{field}' is required for {name}")
 
 
 def _conv(obj, typ):
     """obj as a value of the ASDL type typ, as CPython's obj2ast_<typ> converts it (None stays None: the field's
     owner decides whether it may be)."""
     if typ == "identifier" or typ == "string":
-        if obj is not None and type(obj) is not str:
+        # (a string, a type comment or a Constant's kind, may be bytes too)
+        if obj is not None and type(obj) is not str and not (typ == "string" and type(obj) is bytes):
             raise TypeError(f"AST {typ} must be of type str")
         return obj
     if typ == "constant":
-        return _constant(obj)
+        # (any object: the validator refuses what a Constant can't hold)
+        return obj
     if typ == "int":
         return _int(obj)
     if typ in _SIMPLE:
@@ -655,7 +665,7 @@ def _conv(obj, typ):
             cls = _CLASSES[name]
             if isinstance(obj, cls):
                 node = cls.__new__(cls)
-                _fields(obj, node, name)
+                _required(_fields(obj, node, name), name)
                 for k, v in pos.items():
                     setattr(node, k, v)
                 return node
@@ -663,9 +673,10 @@ def _conv(obj, typ):
     # (a product: its fields, then its positions if it has them; None is read as an object with none of them)
     cls = _CLASSES[typ]
     node = cls.__new__(cls)
-    _fields(obj, node, typ)
+    none = _fields(obj, node, typ)
     if typ in _PRODUCT_ATTRS:
         _positions(obj, node, typ)
+    _required(none, typ)
     return node
 
 
@@ -674,11 +685,10 @@ class _Holder:
 
 
 class _Validator:
-    """CPython 3.14's PyAST_Validate (Python/ast.c), for the rules most trees meet: lists without None, the bodies,
-    targets and names that must not be empty, each expression's context, BoolOp, Dict, Compare and comprehension
-    shapes, Raise, Try, arguments' defaults, AnnAssign's simple target, ImportFrom's level and names that spell
-    None, True or False. Not here yet (#17758): the rules for the patterns of match statements, and any others of
-    the validator's not listed here; a tree they would refuse is given back."""
+    """CPython 3.14's PyAST_Validate (Python/ast.c): lists without None, the bodies, targets and names that must not
+    be empty, each expression's context, constants, the shapes of BoolOp, Dict, Compare, comprehensions and match
+    patterns, Raise, Try, arguments' defaults, AnnAssign's simple target, ImportFrom's level and names that spell
+    None, True or False. A None in a list of patterns or except handlers is refused too (CPython crashes on it)."""
 
     def mod(self, m):
         name = type(m).__name__
@@ -719,6 +729,8 @@ class _Validator:
 
     def type_params(self, params):
         for p in params:
+            if p is None:
+                continue
             self.name(p.name)
             k = type(p).__name__
             if k == "TypeVar" and p.bound is not None:
@@ -784,6 +796,8 @@ class _Validator:
                 self.expr(s.value, "Load")
             self.expr(s.annotation, "Load")
         elif k == "TypeAlias":
+            if type(s.name).__name__ != "Name":
+                raise TypeError("TypeAlias with non-Name name")
             self.expr(s.name, "Store")
             self.type_params(s.type_params)
             self.expr(s.value, "Load")
@@ -807,6 +821,7 @@ class _Validator:
             self.expr(s.subject, "Load")
             self.nonempty(s.cases, "cases", "Match")
             for case in s.cases:
+                self.pattern(case.pattern, False)
                 if case.guard is not None:
                     self.expr(case.guard, "Load")
                 self.body(case.body, "match_case")
@@ -824,6 +839,8 @@ class _Validator:
             if not s.handlers and s.orelse:
                 raise ValueError(f"{k} has orelse but no except handlers")
             for h in s.handlers:
+                if h is None:
+                    raise ValueError("None disallowed in except handler list")
                 if h.type is not None:
                     self.expr(h.type, "Load")
                 self.body(h.body, "ExceptHandler")
@@ -837,16 +854,93 @@ class _Validator:
             self.nonempty(s.names, "names", "Import")
             for a in s.names:
                 self.name(a.name)
+                if a.asname is not None:
+                    self.name(a.asname)
         elif k == "ImportFrom":
             if s.level is not None and s.level < 0:
                 raise ValueError("Negative ImportFrom level")
             self.nonempty(s.names, "names", "ImportFrom")
             for a in s.names:
                 self.name(a.name)
+                if a.asname is not None:
+                    self.name(a.asname)
         elif k in ("Global", "Nonlocal"):
             self.nonempty(s.names, "names", k)
         elif k == "Expr":
             self.expr(s.value, "Load")
+
+    def capture(self, ident):
+        if ident == "_":
+            raise ValueError("can't capture name '_' in patterns")
+        self.name(ident)
+
+    def patterns(self, seq, star_ok):
+        for p in seq:
+            if p is None:
+                raise ValueError("None disallowed in pattern list")
+            self.pattern(p, star_ok)
+
+    def pattern(self, p, star_ok):
+        k = type(p).__name__
+        if k == "MatchValue":
+            self.pattern_value(p.value)
+        elif k == "MatchSingleton":
+            if p.value is not None and p.value is not True and p.value is not False:
+                raise ValueError("MatchSingleton can only contain True, False and None")
+        elif k == "MatchSequence":
+            self.patterns(p.patterns, True)
+        elif k == "MatchMapping":
+            if len(p.keys) != len(p.patterns):
+                raise ValueError("MatchMapping doesn't have the same number of keys as patterns")
+            if p.rest is not None:
+                self.capture(p.rest)
+            for key in p.keys:
+                # (None, True and False are keys, though not values)
+                if type(key).__name__ == "Constant" and (key.value is None or key.value is True or key.value is False):
+                    continue
+                self.pattern_value(key)
+            self.patterns(p.patterns, False)
+        elif k == "MatchClass":
+            if len(p.kwd_attrs) != len(p.kwd_patterns):
+                raise ValueError("MatchClass doesn't have the same number of keyword attributes as patterns")
+            self.expr(p.cls, "Load")
+            cls = p.cls
+            while type(cls).__name__ == "Attribute":
+                cls = cls.value
+            if type(cls).__name__ != "Name":
+                raise ValueError("MatchClass cls field can only contain Name or Attribute nodes.")
+            for ident in p.kwd_attrs:
+                self.name(ident)
+            self.patterns(p.patterns, False)
+            self.patterns(p.kwd_patterns, False)
+        elif k == "MatchStar":
+            if not star_ok:
+                raise ValueError("can't use MatchStar here")
+            if p.name is not None:
+                self.capture(p.name)
+        elif k == "MatchAs":
+            if p.name is not None:
+                self.capture(p.name)
+                if p.pattern is not None:
+                    self.pattern(p.pattern, False)
+            elif p.pattern is not None:
+                raise ValueError("MatchAs must specify a target name if a pattern is given")
+        elif k == "MatchOr":
+            if len(p.patterns) < 2:
+                raise ValueError("MatchOr requires at least 2 patterns")
+            self.patterns(p.patterns, False)
+
+    def pattern_value(self, e):
+        # (a literal, a dotted name, -number, or real +- imaginary; an f-string is refused later, by the compiler)
+        self.expr(e, "Load")
+        k = type(e).__name__
+        if k == "Constant":
+            if type(e.value) not in (int, float, bytes, complex, str):
+                raise ValueError("unexpected constant inside of a literal pattern")
+        elif not (k in ("Attribute", "JoinedStr", "TemplateStr") or _is_number(e, (int, float, complex), True, False) or
+                  k == "BinOp" and type(e.op).__name__ in ("Add", "Sub") and
+                  _is_number(e.left, (int, float), True, True) and _is_number(e.right, (complex,), False, True)):
+            raise ValueError("patterns may only match literals and attribute lookups")
 
     def expr(self, e, ctx):
         k = type(e).__name__
@@ -921,12 +1015,21 @@ class _Validator:
             self.expr(e.value, "Load")
         elif k == "Name":
             self.name(e.id)
-        elif k == "FormattedValue":
+        elif k in ("FormattedValue", "Interpolation"):
             self.expr(e.value, "Load")
+            if e.format_spec is not None:
+                self.expr(e.format_spec, "Load")
         elif k in ("JoinedStr", "TemplateStr"):
             self.exprs(e.values, "Load", False)
-        elif k == "Interpolation":
-            self.expr(e.value, "Load")
+        elif k == "Constant":
+            _constant(e.value)
+
+
+def _is_number(e, types, minus, plain):
+    # (a Constant of one of the types: as it is if plain, under one unary minus if minus)
+    if minus and type(e).__name__ == "UnaryOp" and type(e.op).__name__ == "USub":
+        e, plain = e.operand, True
+    return plain and type(e).__name__ == "Constant" and type(e.value) in types
 # ---- end ast-validate ----
 
 

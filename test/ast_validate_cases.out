@@ -1,0 +1,217 @@
+== values
+1 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Constant(value=1)), body=[Pass()])])
+1.5 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Constant(value=1.5)), body=[Pass()])])
+2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Constant(value=2j)), body=[Pass()])])
+'s' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Constant(value='s')), body=[Pass()])])
+b's' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Constant(value=b's')), body=[Pass()])])
+None -> ValueError unexpected constant inside of a literal pattern
+True -> ValueError unexpected constant inside of a literal pattern
+... -> ValueError unexpected constant inside of a literal pattern
+-1 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=UnaryOp(op=USub(), operand=Constant(value=1))), body=[Pass()])])
+-1.5 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=UnaryOp(op=USub(), operand=Constant(value=1.5))), body=[Pass()])])
+-2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=UnaryOp(op=USub(), operand=Constant(value=2j))), body=[Pass()])])
++1 -> ValueError patterns may only match literals and attribute lookups
+~1 -> ValueError patterns may only match literals and attribute lookups
+--1 -> ValueError patterns may only match literals and attribute lookups
+-x -> ValueError patterns may only match literals and attribute lookups
+-True -> ValueError patterns may only match literals and attribute lookups
+-'s' -> ValueError patterns may only match literals and attribute lookups
+-None -> ValueError patterns may only match literals and attribute lookups
+1+2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=BinOp(left=Constant(value=1), op=Add(), right=Constant(value=2j))), body=[Pass()])])
+1-2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=BinOp(left=Constant(value=1), op=Sub(), right=Constant(value=2j))), body=[Pass()])])
+-1+2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=BinOp(left=UnaryOp(op=USub(), operand=Constant(value=1)), op=Add(), right=Constant(value=2j))), body=[Pass()])])
+1.5-2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=BinOp(left=Constant(value=1.5), op=Sub(), right=Constant(value=2j))), body=[Pass()])])
+1+2 -> ValueError patterns may only match literals and attribute lookups
+1j+1j -> ValueError patterns may only match literals and attribute lookups
+1+-2j -> ValueError patterns may only match literals and attribute lookups
+1*2j -> ValueError patterns may only match literals and attribute lookups
+True+1j -> ValueError patterns may only match literals and attribute lookups
+(-1)+(-2j) -> ValueError patterns may only match literals and attribute lookups
+-(1+2j) -> ValueError patterns may only match literals and attribute lookups
+x -> ValueError patterns may only match literals and attribute lookups
+x.y -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load())), body=[Pass()])])
+x.y.z -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Attribute(value=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load()), attr='z', ctx=Load())), body=[Pass()])])
+f().y -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=Attribute(value=Call(func=Name(id='f', ctx=Load())), attr='y', ctx=Load())), body=[Pass()])])
+f() -> ValueError patterns may only match literals and attribute lookups
+(1,) -> ValueError patterns may only match literals and attribute lookups
+[1] -> ValueError patterns may only match literals and attribute lookups
+f'x' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=JoinedStr(values=[Constant(value='x')])), body=[Pass()])])
+t'x' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchValue(value=TemplateStr(values=[Constant(value='x')])), body=[Pass()])])
+x[1] -> ValueError patterns may only match literals and attribute lookups
+constant tuple -> ValueError unexpected constant inside of a literal pattern
+constant frozenset -> ValueError unexpected constant inside of a literal pattern
+constant list -> TypeError got an invalid type in Constant: list
+constant dict -> TypeError got an invalid type in Constant: dict
+constant type -> TypeError got an invalid type in Constant: type
+store -> ValueError expression must have Load context but has Store instead
+== mapping keys
+1 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Constant(value=1)], patterns=[MatchAs()]), body=[Pass()])])
+1.5 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Constant(value=1.5)], patterns=[MatchAs()]), body=[Pass()])])
+2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Constant(value=2j)], patterns=[MatchAs()]), body=[Pass()])])
+'s' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Constant(value='s')], patterns=[MatchAs()]), body=[Pass()])])
+b's' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Constant(value=b's')], patterns=[MatchAs()]), body=[Pass()])])
+None -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Constant(value=None)], patterns=[MatchAs()]), body=[Pass()])])
+True -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Constant(value=True)], patterns=[MatchAs()]), body=[Pass()])])
+... -> ValueError unexpected constant inside of a literal pattern
+-1 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[UnaryOp(op=USub(), operand=Constant(value=1))], patterns=[MatchAs()]), body=[Pass()])])
+-1.5 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[UnaryOp(op=USub(), operand=Constant(value=1.5))], patterns=[MatchAs()]), body=[Pass()])])
+-2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[UnaryOp(op=USub(), operand=Constant(value=2j))], patterns=[MatchAs()]), body=[Pass()])])
++1 -> ValueError patterns may only match literals and attribute lookups
+~1 -> ValueError patterns may only match literals and attribute lookups
+--1 -> ValueError patterns may only match literals and attribute lookups
+-x -> ValueError patterns may only match literals and attribute lookups
+-True -> ValueError patterns may only match literals and attribute lookups
+-'s' -> ValueError patterns may only match literals and attribute lookups
+-None -> ValueError patterns may only match literals and attribute lookups
+1+2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[BinOp(left=Constant(value=1), op=Add(), right=Constant(value=2j))], patterns=[MatchAs()]), body=[Pass()])])
+1-2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[BinOp(left=Constant(value=1), op=Sub(), right=Constant(value=2j))], patterns=[MatchAs()]), body=[Pass()])])
+-1+2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[BinOp(left=UnaryOp(op=USub(), operand=Constant(value=1)), op=Add(), right=Constant(value=2j))], patterns=[MatchAs()]), body=[Pass()])])
+1.5-2j -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[BinOp(left=Constant(value=1.5), op=Sub(), right=Constant(value=2j))], patterns=[MatchAs()]), body=[Pass()])])
+1+2 -> ValueError patterns may only match literals and attribute lookups
+1j+1j -> ValueError patterns may only match literals and attribute lookups
+1+-2j -> ValueError patterns may only match literals and attribute lookups
+1*2j -> ValueError patterns may only match literals and attribute lookups
+True+1j -> ValueError patterns may only match literals and attribute lookups
+(-1)+(-2j) -> ValueError patterns may only match literals and attribute lookups
+-(1+2j) -> ValueError patterns may only match literals and attribute lookups
+x -> ValueError patterns may only match literals and attribute lookups
+x.y -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load())], patterns=[MatchAs()]), body=[Pass()])])
+x.y.z -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Attribute(value=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load()), attr='z', ctx=Load())], patterns=[MatchAs()]), body=[Pass()])])
+f().y -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[Attribute(value=Call(func=Name(id='f', ctx=Load())), attr='y', ctx=Load())], patterns=[MatchAs()]), body=[Pass()])])
+f() -> ValueError patterns may only match literals and attribute lookups
+(1,) -> ValueError patterns may only match literals and attribute lookups
+[1] -> ValueError patterns may only match literals and attribute lookups
+f'x' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[JoinedStr(values=[Constant(value='x')])], patterns=[MatchAs()]), body=[Pass()])])
+t'x' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(keys=[TemplateStr(values=[Constant(value='x')])], patterns=[MatchAs()]), body=[Pass()])])
+x[1] -> ValueError patterns may only match literals and attribute lookups
+fewer patterns -> ValueError MatchMapping doesn't have the same number of keys as patterns
+fewer keys -> ValueError MatchMapping doesn't have the same number of keys as patterns
+star value -> ValueError can't use MatchStar here
+== class
+1 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1.5 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+'s' -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+b's' -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+None -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+True -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+... -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-1 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-1.5 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
++1 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+~1 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+--1 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-x -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-True -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-'s' -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-None -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1+2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1-2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-1+2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1.5-2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1+2 -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1j+1j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1+-2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+1*2j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+True+1j -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+(-1)+(-2j) -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+-(1+2j) -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+x -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchClass(cls=Name(id='x', ctx=Load())), body=[Pass()])])
+x.y -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchClass(cls=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load())), body=[Pass()])])
+x.y.z -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchClass(cls=Attribute(value=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load()), attr='z', ctx=Load())), body=[Pass()])])
+f().y -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+f() -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+(1,) -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+[1] -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+f'x' -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+t'x' -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+x[1] -> ValueError MatchClass cls field can only contain Name or Attribute nodes.
+attrs -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchClass(cls=Name(id='C', ctx=Load()), patterns=[MatchAs()], kwd_attrs=['a', 'b'], kwd_patterns=[MatchAs(), MatchAs(name='n')]), body=[Pass()])])
+fewer patterns -> ValueError MatchClass doesn't have the same number of keyword attributes as patterns
+attr None -> ValueError identifier field can't represent 'None' constant
+attr _ -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchClass(cls=Name(id='C', ctx=Load()), kwd_attrs=['_'], kwd_patterns=[MatchAs()]), body=[Pass()])])
+star -> ValueError can't use MatchStar here
+keyword star -> ValueError can't use MatchStar here
+== names
+as None -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchAs(), body=[Pass()])])
+1 as None -> ValueError MatchAs must specify a target name if a pattern is given
+star None -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSequence(patterns=[MatchStar()]), body=[Pass()])])
+rest None -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(), body=[Pass()])])
+as 'a' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchAs(name='a'), body=[Pass()])])
+1 as 'a' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchAs(pattern=MatchValue(value=Constant(value=1)), name='a'), body=[Pass()])])
+star 'a' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSequence(patterns=[MatchStar(name='a')]), body=[Pass()])])
+rest 'a' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(rest='a'), body=[Pass()])])
+as '_' -> ValueError can't capture name '_' in patterns
+1 as '_' -> ValueError can't capture name '_' in patterns
+star '_' -> ValueError can't capture name '_' in patterns
+rest '_' -> ValueError can't capture name '_' in patterns
+as 'None' -> ValueError identifier field can't represent 'None' constant
+1 as 'None' -> ValueError identifier field can't represent 'None' constant
+star 'None' -> ValueError identifier field can't represent 'None' constant
+rest 'None' -> ValueError identifier field can't represent 'None' constant
+as 'True' -> ValueError identifier field can't represent 'True' constant
+1 as 'True' -> ValueError identifier field can't represent 'True' constant
+star 'True' -> ValueError identifier field can't represent 'True' constant
+rest 'True' -> ValueError identifier field can't represent 'True' constant
+as 'False' -> ValueError identifier field can't represent 'False' constant
+1 as 'False' -> ValueError identifier field can't represent 'False' constant
+star 'False' -> ValueError identifier field can't represent 'False' constant
+rest 'False' -> ValueError identifier field can't represent 'False' constant
+as 'match' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchAs(name='match'), body=[Pass()])])
+1 as 'match' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchAs(pattern=MatchValue(value=Constant(value=1)), name='match'), body=[Pass()])])
+star 'match' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSequence(patterns=[MatchStar(name='match')]), body=[Pass()])])
+rest 'match' -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchMapping(rest='match'), body=[Pass()])])
+as b'a' -> TypeError AST identifier must be of type str
+1 as b'a' -> TypeError AST identifier must be of type str
+star b'a' -> TypeError AST identifier must be of type str
+rest b'a' -> TypeError AST identifier must be of type str
+as 1 -> TypeError AST identifier must be of type str
+1 as 1 -> TypeError AST identifier must be of type str
+star 1 -> TypeError AST identifier must be of type str
+rest 1 -> TypeError AST identifier must be of type str
+== stars, or, singletons
+star alone -> ValueError can't use MatchStar here
+star in as -> ValueError can't use MatchStar here
+star in or -> ValueError can't use MatchStar here
+two stars -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSequence(patterns=[MatchStar(name='a'), MatchStar(name='b')]), body=[Pass()])])
+star in a nested sequence -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSequence(patterns=[MatchSequence(patterns=[MatchStar(name='a')]), MatchAs()]), body=[Pass()])])
+or of 0 -> ValueError MatchOr requires at least 2 patterns
+or of 1 -> ValueError MatchOr requires at least 2 patterns
+or of 2 -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchOr(patterns=[MatchValue(value=Constant(value=0)), MatchValue(value=Constant(value=1))]), body=[Pass()])])
+singleton None -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSingleton(value=None), body=[Pass()])])
+singleton True -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSingleton(value=True), body=[Pass()])])
+singleton False -> Match(subject=Name(id='x', ctx=Load()), cases=[match_case(pattern=MatchSingleton(value=False), body=[Pass()])])
+singleton 0 -> ValueError MatchSingleton can only contain True, False and None
+singleton 1 -> ValueError MatchSingleton can only contain True, False and None
+singleton 1.0 -> ValueError MatchSingleton can only contain True, False and None
+singleton 's' -> ValueError MatchSingleton can only contain True, False and None
+singleton Ellipsis -> ValueError MatchSingleton can only contain True, False and None
+singleton [1] -> ValueError MatchSingleton can only contain True, False and None
+== which error is first
+pattern before guard -> ValueError can't use MatchStar here
+guard -> TypeError got an invalid type in Constant: list
+subject, then case -> TypeError AST identifier must be of type str
+no pattern, bad guard -> ValueError field 'pattern' is required for match_case
+== the rest of the validator
+type alias -> TypeError TypeAlias with non-Name name
+type parameter None -> TypeAlias(name=Name(id='X', ctx=Store()), type_params=[None, TypeVar(name='T')], value=Name(id='x', ctx=Load()))
+asname -> ValueError identifier field can't represent 'None' constant
+from asname -> ValueError identifier field can't represent 'True' constant
+bytes kind -> Expr(value=Constant(value='s', kind=b'u'))
+bytes type comment -> Assign(targets=[Name(id='a', ctx=Store())], value=Constant(value=1), type_comment=b'int')
+int kind -> TypeError AST string must be of type str
+constant -> TypeError got an invalid type in Constant: list
+constant in a tuple -> TypeError got an invalid type in Constant: list
+constant after a context -> ValueError expression must have Store context but has Load instead
+format spec -> Expr(value=JoinedStr(values=[FormattedValue(value=Name(id='x', ctx=Load()), conversion=-1)]))
+template format spec -> Expr(value=TemplateStr(values=[Interpolation(value=Name(id='x', ctx=Load()), str='x', conversion=-1)]))
+format spec -> Expr(value=JoinedStr(values=[FormattedValue(value=Name(id='x', ctx=Load()), conversion=-1, format_spec=Constant(value='x'))]))
+template format spec -> Expr(value=TemplateStr(values=[Interpolation(value=Name(id='x', ctx=Load()), str='x', conversion=-1, format_spec=Constant(value='x'))]))
+format spec -> ValueError expression must have Load context but has Store instead
+template format spec -> ValueError expression must have Load context but has Store instead
+format spec -> ValueError None disallowed in expression list
+template format spec -> ValueError None disallowed in expression list
+format spec -> TypeError got an invalid type in Constant: list
+template format spec -> TypeError got an invalid type in Constant: list
+Interpolation.str -> Expr(value=TemplateStr(values=[Interpolation(value=Name(id='x', ctx=Load()), str=[1], conversion=-1)]))
