@@ -835,6 +835,9 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
       assert.match(far.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
       assert.doesNotMatch(far.stderr, /Traceback/);
     }
+    const billion = rill("d <- data.frame(a = 1:2); d[1e9, 1] <- 0", dir);
+    assert.equal(billion.status, 1);
+    assert.match(billion.stderr, /^Error: cannot allocate vector of size 3\.7 Gb\n/);
     // (new columns count too: a million rows of a thousand of them, refused before any is made)
     for (const at of ['paste0("n", 1:1000)', ', paste0("n", 1:1000)', ", 2:1001"]) {
       const wide = rill(`d <- data.frame(a = 1:1000000); d[${at}] <- 0`, dir);
@@ -842,6 +845,10 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
       assert.match(wide.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
       assert.doesNotMatch(wide.stderr, /Traceback/);
     }
+    // (a mask of the cells names no new column: 100,000 rows of 3 columns are ordinary)
+    const mask = rill("d <- data.frame(x = c(NA, 1:99999), y = 2.5, z = 'a'); d[is.na(d)] <- 0; d[d == 2.5] <- 1; sum(is.na(d)); sum(d$y); dim(d)", dir);
+    assert.equal(mask.stderr, "");
+    assert.equal(mask.stdout, "[1] 0\n[1] 1e+05\n[1] 100000      3\n");
     // (rows past the engine's largest slice assignment)
     const bound = rill('x <- data.frame(x = 1:150000, row.names = paste0("r", 1:150000)); dim(rbind(x, x))', dir);
     assert.equal(bound.status, 0);
@@ -1310,6 +1317,7 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for c in ['d <- data.frame(x = 1:1000)', 'm <- matrix(TRUE, 400, 400)', 'k <- matrix(1:160000, 400)',
+          'l <- data.frame(x = c(NA, 1:39999), y = 2)',
           # (the modules imported before measuring: their code isn't sized by the data)
           'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5})']:
     s.evaluate(parse(c)[0])
@@ -1324,7 +1332,8 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = {}
-for code in ['d[, 2:1001] <- 0L', 'd[paste0("n", 1:1000)] <- 0', 'm[-1, -1] <- FALSE', 'k[-1, ] <- 0.5']:
+for code in ['d[, 2:1001] <- 0L', 'd[paste0("n", 1:1000)] <- 0', 'm[-1, -1] <- FALSE', 'k[-1, ] <- 0.5',
+             'l[is.na(l)] <- 0', 'l[l == 2] <- 5']:
     reserved[0] = 0
     before[0] = None
     tracemalloc.start()
