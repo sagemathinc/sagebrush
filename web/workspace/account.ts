@@ -95,7 +95,7 @@ const CSS = `
 @media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
 .sbacct-fresh h3 { margin: 6px 0 4px; font-size: 14px; outline: none; }
 .sbacct-fresh p { margin: 4px 0; }
-.sbacct-fresh ul { margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow-y: auto; }
+.sbacct-fresh ul { margin: 0; padding: 0; list-style: none; }
 .sbacct-fresh li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; }
 .sbacct-fresh li button { flex: none; }
 .sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }

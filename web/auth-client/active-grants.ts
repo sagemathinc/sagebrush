@@ -69,7 +69,7 @@ export function activeGrants(doc: Document, fetcher: typeof fetch = (u, i) => fe
   };
   const draw = (a: Grants) => {
     about.textContent = a.grants.length
-      ? "You confirmed your sign-in in these places, so sensitive actions there don't ask again until the time is up. Ending one doesn't sign you out."
+      ? "You confirmed your sign-in in these places, so most sensitive actions there don't ask again until the time is up. Ending one doesn't sign you out."
       : "None. The next sensitive action will ask you to sign in again.";
     list.replaceChildren(...a.grants.map((g) => {
       const li = el("li"), where = `${browserOf(g.browser)}${g.keys ? ", keys page" : ""}`, by = FACTORS[g.factor];
