@@ -970,6 +970,10 @@ def _scalar_parent(s):
     if isinstance(s, _sage_matrix.Matrix):
         return None
     sa = _sa()
+    if type(s) is sa._Expr:
+        # (I too, whose parent is a field of its own: beside a matrix or a
+        # vector it is in SR, but over a number field, _i_scalar)
+        return sa.SR
     par = getattr(s, "parent", None)
     if callable(par) and not isinstance(s, type):
         try:
@@ -1056,6 +1060,9 @@ def _coerced_eq(x, y):
         return NotImplemented
     kind, R, rows, ncols = a
     if b[0] == "scalar":
+        if _nf_ring(R) and b[1] is _sa().SR:
+            y = _nf()._i_scalar(R, y)
+            b = _shape(y)
         if kind == "vector" or len(rows) != ncols:
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
@@ -1617,7 +1624,7 @@ class FFVector:
         return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
-        if o is _sa().I and _nf_ring(self._base):
+        if _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
@@ -1654,7 +1661,7 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
-        if o is _sa().I and _nf_ring(self._base):
+        if _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
@@ -1687,7 +1694,7 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
-        if o is _sa().I and _nf_ring(self._base):
+        if _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
         r = _nf_divide(self, o)
         if r is not None:
@@ -2445,7 +2452,7 @@ class FFMatrix:
     _is_ffmatrix = True
 
     def _scalar(self, c):
-        if c is _sa().I and _nf_ring(self._base):
+        if _nf_ring(self._base):
             c = _nf()._i_scalar(self._base, c)
         return _admit(self._base, c)
 

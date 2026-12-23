@@ -82,10 +82,18 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         return [(self(a), m) for a, m in roots]
 
 
+def _own_i(x, o):
+    """The built-in I as the square root of -1 in the field of x where it has one, else o itself."""
+    from _sage_ffmat_nf import _i_scalar
+    return _i_scalar(x._S, o)
+
+
 def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
         from _sage_poly import Polynomial
+        if _is_expression(other):
+            other = _own_i(self, other)
         if isinstance(other, (str, list, tuple, dict)) or type(other).__name__ == "FFVector" or _is_expression(other):
             return NotImplemented
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
@@ -115,6 +123,8 @@ class _RelativeElement(_RationalValue, QuotientElement):
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
+        if _is_expression(other):
+            other = _own_i(self, other)
         if isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
             return False  # (no common parent, as Sage)
         from _sage_poly import Polynomial

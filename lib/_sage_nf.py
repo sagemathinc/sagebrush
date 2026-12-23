@@ -1499,13 +1499,7 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        n = _cyclo_order(self._K)
-        if n is not None:
-            # (equal elements of different cyclotomic fields hash alike: by their coordinates in the
-            # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
-            # hashes, audit B1356)
-            return hash(_more()._cyclo_lowest(n, self._c))
-        return hash(tuple(self._c))
+        return _more()._hash(self)
 
     def multiplicative_order(self):
         """Order as a root of unity, or +Infinity."""
@@ -1553,6 +1547,11 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) and not _nf_embedded(self._K):
             return False  # (no common parent, as Sage: also N(3) == SR(3))
+        if _is_expression(other) and other._gaussian:
+            # (a + b*I is an element of its own field, not of SR: j == I is True or False)
+            from _sage_ffmat_nf import _i_scalar
+            i = _i_scalar(self._K, other)
+            return isinstance(i, NumberFieldElement) and self._c == i._c
         if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
             return _more()._embedded_value_eq(self, other)
         try:

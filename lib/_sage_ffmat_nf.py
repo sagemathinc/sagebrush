@@ -48,13 +48,17 @@ def _i_of(K):
 
 
 def _i_scalar(K, o):
-    """The scalar o beside a vector or matrix over the number field K. The built-in I is an element of its own field,
-    Q(I): it is K's own square root of -1 where K has one, as in Sage, else the symbolic I (Sage has no product there)."""
+    """The scalar o beside a vector, matrix or element over the number field K. The built-in a + b*I is an element of
+    its own field, Q(I): it is that combination of K's own square root of -1 where K has one, as in Sage, else the
+    symbolic a + b*I (Sage has no product there)."""
     import _sage_nf
-    if o is not _sa().I or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
+    if not getattr(o, "_gaussian", False) or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
         return o
     i = _i_of(K)
-    return _sa().SR(o) if i is None else i
+    if i is None:
+        return _sa().SR(o)
+    a, b = map(_sa().QQ, o._gaussian_parts())
+    return K(a) + K(b) * i
 
 
 def _nf_pushout(R, S):

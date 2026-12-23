@@ -83,7 +83,7 @@ def _power(x, e):
 def _nf_real(K):
     """Whether the embedding of K is real."""
     n = _cyclo_order(K)
-    return n < 3 if n is not None else not str(K._emb).endswith("I")
+    return n < 3 if n is not None else "I" not in str(K._emb)
 
 
 def _quadratic_parts(x):
@@ -101,7 +101,8 @@ def _quadratic_parts(x):
         t = str(emb).replace("?", "").replace(" ", "")
         if D < 0:
             import re
-            m = re.search(r"([+-]?)[0-9.]*(?:e[+-]?[0-9]+)?\*?I$", t)
+            # (the term with I, wherever it is: 1 - 3/2*I, and I + 1 for an exact root)
+            m = re.search(r"([+-]?)[0-9./]*(?:e[+-]?[0-9]+)?\*?I", t)
             s = -1 if m.group(1) == "-" else 1
         else:
             # (d times the generator is (-h1 +- sqrt(D))/2)
@@ -110,6 +111,30 @@ def _quadratic_parts(x):
         # (sqrt(-h0) as it is)
         return x._c[0], x._c[1] * s, -h0
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
+
+
+def _hash(x):
+    """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
+    coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
+    hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
+    K, c = x._K, x._c
+    n = _cyclo_order(K)
+    if n is not None:
+        n, c = _cyclo_lowest(n, c)
+        if n != 4:
+            return hash((n, c))
+        a, b = c
+    else:
+        if K._n != 2 or K._emb is None:
+            return hash(tuple(c))
+        a, b, D = _quadratic_parts(x)
+        r = _rational_root(-D) if D < 0 else None
+        if r is None:
+            return hash(tuple(c))
+        b = b * r
+    from _sage_expr import Expression
+    a, b = _F(a), _F(b)
+    return hash(Expression("z%d/%d;%d/%d;" % (a.numerator, a.denominator, b.numerator, b.denominator)))
 
 
 def _from_expression(e, K):

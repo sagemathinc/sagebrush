@@ -12,3 +12,35 @@ for K in fields + [NumberField(x^2 + 1, 'c')]:
     go("v*I", lambda: v*I); go("I*v", lambda: I*v); go("v/I", lambda: v/I); go("A*I", lambda: A*I); go("I*A", lambda: I*A); go("A/I", lambda: A/I)
 j = QuadraticField(-1, 'j').gen(); Y = polygen(j.parent(), 'Y'); L.<l> = j.parent().extension(Y^2 - 3)
 go("relative", lambda: vector([l, 1])*I); go("relative, matrix", lambda: I*matrix(L, 1, [l]))
+
+# I beside the generator of a shifted field: the generator is p + q*I for any p and q
+for a0 in (1 + I, 1 - I, 2*I + 3, -2 - 3*I, 1/2 + I/2, -I/3):
+    K = QQ[a0]; a = K.gen()
+    print(a0, (I*matrix(K, 1, [a])).list(), vector(K, [1, a])*I, I*vector(K, [1, a]), vector(K, [1, a])/I)
+    print([a == I, a != I, I == a, I != a], [matrix(K, 1, [a]) == I, I == matrix(K, 1, [a]), matrix(K, 1, [1])*I == I])
+
+# a matrix over a number field == I, != I, both ways, and I in sets
+x = polygen(QQ)
+for K, i in ((QuadraticField(-1, 'j'), QuadraticField(-1, 'j').gen()), (CyclotomicField(12), CyclotomicField(12).gen()^3),
+             (QuadraticField(-4, 'k'), QuadraticField(-4, 'k').gen()/2), (QuadraticField(2, 'r'), 0), (CyclotomicField(3), 0),
+             (NumberField(x^2 + 1, 'c'), NumberField(x^2 + 1, 'c').gen())):
+    i = K(i)
+    for B in (matrix(K, 2, [1, K.gen(), 0, 1]), i*identity_matrix(K, 2), 0*identity_matrix(K, 2), matrix(K, 1, 2, [i, 1]), matrix(K, 1, [i]), vector(K, [i, 1])):
+        print([B == I, I == B, B != I, I != B])
+K = QuadraticField(-1, 'j'); j = K.gen(); v = vector([1, j])
+print(I in v*I, I in set(v*I), len(set(v*I) | {I}), hash(j) == hash(I), {I: 1}.get(j), {j: 1}.get(I), j in {I}, I in {j})
+Y = polygen(K, 'Y'); L = K.extension(Y^2 - 3, 'l'); w = vector([L.gen(), 1])*I
+print(I in w, w[1] == I, I == w[1], w[1] != I, w[0] == I, I != w[0], w[1] - I, I*w[1], w[1]*I, matrix(L, 1, [w[1]]) == I)
+M = I*identity_matrix(QQ, 2)
+print(M == I, I == M, identity_matrix(QQ, 2)*I == I, M != I, matrix(SR, [[I, 0], [0, I]]) == I, I == matrix(SR, [[I, 0], [0, I]]), matrix(SR, 2, 2, 1) == I)
+print([matrix(QQbar, [[QQbar(I)]]) == I, matrix(CC, [[I]]) == I, matrix(CDF, [[I]]) == I, matrix(RR, [[1]]) == I, matrix(ZZ, [[1]]) == I, matrix(GF(5), [[2]]) == I])
+# a + b*I, not only I
+print(v*(1 + 2*I), (2 - I)*v, v/(1 + I), v*(-I), identity_matrix(K, 2)*(1 + I) == 1 + I, 1 + 2*j == 1 + 2*I, 1 + 2*I == 2*j, hash(1 + 2*j) == hash(1 + 2*I))
+z = CyclotomicField(12).gen(); print(vector([z, 1])*(1 + 2*I), 3*z^3 - 1 == 3*I - 1)
+
+# real() and imag() of an exact constant are exact
+s = QQbar(I) + sqrt(2)
+print(bool(real(s) == sqrt(2)), bool(imag(s) == 1), real(s), imag(s), s.real(), real(sqrt(2) + QQbar(sqrt(-2))), imag(sqrt(2)*QQbar(I)), real(QQbar(I)*sqrt(2)), imag(QQbar(1 + I)*pi))
+for q in (sqrt(2) + I, (1 + I)*sqrt(2), pi*I + 1, (sqrt(2) + I)*(sqrt(3) + I), (sqrt(2) + I)^2, (sqrt(2) + I)^3, 1/(sqrt(2) + I), sqrt(2)*pi, log(2) + I*log(3),
+          I*sin(1) + cos(1), exp(1)*I, sqrt(2) + sqrt(3)*I + I, I*2^(1/3) + 3^(1/3), I*pi^2, sqrt(1 + sqrt(2)) + I, SR(2)^(1/3)*(1 - I), pi + I*e, sqrt(-2) + 1):
+    print(real(q), imag(q))
