@@ -340,6 +340,57 @@ print(json.dumps(out))
   assert.deepEqual(got.table, [1, 2], "names that aren't numbers: no box around the plot");
 });
 
+test("R graphics: symbols have R's shapes and sizes, and a line of width 0 is as thin as R's svg() draws it", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics as g
+class P:
+    map = staticmethod(lambda x, y: (0.0, 0.0))
+def drawn(pch, cex, lwd=1, bg="#0000FF"):
+    s = _graphics.Points([0], [0], **g._symbol(pch, cex, lwd, "#FF0000", bg)).svg(P)
+    n = {k: float(v) for k, v in re.findall(r' (r|x|width)="([-0-9.]+)"', s)}
+    d = re.search(r' d="([^"]*)"', s)
+    # (how far it reaches to the right, up and down, y down)
+    if d:
+        xy = [[float(v) for v in q.split()] for q in re.findall(r"[ML](-?[0-9.]+ -?[0-9.]+)", d.group(1))]
+        box = [max(x for x, _ in xy), -min(y for _, y in xy), max(y for _, y in xy)] if pch != 3 else [
+            float(re.search(r"H([0-9.]+)", d.group(1)).group(1)), -xy[1][1], float(re.search(r"V([0-9.]+)", d.group(1)).group(1))]
+    else:
+        box = [n["r"]] * 3 if "r" in n else [n["x"] + n["width"], -n["x"], n["x"] + n["width"]]
+    fill, line = re.search(r' fill="([^"]*)"', s).group(1), re.search(r' stroke="([^"]*)" stroke-width="([^"]*)"', s)
+    return [box, fill, list(line.groups()) if line else None]
+PCH = [0, 1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+svg = lambda src: figures(src)[-1][0]
+thin = [svg('plot(1:3, type = "n"); %s' % s).count('stroke-width="0.01"') for s in (
+    "lines(1:3, lwd = 0)", "abline(h = 2, lwd = 0)", "abline(0, 1, lwd = 0)", "segments(1, 1, 2, 2, lwd = 0)", "points(1:3, lwd = 0)",
+    "points(1:3, pch = 16, lwd = 0)", "lines(1:3)")]
+key = [svg('plot(1:3, type = "n"); legend("top", "a", pch = 22%s)' % a).count('fill="#0000FF" stroke="') for a in (', pt.bg = "blue"', "")]
+print(json.dumps({"ten": {p: drawn(p, 10) for p in PCH}, "small": [drawn(p, 0.5)[0][0] for p in (1, 20)],
+                  "wide": [drawn(p, 1, 7)[2] for p in PCH], "nobg": [drawn(21, 1, bg=b)[1] for b in (None, g._BACKGROUND)],
+                  "stroke": [g._stroke(w) for w in (0, 0.005, 0.0099, 0.01, 0.0101, 0.02, 1, 7)], "thin": thin, "key": key}))
+`);
+  // (R 4.5.3's pdf(), 12-point text, cex = 10: how far each symbol reaches right, up and down from its point, in points)
+  const [square, circle, up, down] = [[27, 27, 27], [27, 27, 27], [36.36, 41.99, 20.99], [36.36, 20.99, 41.99]];
+  const same = (v: number) => [v, v, v];
+  const reach: Record<string, number[]> = {
+    0: square, 1: circle, 2: up, 3: same(38.18), 4: same(27), 5: same(38.18), 6: down, 15: square, 16: circle, 17: up, 18: same(27),
+    19: circle, 20: same(18), 21: circle, 22: same(23.93), 23: same(33.84), 24: up, 25: down,
+  };
+  for (const [pch, want] of Object.entries(reach)) {
+    const [box, fill, line] = got.ten[pch], k = Number(pch);
+    // (a triangle is 1% wider than R's: the renderer's own shape)
+    want.forEach((w, i) => assert.ok(Math.abs(box[i] - w) <= (w === 36.36 ? 0.4 : 0.02), `pch ${pch}: ${box} for ${want}`));
+    assert.equal(fill, k <= 6 ? "none" : k <= 20 ? "#FF0000" : "#0000FF", `pch ${pch}'s fill`);
+    assert.deepEqual(line, k >= 15 && k <= 18 ? null : ["#FF0000", "1"], `pch ${pch}'s border`);
+  }
+  assert.deepEqual(got.small, [1.35, 0.9], "a symbol's size goes with cex");
+  assert.deepEqual(got.wide, Object.keys(reach).map((k) => (+k >= 15 && +k <= 18 ? null : ["#FF0000", "7"])));
+  assert.deepEqual(got.nobg, ["none", "transparent"], "no bg, no fill");
+  assert.deepEqual(got.stroke, [0.01, 0.01, 0.01, 0.01, 0.0101, 0.02, 1, 7], "R's svg() draws no line thinner than lwd = 0.01's");
+  assert.deepEqual(got.thin, [1, 1, 1, 1, 3, 0, 0]);
+  assert.deepEqual(got.key, [1, 0], "legend(pt.bg =) fills the key's symbol");
+});
+
 test("R graphics: labels of passed-on arguments and values, and arguments that only show in the drawing, as in R", () => {
   const got = run(SHOW + `
 from _rill import graphics

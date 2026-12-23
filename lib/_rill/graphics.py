@@ -492,10 +492,44 @@ def _r_colour(name):
     return _R_COLOURS.get(name)
 
 
-# pch: R's plotting symbols (?points) as the renderer's markers, (marker, filled)
-_PCH = {0: ("s", False), 1: ("o", False), 2: ("^", False), 3: ("+", True), 4: ("x", True),
-        5: ("D", False), 6: ("v", False), 15: ("s", True), 16: ("o", True), 17: ("^", True),
-        18: ("D", True), 19: ("o", True), 20: (".", True)}
+_PCH = frozenset((0, 1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 19, 20))    # the symbols taken (?points)
+
+
+def _stroke(lwd):
+    """The width, in pixels, that a line of width lwd is drawn with.
+
+    One pixel for each unit is our own choice (?par leaves the unit to the device). A width under 0.01 is drawn as
+    0.01: R 4.5.3's svg() writes the same width for lwd = 0, 0.005, 0.0099 and 0.01, and a larger one for 0.0101."""
+    return max(lwd, 0.01)
+
+
+# Each symbol's marker in lib/_graphics.py, and how far it reaches from its centre (a circle's radius, half a square's
+# side, a triangle's or diamond's tip) in points, with cex = 10 and text of 12 points: measured in the file R 4.5.3's
+# pdf() writes. The reach is proportional to cex and to the text's size, whatever lwd is. 20 is 2/3 of 19 (?points).
+_SYMBOLS = {
+    0: ("s", 27.0), 1: ("o", 27.0), 2: ("^", 41.99), 3: ("+", 38.18), 4: ("x", 27.0), 5: ("D", 38.18), 6: ("v", 41.99),
+    15: ("s", 27.0), 16: ("o", 27.0), 17: ("^", 41.99), 18: ("D", 27.0), 19: ("o", 27.0), 20: ("o", 18.0),
+    21: ("o", 27.0), 22: ("s", 23.93), 23: ("D", 33.84), 24: ("^", 41.99), 25: ("v", 41.99),
+}
+# (the renderer draws the tips of these at 1.2 times the size it is given)
+_TIPPED = frozenset("^vD")
+
+
+def _symbol(pch, cex, lwd, ink, bg):
+    """G.Points' arguments for symbol pch: marker, size, color (its face), marker_edge and marker_edge_width.
+
+    ?points: 15 to 18 have no border, 19 and 20 are solid with one, 21 to 25 have a border in col and are filled with
+    bg. 0 to 6 are outlines. Without bg, or with bg = NA, 21 to 25 aren't filled (R 4.5.3's pdf())."""
+    marker, reach = _SYMBOLS[pch]
+    size = reach / 120 * _TEXT_PX * cex
+    out = {"marker": marker, "size": size / 1.2 if marker in _TIPPED else size}
+    if 15 <= pch <= 20:
+        out["color"] = ink
+    else:
+        out["color"] = (bg if pch in _FILL_PCH else None) or "none"
+    if not 15 <= pch <= 18:
+        out.update(marker_edge=ink, marker_edge_width=_stroke(lwd))
+    return out
 
 
 def _pch(v, fn):
@@ -509,8 +543,8 @@ def _pch(v, fn):
 def _style(args, fn, call_text, frames):
     cex = _number1(_arg(args, "cex"), "%s(cex =)" % fn, 1.0)
     lwd = _number1(_arg(args, "lwd"), "%s(lwd =)" % fn, 1.0)
-    # (0 draws no symbol and a hairline, as R's; a symbol past a million pixels across is refused, never drawn
-    # with an infinite radius)
+    # (cex 0 draws no symbol, lwd 0 the thinnest line, _stroke; a symbol past a million pixels across is refused, never
+    # drawn with an infinite radius)
     if not (cex == cex and 0 <= cex <= 1e5):
         raise NotSupported("%s(cex =) other than a number from 0 to 1e5" % fn)
     if not (lwd == lwd and 0 <= lwd < 1e5):
@@ -998,7 +1032,7 @@ def abline(sess, call, args, dashed=False):
 
 
 _DASHES = ((), (), (4, 4), (1, 3), (1, 3, 4, 3), (7, 3), (2, 2, 6, 2))
-_FILL_PCH = {21: "o", 22: "s", 23: "D", 24: "^", 25: "v"}
+_FILL_PCH = frozenset((21, 22, 23, 24, 25))
 
 
 def _lm_coef(fit):
@@ -1296,7 +1330,7 @@ class _Box(_graphics.Primitive):
 def _xy_prims(G, pairs, t, style, usr):
     color = style["col"]
     out = []
-    width = style["lwd"] if style["lwd"] > 0 else 0.5
+    width = _stroke(style["lwd"])
     lty = style.get("lty", 1)
     dash = ",".join("%g" % (d * width) for d in _DASHES[lty])
     if t == "b" and lty:
@@ -1334,22 +1368,13 @@ def _xy_prims(G, pairs, t, style, usr):
                        for x, y in kept)
             return out
         ink = color or "currentColor"
-        if style["pch"] in _FILL_PCH:
-            marker, face = _FILL_PCH[style["pch"]], style["bg"] or "none"
-        else:
-            marker, filled = _PCH[style["pch"]]
-            face = ink if filled else "none"
-        opts = {}
-        if style["pch"] in (3, 4) or style["lwd"] != 1 and style["pch"] not in (15, 16, 17, 18):
-            # (lwd is a symbol's outline width too, but the solid symbols 15 to 18 have no outline, R 4.5.3)
-            opts.update(marker_edge_width=width, marker_edge=ink)
-        out.append(G.Points([p[0] for p in kept], [p[1] for p in kept], marker=marker, size=3.5 * style["cex"],
-                            color=face, edgecolor=ink, **opts))
+        out.append(G.Points([p[0] for p in kept], [p[1] for p in kept],
+                            **_symbol(style["pch"], style["cex"], style["lwd"], ink, style.get("bg"))))
     return out
 
 
 def _line_prim(G, line, style, usr):
-    color, width = style["col"], (style["lwd"] if style["lwd"] > 0 else 0.5)
+    color, width = style["col"], _stroke(style["lwd"])
     if line[0] == "h":
         return G.AxLine(line[1], False, color=color, thickness=width)
     if line[0] == "v":
@@ -2526,7 +2551,7 @@ def _annotation_prims(G, item, page):
         return [_Box()]
     if kind == "segments":
         _, quads, col, code, lwd, length, angle = item
-        width = lwd if lwd > 0 else 0.5
+        width = _stroke(lwd)
         if not quads:
             return []
         if code == 0:
