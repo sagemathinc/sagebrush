@@ -97,7 +97,7 @@ def _quadratic_parts(x):
     D = h1 * h1 - 4 * h0
     s = 1
     emb = K._emb
-    if emb is not None:
+    if emb is not None and getattr(K, "_emb_sign", None) is None:
         t = str(emb).replace("?", "").replace(" ", "")
         if D < 0:
             import re
@@ -107,6 +107,9 @@ def _quadratic_parts(x):
         else:
             # (d times the generator is (-h1 +- sqrt(D))/2)
             s = 1 if float(t) * K._d > -h1 / 2 else -1
+        K._emb_sign = s
+    elif emb is not None:
+        s = K._emb_sign
     if h1 == 0:
         # (sqrt(-h0) as it is)
         return x._c[0], x._c[1] * s, -h0
@@ -132,9 +135,8 @@ def _hash(x):
         if r is None:
             return hash(tuple(c))
         b = b * r
-    from _sage_expr import Expression
-    a, b = _F(a), _F(b)
-    return hash(Expression("z%d/%d;%d/%d;" % (a.numerator, a.denominator, b.numerator, b.denominator)))
+    from _sage_expr import _gaussian_hash
+    return _gaussian_hash(_F(a), _F(b))
 
 
 def _from_expression(e, K):

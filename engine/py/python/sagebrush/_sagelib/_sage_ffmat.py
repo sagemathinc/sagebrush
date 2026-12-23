@@ -1061,8 +1061,10 @@ def _coerced_eq(x, y):
     kind, R, rows, ncols = a
     if b[0] == "scalar":
         if _nf_ring(R) and b[1] is _sa().SR:
-            y = _nf()._i_scalar(R, y)
-            b = _shape(y)
+            i = _nf()._i_scalar(R, y)
+            if y is _sa().I and type(i) is _sa()._Expr:
+                return False  # (Q(I) and a field without I: no common parent, as Sage)
+            y, b = i, _shape(i)
         if kind == "vector" or len(rows) != ncols:
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
