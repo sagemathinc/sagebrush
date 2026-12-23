@@ -23,7 +23,7 @@ import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 import { intDigits } from "./runtime/format";
-import { sourceText } from "./runtime/source-coding";
+import { readSource } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -773,8 +773,8 @@ const fileRead = (p: string) => {
       return fsOSError(e, p);
     }
     // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
-    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
-    return sourceText(bytes);
+    // browser's fs, web/shims/fs.ts, so never decoded with Buffer's toString)
+    return readSource(bytes, p, "string");
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];
