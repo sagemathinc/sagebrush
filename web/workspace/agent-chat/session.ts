@@ -230,6 +230,7 @@ export class ChatSession {
       const ids = [...this.theirs];
       this.theirs.clear();
       this.merged(ids);
+      this.host.changed(true);
     }, ELSEWHERE_MS);
   }
 
@@ -267,7 +268,10 @@ export class ChatSession {
    *  over. */
   private lastRunOver(t: Thread) {
     const instance = this.resumable();
-    if (!instance || !t.agent_instance || this.cursor(t, instance) || !this.host.inPage?.(t) || this.others(t)) return;
+    if (!instance || !this.host.inPage?.(t)) return;
+    // (also where the chat has gone on with another agent, in another tab)
+    this.runOver(t);
+    if (!t.agent_instance || this.cursor(t, instance) || this.others(t)) return;
     this.newRun(t, instance);
     this.save();
     this.goOn(t);
@@ -589,6 +593,7 @@ export class ChatSession {
     this.logged.add(t.id);
     // (nor which of the messages that went have had their turn)
     this.went.delete(t.id);
+    this.unproved(t, h.instance);
     this.runOver(t);
     // (its turns were an earlier run's: whatever the log would have said, they can't go on)
     if (t.agent_instance && !this.cursor(t, h.instance) && !this.others(t)) this.newRun(t, h.instance);
@@ -926,6 +931,17 @@ export class ChatSession {
     this.host.changed(true);
   }
 
+  /** A part of this run's log is lost to the chat, and its place goes on past it: what the log says from there on no longer
+   *  tells whether a message written for the run before has gone. Kept with the message, as the next to ask may be another
+   *  tab. (One this tab knows hasn't gone still hasn't) */
+  private unproved(thread: Thread, instance: string) {
+    for (const e of thread.entries) {
+      if (e.kind !== "user" || e.mode !== "queued" || e.unsent || e.to?.run !== instance || this.sure.get(e.id) === this.run || this.sure.get(e.id) === CHOSEN) continue;
+      e.to = { agent: e.to.agent };
+      e.v = (e.v ?? 0) + 1;
+    }
+  }
+
   /** What stopThen waits to do, if nothing runs in the thread now. */
   private ended(thread: Thread) {
     const then = this.atEnd.get(thread.id);
@@ -939,8 +955,9 @@ export class ChatSession {
   waitsFor(thread: Thread, entry: UserEntry): { agent: string; free: boolean } | undefined {
     if (entry.mode !== "queued" || entry.unsent || entry.to?.agent === undefined) return undefined;
     if (this.live() && this.run && entry.to.agent === this.run.name && entry.to.run === this.run.instance) return undefined;
-    const elsewhere = this.host.elsewhere?.();
-    return { agent: entry.to.agent, free: !elsewhere?.has(thread.id) };
+    const free = !this.host.elsewhere?.().has(thread.id);
+    if (!free) this.look(thread);
+    return { agent: entry.to.agent, free };
   }
   /** The name of the agent the person's Send would give it to now, if it isn't the one it was written for. */
   sendsTo(thread: Thread, entry: UserEntry): string | undefined {
@@ -1341,7 +1358,7 @@ export class ChatSession {
     if (none0) this.runOver(thread);
     const c: RunPlace = none0 ? {} : this.at(thread, p.instance);
     // (a log that no longer reaches back: nor does it say which messages have had their turn)
-    if ((p as { reset?: unknown }).reset === true) { h.reset = true; this.went.delete(thread.id); }
+    if ((p as { reset?: unknown }).reset === true) { h.reset = true; this.went.delete(thread.id); this.unproved(thread, p.instance); }
     const gap = c.agent_gap, top = c.agent_seq ?? 0;
     if (gap) c.agent_seq = gap.after;
     for (const [i, e] of (p.events as Entry[]).entries()) {

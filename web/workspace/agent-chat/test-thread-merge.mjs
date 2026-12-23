@@ -4,11 +4,13 @@
 // already part of changes nothing, to the byte, so no tab writes it again; and tabs that merge and write in any order
 // come to one copy and stop writing.
 //   bun web/workspace/agent-chat/test-thread-merge.mjs [sequences] [first seed]
-const { mergeThread, putRuns, runsOf } = await import("./thread-merge.ts");
+const { mergeThread, places, putRuns, runsOf } = await import("./thread-merge.ts");
 const N = Number(process.argv[2] ?? 6000), FIRST = Number(process.argv[3] ?? 1);
 const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const sorted = (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
-const canon = (x) => JSON.stringify(x, sorted), clone = (x) => JSON.parse(JSON.stringify(x));
+// (each entry's place, whether kept with it or its time says it)
+const canon = (x) => { const p = places(x.entries); return JSON.stringify({ ...x, entries: x.entries.map((e, i) => ({ ...e, pos: p[i] })) }, sorted); };
+const clone = (x) => JSON.parse(JSON.stringify(x));
 
 function sequence(seed) {
   const rnd = mulberry32(seed), int = (n) => Math.floor(rnd() * n), chance = (p) => rnd() < p, pick = (xs) => xs[int(xs.length)];
@@ -79,7 +81,8 @@ function sequence(seed) {
   const kept = all.removed?.some((id) => all.entries.some((e) => e.id === id));
   // (nor of two turns' writes to one artifact, which turn was later, where each tab has its own time for its start)
   const most = (x) => canon({ ...x, artifacts: x.artifacts.length });
-  if (!kept) for (const [k, x] of Object.entries(way)) if (most(x) !== most(all)) fail("the order of merging changes the merge", k, all, x);
+  // (and what stood beside a removed message in the same millisecond has its place by it in the copies that had it)
+  if (!all.removed) for (const [k, x] of Object.entries(way)) if (most(x) !== most(all)) fail("the order of merging changes the merge", k, all, x);
   if (!kept) for (const x of [a, b, c, all, m(a, b)]) if (JSON.stringify({ ...m(x, all), artifacts: all.artifacts }) !== JSON.stringify(all)) fail("merging what is in already changes the chat", all, m(x, all));
   for (const x of [a, b, c]) if (JSON.stringify(m(x, x)) !== JSON.stringify(x)) fail("a chat merged with itself changes", x, m(x, x));
   // ---- tabs over one store, each with its base, reading and writing in any order

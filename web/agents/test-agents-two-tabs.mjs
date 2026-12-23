@@ -1,0 +1,162 @@
+// ci: web-artifacts.1 order=52 runner=bun chrome
+// Two tabs of one browser on the next UI (?ui=next), each paired with an agent of its own (two stand-ins of a14-cases.mjs,
+// each keeping a log), over the chats they share. A message queued for the first agent goes to that one alone, once,
+// however long it is lost; with it lost for good or its tab closed, the other tab says for whom the message waits, and
+// sends it only when the person presses its Send; Remove takes it out of both. And with nothing running, neither tab writes
+// a chat in ten seconds. The built page (SAGEBRUSH_AGENTS=1), served by web/serve.py.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-two-tabs.mjs
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { startServe } from "../test-port.mjs";
+import { browser, fakeAgent, pair } from "./a14-cases.mjs";
+
+const here = new URL(".", import.meta.url).pathname;
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 1200) : "")); if (!c) failures++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (what, f, ms = 30_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(25)) if (await f()) return; throw new Error("never: " + what); };
+
+let server;
+const site = `http://127.0.0.1:${await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port}`;
+/** An agent that keeps its log: a message begins a turn, which goes on until the test ends it (end). */
+const agent = (name, run) => {
+  const A = fakeAgent({ name, features: ["chat.resume"], log: run }), log = [];
+  let seq = 0, n = 0, out = () => {};
+  A.got = [];
+  A.turns = new Map(); // (by conversation)
+  const put = (method, params) => { const e = { seq: ++seq, method, params }; log.push(e); return e; };
+  const say = (conversation, turn_id, event) => { const e = put("turn.event", { conversation, turn_id, event }); try { out("turn.event", { ...e.params, seq: e.seq }); } catch {} };
+  A.end = (text) => { const C = A.got.find((m) => m.text === text).conversation, id = A.turns.get(C); A.turns.delete(C); say(C, id, { type: "turn_finished", outcome: "completed" }); };
+  A.texts = () => A.got.map((m) => m.text);
+  A.script = (m, send) => {
+    out = send;
+    const p = m.params;
+    if (m.method === "chat.resume") {
+      const same = !p.instance || p.instance === run, events = log.filter((e) => e.params.conversation === p.conversation && (!same || e.seq > p.after));
+      send("chat.replay", { conversation: p.conversation, instance: run, last: events.at(-1)?.seq ?? 0, ...(same ? {} : { reset: true }), running: A.turns.has(p.conversation) ? [A.turns.get(p.conversation)] : [], events, done: true });
+    }
+    if (m.method === "chat.message") {
+      A.got.push(p);
+      put("chat.message", p);
+      const id = `${run[0]}-T${++n}`;
+      A.turns.set(p.conversation, id);
+      say(p.conversation, id, { type: "turn_started" });
+      say(p.conversation, id, { type: "text_delta", message: "m", revision: 0, text: "answer to " + p.text });
+    }
+  };
+  return A;
+};
+const WRITES = `(() => { const p = IDBObjectStore.prototype.put; window.__puts = 0; IDBObjectStore.prototype.put = function (...a) { if (a[0] && typeof a[0].json === "string") window.__puts++; return p.apply(this, a); }; })()`;
+const open = async (B, A, retry = true) => {
+  const P = await B.tab({ retry });
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: WRITES });
+  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await pair(P, A, site);
+  await P.ev(`(document.querySelector('#home [data-home=chat]')?.offsetParent && document.querySelector('#home [data-home=chat]').click(), true)`);
+  return P;
+};
+const front = (P) => P.send("Page.bringToFront");
+const send = async (P, text) => { await P.draft(text); await P.ev(`(document.querySelector('#send').click(), true)`); };
+/** Queue, by the composer's key (Alt+Enter). */
+const queue = async (P, text) => {
+  await P.draft(text);
+  for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 1, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  await P.until(`[...document.querySelectorAll('.user')].some((u) => u.textContent.includes(${JSON.stringify(text)}) && /Queued/.test(u.textContent))`);
+};
+const row = (text) => `[...document.querySelectorAll('.user')].find((u) => u.textContent.includes(${JSON.stringify(text)}))`;
+/** Shows the chat with this message in the tab (its list names a chat by its first message). */
+const show = async (P, title, text) => {
+  await front(P);
+  await P.ev(`([...document.querySelectorAll('#threads .thread')].find((x) => x.textContent.includes(${JSON.stringify(title)}))?.click(), true)`);
+  await P.until(`!!${row(text)}`);
+};
+const press = (P, text, button) => P.ev(`(() => { const b = [...${row(text)}.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(button)}); b?.click(); return !!b; })()`);
+const newChat = (P) => P.ev(`(document.querySelector('#new').click(), true)`);
+
+const C1 = agent("Claude", "1".repeat(16)), C2 = agent("Other agent", "2".repeat(16));
+const B = await browser();
+try {
+  let P = await open(B, C1);
+  await send(P, "first");
+  await until("the first message", () => C1.texts().includes("first"));
+  C1.end("first");
+  await sleep(1000);
+  const Q = await open(B, C2);
+  await newChat(Q);
+  await sleep(500);
+
+  // ---- lost, and back: at once, while the other tab hasn't looked yet, as it looks, and long after
+  for (const gap of [0, 100, 1000, 2000, 2500, 3000, 3500, 5000]) {
+    const m1 = `job ${gap}`, m2 = `secret ${gap} for Claude`;
+    await front(P);
+    await newChat(P);
+    await send(P, m1);
+    await until(m1, () => C1.texts().includes(m1));
+    await queue(P, m2);
+    await sleep(gap % 1000 ? 100 : 700);
+    C1.stop();
+    // (its turn ends meanwhile)
+    await sleep(gap / 2);
+    C1.end(m1);
+    await sleep(gap / 2);
+    C1.restart();
+    await until(`${m2} at its agent`, () => C1.texts().includes(m2), 60_000);
+    await sleep(1500);
+    ok(C1.texts().filter((x) => x === m2).length === 1 && !C2.got.length, `its agent lost for ${gap} ms: the queued message goes to it, once, and not to the other tab's`, { claude: C1.texts(), other: C2.texts() });
+    C1.end(m2);
+    await sleep(500);
+  }
+
+  // ---- nothing running: no chat is written
+  await sleep(3000);
+  const puts = async () => [await P.ev("window.__puts"), await Q.ev("window.__puts")];
+  const n0 = await puts();
+  await sleep(10_000);
+  const n1 = await puts();
+  ok(n0[0] > 0 && n0.join() === n1.join(), "both tabs connected, nothing running: no chat written in ten seconds", { before: n0, after: n1 });
+
+  // ---- lost for good; then closed: the other tab keeps the message, says for whom, and sends it only as the person says
+  for (const how of ["lost", "closed"]) {
+    const m1 = `job ${how}`, m2 = `secret ${how} for Claude`, m3 = `also ${how} for Claude`;
+    await front(P);
+    await newChat(P);
+    await send(P, m1);
+    await until(m1, () => C1.texts().includes(m1));
+    await queue(P, m2);
+    await queue(P, m3);
+    await sleep(1500);
+    if (how === "lost") C1.stop(); else await B.send("Target.closeTarget", { targetId: P.targetId });
+    await sleep(7000);
+    ok(!C2.got.some((m) => /for Claude/.test(m.text) && m.text.includes(how)), `the first agent ${how}: nothing queued for it is sent to the other`, C2.texts());
+    await show(Q, m1, m2);
+    // (a tab gone without a word is said to be at work for a while: a closed one says that it goes)
+    await Q.until(`[...${row(m2)}.querySelectorAll('.att-actions button')].length === 2`, 20_000);
+    const says = await Q.ev(`[${row(m2)}.textContent, ...[...${row(m2)}.querySelectorAll('.att-actions button')].map((b) => b.textContent)]`);
+    ok(/Queued for Claude/.test(says[0]) && says[1] === "Send to Other agent" && says[2] === "Remove", "…the tab says for whom it waits, with Send and Remove", says);
+    ok(await press(Q, m3, "Remove"), "Remove pressed");
+    await Q.until(`!${row(m3)}`);
+    ok(await press(Q, m2, "Send to Other agent"), "Send pressed");
+    await until("the message at the other agent", () => C2.texts().includes(m2));
+    await sleep(1000);
+    ok(C2.texts().filter((x) => x === m2).length === 1 && !C2.texts().includes(m3) && (await Q.ev(`!/Queued|Not sent/.test(${row(m2)}.textContent)`)), "…the person's Send sends it, once; the one removed is gone", C2.texts());
+    C2.end(m2);
+    C1.end(m1);
+    if (how === "lost") {
+      C1.restart();
+      await front(P);
+      await P.until(`document.querySelector('#connect').textContent === 'Connected'`, 60_000);
+      await sleep(3000);
+      ok(!C1.texts().includes(m2) && !C1.texts().includes(m3) && (await P.ev(`!${row(m3)} && !/Queued|Not sent/.test(${row(m2)}.textContent)`)), "its own agent back: neither goes there too, and that tab shows the same", C1.texts());
+    }
+  }
+  ok(!P.errors.length && !Q.errors.length, "no page threw", [P.errors, Q.errors]);
+} catch (e) {
+  ok(false, "it ran to its end", String(e?.stack ?? e).slice(0, 900));
+} finally {
+  await B.close();
+  C1.stop();
+  C2.stop();
+  server.kill();
+}
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);

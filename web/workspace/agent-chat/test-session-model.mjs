@@ -380,8 +380,8 @@ async function sequence(seed, trace) {
       const marks = turn.texts.map((x) => x.mark);
       let at = -1;
       // (what the turn went on without, shown before the log could be asked, has no place in it any more)
-      const went = its?.agent_gap?.turns.find((g) => g.id === e.turn_id)?.last ?? 0, has = went ? shown(e) : [];
-      for (const x of turn.texts) if (x.seq <= went && !has.includes(x.mark)) holes.add(x.mark);
+      const on = its?.agent_gap?.turns.find((g) => g.id === e.turn_id)?.last ?? 0, had = on ? shown(e) : [];
+      for (const x of turn.texts) if (x.seq <= on && !had.includes(x.mark)) holes.add(x.mark);
       for (const x of shown(e)) {
         const i = marks.indexOf(x);
         if (i < 0) fail("text in another turn", { turn: e.turn_id, x });
@@ -397,9 +397,10 @@ async function sequence(seed, trace) {
     const place = placeIn(t, A.instance);
     if (conn?.tab === tab && place) for (const turn of turns.values()) if (turn.side === side && turn.run === runs) {
       const e = t.entries.find((e) => e.turn_id === turn.id), got = e ? shown(e) : [];
+      const upTo = Math.max(place.agent_gap ? place.agent_gap.after : place.agent_seq, place.agent_gap?.turns.find((g) => g.id === turn.id)?.last ?? 0);
+      if (conn.lossy) for (const x of turn.texts) if (x.seq <= upTo && !got.includes(x.mark)) holes.add(x.mark);
       if ((e?.outcome === "interrupted" && turn.end !== "interrupted") || (e?.outcome && cut.has(turn.id))) continue;
-      const to = Math.max(place.agent_gap ? place.agent_gap.after : place.agent_seq, place.agent_gap?.turns.find((g) => g.id === turn.id)?.last ?? 0);
-      for (const x of turn.texts) if (x.seq <= to && !got.includes(x.mark) && !holes.has(x.mark)) {
+      for (const x of turn.texts) if (x.seq <= upTo && !got.includes(x.mark) && !holes.has(x.mark)) {
         if (!conn.lossy && x.seq > cutAt.get(runs)) fail("text behind the page's number is missing", { turn: turn.id, x: x.mark });
         holes.add(x.mark);
       }

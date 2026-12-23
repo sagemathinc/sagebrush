@@ -82,7 +82,7 @@ const minOf = (a: number | undefined, b: number | undefined) => (a === undefined
 const timeOf = (e: Entry) => (e.kind === "turn" ? e.started : e.time);
 /** The place of each entry of a copy, rising: the one kept with it, else its time, put between its neighbours' where it
  *  doesn't fit. Two copies have an entry at the same place, as they were made by one clock; at two, the earlier counts. */
-function places(entries: Entry[]): number[] {
+export function places(entries: Entry[]): number[] {
   const out: (number | undefined)[] = [];
   let top = -Infinity, last = "";
   // (one that isn't after those before it was moved since: its neighbours say. Two at one place are in their keys' order)
@@ -189,23 +189,31 @@ function furtherTurn(m: Turn, t: Turn, when: (id: string) => number): Turn {
 
 const merge1 = (m: Entry, t: Entry, when: (id: string) => number): Entry => (m.kind === "turn" && t.kind === "turn" ? furtherTurn(m, t, when) : m.kind === "user" && t.kind === "user" ? furtherUser(m, t) : t);
 
-/** The entries of both copies: every message and turn once, each at its place. */
-export function mergeEntries(mine: Entry[], theirs: Entry[]): Entry[] {
+/** The entries of both copies: every message and turn once, each at its place; but those `gone`. */
+export function mergeEntries(mine: Entry[], theirs: Entry[], gone?: (e: Entry) => boolean): Entry[] {
+  const but = (xs: Entry[]) => (gone && xs.some(gone) ? xs.filter((e) => !gone(e)) : xs);
   let times: Map<string, number> | undefined;
   const when = (id: string) => {
     if (!times) { times = new Map(); for (const e of [...mine, ...theirs]) if (e.kind === "user") times.set(e.id, Math.min(times.get(e.id) ?? Infinity, e.time || 0)); }
     return times.get(id) ?? 0;
   };
   // (the same ones in the same order at the same places, nearly always: no place is said)
-  if (mine.length === theirs.length && mine.every((e, i) => { const t = theirs[i]; return e === t || (entryKey(e) === entryKey(t) && e.pos === t.pos && timeOf(e) === timeOf(t)); })) return theirs.map((t, i) => (mine[i] === t ? t : merge1(mine[i], t, when)));
+  if (mine.length === theirs.length && mine.every((e, i) => { const t = theirs[i]; return e === t || (entryKey(e) === entryKey(t) && e.pos === t.pos && timeOf(e) === timeOf(t)); })) return but(theirs.map((t, i) => (mine[i] === t ? t : merge1(mine[i], t, when))));
   const at = new Map<string, number>(), pm = places(mine), pt = places(theirs), M = new Map(mine.map((e) => [entryKey(e), e]));
   theirs.forEach((e, i) => at.set(entryKey(e), pt[i]));
   mine.forEach((e, i) => at.set(entryKey(e), Math.min(at.get(entryKey(e)) ?? Infinity, pm[i])));
   const out = theirs.map((t) => { const k = entryKey(t), m = M.get(k); M.delete(k); return m && m !== t ? merge1(m, t, when) : t; });
   out.push(...M.values());
-  return out.map((e) => [e, entryKey(e)] as const).sort(([, a], [, b]) => at.get(a)! - at.get(b)! || (a < b ? -1 : a > b ? 1 : 0)).map(([e, k]) => placed(e, at.get(k)));
+  const all = but(out).map((e) => [e, entryKey(e)] as const).sort(([, a], [, b]) => at.get(a)! - at.get(b)! || (a < b ? -1 : a > b ? 1 : 0));
+  // (said only where their times don't say them already: an older copy merged into the one that has it all changes nothing)
+  const bare = all.map(([e]) => placed(e, undefined)), said = places(bare);
+  return all.every(([, k], i) => said[i] === at.get(k)) ? bare : all.map(([e, k]) => placed(e, at.get(k)));
 }
-const placed = <T extends Entry>(e: T, pos: number | undefined): T => (pos === undefined || e.pos === pos ? e : { ...e, pos });
+const placed = <T extends Entry>(e: T, pos: number | undefined): T => {
+  if (e.pos === pos) return e;
+  const { pos: _was, ...out } = e;
+  return (pos === undefined ? out : { ...out, pos }) as T;
+};
 
 // ---- the agents' logs
 
@@ -304,8 +312,7 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   }
   // (a message the person removed before it went is gone from both, unless one copy says it went)
   const removed = new Set([...(theirs.removed ?? []), ...(mine.removed ?? [])]);
-  let entries = mergeEntries(mine.entries, theirs.entries);
-  if (removed.size) entries = entries.filter((e) => !(e.kind === "user" && e.mode === "queued" && removed.has(e.id)));
+  const entries = mergeEntries(mine.entries, theirs.entries, removed.size ? (e) => e.kind === "user" && e.mode === "queued" && removed.has(e.id) : undefined);
   if (removed.size) out.removed = removed.size === theirs.removed?.length ? theirs.removed : [...removed].sort();
   out.entries = entries;
   const runs = runsOf(theirs);

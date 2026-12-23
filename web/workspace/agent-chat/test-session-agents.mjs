@@ -275,6 +275,53 @@ for (const name of ["Claude", "Other agent"]) {
   check(x.t().entries[1].parts[0].text === "2 4 5 6 7 " && !x.t().agent_gap, "a gap that another page went on from: no words twice", x.t());
 }
 
+// ---- a log that was cut, its connection lost between two of its parts: the page asks for the rest later, which looks whole,
+// and still doesn't take it as proof that a message hasn't gone
+{
+  now = 0; timers = new Map();
+  const E = browser(), sent = [], first = await E.open("A");
+  const T = { id: "c", title: "c", agent: true, agent_instance: R1, agent_seq: 2, agent_name: "Claude", applied_seq: 2, artifacts: [], queue: ["q"], entries: [{ kind: "user", id: "u", text: "m1", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T1", parts: [], tools: {}, attention: {}, state: "completed", outcome: "completed", agent: "Claude", answers: "u", started: 2 }, { kind: "user", id: "q", text: "m2", mode: "queued", to: { agent: "Claude", run: R1 }, time: 3 }] };
+  first.close();
+  await E.db.update(["c"], () => ({ put: [{ id: "c", rev: 1, at: 1, json: JSON.stringify(T) }] }));
+  const connect = (tab, answer) => {
+    const p = { tab, state: "granted", link: null, hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance: R1 } }, notify: (m, q) => p.notifyWhy(m, q) === "ok",
+      notifyWhy: (m, q) => { if (m === "chat.message") sent.push(q.text); const r = m === "chat.resume" && answer(q.after); if (r) setTimeout(() => p.tab.pairing === p && p.tab.s.onAgent("chat.replay", { conversation: "c", instance: R1, running: [], ...r }, p), 5); return "ok"; } };
+    tab.pairing = p;
+    tab.s.resume();
+  };
+  const word = (seq, event) => ({ seq, method: "turn.event", params: { conversation: "c", turn_id: "T2", event } });
+  // (what is gone from the log: the message, 3, and the start of its turn, 4)
+  const a = await E.open("A2");
+  connect(a, (after) => (after === 2 ? { last: 6, reset: true, done: false, events: [word(5, { type: "text_delta", message: "m", revision: 1, text: "words" })] } : undefined));
+  await pass(1000);
+  a.s.endLive(true); a.pairing = null;
+  await pass(1000);
+  a.close();
+  const b = await E.open("B");
+  await pass(200_000);
+  connect(b, (after) => ({ last: 6, done: true, events: [word(6, { type: "turn_finished", outcome: "completed" })].filter((e) => e.seq > after) }));
+  await pass(5000);
+  check(!sent.length && b.msg("m2").unsent, "a cut log, the rest of it asked for by another tab: what waited is left to the person", { sent, t: b.t() });
+}
+
+// ---- a chat whose agent started again, gone on with in the other tab, then answered in the page: nothing is left running
+{
+  const { c1, c2, a, b } = await two();
+  a.s.state.current = a.t().id;
+  await pass(1000);
+  c1.again(R3);
+  c1.mute = true;
+  c1.pair.hello.log = { instance: R3 };
+  a.s.follow();
+  const t = a.t(), runs = t.agent_runs;
+  // (as merged from the other tab)
+  Object.assign(t, { agent_runs: { ...runs, [t.agent_instance]: { agent_seq: t.agent_seq, agent_since: t.agent_since, agent_name: "Claude" } }, agent_instance: R2, agent_name: "Other agent", agent_seq: 1, agent_since: t.agent_since + 1 });
+  t.openModel = true;
+  a.s.agentChanged(t);
+  check(!a.s.isRunning(t), "a turn of the agent's last run is over in a chat that has changed agents twice", kept(t));
+  void c2; void b;
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session-agents: ${failed} failed of ${results.length}` : `ok: the agents chat's session with an agent in each of two tabs, ${results.length} checks`);
 process.exit(failed ? 1 : 0);
