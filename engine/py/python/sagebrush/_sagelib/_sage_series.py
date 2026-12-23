@@ -665,7 +665,7 @@ def _poly_unit(c, B):
         return False
     if _is_zero(c0):
         return False
-    return c0 in (1, -1) if k is _sa().ZZ else True
+    return _is_unit(c0, k)
 
 
 def _is_unit(c, B):
@@ -674,7 +674,8 @@ def _is_unit(c, B):
         return c == 1 or c == -1
     if _is_padic(B):
         return not c.is_zero() and (B._field or c.valuation() == 0)
-    if _poly_base(B):
+    if _poly_base(B) or type(B).__name__.startswith(("PolynomialRing", "MPolynomialRing")):
+        # (over an inexact field too: a + 1 in RR['a'] was taken for a unit, and the division never ended)
         return _poly_unit(c, B)
     if not _is_domain(B) and hasattr(c, "is_unit"):
         return bool(c.is_unit())  # (2 is no unit of Zmod(4))

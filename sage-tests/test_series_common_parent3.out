@@ -1186,3 +1186,25 @@ r*5 | TypeError
 g==x | True
 g+x | 2*x
 Laurent F+AA | TypeError
+Real Field with 53 bits of precision: over a + 1 + y | ValueError
+Real Field with 53 bits of precision: inverse | ValueError
+Real Double Field: over a + 1 + y | ValueError
+Real Double Field: inverse | ValueError
+Complex Field with 53 bits of precision: over a + 1 + y | ValueError
+Complex Field with 53 bits of precision: inverse | ValueError
+Real Field with 100 bits of precision: over a + 1 + y | ValueError
+Real Field with 100 bits of precision: inverse | ValueError
+Rational Field: over a + 1 + y | ValueError
+Rational Field: inverse | ValueError
+Finite Field of size 5: over a + 1 + y | ValueError
+Finite Field of size 5: inverse | ValueError
+Integer Ring: over a + 1 + y | ValueError
+Integer Ring: inverse | ValueError
+5-adic Ring with capped relative precision 4: over a + 1 + y | ValueError
+5-adic Ring with capped relative precision 4: inverse | ValueError
+Real Field with 53 bits of precision: over 2 + y | 0.500000000000000*x - 0.250000000000000*x^2 + O(x^3)
+Complex Field with 53 bits of precision: over 2 + y | 0.500000000000000*x - 0.250000000000000*x^2 + O(x^3)
+Real Field with 100 bits of precision: over 2 + y | 0.50000000000000000000000000000*x - 0.25000000000000000000000000000*x^2 + O(x^3)
+Rational Field: over 2 + y | 1/2*x - 1/4*x^2 + O(x^3)
+Finite Field of size 5: over 2 + y | 3*x + x^2 + O(x^3)
+RR over ZZ[a] | ValueError

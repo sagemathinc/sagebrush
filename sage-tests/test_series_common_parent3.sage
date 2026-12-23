@@ -459,3 +459,13 @@ for L in (PowerSeriesRing, LaurentSeriesRing):
                  ("r==a", lambda: r == QQ["a"].gen()), ("r(a)==a", lambda: r - r + RR["a"].gen() == QQ["a"].gen()), ("r==5", lambda: r/r == GF(5)(1)), ("r*5", lambda: r*GF(5)(2)), ("g==x", lambda: g == QQ["x"].gen()), ("g+x", lambda: g + QQ["x"].gen())):
         E(n, f)
 E("Laurent F+AA", lambda: LaurentSeriesRing(QQ["a"].fraction_field(), "x").gen() + AA["x"].gen())
+
+# a non-constant polynomial is no unit, over an inexact field either: these divisions never ended
+for F in (RR, RDF, CC, RealField(100), QQ, GF(5), ZZ, Zp(5, 4)):
+    a = F["a"].gen(); y = PowerSeriesRing(F["a"], "x").gen()
+    E("%s: over a + 1 + y" % F, lambda: y.O(4)/((a + 1) + y + (a + 1)*y^2))
+    E("%s: inverse" % F, lambda: ~((a + 1) + y))
+for F in (RR, CC, RealField(100), QQ, GF(5)):
+    y = PowerSeriesRing(F["a"], "x").gen(); E("%s: over 2 + y" % F, lambda: y.O(3)/(2 + y))
+a = ZZ["a"].gen(); y = PowerSeriesRing(ZZ["a"], "x").gen(); x = PowerSeriesRing(RR, "x").gen()
+E("RR over ZZ[a]", lambda: x.O(4)/((a + 1) + y + (a + 1)*y^2))
