@@ -34,7 +34,11 @@ def _is_symbolic_function(v):
     return isinstance(v, _sage_lang.SymbolicFunction)
 
 def _call(op, *args):
-    r = _raw(_SEP.join((op,) + args)).split(_SEP)
+    q = _SEP.join((op,) + args)
+    if q.count(_SEP) != len(args):
+        # (it would end the argument there, the rest of it dropped, #22454)
+        raise ValueError("a name or text in a symbolic expression can't have the character U+001F")
+    r = _raw(q).split(_SEP)
     if r[0] == "ok":
         return r[1:]
     raise _ERRORS.get(r[1], RuntimeError)(r[2] if len(r) > 2 else "symbolic engine error")
@@ -299,7 +303,8 @@ def _expr(v):
     if isinstance(v, Expression):
         return v
     if isinstance(v, str):
-        e = Expression(_call("parse", v)[0])
+        # (Python's whitespace is a space here, as in Sage: U+001C-U+001F and U+00A0 too)
+        e = Expression(_call("parse", v if v.isprintable() else "".join([" " if c.isspace() else c for c in v]))[0])
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
