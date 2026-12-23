@@ -357,3 +357,30 @@ z+vector(QQ[['t']],[1,2]) | TypeError
 vector(QQ[['t']],[1,2])==vector(GF(5)[['t']],[1,2]) | False
 zz+vector(QuadraticField(2,'c'),[1,2]) | (1 + t, 2 + 2*t)
 vector(QuadraticField(2,'c'),[1,2])*vector(QQ[['t']],[1,2]) | 5
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(O(t^4), O(t^5)) (O(t^4), O(t^5)) (0, 1 + t + O(t^3)) (0, 1 + t + O(t^3)) (t^4, 0) (t^4, 0) (5 + 5*t + O(t^3), 5*t)
+(0, 0)
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(O(t^4), O(t^5)) (O(t^4), O(t^5)) (0, 1 + t + O(t^3)) (0, 1 + t + O(t^3)) (t^4, 0) (t^4, 0) (5 + 5*t + O(t^3), 5*t)
+(0, 0)
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(0, 0) (0, 0) (t^4, 0) (t^4, 0) True False [+Infinity, +Infinity]
+(O(t^4), O(t^5)) (O(t^4), O(t^5)) (0, 1 + t + O(t^3)) (0, 1 + t + O(t^3)) (t^4, 0) (t^4, 0) (0, 0)
+(0, 0)
+[(False, False, True, False), (False, False, True, False), (False, False, True, False), (False, False, True, False), (False, False, True, False)]
+[(False, False, True, False), (False, False, True, False), (False, False, True, False), (False, False, True, False), (False, False, True, False)]
+[(False, False, True, False), (True, True, False, True), (False, False, True, False), (False, False, True, False), (False, False, True, False)]
+[(False, False, True, False), (True, True, False, True), (False, False, True, False), (False, False, True, False), (False, False, True, False)]
+[(False, False, True, False), (False, False, True, False), (True, True, False, True), (False, False, True, False), (False, False, True, False)]
+[(False, False, True, False), (False, False, True, False), (False, False, True, False), (False, False, True, False), (False, False, True, False)]

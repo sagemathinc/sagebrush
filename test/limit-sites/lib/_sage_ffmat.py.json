@@ -408,5 +408,10 @@
  "lib/_sage_ffmat.py :: _refusal :: e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity() #0": {
   "class": "2",
   "owner": "python"
+ },
+ "lib/_sage_ffmat.py :: _symbolic_scalar :: raise NotImplementedError(\"comparing %s, an element of %s, with a symbolic matrix whose diagonal may be it is not available in sagebrush yet\" % (y, K)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an irrational element of an embedded number field against a symbolic scalar matrix whose diagonal is a root of its minimal polynomial: which root is not decided, as number field elements have no symbolic form yet; an unsupported case, not a resource cap"
  }
 }

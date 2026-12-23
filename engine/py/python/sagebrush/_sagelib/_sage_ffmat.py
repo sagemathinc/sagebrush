@@ -988,6 +988,8 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
+        if R is _sa().SR and type(b[1]).__name__.startswith("NumberField"):
+            return _symbolic_scalar(rows, y)
         P = _vector_pushout(R, b[1])
         if P is None:
             # (Sage meets a ring of positive characteristic and the symbolic
@@ -1010,6 +1012,41 @@ def _coerced_eq(x, y):
     if P is None:
         return False
     return all(bool(P(u) == P(v)) for u, v in zip(_entries(rows), _entries(b[2])))
+
+
+def _symbolic_scalar(rows, y):
+    """Whether the square symbolic matrix with these rows is y times the
+    identity, for y in a number field: never without an embedding of the
+    field (Sage has no common parent then), and only when its entries are
+    0 and roots of y's minimal polynomial.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); a == matrix(SR, 2, [1, 2, 3, 4]), K(3) == matrix(SR, 1, [3])
+        (False, True)
+        sage: L.<c> = NumberField(polygen(QQ)^3 - 2); L(1) == matrix(SR, 1, [1])
+        False
+    """
+    K = y.parent()
+    if getattr(K, "_emb", None) is None and getattr(K, "_cyclotomic_order", None) is None:
+        return False
+    f = y.minpoly()
+    if f.degree() == 1:
+        y = -f[0]
+        return all(bool(e == (y if i == j else 0)) for i, r in enumerate(rows) for j, e in enumerate(r))
+    for i, r in enumerate(rows):
+        for j, e in enumerate(r):
+            if i != j and not bool(e == 0):
+                return False
+            if i == j:
+                v = 0
+                for k in range(f.degree(), -1, -1):
+                    v = v * e + f[k]
+                if not bool(v == 0):
+                    return False
+    if not rows:
+        return True
+    raise NotImplementedError("comparing %s, an element of %s, with a symbolic matrix whose diagonal may be it is not available in sagebrush yet" % (y, K))
 
 
 def _matrix_hash(rows, ncols):

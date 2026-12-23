@@ -112,6 +112,11 @@ def ellipsis_range(*args, step=None):
         ...
         OverflowError: cannot convert float infinity to integer
     """
+    if step is None and args[-2:-1] == (Ellipsis,) and len(args) in (3, 4) and type(args[0]) is type(args[-1]) is int:
+        # ([a..b] and [a,b..c] in the integers)
+        d = 1 if len(args) == 3 else args[1] - args[0] if type(args[1]) is int else 0
+        if d:
+            return list(range(args[0], args[-1] + (1 if d > 0 else -1), d))
     return list(_ellipsis(args, step, False))
 
 
