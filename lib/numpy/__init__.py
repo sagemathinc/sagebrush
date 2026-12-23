@@ -7519,7 +7519,7 @@ in1d = _removed_alias(_in1d, "in1d", "np.isin")
 def intersect1d(a, b, assume_unique=False):
     a, b = asarray(a).ravel(), asarray(b).ravel()
     if not assume_unique:
-        if a.dtype.kind == b.dtype.kind == "O":
+        if "O" in (a.dtype.kind, b.dtype.kind):
             x, y = a.tolist(), b.tolist()
             if set(map(type, x)) | set(map(type, y)) in ({str}, {_builtins.int}):
                 # (all text or all integers: one order and one equality, so Python's sets give the same, faster)

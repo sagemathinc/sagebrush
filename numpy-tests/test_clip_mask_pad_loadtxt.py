@@ -116,3 +116,6 @@ for v in ([[2**60 + 2**36 + 1], [1]], [[2**60 + 2**36 + 1, 1]], [[2**60 + 2**36 
 for x, y in ((["b", "a", "b", ""], ["c", "b", ""]), ([3, 2**70, 1, 3], [2**70, 3, 5]), ([True, 2], [1, 2]), ([], ["a"])):
     r = np.intersect1d(np.array(x, object), np.array(y, object))
     print(r.tolist(), r.dtype, r.shape)
+for x, y in ((["b", "a", "b"], ["c", "b"]), ([3, 1, 3], [1, 3, 5]), ([1, 2], [True, True]), ([], ["a"]), (["a"], []), ([1.0, 2], [1, 2])):
+    for r in (np.intersect1d(np.array(x, object), y), np.intersect1d(y, np.array(x, object))):
+        print(r.tolist(), r.dtype, r.shape)
