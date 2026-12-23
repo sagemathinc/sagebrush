@@ -1,4 +1,5 @@
 [
+  "test_fitpack.py",
   "test_interp1d_history.py",
   "test_interpolate.py",
   "test_ivp.py",
@@ -23,6 +24,8 @@
   "test_special_edges.py",
   "test_special_logistic.py",
   "test_special_more.py",
+  "test_spline_guides.py",
+  "test_splines.py",
   "test_stats.py",
   "test_stats_audit_b1408.py",
   "test_stats_audit_variance.py",
