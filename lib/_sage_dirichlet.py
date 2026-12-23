@@ -3,6 +3,7 @@ sums, and the Kronecker characters; loaded the first time one is used.  Their
 values are _sage_modular._Cyc, elements of cyclotomic fields.
 """
 
+from fractions import Fraction as _Fr
 import sys as _sys
 from _sage_modular import _Cyc, _check_list, _factor, _gcd, _is_nf, _lcm, _phi, _qfrac, _unit_gens
 
@@ -161,9 +162,35 @@ class DirichletCharacter:
         return self._G._zero() if exponent is None else self._G._value(exponent)
 
     def _value_exponent(self, a):
-        k = self._log(a)
-        if k is not None:
-            return sum(ei * x for ei, x in zip(self._e, k)) % self._G._lam
+        """k with self(a) = zeta^k, zeta the group's root of unity; None if a is not a unit. In each
+        cyclic factor the logarithm is found modulo the order r of the character there, by steps in
+        the subgroup of order r (one or two for a quadratic character of any modulus)."""
+        N, lam = self._G._N, self._G._lam
+        a %= N
+        if _gcd(a, N) != 1:
+            return None
+        total = 0
+        for (g, order), (p, e), ei in zip(self._G._gens, self._G._gen_primes, self._e):
+            if not ei:
+                continue
+            q = p ** e
+            if p == 2 and (e == 2 or g % q == q - 1):
+                total += 0 if a % 4 == 1 else ei
+                continue
+            r = lam // _gcd(lam, ei)
+            x = a % q
+            if p == 2 and x % 4 == 3:
+                x = q - x
+            x, h = pow(x, order // r, q), pow(g % q, order // r, q)
+            t = 1 % q
+            for k in range(r):
+                if t == x:
+                    break
+                t = t * h % q
+            else:
+                raise ValueError("discrete log failed")
+            total += ei * k
+        return total % lam
 
     def values(self):
         """The values chi(0), ..., chi(N - 1).
@@ -173,7 +200,9 @@ class DirichletCharacter:
             sage: DirichletGroup(5).gen().values()
             [0, 1, zeta4, -zeta4, -1]
         """
-        return [self(a) for a in range(self.modulus())]
+        n = self.modulus()
+        _check_list(n, n, "The values of a character")
+        return [self(a) for a in range(n)]
 
     def is_even(self):
         """Whether chi(-1) = 1.
@@ -224,10 +253,45 @@ class DirichletCharacter:
         return self ** -1
 
     def __eq__(self, other):
-        return isinstance(other, DirichletCharacter) and other._G == self._G and other._e == self._e
+        """Whether the characters are the same function, their values compared in the group that the
+        other group coerces into (never equal without such a coercion, as in Sage).
+
+        EXAMPLES::
+
+            sage: chi = DirichletGroup(3).gen(); chi == kronecker_character(-3), len({chi, kronecker_character(-3)})
+            (True, 1)
+            sage: DirichletGroup(5).gen() == DirichletGroup(5, CyclotomicField(8)).gen()
+            True
+        """
+        if not isinstance(other, DirichletCharacter):
+            return False
+        G, H = self._G, other._G
+        if G is H or G == H:
+            return self._e == other._e
+        if G._N != H._N:
+            return False
+        for a, b in ((self, other), (other, self)):
+            if a._G._has_coercion_from(b._G):
+                if not a._G._finite and not b._G._finite:
+                    return a._phases() == b._phases()
+                try:
+                    return a._e == a._G(b)._e
+                except (TypeError, ValueError):
+                    return False
+        return False
+
+    def _phases(self):
+        """For each generator the t with value e^(2 pi i t), 0 <= t < 1."""
+        lam, phase = self._G._lam, self._G._root_phase()
+        return tuple(_Fr(phase * e % lam, lam) for e in self._e)
 
     def __hash__(self):
-        return hash(("chi", self._G._N, self._e))
+        # (equal characters over different rings hash alike: a value in a finite field, equal only to
+        # one in ZZ or in the same field, by its order)
+        if self._G._finite:
+            lam = self._G._lam
+            return hash(("chi", self._G._N, tuple(_Fr(int(e != 0), lam // _gcd(lam, e)) for e in self._e)))
+        return hash(("chi", self._G._N, self._phases()))
 
     def _values_repr(self, m=None):
         """The values on the generators, in Q(zeta_m) (the group's field
@@ -335,6 +399,10 @@ class DirichletGroup:
         (4, 2)
     """
 
+    # (a group pickled before the base ring was an argument has only its modulus and generators)
+    _base = _zeta = _phase = None
+    _explicit_root = _finite = False
+
     def __init__(self, N, base_ring=None, zeta=None, zeta_order=None):
         from sage_all import Integer, QQ, ZZ
         N = int(Integer(N))
@@ -431,10 +499,11 @@ class DirichletGroup:
     def _root_phase(self):
         if not self._explicit_root or self._lam <= 2:
             return 1
-        root = _cyclotomic_value(self._zeta)
-        for j in range(1, self._lam):
-            if root == _Cyc.zeta_power(self._lam, j):
-                return j
+        if self._phase is None:
+            root = _cyclotomic_value(self._zeta)
+            self._phase = next((j for j in range(1, self._lam) if root == _Cyc.zeta_power(self._lam, j)), 0)
+        if self._phase:
+            return self._phase
         raise NotImplementedError("embedding this character root into a cyclotomic field")
 
     def __repr__(self):
@@ -460,6 +529,14 @@ class DirichletGroup:
         if base is None:
             return self._N, None, self._lam, None
         return self._N, base, self._lam, self._zeta
+
+    def __contains__(self, x):
+        if not isinstance(x, DirichletCharacter) or x._G._N != self._N:
+            return False
+        try:
+            return self(x) == x
+        except (TypeError, ValueError):
+            return False
 
     def _has_coercion_from(self, other):
         from sage_all import QQ, ZZ

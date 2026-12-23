@@ -2233,7 +2233,8 @@ def numerator(x):
         sage: numerator(6/4), numerator(5)
         (3, 5)
     """
-    return x.numerator
+    d = x.numerator
+    return d() if callable(d) else d
 
 
 def denominator(x):
@@ -2244,7 +2245,8 @@ def denominator(x):
         sage: denominator(6/4), denominator(5)
         (2, 1)
     """
-    return x.denominator
+    d = x.denominator
+    return d() if callable(d) else d
 
 
 def n(x, prec=None, digits=None, algorithm=None):
@@ -3948,6 +3950,7 @@ def inverse_mod(a, m):
         sage: inverse_mod(3^700, 2^1200 + 1) % 10^9
         443480982
     """
+    a, m = _nf_rational(a), _nf_rational(m)
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
             return 0
@@ -3974,7 +3977,7 @@ def power_mod(a, k, m):
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
     """
-    return pow(a, k, m)
+    return pow(a, _nf_rational(k), m)
 
 
 def _kronecker_int(x):
@@ -4447,6 +4450,17 @@ def _nf_value(x):
         return SR(x)
 
 
+def _nf_rational(x):
+    """x, but a number field element that is a number of ZZ or QQ as that number."""
+    if getattr(x, "_is_nf_element", False):
+        try:
+            q = _q(x._rational_())
+            return Integer(int(q)) if q.denominator == 1 else q
+        except TypeError:
+            pass
+    return x
+
+
 def binomial(n, k):
     """The binomial coefficient n choose k (n need not be an integer).
 
@@ -4456,10 +4470,16 @@ def binomial(n, k):
         (120, 6, -1/8)
     """
     from _sage_ff import IntegerMod, FiniteFieldElement
-    n, k = _nf_value(n), _nf_value(k)
+    k0, k = k, _nf_value(k)
+    if getattr(n, "_is_nf_element", False):
+        if isinstance(k, (int, _Fraction)) and k.denominator == 1:
+            # (in the field, as Sage; an element that is not embedded too)
+            from _sage_nf_more import _binomial
+            return _binomial(getattr(n, "_element", lambda: n)(), int(k))
+        n = _nf_value(n)
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
-    if _symbolic(n) or _symbolic(k):
+    if _symbolic(n) or _symbolic(k) or k is not k0 and not isinstance(k, (int, _Fraction)):
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
         # (a Python int subclass, bool: an int with a Python k, an int, float
@@ -4905,6 +4925,9 @@ def _part(z, name):
         # subclass's own real/imag
         f = _float_of(z)
         return f if name == "real" else 0.0
+    if getattr(z, "_is_nf_element", False):
+        from _sage_nf_more import _part as part
+        return part(getattr(z, "_element", lambda: z)(), name)
     p = getattr(z, name)
     return p() if callable(p) else p
 

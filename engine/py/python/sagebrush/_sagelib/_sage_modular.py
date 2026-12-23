@@ -9,7 +9,7 @@ polynomials are exact and proven (the engine checks a coefficient bound).
 import operator as _operator
 import re as _re
 import sys as _sys
-from fractions import Fraction
+from fractions import Fraction as _Fr
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
 
@@ -146,6 +146,11 @@ def _is_nf(x):
     return m is not None and isinstance(x, m.NumberFieldElement)
 
 
+def _is_expression(x):
+    m = _sys.modules.get("_sage_expr")
+    return m is not None and isinstance(x, m.Expression)
+
+
 class _Cyc:
     """An element of Q(zeta_m) in the power basis 1, zeta_m, ...,
     zeta_m^(phi(m)-1), printed as Sage prints it (zeta_m named 'zetam')."""
@@ -207,10 +212,20 @@ class _Cyc:
 
     def __getattr__(self, name):
         # (the public methods of the number field element it stands for)
-        from _sage_nf import NumberFieldElement
-        if name[:1] == "_" or not hasattr(NumberFieldElement, name):
-            raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
-        return getattr(self._element(), name)
+        if name[:1] != "_":
+            from _sage_nf import NumberFieldElement
+            if hasattr(NumberFieldElement, name):
+                return getattr(self._element(), name)
+            # (an integer's or a rational's: chi(2).gcd(6), chi(2).factor())
+            if self.c and not any(self.c[1:]):
+                q = _qfrac(self.c[0])
+                q = int(q) if q.denominator == 1 else self._rational_()
+                if hasattr(q, name):
+                    return getattr(q, name)
+        raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
+
+    def __dir__(self):
+        return sorted(set(object.__dir__(self)) | {n for n in dir(self._element()) if n[:1] != "_"})
 
     def _element(self):
         return self.parent()(self.c)
@@ -221,7 +236,16 @@ class _Cyc:
         return _qfrac(self.c[0] if self.c else 0)
 
     def _integer_(self):
-        return self._element()._integer_()
+        q = self._rational_()
+        if q.denominator != 1:
+            raise TypeError("Unable to coerce %s to an integer" % (self,))
+        from sage_all import Integer
+        return Integer(int(q))
+
+    def _numpy_rational(self):
+        """The Rational a rational value is in a numpy array, else None (src/runtime/numpy.ts, sageArray)."""
+        from sage_all import Rational
+        return None if any(self.c[1:]) else Rational(self._rational_())
 
     def as_integer_ratio(self):
         """(numerator, denominator) of a rational value (as for a number field element)."""
@@ -332,6 +356,8 @@ class _Cyc:
             return self._foreign(other, _operator.mul)
         if not isinstance(other, _Cyc):
             return _Cyc(self.m, [x * other for x in self.c])
+        if self.m <= 2 and other.m <= 2 and self.c and other.c:
+            return _Cyc(self.m if self.m >= other.m else other.m, [self.c[0] * other.c[0]])
         a, b = self._common(other)
         r = [0] * (len(a.c) + len(b.c) - 1)
         for i, x in enumerate(a.c):
@@ -366,15 +392,25 @@ class _Cyc:
         return r
 
     def __eq__(self, other):
-        if _is_nf(other):
-            return NotImplemented
         if isinstance(other, _Cyc):
+            if other.m == self.m and len(other.c) == len(self.c):
+                return self.c == other.c
             a, b = self._common(other)
             n = max(len(a.c), len(b.c))
             return all((a.c[i] if i < len(a.c) else 0) == (b.c[i] if i < len(b.c) else 0) for i in range(n))
-        if type(other).__name__ == "AlgebraicNumber":
+        if isinstance(other, (int, _Fr)):
+            return not any(self.c[1:]) and (self.c[0] if self.c else 0) == other
+        if _is_nf(other) or type(other).__name__ == "AlgebraicNumber":
             return NotImplemented  # (compared in QQbar)
-        return bool(self.c) and self.c[0] == other and all(x == 0 for x in self.c[1:]) or (not self.c and other == 0)
+        if _is_expression(other):
+            return self._element() == other  # (an equation)
+        return not any(self.c[1:]) and bool((self.c[0] if self.c else 0) == other)
+
+    def __ne__(self, other):
+        if _is_expression(other):
+            return self._element() != other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # The same for equal elements of all cyclotomic fields.
@@ -384,7 +420,7 @@ class _Cyc:
         return _cyc_hash(self.m, [_qfrac(c) for c in self.c])
 
 
-_CYC_SCALARS = (_Cyc, int, Fraction)
+_CYC_SCALARS = (_Cyc, int, _Fr)
 
 
 def _by_element(name):
@@ -394,7 +430,7 @@ def _by_element(name):
     return f
 
 
-for _name in ("abs", "floor", "ceil", "round", "complex", "floordiv", "rfloordiv", "rpow", "lt", "le", "gt", "ge"):
+for _name in ("abs", "floor", "ceil", "round", "complex", "floordiv", "rfloordiv", "rpow", "rlshift", "rrshift", "lt", "le", "gt", "ge"):
     setattr(_Cyc, "__%s__" % _name, _by_element("__%s__" % _name))
 
 
@@ -5460,3 +5496,11 @@ def Newforms(group, weight=2, base_ring=None, names=None):
     if any(o.dimension() != 1 for o in orbits):
         raise NotImplementedError("newforms with non-rational coefficients: sagebrush describes them by newform_orbits(%s, %s) (label, dimension, trace form)" % (group, weight))
     return [Newform(o) for o in orbits]
+
+
+def __getattr__(name):
+    # (characters were defined here: pickles made then name this module)
+    if name in ("DirichletCharacter", "DirichletGroup"):
+        import _sage_dirichlet
+        return getattr(_sage_dirichlet, name)
+    raise AttributeError("module '_sage_modular' has no attribute '%s'" % name)

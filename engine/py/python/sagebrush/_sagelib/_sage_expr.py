@@ -291,7 +291,10 @@ def _to_s(v):
             from _sage_nf import _cyc_data
             d = _cyc_data(v)
             if d is None:
-                return None
+                from sage_all import sqrt
+                from _sage_nf_more import _quadratic
+                q = _quadratic(v.parent())  # (QuadraticField(D): its generator is sqrt(D) or -sqrt(D))
+                return _to_s(v._c[0] + v._c[1] * q[0] * sqrt(q[1])) if q else None
             z = [exp(2 * I * pi * j / d[0]) * c for j, c in enumerate(d[1]) if c]
             return _to_s(sum(z[1:], z[0]))
     sr = getattr(v, "_symbolic_", None)
@@ -305,6 +308,11 @@ def _to_s(v):
         except (TypeError, ValueError):
             return None
     return None
+
+
+def _sage_all_infinity():
+    from sage_all import infinity
+    return infinity
 
 
 def _expr(v):
@@ -1102,6 +1110,8 @@ class Expression:
             return NotImplemented
         relation = _one("rel", op, self._s, o)
         if op in ("==", "!="):
+            if (self._s.startswith("z") or self is _sage_all_infinity()) and getattr(other, "_is_nf_element", False):
+                return bool(relation)  # (two numbers: I == QuadraticField(2)(3) is False, as in Sage)
             # Keep the actual keys, including any cached hash from before
             # a change in the available number-field budget.
             relation._sides = self, other

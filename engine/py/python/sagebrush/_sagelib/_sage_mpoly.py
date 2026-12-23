@@ -945,6 +945,11 @@ def _base_coerces(S, B):
     raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, B))
 
 
+def _qq_and_nf(R, S):
+    """Whether S is over a number field, which R's QQ coerces into."""
+    return R._base is _sa().QQ and type(S._base).__name__ == "NumberField_absolute"
+
+
 def _coerces_into(S, R):
     """Whether S coerces into the polynomial ring R (multivariate or not)."""
     if S is R or S == R:
@@ -1629,7 +1634,7 @@ class MPolynomial:
                 return o
             if o._ring == R:
                 return MPolynomial(R, o._d)
-            if R._base is _sa().ZZ and o._ring._base is not _sa().ZZ:
+            if R._base is _sa().ZZ and o._ring._base is not _sa().ZZ or _qq_and_nf(R, o._ring):
                 # the other ring is larger: computed there (_over_qq; x + qx/2
                 # was 3/2*x in ZZ[x, y])
                 return None
@@ -1647,7 +1652,7 @@ class MPolynomial:
         and a rational scalar (x + 1/2 is in QQ[x, y], as in Sage) or a
         polynomial over a larger base; None otherwise."""
         R = self._ring
-        if R._base is not _sa().ZZ:
+        if R._base is not _sa().ZZ and not (isinstance(o, MPolynomial) and _qq_and_nf(R, o._ring)):
             return None
         try:
             if isinstance(o, MPolynomial):

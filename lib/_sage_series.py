@@ -1412,6 +1412,8 @@ class Series:
         I = None if isinstance(o, Series) else _inexact_parent(o)
         if I is not None and (B is _sa().ZZ or B is _sa().QQ):
             return I
+        if isinstance(o, Series) and (B is _sa().ZZ or B is _sa().QQ) and type(o._R._base).__name__ == "NumberField_absolute":
+            return o._R._base  # (over QQ and over K meet over K)
         if I is not None and _poly_base(B) and B.base_ring() in (_sa().ZZ, _sa().QQ):
             return B.change_ring(I)
         if _poly_base(B) and not isinstance(o, Series):

@@ -1000,6 +1000,8 @@ function nestedTooDeep(): never {
 // np.arange(3) < 1/2 [True, False, False], as in Sage 10.10; a plain Fraction keeps NumPy's object behaviour
 function sageArray(x: any): NDArray | null {
   if (x === null || typeof x !== "object" || x instanceof NDArray) return null;
+  // (a value of a Dirichlet character as the rational it is, so that a quadratic character's are an int64 array)
+  if (Obj.typeOf(x).$name === "_Cyc" && Obj.typeOf(x).$dict.get("__module__") === "_sage_modular") return sageArray(Obj.callObj(Obj.getattr(x, "_numpy_rational"), []));
   if (!Obj.typeOf(x).$mro.some((t: any) => t.$name === "Rational" && t.$dict.get("__module__") === "sage_all")) return null;
   const n = Obj.getattr(x, "_numerator");
   if (!O.truth(O.eq(Obj.getattr(x, "_denominator"), 1))) {

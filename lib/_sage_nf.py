@@ -1437,6 +1437,8 @@ class NumberFieldElement:
             return NotImplemented  # (compared in QQbar)
         if _inexact_number(other):
             return _refuse_inexact(self, other, "==")
+        if type(other).__name__ == "Expression" and self._K._embedded():
+            return _more()._equation(self, other)
         try:
             o = self._coerce(other)
         except TypeError:
@@ -1444,6 +1446,8 @@ class NumberFieldElement:
         return o._c == self._c
 
     def __ne__(self, other):
+        if type(other).__name__ == "Expression" and self._K._embedded():
+            return _more()._equation(self, other, True)
         return not self == other
 
     def _coerce(self, other):
@@ -1616,11 +1620,17 @@ class NumberFieldElement:
             e >>= 1
         return r
 
-    def __rpow__(self, b):
-        return _more()._rpow(self, b)
+    def __rpow__(self, b, m=None):
+        return _more()._rpow(self, b, m)
+
+    def __rlshift__(self, b):
+        return b << int(self._integer_())
+
+    def __rrshift__(self, b):
+        return b >> int(self._integer_())
 
     def _order(self, other, op):
-        # rational elements compare as the rational numbers they are
+        # rational and real quadratic elements compare as the numbers they are
         return _more()._order(self, other, op)
 
     def __lt__(self, other):
@@ -1640,21 +1650,21 @@ class NumberFieldElement:
         return _more()._real(self, what)
 
     def floor(self):
-        """The floor of a rational element (ceil, round, sign and abs likewise).
+        """The floor of a real element (ceil, round, sign and abs likewise).
 
         EXAMPLES::
 
             sage: v = CyclotomicField(5)(-3/2); v.floor(), v.ceil(), v.round(), v.sign(), v.abs()
             (-2, -1, -2, -1, 1.50000000000000)
         """
-        return _sa().Integer(self._real("floor").__floor__())
+        return _more()._floor(self)
 
     def ceil(self):
-        """The ceiling of a rational element."""
-        return _sa().Integer(self._real("ceil").__ceil__())
+        """The ceiling of a real element."""
+        return -_more()._floor(-self)
 
     def round(self):
-        """The nearest integer to a rational element, a half away from 0."""
+        """The nearest integer to a real element, the even one for a half."""
         return _more()._round(self)
 
     __floor__, __ceil__ = floor, ceil
@@ -1663,9 +1673,8 @@ class NumberFieldElement:
         return self.round()
 
     def sign(self):
-        """The sign of a rational element."""
-        q = self._real("sign")
-        return _sa().Integer((q > 0) - (q < 0))
+        """The sign of a real element."""
+        return _more()._sign(self)
 
     def abs(self):
         """The absolute value: in RR, but exact in an embedded real quadratic field."""

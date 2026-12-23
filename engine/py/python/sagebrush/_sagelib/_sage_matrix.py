@@ -514,6 +514,24 @@ class Vector(list):
                 _sqrt_content(sum(abs(_expr(a)) ** 2 for a in self))
         return _sa().sqrt(sum(a * a for a in self))
 
+    def _abs_norm(self, p):
+        """The p-norm by the entries' absolute values, for algebraic numbers: exact where they are."""
+        sa = _sa()
+        vals = [abs(a) for a in self]
+        if _ffmat()._inf_sign(p) > 0:
+            return max(vals)
+        if not isinstance(p, int) or p < 1:
+            raise NotImplementedError("the %s-norm of a vector over %r is not available in sagebrush yet" % (p, self.base_ring()))
+        s = sum(v ** p for v in vals)
+        if p == 1:
+            return s
+        s = sa._nf_rational(s)
+        if isinstance(s, (int, _F)):
+            s = sa.QQ(s)
+        if p == 2:
+            return sa.sqrt(sa.SR(s) if getattr(s, "_is_nf_element", False) else s)
+        return (s if isinstance(s, float) or hasattr(s, "nth_root") and not isinstance(s, (int, _F)) else sa.SR(s)) ** (sa.QQ(1) / p)
+
     def _rational_norm(self, p):
         """The p-norm of a vector over ZZ or QQ, as Sage: the largest
         absolute value, in the vector's ring, for p = Infinity; else in QQ
@@ -527,6 +545,8 @@ class Vector(list):
             # ring's own norm; vector(SR, []).norm() is 0 in QQ)
             return ff._p_norm([], p, None)
         if (R is not sa.ZZ and R is not sa.QQ) or not all(isinstance(a, int) or type(a).__name__ == "Rational" for a in self):
+            if any(getattr(a, "_is_nf_element", False) or type(a).__name__ == "AlgebraicNumber" for a in self):
+                return self._abs_norm(p)
             if p == 2:
                 r = sa.sqrt(sum(a * a for a in self))
                 return sa.SR(r) if R is sa.SR else r
@@ -1824,6 +1844,9 @@ class Matrix:
             [ 3 -1], [ 3/2*x -1/2*x]
             )
         """
+        other = _sa()._nf_rational(other)
+        if getattr(other, "_is_nf_element", False) and self.is_square():
+            return self.inverse() * other
         if not _is_scalar(other):
             return NotImplemented
         F = _inexact_parent(other)
@@ -2057,7 +2080,8 @@ class Matrix:
         the identity and A^2.5 the square)."""
         if isinstance(e, int):
             return int(e)
-        if isinstance(e, _F) or type(e).__name__ in ("Rational", "Integer"):
+        e = _sa()._nf_rational(e)
+        if isinstance(e, (int, _F)) or type(e).__name__ in ("Rational", "Integer"):
             q = _F(e)
             if q.denominator == 1:
                 return int(q.numerator)

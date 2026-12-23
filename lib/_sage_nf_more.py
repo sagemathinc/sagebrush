@@ -107,17 +107,14 @@ def _cyc_pair(a, b, d, e, invert):
 
 def _ring_pair(a, b):
     """a and b, one an element of a number field K and the other a polynomial, series or fraction
-    over ZZ or QQ, in Sage's common ring over K; else None. A rational value stays in QQ, where the
-    same element prints the same (but with K[t] for one polynomial over K of degree > 1)."""
+    over ZZ or QQ, in Sage's common ring over K; else None."""
     v, f = (a, b) if isinstance(a, NumberFieldElement) else (b, a)
     m = type(f).__module__
     sa, K = _sa(), v._K
     B = f.parent().base_ring()
     if B is not sa.ZZ and B is not sa.QQ:
         return None
-    if not any(v._c[1:]) and (K._n == 1 or m != "_sage_poly"):
-        v = sa.Rational(v._c[0])
-    elif m == "_sage_frac":
+    if m == "_sage_frac":
         f = f.numerator().change_ring(K) / f.denominator().change_ring(K)
     else:
         f = f._over(K) if m == "_sage_series" else f.change_ring(K)
@@ -150,17 +147,79 @@ def _real(self, what):
     raise NotImplementedError("%s of an irrational element of %r is not available in sagebrush yet" % (what, K))
 
 
+def _quadratic(K):
+    """(s, d) if the generator of K is embedded as s sqrt(d), s = 1 or -1 and d an integer; else None."""
+    emb = getattr(K, "_emb", None)
+    return (-1 if str(emb).lstrip().startswith("-") else 1, -K._f[0]) if emb and K._n == 2 and not K._f[1] else None
+
+
+def _floor(self, what="floor"):
+    e = _quadratic(self._K)
+    if not any(self._c[1:]) or not e or e[1] < 0:
+        return _sa().Integer(_math.floor(self._real(what)))
+    a, b = _F(self._c[0]), _F(self._c[1]) * e[0]
+    q = _math.lcm(a.denominator, b.denominator)
+    r = _math.isqrt(int((b * q) ** 2 * e[1]))  # (the root is irrational: never exact)
+    return _sa().Integer((int(a * q) + (r if b > 0 else -r - 1)) // q)
+
+
 def _round(self):
-    q = _F(self._real("floor"))
-    r = _sa().Integer((2 * abs(q) + 1) // 2)
-    return -r if q < 0 else r
+    if not any(self._c[1:]):
+        return _sa().Integer(round(_F(self._c[0])))
+    return _floor(self + _F(1, 2), "round" if _quadratic(self._K) else "floor")
+
+
+def _sign(self):
+    if not any(self._c[1:]):
+        return _sa().Integer((self._c[0] > 0) - (self._c[0] < 0))
+    return _sa().Integer(1 if _floor(self, "sign") >= 0 else -1)
 
 
 def _abs(self):
-    q = None if any(self._c[1:]) else abs(self._c[0])
-    if q is not None and getattr(self._K, "_emb", None) and self._K._f[0] < 0:
-        return _q(q)
-    return _sa().RR(_q(q)) if q is not None else abs(self.n())
+    e = _quadratic(self._K)
+    if e and e[1] > 0:
+        return self if _sign(self) >= 0 else -self
+    return abs(self.n()) if any(self._c[1:]) else _sa().RR(_q(abs(self._c[0])))
+
+
+def _part(self, name):
+    """The real or imaginary part ("real", "imag"), as Sage: in the field for a real quadratic one, in
+    QQ when it is rational, else in SR."""
+    sa, K, n, e = _sa(), self._K, _cyc_order(self._K), _quadratic(self._K)
+    if e and e[1] > 0:
+        return self if name == "real" else sa.Rational(0)
+    if not any(self._c[1:]):
+        return sa.Rational(self._c[0]) if name == "real" else sa.Integer(0)
+    if e:
+        r = self._c[0] if name == "real" else _q(self._c[1] * e[0]) * sa.sqrt(e[1] * -1)
+    elif n:
+        f = sa.cos if name == "real" else sa.sin
+        r = sum(_q(c) * f(2 * sa.pi * j / n) for j, c in enumerate(self._c) if c)
+    else:
+        raise NotImplementedError("the %s part of an element of %r is not available in sagebrush" % ("real" if name == "real" else "imaginary", K))
+    try:
+        return sa.QQ(r)
+    except (TypeError, ValueError):
+        return r
+
+
+def _equation(self, other, ne=False):
+    """self == other (or !=), other in SR: an equation, but a truth value with a number of QQ(I) or infinity."""
+    r = _sa().SR(self) != other if ne else _sa().SR(self) == other
+    return bool(r) if other._s.startswith("z") or other is _sa().infinity else r
+
+
+def _binomial(x, k):
+    """x choose k in x's field, k an int."""
+    K = x._K
+    if k < 0:
+        return K(0)
+    if not any(x._c[1:]):
+        return K(_sa().binomial(_q(x._c[0]), k))
+    r = K(1)
+    for i in range(k):
+        r = r * (x - i) * _F(1, i + 1)
+    return r
 
 
 def _complex_embedding(self, prec, i):
@@ -216,6 +275,12 @@ def _denominator(self):
 
 
 def _order(self, other, op):
+    sa = _sa()
+    if type(other).__name__ == "Expression":
+        return op(sa.SR(self), other) if self._K._embedded() else NotImplemented
+    e = _quadratic(self._K)
+    if e and e[1] > 0 and (isinstance(other, (int, _F)) or getattr(other, "_K", None) is self._K):
+        return op(_sign(self - other), 0)
     if getattr(other, "_is_nf_element", False):
         try:
             other = _q(other._rational_())
@@ -231,7 +296,9 @@ def _numerical_approx(self, prec, digits):
     return _sa().numerical_approx(v, prec=prec, digits=digits)
 
 
-def _rpow(self, b):
+def _rpow(self, b, m):
+    if m is not None:
+        return pow(b, int(self._integer_()), m)
     return NotImplemented if any(self._c[1:]) else b ** _sa().Rational(self._c[0])
 
 
@@ -243,6 +310,9 @@ def _int(self):
 
 def _float(self):
     if any(self._c[1:]):
+        e = _quadratic(self._K)
+        if e and e[1] > 0:
+            return float(self.n())
         raise TypeError("unable to coerce to a real number")
     return float(self._c[0])
 
