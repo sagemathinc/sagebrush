@@ -1219,7 +1219,7 @@ class Polygon(Primitive):
                 # without its closing segment)
                 face = "" if not o.get("fill", True) else self._svg_ring(P, xs, ys, dict(o, edgecolor=None))
                 return face + self._svg_ring(P, xs, ys, dict(o, fill=False), close=False)
-        pts = [P.map(x, y) for x, y in zip(xs, ys)]
+        pts = [P.map(x, y, clip=o.get("log_clip", False)) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
@@ -1977,10 +1977,12 @@ class _Placed:
             return v
         return math.log10(v) if v is not None and v > 0 else None
 
-    def map(self, x, y, clamp=True):
+    def map(self, x, y, clamp=True, clip=False):
         if x is None or y is None:
             return None
-        tx, ty = self._t(x, self.xlog), self._t(y, self.ylog)
+        # (clip: 0 or less on a log axis is far below its low end, as matplotlib's nonpositive='clip')
+        tx = -1000.0 if clip and self.xlog and x <= 0 else self._t(x, self.xlog)
+        ty = -1000.0 if clip and self.ylog and y <= 0 else self._t(y, self.ylog)
         if tx is None or ty is None:
             return None
         px = self.left + (tx - self._x0) / (self._x1 - self._x0) * self.w

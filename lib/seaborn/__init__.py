@@ -2238,6 +2238,24 @@ class _HeatMappable:
         return self.cmap
 
 
+def _mask_by_label(mask, data):
+    """a DataFrame mask as seaborn lays it over data (mask | data.isnull()): where the labels of an axis differ from
+    the data's, their union in sorted order, a cell without a mask value shown"""
+    m = mask.to_numpy().tolist()
+    axes = []
+    for a, b in ((mask.index, data.index), (mask.columns, data.columns)):
+        a, b = list(a), list(b)
+        try:
+            union = b if a == b else sorted(set(a) | set(b))
+        except TypeError:
+            union = b + [v for v in a if v not in b]
+        axes.append([a.index(v) if v in a else None for v in union])
+    if (len(axes[0]), len(axes[1])) != tuple(data.shape):
+        raise IndexError("Inconsistent shape between the condition and the input (got %s and %s)"
+                         % ((len(axes[0]), len(axes[1])), tuple(data.shape)))
+    return np.array([[i is not None and j is not None and bool(m[i][j]) for j in axes[1]] for i in axes[0]], dtype=bool)
+
+
 def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False, annot=None, fmt=".2g",
             annot_kws=None, linewidths=0, linecolor="white", cbar=True, cbar_kws=None, cbar_ax=None, square=False,
             xticklabels="auto", yticklabels="auto", mask=None, ax=None, **kwargs):
@@ -2266,6 +2284,11 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     nr, nc = values.shape
     hidden = np.isnan(values)
     if mask is not None:
+        if _is_frame(mask) and _is_frame(data):
+            # (a DataFrame's mask by its labels, as seaborn's: other rows refused, other columns lined up by name)
+            if not mask.index.equals(data.index) and mask.columns.equals(data.columns):
+                raise ValueError("Mask must have the same index and columns as data.")
+            mask = _mask_by_label(mask, data)
         m = np.asarray(mask.to_numpy() if _is_frame(mask) else mask, dtype=bool)
         if m.shape != values.shape:
             raise ValueError("Mask must have the same shape as data.")
@@ -2276,6 +2299,8 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     if vmax is None:
         vmax = float(np.percentile(shown, 98)) if robust and shown.size else float(shown.max()) if shown.size else 1.0
     vmin, vmax = float(vmin), float(vmax)
+    if vmin > vmax and shown.size:
+        raise ValueError("minvalue must be less than or equal to maxvalue")  # (matplotlib's Normalize's)
     if cmap is None:
         tab = _seaborn_cmap("icefire" if center is not None else "rocket")
     else:

@@ -169,6 +169,16 @@ def _hist_colors(ec):
     return ec
 
 
+def _hist_bottom(bottom, nb):
+    """hist's bottom= as one height a bin: 0 without one, one number for all, or one each"""
+    if bottom is None:
+        return [0] * nb
+    vals = _list(bottom) if hasattr(bottom, "__len__") else [bottom]
+    if len(vals) not in (1, nb):
+        raise ValueError("operands could not be broadcast together with shapes (%d,) (%d,) " % (nb, len(vals)))
+    return vals * nb if len(vals) == 1 and nb != 1 else vals
+
+
 def _hist_dataset_edges(edgecolor, kw, k):
     """hist's edge color and keywords for its k-th dataset, as matplotlib's: a list of colors or widths gives one
     per dataset, cycled"""
@@ -186,6 +196,11 @@ def _hist_dataset_edges(edgecolor, kw, k):
             if not items:
                 raise TypeError("linewidth must not be an empty sequence")
             kw[key] = _patch_lw() if items[k % len(items)] is None else items[k % len(items)]
+    for key in ("linestyle", "ls"):
+        # (a list of linestyles one per dataset too; an (offset, (on, off, ...)) pair is one)
+        v = kw.get(key)
+        if isinstance(v, (list, tuple)) and v and not (len(v) == 2 and isinstance(v[0], (int, float))):
+            kw[key] = v[k % len(v)]
     return ec, kw
 
 
@@ -233,26 +248,48 @@ def _check_title_loc(loc):
         raise ValueError("%r is not a valid value for loc. Supported values are 'left', 'center', 'right'" % (loc,))
     return loc
 
-_MARKERS = set(".,ov^<>spP*hH+xXDd|_")
-_LINESTYLES = ("--", "-.", "-", ":")
+_MARKERS = set(".,ov^<>1234spP*hH+xXDd|_8")
+_LINESTYLES = ("--", "-.", "-", ":", " ")
 
 
 def _parse_fmt(fmt):
+    """A format string's color, marker and linestyle (None for one it doesn't give), as matplotlib reads it: a whole
+    color ("red", "#ff0000", "0.5"), else at most one of each in any order, anything else its ValueError"""
     color = marker = ls = None
-    s = fmt
-    for st in _LINESTYLES:
-        if st in s:
-            ls = st
-            s = s.replace(st, "", 1)
-            break
-    if len(s) >= 2 and s[0] == "C" and s[1].isdigit():
-        color = s[:2]
-        s = s[2:]
-    for ch in s:
-        if ch in "bgrcmykw" and color is None:
-            color = ch
-        elif ch in _MARKERS and marker is None:
-            marker = ch
+    if not fmt:
+        return color, marker, ls
+    if fmt not in ("0", "1"):
+        try:
+            _to_rgba(fmt)
+            return fmt, None, None
+        except ValueError:
+            pass
+    bad = lambda why: ValueError("%r is not a valid format string (%s)" % (fmt, why))
+    i = 0
+    while i < len(fmt):
+        c, n = fmt[i], 1
+        st = next((v for v in _LINESTYLES if fmt.startswith(v, i)), None)
+        if st is not None:
+            if ls is not None:
+                raise bad("two linestyle symbols")
+            ls, n = st, len(st)
+        elif c in _MARKERS:
+            if marker is not None:
+                raise bad("two marker symbols")
+            marker = c
+        elif c in "bgrcmykw":
+            if color is not None:
+                raise bad("two color symbols")
+            color = c
+        elif c == "C":
+            while fmt[i + n:i + n + 1] and fmt[i + n] in "0123456789":
+                n += 1
+            if n == 1:
+                raise bad("'C' must be followed by a number")
+            color = fmt[i:i + n]
+        else:
+            raise bad("unrecognized character %r" % c)
+        i += n
     if marker is not None and ls is None:
         ls = "None"
     return color, marker, ls
@@ -2004,6 +2041,7 @@ def _patch_prim(p, face_default, proxy=False):
     if not getattr(p, "_closed", True) and not proxy:
         # (an open Polygon's outline not closed back to its start, as matplotlib's: its face filled as closed)
         opts["open"] = True
+    opts["log_clip"] = True
     if not proxy and getattr(p, "_subpaths", None):
         opts["subpaths"] = p._subpaths()
     if edge is not None:
@@ -2473,6 +2511,26 @@ def _not_drawn(what, name):
     """a warning, once for each place it comes from, that a keyword matplotlib draws is not drawn here"""
     import warnings
     warnings.warn("%s: %s is not drawn by Sagebrush's matplotlib yet" % (what, name), UserWarning, stacklevel=4)
+
+
+_PATCH_UNDRAWN = {"hatch", "hatch_linewidth", "hatchcolor", "path_effects", "sketch_params", "transform", "clip_path",
+                  "clip_box", "agg_filter", "clip_on", "visible"}
+_PATCH_SILENT = {"animated", "antialiased", "aa", "antialiaseds", "capstyle", "figure", "gid", "in_layout", "joinstyle",
+                 "mouseover", "picker", "rasterized", "snap", "url"}
+
+
+def _hist_unread(kw, step):
+    """hist's keywords that aren't read: one matplotlib draws warns, an unknown one is its AttributeError"""
+    read = {"linewidth", "lw", "facecolor", "fc", "ec"} | ({"linestyle", "ls", "zorder", "fill"} if step else set())
+    for k, v in kw.items():
+        if k in read or k in _PATCH_SILENT or v is None:
+            continue
+        if k in _PATCH_UNDRAWN or k in ("linestyle", "ls", "zorder", "fill"):
+            # (the values that draw what is drawn anyway ask for nothing)
+            if not (k in ("visible", "fill", "clip_on") and v is True or k in ("linestyle", "ls") and v in ("-", "solid")):
+                _not_drawn("hist", k)
+            continue
+        raise AttributeError("%s.set() got an unexpected keyword argument %r" % ("Polygon" if step else "Rectangle", k))
 
 
 def _arc_points(eta1, eta2, per=8):
@@ -4988,7 +5046,27 @@ class Axes:
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
-        stacked = kw.pop("stacked", False)
+        bottom, align, orientation, rwidth, log, stacked = (kw.pop(k, v) for k, v in (
+            ("bottom", None), ("align", "mid"), ("orientation", "vertical"), ("rwidth", None), ("log", False), ("stacked", False)))
+        if histtype not in ("bar", "barstacked", "step", "stepfilled"):
+            raise ValueError("%r is not a valid value for histtype. Supported values are 'bar', 'barstacked', 'step', "
+                             "'stepfilled'" % (histtype,))
+        if align not in ("left", "mid", "right"):
+            raise ValueError("%r is not a valid value for align. Supported values are 'left', 'mid', 'right'" % (align,))
+        if orientation not in ("vertical", "horizontal"):
+            raise ValueError("%r is not a valid value for orientation. Supported values are 'horizontal', 'vertical'"
+                             % (orientation,))
+        if kw.get("ec") is not None and edgecolor is not None:
+            raise TypeError("Got both 'edgecolor' and 'ec', which are aliases of one another")
+        _hist_unread(kw, histtype.startswith("step"))
+        # (where the bars or steps are: bottom, one for all or one a bin; align, the bins' middles or an end;
+        # orientation; rwidth, the bars' share of their bins)
+        place = {"bottom": bottom, "align": {"left": 0.0, "mid": 0.5, "right": 1.0}[align],
+                 "flat": orientation == "horizontal", "rwidth": None if rwidth is None else min(max(float(rwidth), 0.0), 1.0),
+                 "log": log, "stacked": stacked or histtype == "barstacked"}
+        if histtype.startswith("bar"):
+            face = kw.get("facecolor", kw.get("fc"))
+            color = color if face is None else face
         kw, lw_iter = _lw_once(kw)
         if label is not None:
             # (matplotlib's np.atleast_1d(np.asarray(label, str)): one label a dataset, each a string)
@@ -5012,25 +5090,47 @@ class Axes:
             sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
         if sets is not None and len(sets) > 1:
             return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
-                                   edgecolor, histtype, stacked or histtype == "barstacked", kw=kw)
+                                   edgecolor, histtype, stacked or histtype == "barstacked", kw=kw, place=place)
         if sets is not None:
             # (one dataset in a list, as matplotlib's [[...]]: its weights unwrapped by _hist_weights)
             x = sets[0]
+        if color is not None and not isinstance(color, str) and not _color_like(color):
+            # (a list of colors, one per dataset)
+            given = list(color)
+            if len(given) != 1:
+                raise ValueError("The 'color' keyword argument must have one color per dataset, but 1 datasets and %d "
+                                 "colors were provided" % len(given))
+            color = given[0]
         counts, edges = self._hist_counts(x, bins, range, density, cumulative, weights)
         col = self._color(color) if alpha is None else _opaque(self._color(color))
-        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype, kw=kw)
+        if histtype.startswith("step"):
+            edgecolor, kw = _hist_dataset_edges(edgecolor, kw, 0)
+        drawn = self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype, kw=kw,
+                                place=place)
         import sys
         np = sys.modules.get("numpy")
         if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
             counts, edges = np.array(counts), np.array(edges)
-        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+        return counts, edges, [drawn] if drawn else _Artist(self._prims[-1], "container.BarContainer")
 
-    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None, kw=None):
+    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None, kw=None,
+                   place=None):
         """a histogram's bars (rects as (x, y, width, height), the full bins unless given), its step outline, or
         its filled step (stepfilled); base: the heights a stacked step stands on (the previous dataset's tops); kw:
         one dataset's keywords, its bars' edges then as bar's (_bar_edges, a list one per dataset, _hist_edges)"""
         nb = len(counts)
+        place = place or {"bottom": None, "align": 0.5, "flat": False, "rwidth": None, "log": False}
+        flat, floor = place["flat"], _hist_bottom(place["bottom"], nb)
+        if place["log"]:
+            self.set_xscale("log") if flat else self.set_yscale("log")
         if histtype in ("step", "stepfilled"):
+            if place["bottom"] is not None:
+                counts = [a + b for a, b in zip(counts, floor)]
+                base = [a + b for a, b in zip(base, floor)] if base else floor
+            if place["align"] != 0.5 and nb:
+                # (the whole outline moved by half of the first bin, as matplotlib's)
+                by = (place["align"] - 0.5) * (edges[1] - edges[0])
+                edges = [e + by for e in edges]
             # (matplotlib's step path: from the base at the first edge, along the tops, down to the base at the
             # last; a filled step closes back along the base)
             base = base or [0.0] * nb
@@ -5040,31 +5140,55 @@ class Axes:
                 ys += [counts[i], counts[i]]
             xs.append(edges[-1])
             ys.append(base[-1] if nb else 0.0)
-            if histtype == "step":
-                self._add(Line(xs, ys, color=col, thickness=1.5 * PT, label=label))
-            else:
+            step = histtype == "step"
+            if not step:
                 for i in builtin_range(nb - 1, 0, -1):
                     xs += [edges[i], edges[i]]
                     ys += [base[i], base[i - 1]]
-                xs.append(xs[0])
-                ys.append(ys[0])
-                # (an edgecolor given outlines it, at the patch's alpha, as matplotlib's; none by default)
-                edge = to_color(edgecolor) if edgecolor is not None else None
-                self._add(Polygon(xs, ys, color=col, alpha=alpha, label=label, edgecolor=edge,
-                                  edge_alpha=alpha if edge else None))
+            # (a matplotlib.patches.Polygon, as matplotlib's: a step's not filled, open, its edge in the dataset's
+            # color unless one is given; its width, linestyle and other properties the keywords given)
+            style = {k: v for k, v in (kw or {}).items() if v is not None and k in (
+                "linewidth", "lw", "linestyle", "ls", "facecolor", "fc", "zorder", "fill", "hatch")}
+            given = [k for k in ("facecolor", "fc") if k in style]
+            face = style.pop(given[0]) if given else col
+            zorder = style.pop("zorder", 2 if step else None)
+            if flat:
+                xs, ys = ys, xs
+            p = _patches_mod().Polygon(list(zip(xs, ys)), closed=not step, facecolor=face, alpha=alpha, label=label,
+                                       edgecolor=col if step and edgecolor is None else edgecolor,
+                                       **{"fill": not step, **style})
+            prim = _patch_prim(p, p._face_default)
+            if zorder is not None:
+                prim.options["zorder"] = zorder
+            p._prim, prim._patch, p.axes = self._add(prim), p, self
         else:
             if rects is None:
-                rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
+                if place.get("stacked") and place["bottom"] is not None:
+                    # (one stacked dataset ends at its counts, not at them over bottom, as matplotlib's)
+                    counts = [a - b for a, b in zip(counts, floor)]
+                rects = []
+                for i in builtin_range(nb):
+                    w = edges[i + 1] - edges[i]
+                    x0 = edges[i]
+                    if place["align"] != 0.5 or place["rwidth"] is not None:
+                        r = 1.0 if place["rwidth"] is None else place["rwidth"]
+                        x0, w = x0 + place["align"] * w - r * w / 2, r * w
+                    rects.append((x0, floor[i], w, counts[i]))
+            if flat:
+                rects = [(y, x, h, w) for x, y, w, h in rects]
             # (matplotlib's: the label on the first bar, and a BarContainer)
             edge = (_bar_edges(*_hist_edges(edgecolor, kw), alpha) if kw is not None
                     else {"edgecolor": to_color(edgecolor), "linewidth": _patch_lw() * PT})
+            p = None
             self._add(Rects(rects, color=col, alpha=alpha, label=label,
                             legend_role="both" if label is not None else "container", **edge))
-        self._opts.setdefault("_bars", True)
-        self._opts.setdefault("_ysticky", []).append(0.0)
+        self._opts.setdefault("_barsh" if flat else "_bars", True)
+        self._opts.setdefault("_xsticky" if flat else "_ysticky", []).extend(
+            [0.0] if p is not None or place["bottom"] is None else floor)
+        return p
 
     def _hist_many(self, sets, bins, range, density, cumulative, weights, color, alpha, label, edgecolor,
-                   histtype, stacked, kw=None):
+                   histtype, stacked, kw=None, place=None):
         """several datasets in one hist, as matplotlib's (ported from Matplotlib 3.11.1's Axes.hist, matplotlib
         License; NOTICE.md): one set of bins from all of them, each counted over those edges (its own density
         unless stacked), stacked as running sums; bars side by side in 0.8 of a bin, or stacked; a step outline
@@ -5142,29 +5266,33 @@ class Axes:
         if histtype == "step" or histtype == "stepfilled":
             # (drawn last dataset first, as matplotlib's; returned in order; a stacked one on the one before)
             for k in builtin_range(nx - 1, -1, -1):
-                col = cols[k] if alpha is None or histtype == "step" else _opaque(cols[k])
-                self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
-                                histtype, base=tops[k - 1] if stacked and k else None)
-                prims.append(self._prims[-1])
+                col = cols[k] if alpha is None else _opaque(cols[k])
+                ec, kwk = _hist_dataset_edges(edgecolor, kw or {}, k)
+                prims.append([self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, ec,
+                                              histtype, base=tops[k - 1] if stacked and k else None, kw=kwk, place=place)])
             prims.reverse()
+            import numpy as np
+            return np.array(tops, dtype=float), np.array(edges, dtype=float), prims
         else:
-            dr = 1.0 if stacked else 0.8
-            bottom = [0.0] * nb
+            dr = place["rwidth"] if place["rwidth"] is not None else 1.0 if stacked else 0.8
+            at, floor = place["align"], _hist_bottom(place["bottom"], nb)
+            bottom = [float(v) for v in floor]
             for k in builtin_range(nx):
                 if stacked:
-                    rects = [(edges[i], bottom[i], widths[i], tops[k][i] - bottom[i]) for i in builtin_range(nb)]
+                    rects = [(edges[i] if at == 0.5 and dr == 1.0 else edges[i] + (at - dr / 2) * widths[i], bottom[i],
+                              dr * widths[i], tops[k][i] - bottom[i]) for i in builtin_range(nb)]
                     bottom = tops[k]
                 else:
                     # (each bar dr / nx of its bin, centred at its offset from the bin's left edge)
                     rects = []
                     for i in builtin_range(nb):
                         w = dr * widths[i] / nx
-                        centre = edges[i] + (-0.5 * dr * widths[i] * (1 - 1 / nx) + 0.5 * widths[i]) + k * w
-                        rects.append((centre - w / 2, 0.0, w, tops[k][i]))
+                        centre = edges[i] + (-0.5 * dr * widths[i] * (1 - 1 / nx) + at * widths[i]) + k * w
+                        rects.append((centre - w / 2, bottom[i], w, tops[k][i]))
                 col = cols[k] if alpha is None else _opaque(cols[k])
                 ec, kwk = _hist_dataset_edges(edgecolor, kw or {}, k)
                 self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, ec,
-                                histtype, rects, kw=kwk)
+                                histtype, rects, kw=kwk, place=place)
                 prims.append(self._prims[-1])
         import numpy as np
         return np.array(tops, dtype=float), np.array(edges, dtype=float), [
@@ -5573,8 +5701,7 @@ class Axes:
             fmt = args.pop(0) if args and isinstance(args[0], str) else None
             col = kw.get("color", kw.get("facecolor", kw.get("fc")))
             if col is None and fmt:
-                letters = [c for c in fmt if c in "bgrcmykw"]
-                col = letters[0] if letters else None
+                col = _parse_fmt(fmt)[0]
             col = self._color(col, True)
             o = {k: v for k, v in kw.items() if k not in ("color", "facecolor", "fc")}
             p = _PatchPolygon(list(zip(x, y)), facecolor=col, **o)
