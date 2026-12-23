@@ -4376,6 +4376,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // nearest 0.1, so a float32 array times 0.1 rounds each product of two float32 values, and a comparison
   // with 0.1 compares float32 values)
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
+  // (the same in a complex64 loop: complex64(0.1) == 0.1 is True, and a sum rounds the float32 nearest 0.1 plus an element)
+  if (ct === D.complex64 && (CMP_OPS[op] || op === "add" || op === "subtract")) for (const W of [A, B]) if (W.weak) W.arr = W.arr.dt.cplx ? copy(W.arr, D.complex64) : asType32(W.arr);
   const a = A.arr, b = B.arr;
   const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply imul" : op; // the kernel
   const ordered = ct.cplx && CMP_OPS[op] && !spec.c;
@@ -9560,18 +9562,36 @@ function objTolist(a: ObjArray): any {
 // The comparisons: each pair of elements by Python's own operator, broadcast,
 // as a bool array (the result's truth, as NumPy's object loops take it)
 const OBJ_CMP: Record<string, string> = { equal: "__eq__", not_equal: "__ne__", less: "__lt__", less_equal: "__le__", greater: "__gt__", greater_equal: "__ge__" };
-function objCompare(op: string, a: ObjArray, o: any, flip = false): NDArray {
-  const b = objOperand(o);
-  const shape = broadcastShapes(a.shape, b.shape);
-  const out = empty(shape, D.bool), od = out.data, ad = a.data, bd = b.data, py = OBJ_CMP[op];
-  loop2(shape, bstrides(NO(a), shape), a.offset, bstrides(NO(b), shape), b.offset, (p, q, k) => {
-    od[k] = O.truth(flip ? O.richCompare(bd[q], ad[p], py) : O.richCompare(ad[p], bd[q], py)) ? 1 : 0;
+// (an array of numbers as objects, in its own memory order; of strings, in C order)
+const objOperandK = (v: any): ObjArray => {
+  if (!(v instanceof NDArray) || v.isC()) return objOperand(v);
+  const p = likePerm(v, "K"), C = p?.slice().reverse();
+  if (C === undefined) return toObj(v);
+  const r = toObj(transpose(v, C)), inv: number[] = [];
+  C.forEach((ax, j) => (inv[ax] = j));
+  return objView(transpose(NO(r), inv));
+};
+// (in the order NumPy's iterator visits them, the operands' memory order (order: found already), its result laid out so; where: a bool
+// array, whose False elements are never compared)
+function objCompare(op: string, a: ObjArray, o: any, flip = false, where: NDArray | null = null, order?: number[] | null): NDArray {
+  const b = objOperandK(o);
+  const wide = broadcastShapes(a.shape, b.shape), shape = where === null ? wide : broadcastShapes(wide, where.shape);
+  const perm = order !== undefined ? order : ufuncPerm([NO(a), NO(b)], ufuncOrder), C = perm !== null && perm.length === shape.length ? perm.slice().reverse() : null;
+  const out = C === null ? empty(shape, D.bool) : emptyInOrder(shape, D.bool, perm!), od = out.data, ad = a.data, bd = b.data, py = OBJ_CMP[op];
+  const at = (v: number[]): number[] => (C === null ? v : C.map((i) => v[i]));
+  let sel: Uint8Array | null = null;
+  if (where !== null) {
+    const m = (sel = new Uint8Array(out.size));
+    loop1(at(shape), at(bstrides(where, shape)), where.offset, (p, k) => (m[k] = where.data[p] ? 1 : 0));
+  }
+  loop2(at(shape), at(bstrides(NO(a), shape)), a.offset, at(bstrides(NO(b), shape)), b.offset, (p, q, k) => {
+    if (sel === null || sel[k]) od[k] = O.truth(flip ? O.richCompare(bd[q], ad[p], py) : O.richCompare(ad[p], bd[q], py)) ? 1 : 0;
   });
   return out;
 }
 // (a 0-d result is NumPy's scalar, np.True_ or np.False_)
-const objCompareOut = (op: string, a: ObjArray, o: any, flip = false): any => {
-  const r = objCompare(op, a, o, flip);
+const objCompareOut = (op: string, a: ObjArray, o: any, flip = false, where: NDArray | null = null, order?: number[] | null): any => {
+  const r = objCompare(op, a, o, flip, where, order);
   return r.ndim === 0 ? pyScalarOf(D.bool, r.data, 0) : r;
 };
 
@@ -10090,8 +10110,9 @@ newBuiltinModule("_numpy", (m) => {
       if (d instanceof StrDType) return s instanceof StrDType && s.n === d.n;
       return s instanceof DType && s.name === d.name;
     });
-  DM("__eq__", (d: DType, o: any) => dtypeEq(d, o));
-  DM("__ne__", (d: DType, o: any) => !dtypeEq(d, o));
+  // (an array answers for each of its values)
+  DM("__eq__", (d: DType, o: any) => (anyArray(o) ? NotImplemented : dtypeEq(d, o)));
+  DM("__ne__", (d: DType, o: any) => (anyArray(o) ? NotImplemented : !dtypeEq(d, o)));
   DM("__hash__", (d: DType) => O.hashAny(d.name));
   // (each dtype's own class, a subclass of np.dtype from numpy.dtypes, as NumPy 2's: type(np.dtype('f8')) is
   // numpy.dtypes.Float64DType; calling one without arguments gives its dtype, StrDType(n) gives '<Un')
@@ -10445,6 +10466,107 @@ newBuiltinModule("_numpy", (m) => {
     if (o === null || typeof o !== "object" || o instanceof NDArray || o instanceof Obj.FloatBox) return false;
     return Obj.typeOf(o).$mro.some((t: any) => t.$tpName === "decimal.Decimal" || (t.$name === "Fraction" && t.$dict.get("__module__") === "fractions"));
   };
+  // A comparison of anything with an array or a NumPy scalar, each operand as the array NumPy makes of it: numbers;
+  // strings; objects (and bytes, an array of which this numpy hasn't: objects marked bytes); ints that no double-backed
+  // int64 or uint64 array holds (objects marked wide)
+  type CmpSide = { v: any; bytes?: boolean; wide?: boolean };
+  const numpyGet = (name: string): any => Obj.getattr(Obj.hooks.importModule("numpy"), name);
+  const isBytes = (o: any): boolean => o instanceof Obj.PyBytes && !(o instanceof Obj.PyByteArray);
+  const wideSide = (r: ObjArray): CmpSide => {
+    const c = objCopy(r);
+    let lo = 0n, hi = 0n, float = false;
+    c.data.forEach((e: any, i: number) => {
+      const w = pyScalar((c.data[i] = npScalarPlain(e)))!;
+      if (w.kind === "f") float = true;
+      else {
+        const b = w.big ?? BigInt(w.v);
+        if (b < lo) lo = b;
+        if (b > hi) hi = b;
+      }
+    });
+    return float || (lo < 0n && hi >= 1n << 63n) ? { v: objAstype(c, D.float64) } : { v: c, wide: true };
+  };
+  const cmpSide = (o: any): CmpSide => {
+    o = unflat(o);
+    if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray) return { v: o };
+    if (strLike(o)) return { v: strScalarArray(o) };
+    if (isBytes(o)) return { v: objOperand(o), bytes: true };
+    const w = pyScalar(o, true);
+    if (w !== null) return w.dt !== null && isWide(w.dt) && w.inexact ? wideSide(objOperand(o)) : { v: o };
+    // (NumPy takes a scalar class for an object with __array__, an unbound method: its TypeError)
+    if (typeDtypes.has(o)) raise(T.TypeError, `the class ${o.$name} has __array__ but is no array`);
+    let r: any;
+    try {
+      r = fromPy(o, null, undefined, true);
+    } catch (e) {
+      if (!Obj.isinstance(e, T.NotImplementedError) || !isSeq(o)) throw e;
+      r = objFromPy(o, true);
+      if (r.data.some((v: any) => !["i", "b", "f"].includes(pyScalar(v, true)?.kind ?? ""))) throw e;
+      return wideSide(r);
+    }
+    // (a sequence of numbers and bytes is an array of bytes; an object array that __array__ gives stays one, and as it is)
+    if (r instanceof ObjArray && isSeq(o) && !hasArrayProtocol(o) && r.data.some(isBytes) && r.data.every((v: any) => isBytes(v) || pyScalar(v, true) !== null)) {
+      r.data = r.data.map((v: any) => (isBytes(v) ? v : Obj.callObj(T.bytes, [F.str(v), "ascii"])));
+      return { v: r, bytes: true };
+    }
+    return { v: r };
+  };
+  const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null, inLoop = false): any => {
+    const X = cmpSide(x), Y = cmpSide(y);
+    const special = (s: CmpSide) => s.v instanceof StrArray || s.bytes === true;
+    const arrays = (): any[] => [X.v, Y.v].filter((v) => v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray);
+    const objs = () => objCompareOut(op, objOperandK(X.v), Y.v, false, where, ufuncPerm(arrays(), ufuncOrder));
+    if ([X, Y].some((s) => s.v instanceof ObjArray && !s.bytes && !s.wide)) return objs();
+    if (X.v instanceof StrArray && Y.v instanceof StrArray) return strCompareOut(op, X.v, Y.v, ufunc);
+    if (special(X) || special(Y)) {
+      if (X.bytes && Y.bytes) return objs();
+      // (strings with numbers or bytes: no loop; == and != by operator all False and all True)
+      if (ufunc || (op !== "equal" && op !== "not_equal")) {
+        const cls = (s: CmpSide) => (s.bytes ? "<class 'numpy.dtypes.BytesDType'>" : F.str(Obj.callObj(numpyGet("_dtype_class"), [Obj.getattr(Obj.callObj(numpyGet("asarray"), [typeof s.v === "bigint" || s.wide ? 0 : s.v]), "dtype")])));
+        raise(numpyGet("_UFuncTypeError"), `ufunc '${op}' did not contain a loop with signature matching types (${cls(X)}, ${cls(Y)}) -> None`);
+      }
+      const arrs = arrays();
+      const shape = broadcastShapes(arrs[0]?.shape ?? [], arrs[1]?.shape ?? []), perm = ufuncPerm(arrs, ufuncOrder);
+      const out = perm === null ? empty(shape, D.bool) : emptyInOrder(shape, D.bool, perm);
+      if (op === "not_equal") out.data.fill(1);
+      return out.ndim === 0 ? pyScalarOf(D.bool, out.data, 0) : out;
+    }
+    if (X.wide || Y.wide) {
+      // (ints with ints exactly; with a float or a complex number, as float64)
+      const kind = (s: CmpSide) => (s.wide ? "i" : s.v instanceof NDArray ? s.v.dt.kind : pyScalar(s.v)!.kind);
+      if ([X, Y].every((s) => "biu".includes(kind(s)))) return objs();
+      for (const s of [X, Y]) if (s.wide) s.v = objAstype(s.v, D.float64);
+    }
+    // (complex numbers in order: lib/numpy's loop, its warnings too; from the ufunc's own loop selection, which computes
+    // it for the elements where= selects, the kernel's refusal)
+    if (!inLoop && op !== "equal" && op !== "not_equal" && [X, Y].some((s) => (s.v instanceof NDArray ? s.v.dt.cplx : pyScalar(s.v)!.kind === "c"))) {
+      const big = (s: CmpSide) => (typeof s.v === "bigint" ? O.mkfloat(Number(s.v)) : s.v);
+      return Obj.callObj(numpyGet("_complex_order"), [op, big(X), big(Y), where ?? true]);
+    }
+    const r = binaryK(op, X.v, Y.v, ufunc ? { ...mulHint, ufunc } : undefined);
+    return r instanceof NDArray && r.ndim === 0 ? pyScalarOf(D.bool, r.data, r.offset) : r;
+  };
+  fn("compare", (op: string, x: any, y: any) => compare(op, x, y, false));
+  // (a bytearray or a memoryview on the left compares buffers, as CPython's: a bytearray the bytes of a C-contiguous
+  // array, in any order; a memoryview the shape and the values, == and != only. One answer)
+  const npScalar = (o: any): boolean => o !== null && typeof o === "object" && !(o instanceof NDArray) && typeDtypes.has(Obj.typeOf(o)) && pyScalar(o, true)?.dt != null;
+  const arrayBytes = (a: any): any => Obj.callObj(Obj.getattr(a, "tobytes"), []);
+  for (const op of Object.values(OBJ_CMP)) {
+    const old = T.bytearray.$mro.map((c: any) => c.$dict?.get(op)).find((f: any) => f !== undefined);
+    Ty.method(T.bytearray, op, (b: any, o: any) => {
+      if (o instanceof NDArray || npScalar(o)) return npScalar(o) || cContig(o) ? O.richCompare(b, arrayBytes(o), op) : NotImplemented;
+      if (o instanceof StrArray || o instanceof ObjArray) return op === "__eq__" ? false : op === "__ne__" ? true : NotImplemented;
+      return old === undefined ? NotImplemented : old(b, o);
+    });
+  }
+  const MV = Obj.typeOf(Obj.callObj(T.memoryview, [Obj.callObj(T.bytes, [])])), mvEq = MV.$dict.get("__eq__");
+  const sameView = (m: any, o: any): any => ((npScalar(o) && !m.zeroDim) || o instanceof StrArray || o instanceof ObjArray || (o instanceof NDArray && (o.ndim !== (m.zeroDim ? 0 : 1) || m.released)) ? false
+    : o instanceof NDArray ? O.seqCmp(m.items(), Obj.callObj(Obj.getattr(ravel(o), "tolist"), []), "__eq__", false) : mvEq(m, o));
+  Ty.method(MV, "__eq__", sameView);
+  Ty.method(MV, "__ne__", (m: any, o: any) => {
+    const r = sameView(m, o);
+    return r === NotImplemented ? r : !r;
+  });
   // try_trivial_scalar_call uses two zero strides for a bare scalar
   // only after the square ufunc has resolved this dtype once.
   let square64Cached = false;
@@ -10658,47 +10780,18 @@ newBuiltinModule("_numpy", (m) => {
     return b instanceof Obj.PyBytes ? b.a.subarray(0, b.n) : undefined;
   });
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
-  const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
-  // Keep Python numbers weak for promotion. Discover the dtype of
-  // other values (including None and mixed object lists) as arrays.
-  function flatCompareOperand(o: any) {
-    if (o instanceof FlatIter) return flatArray(o);
-    if (anyArray(o) || pyScalar(o) !== null || stdNumber(o)) return o;
-    return fromPy(o, null, undefined, true);
-  }
   for (const [py, op] of CMPS) {
-    // Compare the entire live array in C order, independently of either
-    // cursor. Convert before dtype dispatch, including a right flatiter.
-    const compare = (left: FlatBase | FlatIter, o: any) => {
-      const a = left instanceof FlatIter ? flatArray(left) : left;
+    // (the whole live array in C order for a flatiter on either side, independently of its cursor)
+    const method = (left: FlatBase | FlatIter, o: any) => {
+      const a = unflat(left);
       // A flatiter operator passes its C-order array to an override.
       const au = overrideOf(o, true);
       if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc(op, [a, o]);
       if (priorityDefers(o)) return NotImplemented;
-      const flat = left instanceof FlatIter || o instanceof FlatIter;
-      o = sageArray(o) ?? unflat(o);
-      if (flat) o = flatCompareOperand(o);
-      if (isO(a)) return objCompareOut(op, a, o);
-      if (isO(o)) return objCompareOut(op, o, a, true);
-      if (isS(a)) return strCompareOut(op, a, o);
-      if (o === null) return objCompareOut(op, toObj(a), o);
-      if (Array.isArray(o) || o instanceof Obj.PyBytes) {
-        const other = fromPy(o, null, undefined, true);
-        if (byteInput(o, other) && (py === "eq" || py === "ne")) {
-          const out = empty(broadcastShapes(a.shape, other.shape), D.bool);
-          if (py === "ne") out.data.fill(1);
-          return out.ndim ? out : pyScalarOf(D.bool, out.data, 0);
-        }
-        o = other;
-      }
-      if (isO(o)) return objCompareOut(op, o, a, true);
-      if (isS(o) || strLike(o)) return strCompareOut(STR_FLIP[op], isS(o) ? o : strScalarArray(o), a, false, true);
-      if (isOperand(o)) return ret0(binaryK(op, a, o));
-      if (stdNumber(o)) return stdNumberLoop(a, o, (x, y) => O.truth(CMP_PY[py](x, y)), true);
-      return py === "eq" ? false : py === "ne" ? true : NotImplemented;
+      return compare(op, a, sageArray(o) ?? o, false);
     };
-    M(`__${py}__`, compare);
-    Ty.method(FI, `__${py}__`, (f: FlatIter, o: any) => compare(f, o));
+    M(`__${py}__`, method);
+    Ty.method(FI, `__${py}__`, method);
   }
   M("__neg__", (a: NDArray) => (O.FRESH.v = ret0(unary("negative", a)))).$fresh = true;
   // reuse a temporary operand t (see FRESH in ops.ts) for t op o or o op t
@@ -11190,17 +11283,16 @@ newBuiltinModule("_numpy", (m) => {
     // (a 0-d result, of a 0-d array too, NumPy's scalar)
     return ret0(r);
   });
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, target: any = null) => {
+  const wideInexact = (x: any): boolean => {
+    const w = pyScalar(x, true);
+    return w !== null && w.dt !== null && isWide(w.dt) && w.inexact === true;
+  };
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, target: any = null, where: NDArray | true | null = null) => {
     if (ufunc && (overrides(x) || overrides(y))) return NotImplemented;
     // A direct ufunc override sees the original iterators before conversion.
     if (x instanceof FlatIter || y instanceof FlatIter) {
-      if (CMP_OPS[op]) {
-        x = flatCompareOperand(x);
-        y = flatCompareOperand(y);
-      } else {
-        x = unflat(x);
-        y = unflat(y);
-      }
+      x = unflat(x);
+      y = unflat(y);
     }
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       // (a 0-d array as its scalar, in a ufunc's words)
@@ -11211,9 +11303,11 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     if (op === "divmod") return NotImplemented;
+    // (a comparison ufunc, but of two numbers, below)
+    if (OBJ_CMP[op] && !(pyScalar(x, true) !== null && pyScalar(y, true) !== null && !wideInexact(x) && !wideInexact(y)
+        && ((!ufunc && !operator && where === null) || op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, true, where === true ? null : where, !ufunc && !operator && where === null));
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
-    if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
-    if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
+    if (isO(x) || isO(y)) return objRefuse();
     if (op === "add") {
       // Discover the entire sequence, including mixed lists and cycles.
       if (Array.isArray(x)) x = fromPy(x, null, undefined, true);
