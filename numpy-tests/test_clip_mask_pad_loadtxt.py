@@ -152,3 +152,77 @@ for name, m in (("flat", [F.flat]), ("deque", deque([False, True, False])), ("de
     t(("sum", name), lambda: np.add.reduce(np.ones((1, 3)), axis=None, where=m))
 for d in ("U1", object, float):
     print(np.clip([1, 5, 9], 2, 7, where=[np.empty((0, 3), d)]).shape)
+
+# single values that look like sequences, and sequences that look like mappings
+import enum
+import types
+
+
+class I(enum.IntEnum):
+    Z = 0
+    O = 1
+
+
+class G(enum.Flag):
+    A = 1
+    B = 2
+
+
+class Num(int):
+    def __len__(self):
+        return 3
+
+    def __getitem__(self, i):
+        return [1, 1, 1][i]
+
+
+class Map:
+    def __len__(self):
+        return 3
+
+    def __getitem__(self, i):
+        raise KeyError(i)
+
+
+class Zero:
+    def __array__(self, dtype=None, copy=None):
+        return np.array(0)
+
+
+class Neg(Row):
+    def __len__(self):
+        return -1
+
+
+def objects(*v):
+    a = np.empty(len(v), object)
+    for i, x in enumerate(v):
+        a[i] = x
+    return a
+
+
+ONES = np.array([[1.0, 2.0, 4.0]])
+for name, m in (("IntEnum", [I.Z, I.O, I.O]), ("Flag", [G.A, G(0), G.B]), ("int subclass", Num(0)), ("int subclasses", [Num(0), Num(1), 0]),
+                ("objects", [objects(deque([1]), deque([0]), deque())]), ("objects flat", [objects(deque([1]), deque(), [0]).flat]),
+                ("mappingproxy", types.MappingProxyType({0: 0, 1: 1})), ("mappingproxies", [types.MappingProxyType({0: 0}), types.MappingProxyType({}), 1]),
+                ("KeyError", Map()), ("0-d __array__", [Zero(), 0, 1]), ("texts", [np.array(["a", "", "b"])]), ("dicts", [{}, {1: 2}, {}])):
+    t(("sum", name), lambda: np.add.reduce(ONES, axis=None, where=m))
+    out = np.full((1, 3), 99.0)
+    t(("clip", name), lambda: np.clip(ONES, 2, 3, out=out, where=m).tolist())
+try:
+    np.add.reduce(ONES, axis=None, where=Neg(1, 0, 1))
+except ValueError:
+    print("negative length refused")
+try:
+    np.clip(ONES, 2, 3, out=np.zeros((1, 3)), where=I)
+except ValueError:
+    print("an Enum class is a sequence of its two members")
+import array as arrays
+for c in "bHld":
+    for f in (lambda: np.clip(ONES, 2, 3, out=np.zeros((1, 3)), where=arrays.array(c, [1, 0, 1])),
+              lambda: np.add.reduce(ONES, axis=None, where=arrays.array(c, [1, 0, 1]))):
+        try:
+            f()
+        except TypeError as e:
+            print(c, e)
+    t(("array.array in a list", c), lambda: np.add.reduce(ONES, axis=None, where=[arrays.array(c, [1, 0, 1])]))

@@ -4081,7 +4081,7 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
             except TypeError:
                 pass
     where = kw.get("where", True)
-    if where is not True:
+    if where is not True and not (type(where) is ndarray and where.dtype == bool_):
         # (first, as NumPy's: the mask an array converts to by the safe rule, or each item's own truth)
         where = _where_mask(None, where, None)
     casting = kw.get("casting", "same_kind")
@@ -4102,7 +4102,7 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
     _out_cast(name, asarray(r).dtype, out, casting)
-    if where is not True:
+    if where is not True and not (out is None and where.shape == asarray(r).shape):
         # (where=: a masked-out element of out keeps its value, as the ufunc's; the mask broadcast to out, never past it)
         rs = _builtins.tuple(asarray(r).shape)
         os_ = () if out is None else asarray(out).shape
@@ -4385,7 +4385,10 @@ def _where_mask(a, where, axis):
     if m is not _NO_ARRAY_METHOD:
         # (an array-protocol object is its array, as NumPy's: its __array__ asked for bool positionally, the result
         # then converted by the safe rule below, not the object's own truth value, #3941)
-        where = m(_np_dtype("bool"))
+        try:
+            where = m(_np_dtype("bool"))
+        except NotImplementedError:  # (a pandas Index here takes no dtype)
+            where = asarray(where).astype(bool_)
         if not isinstance(where, ndarray):
             raise ValueError("object __array__ method not producing an array")
     if isinstance(where, (_builtins.bytearray, _builtins.memoryview)) or (
@@ -4401,6 +4404,10 @@ def _where_mask(a, where, axis):
                 kind = "float" if fmt in "efd" else "uint" if fmt.isupper() else "int"
                 _unsafe_mask(view.ndim, kind + str(8 * view.itemsize))
             where = array(view.tolist(), dtype=bool_)
+    if type(where).__module__ == "array" and type(where).__name__ == "array" and where.typecode in "bBhHiIlLqQfd":
+        # (the standard library's array: numbers, by the same rule)
+        _unsafe_mask(1, ("float" if where.typecode in "fd" else "uint" if where.typecode.isupper() else "int")
+                     + str(8 * where.itemsize))
     if isinstance(where, ndarray):
         w = where
         if w.dtype != bool_:
@@ -4412,31 +4419,42 @@ def _where_mask(a, where, axis):
         # through a common dtype first ([False, "False"] is [False, True]); None is False)
         active = set()
 
-        def truth(v):
+        def truth(v, top=False):
             # Preserve the shape of nested arrays for discovery and broadcasting.
-            if isinstance(v, ndarray):
-                if v.size == 0:
-                    return zeros(v.shape, bool_)  # (its shape counts, which a list would lose)
-                return truth(v.tolist()) if v.dtype.kind in "OU" else v
-            if isinstance(v, (generic, str, bytes)):
+            if v is None or isinstance(v, (_builtins.int, _builtins.float, str, bytes, generic, _builtins.complex)):
                 return _builtins.bool(v)
+            if isinstance(v, ndarray):
+                if v.dtype.kind not in "OU" or v.size == 0:
+                    return v if v.dtype.kind not in "OU" else zeros(v.shape, bool_)
+                # (an item of an object array is one value, a sequence too)
+                return array([_builtins.bool(x) for x in v.ravel().tolist()], dtype=bool_).reshape(v.shape)
+            kind = type(v)
             if not isinstance(v, (list, tuple, range)):
-                kind = type(v)
-                if hasattr(kind, "__buffer__"):
+                if isinstance(v, (_builtins.bytearray, _builtins.memoryview)) or hasattr(kind, "__buffer__"):
                     return memoryview(v).tolist()
                 if _where_array_method(v) is not _NO_ARRAY_METHOD:
-                    return truth(asarray(v))  # (an array-protocol object, a flat iterator)
-                if isinstance(v, dict) or not (hasattr(kind, "__len__") and hasattr(kind, "__getitem__")):
+                    # (an array-protocol object, a flat iterator; one that is a single value by its own truth)
+                    a = asarray(v)
+                    return truth(a) if a.ndim or top else _builtins.bool(v)
+                if isinstance(v, dict) or kind.__name__ == "mappingproxy" or not _builtins.all(
+                        _builtins.any(n in c.__dict__ for c in kind.__mro__) for n in ("__len__", "__getitem__")):
                     return _builtins.bool(v)
-                # (any other sequence, a deque or a class's own, is one here too, as in NumPy's array discovery)
             if id(v) in active:
                 # Let array discovery report the usual dimension error for a cycle.
                 return array(v, dtype=bool_)
             active.add(id(v))
-            values = [truth(e) for e in v]
+            try:
+                # (any other sequence, a deque or a class's own, is one here too, as in NumPy's array discovery; one
+                # that raises KeyError looks like a mapping and is a single value)
+                len(v)
+                items = v if isinstance(v, (list, tuple, range)) else list(v)
+            except KeyError:
+                active.remove(id(v))
+                return _builtins.bool(v)
+            values = [e if e is True or e is False else truth(e) for e in items]
             active.remove(id(v))
             return values
-        w = array(truth(where), dtype=bool_)
+        w = array(truth(where, True), dtype=bool_)
     if a is None:
         return w
     _reduce_axes(a, axis)
