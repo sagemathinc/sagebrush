@@ -4383,7 +4383,6 @@ def _delete(cur, args):
     return _take(cur, pos, tuple(out))
 
 
-
 def _take(cur, pos, out):
     t = type(cur)
     if t is np.ndarray or t is Char or t is float or t is bool or t is complex:
@@ -5845,133 +5844,6 @@ def eye_(*args):
 # made of them.  randn (_randn) is MATLAB's ziggurat on the same stream.
 _rng = [np.random.RandomState(5489)]
 
-# The ziggurat (Marsaglia and Tsang's, 256 layers): x[0] is the base strip's
-# width v/f(r), x[1] = r = 3.6541528853610088, x[i] the right edge of layer
-# i, to 15 significant digits as MATLAB's generator has them; x[256] = 0.
-_ZX = np.array([
-    3.91075795952492, 3.65415288536101, 3.44927829856143, 3.32024473383983, 3.2245750520478, 3.147889289518,
-    3.08352613200214, 3.02783779176959, 2.97860327988184, 2.93436686720889, 2.89412105361341, 2.85713873087322,
-    2.82287739682644, 2.79092117400193, 2.76094400527999, 2.73268535904401, 2.70593365612306, 2.68051464328574,
-    2.65628303757674, 2.63311639363158, 2.61091051848882, 2.58957598670829, 2.56903545268184, 2.54922155032478,
-    2.53007523215985, 2.51154444162669, 2.49358304127105, 2.47614993967052, 2.4592083743347, 2.44272531820036,
-    2.42667098493715, 2.41101841390112, 2.39574311978193, 2.38082279517208, 2.36623705671729, 2.35196722737914,
-    2.33799614879653, 2.32430801887113, 2.31088825060137, 2.29772334890286, 2.28480080272449, 2.27210899022838,
-    2.25963709517379, 2.24737503294739, 2.23531338492992, 2.22344334009251, 2.21175664288416, 2.20024554661128,
-    2.18890277162636, 2.17772146774029, 2.16669518035431, 2.15581781987674, 2.14508363404789, 2.13448718284602,
-    2.12402331568952, 2.11368715068665, 2.10347405571488, 2.09337963113879, 2.0833996939983, 2.07353026351874,
-    2.06376754781173, 2.05410793165065, 2.04454796521753, 2.03508435372962, 2.02571394786385, 2.0164337349062,
-    2.00724083056053, 1.99813247135842, 1.98910600761744, 1.98015889690048, 1.97128869793366, 1.96249306494436,
-    1.95376974238465, 1.94511656000868, 1.93653142827569, 1.92801233405266, 1.91955733659319, 1.91116456377125,
-    1.90283220855043, 1.8945585256707, 1.88634182853678, 1.878180486293, 1.87007292107127, 1.86201760539967,
-    1.8540130597602, 1.84605785028518, 1.83815058658281, 1.83028991968276, 1.82247454009388, 1.81470317596628,
-    1.80697459135082, 1.79928758454972, 1.79164098655216, 1.78403365954944, 1.77646449552452, 1.76893241491127,
-    1.76143636531891, 1.75397532031767, 1.74654827828172, 1.73915426128591, 1.73179231405296, 1.72446150294804,
-    1.71716091501782, 1.7098896570713, 1.70264685479992, 1.69543165193456, 1.68824320943719, 1.68108070472517,
-    1.67394333092612, 1.66683029616166, 1.65974082285818, 1.65267414708306, 1.64562951790478, 1.63860619677555,
-    1.63160345693487, 1.62462058283303, 1.61765686957301, 1.61071162236983, 1.60378415602609, 1.59687379442279,
-    1.58997987002419, 1.58310172339603, 1.57623870273591, 1.56939016341512, 1.56255546753104, 1.55573398346918,
-    1.54892508547417, 1.542128153229, 1.53534257144151, 1.52856772943771, 1.521803020761, 1.51504784277671,
-    1.50830159628131, 1.50156368511546, 1.49483351578049, 1.48811049705745, 1.48139403962819, 1.47468355569786,
-    1.46797845861808, 1.46127816251028, 1.45458208188841, 1.44788963128058, 1.44120022484872, 1.43451327600589,
-    1.42782819703026, 1.42114439867531, 1.41446128977547, 1.4077782768464, 1.40109476367925, 1.39441015092814,
-    1.38772383568998, 1.38103521107586, 1.37434366577317, 1.36764858359748, 1.36094934303328, 1.35424531676263,
-    1.34753587118059, 1.3408203658964, 1.33409815321936, 1.32736857762793, 1.32063097522106, 1.31388467315022,
-    1.30712898903073, 1.30036323033084, 1.29358669373695, 1.28679866449324, 1.27999841571382, 1.27318520766536,
-    1.26635828701823, 1.25951688606371, 1.2526602218949, 1.24578749554863, 1.23889789110569, 1.23199057474614,
-    1.22506469375653, 1.21811937548548, 1.2111537262437, 1.20416683014438, 1.19715774787944, 1.19012551542669,
-    1.18306914268269, 1.17598761201545, 1.16887987673083, 1.16174485944561, 1.15458145035993, 1.14738850542085,
-    1.14016484436815, 1.13290924865253, 1.12562045921553, 1.11829717411934, 1.11093804601357, 1.10354167942464,
-    1.09610662785202, 1.08863139065398, 1.0811144097034, 1.07355406579244, 1.06594867476212, 1.05829648333067,
-    1.05059566459093, 1.04284431314415, 1.03504043983344, 1.02718196603564, 1.01926671746548, 1.01129241744,
-    1.00325667954467, 0.99515699963509, 0.986990747099062, 0.978755155294224, 0.970447311064224, 0.96206414322304,
-    0.953602409881086, 0.945058684468165, 0.936429340286575, 0.927710533401999, 0.91889818364959, 0.909987953496718,
-    0.900975224461221, 0.891855070732941, 0.882622229585165, 0.87327106808886, 0.863795545553308, 0.854189171008163,
-    0.844444954909153, 0.834555354086381, 0.824512208752291, 0.814306670135215, 0.80392911698997, 0.793369058840623,
-    0.782615023307232, 0.771654424224568, 0.760473406430107, 0.749056662017815, 0.737387211434295, 0.725446140909999,
-    0.713212285190975, 0.700661841106814, 0.687767892795788, 0.674499822837293, 0.660822574244419, 0.646695714894993,
-    0.63207223638606, 0.61689699000775, 0.601104617755991, 0.584616766106378, 0.567338257053817, 0.549151702327164,
-    0.529909720661557, 0.50942332960209, 0.487443966139235, 0.46363433679088, 0.43751840220787, 0.408389134611989,
-    0.375121332878378, 0.335737519214422, 0.286174591792068, 0.215241895984875,
-    0.0])
-_ZR = np.concatenate([_ZX[1:] / _ZX[:-1], [0.0]])  # (the fast test: |u| < x[i+1]/x[i])
-_ZF = np.exp(-0.5 * _ZX * _ZX)
-
-
-def _randn(n):
-    """n standard normals as MATLAB's randn makes them.  Each draw is two 32-bit
-    words a, b: the layer i = 255 - (b >> 24), and u = 2w/2^53 - 1 with w the 53
-    bits (a >> 3) and the low 24 bits of b.  Mostly u x[i] (|u| < x[i+1]/x[i]);
-    otherwise a wedge, accepted when f(x[i]) + U (f(x[i+1]) - f(x[i])) < f(u x[i])
-    with U one more uniform (two words, as rand's), else another draw; in the
-    base strip, beyond r, the tail of Marsaglia's method.  Every step takes
-    whole pairs of words, so the draws are found by pairs, vectorized, and only
-    the few slow ones are followed one by one."""
-    rs = _rng[0]
-    out = np.empty(n)
-    k = 0
-    while k < n:
-        st = rs.get_state()
-        m = n - k
-        P = m + m // 16 + 8  # (pairs: the draws, and room for the slow ones' extra uniforms)
-        w = rs.randint(0, 4294967296, size=2 * P, dtype=np.uint32).astype(np.int64)
-        a = w[0::2]
-        b = w[1::2]
-        lay = 255 - b // 16777216
-        u = 2.0 * (((a // 8) * 16777216 + b % 16777216) / 9007199254740992.0) - 1.0
-        val = u * _ZX[lay]
-        fast = (lay < 255) & (np.abs(u) < _ZR[lay])
-        slow = np.nonzero(~fast)[0]
-        pos = 0  # the next pair
-        si = 0
-        done = False
-        while k < n:
-            while si < len(slow) and slow[si] < pos:
-                si += 1
-            nxt = int(slow[si]) if si < len(slow) else P
-            take = min(nxt - pos, n - k)
-            if take > 0:
-                out[k:k + take] = val[pos:pos + take]
-                k += take
-                pos += take
-            if k == n or pos >= P:
-                break
-            # a slow draw at pair pos: it needs further pairs, which must be in the buffer
-            i = int(lay[pos])
-            uu = float(u[pos])
-            q = pos + 1
-            if i == 0:
-                res = None
-                while q + 1 < P:
-                    u1 = (int(a[q]) // 32 * 67108864 + int(b[q]) // 64) / 9007199254740992.0
-                    u2 = (int(a[q + 1]) // 32 * 67108864 + int(b[q + 1]) // 64) / 9007199254740992.0
-                    q += 2
-                    x = -_math.log(u1) / 3.6541528853610088
-                    y = -_math.log(u2)
-                    if y + y >= x * x:
-                        res = 3.6541528853610088 + x
-                        break
-                if res is None:
-                    break
-                out[k] = res if uu >= 0 else -res
-                k += 1
-                pos = q
-                continue
-            if q >= P:
-                break
-            U2 = (int(a[q]) // 32 * 67108864 + int(b[q]) // 64) / 9007199254740992.0
-            x = uu * float(_ZX[i])
-            f0 = float(_ZF[i])
-            f1 = float(_ZF[i + 1])
-            pos = q + 1
-            if f0 + U2 * (f1 - f0) < _math.exp(-0.5 * x * x):
-                out[k] = x
-                k += 1
-        # (the stream: back to where it was, then on by the words used)
-        rs.set_state(st)
-        if pos:
-            rs.randint(0, 4294967296, size=2 * pos, dtype=np.uint32)
-    return out
-
 
 def _rand_class(args, fname, classes):
     """the class rand, randn or randi makes, from a class name or 'like' prototype: one of
@@ -5987,26 +5859,6 @@ def _rand_class(args, fname, classes):
     if cls is not None and cls not in classes:
         raise _err("%s: the class '%s' is not supported; it makes %s values." % (fname, cls, ", ".join(classes)))
     return d, cls
-
-
-@_bs("rand")
-def rand_(*args):
-    d, cls = _rand_class(args, "rand", ("double", "single"))
-    # (the samples in double and the class's copy)
-    with _made(d, _cls_bytes(cls), native=8, copies=2):
-        n = _prod(d)
-        v = _rng[0].random_sample(n) if n else np.zeros(0)
-        return _finish(np.asarray(v, dtype=np.float64).reshape(_stored(d)), cls or "double")
-
-
-@_bs("randn")
-def randn_(*args):
-    d, cls = _rand_class(args, "randn", ("double", "single"))
-    # (the ziggurat's two words per sample, the samples in double and the class's copy)
-    with _made(d, _cls_bytes(cls), native=8, copies=3):
-        n = _prod(d)
-        v = _randn(n) if n else np.zeros(0)
-        return _finish(np.asarray(v, dtype=np.float64).reshape(_stored(d)), cls or "double")
 
 
 @_bs("randi")
@@ -6029,16 +5881,6 @@ def randi_(r, *args):
         u = _rng[0].random_sample(n) if n else np.zeros(0)
         v = lo + np.floor(u * (hi - lo + 1))
         return _finish(np.asarray(v, dtype=np.float64).reshape(_stored(d)), cls or "double")
-
-
-@_bs("randperm")
-def randperm_(n, k=None):
-    n = _int_arg(n)
-    u = _rng[0].random_sample(n)
-    p = np.argsort(u, kind="stable") + 1
-    if k is not None:
-        p = p[:_int_arg(k)]
-    return np.asarray(p, dtype=np.float64).reshape((p.size, 1))
 
 
 @_bs("sagebrush_figures")
@@ -10884,93 +10726,6 @@ def str2double_(x):
     return _math.nan if v is None else v
 
 
-def _str2num_eval(text, nargout):
-    """str2num of text that isn't only numbers: MATLAB evaluates [text] in str2num's own workspace,
-    so functions and constants are seen but not the caller's variables, and an error gives [] and false
-    (real MATLAB R2026b, /scratch/matlab-tmp/o19). Here the text is translated as the body of a function
-    of its own and run in an empty namespace. A name Sagebrush refuses or lacks (catalog/matlab
-    absent.json, which the undefined-name message then names) is refused loudly, never given as []:
-    MATLAB would evaluate it. A MATLAB function Sagebrush neither has nor lists gives [], quietly."""
-    import builtins
-    host = getattr(builtins, "__pyjs_host__", None)
-    if host is None:
-        raise _err("str2num of '%s' is not supported in Sagebrush here: its text needs the MATLAB translator." % text[:40])
-    py = host("matlab_path_file", "function sbq__ = sbq__str2num()\nsbq__ = [" + text + "];\nend\n", "<str2num>")
-    if py is not None:
-        # (after its first line, "#function": the file's Python, lib/_matlab_files.py)
-        py = py.partition("\n")[2]
-    fail = np.zeros((0, 0))
-    fail = fail if nargout <= 1 else [fail, False]
-    if py is None:
-        raise _err("str2num of '%s' is not supported in Sagebrush here: its text needs the MATLAB translator." % text[:40])
-    if "\ndef sbq__str2num(" not in py:
-        # (a syntax error: the translation only raises it)
-        if '"MATLAB:syntax"' in py:
-            return fail
-        raise _err("str2num of '%s' is not supported in Sagebrush." % text[:40])
-    # (one expression only: text that closes the brackets to run statements of its own is refused, as is
-    # text that defines functions; each statement is one `_L = ` line of the body)
-    body = [ln for ln in py.splitlines() if ln.startswith("        _L = ")]
-    if len(body) != 1 or py.count("\ndef ") != 1:
-        raise _err("str2num of '%s' is not supported in Sagebrush: only one expression is evaluated." % text[:40])
-    ns = {"__name__": "_matlab_str2num"}
-    try:
-        exec(py, ns)
-        out = paren(ns["sbq__str2num"], [], 1)
-    except MatlabError as e:
-        # (what Sagebrush refuses, or a MATLAB function it lacks, says so: MATLAB would give a value;
-        # anything that isn't a MATLAB error, an internal one or out of memory, is raised as well)
-        if "Sagebrush" in e.message:
-            raise
-        return fail
-    return out if nargout <= 1 else [out, True]
-
-
-@_bi("str2num")
-def str2num_(nargout, s):
-    """str2num: numbers and matrices of numbers read directly; other text evaluated as MATLAB does"""
-    # MATLAB rejects separately bracketed rows, but accepts brackets spanning rows.
-    if type(s) is Str and s.s is None:
-        raise _err("str2num of a missing string is not supported in Sagebrush.")
-    lines = s.rows() if type(s) is Char else [_text(s)]
-    if len(lines) > 1 and all(r.strip().startswith("[") and r.strip().endswith("]") for r in lines):
-        out = np.zeros((0, 0))
-        return out if nargout <= 1 else [out, False]
-    t = "\n".join(lines).strip()
-    full = t
-    if t.startswith("[") and t.endswith("]"):
-        t = t[1:-1]
-    rows = [r for r in _re.split(r"[;\n]", t) if r.strip()]
-    vals = []
-    logical = True
-    for r in rows:
-        parts = [p for p in _re.split(r"[,\s]+", r.strip()) if p]
-        row = []
-        for p in parts:
-            v = _parse_number(p)
-            if v is None:
-                if p.lower() in ("true", "false"):
-                    v = 1.0 if p.lower() == "true" else 0.0
-                else:
-                    # (str2num evaluates its text: an expression, 2+3, is 5 in MATLAB)
-                    return _str2num_eval(full, nargout)
-            else:
-                logical = False
-            row.append(v)
-        vals.append(row)
-    if not vals:
-        out = np.zeros((0, 0))
-    else:
-        w = len(vals[0])
-        if any(len(r) != w for r in vals):
-            out = np.zeros((0, 0))
-            return out if nargout <= 1 else [out, False]
-        out = _unmat(np.array(vals))
-        if logical:
-            # (true and false only: a logical array, as MATLAB's evaluation gives)
-            out = _box(_arr(out).astype(bool)) if type(out) is not float else bool(out)
-    return out if nargout <= 1 else [out, True]
-
 # ---- text functions
 
 
@@ -13298,7 +13053,6 @@ _PYKW = set(("False None True and as assert async await break class continue def
              "if import in is lambda nonlocal not or pass raise return try while with yield match case type globals locals print exec").split())
 
 
-
 def case_match(v, c):
     """whether switch value v matches case value c (a cell: any of its elements)"""
     if type(c) is Cell:
@@ -14368,76 +14122,6 @@ def clock_n(*args):
 _rng_seed = [0.0]
 
 
-def _rng_generator(g):
-    """rng's generator argument: Mersenne Twister only; another is refused, not substituted"""
-    t = _text(g).lower() if _istext(g) else None
-    if t not in ("twister", "default"):
-        raise _err("rng: the generator '%s' is not supported in Sagebrush; 'twister' is." % (_text(g) if _istext(g) else class_(g)))
-
-
-def _rng_seed_arg(a):
-    x = _scalar(a) if not _istext(a) and _numel(a) == 1 else None
-    if x is None or x != x or x != _math.floor(x) or not 0 <= x < 4294967296:
-        raise _err("rng: the seed must be a nonnegative integer less than 2^32.")
-    return int(x)
-
-
-@_bi("rng")
-def rng_n(nargout, *args):
-    prev = None
-    if nargout >= 1:
-        # (State: the generator's state as a 625-by-1 uint32 column, as rng's page shows it: Mersenne Twister's
-        # 624 words, then its position; MATLAB doesn't document the words' layout, only that rng(s) restores it)
-        _n, key, pos = _rng[0].get_state()[:3]
-        state = np.empty((1, 625), dtype=np.uint32)
-        state[0, :624] = key
-        state[0, 624] = pos
-        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": state})
-    if len(args) > 2:
-        raise _err("rng: too many input arguments.")
-    if args:
-        a = args[0]
-        if type(a) is Struct:
-            if len(args) > 1:
-                raise _err("rng: a settings structure takes no other argument.")
-            d = a.a[0] if len(a.a) == 1 else {}
-            key = d.get("State")
-            bad = "rng: the settings' State must be a generator state as rng returns it, a 625-by-1 uint32 vector."
-            typ = d.get("Type")
-            if typ is not None and (not _istext(typ) or _text(typ).lower() != "twister"):
-                raise _err("rng: only the 'twister' generator is supported in Sagebrush; these settings are for another.")
-            st = None if key is None or _numel(key) != 625 or not _isnumlike(key) or np.iscomplexobj(_arr(key)) else np.asarray(_arr(key)).reshape(-1)
-            if st is None or not (0 <= float(st[624]) <= 624) or np.any(st != np.floor(st)) or np.any(st < 0) or np.any(st > 4294967295):
-                raise _err(bad)
-            if (int(st[0]) & 0x80000000) == 0 and not np.any(st[1:624]):
-                # (the Mersenne Twister's one degenerate state: every bit that matters zero; it would give zeros forever
-                # (randn would never return))
-                raise _err("rng: the settings' State is the degenerate all-zero state, which no generator can be in.")
-            _rng[0].set_state(("MT19937", st[:624].astype(np.uint32), int(st[624]), 0, 0.0))
-            _rng_seed[0] = float(_scalar(d.get("Seed", 0.0)))
-            return prev if prev is not None else NOVAL
-        if len(args) > 1:
-            _rng_generator(args[1])
-        if _istext(a):
-            s = _text(a).lower()
-            if s == "default":
-                if len(args) > 1:
-                    raise _err("rng: 'default' takes no generator.")
-                seed = 0
-            elif s == "shuffle":
-                import time
-                seed = int(time.time() * 1000) % 4294967296
-            else:
-                # (a generator named alone is rng(0, generator), as rng's page says; only twister)
-                _rng_generator(a)
-                seed = 0
-        else:
-            seed = _rng_seed_arg(a)
-        _rng[0] = np.random.RandomState(seed if seed != 0 else 5489)
-        _rng_seed[0] = float(seed)
-    return prev if prev is not None else NOVAL
-
-
 @_bi("format")
 def format_n(nargout, *args):
     prev = _struct1({"NumericFormat": Char(_format["num"]), "LineSpacing": Char(_format["spacing"])}) if nargout >= 1 else None
@@ -14480,310 +14164,6 @@ _VALUE_CLASSES = _CLASSES + ("struct", "string", "function_handle", "MException"
 # both; setdiff and unique: A), else a column; index outputs are columns;
 # 'rows' works on the rows of matrices; NaNs are all distinct; 'stable'
 # keeps the order of appearance, else C is sorted.
-
-
-def _set_items(op, v, rows):
-    """(kind, items) of a set function's input: its elements in order, or its rows as tuples of them"""
-    t = type(v)
-    if t is Cell:
-        if rows:
-            raise _err("%s: the 'rows' option does not support cell arrays." % op)
-        return "cell", [_text(e) for e in v.a]
-    if t is StrArr or t is Str:
-        vals = list(v.a) if t is StrArr else [v.s]
-        if not rows:
-            return "string", vals
-        d = _dims(v)
-        if len(d) != 2:
-            raise _err("%s: with 'rows', the inputs must be matrices." % op)
-        return "string", [tuple(vals[i + j * d[0]] for j in range(d[1])) for i in range(d[0])]
-    if not _isnumlike(v):
-        raise _err("%s: an input of class %s is not supported in Sagebrush." % (op, class_(v)))
-    if rows:
-        if len(_dims(v)) != 2:
-            raise _err("%s: with 'rows', the inputs must be matrices." % op)
-        return "num", [tuple(r) for r in _mat(v).tolist()]
-    A = _farr(v).reshape(-1)
-    return "num", A.tolist()
-
-
-def _set_key1(x):
-    """an element's key: equal for equal elements, in the order sort gives them, a missing one (NaN, a complex number
-    with a NaN part, a missing string) after all the others"""
-    t = type(x)
-    if t is str:
-        return (0, _utf16_key(x))
-    if x is None or x != x:
-        return (1,)
-    if t is complex:
-        return (0,) + _mod_angle(x) + (x.real, x.imag)
-    return (0, x)
-
-
-def _set_plain(items):
-    """whether each item is a number other than NaN, or an ASCII text: equal and in order as its key is"""
-    if not items:
-        return True
-    if type(items[0]) is float:
-        return not any(x != x for x in items)
-    return type(items[0]) is str and all(x is not None and x.isascii() for x in items)
-
-
-def _set_keys(items, base=None, plain=False):
-    """(the items' keys, whether each has a missing element); with base, an item with a missing element gets its own
-    key, base + its position: missing values are distinct. plain: every item, the other input's too, is its own key"""
-    if plain:
-        return items, [False] * len(items)
-    if items and type(items[0]) is not tuple and type(items[0]) is not str and items[0] is not None:
-        keys = [(0, x) if type(x) is not complex and x == x else _set_key1(x) for x in items]
-        lost = [k == (1,) for k in keys]
-    else:
-        keys = [tuple(_set_key1(e) for e in x) if type(x) is tuple else _set_key1(x) for x in items]
-        lost = [(1,) in k if type(x) is tuple else k == (1,) for x, k in zip(items, keys)]
-    if base is not None and True in lost:
-        keys = [k + ((2, base + i),) if m else k for i, (k, m) in enumerate(zip(keys, lost))]
-    return keys, lost
-
-
-def _set_complex(A, B):
-    """the items of two inputs, all made complex when either input is: a real number's key is not its complex equal's"""
-    if any(type(e) is complex for v in (A, B) for x in v[:1] for e in (x if type(x) is tuple else (x,))):
-        cx = lambda x: tuple(complex(e) for e in x) if type(x) is tuple else complex(x)
-        return [cx(x) for x in A], [cx(x) for x in B]
-    return A, B
-
-
-def _set_class(op, a, b):
-    """the class of a set function's result, as the pages say: with a double, the other numeric class or char, but
-    double for logical; a string array with other text. Other pairs don't combine"""
-    ca, cb = class_(a), class_(b)
-    if ca == cb:
-        return ca
-    if op == "setdiff" and "double" in (ca, cb) and (cb if ca == "double" else ca) in ("logical", "char", "single") + tuple(_INTS):
-        # (C has A's class, as setdiff's page says: A's values as they are)
-        return ca
-    if "string" in (ca, cb) and {ca, cb} <= {"string", "cell", "char"}:
-        return "string"
-    if {ca, cb} == {"cell", "char"}:
-        return "cell"
-    if "double" in (ca, cb):
-        o = cb if ca == "double" else ca
-        if o == "logical":
-            return "double"
-        if o == "char" or o == "single" or o in _INTS:
-            return o
-    raise _err("%s: inputs of class %s and %s don't combine: they must have the same class, or one be double." % (op, ca, cb))
-
-
-def _set_result(items, cls, row, ncols=None, cplx=False):
-    """the set function's C of class cls from its elements, or its rows of ncols elements"""
-    n = len(items)
-    if cls in ("cell", "string"):
-        if ncols is not None:
-            flat, d = [r[j] for j in range(ncols) for r in items], (n, ncols)
-        else:
-            flat, d = items, (1, n) if row else (n, 1)
-        return Cell([Char(k) for k in flat], d) if cls == "cell" else _strarr(flat, d) if flat else StrArr([], d)
-    if cls in ("int64", "uint64"):
-        # (the elements as they are, saturated ones too: no arithmetic rounded them)
-        lo, hi = _INTS[cls][1:]
-        flat = [min(max(int(v), lo), hi) for r in items for v in (r if ncols is not None else (r,))]
-        M = np.array(flat, dtype=np.int64 if cls == "int64" else np.uint64)
-        return _canon(_contig(M.reshape((n, ncols)).T) if ncols is not None else M.reshape((n, 1) if row else (1, n)))
-    dt = np.complex128 if cplx else np.float64
-    if ncols is not None:
-        out = _farr(_unmat(np.array(items, dtype=dt).reshape((n, ncols))))
-    else:
-        out = np.array(items, dtype=dt).reshape((n, 1) if row else (1, n))
-    return Char(out) if cls == "char" else _finish(out, cls)
-
-
-def _setfn(nargout, op, a, b, opts):
-    # (the options these functions take; another word, or a name=value they don't have,
-    # is refused rather than ignored)
-    flags = []
-    distinct = True
-    missing_opt = False
-    o = list(opts)
-    i = 0
-    while i < len(o):
-        if _istext(o[i]):
-            t = _text(o[i]).lower()
-            if t == "treatmissingasdistinct" and op == "unique" and i + 1 < len(o):
-                missing_opt = True
-                v = o[i + 1]
-                distinct = _text(v).lower() == "true" if _istext(v) else bool(np.all(_farr(v) != 0))
-                i += 2
-                continue
-            if t not in ("rows", "stable", "sorted", "legacy") + (("first", "last") if op == "unique" else ()):
-                raise _err("%s: unsupported option '%s'." % (op, _text(o[i])))
-            flags.append(t)
-        else:
-            raise _err("%s: options must be text; a %s option is not supported." % (op, class_(o[i])))
-        i += 1
-    if missing_opt and "legacy" in flags:
-        # (unique's page: TreatMissingAsDistinct is not supported with 'legacy')
-        raise _err("unique: TreatMissingAsDistinct cannot be used with 'legacy'.")
-    rows = "rows" in flags
-    stable = "stable" in flags
-    legacy = "legacy" in flags
-    cls = class_(a) if b is None else _set_class(op, a, b)
-    if op == "union" and class_(a) != class_(b) and (cls == "single" or cls in _INTS):
-        # (both sets in C's class first: a double that C rounds is the element it rounds to)
-        a, b = (v if class_(v) == cls else _finish(_farr(v), cls) for v in (a, b))
-
-    def items(v):
-        if cls in ("cell", "string") and type(v) is Char:
-            # (a char array with a cell or string array: each of its rows, trailing blanks removed)
-            if rows and cls == "cell":
-                raise _err("%s: the 'rows' option does not support cell arrays." % op)
-            r = [x.rstrip(" ") for x in v.rows()] if v.a.size else [_text(v)]
-            return [(x,) for x in r] if rows else r
-        return _set_items(op, v, rows)[1]
-    A = items(a)
-    B = items(b) if b is not None else []
-    if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (0, 0) not in (_dims(a), _dims(b)):
-        raise _err("%s: with 'rows', the inputs must have the same number of columns." % op)
-    if op == "setdiff" and not (_isnumlike(a) and _farr(a).dtype.kind == "c"):
-        # (a real A stays real, in the order sort gives real numbers: only B's real elements can be in it)
-        if _isnumlike(b) and _farr(b).dtype.kind == "c":
-            B = [tuple(complex(e).real for e in x) if rows else complex(x).real for x in B
-                 if all(complex(e).imag == 0 for e in (x if rows else (x,)))]
-    elif op == "intersect" and cls in ("int64", "uint64"):
-        # (the integers exactly, not as complex doubles; an element that isn't real is in no intersection with them, as a
-        # NaN isn't)
-        real = lambda e: (e.real if e.imag == 0 else _math.nan) if type(e) is complex else e
-        A, B = ([tuple(real(e) for e in x) if rows else real(x) for x in X] for X in (A, B))
-    else:
-        A, B = _set_complex(A, B)
-    plain = _set_plain(A) and _set_plain(B)
-    KA, ma = _set_keys(A, 0 if distinct else None, plain)
-    KB, mb = _set_keys(B, len(A), plain)
-    # (the first occurrence, as since R2013a; 'legacy' and unique's 'last': the last)
-    first_a, last_a, first_b, last_b = {}, {}, {}, {}
-    for K, first, last in ((KA, first_a, last_a), (KB, first_b, last_b)):
-        for i, k in enumerate(K):
-            first.setdefault(k, i)
-            last[k] = i
-    pick_a = last_a if legacy or "last" in flags else first_a
-    pick_b = last_b if legacy else first_b
-    if op == "union":
-        keys = list(dict.fromkeys(KA + KB))
-    elif op == "intersect":
-        keys = [k for k in first_a if k in first_b]
-    elif op == "setdiff":
-        keys = [k for k in first_a if k not in first_b]
-    elif op == "setxor":
-        keys = [k for k in first_a if k not in first_b] + [k for k in first_b if k not in first_a]
-    else:
-        keys = list(first_a)
-    if not stable:
-        keys.sort()
-    # (the element at the index given: two equal ones may differ, as 0 and -0 do)
-    vals = [B[pick_b[k]] if k not in first_a or legacy and op == "union" and k in first_b else A[pick_a[k]] for k in keys]
-    if op == "setxor":
-        outs = [[pick_a[k] for k in keys if k in first_a], [pick_b[k] for k in keys if k not in first_a]]
-        row = _set_isrow(a) and _set_isrow(b)
-    elif op == "union":
-        if legacy:
-            # (R2012b's union: a value in both comes from B, each at its last occurrence)
-            outs = [[pick_a[k] for k in keys if k not in first_b], [pick_b[k] for k in keys if k in first_b]]
-        else:
-            outs = [[pick_a[k] for k in keys if k in first_a], [pick_b[k] for k in keys if k not in first_a]]
-        row = _set_isrow(a) and _set_isrow(b)
-    elif op == "intersect":
-        outs = [[pick_a[k] for k in keys], [pick_b[k] for k in keys]]
-        row = _set_isrow(a) and _set_isrow(b)
-    elif op == "setdiff":
-        outs = [[pick_a[k] for k in keys]]
-        row = _set_isrow(a)
-    else:
-        pos = {k: j for j, k in enumerate(keys)}
-        outs = [[pick_a[k] for k in keys], [pos[k] for k in KA]]
-        d = _dims(a)
-        row = len(d) == 2 and d[0] == 1 and not rows
-        if d == (0, 0) and cls not in ("cell", "string") and not rows:
-            empty = _empty_like(a) if type(a) is not np.ndarray else np.zeros((0, 0), dtype=_arr(a).dtype)
-            return empty if nargout <= 1 else [empty, np.zeros((0, 1)), np.zeros((0, 1))][:nargout]
-    if nargout > len(outs) + 1:
-        raise _err("Too many output arguments.", "MATLAB:maxlhs")
-    if rows:
-        row = False
-    cplx = any(type(e) is complex for v in vals for e in (v if type(v) is tuple else (v,)))
-    ncols = _dims(a if b is None or _numel(a) else b)[1] if rows else None
-    C = _set_result(vals, cls, row, ncols, cplx)
-    if nargout <= 1:
-        return C
-    if legacy:
-        # (R2012b's index vectors follow the inputs: rows for row vectors, else columns; stored
-        # transposed, as every 2-D array here: a MATLAB row is an (n, 1) array)
-        shp = (lambda n: (n, 1)) if row else (lambda n: (1, n))
-        return [C] + [_box(np.array([float(i + 1) for i in v]).reshape(shp(len(v)))) if v else np.zeros(shp(0)) for v in outs[:nargout - 1]]
-    return [C] + [_colvec([i + 1 for i in v]) for v in outs[:nargout - 1]]
-
-
-def _colvec(vals):
-    return _box(np.array([float(v) for v in vals]).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
-
-
-def _set_isrow(v):
-    d = _dims(v)
-    return len(d) == 2 and d[0] == 1 and _numel(v) > 0 or (type(v) is Char and d[0] == 1)
-
-
-@_bi("union")
-def union_s(nargout, a, b, *opts):
-    return _setfn(nargout, "union", a, b, opts)
-
-
-@_bi("intersect")
-def intersect_s(nargout, a, b, *opts):
-    return _setfn(nargout, "intersect", a, b, opts)
-
-
-@_bi("setdiff")
-def setdiff_s(nargout, a, b, *opts):
-    return _setfn(nargout, "setdiff", a, b, opts)
-
-
-@_bi("unique")
-def unique_s(nargout, a, *opts):
-    return _setfn(nargout, "unique", a, None, opts)
-
-
-@_bi("ismember")
-def ismember_s(nargout, a, s, *opts):
-    flags = [_text(o).lower() if _istext(o) else None for o in opts]
-    if any(f not in ("rows", "legacy") for f in flags):
-        raise _err("ismember: the options are 'rows' and 'legacy'.")
-    rows = "rows" in flags
-    _set_class("ismember", a, s)
-    if type(a) in (Cell, StrArr, Str) or type(s) in (Cell, StrArr, Str):
-        # (a char array with other text is one text)
-        text = lambda v: [(_text(v),) if rows else _text(v)] if type(v) is Char else _set_items("ismember", v, rows)[1]
-        A, S = text(a), text(s)
-        shape = (1, 1) if type(a) is Char or type(a) is Str else a.shape
-        if rows and "cell" in (class_(a), class_(s)):
-            raise _err("ismember: the 'rows' option does not support cell arrays.")
-    else:
-        A, S = _set_items("ismember", a, rows)[1], _set_items("ismember", s, rows)[1]
-        shape = _dims(a)
-    if rows:
-        shape = (len(A), 1)
-        if _dims(a)[1] != _dims(s)[1] and (0, 0) not in (_dims(a), _dims(s)):
-            raise _err("ismember: with 'rows', the inputs must have the same number of columns.")
-    A, S = _set_complex(A, S)
-    plain = _set_plain(A) and _set_plain(S)
-    KA, ma = _set_keys(A, None, plain)
-    KS, ms = _set_keys(S, None, plain)
-    # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; a missing value is a member of nothing)
-    pos = {}
-    for i, k in enumerate(KS):
-        if not ms[i] and ("legacy" in flags or k not in pos):
-            pos[k] = i + 1
-    loc = [0 if m else pos.get(k, 0) for k, m in zip(KA, ma)]
-    tf = _box(np.array([p > 0 for p in loc], dtype=bool).reshape(_stored(shape)))
-    return tf if nargout <= 1 else [tf, _box(np.array(loc, dtype=np.float64).reshape(_stored(shape)))]
 
 
 # ------------------------------------------------------------------ accumarray, bitshift, interp1, cond, ... (from the documentation's examples)
@@ -16271,6 +15651,13 @@ def _handle_blocks(v):
     w = max([len(k) for k in keys] + [0])
     lines = ["    %s: %s" % (k.rjust(w), _brief(v.props[k], False) if v.props[k] is not None else "[]") for k in keys]
     return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []
+
+# (lib/_matlab_sets.py, the set functions, lib/_matlab_random.py, the random numbers, and lib/_matlab_str2num.py: in the
+# chunks matlab-arrays and matlab-text; declared before the sparse matrices, whose file wraps some of them)
+_lazy_family("_matlab_sets", ("union", "intersect", "setdiff", "unique", "ismember"))
+_lazy_family("_matlab_random", ("rand", "randn", "randperm", "rng"))
+_lazy_family("_matlab_str2num", ("str2num",))
+
 
 # ------------------------------------------------------------------ sparse matrices (lib/_matlab_sparse.py)
 

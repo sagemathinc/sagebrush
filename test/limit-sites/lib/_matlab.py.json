@@ -114,11 +114,6 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
  },
- "lib/_matlab.py :: _setfn :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "cummax and cummin's names and an output count: refuses no work"
- },
  "lib/_matlab.py :: _ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
   "class": "none",
   "owner": "MATLAB front end",

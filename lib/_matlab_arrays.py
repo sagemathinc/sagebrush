@@ -5,6 +5,7 @@ import math as _math
 import numpy as np
 
 import _matlab as _m
+import _matlab_sets
 from _matlab import (Cell, Char, Sparse, Str, StrArr, _arr, _bi, _box, _bs, _dims, _err, _int_arg,
     _isnumlike, _istext, _text, class_, isequaln_, isnan_, sort_)
 
@@ -152,7 +153,7 @@ def setxor_(nargout, a, b, *opts):
             raise _err("setxor: 'rows' for text containers or complex data is not supported in Sagebrush yet.")
         if _dims(a)[1] != _dims(b)[1]:
             raise _err("setxor: 'rows' requires matrices with the same number of columns.")
-    return _m._setfn(nargout, "setxor", a, b, opts)
+    return _matlab_sets._setfn(nargout, "setxor", a, b, opts)
 
 
 _m._lazy_loaded("_matlab_arrays")
