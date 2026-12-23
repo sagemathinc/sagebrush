@@ -9,26 +9,34 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, shapeFor, take1d, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, pyScalarOf, shapeFor, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
 
 const { T, raise } = Obj;
 const M64 = (1n << 64n) - 1n;
-const M128 = (1n << 128n) - 1n;
+
+// Generators' 64 bits as two 32-bit halves, where draw64 leaves them (signed, as V8 keeps them unboxed)
+let HI = 0, LO = 0;
+// the high word of a product of two unsigned 32-bit words, exactly: each partial product is below 2^49
+const mulHi = (a: number, b: number): number =>
+  Math.floor((a * (b >>> 16) + Math.floor(a * (b & 0xffff) * 2 ** -16)) * 2 ** -16);
 
 // ------------------------------------------------------------------ MT19937
+
+function seedKey(key: Uint32Array, x: number): void {
+  for (let i = 0; i < 624; i++) {
+    key[i] = x;
+    x = (Math.imul(1812433253, x ^ (x >>> 30)) + i + 1) | 0;
+  }
+}
 
 class MT19937 {
   key = new Uint32Array(624);
   pos = 624;
   seed(s: number) {
-    let seed = s >>> 0;
-    for (let i = 0; i < 624; i++) {
-      this.key[i] = seed;
-      seed = (Math.imul(1812433253, seed ^ (seed >>> 30)) + i + 1) >>> 0;
-    }
+    seedKey(this.key, s | 0);
     this.pos = 624;
   }
   // MT19937(seed): 624 words of the SeedSequence, the first replaced (NumPy starts at the last word)
@@ -98,54 +106,120 @@ class MT19937 {
     const a = this.next32() >>> 5, b = this.next32() >>> 6;
     return (a * 67108864.0 + b) / 9007199254740992.0;
   }
+  draw64(): void {
+    HI = this.next32() | 0;
+    LO = this.next32() | 0;
+  }
   next64(): bigint {
-    return (BigInt(this.next32()) << 32n) | BigInt(this.next32());
+    this.draw64();
+    return joined();
   }
 }
+const joined = (): bigint => (BigInt(HI >>> 0) << 32n) | BigInt(LO >>> 0);
 
 // ------------------------------------------------------------------ PCG64 and SeedSequence
 
-const PCG_MULT = 0x2360ed051fc65da44385df649fcc_f645n;
-
+// (NumPy's pcg64.c: a 128-bit linear congruential generator, its high and low halves folded and rotated.  The state and
+// the increment are kept as 32-bit words, least significant first, so that a draw makes no BigInt.)
+const M0 = 0x9fccf645, M1 = 0x4385df64, M2 = 0x1fc65da4, M3 = 0x2360ed05;
 class PCG64 {
-  state = 0n;
-  inc = 0n;
+  s0 = 0;
+  s1 = 0;
+  s2 = 0;
+  s3 = 0;
+  i0 = 0;
+  i1 = 0;
+  i2 = 0;
+  i3 = 0;
   hasU32 = 0;
   u32 = 0;
-  setSeed(s: bigint, initseq: bigint) {
-    this.state = 0n;
-    this.inc = ((initseq << 1n) | 1n) & M128;
+  // (the 8 words of its SeedSequence: the state's and the increment's high halves first)
+  setSeed(w: number[]) {
+    this.i0 = (w[6] << 1) | 1;
+    this.i1 = (w[7] << 1) | (w[6] >>> 31);
+    this.i2 = (w[4] << 1) | (w[7] >>> 31);
+    this.i3 = (w[5] << 1) | (w[4] >>> 31);
+    // (0 stepped is the increment)
+    const a = (this.i0 >>> 0) + w[2], b = (this.i1 >>> 0) + w[3] + (a > 0xffffffff ? 1 : 0);
+    const c = (this.i2 >>> 0) + w[0] + (b > 0xffffffff ? 1 : 0), d = (this.i3 >>> 0) + w[1] + (c > 0xffffffff ? 1 : 0);
+    this.setWords([a, b, c, d]);
     this.step();
-    this.state = (this.state + s) & M128;
-    this.step();
+  }
+  setWords(w: ArrayLike<number>) {
+    this.s0 = w[0] | 0;
+    this.s1 = w[1] | 0;
+    this.s2 = w[2] | 0;
+    this.s3 = w[3] | 0;
+  }
+  words(): Uint32Array {
+    return Uint32Array.from([this.s0, this.s1, this.s2, this.s3, this.i0, this.i1, this.i2, this.i3]);
+  }
+  get state(): bigint {
+    return big128(this.s0, this.s1, this.s2, this.s3);
+  }
+  set state(v: bigint) {
+    this.setWords(words128(v));
+  }
+  // (the increment never changes between seedings, so its BigInt is made once)
+  private whole: bigint | null = null;
+  get inc(): bigint {
+    return this.whole ??= big128(this.i0, this.i1, this.i2, this.i3);
+  }
+  set inc(v: bigint) {
+    this.whole = null;
+    [this.i0, this.i1, this.i2, this.i3] = words128(v);
   }
   save(): () => void {
-    const { state, hasU32, u32 } = this;
-    return () => void Object.assign(this, { state, hasU32, u32 });
+    const { s0, s1, s2, s3, hasU32, u32 } = this;
+    return () => void Object.assign(this, { s0, s1, s2, s3, hasU32, u32 });
   }
   private step() {
-    this.state = (this.state * PCG_MULT + this.inc) & M128;
+    const a = this.s0 >>> 0, b = this.s1 >>> 0, c = this.s2 >>> 0, d = this.s3;
+    const r0 = (Math.imul(a, M0) >>> 0) + (this.i0 >>> 0);
+    const r1 = mulHi(a, M0) + (Math.imul(a, M1) >>> 0) + (Math.imul(b, M0) >>> 0) + (this.i1 >>> 0) + (r0 > 0xffffffff ? 1 : 0);
+    const r2 = mulHi(a, M1) + mulHi(b, M0) + (Math.imul(a, M2) >>> 0) + (Math.imul(b, M1) >>> 0) + (Math.imul(c, M0) >>> 0)
+      + (this.i2 >>> 0) + Math.floor(r1 * 2 ** -32);
+    this.s3 = (mulHi(a, M2) + mulHi(b, M1) + mulHi(c, M0) + Math.floor(r2 * 2 ** -32)
+      + (Math.imul(a, M3) >>> 0) + (Math.imul(b, M2) >>> 0) + (Math.imul(c, M1) >>> 0) + (Math.imul(d, M0) >>> 0) + (this.i3 >>> 0)) | 0;
+    this.s0 = r0 | 0;
+    this.s1 = r1 | 0;
+    this.s2 = r2 | 0;
+  }
+  draw64(): void {
+    this.step();
+    const s3 = this.s3, rot = s3 >>> 26, r = rot & 31;
+    let lo = this.s2 ^ this.s0, hi = s3 ^ this.s1;
+    if (rot > 31) [lo, hi] = [hi, lo];
+    LO = r ? (lo >>> r) | (hi << (32 - r)) : lo;
+    HI = r ? (hi >>> r) | (lo << (32 - r)) : hi;
   }
   next64(): bigint {
-    this.step();
-    const s = this.state;
-    const v = ((s >> 64n) ^ s) & M64;
-    const rot = Number(s >> 122n);
-    return ((v >> BigInt(rot)) | (v << BigInt((64 - rot) & 63))) & M64;
+    this.draw64();
+    return joined();
   }
   next32(): number {
     if (this.hasU32) {
       this.hasU32 = 0;
       return this.u32;
     }
-    const n = this.next64();
+    this.draw64();
     this.hasU32 = 1;
-    this.u32 = Number(n >> 32n);
-    return Number(n & 0xffffffffn);
+    this.u32 = HI >>> 0;
+    return LO >>> 0;
   }
   nextDouble(): number {
-    return Number(this.next64() >> 11n) * (1.0 / 9007199254740992.0);
+    this.draw64();
+    return ((HI >>> 0) * 2097152 + (LO >>> 11)) * (1.0 / 9007199254740992.0);
   }
+}
+const words128 = (v: bigint): number[] => [0n, 32n, 64n, 96n].map((i) => Number(BigInt.asIntN(32, v >> i)));
+const HALVES = BigUint64Array.of(0n, 0n), QUARTERS = new Uint32Array(HALVES.buffer);
+function big128(a: number, b: number, c: number, d: number): bigint {
+  QUARTERS[0] = a;
+  QUARTERS[1] = b;
+  QUARTERS[2] = c;
+  QUARTERS[3] = d;
+  return (HALVES[1] << 64n) | HALVES[0];
 }
 
 // Philox 4x64, 10 rounds (Salmon, Moraes, Dror and Shaw, "Parallel random numbers: as easy as 1, 2, 3", 2011), with
@@ -175,6 +249,10 @@ class Philox {
       this.pos = 0;
     }
     return this.buffer[this.pos++];
+  }
+  draw64(): void {
+    const v = this.next64();
+    [HI, LO] = [Number(v >> 32n) | 0, Number(v & 0xffffffffn) | 0];
   }
   next32 = PCG64.prototype.next32;
   nextDouble = PCG64.prototype.nextDouble;
@@ -257,11 +335,11 @@ function legacyGauss(a: Legacy): number {
 // (numpy/random/src/distributions/distributions.c), on 64-bit draws
 function zigNormal(g: Gen): number {
   for (;;) {
-    const r64 = g.next64();
-    const idx = Number(r64 & 0xffn), r = r64 >> 8n;
-    const rabs = Number((r >> 1n) & 0x000fffffffffffffn);
+    // (the index is the low 8 bits, then the sign, then the 52 of rabs)
+    g.draw64();
+    const idx = LO & 0xff, rabs = (HI & 0x1fffffff) * 8388608 + (LO >>> 9);
     let x = rabs * WI[idx];
-    if (r & 1n) x = -x;
+    if (LO & 0x100) x = -x;
     if (rabs < KI[idx]) return x;
     if (idx === 0) {
       for (;;) {
@@ -274,8 +352,8 @@ function zigNormal(g: Gen): number {
 }
 function zigExponential(g: Gen): number {
   for (;;) {
-    const r64 = g.next64() >> 3n;
-    const idx = Number(r64 & 0xffn), ri = Number(r64 >> 8n);
+    g.draw64();
+    const idx = (LO >>> 3) & 0xff, ri = (HI >>> 0) * 2097152 + (LO >>> 11);
     const x = ri * WE[idx];
     if (ri < KE[idx]) return x;
     if (idx === 0) return ZIGGURAT_EXP_R - glibcLog1p(-g.nextDouble());
@@ -351,10 +429,17 @@ function randomInterval(g: Gen, max: number): number {
     while ((v = (g.next32() & m) >>> 0) > max);
     return v;
   }
-  const mb = mask64(BigInt(max));
-  let v: bigint;
-  while ((v = g.next64() & mb) > BigInt(max));
-  return Number(v);
+  return masked53(g, max);
+}
+
+// masked rejection in [0, rng], 2^32 <= rng < 2^53
+function masked53(g: Gen, rng: number): number {
+  const mask = mask32(Math.floor(rng / 4294967296));
+  for (;;) {
+    g.draw64();
+    const v = (HI & mask) * 4294967296 + (LO >>> 0);
+    if (v <= rng) return v;
+  }
 }
 
 // One buffer per fill, including across broadcast elements and rejected candidates.
@@ -384,6 +469,31 @@ function narrowBounded(g: Gen, bits: number, lemire: boolean) {
   };
 }
 
+// lo + narrowBounded's draws in [0, rng], into out: a fill's words are made as many at a time as its elements surely
+// need, by words(n), so that none is made in vain
+function narrowFill(bits: number, lemire: boolean, lo: number, rng: number, out: any, words: (n: number) => Float64Array): void {
+  const n = out.length, full = (1 << bits) - 1, excl = rng + 1, mask = lemire ? full : mask32(rng), per = 32 / bits;
+  if (rng === 0) return void out.fill(lo);
+  const threshold = (full - rng) % excl;
+  let i = 0;
+  while (i < n) {
+    const W = words(Math.min(Math.ceil((n - i) / per), 65536));
+    for (let w = 0; w < W.length; w++) {
+      let word = W[w] | 0;
+      for (let c = 0; c < per && i < n; c++, word >>>= bits) {
+        const v = word & mask;
+        if (!lemire) {
+          if (v <= rng) out[i++] = lo + v;
+        } else {
+          const m = v * excl;
+          if ((m & full) >= threshold) out[i++] = lo + (m >>> bits);
+        }
+      }
+    }
+    O.pollInterrupt();
+  }
+}
+
 // Legacy bounded integers: masked rejection, inclusive range [0, rng]
 function maskedBounded(g: Gen, rng: number): number {
   if (rng === 0) return 0;
@@ -394,7 +504,7 @@ function maskedBounded(g: Gen, rng: number): number {
     while ((v = (g.next32() & m) >>> 0) > rng);
     return v;
   }
-  return Number(masked64(g, BigInt(rng)));
+  return masked53(g, rng);
 }
 
 function masked64(g: Gen, rng: bigint): bigint {
@@ -422,18 +532,35 @@ function lemireBounded(g: Gen, rng: number): number {
   if (rng <= 0xffffffff) {
     if (rng === 0xffffffff) return g.next32();
     const excl = rng + 1;
-    let m = BigInt(g.next32()) * BigInt(excl);
-    let leftover = Number(m & 0xffffffffn);
-    if (leftover < excl) {
+    let x = g.next32(), low = Math.imul(x, excl) >>> 0;
+    if (low < excl) {
       const threshold = (0xffffffff - rng) % excl;
-      while (leftover < threshold) {
-        m = BigInt(g.next32()) * BigInt(excl);
-        leftover = Number(m & 0xffffffffn);
+      while (low < threshold) {
+        x = g.next32();
+        low = Math.imul(x, excl) >>> 0;
       }
     }
-    return Number(m >> 32n);
+    return mulHi(x, excl);
   }
-  return Number(lemire64(g, BigInt(rng)));
+  return lemire53(g, rng);
+}
+
+// ... for 2^32 <= rng < 2^53: the 128-bit product of 64 random bits and rng + 1, by its 32-bit words
+function lemire53(g: Gen, rng: number): number {
+  const excl = rng + 1, e1 = Math.floor(excl / 4294967296), e0 = excl >>> 0;
+  let threshold = -1;
+  for (;;) {
+    g.draw64();
+    const x0 = LO >>> 0, x1 = HI >>> 0;
+    const mid = mulHi(x0, e0) + (Math.imul(x0, e1) >>> 0) + (Math.imul(x1, e0) >>> 0);
+    // (the low 64 bits rounded to a double: at least excl, which is at most 2^53, exactly when they are)
+    const low = (mid >>> 0) * 4294967296 + (Math.imul(x0, e0) >>> 0);
+    if (low < excl) {
+      if (threshold < 0) threshold = Number((M64 - BigInt(rng)) % BigInt(excl));
+      if (low < threshold) continue;
+    }
+    return mulHi(x0, e1) + mulHi(x1, e0) + (Math.imul(x1, e1) >>> 0) + Math.floor(mid / 4294967296) + mulHi(x1, e1) * 4294967296;
+  }
 }
 
 function lemire64(g: Gen, rng: bigint): bigint {
@@ -516,8 +643,9 @@ function beta(g: Gen, a: number, b: number): number {
       const x = glibcPow(u, 1 / a), y = glibcPow(v, 1 / b);
       if (x + y > 1 || u + v === 0) continue;
       if (x > 0 && y > 0) return x / (x + y);
-      const lx = crlog(u) / a, ly = crlog(v) / b;
-      return lx > ly ? 1 / (1 + glibcExp(ly - lx)) : glibcExp(lx - ly) / (1 + glibcExp(lx - ly));
+      // (one of them underflowed: x / (x + y) by logarithms)
+      const delta = crlog(u) / a - crlog(v) / b;
+      return delta > 0 ? glibcExp(-glibcLog1p(glibcExp(-delta))) : glibcExp(delta - glibcLog1p(glibcExp(delta)));
     }
   }
   const x = standardGamma(g, a), y = standardGamma(g, b);
@@ -691,12 +819,18 @@ function binomial(g: Gen, N: BinomN, p: number, legacy: boolean): number | bigin
 newBuiltinModule("_nprandom", (m) => {
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));
   // (a small count, as a number or in a list, is its own shape)
+  const dtypes = new Map<string, any>();
+  const dtypeOf = (name: string): any => {
+    let dt = dtypes.get(name);
+    if (dt === undefined) dtypes.set(name, dt = toDtype(name));
+    return dt;
+  };
   const small = (n: any): boolean => typeof n === "number" && n >= 0 && n < 65536 && Number.isInteger(n);
   const shape = (size: any, dt: string): number[] | null => {
     if (size === null || size === undefined) return null;
     if (small(size)) return [size];
     if (Array.isArray(size) && size.length === 1 && small(size[0])) return [size[0]];
-    return shapeFor(size, toDtype(dt));
+    return shapeFor(size, dtypeOf(dt));
   };
   // (a Python number, or a NumPy one, which is an object that Number would make NaN)
   const big = (x: any): bigint => BigInt(O.index(x));
@@ -721,10 +855,10 @@ newBuiltinModule("_nprandom", (m) => {
     // (a PCG64's kernel keeps no spare Gaussian)
     if (!(g instanceof PCG64) || aug) return false;
     if (g.hasU32 !== 0 && g.hasU32 !== 1) return false;
-    const words = BigUint64Array.of(g.state & M64, g.state >> 64n, g.inc & M64, g.inc >> 64n);
+    const halves = g.words(), words = new BigUint64Array(halves.buffer);
     const meta = Float64Array.of(g.hasU32 ? 1 : 0, g.u32);
     if (!inChunks(a.data, (out) => wasmRandom("pcg", words, meta, dist, out, lo, rng, RANDOM_TABLES))) return false;
-    g.state = words[0] | (words[1] << 64n);
+    g.setWords(halves);
     [g.hasU32, g.u32] = [meta[0], meta[1]];
     return true;
   };
@@ -741,7 +875,7 @@ newBuiltinModule("_nprandom", (m) => {
   const fill = (size: any, dt: string, f: () => number, g?: Gen, dist = -1, lo = 0, rng = 0, aug?: Legacy): any => {
     const sh = shape(size, dt);
     if (sh === null) return dt === "float64" || dt === "float32" ? O.mkfloat(f()) : O.normBig(BigInt(f()));
-    const a = empty(sh, toDtype(dt));
+    const a = empty(sh, dtypeOf(dt));
     if (!(g && dist >= 0 && wasm(g, dist, a, lo, rng, aug))) {
       for (let i = 0; i < a.data.length; i++) {
         a.data[i] = f();
@@ -757,7 +891,7 @@ newBuiltinModule("_nprandom", (m) => {
       const v = f(num(p), num(q));
       return dt === "float64" ? O.mkfloat(v as number) : O.normBig(BigInt(v));
     }
-    const a = empty(sh, toDtype(dt)), still = sh.map(() => 0);
+    const a = empty(sh, dtypeOf(dt)), still = sh.map(() => 0);
     const read = (x: any): any => x instanceof NDArray ? x : { data: [num(x)], strides: still, offset: 0 };
     const P = read(p), Q = read(q);
     loop2(sh, P.strides, P.offset, Q.strides, Q.offset, (i, j, k) => {
@@ -768,18 +902,17 @@ newBuiltinModule("_nprandom", (m) => {
     return a;
   };
   // the words of an integer seed, least significant first (_int_to_uint32_array)
-  fn("seed_words", (seed: any) => {
-    let s = big(seed);
+  const seedWords = (s: bigint): number[] => {
     const out: number[] = [];
     do out.push(Number(s & 0xffffffffn)); while ((s >>= 32n) > 0n);
     return out;
-  });
+  };
+  fn("seed_words", (seed: any) => seedWords(big(seed)));
   fn("seed_pool", (entropy: any[], poolSize: any) => seedPool(entropy.map(int), int(poolSize)));
   fn("seed_state", (pool: any[], n: any) => {
     admitWork(8 * int(n), "generate_state");
     return seedState(pool.map(int), int(n));
   });
-  const pair = (w: number[], i: number) => (BigInt(w[i + 1]) << 32n) | BigInt(w[i]);
   // the bit generators from their SeedSequence's words, and RandomState's legacy seeding in place
   fn("mt19937", (seed: any) => {
     const g = new MT19937();
@@ -798,7 +931,13 @@ newBuiltinModule("_nprandom", (m) => {
   });
   fn("pcg64", (w: number[]) => {
     const g = new PCG64();
-    g.setSeed((pair(w, 0) << 64n) | pair(w, 2), (pair(w, 4) << 64n) | pair(w, 6));
+    g.setSeed(w);
+    return g;
+  });
+  // (PCG64(seed) of a Python int >= 0, its SeedSequence's words made here)
+  fn("pcg64_int", (seed: any) => {
+    const g = new PCG64();
+    g.setSeed(seedState(seedPool(seedWords(big(seed)), 4), 8));
     return g;
   });
   fn("philox", (key: any, counter: any) => new Philox([big(key) & M64, big(key) >> 64n], big(counter)));
@@ -837,6 +976,16 @@ newBuiltinModule("_nprandom", (m) => {
   // z's elements replaced by loc + scale * z, or by scale * z where loc is null (loc and scale numbers or arrays
   // broadcast to z's shape): C's arithmetic, with no floating-point warnings
   fn("affine", (z: NDArray, scale: any, loc: any) => {
+    if (!(scale instanceof NDArray || loc instanceof NDArray)) {
+      const a = z.data, s = num(scale), l = loc === null ? 0 : num(loc);
+      for (let i = 0; i < a.length; i += 65536) {
+        const e = Math.min(a.length, i + 65536);
+        if (loc === null) for (let k = i; k < e; k++) a[k] = s * a[k];
+        else for (let k = i; k < e; k++) a[k] = l + s * a[k];
+        if (i) O.pollInterrupt();
+      }
+      return z;
+    }
     const still = z.shape.map(() => 0);
     const read = (x: any): any => x instanceof NDArray ? x : { data: [num(x)], strides: still, offset: 0 };
     const S = read(scale), L = read(loc ?? 0), d = z.data;
@@ -844,6 +993,41 @@ newBuiltinModule("_nprandom", (m) => {
       ? (i, _j, k) => void (d[k] = S.data[i] * d[k])
       : (i, j, k) => void (d[k] = L.data[j] + S.data[i] * d[k]));
     return z;
+  });
+  // whether a parameter, a number or a float64 array, is all within a constraint (random.py's rules)
+  const RULES: ((v: number) => boolean)[] = [
+    (v) => !(v < 0 || Object.is(v, -0)), // (NaN passes, -0 doesn't: C's !signbit || isnan)
+    (v) => v >= 0,
+    (v) => v <= 9223372036854775807 - Math.sqrt(9223372036854775807) * 10,
+    (v) => v >= 0 && v <= 1,
+    (v) => Number.isFinite(v),
+    (v) => !(v < 0),
+  ];
+  fn("within", (a: any, rule: number) => {
+    const ok = RULES[rule];
+    if (!(a instanceof NDArray)) return ok(num(a));
+    let all = true;
+    loop2(a.shape, a.strides, a.offset, a.strides, a.offset, (i, _j, k) => {
+      if ((k & 0xffff) === 0xffff) O.pollInterrupt();
+      if (!ok(a.data[i])) all = false;
+    });
+    return all;
+  });
+  fn("is_float64", (x: any) => x instanceof NDArray && x.dt === dtypeOf("float64"));
+  // n words of 32 bits as bytes, least significant first
+  fn("random_bytes", (g: Gen, n: any) => {
+    const words = int(n);
+    admitArray([words], dtypeOf("uint32"));
+    const out = new Uint8Array(4 * words);
+    for (let i = 0; i < out.length; i += 4) {
+      const w = g.next32();
+      out[i] = w;
+      out[i + 1] = w >>> 8;
+      out[i + 2] = w >>> 16;
+      out[i + 3] = w >>> 24;
+      if ((i & 0xffff) === 0) O.pollInterrupt();
+    }
+    return new Obj.PyBytes(out);
   });
   fn("doubles", (g: Gen, size: any) => fill(size, "float64", () => g.nextDouble(), g, 0));
   fn("floats", (g: Gen, size: any) => fill(size, "float32", () => nextFloat(g)));
@@ -866,8 +1050,8 @@ newBuiltinModule("_nprandom", (m) => {
     }
     return out;
   });
-  fn("dirichlet", (g: Gen, alpha: NDArray, out: NDArray) => {
-    const n = alpha.size, data = out.data;
+  fn("dirichlet", (g: Gen, alpha: NDArray, size: any) => {
+    const out = empty(shape(size, "float64")!, dtypeOf("float64")), n = alpha.size, data = out.data;
     if (!out.size) return out;
     const at = (i: number): number => alpha.data[alpha.offset + i * alpha.strides[0]];
     let max = 0;
@@ -960,22 +1144,40 @@ newBuiltinModule("_nprandom", (m) => {
     if (invalid) outOfOrder(allZero, endpoint);
     return null;
   });
-  // (full: for array bounds, already checked, the shape they are broadcast to, whose first places size's draws take)
-  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean, full: number[] | null = null) => {
-    if (name === "int64" && typeof low === "number" && typeof high === "number") {
-      // (integer bounds and a range of 32 bits, at once)
-      const rng = high - (endpoint ? 0 : 1) - low;
-      if (rng >= 0 && rng <= 0xffffffff) {
-        const one = () => low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
-        if (size === null) return one();
-        if (full === null) return fill(size, name, one, g, lemire ? 4 : 3, low, rng);
-      }
-    }
-    const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
-    const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
-    const adjust = endpoint ? 0n : 1n;
+  // (each dtype's range; the 64-bit ones' as far as a number holds it)
+  const LIMITS: Record<string, readonly [number, number]> = {
+    bool: [0, 1], int8: [-128, 127], uint8: [0, 255], int16: [-32768, 32767], uint16: [0, 65535],
+    int32: [-(2 ** 31), 2 ** 31 - 1], uint32: [0, 2 ** 32 - 1], int64: [-Infinity, Infinity], uint64: [0, Infinity],
+  };
+  // (one draw is a Python int for typed false, else the dtype's scalar; full: for array bounds, already checked, the
+  // shape they are broadcast to, whose first places size's draws take)
+  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean, typed: boolean, full: number[] | null = null) => {
+    const dt = dtypeOf(name), bits = name === "bool" ? 1 : dt.itemsize * 8, open = endpoint ? 0 : 1;
     const draw = bits < 32 ? narrowBounded(g, bits, lemire)
       : (rng: number) => lemire ? lemireBounded(g, rng) : maskedBounded(g, rng);
+    if (full === null && typeof low === "number" && typeof high === "number") {
+      const rng = high - open - low, [least, most] = LIMITS[name];
+      if (rng >= 0 && rng <= Number.MAX_SAFE_INTEGER && low >= least && high - open <= most) {
+        if (size === null) return typed ? pyScalarOf(dt, [low + draw(rng)], 0) : low + draw(rng);
+        if (bits < 32) {
+          const a = empty(shape(size, name)!, dt);
+          narrowFill(bits, lemire, low, rng, a.data, (n) => {
+            const w = new Float64Array(n);
+            if (!wasm(g, 3, { data: w } as NDArray, 0, 0xffffffff)) for (let i = 0; i < n; i++) w[i] = g.next32();
+            return w;
+          });
+          return a;
+        }
+        const one = () => low + draw(rng), dist = rng > 0xffffffff ? -1 : lemire ? 4 : 3;
+        if (bits === 64) return fill(size, name, one, g, dist, low, rng);
+        const sh = shape(size, name)!;
+        // (32 bits: a big fill is the int64 one's numbers, made by its kernel)
+        if (bits === 32 && sh.reduce((a, b) => a * b, 1) >= WASM_MIN) return cast(fill(sh, "int64", one, g, dist, low, rng), dt);
+        return fill(sh, name, one, g, dist, low, rng);
+      }
+    }
+    const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
+    const adjust = BigInt(open);
     // A 64-bit dtype still draws 32-bit words when the interval fits. Keep wide offsets
     // and ranges exact until the final store, even when the high bound is exclusive.
     const exact = (lo: bigint, rng: bigint) => lo + (rng <= 0xffffffffn ? BigInt(draw(Number(rng)))
@@ -987,13 +1189,7 @@ newBuiltinModule("_nprandom", (m) => {
       if (lo < lower) outside("low");
       if (hi > upper) outside("high");
       if (endpoint ? lo > hi : lo >= hi) outOfOrder(!lo, endpoint);
-      if (size === null) return O.normBig(exact(lo, rng));
-      if (Number.isSafeInteger(Number(lo)) && Number.isSafeInteger(Number(hi)) && rng <= 0xffffffffn) {
-        const start = Number(lo), r = Number(rng);
-        // (32 bits: the int64 fill's numbers, made by its kernel)
-        if (bits === 32) return cast(fill(size, "int64", () => start + draw(r), g, lemire ? 4 : 3, start, r), dt);
-        return fill(size, name, () => start + draw(r), g, bits < 32 ? -1 : lemire ? 4 : 3, start, r);
-      }
+      if (size === null) return typed ? pyScalarOf(dt, [exact(lo, rng)], 0) : O.normBig(exact(lo, rng));
       return orRestore(g, () => fill(size, name, () => admitWide(exact(lo, rng), dt)));
     }
 
@@ -1002,7 +1198,7 @@ newBuiltinModule("_nprandom", (m) => {
     const strides = (a: any) => typeof a === "object" ? a.strides : still;
     // C's arithmetic, wrapped to the dtype's width, as a NaN bound's cast and a fractional interval that truncates
     // to an empty one need
-    const width = dt.itemsize * 8, open = Number(adjust);
+    const width = dt.itemsize * 8;
     const wrap = (v: bigint) => Number(BigInt.asUintN(width, v));
     const each = (f: (i: number, j: number, k: number) => void) =>
       loop2(full, strides(low), low.offset ?? 0, strides(high), high.offset ?? 0, (i, j, k) => {
@@ -1060,6 +1256,12 @@ newBuiltinModule("_nprandom", (m) => {
       }
     }
     return take1d(pop, idx, sh);
+  });
+  // np.arange(n), 0 < n < 2^31
+  fn("counting", (n: number) => {
+    const a = empty([n], dtypeOf("int64")), d = a.data;
+    for (let i = 0; i < n; i++) d[i] = i;
+    return a;
   });
   // in-place Fisher-Yates shuffle of an array's first axis, as NumPy (legacy: masked; Generator: Lemire)
   fn("shuffle_order", (g: Gen, n: any, lemire: any) => {
@@ -1169,7 +1371,14 @@ newBuiltinModule("_nprandom", (m) => {
   fn("inv_exponential_f", (g: Gen, size: any) => fill(size, "float32", () => fround(-glibcLog1p(-nextFloat(g)))));
   // (four items, as set_state takes: a bare generator has no spare Gaussian, which is a RandomState's)
   fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, 0, 0]);
+  // (the key's 624 words as a uint32 array, and pos)
+  fn("mt_state", (g: MT19937) => [new NDArray(dtypeOf("uint32"), Uint32Array.from(g.key), [624], [1]), g.pos]);
   fn("set_state", (g: MT19937, key: any, pos: any) => {
+    if (key instanceof NDArray) {
+      for (let i = 0; i < 624; i++) g.key[i] = key.data[key.offset + i * key.strides[0]];
+      g.pos = num(pos);
+      return null;
+    }
     // (O.fv: an integral float, such as a pos of 3.0, is a FloatBox, which Number makes NaN)
     g.key.set(key.map(num));
     g.pos = num(pos);

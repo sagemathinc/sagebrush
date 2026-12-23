@@ -224,3 +224,36 @@ for v in (5.7, "5", None, 2**31, 2**63, np.int64(5), True, [1]):
     s = x.state
     s["has_uint32"], s["uinteger"] = v, 7
     t("  has_uint32", lambda: (setattr(x, "state", s), x.state, G(x).integers(100)))
+
+# one draw's type is NumPy's own class for the dtype, the bounds are checked before a size that is no shape, and an empty
+# size before the bounds
+for d in (np.longlong, np.ulonglong, np.intc, np.uint8, np.bool_, bool, int, "i4", np.dtype("u8")):
+    both(f"type {np.dtype(d)}", lambda g: type(g.integers(1, 2, dtype=d)))
+for v in (2., 2**64, [2.], 0., (0, 2.), "a", -1, True, np.array([1, 2]), np.array(3), np.array([1., 2.])):
+    for d in (np.int64, np.uint8):
+        both(f"size {v!r} {d.__name__}", lambda g: g.integers(3, 1, size=v, dtype=d))
+        both("  low", lambda g: g.integers(-2**70, 1, size=v, dtype=d))
+        both("  array", lambda g: g.integers([3, 1], 1, size=v, dtype=d))
+        if type(v) is not int:
+            both("  fits", lambda g: g.integers(0, 2, size=v, dtype=d))
+for v in ((2,), (1,), (3,), (1, 2), (3, 2, 2), (), (0,)):
+    for d in ("int8", "int64"):
+        both(f"bounds of more dimensions than size {v} {d}", lambda g: g.integers(0, [[1, 2]], size=v, dtype=d))
+
+# streams past 32 bits and below them, in fills of both kinds (a kernel's and a loop's), and dirichlet's logarithms
+for d, top in (("u1", 256), ("u1", 7), ("i1", 100), ("u2", 2**16), ("i2", 300), ("?", 2), ("u4", 2**32), ("i4", 10), ("i8", 2**32 + 1),
+               ("i8", 2**40 + 7), ("i8", 2**50), ("i8", 2**53 - 1)):
+    for n in (3, 1001):
+        both(f"{d} below {top} x {n}", lambda g: [int(x) for x in np.append(g.integers(0, top, n, dtype=d)[-5:], g.integers(0, top, dtype=d))])
+t("dirichlet", lambda: G(362).dirichlet([.001, .002, .003]))
+t("dirichlet", lambda: [G(s).dirichlet([.004, .003, .001]).tolist() for s in range(40)])
+
+# sequences and flags that refuse
+for v in ("abc", (1, 2, 3), b"abc", range(3), [3, 4, 5], ()):
+    both(f"shuffle {v!r}", lambda g: g.shuffle(v))
+for f in (dict(shuffle=np.array([1, 0])), dict(replace=False, shuffle=np.array([1, 0])), dict(replace=False, shuffle=[])):
+    gen(f"choice {f}", lambda g: g.choice(5, 3, **f))
+for v in (np.str_("9"), b"9", np.float64(2.5), np.array(3), np.array("4"), 0, -1, 17):
+    both(f"bytes {v!r}", lambda g: g.bytes(v))
+for name in ("random", "standard_normal", "standard_exponential"):
+    gen(f"{name} out=5", lambda g: getattr(g, name)(out=5))

@@ -2118,7 +2118,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
 
 // ------------------------------------------------------------------ elements -> Python
 
-function pyScalarOf(dt: DType, data: any, p: number): any {
+export function pyScalarOf(dt: DType, data: any, p: number): any {
   const ctor = scalarCtors[scalarName(dt)];
   // NumPy's float and int scalar types box the value like any float/int
   // subclass instance: construct them directly (much cheaper than a call)

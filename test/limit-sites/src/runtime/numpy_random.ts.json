@@ -24,12 +24,32 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: choice without replacement from a population past 2**53 draws in exact BigInt arithmetic"
  },
+ "src/runtime/numpy_random.ts :: lemire53 :: if (low < threshold) continue; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
+ },
+ "src/runtime/numpy_random.ts :: lemire53 :: if (threshold < 0) threshold = Number((M64 - BigInt(rng)) % BigInt(excl)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
+ },
+ "src/runtime/numpy_random.ts :: lemire53 :: let threshold = -1; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
+ },
  "src/runtime/numpy_random.ts :: lemire64 :: const threshold = (M64 - rng) % excl; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
  },
  "src/runtime/numpy_random.ts :: lemire64 :: while (leftover < threshold) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
+ },
+ "src/runtime/numpy_random.ts :: lemireBounded :: while (low < threshold) { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
@@ -43,5 +63,35 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "The HRUA acceptance range is part of NumPy's sampling algorithm."
+ },
+ "src/runtime/numpy_random.ts :: narrowFill :: const threshold = (full - rng) % excl; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
+ },
+ "src/runtime/numpy_random.ts :: narrowFill :: if ((m & full) >= threshold) out[i++] = lo + (m >>> bits); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Lemire's rejection threshold keeps bounded integer draws unbiased."
+ },
+ "src/runtime/numpy_random.ts :: outOfOrder :: const LIMITS: Record<string, readonly [number, number]> = { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: where a dtype's range and a double hold the bounds, the draws are made in plain numbers; else in exact BigInt arithmetic"
+ },
+ "src/runtime/numpy_random.ts :: outOfOrder :: const rng = high - open - low, [least, most] = LIMITS[name]; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: where a dtype's range and a double hold the bounds, the draws are made in plain numbers; else in exact BigInt arithmetic"
+ },
+ "src/runtime/numpy_random.ts :: outOfOrder :: if (rng >= 0 && rng <= Number.MAX_SAFE_INTEGER && low >= least && high - open <= most) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: where a dtype's range and a double hold the bounds, the draws are made in plain numbers; else in exact BigInt arithmetic"
+ },
+ "src/runtime/numpy_random.ts :: randomInterval :: return masked53(g, max); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: the largest value of NumPy's masked rejection draw"
  }
 }

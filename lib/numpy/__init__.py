@@ -2672,11 +2672,16 @@ def _method_result(a, result):
 
 
 def _reduction_result(a, result, out):
+    if out is None and type(a) is ndarray:
+        return result
     if out is Ellipsis:
         result = asarray(result)
     if out is None or out is Ellipsis:
         return _wrapped(_array_wrap(a), result, scalar=out is None)
     return result
+
+
+_PyFloat = _builtins.float
 
 
 class ufunc:
@@ -2690,6 +2695,8 @@ class ufunc:
         # but for the ops _bool_loop changes, #4191)
         self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
                                        "floor_divide", "remainder")
+        # (a plain function of one operand: its kernel, looked up once)
+        self._one = getattr(_np, "u_" + self._op, None) if nin == 1 and self._plain else None
 
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
@@ -2701,12 +2708,16 @@ class ufunc:
         if bare and self._plain and len(args) == self.nin:
             # (the plain call: straight to the loop, whose kernel answers NotImplemented where an operand overrides,
             # NEP 13, so that its __array_ufunc__ answers)
-            r = self._apply(args, True)
+            r = self._apply(args, True) if self._one is None else self._one(args[0], False, True, "K")
             if r is NotImplemented:
                 r = _call_override(self, args, _omitted, _omitted, _omitted, _omitted, _omitted, kw)
                 if r is not _NOOVR:
                     return r
                 r = self._apply(args)
+            # (the common operands, told by identity, faster than _NO_HOOK's look-up: none has an __array_wrap__)
+            t, u = type(args[0]), type(args[-1])
+            if (t is ndarray or t is _PyFloat or t is float64) and (u is t or u is ndarray or u is _PyFloat or u is float64):
+                return r[()] if type(r) is ndarray and r.ndim == 0 else r
             return _ufunc_result(self, args, r)
         given = (out, dtype, where, casting, signature)
         if out is _omitted:
