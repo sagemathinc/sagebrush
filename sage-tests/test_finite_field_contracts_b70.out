@@ -43,7 +43,7 @@
 16 nonconstant base TypeError
 17 zero order ArithmeticError
 18 default field 1
-18 default modulus x^24 + x^16 + x^15 + x^14 + x^13 + x^10 + x^9 + x^7 + x^5 + x^3 + 1
+18 default modulus x^20 + x^10 + x^9 + x^7 + x^6 + x^5 + x^4 + x + 1
 19 explicit backend ArithmeticError
 19 default backend still distinct 0
 20 coefficient list too long ValueError

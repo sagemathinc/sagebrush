@@ -1,5 +1,5 @@
 # Generated from ../test_finite_field_contracts_b70.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_9 = Integer(9); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_19 = Integer(19); _sage_const_13 = Integer(13); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_12 = Integer(12); _sage_const_103 = Integer(103); _sage_const_65537 = Integer(65537); _sage_const_16 = Integer(16); _sage_const_17 = Integer(17); _sage_const_24 = Integer(24)
+_sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_9 = Integer(9); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_19 = Integer(19); _sage_const_13 = Integer(13); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_12 = Integer(12); _sage_const_103 = Integer(103); _sage_const_65537 = Integer(65537); _sage_const_16 = Integer(16); _sage_const_17 = Integer(17); _sage_const_20 = Integer(20)
 import sys
 sys.tracebacklimit = _sage_const_0
 
@@ -63,8 +63,8 @@ show("15 unchecked order", lambda: GF(_sage_const_7 )(_sage_const_2 ).log(_sage_
 show("16 constant base", lambda: GF(_sage_const_5 )(_sage_const_4 ).log(K(_sage_const_2 )))
 show("16 nonconstant base", lambda: GF(_sage_const_5 )(_sage_const_4 ).log(K.gen()))
 show("17 zero order", lambda: discrete_log(GF(_sage_const_3 )(_sage_const_1 ), GF(_sage_const_3 )(_sage_const_2 ), ord=_sage_const_0 ))
-show("18 default field", lambda: GF(_sage_const_2 **_sage_const_24 , 'e')(_sage_const_1 ).sqrt())
-show("18 default modulus", lambda: GF(_sage_const_2 **_sage_const_24 , 'e').modulus())
+show("18 default field", lambda: GF(_sage_const_2 **_sage_const_20 , 'e')(_sage_const_1 ).sqrt())
+show("18 default modulus", lambda: GF(_sage_const_2 **_sage_const_20 , 'e').modulus())
 L = GF(_sage_const_4 , 'a', impl='ntl')
 show("19 explicit backend", lambda: L(_sage_const_0 ).log(L.gen()))
 show("19 default backend still distinct", lambda: F(_sage_const_0 ).log(a))
