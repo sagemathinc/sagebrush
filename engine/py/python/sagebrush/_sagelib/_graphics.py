@@ -123,6 +123,8 @@ def colormap(t, name="viridis"):
 def rgb_bytes(c):
     """A color's (r, g, b) bytes (black for one it can't read)."""
     c = to_color(c) or "#000000"
+    if c.startswith("#") and len(c) in (4, 5):  # (#rgb and #rgba: each digit doubled)
+        return tuple(17 * int(d, 16) for d in c[1:4])
     if c.startswith("#") and len(c) >= 7:
         return (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16))
     if c.startswith("rgb"):
@@ -517,8 +519,6 @@ def _tex_svg(tex):
             attrs += ' font-style="italic"'
         if style.get("bf"):
             attrs += ' font-weight="bold"'
-        if style.get("over"):
-            attrs += ' text-decoration="overline"'
         return "<tspan%s>%s</tspan>" % (attrs, _esc(text)) if attrs else _esc(text)
 
     def run(style):
@@ -553,7 +553,8 @@ def _tex_svg(tex):
                 elif name in ("mathbb", "mathcal", "mathscr", "mathfrak", "mathtt"):
                     out.append(render(group(), dict(style, it=False, font=name)))
                 elif name in ("overline", "bar", "widebar"):
-                    out.append(render(group(), dict(style, over=True)))
+                    # (one line over all of it, its signs and scripts too: \overline{x+y} is not \bar{x} + \bar{y})
+                    out.append('<tspan text-decoration="overline">%s</tspan>' % render(group(), style))
                 elif name in ("hat", "widehat", "tilde", "widetilde", "vec", "dot", "ddot"):
                     mark = {"hat": "\u0302", "widehat": "\u0302", "tilde": "\u0303", "widetilde": "\u0303",
                             "vec": "\u20d7", "dot": "\u0307", "ddot": "\u0308"}[name]
@@ -832,9 +833,9 @@ class Line(Primitive):
         if parts:
             dash = o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)
             out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="%s"%s%s/>' % (
-                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)), o.get("cap", "round"),
+                "".join(parts), _esc(color), _fmt_width(o.get("thickness", 1.5)), o.get("cap", "round"),
                 ' stroke-dasharray="%s"' % dash if dash else "",
-                ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
+                ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
             if o.get("later") is not None and float(o.get("markersize", 3.5) or 0) > 0:
                 # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
@@ -1043,6 +1044,20 @@ def _agg_layers(alpha, n):
     return 1 - p / 255.0
 
 
+# Whether the SVG drawn is for the PDF writer (for_pdf).
+_FOR_PDF = False
+
+
+def for_pdf(on):
+    """Sets whether an SVG is drawn for the PDF writer; returns what it was.
+    Alphas are then as given, not the renderer's byte, as matplotlib's PDF
+    writer has them (0.001 is not 0 there), and a label's bars are marked
+    only (the PDF writer draws them, in its own font's widths)."""
+    global _FOR_PDF
+    old, _FOR_PDF = _FOR_PDF, on
+    return old
+
+
 def _alpha_each(alpha):
     """A group's alpha as matplotlib applies it: to each shape in it on its
     own, its face and its edge (so where shapes, or an edge and its face,
@@ -1050,7 +1065,7 @@ def _alpha_each(alpha):
     alpha its renderer's byte (so 0.004 is 1/255, never 0, and 0.001 is 0)"""
     if alpha is None:
         return ""
-    a = "%.6g" % (_agg_byte(alpha) / 255.0)
+    a = _fmt_alpha(max(0.0, min(1.0, float(alpha)))) if _FOR_PDF else "%.6g" % (_agg_byte(alpha) / 255.0)
     return ' fill-opacity="%s" stroke-opacity="%s"' % (a, a)
 
 
@@ -1238,9 +1253,9 @@ class Polygon(Primitive):
         if edge and ea is not None:
             edge = _without_alpha(edge)
         return '<path d="%s" fill="%s"%s%s%s%s/>' % (
-            d, _esc(fill), ' fill-opacity="%s"' % _fmt(a) if a is not None else "",
+            d, _esc(fill), ' fill-opacity="%s"' % _fmt_alpha(a) if a is not None else "",
             ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt_width(o.get("thickness", 1))) if edge else "",
-            ' stroke-opacity="%s"' % _fmt(ea) if edge and ea is not None else "",
+            ' stroke-opacity="%s"' % _fmt_alpha(ea) if edge and ea is not None else "",
             _dash_attrs(o, dash))
 
     def describe(self):
@@ -1568,11 +1583,11 @@ class Quiver(Primitive):
 def _fmt_width(w):
     """A stroke width in the SVG: _fmt's, but a nonzero one too thin for two decimals keeps its digits (written
     '0' it was no edge at all; matplotlib draws it at its width)."""
-    return "%.3g" % w if 0 < abs(w) < 0.1 else _fmt(w)
+    return "%.3g" % float(w) if 0 < abs(w) < 0.1 else _fmt(w)
 
 
 def _fmt_alpha(a):
-    return ("%.6f" % a).rstrip("0").rstrip(".") or "0"
+    return ("%.6f" % float(a)).rstrip("0").rstrip(".") or "0"
 
 
 # (a line of text, in em: matplotlib 3.11's font's ascent and descent, and
@@ -1745,7 +1760,7 @@ class Text(Primitive):
         return box + "".join('<text x="%s" y="%s" font-size="%s" text-anchor="%s" dominant-baseline="%s"%s%s>%s</text>' % (
             _fmt(x), _fmt(y), _fmt(fs), a, base,
             (_BOLD if bold else "") + (' fill="%s"' % _esc(color) if color else "") + (
-                ' opacity="%s"' % _fmt(float(o["alpha"])) if o.get("alpha") is not None else ""),
+                ' opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else ""),
             ' transform="rotate(%s %s %s)"' % (_fmt(-float(rot)), _fmt(p[0]), _fmt(p[1])) if rot else "", body)
             for x, y, body, base, a in texts)
 
@@ -1789,7 +1804,7 @@ class Arrow(Primitive):
         head = "M%s %sL%s %sL%s %sZ" % (_fmt(b[0]), _fmt(b[1]), _fmt(bx - uy * hw), _fmt(by + ux * hw), _fmt(bx + uy * hw), _fmt(by - ux * hw))
         dash = DASHES.get(o.get("linestyle", "-"), None)
         return '<path d="M%s %sL%s %s" stroke="%s" stroke-width="%s"%s/><path d="%s" fill="%s"/>' % (
-            _fmt(a[0]), _fmt(a[1]), _fmt(bx), _fmt(by), c, _fmt(w),
+            _fmt(a[0]), _fmt(a[1]), _fmt(bx), _fmt(by), c, _fmt_width(w),
             ' stroke-dasharray="%s"' % dash if dash else "", head, c)
 
     def describe(self):
@@ -1942,9 +1957,9 @@ class AxLine(Primitive):
             d = "M%s %sH%s" % (_fmt(P.frac(a, 0)[0]), _fmt(p[1]), _fmt(P.frac(b, 0)[0]))
         dash = DASHES.get(o.get("linestyle", "-"))
         return '<path d="%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-            d, _esc(to_color(o.get("color"), "currentColor")), _fmt(o.get("thickness", 1)),
+            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)),
             ' stroke-dasharray="%s"' % dash if dash else "",
-            ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
+            ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
 
     def describe(self):
         return "%s line at %s = %s" % ("vertical" if self.vertical else "horizontal", "x" if self.vertical else "y", _num(self.value))
@@ -4131,7 +4146,11 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
             markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold")))
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
-    return "".join(body), desc
+    body = "".join(body)
+    if not _FOR_PDF and ' text-decoration="overline"' in body:
+        from _pdf import draw_bars
+        body = draw_bars(body)
+    return body, desc
 
 
 def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):
@@ -4391,15 +4410,30 @@ def save_svg(svg, filename):
         f.write(svg)
 
 
+def save_name(filename):
+    """The path a picture is saved to and its lower-case extension, as Sage
+    reads them (os.path.splitext: '.pdf' and 'a.b/x' have none). Sage writes
+    a name without one as NAME.sobj; no such file here, and nothing is
+    written to NAME itself, which may be another file."""
+    import os
+    name = os.fspath(filename)
+    if isinstance(name, bytes):
+        return name, None  # (Sage takes no extension given as bytes)
+    ext = os.path.splitext(name)[1].lower()
+    if not ext:
+        raise NotImplementedError("saving a picture as %r (Sage's .sobj files) is not available in Sagebrush: "
+                                  "give the file name an extension, such as .svg" % (name + ".sobj"))
+    return name, ext[1:]
+
+
 def save_figure(svg, filename, dpi=None, transparent=False):
     """Sage's Graphics.save: SVG, vector PDF, or PNG at dpi pixels per inch.
     Unknown extensions raise ValueError."""
-    if filename is None:
-        raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
-    name = filename if hasattr(filename, "write") else str(filename)
-    ext = name.rsplit(".", 1)[-1].lower() if isinstance(name, str) and "." in name else "svg"
-    if ext == "svg":
+    if hasattr(filename, "write"):
         return save_svg(svg, filename)
+    name, ext = save_name(filename)
+    if ext == "svg":
+        return save_svg(svg, name)
     if ext == "pdf":
         from _pdf import figure_pdf
         data = figure_pdf(svg, transparent)
