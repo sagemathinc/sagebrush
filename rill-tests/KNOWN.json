@@ -870,6 +870,11 @@
    "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
    "sha256": "699f9aebc89b1aac77d006690ddb2bd3a9612b3a5e8029e932f58b56a49cdfc0"
   },
+  "rill-tests/table/test_7.R#tab7-local-primitive-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "af98a4c958ae9cc675db8d248af06aef7bbd5b2bf4f7676fec1169a842a909f0"
+  },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",

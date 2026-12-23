@@ -402,17 +402,19 @@ def _as_method_steps(call, steps):
 def _refuse_methods(sess, values, direct):
     """A table's methods the program defines, which R's pretty() runs: refused (its arguments are forced here, after
     eval.py's check)."""
-    from .tables import is_table, refuse_own_methods
-    for v in values:
-        if is_table(v):
-            refuse_own_methods(sess, "pretty", v, direct)
+    from .values import has_class
+    for name, v in values.items():
+        if has_class(v, "table"):
+            # (tables.py is loaded for a table only)
+            from .tables import refuse_own_methods
+            refuse_own_methods(sess, "pretty", v, direct, [name])
 
 
 def _pretty_steps(sess, call, args, callback):
     x = yield from _forced(args, ("x",))
     x = x.get("x")
     from .values import has_class
-    _refuse_methods(sess, (x,), True)
+    _refuse_methods(sess, {"x": x}, True)
     if has_class(x, "Date"):
         # (R 4.5.3 dispatches to pretty.Date, calendar breaks as Dates: pretty(as.Date(c("2021-01-01",
         # "2024-01-01")), n = 3) is the four years' first days; refused until that is fitted, not answered in days)
@@ -426,7 +428,7 @@ def _pretty_steps(sess, call, args, callback):
     call = callback.frame_call = method_call(call, "pretty.default")
     callback.frame_names = (*callback.frame_names, "pretty.default")
     a = yield from _forced(args, _FORMALS)
-    _refuse_methods(sess, a.values(), False)
+    _refuse_methods(sess, a, False)
     n, min_n, s, h, f, ec, fm = _args(sess, call, a)
     ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm, lambda m: sess.warn(m, call))
     # (the setting to 0 goes by eps.correct as given, the moving out by its integer: see the module's notes)

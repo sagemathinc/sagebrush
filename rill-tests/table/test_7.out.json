@@ -55,6 +55,24 @@
    "stdout": "[1] 2\n[1] 2\n[1] 2\n"
   },
   {
+   "id": "tab7-unused-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5\n[1] 2 1\n[1] 1.5\n[1] 1 2\n   \ng   [,1]\n  a    3\n  b    2\n"
+  },
+  {
+   "id": "tab7-local-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"1\" \"1\"\n[1] 1\n[1] 1 2 3\n\n1 2 3 \n1 1 1 \n   \n    [,1] [,2]\n  1    1    2\n  2    1    2\n  3    1    2\n"
+  },
+  {
+   "id": "tab7-local-primitive-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5 6 7 8 9\n"
+  },
+  {
    "id": "tab7-as-numeric-table",
    "status": 0,
    "stderr": "",

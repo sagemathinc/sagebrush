@@ -26,42 +26,110 @@ USE_NA = ("no", "ifany", "always")
 GROUP_BYTES = 192
 
 
-# The other generics R's own function of each of base.TABLE_BUILTINS was seen to call on a table: a method for class
-# "table" that reports itself was defined for each generic of s3.DISPATCHES and some more, and each builtin called on
-# seven tables (R 4.5.3; the main ones in rill-tests/table/test_7.R, tab7-own-*).  A program's own such method is refused.
+# The other generics R's own function of each of base.TABLE_BUILTINS runs a program's method of on a table, by the
+# argument the table is ("" for any): seen in R 4.5.3 with one method at a time that reports itself, for each generic
+# of s3.DISPATCHES and some more, on eight tables and every builtin (the main ones in rill-tests/table/test_7.R,
+# tab7-own-*).  Each stands for its group's method too ("/" for Ops); _more() has those that depend on more.
 _TEXT = "as.character as.vector "
-CONSULTED = {k: v.split() for ks, v in (
-    ("as.character", "as.vector"), ("IQR", "as.double"), ("as.formula formula", "formula"), ("terms", "terms $"),
-    ("nrow ncol", "dim"), ("nlevels", "levels"), ("outer %o%", "as.vector dim dimnames length rep"),
-    ("prop.table proportions", "Ops Summary as.array c dim dimnames length"),
-    ("match %in%", _TEXT + "length mtfrm"), ("mean", "anyNA dim is.na is.numeric length"), ("as.numeric", "as.double"), ("rev", "dim length"),
-    ("order", "dim is.na is.numeric length names xtfrm"), ("paste paste0 tolower toupper trimws", _TEXT),
-    ("substr", _TEXT + "as.integer"), ("substring", _TEXT + "as.integer length"), ("pretty", "Ops as.double"),
-    ("nclass.Sturges seq_along", "length"), ("rep_len", "rep"),
-    ("seq", "is.finite length"),
-    ("table", _TEXT + "anyNA c is.na length mtfrm names unique"),
-    ("printCoefmat", "Math Ops as.matrix dim dimnames format is.finite is.na is.nan"),
-    ("barplot", "Ops Summary c cbind dim dimnames is.numeric length mean names rep")) for k in ks.split()}
+CONSULTED = {k: {a: g.split() for a, g in v.items()} for ks, v in (
+    ("as.character", {"": "as.vector"}), ("as.numeric IQR", {"": "as.double"}), ("rev", {"": "dim length"}),
+    ("as.formula formula", {"": "formula"}), ("terms", {"": "terms $"}), ("nrow ncol", {"": "dim"}),
+    ("nlevels", {"": "levels"}), ("outer %o%", {"": "dim dimnames"}), ("match %in%", {"": _TEXT + "length mtfrm"}),
+    ("order", {"": "is.numeric length xtfrm"}), ("substr", {"start": "as.integer", "stop": "as.integer"}),
+    ("substring", {"first": "as.integer length", "last": "as.integer length"}),
+    ("pretty", {"x": "as.double", "n": "%/%"}), (".pretty", {"x": "as.double"}), ("seq", {"": "length"}),
+    ("nclass.Sturges seq_along", {"": "length"}), ("rep_len", {"x": "rep"}),
+    ("mean", {"x": "is.numeric", "trim": "is.numeric length > >="}),
+    ("table", {None: _TEXT + "length names unique", "exclude": _TEXT + "c length mtfrm"}),
+    ("barplot", {"height": "dim", "names.arg": _TEXT + "length", "space": "* + cumsum length",
+                 "width": "is.numeric length mean rep"})) for k in ks.split()}
 
 
-def refuse_own_methods(sess, name, v, direct=True, more=False):
+_FROM_CALL = frozenset(("seq_along", "as.numeric", "formula", "terms"))
+_DEPENDS = frozenset(("paste paste0 tolower toupper trimws substr substring mean order table outer %o% prop.table "
+                      "proportions seq printCoefmat barplot").split())
+
+
+def _is_flag(v, flag):
+    return isinstance(v, RVector) and v.type == "logical" and v.data == [flag]
+
+
+def _more(name, at, given, v):
+    """The generics of CONSULTED's kind that depend on the call's other arguments (given, by name), or on v's type
+    and size; at: the names of the arguments v is."""
+    text, two, one = v.type == "character", len(v.attrs["dim"].data) == 2, len(v.data) == 1
+    if name in ("paste", "paste0", "tolower", "toupper", "trimws") or \
+            name in ("substr", "substring") and at & {"x", "text"}:
+        # (a table of strings is taken as it is)
+        return ["as.character", "as.vector"] if not text else ["length"] if name == "substring" else []
+    if name == "mean" and "na.rm" in at and v.type == "logical":
+        return ["length"]
+    if name == "mean" and "x" in at and not text:
+        if _is_flag(given.get("na.rm"), True):
+            # (what is left without NA has the class still where it is more than one of a single extent)
+            left = sum(e is not None and e == e for e in v.data) > 1 and not two
+            return ["dim", "is.na"] + (["length"] + (["anyNA"] if "trim" in given else []) if left else [])
+        return ["length"] + (["anyNA", "is.na"] if "trim" in given else [])
+    if name == "order" and v.type in ("character", "logical"):
+        return ["dim", "is.na", "names"]
+    if name == "table" and None in at:
+        use = given.get("useNA")
+        nas = "exclude" in given or use is not None and getattr(use, "data", None) != ["no"]
+        return (["anyNA", "is.na"] if nas else []) + (["mtfrm"] if text and "exclude" in given else [])
+    if name in ("outer", "%o%"):
+        fun = given.get("FUN")
+        product = fun is None or not (isinstance(fun, RClosure) or isinstance(fun, RVector) and fun.data != ["*"])
+        return (["as.vector"] if product else []) + (["length", "rep"] if fun is not None else [])
+    if name in ("prop.table", "proportions"):
+        if given.get("margin", NULL) is NULL:
+            return ["sum", "/"]
+        if "x" in at:
+            m = getattr(given["margin"], "data", None)
+            if m and isinstance(m[0], (int, float)) and m[0] > len(v.attrs["dim"].data):
+                # (R's error, before the proportions)
+                return ["as.matrix" if two else "as.array", "dim", "dimnames"]
+        return ["/", "as.matrix" if two else "as.array", "as.vector", "dim", "dim<-", "dimnames"] if "x" in at else \
+            ["%in%", "c", "length", "Ops"]
+    if name == "seq":
+        if not one:
+            return ["dim"] if "length.out" in at else []
+        out = ["is.finite"]
+        if len(given) > 2 or given.keys() & {"by", "length.out", "along.with"}:
+            out += ["Ops", "*", "+", "-", "/", "<", ">", "==", "abs", "ceiling", "as.integer", "as.double", "max", "rep"]
+        return out
+    if name == "printCoefmat":
+        return ["dim"] + (["!=", "abs", "round", "as.matrix", "dimnames", "format", "is.finite", "is.na", "is.nan"]
+                          if two else [])
+    if name == "barplot" and "height" in at:
+        labels, beside = "names.arg" not in given and not _is_flag(given.get("plot"), False), given.get("beside")
+        if not two:
+            return ["cbind"] + (["names"] if labels else [])
+        if beside is None or _is_flag(beside, False):
+            return ["as.matrix", "dim<-", "dimnames"]
+        return ["*", "+", "range", "c"] + (["dimnames"] if labels else [])
+    return []
+
+
+def refuse_own_methods(sess, name, v, direct=True, at=(), given=None):
     """Refuse builtin name's call with table v among its arguments where the program defines a method R runs: name's
-    own, or its group's, when v is the argument R looks at (direct), or one of CONSULTED (more: with arguments that make mean() and seq() call others)."""
+    own, or its group's, when v is the argument R looks at (direct), or one it consults."""
     from .dispatch import refuse_own_method
     from .s3 import DISPATCHES, GROUP
-    generics = list(CONSULTED.get(name, ()))
+    classes, generics = v.attrs["class"].data, []
     if direct and name in DISPATCHES:
-        generics += [name, GROUP.get(name)]
-    if more:
-        # (trim =, and by = or length.out =: the same trace)
-        generics += {"mean": ["Ops"], "seq": ["Math", "Ops", "as.double", "as.integer", "dim"]}[name]
+        for g in (name, GROUP.get(name)):
+            if g is not None:
+                refuse_own_method(sess, g, classes)
+    if name in CONSULTED:
+        generics += [g for a, gs in CONSULTED[name].items() if a == "" or a in at for g in gs]
+    if name in _DEPENDS:
+        generics += _more(name, set(at), given or {}, v)
+    # (the primitives, and the functions that are generics themselves, see a method where they are called)
+    outside = name not in _FROM_CALL
     for g in generics:
-        if g is not None:
-            refuse_own_method(sess, g, v.attrs["class"].data)
-            if g in ("Ops", "Math", "Summary") and g != GROUP.get(name):
-                for member, group in GROUP.items():
-                    if group == g:
-                        refuse_own_method(sess, member, v.attrs["class"].data)
+        refuse_own_method(sess, g, classes, outside)
+        if g in GROUP:
+            refuse_own_method(sess, GROUP[g], classes, outside)
 
 
 def check_builtin(sess, f, e, args, v):
@@ -78,13 +146,13 @@ def check_builtin(sess, f, e, args, v):
         return
     if f is sess.builtins.get("dimnames<-"):
         return
-    if GROUP.get(name) == "Ops":
+    if len(args) == 1:
+        direct = True
+    elif GROUP.get(name) == "Ops":
         direct = any(a is v for _, a in args[:2])
     else:
         direct = args[position(name, e) if len(e.args) == len(args) else 0][1] is v
-    more = name == "mean" and any(n not in ("x", "na.rm") for n, _ in args[1:]) or \
-        name == "seq" and (len(args) > 2 or any(n not in (None, "", "from", "to") for n, _ in args))
-    refuse_own_methods(sess, name, v, direct, more)
+    refuse_own_methods(sess, name, v, direct, [n for n, a in args if a is v], dict(args))
     # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
     # cells reversed, R 4.5.3)
     if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f and \

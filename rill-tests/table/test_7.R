@@ -32,6 +32,30 @@ mean.table <- function(x, ...) 99
 mean(1:3, na.rm = table(1))
 Ops.table <- function(e1, e2) 99
 mean(1:3, na.rm = table(1))
+#-- tab7-unused-methods
+anyNA.table <- function(x, ...) 99
+mean(table(c(1, 1, 2)))
+names.table <- function(x) "n"
+order(table(c(1, 1, 2)))
+Ops.table <- function(e1, e2) 99
+mean(table(c(1, 1, 2)), na.rm = TRUE)
+seq(table(c("a", "b", "a")))
+as.vector.table <- function(x, ...) 99
+outer(table(g = c("a", "b", "a")), 1, "+")
+#-- tab7-local-methods
+f <- function(t) { as.character.table <- function(x, ...) "hi"; paste(t) }
+f(table(1:3))
+f <- function(t) { length.table <- function(x) 9L; mean(t) }
+f(table(1:3))
+f <- function(t) { xtfrm.table <- function(x) 3:1; order(t) }
+f(table(1:3))
+f <- function(t) { dim.table <- function(x) NULL; print(t) }
+f(table(1:3))
+f <- function(t) { as.vector.table <- function(x, mode) 1; outer(t, 1:2) }
+f(table(1:3))
+#-- tab7-local-primitive-refused
+f <- function(t) { length.table <- function(x) 9L; seq_along(t) }
+f(table(1:3))
 #-- tab7-as-numeric-table
 as.numeric.table <- function(x, ...) 99
 as.numeric(table(1))
