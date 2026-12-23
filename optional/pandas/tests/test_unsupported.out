@@ -895,3 +895,15 @@ dtype: int64
 !! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-missing-na-value
 !! NotImplementedError: pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset
+== merge.column-refusal
+!! NotImplementedError: pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset
+== to_csv.empty-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== to_csv.duplicate-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== to_csv.assigned-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== merge.refusal-class
+[True, False, True]
+== to_csv.refusal-class
+[True, False, True]

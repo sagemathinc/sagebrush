@@ -9,7 +9,7 @@
 == unique
 True
 == count
-(404, 402)
+(408, 406)
 == missing
 []
 == extra

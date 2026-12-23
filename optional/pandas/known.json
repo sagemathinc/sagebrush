@@ -2020,6 +2020,26 @@
       "case": "csv.dtype-narrow-position-usecols-index",
       "message": "pandas.read_csv(dtype={position: float32 or a smaller integer} with usecols= and index_col=) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas makes an index column cast to float32 or a smaller integer its own way (an int64 RangeIndex for consecutive integers, numeric missing-value markers applied after the cast, positions among usecols); Sagebrush refuses it before building the frame rather than give an index of another dtype or values"
+    },
+    {
+      "case": "merge.column-refusal",
+      "message": "pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.merge remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.empty-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.duplicate-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.assigned-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
     }
   ],
   "value_divergences": [
