@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -573,6 +574,39 @@ test("runSmoke: a run that doesn't end is killed and has failed; every request o
   assert.equal(s.status, 1);
   const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
   assert.ok(calls.length === 11 && calls.every((c) => /--max-time 15 /.test(c)), calls.join("\n"));
+});
+
+test("smoke-dev.sh: an answer that stalls or breaks off after its status and first bytes fails, for every request", async () => {
+  const answers = { "/s/aaaaaaaaaaaa": [200, "<!doctype html>"], [`/pkgset/${"0".repeat(64)}.json`]: [404, "no such package file"], "/katex/katex.min.css": [200, "katex"],
+    "/icons/icon-192.png": [200, "PNG"], "/api/share/me": [401, "sign in first"], "/api/sync/v1/account": [403, "cross-site request"] };
+  let how, asked = 0;
+  const server = createServer((req, res) => {
+    asked++;
+    const [status, text] = answers[req.url] ?? [404, ""];
+    res.writeHead(status, how === "whole" ? {} : { "content-length": 1000 });
+    if (how === "whole") return res.end(text);
+    res.write(text, () => { if (how === "broken") setTimeout(() => res.destroy(), 50); });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  // (the real curl, asking this server instead of the site, with a shorter limit)
+  const dir = mkdtempSync(join(tmpdir(), "smoke-"));
+  const curl = spawnSync("bash", ["-c", "command -v curl"], { encoding: "utf8" }).stdout.trim();
+  const run = (what, limit) => {
+    how = what; asked = 0;
+    wfs(join(dir, "curl"), `#!/bin/bash\na=("\${@/#https:\\/\\/dev.sagebrush.space/http://127.0.0.1:${server.address().port}}")\nexec "${curl}" "\${a[@]}" --noproxy '*' --max-time ${limit}\n`, { mode: 0o755 });
+    return new Promise((done) => execFile("bash", [new URL("./smoke-dev.sh", import.meta.url).pathname], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } }, (e, out) => done({ code: e ? e.code : 0, asked, ok: out.match(/^smoke ok/gm)?.length ?? 0, out })));
+  };
+  try {
+    const good = await run("whole", 15);
+    assert.deepEqual([good.code, good.asked, good.ok], [0, 6, 6], good.out);
+    for (const [what, limit, rc] of [["stalled", 0.5, 28], ["broken", 15, 18]]) {
+      const r = await run(what, limit);
+      assert.deepEqual([r.code, r.ok, r.out.match(new RegExp(`curl exited ${rc}\\)`, "g"))?.length], [1, 0, 6], r.out);
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test("siteState: the floors must read; the stamp is optional unless needed; a malformed 200 is never 'no stamp'", async () => {
