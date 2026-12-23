@@ -3714,10 +3714,10 @@ def _formula_method_args(sess, call, args, fn="boxplot"):
             at = 0
             args = [(args[0][0], force_arg(sess, args[0][1]))] + list(args[1:])
         if not args or not is_formula(args[0][1]):
-            if fn == "plot":
-                raise NotSupported("plot() without x")
-            err = RError('argument "x" is missing, with no default', _method_call("boxplot.default", call))
-            err.frames = ["boxplot", "boxplot.default"]
+            # (boxplot-formula-by-name-second, -not-one; plot-no-arguments, plot-only-named, plot-y-only, whose "Calls:"
+            # line has one more name in R, left out here: design/rill.md §14)
+            err = RError('argument "x" is missing, with no default', _method_call(fn + ".default", call))
+            err.frames = [fn, fn + ".default"]
             raise err
     elif not is_formula(args[at][1]):
         return args
