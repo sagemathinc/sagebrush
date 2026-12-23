@@ -1414,6 +1414,10 @@ def _summary_digits(v):
     return e, RVector("integer", [int(e)])
 
 
+# the characters a cell of a data frame's summary has room for in the reservation (a number at 22 digits)
+CELL_CHARS = 24
+
+
 def _summary_df(sess, df, digits, maxsum, qtype, call):
     """summary.data.frame: each column's summary as cells "name:value  ", the names and the values padded to their
     widest, under its name centred over the colon; a "table" of strings, NA where a column has fewer cells."""
@@ -1436,7 +1440,8 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
             k = len(levels) if maxsum is not MISSING else min(len(levels), 7)
             rows, text = max(rows, k + 2), text + (k + 2) * ESCAPE_BOUND * max([len(s or "") for s in levels] + [0])
     with mem.reserve(rows * len(df.data), "character", (longest, "double"), (rows * len(df.data), "character"),
-                     (7 * len(df.data), "double"), extra_bytes=2 * CHAR_BYTES * text):
+                     (7 * len(df.data), "double"),
+                     extra_bytes=2 * CHAR_BYTES * text + CELL_CHARS * CHAR_BYTES * (rows + 1) * len(df.data)):
         return _summary_df_cells(sess, df, digits, m, qtype, call, [], [])
 
 
@@ -1510,12 +1515,13 @@ def _column_strings(sess, kind, v, digits):
 
 def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     from . import fmt
+    from .strings import CHAR_BYTES
     # (every column is summarised before one is formatted: "sum-frame-error-order")
     parts = [_column_summary(sess, col, m, qtype, call) for col in df.data]
     nrow = max([len(names) for names, _, _ in parts] + [0])
     for (names, kind, v), head in zip(parts, df.attrs["names"].data):
-        # (the strings are in _summary_df's reservation, a cell's short text each)
-        with mem.covered(len(names) * mem.ELEMENT_BYTES["character"]):
+        # (these strings are in _summary_df's reservation, but for characters past CELL_CHARS a cell)
+        with mem.covered(len(names) * mem.ELEMENT_BYTES["character"] + CELL_CHARS * CHAR_BYTES * (len(names) + 1)):
             vals = _column_strings(sess, kind, v, d) if names else [""]
         if not names:
             # (a factor without levels or NA: its one cell is "NULL:  ", shown only when another column has rows,

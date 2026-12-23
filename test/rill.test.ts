@@ -3630,8 +3630,8 @@ cases = {
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
   # (summary of a data frame: one column's copy as floats at a time, nine cells a column as text and with
-  # their labels, and its seven numbers)
-  "summary(dz)": 50 * 64 + 2 * 9 * 136 + 7 * 64,
+  # their labels, its seven numbers, and room for 24 characters a cell, the longest twice)
+  "summary(dz)": 50 * 64 + 2 * 9 * 136 + 7 * 64 + 24 * 4 * 10,
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,
