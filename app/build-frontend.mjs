@@ -11,8 +11,8 @@
 // app served something else for a chunk and every Sage cell failed ("not
 // the chunk this worker was built with", the app workflow from 5ba5afdd on).
 // The pinned zone data (web/tzdata-chunks.mts) is checked the same way: the
-// index the worker names, by its SHA-256, and each zone file the index names,
-// by its own, with nothing else in lib/tzdata.
+// index the worker names, by its SHA-256, and each pack of zones the index
+// names, by its own, with nothing else in lib/tzdata.
 //
 //   node app/build-frontend.mjs              build app/dist, then check it
 //   node app/build-frontend.mjs --check DIR  check DIR only (web/test-app-frontend.mjs)
@@ -110,7 +110,7 @@ for (const [f, want] of named) {
 }
 // The pinned zone data: the index the worker's manifest names ({file:
 // "lib/tzdata/index-<sha256>.json", sha256: ...}) with that SHA-256, and each
-// zone file its index names (lib/tzdata/<sha256>.tzif) with its own
+// pack of zones its index names (lib/tzdata/<sha256>.tzif) with its own
 const tzRef = worker.match(/tzdata:\s*\{\s*file:\s*"(lib\/tzdata\/index-[0-9a-f]{64}\.json)",\s*sha256:\s*"([0-9a-f]{64})"/);
 const tzFiles = new Set();
 let zones = 0;
@@ -223,4 +223,4 @@ if (bad.length) {
   console.error(`${checkOnly ? out : "app/dist"}: the worker and its library chunks do not match:\n  ` + bad.join("\n  "));
   process.exit(1);
 }
-console.log(`${checkOnly ? out : "app/dist"}: the notebook page for the app (the worker's ${named.size} library chunks, ${tzRef ? `its zone data's index and ${tzFiles.size - 1} zone files for ${zones} zones` : "no zone data"}, and the ${refs.size} files the page names checked, ${relRefs.size} by a relative path; the Terminal's set with ${shellPkgs} package${shellPkgs === 1 ? "" : "s"}; the examples gallery with ${examples})`);
+console.log(`${checkOnly ? out : "app/dist"}: the notebook page for the app (the worker's ${named.size} library chunks, ${tzRef ? `its zone data's index and ${tzFiles.size - 1} packs for ${zones} zones` : "no zone data"}, and the ${refs.size} files the page names checked, ${relRefs.size} by a relative path; the Terminal's set with ${shellPkgs} package${shellPkgs === 1 ? "" : "s"}; the examples gallery with ${examples})`);

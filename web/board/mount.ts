@@ -572,7 +572,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         // diff against on approval. Never sync held code. Retire a language
         // when its last item goes, even if there's no Run button left.
         if (code) {
-          code.hold(sameBoard && !stoppedHere ? order : []);
+          code.hold(sameBoard && !stoppedHere ? order : [], d.seed);
           board.setCode(board.code);
         }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);

@@ -72,13 +72,12 @@ test("string, char and cellstr of datetimes, durations and calendar durations, i
   ]);
 });
 
-test("string of NaT or NaN and non-English locales are refused with a clear error", () => {
+test("string of NaT is a missing string, and non-English locales are refused with a clear error", () => {
   assert.deepEqual(lines([
-    "try, string([datetime(2020,6,1) NaT]), catch e, disp(e.message), end",
+    "s = string([datetime(2020,6,1) NaT]); disp(s), disp(s == s)",
     "try, string(datetime(2020,1,1),'dd MMM',\"fr_FR\"), catch e, disp(e.message), end",
   ].join("\n")), [
-    "string of a datetime array with NaT or NaN values (<missing> strings) is not supported in Sagebrush yet; char and "
-    + "cellstr show them as text.",
+    "\"01-Jun-2020\"    <missing>", "1   0",
     "Locale 'fr_FR' is not supported in Sagebrush: only English locales ('en_US', 'system').",
   ]);
 });
@@ -103,4 +102,48 @@ test("text conversion follows the display's zero unit, the Format checks and nam
     "2024",
     "A calendarDuration format without m, d and t ('ym') is not supported in Sagebrush yet.",
   ]);
+});
+
+test("texts compared together are read in one format, never day-first and month-first in one array", () => {
+  assert.deepEqual(lines([
+    "t = datetime(2014,5,31,'Format','yyyy-dd-MM');",
+    "try, t == {'2014-05-10','2014-05-31'}, catch e, disp(e.message), end",
+    "try, t == '2014-05-31', catch e, disp(e.message), end",
+    "t = datetime(2014,5,9); disp(t == {'2014-05-09','2014-05-10'})",
+    "try, t == {'2014-05-09','09-May-2014'}, catch e, disp(e.message), end",
+    "try, t == ['2014-';'05-09'], catch e, disp(e.message), end",
+    "disp([isequal(t,\"2014-05-09\",'09-May-2014'), isequal(\"2014-05-09\",t,'09-May-2014'), isequal('2014-05-10',t,t)])",
+  ].join("\n")), [
+    "Unable to read the text '2014-05-31' as a datetime in the format 'yyyy-dd-MM'.",
+    "Unable to read the text '2014-05-31' as a datetime in the format 'yyyy-dd-MM'.",
+    "1   0",
+    "Unable to read the text '2014-05-09' as a datetime in the format 'dd-MMM-uuuu'.",
+    "Text compared with a datetime must be a character vector, a string array or a cell array of character vectors.",
+    "1   1   0",
+  ]);
+});
+
+test("split refuses a remainder that no unit asked for holds", () => {
+  assert.deepEqual(lines([
+    "t = calmonths([24 12]) + caldays(14);",
+    "[y,w] = split(t,{'years','weeks'}); disp([y w]), disp(split(t,'months'))",
+    "try, split(calmonths(15),'years'), catch e, disp(e.message), end",
+    "try, split(caldays([7 8]),'weeks'), catch e, disp(e.message), end",
+    "disp(split(calmonths([24 NaN]),'years'))",
+  ].join("\n")), [
+    "2     1     2     2",
+    "24    12",
+    "split: the calendar durations have months left over that the units asked for don't hold; Sagebrush does not drop them. Ask for 'months' too.",
+    "split: the calendar durations have days left over that the units asked for don't hold; Sagebrush does not drop them. Ask for 'days' too.",
+    "2   NaN",
+  ]);
+});
+
+test("split of negative and NaN calendar durations", () => {
+  const out = lines([
+    "t = [calmonths(-14)+caldays(-3), calmonths(NaN), calmonths(14)+caldays(3)+hours(-1.5)];",
+    "[m,d,h] = split(t,{'months','days','time'}); disp(m), disp(d), disp(hours(h))",
+    "[y,m] = split(calmonths(-14),{'years','months'}); disp([y m]), [w,d] = split(caldays(-17),{'weeks','days'}); disp([w d])",
+  ].join("\n"));
+  assert.deepEqual(out.map((l) => l.split(/\s+/).map(Number)), [[-14, NaN, 14], [-3, NaN, 3], [0, NaN, -1.5], [-1, -2], [-2, -3]]);
 });
