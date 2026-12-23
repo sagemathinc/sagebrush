@@ -1811,9 +1811,11 @@ class NumberFieldElement(_RationalValue):
             1
         """
         K = self._K
-        if hasattr(K, "_cyclotomic_order"):
+        if not any(self._c[1:]):
+            return self  # (a rational number, in any field)
+        if _cyclo_order(K) is not None:
             # Complex conjugation sends a root of unity to its inverse.
-            z = K.gen() ** (K._cyclotomic_order - 1)
+            z = K.gen() ** (_cyclo_order(K) - 1)
             value = K(0)
             for c in reversed(self._c):
                 value = value*z + c
