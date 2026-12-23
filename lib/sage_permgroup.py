@@ -428,7 +428,8 @@ class PermutationGroupElement:
         t = sorted((len(c) for c in self.cycle_tuples(singletons=True)), reverse=True)
         if not singletons:
             t = [l for l in t if l > 1]
-        return [_Int(l) for l in t]
+        from _sage_combinat import Partition
+        return Partition(t)
 
     def order(self):
         """The order of the permutation.
