@@ -548,7 +548,12 @@ class RandomState:
     def seed(self, seed=None):
         if not isinstance(self._bit_generator, MT19937):
             raise TypeError("can only re-seed a MT19937 BitGenerator")
-        self._bit_generator._legacy_seeding(seed)
+        if type(seed) is int and 0 <= seed < 2**32:
+            # (the common seed, at once)
+            _r.mt19937_legacy_seed(self._g, seed)
+            self._bit_generator._seq = None
+        else:
+            self._bit_generator._legacy_seeding(seed)
         _r.set_gauss(self._aug, 0, 0.0)
 
     def get_state(self, legacy=True):
