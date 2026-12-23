@@ -136,6 +136,26 @@ try {
   k = await ctrl("V", "KeyV", 86);
   ok(k?.key === "V" && k.ctrl && k.prevented === false, `Ctrl+V with Caps Lock ("V"): left to the browser, its paste (${JSON.stringify(k)})`);
   ok(await until(`${LAST} === ">>> xyzSELECTME + 1SELECTME"`, 10000), `...the copied word pasted again (${JSON.stringify(await ev(LAST))})`);
+
+  // a notebook in GNU R, a fallback runtime: the console runs R, Sagebrush's own, and says so (#12596)
+  await send("Page.navigate", { url: base });
+  ok(await until(ready, 60000), "the page is up again");
+  await ev(`(sagebrush.notebook.load({ mode: "gnur", cells: [{ id: "r1", code: "" }] }), document.querySelector('#consolebtn').click(), 1)`);
+  ok(await until("/console ready/.test(document.querySelector('#status').textContent)", 60000) && await waitPrompt(">>>"), "the Console with a GNU R notebook");
+  ok(/The console runs Sagebrush's own R, not .*GNU R/.test((await screen()).replace(/\n/g, " ")), `...says which R it runs (${JSON.stringify(await screen())})`);
+  await type("c(1, 2)");
+  await waitPrompt(">>>");
+  ok(/\[1\] 1 2/.test(await screen()), `...and runs it: c(1, 2) (${JSON.stringify(await screen())})`);
+  // the notebook's language changed with the Console open: said before the next line runs, once
+  const count = async (re) => ((await screen()).replace(/\s+/g, " ").match(re) ?? []).length, flat = async () => JSON.stringify(await screen());
+  await ev("sagebrush.notebook.setMode('octave'), 1");
+  await type("1 + 1"); await waitPrompt(">>>");
+  ok(await count(/The console runs Sagebrush's own MATLAB, not /g) === 1, `the notebook now GNU Octave's: said (${await flat()})`);
+  await type("2 + 2"); await waitPrompt(">>>");
+  ok(!/The console runs/.test((await screen()).split("2 + 2").pop()), `...and not again at the next line (${await flat()})`);
+  await ev("sagebrush.notebook.setMode('r'), 1");
+  await type("c(3, 4)"); await waitPrompt(">>>");
+  ok(await count(/runs the notebook's own language again/g) === 1 && /\[1\] 3 4/.test(await screen()), `Sagebrush's own R: the notice is taken back (${await flat()})`);
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
