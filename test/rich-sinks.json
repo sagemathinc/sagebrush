@@ -116,6 +116,10 @@
    "owner": "host",
    "role": "host"
   },
+  "web/notebook/notebook.js :: remoteRuns :: const at = (to.cell.el.classList.contains(\"rendered\") && to.cell.md.querySelectorAll(HEADINGS)[to.n]) || to.cell.el; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: renderMd :: if (cell.md.querySelector(\".math\")) typesetMath(cell.md); #0": {
    "owner": "phase-2",
    "role": "host"
@@ -394,6 +398,11 @@
   "web/latex/interact.ts :: showOuts :: function showOuts(iid: number) { const st = states.get(iid); if (st && st.outs !== null) for (const w of copies(iid)) { const o = w.querySelector(\".si-outs\"); if (o) o.innerHTML = st.outs; } } #0": {
    "kind": "rich",
    "owner": "phase-3",
+   "readers": []
+  },
+  "web/notebook/heading-links.js :: headingOf :: t.innerHTML = render(cell); #0": {
+   "kind": "rich",
+   "owner": "phase-2",
    "readers": []
   },
   "web/notebook/notebook.js :: addCell :: el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\"><span class=\"n\">[ ]</span><button class=\"runb\" data-a=\"run\" draggable=\"false\">▶</button></div>` #0": {
