@@ -10,7 +10,12 @@ const PAPER = { letter: [215.9, 279.4], legal: [215.9, 355.6], executive: [184.1
 //  12pt))
 const UNIT = { pt: 1, mm: MM, cm: 10 * MM, in: IN, bp: IN / 72, pc: 12, dd: 1238 / 1157, cc: 12 * 1238 / 1157, sp: 1 / 65536 };
 const QUAD = { 10: 10, 11: 10.95, 12: 11.74988 }, XH = { 10: 4.30554, 11: 4.71457, 12: 5.16667 };
-function len(s, pt) {
+function len(s, pt, size = [0, 0]) {
+  // (\dimexpr's sums, each term a length or a number times one; and a part of the class's own paper)
+  const e = /^\s*\\dimexpr\b([^()\\*/]*(?:\\paper(?:width|height)[^()\\*/]*)*)(?:\\relax)?\s*$/.exec(s ?? "");
+  if (e) { let t = 0; for (const x of e[1].match(/[+-]?[^+-]+/g) ?? [""]) { const v = len(x, pt, size); if (v == null) return null; t += v; } return t; }
+  const q = /^\s*([+-]?)\s*(\d*\.?\d*)\s*\\paper(width|height)\s*$/.exec(s ?? "");
+  if (q && q[2] !== ".") return (q[1] === "-" ? -1 : 1) * (q[2] ? +q[2] : 1) * size[q[3] === "width" ? 0 : 1];
   const m = /^\s*([+-]?)\s*(\d+\.?\d*|\.\d+)\s*([a-z]{2})\s*$/i.exec(s ?? "");
   if (!m) return null;
   const u = m[3].toLowerCase(), f = u === "em" ? QUAD[pt] ?? pt : u === "ex" ? XH[pt] ?? pt * 0.43 : UNIT[u];
@@ -37,7 +42,10 @@ export function install() {
     // ---- geometry: its options in order, a later one over an earlier, a Boolean as true, =true or =false; the class's
     //  options without a value first (a global option is geometry's too: a paper, twoside, landscape), and reset back
     //  to them
-    const L = (v) => (v == null ? null : len(v, c.pt)), on = (v) => v == null || v === "true";
+    const L = (v) => (v == null ? null : len(v, c.pt, c.size)), on = (v) => v == null || v === "true";
+    // (a paper by its name stands upright; one of its sides set, an unread one said (bad))
+    const named = (s, n) => { s.size = PAPER[n].map((x) => x * MM); s.lies = false; s.bad = [false, false]; };
+    const read = (s, i, v) => { const x = L(v), ok = x > 0; s.bad = s.bad.map((b, k) => (k === i ? !ok : b)); return ok ? x : s.size[i]; };
     const step = (s, key, v) => {
       let m;
       switch (key) {
@@ -56,10 +64,10 @@ export function install() {
         case "ignoreheadfoot": if (on(v)) s.head = s.foot = false; break;
         case "ignoremp": if (on(v)) s.mp = false; break;
         case "ignoreall": if (on(v)) s.head = s.foot = s.mp = false; break;
-        case "paper": case "papername": if ((m = /^(\w+)paper$/.exec(v ?? "")) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; } break;
-        case "paperwidth": s.size = [L(v) ?? s.size[0], s.size[1]]; s.named = false; break;
-        case "paperheight": s.size = [s.size[0], L(v) ?? s.size[1]]; s.named = false; break;
-        case "papersize": { const [w, h] = two(v).map(L); if (w && h) { s.size = [w, h]; s.named = false; } break; }
+        case "paper": case "papername": if ((m = /^(\w+)paper$/.exec(v ?? "")) && PAPER[m[1]]) named(s, m[1]); break;
+        case "paperwidth": s.size = [read(s, 0, v), s.size[1]]; break;
+        case "paperheight": s.size = [s.size[0], read(s, 1, v)]; break;
+        case "papersize": s.size = two(v).map((x, i) => read(s, i, x)); break;
         case "margin": [s.L, s.T] = two(v).map(L); s.R = s.L; s.B = s.T; break;
         case "hmargin": [s.L, s.R] = two(v).map(L); break;
         case "vmargin": [s.T, s.B] = two(v).map(L); break;
@@ -84,10 +92,10 @@ export function install() {
         case "footskip": case "foot": s.fskip = L(v) ?? s.fskip; break;
         case "marginparwidth": case "marginpar": s.mpw = L(v); break;
         case "marginparsep": s.mpsep = L(v) ?? s.mpsep; break;
-        default: if ((m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; }
+        default: if ((m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) named(s, m[1]);
       }
     };
-    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, size: PAPER.letter.map((x) => x * MM), named: true, land: c.land, two: c.side2 };
+    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, size: c.size, lies: c.land, bad: [false, false], land: c.land, two: c.side2 };
     for (const o of c.co) if (o && !o.includes("=") && o !== "landscape" && o !== "portrait") step(base, o, null);
     let s = { ...base };
     for (const [key, v] of g) { if (key === "reset") { if (on(v)) s = { ...base }; } else step(s, key, v); }
@@ -95,9 +103,9 @@ export function install() {
     if (s.pass) return null;
     {
       let [pw, ph] = s.size;
-      // (one turn at most: a named paper is landscape when geometry's orientation, the class's by default, is; a paper
-      //  given by its dimensions turns only when geometry's own orientation differs from the class's)
-      if (s.named ? s.land : s.land !== c.land) [pw, ph] = [ph, pw];
+      // (one turn at most, to geometry's orientation, the class's by default: of a named paper from upright; of the
+      //  class's own, with its sides set or not, from how the class laid it)
+      if (s.land !== s.lies) [pw, ph] = [ph, pw];
       // (one side's two margins and its total body (text, and the head and foot or the marginal notes included): both
       //  margins over a body given; a body given, or a scale, and the margins from it at the ratio; one margin alone and
       //  a ratio given, the other from it; one margin alone, the other the default scale's (0.7) margin times the
@@ -116,7 +124,7 @@ export function install() {
       const mp = s.mp ? (s.mpw ?? c.mp()) + s.mpsep : 0, hd = s.head ? s.hh + s.hsep : 0, ft = s.foot ? s.fskip : 0;
       const [tot, l] = side(pw, s.L, s.R, s.W != null ? s.W + mp : s.TW, s.hs, s.hr ?? (side2 ? 0.4 : 0.5), s.hr);
       const [totH, t] = side(ph, s.T, s.B, s.H != null ? s.H + hd + ft : s.TH, s.vs, s.vr ?? 0.4, s.vr);
-      return { pw, ph, tw: tot - mp, left: l, th: totH - hd - ft, top: t + hd };
+      return { pw, ph, tw: tot - mp, left: l, th: totH - hd - ft, top: t + hd, unread: s.bad[0] || s.bad[1] };
     }
   };
 }

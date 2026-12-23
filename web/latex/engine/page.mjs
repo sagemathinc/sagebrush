@@ -16,15 +16,18 @@ const AMS = /^ams(art|proc|book)$/;
  * \usepackage{geometry} or \geometry, in order), or null without geometry. */
 export function pageOf(cls, clsOpt, geom, geometry = null) {
   const ams = AMS.test(cls), co = String(clsOpt || "").split(",").map((x) => x.trim());
+  const papers = new Set();
   let pt = 10, paper = "letter", land = false, side2 = ams || /^(book|amsbook)$/.test(cls);
   for (const o of co) {
     let m;
     if ((m = /^(\d+)pt$/.exec(o))) pt = +m[1];
     // (the AMS classes know a4paper and letterpaper only: another leaves their page Letter)
-    else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) paper = m[1];
+    else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) papers.add(m[1]);
     else if (o === "landscape") land = true;
     else if (o === "twoside") side2 = true; else if (o === "oneside") side2 = false;
   }
+  // (of several papers the last the class declares, in whatever order they are given: letterpaper,a4paper is Letter)
+  paper = ["a4", "a5", "b5", "letter", "legal", "executive"].findLast((x) => papers.has(x)) ?? paper;
   const base = ams ? 360 : ({ 10: 345, 11: 360, 12: 390 }[pt] ?? 345);
   // (the class's head, foot and marginal notes, in pt: [headheight, headsep, footskip, marginparsep])
   const bk = /^book$/.test(cls), k = pt - 10;
@@ -48,8 +51,9 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
     top = IN + Math.trunc((ph - 2 * IN - th - hf[0] - hf[1] - hf[2]) / 2) + hf[0] + hf[1];
   }
   // (geometry's options: its chunk's (engine/geometry.mjs), installed by render.mjs; until it is, the class's page)
-  const g = geom && geometry ? geometry({ geom, co, pt, hf, land, side2, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
+  const g = geom && geometry ? geometry({ geom, co, pt, hf, land, side2, size: [pw, ph], mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
   if (g) ({ pw, ph, tw, left, th, top } = g);
+  // (the paper to 0.0001 mm, for its size's limits; unread: it has a length geometry's chunk couldn't read)
   const mm = (x) => Math.round((x / MM) * 100) / 100;
-  return { paper: [mm(pw), mm(ph)], margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base };
+  return { paper: [pw, ph].map((x) => Math.round((x / MM) * 1e4) / 1e4), ...(g?.unread ? { unread: true } : {}), margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base };
 }

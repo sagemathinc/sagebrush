@@ -175,6 +175,24 @@ installGeometry(geometryCode);
     const p = page(pre, cls, opt);
     check(`${what} (TeX: \\textwidth ${tw}pt, \\oddsidemargin ${osm}pt)`, tex(p, { pw, ph, tw, left: IN + osm, top: IN + top, th }), p);
   }
+  // (the paper alone, w x h in inches, \the\paperwidth and \the\paperheight: geometry's options over the class's own page as
+  //  it lies, a named paper upright, one turn at most; the class's papers; macros, \dimexpr, passed options)
+  const G = (o) => "\\usepackage[" + o + "]{geometry}", IN2 = "paperwidth=11in,paperheight=8.5in";
+  for (const [opt, pre, w, h, unread] of [
+    ["a4paper,landscape", G(IN2), 8.5, 11], ["landscape", G(IN2), 11, 8.5], ["", G("landscape," + IN2), 8.5, 11], ["landscape", G("portrait," + IN2), 8.5, 11],
+    ["landscape", G("paperwidth=4in"), 4, 8.5], ["landscape", G("paperheight=6in"), 11, 6], ["landscape", G("portrait,paperwidth=5in"), 8.5, 5], ["a4paper,landscape", G("paperwidth=5in"), 11.693, 5],
+    ["landscape", G("a5paper,paperwidth=5in"), 8.268, 5], ["landscape", G("paperwidth=5in,a5paper"), 8.268, 5.827], ["landscape", G("papersize={5in,8in}"), 5, 8], ["", G("papersize={5in,8in},landscape"), 8, 5],
+    ["landscape", G("a5paper") + "\\geometry{paperwidth=5in}", 8.268, 5], ["", G("paperwidth=5in,paperheight=8in") + "\\geometry{landscape}", 8, 5],
+    ["letterpaper,a4paper", "", 8.5, 11], ["a4paper,letterpaper", "", 8.5, 11], ["a5paper,a4paper", "", 5.827, 8.268], ["executivepaper,legalpaper", "", 7.25, 10.5], ["letterpaper,a4paper", G("margin=1in"), 8.268, 11.693],
+    ["a4paper", "\\newcommand{\\pw}{8.5in}" + G("paperwidth=\\pw,paperheight=11in"), 8.5, 11], ["a4paper", "\\newcommand{\\pw}{8.5in}" + G("a5paper") + "\\geometry{paperwidth=\\pw,paperheight=11in}", 8.5, 11],
+    ["a4paper", G("paperwidth=\\dimexpr8in+0.5in\\relax,paperheight=11in"), 8.5, 11], ["a4paper", G("paperwidth=.5\\paperwidth"), 4.134, 11.693],
+    ["a4paper", "\\PassOptionsToPackage{paperwidth=8.5in,paperheight=11in}{geometry}\\usepackage{geometry}", 8.5, 11], ["", "\\PassOptionsToPackage{letterpaper}{geometry}" + G("a5paper"), 5.827, 8.268],
+    ["", G("paperwidth=0.9999in,paperheight=2in,margin=.1in"), 0.9999, 2], ["", G("paperwidth=100.0001in,paperheight=9in"), 100.0001, 9],
+    ["", "\\newlength{\\pw}\\setlength{\\pw}{5in}" + G("paperwidth=\\pw"), 8.5, 11, true], ["", "\\newlength{\\pw}" + G("paperwidth=\\pw,a5paper"), 5.827, 8.268],
+  ]) {
+    const p = page(pre, "article", opt), e = w === 0.9999 || w === 100.0001 ? 0.00001 : 0.001;
+    check(`the paper of [${opt}] ${pre}: ${w} x ${h} in`, near(p.paper[0] / 25.4, w, e) && near(p.paper[1] / 25.4, h, e) && !!p.unread === !!unread, p);
+  }
   // (a document's own \geometry, without the package, its own: TeX shows "Type: Euclidean")
   const own = new Engine().update("\\documentclass{article}\\newcommand{\\geometry}[1]{Type: #1}\\begin{document}\\geometry{Euclidean}\\end{document}");
   check("a document's own \\geometry, without the package: its own command", own.chunks.join("").includes("Type: Euclidean") && near(own.page.textwidth, 345), own.chunks.join("").slice(0, 300));

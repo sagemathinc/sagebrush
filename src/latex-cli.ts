@@ -16,10 +16,23 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installGeometry } from "../web/latex/engine/render.mjs";
+import {
+  setKatex,
+  installBeamer,
+  installFigures,
+  installFrontmatter,
+  installGeometry,
+  installJournals,
+  installNatbib,
+  installAlgorithms,
+} from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
+import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
 import * as geometryCode from "../web/latex/engine/geometry.mjs";
+import * as journalsCode from "../web/latex/engine/journals.mjs";
+import * as natbibCode from "../web/latex/engine/natbib.mjs";
+import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
@@ -35,10 +48,15 @@ import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (beamer's code: in the browser a chunk the worker fetches when a document needs it; here, always)
-// (and TikZ's drawing, engine/figures.mjs: the same, a chunk in the browser, here always)
+// (and TikZ's drawing, engine/figures.mjs, and journal classes' front matter, engine/frontmatter.mjs: the same, chunks
+//  in the browser, here always)
 installBeamer(beamerCode);
 installFigures(figuresCode);
+installFrontmatter(frontmatterCode);
 installGeometry(geometryCode);
+installJournals(journalsCode);
+installNatbib(natbibCode);
+installAlgorithms(algorithmCode);
 installPythontex(pythontexCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
@@ -53,10 +71,12 @@ const SHOTS_MOST = 400;
 const PDF_MARGIN = 0.4;
 /** The PDF's paper for one, in inches: the document's own (a4paper, landscape, geometry's), or Letter where it has none
  * the browser can print on (1 to 100 inches a side). */
-export function pdfPaper(paper: unknown): { w: number; h: number; margin: number } {
+export function pdfPaper(paper: unknown): { w: number; h: number; margin: number; pad: number } {
   const p = Array.isArray(paper) ? paper.map((x) => Number(x) / 25.4) : [];
   const [w, h] = p.length === 2 && p.every((x) => x >= 1 && x <= 100) ? p : [8.5, 11];
-  return { w, h, margin: Math.min(PDF_MARGIN, w / 10, h / 10) };
+  // (pad: how much of the preview's own padding round the text is kept: none on paper under 3 inches, where it would
+  //  leave the text no room, all of it from 5)
+  return { w, h, margin: Math.min(PDF_MARGIN, w / 10, h / 10), pad: Math.max(0, Math.min(1, (Math.min(w, h) - 3) / 2)) };
 }
 /** The most displays wider than the text that one render reports. */
 const OVERFULL_MOST = 50;
@@ -304,7 +324,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   const problems = classify(r.problems, TEX_NAMES);
   const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: problems.concat(tooLarge, imageLimits, stale), frames: r.frames,
     sage: (r.sageItems as any[]).map((it, k) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(states[k] ? { s: states[k].s, msg: states[k].msg } : {}) })) }, imgReport, doc ?? undefined);
-  return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer), paper: r.page?.paper };
+  return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer), paper: r.page?.unread ? null : r.page?.paper };
 }
 
 // ---- running the code: `sagebrush latex run`
@@ -740,13 +760,17 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
     //  printed, at the PDF's text width, when there is a PDF, else as the PNGs show it. A beamer frame's own overflow is
     //  its PNG's overflow_px)
     let overfull: { px: number; tex: string }[] = [];
+    // (small paper: the text's page with less padding, as high as its text, a word wider than it shown and not cut)
+    const small = (on: boolean) => pp.pad < 1 ? cdp.eval(`{ const p = document.querySelector(".page"), t = document.querySelector(".tex-page"); p.style.cssText = ${on} ? "padding:${[48, 64, 72, 64].map((x) => (x * pp.pad).toFixed(1) + "px").join(" ")};overflow:visible;contain:none" : ""; t.style.minHeight = ${on} ? "0" : ""; }`) : null;
     if (!beamer) {
       if (pdf !== null) {
         await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
         await cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round((pp.w - 2 * pp.margin) * 96), height: 800, deviceScaleFactor: 1, mobile: false });
+        await small(true);
       }
       overfull = await cdp.eval(`[...document.querySelectorAll(".dmath")].map((d) => ({ px: Math.ceil(d.scrollWidth - d.clientWidth), tex: (d.querySelector("annotation")?.textContent ?? d.textContent ?? "").trim().replace(/\\s+/g, " ") })).filter((x) => x.px > 1).slice(0, ${OVERFULL_MOST})`);
       if (pdf !== null) {
+        await small(false);
         await cdp.send("Emulation.setEmulatedMedia", { media: "" });
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
       }
@@ -759,12 +783,13 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
       //  latex_build counts them, web/latex/pages.ts, its source sent to the page)
       : `(() => { const pg = document.querySelector(".page"), r = pg.getBoundingClientRect(), H = Math.round(r.width * 1.294);
           const m = (${measurePage.toString()})(pg);
-          return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
+          return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink, m.lines).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
     // (--pdf: the page printed by the browser, a beamer document one page per frame of the slide's size, others on
     //  the document's own paper; the print rules are STANDALONE_CSS's)
     let pdfOut: { file: string; pages: number } | undefined;
     if (pdf !== null) {
       const sz = beamer && boxes.length ? { paperWidth: boxes[0].w / 96, paperHeight: boxes[0].h / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 } : { paperWidth: pp.w, paperHeight: pp.h, marginTop: pp.margin, marginBottom: pp.margin, marginLeft: pp.margin, marginRight: pp.margin };
+      if (!beamer) await small(true);
       const r = await cdp.send("Page.printToPDF", { printBackground: true, ...sz });
       const bytes = Buffer.from(r.data, "base64");
       writeFileSync(pdf, bytes);
