@@ -229,7 +229,10 @@ class IntegerModRing_(_ParentMethods):
         return "Ring of integers modulo %d" % self._n
 
     def __eq__(self, other):
-        return isinstance(other, IntegerModRing_) and (self._n, self._is_gf) == (other._n, other._is_gf)
+        # (Zmod(-3) == Zmod(3); a subclass, as the residue field of a prime ideal, equals only itself)
+        if type(self) is not IntegerModRing_ or type(other) is not IntegerModRing_:
+            return self is other
+        return (self._n, self._is_gf) == (other._n, other._is_gf)
 
     def __hash__(self):
         return hash((self._n, self._is_gf))
