@@ -4801,7 +4801,7 @@ def _entries_number_field(entries):
         (True, True)
         sage: vector(QQ, [1, 2])*a + vector([a, a])
         (2*a, 3*a)
-        sage: v = vector([K.maximal_order()(a), 1]); v*v, 2*v
+        sage: v = vector([K.ring_of_integers()(a), 1]); v*v, 2*v
         (6, (2*a, 2))
         sage: z3, z4, z12 = [CyclotomicField(i).gen() for i in (3, 4, 12)]
         sage: vector([z3, z4]), vector([z3, z4, z12]).base_ring(), vector([z12, z4, z3]).base_ring()
