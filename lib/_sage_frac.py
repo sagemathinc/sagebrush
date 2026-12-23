@@ -667,7 +667,7 @@ class FractionFieldElement:
             names = (o if type(o).__name__ == "MPolynomial" else o._num)._ring._names
             if self._num.parent().variable_name() not in names and (self._num.degree() > 0 or self._den.degree() > 0):
                 return False
-            S = _sa().PolynomialRing(self._num.base_ring(), names)
+            S = _sa().PolynomialRing(self._num.base_ring(), len(names), names)
             try:
                 return MFraction(S(self._num), S(self._den), False) == o
             except (TypeError, ValueError):
