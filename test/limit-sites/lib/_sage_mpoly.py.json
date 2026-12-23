@@ -212,7 +212,7 @@
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
- "lib/_sage_mpoly.py :: QuotientRing_._common :: except NotImplementedError: #0": {
+ "lib/_sage_mpoly.py :: QuotientRing_._cover_compatible :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
