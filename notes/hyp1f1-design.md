@@ -21,6 +21,8 @@ The estimates:
 * **Recurrences** carry the covariance of the pair they map, by the same
   matrix, plus each step's rounding. A sum of absolute values would grow
   exponentially in the oscillating regions, where the true error does not.
+  The covariance's own sums can cancel, so 2^-50 times the sizes of their
+  addends is added.
 * **The integral** carries the size of the exponent at each node, and the
   sum over odd against even nodes. That difference is the error of the
   doubled mesh. The error of the mesh in use is about its square.

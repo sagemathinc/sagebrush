@@ -140,6 +140,9 @@ test("hyperu with a subnormal negative a", () => {
 // Exact values: rational sums, mpmath at 60 digits, and the integral of U at 110.
 test("parameters near the largest and smallest doubles, and a polynomial next to its zero", () => {
   close(M(-2, 1e18, 1.000000001e18), -2e-27, 1e-12); // (the recurrence's variances cancel too)
+  close(M(-5, 1.8609030492616086e25, 1.8609030492616088e25), -4.998616400713285e-66, 1e-12);
+  close(M(-11, 1.4796464214396868e29, 1.4796464214397069e29), -7.055284117101561e-156, 1e-12);
+  close(M(-20, 4.364501131377262e17, 4.36450113550109e17), -2.7372671400078057e-168, 1e-12);
   close(M(5e307, 1e308, 1), 1.6487212707001281468);
   close(M(5e307, 1e308, -1), .60653065971263342360);
   close(M(1e308, 1.5e308, 30), Math.exp(20));
