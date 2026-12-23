@@ -447,8 +447,10 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       // (the entry in the way: recomputed (its view may move it on); one that stays makes this one a copy beside it)
       const oid = occ.ident;
       let moved = false;
-      if (oid && !items.has(oid)) {
-        const it: Item = { id: oid, e: occ, ...(await viewOf(oid, occ)) };
+      // (one recomputed in this page already: only if it has no place on the server, for the same)
+      const known = oid ? items.get(oid) : undefined;
+      if (oid && (!known || (known.v.kind !== "entry" && known.intent))) {
+        const it: Item = known ?? { id: oid, e: occ, ...(await viewOf(oid, occ)) };
         items.set(oid, it);
         // (one to be made again (#22856) isn't on the server, where this one has the place: it steps aside, as it would there)
         if (it.v.kind !== "entry" && it.intent && !within(occ.path, TRASH) && stateOf(await pendingOf(tx, oid), ns).again) {

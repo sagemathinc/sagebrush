@@ -26,7 +26,7 @@ import { inTx, req, hex } from "./db";
 import { TRASH, join, parentOf, splitExt, nameOf, within } from "./paths";
 import { noteToken, chainOf, historyActive, indexGeneration } from "../history/tokens";
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
-import { genKey, genPrefix, idbStore, crecordKey, keepOvertaken, broughtBack, ledgerNs, againNs } from "./sync-confirmed";
+import { genKey, genPrefix, idbStore, crecordKey, keepOvertaken, ledgerNs, againNs } from "./sync-confirmed";
 import { VIEW_STORES, applyView, viewer, noteListed, type ListedWhy, type Viewer } from "./sync-view";
 import { capNow } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
@@ -1088,10 +1088,11 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const key = new Map(rows.map((x) => [x.id.slice(3), x.id]));
       const again: string[] = [], debts: string[] = [];
       // (deleted though in place, by a device that hadn't read that it was brought back: kept and made again (#22856))
-      const index = idbStore(tx, m.gen), live: string[] = [], inTrash: string[] = [];
-      if (m.phase === "forget" && m.emptied) for (const id of key.keys()) { const was = await index.gone(id); if (was !== undefined) (within(was, TRASH) ? inTrash : live).push(id); }
-      await keepOvertaken(tx, ns, [...live, ...(await broughtBack(tx, ns, inTrash, new Set(m.back)))]);
+      const index = idbStore(tx, m.gen), live: string[] = [], inTrash = new Map<string, string>();
+      if (m.phase === "forget" && m.emptied) for (const id of key.keys()) { const was = await index.gone(id); if (was === undefined) continue; if (within(was, TRASH)) inTrash.set(id, was); else live.push(id); }
       const later = new Set(m.later);
+      for (const id of later) inTrash.delete(id);
+      await keepOvertaken(tx, ns, index, live, inTrash, m.back ?? []);
       const v = await applyView({
         w, tx, ns, store: idbStore(tx, m.gen), cap, prefetch: { ids: [...key.keys()], prefix: m.gen },
         large: { chunk: D11.chunk, debt: (it) => debts.push(it.id) },

@@ -78,9 +78,9 @@ export type NsState = {
   /** (#22856) deleted for good by a device that hadn't read what brought it back, or this device's text of it: it stays
    * here and is made again, under its own identity */
   again?: true;
-  /** …but was written by another device after the deletion, from the text here: that came back as a copy, so this one goes
-   * once nothing of this device's is still to go for it */
-  written?: true;
+  /** (#22856) deleted for good by another device, and not to be made again: it goes once nothing of this device's is still to
+   * go for it.  Where it was here then: one in Trash and brought back since is made again after all */
+  goes?: "live" | "trash";
   /** (#22984) its adopt sent from inside a folder the person here had in Trash; until its echo has been read */
   fromTrash?: true;
   /** (task #14) the newest held write's seq: its ledger row goes to the successor that carries it */
@@ -173,7 +173,7 @@ export const stateOf = (p: Pending, ns: string): NsState => p.byNs?.[ns] ?? {};
 /** `p` with namespace `ns`'s state `s` (none when nothing is pending for it there), written, or deleted when
  * nothing is pending at all (no namespace's state, and its latest op scanned: `scanned`). */
 export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsState, scanned: number | undefined) {
-  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.again && !s.written && !s.unsent;
+  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.again && !s.goes && !s.unsent;
   const keep: NsState = settled ? { ...(s.collapsed !== undefined ? { collapsed: s.collapsed } : {}), ...(s.cutoff !== undefined ? { cutoff: s.cutoff } : {}), ...(s.allocated ? { allocated: s.allocated } : {}) } : s;
   const byNs = { ...(p.byNs ?? {}) };
   const latestDone = !p.latest || (scanned !== undefined && p.latest.seq <= scanned);

@@ -3033,18 +3033,29 @@ async function overtakenAway() {
 async function overtakenOffline() {
   // (what the person brought back from Trash while offline, another device having emptied its Trash first: that counts like
   // a write, so it stays, and is on both (a file edited too: its text, as a copy).  A connects after B's deletion is up, or sends its own op before reading of it)
+  // (or reads of it before its own ops are in the outbox, which has no room; `bin`: what B removes, A not having read that)
   const D = { "/k": "/", "/d": "/", "/d/f.txt": "f", "/d/s": "/", "/d/s/g.txt": "g" };
-  for (const [how, top, act, want] of [
+  const without = (...ps) => Object.fromEntries(Object.entries(D).filter(([p]) => !ps.includes(p)));
+  for (const [how, top, act, want, bin] of [
     ["the folder", "/d", (a) => a.restore("/Trash/d"), D],
-    ["the folder, a file edited", "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", "f2"); }, null],
+    ["the folder, a file edited", "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", "f2"); }, ["f2", "g"]],
     ["one file", "/d/f.txt", (a) => a.restore("/Trash/f.txt"), D],
-    ["the folder, and in Trash again", "/d", async (a) => { await a.restore("/Trash/d"); await a.remove("/d"); }, []],
+    ["one file, edited", "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.write("/d/f.txt", "f2"); }, ["f2", "g"]],
+    ["the folder, and in Trash again", "/d", async (a) => { await a.restore("/Trash/d"); await a.remove("/d"); }, { "/k": "/" }],
+    ["one file, and in Trash again", "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.remove("/d/f.txt"); }, without("/d/f.txt")],
+    ["the folder, one in it moved out", "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s", "/k/s"); }, { ...without("/d/s", "/d/s/g.txt"), "/k/s": "/", "/k/s/g.txt": "g" }],
+    ["the folder, a file made in it", "/d", async (a) => { await a.restore("/Trash/d"); await a.create("/d/m.txt", { content: "new" }); }, ["f", "g", "new"]],
     ["nothing", "/d", async () => {}, { "/k": "/" }],
+    ["nothing, the folder renamed", null, (a) => a.rename("/d", "/e"), { "/k": "/" }, "/d"],
+    ["nothing, a file renamed", null, (a) => a.rename("/d/f.txt", "/d/h.txt"), without("/d/f.txt"), "/d/f.txt"],
     ["a large folder", "/d", (a) => a.restore("/Trash/d"), D],
-  ]) for (const first of ["B's deletion read first", "A's op sent first"]) {
+    ["a large folder, a file edited", "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", "f2"); }, ["f2", "g"]],
+    ["a large folder, one in it moved out", "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s", "/k/s"); }, { ...without("/d/s", "/d/s/g.txt"), "/k/s": "/", "/k/s/g.txt": "g" }],
+  ]) for (const first of ["B's deletion read first", "A's op sent first", "A's op not in the outbox yet"]) {
     const what = `overtaken offline, ${how} (${first})`, chunk = W.D11.chunk;
     let { a, b, ca, cb } = await twoDevices();
-    if (how === "a large folder") W.D11.chunk = 2;
+    const room = W.OUTBOX.maxRecords;
+    if (how.startsWith("a large folder")) W.D11.chunk = 2;
     try {
       for (const p of ["/k", "/d", "/d/s"]) await a.mkdir(p);
       await a.create("/d/f.txt", { content: "f" });
@@ -3052,11 +3063,12 @@ async function overtakenOffline() {
       const last = {}, tell = async () => { for (const w of [a, b]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(150); };
       const same = (w) => async () => { await tell(); [last.a, last.b] = [await treeOf(a), await treeOf(b)]; return J(last.a) === J(last.b) && (!w || J(last.a) === J(Object.fromEntries(Object.entries(w).sort()))) && !J(last).includes("(not here)") && (await settled(a, ca)) && (await settled(b, cb)); };
       check(await until(same(D), 20_000), `${what}: on both`);
-      await a.remove(top);
+      if (top) await a.remove(top);
       check(await until(same(), 20_000), `${what}: in Trash on both`);
       const later = async (f) => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 100 || !String(e).includes("large move")) throw e; await sleep(100); } };
       await stop(ca);
       await later(() => act(a));
+      if (bin) await later(() => b.remove(bin));
       await later(() => b.emptyTrash());
       check(await until(async () => (await serverOps(b)).mine.some((o) => o.op === "forget") && settled(b, cb), 20_000), `${what}: B's deletion up`);
       if (first === "A's op sent first" && how !== "nothing") {
@@ -3072,13 +3084,22 @@ async function overtakenOffline() {
         cb = viewClient(b);
         check(sent, `${what}: A's op went first`);
       }
+      if (first === "A's op not in the outbox yet") {
+        W.OUTBOX.maxRecords = 0;
+        ca = viewClient(a);
+        const upTo = (await serverOps(b)).all.at(-1).seq;
+        check(await until(async () => ((await metaGet(a.ws, `sync:${nsOf(ca)}:cursor`)) ?? 0) >= upTo, 10_000), `${what}: A read the deletion`);
+        await sleep(300);
+        await stop(ca);
+        W.OUTBOX.maxRecords = room;
+      }
       ca = viewClient(a);
-      // (put in Trash again: nothing in place on either; an empty folder may stay in A's Trash)
-      const texts = want ?? ["f2", "g"], fine = Array.isArray(texts) ? async () => { await tell(); const l = await Promise.all([a, b].map(filesOf)); [last.a, last.b] = l; return l.every((o) => J(liveOf(o)) === J(texts)) && (await settled(a, ca)) && (await settled(b, cb)); } : same(want);
+      const all = same(Array.isArray(want) ? null : want), fine = async () => (await all()) && (!Array.isArray(want) || J(liveOf(await filesOf(a))) === J(want));
       check(await until(fine, 20_000), `${what}: the same on both: ` + J([want, last, (await serverOps(a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
       check(!((await metaGet(a.ws, `sync:${nsOf(ca)}:again`)) ?? []).length, `${what}: nothing left to make again`);
     } finally {
       W.D11.chunk = chunk;
+      W.OUTBOX.maxRecords = room;
       await ctl("set", { set: { dropPulled: 0, dropIndex: 0 } });
       await stop(ca);
       await stop(cb);
