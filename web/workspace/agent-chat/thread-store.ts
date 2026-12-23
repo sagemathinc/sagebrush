@@ -528,7 +528,6 @@ export class ChatStore {
   /** The chats the session keeps (its state, the object it changes): written from now on as they change. Copies taken
    *  from elsewhere at load are written now. */
   attach(state: Saved) {
-    if (this.over) return;
     this.state = state;
     if (this.extras.legacy !== null || this.extras.keys.length || [...this.present].some((id) => !state.threads.some((t) => t.id === id))) this.later(0);
   }
@@ -749,7 +748,6 @@ export class ChatStore {
   }
 
   private heard(m: unknown) {
-    if (this.over) return;
     const q = m as { chats?: unknown; from?: unknown } | null;
     if (!q || !Array.isArray(q.chats) || q.from === this.tab) return;
     for (const id of q.chats) if (typeof id === "string") this.remote.add(id);
@@ -758,7 +756,6 @@ export class ChatStore {
 
   /** The chats another tab wrote, now (the page shown again: what was heard while hidden). */
   takeRemote(): Promise<void> {
-    if (this.over) return Promise.resolve();
     if (this.remoteTimer) { clearTimeout(this.remoteTimer); this.remoteTimer = 0; }
     const p = this.queue.then(() => this.readRemote());
     this.queue = p.catch(() => {});
@@ -767,7 +764,7 @@ export class ChatStore {
 
   private async readRemote() {
     const s = this.state;
-    if (!s || !this.remote.size || this.over) return;
+    if (!s || !this.remote.size) return;
     const ids = [...this.remote];
     this.remote.clear();
     let cur: Map<string, Rec>;

@@ -789,6 +789,20 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     check(first === false && risk === true && then === false && texts(F.x("C")).join() === "one,only here", "cached with storage full: said to be in this page alone, until there's room; then in its journal", { first, risk, then, t: texts(F.x("C")) });
   }
   {
+    // (another tab's change being read as it goes, or heard after: not taken into its copy, nor drawn)
+    const { env, A, B } = await setup();
+    const real = env.backend.get; let go; const p = new Promise((r) => (go = r));
+    env.backend.get = async (ids) => { await p; return real(ids); };
+    B.x("C").entries.push(user("b1", "from B")); B.store.save(B.state); await B.store.flush();
+    void A.store.takeRemote(); await sleep(5);
+    A.store.cached(); go(); env.backend.get = real;
+    await sleep(20);
+    const reading = texts(A.x("C")).join();
+    B.x("C").entries.push(user("b2", "B again")); B.store.save(B.state); await B.store.flush();
+    await sleep(80);
+    check(reading === "one" && texts(A.x("C")).join() === "one" && !A.changed.length, "cached while it read another tab's change, and told of one after: neither taken", { reading, t: texts(A.x("C")), changed: A.changed });
+  }
+  {
     // (idle, or gone before it had its chats: nothing at all)
     const { env, A } = await setup();
     const local = JSON.stringify([...env.local.m]);
