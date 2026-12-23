@@ -202,21 +202,24 @@ function previewCounts(html) {
 // its pages (the PDF's, a page without text counted too) or frames (the preview's) counts once, on each side, so a
 // footline drawn on every frame isn't scored against us and one not drawn at all still costs once. Lines match with
 // whitespace collapsed and the page's own number alike only where it is plainly that: a line that is the page's (frame's)
-// number alone or after a separator ("Ann · 3"), or one that ends in it and the count of pages (frames), "3 / 20". Every other number
+// number alone or after a separator ("Ann · 3"), or one that ends in it and the count of pages (frames), "3 / 20", and that is
+// on no other page as it stands: a score "2/2" or a title "Case Study -- 2" on two slides is their text. Every other number
 // is the line's own ("1.5 seconds", "Release v1.0", "Experiment 1 Results"), so values and titles never merge.
 // Papers' running heads are scored as they are.
-const lineKey = (l, i, n) => {
-  const t = l.replace(/\s+/g, " ").trim(), m = /^(|.*?[^\w.,-])(\d+)(?: ?(?:\/|of) ?(\d+))?$/.exec(t);
+const oneLine = (l) => l.replace(/\s+/g, " ").trim();
+const lineKey = (l, i, n, on) => {
+  const t = oneLine(l), m = on.get(t) > 1 ? null : /^(|.*?[^\w.,-])(\d+)(?: ?(?:\/|of) ?(\d+))?$/.exec(t);
   return m && +m[2] === i + 1 && (m[3] ? +m[3] === n : /^$|[·•|–—] ?$/.test(m[1])) ? m[1] + "#" + (m[3] ? " / #" : "") : t;
 };
 export function dedupeRepeated(parts) {
-  const n = parts.length, seen = new Set(), c = new Map();
+  const n = parts.length, on = new Map(), c = new Map();
   if (n < 2) return parts.flat().join("\n");
-  parts.forEach((p, i) => { for (const k of new Set(p.map((l) => lineKey(l, i, n)).filter(Boolean))) c.set(k, (c.get(k) ?? 0) + 1); });
+  for (const p of parts) for (const t of new Set(p.map(oneLine))) on.set(t, (on.get(t) ?? 0) + 1);   // (how many pages have each line)
+  parts.forEach((p, i) => { for (const k of new Set(p.map((l) => lineKey(l, i, n, on)).filter(Boolean))) c.set(k, (c.get(k) ?? 0) + 1); });
   // (on two pages at least, and on half of them: a line on one page of a two-page talk is that page's own)
   const rep = new Set([...c].filter(([, v]) => v >= 2 && v * 2 >= n).map(([k]) => k)), first = new Map(), out = [];
   // (every occurrence on the first page that has it is kept, two table rows alike there included; on later pages none)
-  parts.forEach((p, i) => { for (const l of p) { const k = lineKey(l, i, n); if (rep.has(k)) { if (!first.has(k)) first.set(k, i); else if (first.get(k) !== i) continue; } out.push(l); } });
+  parts.forEach((p, i) => { for (const l of p) { const k = lineKey(l, i, n, on); if (rep.has(k)) { if (!first.has(k)) first.set(k, i); else if (first.get(k) !== i) continue; } out.push(l); } });
   return out.join("\n");
 }
 // (the PDF's pages, pdftotext's form feeds, each kept, a page without text too (the last form feed ends the last page);
@@ -456,6 +459,11 @@ if (process.argv.includes("--self-test")) {
     [[["Experiment 1 Results", "Before"], ["Experiment 1 Results", "After treatment"]], "After treatment"],
     [[["Step 1", "Start"], ["Step 2", "End"]], "Step 2"],
   ]) ok(talk(f) === 1 && talk(f, drop) < BAR.text, "a talk without its line '" + drop + "' doesn't pass", [talk(f), talk(f, drop)]);
+  // (a line alike on two pages is text, though on one of them it reads as that page's number: once, so what is lost beside it costs)
+  ok(dedupeRepeated([["Pretest", "Score: 2/2"], ["Follow up", "Score: 2/2"]]) === "Pretest\nScore: 2/2\nFollow up", "a score on two slides, 2/2 on the second: once", 0);
+  ok(dedupeRepeated([["Case Study – 2", "Baseline"], ["Case Study – 2", "Survival 95%"]]) === "Case Study – 2\nBaseline\nSurvival 95%", "a title on two slides ending in the second's number: once", 0);
+  ok(dedupeRepeated([["Part 2 of 2", "Before"], ["Part 2 of 2", "Before", "After"]]) === "Part 2 of 2\nBefore\nAfter", "one frame's title on its two overlays: once", 0);
+  ok(dedupeRepeated([["2", "a", "1"], ["b", "2"], ["c", "3"], ["d", "4"]]) === "2\na\n1\nb\nc\nd", "page numbers, one of them a line of another page's text", 0);
   ok(dedupeRepeated([["Experiment 1 Results", "a"], ["Experiment 1 Results", "b"]]) === "Experiment 1 Results\na\nb" && dedupeRepeated([["1"], ["2"], ["3"]]) === "1", "equal titles once; page numbers alone once", 0);
   // (between and around frames: scored, outside the count)
   const ib = frameSplit('<p>Before</p><section data-frame="1"><p>One</p></section><h2>Between</h2><section data-frame="2"><section><p>Two</p></section></section><p>After</p>');

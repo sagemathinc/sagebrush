@@ -461,12 +461,12 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | B001 | anishathalye/auriga | talks | beamer | no | yes | 0.72 | 1.00 | 0.50 | 1.00 | 3 |
 | B002 | pcafrica/focus-beamertheme | talks | beamer | no | yes | 0.86 | 1.00 | 0.50 | 1.00 | 1 |
 | B003 | piazzai/arguelles | talks | beamer | no | yes | 0.94 | 1.00 | 0.00 | 0.67 | 17 |
-| B004 | pm25/SimplePlus-BeamerTheme | talks | beamer | yes | yes | 0.97 | 1.00 | 1.00 | 1.00 | 0 |
+| B004 | pm25/SimplePlus-BeamerTheme | talks | beamer | yes | yes | 0.98 | 1.00 | 1.00 | 1.00 | 0 |
 | B005 | hamaluik/Beamer-Theme-Execushares | talks | beamer | no | yes | 0.00 | 1.00 | 1.00 | - | 7 |
 | B006 | edasubert/beamerMaterialDesign | talks | beamer | no | yes | 0.97 | 1.00 | 0.00 | 1.00 | 28 |
 | B007 | nschloe/ua-beamer | talks | beamer | no | yes | 0.13 | 0.96 | 1.00 | 1.00 | 3 |
 | B008 | kailashbuki/beamerthemesaarland | talks | beamer | no | yes | 0.90 | 1.00 | 0.00 | 1.00 | 0 |
-| B009 | malramsay64/usyd-beamer-theme | talks | beamer | no | yes | 0.87 | 1.00 | 0.00 | 1.00 | 0 |
+| B009 | malramsay64/usyd-beamer-theme | talks | beamer | no | yes | 0.90 | 1.00 | 0.00 | 1.00 | 0 |
 | B010 | tuna/THU-Beamer-Theme | talks | beamer | no | yes | 0.73 | 1.00 | 1.00 | 1.00 | 10 |
 | B011 | FvNCCR228/SCU-Beamer-Theme | talks | beamer | no | yes | 0.53 | 1.00 | 1.00 | 0.86 | 100 |
 | B012 | ambropo/JambroBeamerTheme | talks | beamer | no | yes | 0.73 | 1.00 | 0.42 | 0.94 | 368 |
@@ -474,7 +474,7 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | B014 | kai-tub/latex-beamer-pure-minimalistic | talks | beamer | no | yes | 0.93 | 0.90 | 0.33 | - | 8 |
 | B015 | jrnold/beamercolorthemesolarized | talks | beamer | yes | yes | 0.98 | 1.00 | 1.00 | 1.00 | 0 |
 | B016 | YangLaTeX/thubeamer | talks | beamer | no | (TeX failed) | - | - | - | - | 4 |
-| B017 | pm25/SimpleDarkBlue-BeamerTheme | talks | beamer | yes | yes | 0.97 | 1.00 | 1.00 | 1.00 | 0 |
+| B017 | pm25/SimpleDarkBlue-BeamerTheme | talks | beamer | yes | yes | 0.98 | 1.00 | 1.00 | 1.00 | 0 |
 | B018 | sonnyhcl/beamerthemefdu | talks | beamer | no | yes | 0.74 | 0.99 | 0.50 | 1.00 | 16 |
 | B019 | gbaydin/oxford-poster | talks | beamer | no | yes | 0.82 | 1.00 | 1.00 | 1.00 | 4 |
 | B021 | famuvie/beamerthemesimple | talks | beamer | no | yes | 0.92 | 0.90 | 0.00 | - | 6 |
@@ -491,7 +491,7 @@ A document passes when the preview renders, text Dice >= 0.85, structure >= 0.9 
 | B033 | Allenpandas/BJTU-Beamer-Theme | talks | beamer | no | yes | 0.78 | 1.00 | 1.00 | 1.00 | 6 |
 | B034 | zlliang/beamer-fudan | talks | beamer | no | yes | 0.49 | 1.00 | 1.00 | 1.00 | 2 |
 | B035 | 103yiran/XDUtheme | talks | beamer | no | (TeX failed) | - | - | - | - | 104 |
-| B036 | samcarter/beamertheme-spectrum | talks | beamer | no | yes | 0.86 | 1.00 | 0.00 | - | 0 |
+| B036 | samcarter/beamertheme-spectrum | talks | beamer | no | yes | 0.92 | 1.00 | 0.00 | - | 0 |
 | B037 | ShinoharaHaruna/SDU-Beamer-Theme | talks | beamer | no | yes | 0.00 | 1.00 | 0.50 | 1.00 | 5 |
 | B038 | XD111ds/sii-beamer-theme | talks | beamer | no | yes | 0.80 | 0.96 | 0.00 | 1.00 | 23 |
 | B039 | HFUTTUG/HFUT-Beamer | talks | beamer | no | yes | 0.69 | 0.97 | 1.00 | 1.00 | 33 |
