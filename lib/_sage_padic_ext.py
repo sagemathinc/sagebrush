@@ -1394,9 +1394,55 @@ def _scalar_base(B, o):
         if o.parent().prime() != B.prime():
             raise TypeError("no common parent for %r and %r" % (B, o.parent()))
         return _pushout_base(B, o.parent())
-    if not B.is_field() and isinstance(o, _F):
+    if not B.is_field() and (isinstance(o, _F) or _over_QQ(o)):
         return B.fraction_field()
     return B
+
+
+def _refuse_foreign_series(f, o):
+    """A TypeError for a series o over numbers in another variable than f's."""
+    from _sage_ff import _foreign_series
+    if _foreign_series(o, f._R._name):
+        raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (f._R, o.parent()))
+
+
+def _over_QQ(o):
+    """Whether o is a polynomial with coefficients in QQ."""
+    P = o.parent() if callable(getattr(o, "parent", None)) else None
+    return type(P).__name__ == "PolynomialRing_" and P.base_ring() is _sa().QQ
+
+
+def _coerces_to_padic(o, name):
+    """Whether o meets a p-adic polynomial in the variable name: a p-adic
+    number, an integer, a rational number, a polynomial over ZZ or QQ in that
+    variable or a series in it.  The ring's conversion takes much more: a residue lifted, a
+    rational algebraic number, a decimal, a list, a string, or a polynomial in
+    another variable.
+
+    EXAMPLES::
+
+        sage: y = Qp(5, 4)['y'].gen()
+        sage: for c in (GF(5)(2), AA(2), 1.5, '2', QQ['t'].gen(), GF(5)['y'].gen()):
+        ....:     try: print(y + c)
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        sage: y + QQ['y'].gen()/2, y == GF(5)['y'].gen()
+        ((4 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*y, False)
+    """
+    if type(o).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+        return True
+    if not callable(getattr(o, "parent", None)):
+        return hasattr(type(o), "__index__")
+    P = o.parent()
+    if type(P).__name__ == "PolynomialRing_" or type(o).__name__ == "Series":
+        return P.variable_name() == name
+    sa = _sa()
+    return P is sa.ZZ or P is sa.QQ
 
 
 _PRINGS = {}
@@ -1770,6 +1816,9 @@ class Polynomial_padic:
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, S))
             T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name)
             return T(self), T(o)
+        _refuse_foreign_series(self, o)
+        if not _coerces_to_padic(o, R._name):
+            return None
         try:
             T = PolynomialRing_padic(_scalar_base(R._base, o), R._name)
             return T(self), T(o)
@@ -1837,6 +1886,11 @@ class Polynomial_padic:
         """
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
+        if not _coerces_to_padic(o, self._R._name):
+            if type(o).__name__ in ("Series", "_TowerPolynomial"):
+                # (their reflected division would read self in their own ring)
+                raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
+            return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
         T = PolynomialRing_padic(B, self._R._name)
