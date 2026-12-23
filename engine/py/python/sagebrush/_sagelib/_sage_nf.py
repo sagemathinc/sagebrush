@@ -1912,14 +1912,9 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        n = _cyclo_order(self._K)
-        if n is not None:
-            # (equal elements of different cyclotomic fields hash alike: by their coordinates in the
-            # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
-            # hashes, audit B1356)
-            return hash(_more()._cyclo_lowest(n, self._c))
-        if _nf_embedded(self._K):
-            # (equal elements of QuadraticField(2) and QuadraticField(8) hash alike)
+        if _nf_embedded(self._K) or _cyclo_order(self._K) is not None:
+            # (equal elements of QuadraticField(2), QuadraticField(8) and CyclotomicField(8) hash alike; Sage's
+            # zeta9^3 and zeta3 are equal with different hashes, audit B1356)
             return _more()._embedded_hash(self)
         return hash(tuple(self._c))
 

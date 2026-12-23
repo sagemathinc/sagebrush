@@ -1040,6 +1040,8 @@ class AlgebraicNumber:
         # only an element of QQbar itself makes the result one)
         if type(self) is AlgebraicReal and type(c) is not AlgebraicReal and c._gen is None:
             return AlgebraicReal(None, list(c._c), c._civ)
+        if type(self) is AlgebraicReal and type(o).__name__ == "NumberFieldElement" and o._K._real_embedding():
+            return AlgebraicReal(c._gen, list(c._c), c._civ)  # (AA(2) + a for a in QuadraticField(5) is in AA)
         return c
 
     def _result_type(self, o):

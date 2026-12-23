@@ -5972,7 +5972,7 @@ class _ContinuedFractionReal:
             pre, per = ([str(a) for a in p] for p in self._periodic)
             if pre:
                 return "[%s; %s(%s)*]" % (pre[0], "".join(a + ", " for a in pre[1:]), ", ".join(per))
-            return "[(%s)*]" % (per[0] + ("; " if per[1:] else "") + ", ".join(per[1:]))
+            return "[(%s)*]" % ", ".join(per)
         return "[%d; %s, ...]" % (self.quotient(0), ", ".join(str(self.quotient(k)) for k in range(1, 20)))
 
 

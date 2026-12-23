@@ -11,7 +11,7 @@
 | `embedding=float(-2)` | `AttributeError` | as `RDF(-2)` |
 | `RIF(b)` for `b` in a field without an embedding | the positive root | `TypeError`: `b` has no value |
 | Elements of two fields that are one number, the fields not in each other: $\sqrt2$ in $\mathbb{Q}(2^{1/4})$ and in $\mathbb{Q}(\zeta_{24})$ | unequal | equal |
-| Equal elements of `QuadraticField(2)` and `NumberField(x^4 - 2, 'q', embedding=1)` | different hashes | one hash (cyclotomic fields keep their own) |
+| Equal elements of `QuadraticField(2)` and `NumberField(x^4 - 2, 'q', embedding=1)` | different hashes | one hash, cyclotomic fields included |
 | Elements of `QuadraticField(2)` beside those of `NumberField(x^4 - 2, 'q', embedding=1)` | in the larger field | `TypeError`: inclusions into fields of degree 3 or more are known for cyclotomic fields only |
 | An element converted to a field that does not hold it | `ValueError` | `TypeError` |
 | `AA(b)`, `RIF(b)` of a number that is not real or has no value | `ValueError` | `TypeError` |

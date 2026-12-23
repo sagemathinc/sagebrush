@@ -42,3 +42,12 @@ print([s(f) for f in (lambda: bool(d > pi), lambda: bool(pi > d), lambda: bool(d
 z = CyclotomicField(101).gen()
 print(CC(z + 2), z.n(100), (z^50 + 1/3).n(60), QQbar(CyclotomicField(7).gen() + 1/3), QuadraticField(1009).gen() == CyclotomicField(1009).gen())
 print((QQbar.zeta(101)^101, QQbar.zeta(101)^50 == QQbar.zeta(101)^-51, QQbar.zeta(9)^3 == QQbar.zeta(3), sum(QQbar.zeta(7)^i for i in range(7))))
+# 8. one number in several fields is one key of a dictionary
+K = QuadraticField(5); a = K.gen(); i = QuadraticField(-1).gen(); w = QuadraticField(-3).gen(); r = QuadraticField(2).gen()
+z3, z4, z5, z8, z24 = [CyclotomicField(m).gen() for m in (3, 4, 5, 8, 24)]
+n8 = NumberField(x^4 + 1, 'n8', embedding=CC(1, 1)).gen()
+for u, v in ((i, z4), (1 + i/2, 1 + z8^2/2), ((-1 + w)/2, z3), ((-1 + a)/4, (z5 + z5^4)/2), ((-1 - a)/2, z5^2 + z5^3), (r, z8 + z8^7), (r, z24^3 + z24^21), (n8 + 2, z8 + 2), (z8, z24^3), (n8 + n8^7, r), (i, -z4)):
+    print((u == v, v == u, hash(u) == hash(v), len({u, v}), {u: 7}.get(v)))
+print([(len({c^k for k in range(m)}), hash(c^2 + c) == hash(c*c + c)) for m in (7, 15, 101) for c in [CyclotomicField(m).gen()]])
+# 9. beside AA the sum is in AA
+print([parent(f()) for f in (lambda: a + AA(2), lambda: AA(2)/a, lambda: AA(2) - a, lambda: K(3) + AA(2), lambda: a + QQbar(2))])

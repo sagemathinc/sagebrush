@@ -101,11 +101,13 @@ def _same_number(x, y):
 
 
 def _embedded_hash(x):
-    """A hash of the number x, the same in every field with an embedding that holds it, cyclotomic ones apart."""
-    t = _quadratic_parts(x)
+    """A hash of the number x, the same in every field with an embedding that holds it."""
+    t = _quadratic_parts(x) if _cyclo_order(x._K) is None else None
     if t is not None:
         p, q, D = t
         return hash((p, q * q * D, q > 0))
+    if _cyclo_order(x._K) is not None:
+        return _cyclo_hash(*_cyclo_lowest(_cyclo_order(x._K), x._c))
     n = x._K._n
     if x.minpoly().degree() == 2:
         # (as in a quadratic field: x = p +- sqrt(D))
@@ -116,6 +118,43 @@ def _embedded_hash(x):
         return hash((p, D, (z if D > 0 else z.imag()) > 0))
     # (traces over the degree do not depend on the field)
     return hash((_F(x.trace()) / n, _F((x * x).trace()) / n))
+
+
+def _cyclo_hash(n, c):
+    """_embedded_hash of the element of Q(zeta_n) with coordinates c, for the least such n."""
+    import math
+    # (the trace of a primitive m-th root of unity over the degree: mu(m)/phi(m))
+    means = {}
+    for g in range(1, n + 1):
+        if n % g == 0:
+            ps = _prime_divisors(n // g)
+            r = n // g
+            for p in ps:
+                r = r // p * (p - 1)
+            means[g] = _F(0 if any(n // g % (p * p) == 0 for p in ps) else (-1) ** len(ps), r)
+    mean = lambda c: sum((a * means[math.gcd(k, n)] for k, a in enumerate(c) if a), _F(0))
+    t = mean(c)
+    y, M = _over_denominator([c[0] - t, *c[1:]])
+    terms = [(k, a) for k, a in enumerate(y) if a]
+    # (the square of y, by one product of integers: a coefficient takes b bits)
+    b = 2 * max(abs(a) for k, a in terms).bit_length() + n.bit_length() + 2
+    v = sum(a << b * k for k, a in terms) ** 2
+    square = [0] * n
+    for k in range(2 * len(y)):
+        r = v & (1 << b) - 1
+        if r >> b - 1:
+            r -= 1 << b
+        v = v - r >> b
+        square[k % n] += r
+    D = mean(square)
+    q = [(k, a) for k, a in enumerate(square) if a]
+    if D.denominator == 1 and not any(_cyclo_fold(q + [(0, -int(D))], n)):
+        # (x = t +- sqrt(D), as in a quadratic field)
+        m = max(abs(a) for k, a in terms)
+        D /= M * M
+        f = math.cos if D > 0 else math.sin
+        return hash((t, D, sum(a / m * f(2 * math.pi * k / n) for k, a in terms) > 0))
+    return hash((t, D / (M * M) + t * t))
 
 
 def _common_pair(a, b):
