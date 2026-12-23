@@ -377,8 +377,8 @@ try {
       // (as Jupyter writes a file: a text as a list of its lines)
       load([{ ...outs[0], data: { "text/plain": ["42"] } }]);
       r.push((await nb.verify()).same.length);
-      c.ta.value = "print(1); print(2)\n6 * 7";
-      load([{ output_type: "stream", name: "stdout", text: ["1\n", "2\n"] }, { ...outs[0], data: { "text/plain": ["42"] } }]);
+      c.ta.value = "print(1); print(2)\\n6 * 7";
+      load([{ output_type: "stream", name: "stdout", text: ["1\\n", "2\\n"] }, { ...outs[0], data: { "text/plain": ["42"] } }]);
       r.push((await nb.verify()).same.length);
       return r;
     } finally { nb.setReactive(true); }
