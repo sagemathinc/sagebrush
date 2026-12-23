@@ -6,19 +6,55 @@ import assert from "node:assert/strict";
 import { NotebookGraph } from "../src/notebook-graph";
 import { analyzeCell } from "../src/dataflow";
 
-// (the reference: the plain all-pairs rule: an opaque cell reaches every cell below it, and from each its dependents)
+// (which R cells count as opaque: those the analysis says are, and the graph's own three rules (src/notebook-graph.ts),
+// each written out over every pair of cells, repeated until nothing changes)
+function referenceOpaque(cells: { analysis: any }[]): boolean[] {
+  const at = cells.map((c) => c.analysis), opaque: boolean[] = at.map((a) => !!a.opaque);
+  const isR = at.map((a) => !!(a.opaque || a.ordered));
+  const binds = (i: number, n: string) => !!at[i].ordered && (at[i].ordered.defs.has(n) || at[i].ordered.deleted.has(n));
+  const bound = (n: string) => at.some((_, i) => binds(i, n));
+  // (a cell that may do anything: every R cell; below a cell opaque by itself: every R cell but plain literals)
+  if (at.some((a) => a.opaqueKind === "unknown")) return isR;
+  at.forEach((a, i) => { if (isR[i] && !a.rLiteral && at.slice(0, i).some((b) => b.opaque)) opaque[i] = true; });
+  for (let before = ""; before !== String(opaque);) {
+    before = String(opaque);
+    // (a cell reading a name it also binds, or one bound again below it, needs the binding above it: that cell is opaque)
+    at.forEach((a, i) => {
+      for (const n of a.ordered?.refs ?? []) {
+        const again = a.ordered.defs.has(n) || (a.opaque && a.opaqueKind !== "session") || at.some((_, j) => j > i && binds(j, n));
+        const above = at.map((_, j) => j).filter((j) => j < i && binds(j, n));
+        if (again && above.length) opaque[above[above.length - 1]] = true;
+      }
+    });
+    // (a cell changing in place a name not known to hold a plain value: one a named cell made from plain values)
+    const plain = new Set<string>();
+    at.forEach((a, i) => {
+      if (!a.ordered) return;
+      const unknown = (names: Iterable<string>) => [...names].some((n) => bound(n) && !plain.has(n));
+      const inPlace = !a.opaque && !opaque[i] && unknown(a.ordered.mutates);
+      if (inPlace) opaque[i] = true;
+      const makesPlain = !a.opaque && !inPlace && !unknown(a.ordered.refs);
+      if (!a.opaque && !inPlace) for (const n of a.ordered.deleted) plain.delete(n);
+      for (const n of a.ordered.defs) if (makesPlain) plain.add(n); else plain.delete(n);
+    });
+  }
+  return opaque;
+}
+
+// (the reference: the all-pairs rule: an opaque cell reaches every cell below it, and from each its dependents)
 function referenceClosures(cells: { id: string; code: string; analysis: any }[]): Map<string, string[]> {
   const plain = new NotebookGraph(cells.map((c) => ({ ...c, analysis: { ...c.analysis, opaque: undefined, ordered: undefined } })));
   const ids = cells.map((c) => c.id);
   const children = new Map(ids.map((id) => [id, new Set(plain.children(id))]));
+  const opaque = referenceOpaque(cells);
   // (every pair: an opaque cell, every cell below it; an R cell with names, every opaque cell below it and every R cell
   // below that uses a name it defines or removes)
   ids.forEach((id, i) => {
     const a = cells[i].analysis;
     for (let j = i + 1; j < ids.length; j++) {
       const b = cells[j].analysis;
-      if (a.opaque) children.get(id)!.add(ids[j]);
-      else if (a.ordered && b.opaque) children.get(id)!.add(ids[j]);
+      if (opaque[i]) children.get(id)!.add(ids[j]);
+      else if (a.ordered && opaque[j]) children.get(id)!.add(ids[j]);
       else if (a.ordered && b.ordered) {
         const uses = new Set([...b.ordered.refs, ...b.ordered.defs, ...b.ordered.deleted]);
         if ([...a.ordered.defs, ...a.ordered.deleted].some((n: string) => uses.has(n))) children.get(id)!.add(ids[j]);
@@ -34,22 +70,22 @@ function referenceClosures(cells: { id: string; code: string; analysis: any }[])
   return out;
 }
 
-test("R names on: each cell's descendants are at least the all-pairs rule's, and just those where each name is bound once and no cell is opaque, on mixed R and Python pages, with edges up the page", () => {
+test("R names on: each cell's descendants are exactly the all-pairs rule's, on mixed R and Python pages, with edges up the page", () => {
   const R = (code: string) => analyzeCell(code, "c", { mode: "r", rNames: true });
   // (a seeded generator: the same pages every run)
   let seed = 12345;
   // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
   const rnd = (n: number) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const names = ["a", "b", "c", "d"];
-  let exact = 0;
+  let more = 0;
   for (let trial = 0; trial < 300; trial++) {
     const n = 2 + rnd(9);
     const cells = Array.from({ length: n }, (_, i) => {
       const id = `c${i}`;
       if (rnd(2)) {
-        // (R: assignments, reads, removals, replacement targets, and an opaque cell now and then)
+        // (R: assignments, reads, removals, replacement targets, an opaque cell now and then, and rarely one that may do anything)
         const [p, q] = [names[rnd(4)], names[rnd(4)]];
-        const src = [`${p} <- ${q} + 1`, `${p}`, `rm(${p})`, `${p}[1] <- 0`, `${p} <- 1`, "library(m)"][rnd(6)];
+        const src = !rnd(40) ? "eval(parse(text = 's'))" : [`${p} <- ${q} + 1`, `${p}`, `rm(${p})`, `${p}[1] <- 0`, `${p} <- 1`, "library(m)"][rnd(6)];
         return { id, code: src, analysis: R(src) };
       }
       // (Python: defines one name and reads another, so some edges point up the page)
@@ -58,18 +94,24 @@ test("R names on: each cell's descendants are at least the all-pairs rule's, and
     });
     const g = new NotebookGraph(cells);
     const want = referenceClosures(cells);
-    // (the graph counts more cells opaque than the analysis alone says are (src/notebook-graph.ts's three rules): beside
-    //  an opaque cell, a value changed in place, or a name made from its old value or bound twice, it may reach further)
-    const named = cells.map((c) => c.analysis.ordered).filter((o) => !!o), bound = named.flatMap((o) => [...o.defs, ...o.deleted]);
-    const same = cells.every((c) => !c.analysis.opaque) && named.every((o) => !o.mutates.size && [...o.defs].every((n) => !o.refs.has(n))) && new Set(bound).size === bound.length;
-    if (same) exact++;
-    for (const c of cells) {
-      const got = [...g.closure([c.id])].sort(), least = want.get(c.id)!, page = `trial ${trial}, ${c.id}: ${cells.map((x) => x.code.replace("\n", "; ")).join(" | ")}`;
-      if (same) assert.deepEqual(got, least, page);
-      else assert.deepEqual(least.filter((id) => !got.includes(id)), [], page);
-    }
+    // (pages where the graph's own rules make a cell opaque that the analysis does not, and the others: both are drawn)
+    if (referenceOpaque(cells).some((o, i) => o && !cells[i].analysis.opaque)) more++;
+    for (const c of cells) assert.deepEqual([...g.closure([c.id])].sort(), want.get(c.id), `trial ${trial}, ${c.id}: ${cells.map((x) => x.code.replace("\n", "; ")).join(" | ")}`);
   }
-  assert.ok(exact >= 30 && exact <= 270, `both kinds of page drawn: ${exact} of 300 with none of these`);
+  assert.ok(more >= 30 && more <= 270, `both kinds of page drawn: ${more} of 300 where the graph counts more cells opaque`);
+});
+
+test("R names on: the graph's own opacity rules, on pages with R and Python cells or a removal", () => {
+  const reruns = (codes: string[], edited: number) => [...new NotebookGraph(codes.map((code, i) =>
+    ({ id: `c${i}`, code, analysis: code.includes("print(") ? analyzeCell(code) : analyzeCell(code, "c", { mode: "r", rNames: true }) }))).closure([`c${edited}`])].sort();
+  // (an R cell reading the name it binds, with no binding above it: nothing else is opaque, and Python's a is its own)
+  assert.deepEqual(reruns(["a <- a + 1", "a = 1\nprint(a)"], 0), ["c0"]);
+  // (a cell that may do anything makes every R cell opaque, above it too, a plain literal included)
+  assert.deepEqual(reruns(["v <- 1", "w <- 2", "eval(parse(text = 's'))"], 0), ["c0", "c1", "c2"]);
+  // (a change in place to a name no cell above is known to have made plain: opaque, so any change above reruns it)
+  assert.deepEqual(reruns(["d <- 1", "c[1] <- 0"], 0), ["c0", "c1"]);
+  // (a removal binds the name again: b's cell reads x's old value, so the cell that made x is opaque)
+  assert.deepEqual(reruns(["a <- 1", "x <- 2", "b <- x + a", "rm(x)", "b"], 0), ["c0", "c1", "c2", "c3", "c4"]);
 });
 
 test("R names on: opaque cells, no edge up the page: a Python cell between R cells keeps its own descendants, and the R cells reach every cell below", () => {
