@@ -209,6 +209,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"'data' must be of a vector type, was 'pairlist'\"\n[1] \"comparison of these types is not implemented\"\n"
+  },
+  {
+   "id": "lang-no-index-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\na\n[1] \"no index specified\"\n"
   }
  ],
  "file": "rill-tests/lang/test_8.R",

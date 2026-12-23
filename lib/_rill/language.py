@@ -764,7 +764,7 @@ def _index(sess, f, call, args):
 
 def _double_bracket(sess, f, call, args):
     from .lists import _call_part, double_bracket
-    if len(args) < 2:
+    if all(name == "exact" for name, _ in args[1:]):
         return double_bracket(sess, call, args)
     x = args[0][1]
     if isinstance(x, Sym):

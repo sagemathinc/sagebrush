@@ -117,3 +117,7 @@ f <- function(union) { for (i in 1) 1; union(1) }; tryCatch(f(), error = functio
 f <- formals(function(a, b = 1) 1)
 r <- tryCatch(dim(lower.tri(f)), error = function(e) conditionMessage(e)); r
 r <- tryCatch(rle(expression(a, b)), error = function(e) conditionMessage(e)); r
+#-- lang-no-index-exact
+k <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
+k(`[[`(quote(a + b), exact = TRUE)); k(`[[`(y ~ x, exact = TRUE)); k(`[[`(quote(a), exact = TRUE))
+x <- quote(a + b); x[[2, exact = TRUE]]; k(x[[exact = TRUE]])
