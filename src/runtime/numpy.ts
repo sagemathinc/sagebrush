@@ -842,6 +842,22 @@ export function ascontig(a: NDArray): NDArray {
   return copy(a);
 }
 export function copy(a: NDArray, dt: DType = a.dt): NDArray {
+  // (a contiguous 1-D array in its own dtype, the common small one: its buffer's piece, bit for bit, but a bool any
+  // buffer gave as another number than 1 is 1 in the copy; a string or object array reaching here is refused below)
+  if (dt === a.dt && a instanceof NDArray && a.shape.length === 1 && a.strides[0] === 1 && a.shape[0] > 0) {
+    admitArray(a.shape, dt);
+    const w = dt.cplx ? 2 : 1, n = a.shape[0];
+    const d = a.data.slice(w * a.offset, w * (a.offset + n)) as typeof a.data;
+    if (dt.kind === "b") {
+      // (four at a time in a long one: most hold only 0 and 1)
+      const b = d as unknown as Uint8Array, m = n < 64 ? 0 : n >> 2;
+      let odd = 0;
+      if (m) for (let i = 0, words = new Uint32Array(b.buffer, 0, m); i < m; i++) odd |= words[i];
+      for (let i = 4 * m; i < n; i++) odd |= b[i];
+      if (odd & 0xfefefefe) for (let i = 0; i < n; i++) if (b[i] > 1) b[i] = 1;
+    }
+    return new NDArray(dt, d, [n], [1]);
+  }
   const out = empty(a.shape, dt);
   assign(out, a);
   return out;
@@ -1874,6 +1890,7 @@ const NO_COPY_ERROR =
 // sequence, a limit the array would pass) gives null at once: the general
 // path, from the start, as before (nothing is allocated here before every
 // element is checked)
+const F32_MAX = 3.4028234663852886e38;
 function flatFromPy(x: any, dtype: any): NDArray | null {
   if (!Array.isArray(x)) return null;
   const t = Obj.typeOf(x), n = x.length;
@@ -1882,7 +1899,8 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
   if (want === undefined) return null;
   const v0 = x[0];
   const ints = typeof v0 === "number" && Number.isInteger(v0);
-  const dt = ints ? D.int64 : D.float64;
+  // (float32: Python floats in its range, rounded once as they are stored)
+  const dt = ints ? D.int64 : want === D.float32 ? want : D.float64;
   if (want !== null && want !== dt) return null;
   // (every element checked before the array is made: a list the general path takes costs no allocation here)
   if (ints) {
@@ -1900,6 +1918,7 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
       if (typeof v === "number" ? Number.isInteger(v)
         : !((v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)
           || (f64 !== undefined && v instanceof Obj.PrimBox && Obj.typeOf(v) === f64 && (v as any).$f32 === undefined))) return null;
+      if (dt === D.float32 && !(typeof v === "number" ? Math.abs(v) <= F32_MAX : v instanceof Obj.FloatBox && Math.abs(v.v) <= F32_MAX)) return null;
     }
   }
   const out = empty([n], dt), d = out.data;
@@ -1925,7 +1944,7 @@ function flatDtype(x: any): DType | null | undefined {
   else if (typeDtypes.has(x)) dt = typeDtypes.get(x);
   else if (x === T.float) dt = D.float64;
   else if (x === T.int) dt = D.int64;
-  return dt === D.float64 || dt === D.int64 ? dt : undefined;
+  return dt === D.float64 || dt === D.int64 || dt === D.float32 ? dt : undefined;
 }
 
 // (a memoryview's struct format's dtype, as NumPy reads a buffer's: 'c' (bytes) and 'e' (float16) have none here)
@@ -2923,6 +2942,8 @@ function getitem(a: NDArray, key: any): any {
     const i = key < 0 ? key + n : key;
     if (i >= 0 && i < n) return pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]);
   }
+  // (a[idx,] is a[idx])
+  if (Array.isArray(key) && (key as any).$t && key.length === 1 && key[0] instanceof NDArray && key[0].ndim > 0) key = key[0];
   // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
   // bounded, with resolveIndex's error, the values copied as their raw bits (rawWords)
   if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && !a.dt.cplx
@@ -5325,6 +5346,9 @@ const orderArg = (order: any): string => (order === null || order === undefined 
 // (a sequence converted first, as laidOut converts it) not permuted for it. Only a complex64 RESULT: a comparison or
 // logical ufunc of complex64 operands gives bool, laid out by laidOut as any other bool result)
 function binaryK(op: string, x: any, y: any, call: ComplexLoop = {}): any {
+  // (arrays of at most one axis, and Python numbers beside them: one layout only)
+  if (x instanceof NDArray ? x.ndim < 2 && (y instanceof NDArray ? y.ndim < 2 : typeof y === "number") : typeof x === "number" && y instanceof NDArray && y.ndim < 2)
+    return markComputed(binary(op, x, y, null, false, call), x, y, call.target);
   const ops = [x, y].map((v) => {
     if (!isSeq(v)) return v;
     const W = operand(v);
@@ -10328,12 +10352,48 @@ newBuiltinModule("_numpy", (m) => {
     // An intp index is live. Other integer widths sharing the target
     // must be converted before the first write changes a later index.
     const idx = sel.idx;
+    // (one Python number for a contiguous float64 array's elements, a.flat = 0.0 and a.flat[:] = 0.0 among them)
+    if (a instanceof NDArray && a.dt === D.float64 && !idx && !sel.mask && sel.strides[0] === 1 && a.ndim > 0
+      && (typeof value === "number" || (value instanceof Obj.FloatBox && value.nanBits === undefined)) && a.isC()) {
+      const v = typeof value === "number" ? value : value.v;
+      for (let p = a.offset + sel.offset, e = p + sel.shape[0]; p < e; p += 4194304) {
+        if (sel.shape[0] > 4194304) O.pollInterrupt();
+        (a.data as Float64Array).fill(v, p, Math.min(e, p + 4194304));
+      }
+      return null;
+    }
     const snapshot = idx && idx.dt !== D.int64 && a instanceof NDArray && idx.data.buffer === a.data.buffer;
     if (a instanceof NDArray) admitFlat(a, value, order === "F", snapshot ? 8 * idx.size : 0);
     const indices = snapshot ? copy(idx, D.int64) : idx;
     const values = construct(a instanceof NDArray && a.dt.isInt ? flatItems(a.dt, value) : value, a.dt, null, order), n = values.size;
     if (!n) return null;
     const src = f32Bits(values.data), dst = f32Bits(a.data);
+    // (a slice, a.flat[:] and a.flat = v among them, into a numeric array that shares no memory with the values: a run
+    // along the last axis at a time, the whole of it at once where both are contiguous)
+    if (a instanceof NDArray && !indices && !sel.mask && sel.strides[0] === 1 && a.ndim > 0 && (values as NDArray).isC() && src.buffer !== dst.buffer) {
+      const m = sel.shape[0], w = a.dt.cplx ? 2 : 1, last = a.ndim - 1, L = a.shape[last], whole = a.isC(), s = whole ? 1 : a.strides[last];
+      const vo = values.offset;
+      // (one value: read again at each element, so its run is as long as the target's)
+      const step = n === 1 ? 0 : 1;
+      let q = 0;
+      for (let k = 0, poll = 0; k < m;) {
+        if (k >= poll) {
+          O.pollInterrupt();
+          poll = k + 65536;
+        }
+        const i = sel.offset + k, p0 = whole ? a.offset + i : flatPos(a, i), run = Math.min(m - k, 65536, whole ? m : L - (i % L), step ? n - q : m);
+        if (whole && step && run > 16) dst.set(src.subarray(w * (vo + q), w * (vo + q + run)), w * p0);
+        else if (whole && !step && w === 1) dst.fill(src[vo], p0, p0 + run);
+        else if (w === 1) for (let j = 0, p = p0, v = vo + q; j < run; j++, p += s, v += step) dst[p] = src[v];
+        else for (let j = 0, p = 2 * p0, v = 2 * (vo + q); j < run; j++, p += 2 * s, v += 2 * step) {
+          dst[p] = src[v];
+          dst[p + 1] = src[v + 1];
+        }
+        k += run;
+        if (step && (q += run) === n) q = 0;
+      }
+      return null;
+    }
     let count = 0;
     loop1(sel.shape, indices?.strides ?? sel.strides, indices?.offset ?? sel.offset, (j, k) => {
       if (sel.mask && !sel.mask.data[j]) return;
@@ -10834,6 +10894,11 @@ newBuiltinModule("_numpy", (m) => {
   // array and asarray share the copy rules. A dtype conversion requires
   // storage, while a matching input can be reused when copy is None or False.
   function construct(obj: any, dtype: any, copyKw: any, order: string) {
+    // (a list or tuple of numbers into a numeric dtype, the common small call: nothing below applies to it)
+    if (dtype instanceof DType && (copyKw === null || copyKw === true) && (Obj.typeOf(obj) === T.list || Obj.typeOf(obj) === T.tuple)) {
+      const flat = flatFromPy(obj, dtype);
+      if (flat !== null) return flat;
+    }
     if (typeof Obj.unbox(copyKw) === "string") raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
     const mode = copyKw === null ? null : O.truth(copyKw);
     if (obj instanceof FlatIter) return arrayFromArray(flatArray(obj), dtype, mode === false ? false : null, order);
@@ -10869,9 +10934,13 @@ newBuiltinModule("_numpy", (m) => {
 
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
-    if (Obj.isinstance(ndmin, T.float)) raise(T.TypeError, "integer argument expected, got float");
-    ndmin = O.index(ndmin);
-    ndminRange(ndmin);
+    // (the default skips the checks)
+    if (ndmin === 0) return construct(obj, dtype, copyFlag, order);
+    if (typeof ndmin !== "number" || ndmin !== (ndmin | 0)) {
+      if (Obj.isinstance(ndmin, T.float)) raise(T.TypeError, "integer argument expected, got float");
+      ndmin = O.index(ndmin);
+      ndminRange(ndmin);
+    }
     const rank = Number(ndmin);
     if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     const r: any = construct(obj, dtype, copyFlag, order);
@@ -10880,9 +10949,11 @@ newBuiltinModule("_numpy", (m) => {
     // writeability of the existing view, even for a reversed or sliced input.
     const pad = rank - r.ndim;
     const first = order === "F" || (fContig(r) && !cContig(r)) || !r.ndim;
-    const st = exStrides(r);
+    const lead = first ? 1 : r.strides[0] * r.shape[0];
+    // (exact integers only where a stride is past 2**53)
+    const st = Number.isSafeInteger(lead) && r.strides.every(Number.isSafeInteger) ? null : exStrides(r);
     const strides = st ? fromExact([...Array(pad).fill(first ? 1n : st[0] * BigInt(r.shape[0])), ...st])
-                       : [...Array(pad).fill(first ? 1 : r.strides[0] * r.shape[0]), ...r.strides];
+                       : [...Array(pad).fill(lead), ...r.strides];
     const v = viewOf(new NDArray(r.dt, r.data, [...Array(pad).fill(1), ...r.shape], strides, r.offset, r.base ?? r), r);
     return isS(r) ? strView(v) : isO(r) ? objView(v) : v;
   }));
@@ -11388,6 +11459,49 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (whether two arrays are views of one buffer: a reduction's out= over its operand, B74)
   fn("is_text", (a: any) => isS(a));
+  // (a ufunc's result for operands none of which has an __array_wrap__ to ask: arrays, Python's numbers, lists and
+  // tuples, NumPy's scalars, each of exactly that type; a 0-d array as its scalar. NotImplemented for any other)
+  const hookless = (x: any): boolean => x instanceof NDArray || typeof x === "number" || typeof x === "boolean" || x instanceof Obj.FloatBox
+    || typeDtypes.has(Obj.typeOf(x)) || Obj.typeOf(x) === T.list || Obj.typeOf(x) === T.tuple;
+  fn("plain_result", (args: any[], r: any) => {
+    for (let i = 0; i < args.length; i++) if (!hookless(args[i])) return NotImplemented;
+    return r instanceof NDArray ? (r.ndim ? r : ret0(r)) : anyArray(r) ? NotImplemented : r;
+  });
+  // (whether every element of a numeric array a is one of dtype dt too, astype's casting="same_value": a complex one's
+  // imaginary part 0 where dt is real; false for any other array)
+  fn("holds_values", (a: any, dt: any) => {
+    if (!(a instanceof NDArray) || !(dt instanceof DType)) return false;
+    const d = a.data, single = dt.ctor === Float32Array, bits = 8 * dt.itemsize;
+    const hi = 2 ** (dt.kind === "u" ? bits : bits - 1), lo = dt.kind === "u" ? 0 : -hi;
+    const fits = dt.isInt ? (v: number) => Number.isInteger(v) && v >= lo && v < hi : single ? (v: number) => v !== v || Math.fround(v) === v : () => true;
+    admitArray(a.shape, dt);  // (the array to come: refused before a view of many elements is read through)
+    let ok = true;
+    loop1(a.shape, a.strides, a.offset, a.dt.cplx ? (p, k) => {
+      if ((k & 65535) === 65535) O.pollInterrupt();
+      if (ok && !(fits(d[2 * p]) && (dt.cplx ? fits(d[2 * p + 1]) : d[2 * p + 1] === 0))) ok = false;
+    } : (p, k) => {
+      if ((k & 65535) === 65535) O.pollInterrupt();
+      if (ok && !fits(d[p])) ok = false;
+    });
+    return ok;
+  });
+  // (take's int64 indices for an axis of n > 0 elements: wrapped into it, or clipped to it)
+  fn("bound_index", (ind: NDArray, n: number, wrap: boolean) => {
+    const r = copy(ind), d = r.data as Float64Array;
+    for (let k0 = 0; k0 < d.length; k0 += 65536) {
+      O.pollInterrupt();
+      const e = Math.min(d.length, k0 + 65536);
+      if (wrap) for (let k = k0; k < e; k++) {
+        const v = d[k];
+        // (% is exact at every size; + 0 makes a multiple's -0 a 0)
+        if (v < 0 || v >= n) d[k] = v % n + (v < 0 && v % n !== 0 ? n : 0);
+      } else for (let k = k0; k < e; k++) {
+        const v = d[k];
+        d[k] = v < 0 ? 0 : v >= n ? n - 1 : v;
+      }
+    }
+    return r;
+  });
   fn("same_data", (a: any, b: any) => a instanceof NDArray && b instanceof NDArray && a.data === b.data);
   // (whether out, of a reduction of a over the axes red, is laid out as NumPy allocates its result: its kept axes in
   // a's memory order, C-contiguous so, as the reduction models assume (lib/numpy's _out_like, B74))
@@ -11407,12 +11521,28 @@ newBuiltinModule("_numpy", (m) => {
   fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
   fn("argmax", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : asarray(a), opt(axis), true));
   fn("argmin", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : asarray(a), opt(axis), false));
+  // (all's or any's answer for a whole real C-contiguous array: the first element that decides it ends the search)
+  const wholeTruth = (x: NDArray, all: boolean): any => {
+    const d = x.data, end = x.offset + x.size;
+    let r = all;
+    for (let p = x.offset; p < end && r === all;) {
+      O.pollInterrupt();
+      const stop = Math.min(end, p + 65536);
+      while (p < stop && (d[p] !== 0) === all) p++;
+      if (p < stop) r = !all;
+    }
+    const out = empty([], D.bool);
+    out.data[0] = +r;
+    return finish(out, null, false);
+  };
   fn("all", (a: any, axis: any = null, keepdims: any = false) => {
     const x = asarray(a);
+    if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, true);
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 1, (p, v) => +(p !== 0 && v !== 0)), axis, !!keepdims);
   });
   fn("any", (a: any, axis: any = null, keepdims: any = false) => {
     const x = asarray(a);
+    if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, false);
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 0, (p, v) => +(p !== 0 || v !== 0)), axis, !!keepdims);
   });
   fn("cumsum", (a: any, axis: any = null, dtype: any = null) => cumulative(asarray(a), opt(axis), false, opt(dtype)));
@@ -11531,8 +11661,9 @@ newBuiltinModule("_numpy", (m) => {
     return x instanceof StrArray || x instanceof ObjArray ? null : undefined;
   };
   // (copy false: the array itself where its dtype and layout are already those asked for)
-  fn("astype", (a: any, dtype: any, order = "K", copyFlag: any = true) => dtypeScope(() => {
+  fn("astype", (a: any, dtype: any, order = "K", copyFlag: any = true, same = false) => dtypeScope(() => {
     const x = anyArray(a) ? a : asarray(a), dt = anySpec(dtype);
+    if (same && dt !== x.dt) return NotImplemented;
     if (!O.truth(copyFlag) && sameDtype(x, dt) && fitsOrder(x, order, true) && !isComputed(x)) return x;
     const out = orderedCopy(x, dt, order);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
