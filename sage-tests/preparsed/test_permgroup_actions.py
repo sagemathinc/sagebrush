@@ -70,3 +70,13 @@ row('a repeated point under a group made from the identity', lambda: Permutation
 row('a repeated point in S2', lambda: S2.orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'))
 row('a repeated point in M11', lambda: MathieuGroup(_sage_const_11 ).orbit((_sage_const_1 ,_sage_const_2 ,_sage_const_2 ), action='OnSets'))
 row('a repeated point outside', lambda: SymmetricGroup(_sage_const_1 ).orbit((_sage_const_2 ,_sage_const_2 ), action='OnSets'))
+import copy, pickle
+def repeated(G):
+    try:
+        return (G.orbit((_sage_const_1 ,_sage_const_1 ), action='OnSets'), G.stabilizer([_sage_const_1 ,_sage_const_1 ], action='OnSets').order())
+    except Exception as error:
+        return type(error).__name__
+def unpickled(G): return repeated(pickle.loads(pickle.dumps(G)))
+row('a repeated point under pickled named groups', lambda: [unpickled(G) for G in (SymmetricGroup(_sage_const_1 ), AlternatingGroup(_sage_const_2 ), CyclicPermutationGroup(_sage_const_1 ), S2)])
+row('a repeated point under pickled groups with generators', lambda: [unpickled(G) for G in (PermutationGroup([]), PermutationGroup([()]), S3.subgroup([S3.one()]), PermutationGroup([(_sage_const_1 ,_sage_const_2 )]))])
+row('a repeated point under copied groups', lambda: [repeated(copy.copy(G)) for G in (S3.subgroup([]), S2.stabilizer(_sage_const_1 ), CyclicPermutationGroup(_sage_const_3 ).intersection(PermutationGroup([(_sage_const_1 ,_sage_const_2 )])), SymmetricGroup(_sage_const_1 ), PermutationGroup([]), S2)])

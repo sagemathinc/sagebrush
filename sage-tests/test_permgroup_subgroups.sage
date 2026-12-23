@@ -41,3 +41,8 @@ row('subgroups equal to named groups', lambda: (S4.normal_subgroups()[0] == S4, 
 row('normal subgroups of A4 are not those of S4', lambda: any(H == K for H in AlternatingGroup(4).normal_subgroups() for K in S4.normal_subgroups()))
 row('a set stabilizer among the subgroups', lambda: S4.stabilizer([1,2], action='OnSets') in S4.subgroups())
 row('subgroups of the quaternion group', lambda: (orders(QuaternionGroup().subgroups()), orders(QuaternionGroup().normal_subgroups())))
+W = S3.stabilizer([1,2,3], action='OnSets'); R = PermutationGroup([(1,2,3),(1,2)]); P = PermutationGroup([(1,2,3)])
+row('the whole group as a set stabilizer, on the left', lambda: [W == G for G in (W, S3, R, P, S3.subgroup(S3.gens()), R.subgroup(R.gens()), DihedralGroup(3))])
+row('the whole group as a set stabilizer, on the right', lambda: [G == W for G in (W, S3, R, P, S3.subgroup(S3.gens()), R.subgroup(R.gens()), DihedralGroup(3))])
+row('a generated group and normal subgroups', lambda: ([P == H for H in S3.normal_subgroups()], [H == P for H in S3.normal_subgroups()], [P != H for H in S3.normal_subgroups()]))
+row('a generated group among the subgroups', lambda: (P in S3.subgroups(), S3.subgroup([(1,2,3)]) in S3.subgroups()))

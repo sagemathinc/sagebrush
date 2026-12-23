@@ -65,3 +65,23 @@ print(bad)
 `, 180000);
   assert.equal(out, "0\n");
 });
+
+test("a trivial group's answer for a repeated point survives copy and pickle", () => {
+  const out = sage(`
+import copy, pickle
+S = SymmetricGroup(3); C = CyclicPermutationGroup(3)
+def answer(G):
+    try:
+        return str(G.orbit((1, 1), action='OnSets')) + str(G.stabilizer([1, 1], action='OnSets').order())
+    except Exception as error:
+        return type(error).__name__
+def makes(G):
+    return [copy.copy(G), copy.deepcopy(G)] + [pickle.loads(pickle.dumps(G, k)) for k in range(int(5))]
+trivial = [S.subgroup([]), S.stabilizer(1).stabilizer(2), C.stabilizer([1], action='OnSets'), S.subgroups()[0],
+           S.normal_subgroups()[-1], S.subgroup([]).subgroup([]), C.intersection(PermutationGroup([(1,2)])), SymmetricGroup(1)]
+print(set(answer(x) for G in trivial for x in [G] + makes(G)))
+others = [PermutationGroup([]), PermutationGroup([()]), S.subgroup([S.one()]), CyclicPermutationGroup(1), S, S.stabilizer(1)]
+print(set(answer(x) for G in others for x in [G] + makes(G)))
+`, 60000);
+  assert.equal(out, "{'({1},)1'}\n{'GAPError'}\n");
+});

@@ -38,3 +38,5 @@ row('of S2 wr S30 and S30 wr S2', lambda: W.intersection(PermutationGroup(on(ran
 row('of S2 wr S30 and S25 x S35', lambda: W.intersection(PermutationGroup(on(range(1,26)) + on(range(26,61)))).order())
 swap = PermutationGroupElement('(1,2)')
 row('of M24 and its conjugate by (1,2)', lambda: MathieuGroup(24).intersection(PermutationGroup([swap*g*swap for g in MathieuGroup(24).gens()])).order())
+P = PermutationGroup([(1,2,3)]); H = SymmetricGroup(3).subgroup([(1,2,3)])
+row('an intersection compared with its groups', lambda: (P.intersection(H) == P, P == P.intersection(H), H == P.intersection(H), P.intersection(H) == H, H.intersection(P) == P.intersection(H)))

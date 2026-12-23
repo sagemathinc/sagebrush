@@ -25,3 +25,7 @@ subgroups equal to named groups: (True, True, False, True)
 normal subgroups of A4 are not those of S4: False
 a set stabilizer among the subgroups: True
 subgroups of the quaternion group: ([1, 2, 4, 4, 4, 8], [1, 2, 4, 4, 4, 8])
+the whole group as a set stabilizer, on the left: [True, True, True, False, True, True, True]
+the whole group as a set stabilizer, on the right: [True, True, True, False, True, True, True]
+a generated group and normal subgroups: ([False, True, False], [False, False, False], [True, False, True])
+a generated group among the subgroups: (False, True)

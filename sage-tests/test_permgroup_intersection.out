@@ -17,3 +17,4 @@ of S30 x S30 and Sym(odds) x Sym(evens): 292414190446689128038715050172193177600
 of S2 wr S30 and S30 wr S2: 3672223350604861716931018752000000
 of S2 wr S30 and S25 x S35: 91469299575505713095717683200000
 of M24 and its conjugate by (1,2): 887040
+an intersection compared with its groups: (True, True, False, True, True)

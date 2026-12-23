@@ -52,3 +52,6 @@ a repeated point under a group made from the identity: GAPError
 a repeated point in S2: GAPError
 a repeated point in M11: GAPError
 a repeated point outside: ValueError
+a repeated point under pickled named groups: [(({1},), 1), (({1},), 1), 'GAPError', 'GAPError']
+a repeated point under pickled groups with generators: ['GAPError', 'GAPError', 'GAPError', 'GAPError']
+a repeated point under copied groups: [(({1},), 1), (({1},), 1), (({1},), 1), (({1},), 1), 'GAPError', 'GAPError']

@@ -69,3 +69,13 @@ row('a repeated point under a group made from the identity', lambda: Permutation
 row('a repeated point in S2', lambda: S2.orbit((1,1), action='OnSets'))
 row('a repeated point in M11', lambda: MathieuGroup(11).orbit((1,2,2), action='OnSets'))
 row('a repeated point outside', lambda: SymmetricGroup(1).orbit((2,2), action='OnSets'))
+import copy, pickle
+def repeated(G):
+    try:
+        return (G.orbit((1,1), action='OnSets'), G.stabilizer([1,1], action='OnSets').order())
+    except Exception as error:
+        return type(error).__name__
+def unpickled(G): return repeated(pickle.loads(pickle.dumps(G)))
+row('a repeated point under pickled named groups', lambda: [unpickled(G) for G in (SymmetricGroup(1), AlternatingGroup(2), CyclicPermutationGroup(1), S2)])
+row('a repeated point under pickled groups with generators', lambda: [unpickled(G) for G in (PermutationGroup([]), PermutationGroup([()]), S3.subgroup([S3.one()]), PermutationGroup([(1,2)]))])
+row('a repeated point under copied groups', lambda: [repeated(copy.copy(G)) for G in (S3.subgroup([]), S2.stabilizer(1), CyclicPermutationGroup(3).intersection(PermutationGroup([(1,2)])), SymmetricGroup(1), PermutationGroup([]), S2)])
