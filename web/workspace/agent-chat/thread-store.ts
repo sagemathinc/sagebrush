@@ -340,12 +340,22 @@ const brief = (j: string): string => {
  *  named at and the folders before it; the files opened again (omBack) are put together by the merge, whichever is later.
  *  A clone's summary is no piece of its model's: its going, as the context is cleared, is no change of model. */
 const GROUP = "omFolder";
+/** An artifact's piece, kept with its object for as long as its values are the same ones: a chat with megabytes of them is
+ *  saved every second while a reply streams. (One with a value that isn't plain, which may change inside: made anew.) */
+const artPieces = new WeakMap<object, { of: [string, unknown][]; v: string }>();
+function artOf(a: object): string {
+  const of = Object.entries(a), was = artPieces.get(a);
+  if (was && was.of.length === of.length && of.every(([k, v], i) => was.of[i][0] === k && was.of[i][1] === v)) return was.v;
+  const v = brief(JSON.stringify(a));
+  if (of.every(([, x]) => x === null || typeof x !== "object")) artPieces.set(a, { of, v });
+  return v;
+}
 function piecesOf(t: Partial<Thread>): Map<string, string> {
   const m = new Map<string, string>(), x = t as Record<string, unknown>;
   for (const [k, v] of Object.entries(x)) if (!OWN.has(k) && !FOLDER.includes(k) && v !== undefined) m.set(k, brief(JSON.stringify(k === "openModel" && v ? { ...v, preamble: undefined } : v)));
   const f = FOLDER.filter((k) => k !== "omBack").map((k) => x[k] ?? null);
   if (f.some((v) => v !== null)) m.set(GROUP, brief(JSON.stringify(f)));
-  for (const a of t.artifacts ?? []) m.set("a:" + a.id, brief(JSON.stringify(a)));
+  for (const a of t.artifacts ?? []) m.set("a:" + a.id, artOf(a));
   return m;
 }
 const timesOf = (r: Rec): Times => (r.times && r.times.at === r.at ? r.times : { all: r.at, by: {} });
@@ -479,7 +489,7 @@ export class ChatStore {
       // (the old key's copy: against the copy of it last merged, so the classic page's changes since win, and what it
       //  never changed doesn't undo this page's)
       // (its artifacts then: this copy's or the stored one's where that is what it had, else only that it had one)
-      const had1 = (id: string, v: string) => [t, had].map((x) => x?.artifacts?.find((a) => a.id === id)).find((a) => a && brief(JSON.stringify(a)) === v) ?? ({ id } as Thread["artifacts"][number]);
+      const had1 = (id: string, v: string) => [t, had].map((x) => x?.artifacts?.find((a) => a.id === id)).find((a) => a && artOf(a) === v) ?? ({ id } as Thread["artifacts"][number]);
       const base = seen ?? (rev !== undefined && revs.get(t.id) === rev ? stored.get(t.id) : fields ? ({ ...fields, entries: [], artifacts: arts && Object.entries(arts).map(([id, v]) => had1(id, v)) } as unknown as Thread) : undefined);
       // (the old key's copy never takes an artifact away, nor back to an earlier turn's content: a stale classic tab's
       //  save lacks the ones made since, and has older copies of the ones updated since)
@@ -922,7 +932,7 @@ export class ChatStore {
     const now = this.now();
     this.seq++;
     // (a chat this tab read or wrote: only what changed since (Delta), the rest being in its record; a new one, whole)
-    const j: Journal = { at: now, tab: this.tab, seq: this.seq, items: s.threads.filter((t) => snaps.has(t.id)).map((t) => { const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null; return { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, ...(bt ? { base: fieldsOf(bt), times: this.changes(t).by, ...(same(t.artifacts, bt.artifacts) ? {} : { arts: Object.fromEntries((bt.artifacts ?? []).map((a) => [a.id, brief(JSON.stringify(a))])) }), delta: true as const, thread: deltaOf(t, bt) } : { thread: t }) }; }), deleted: gone.map((id) => ({ id, at: now })) };
+    const j: Journal = { at: now, tab: this.tab, seq: this.seq, items: s.threads.filter((t) => snaps.has(t.id)).map((t) => { const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null; return { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, ...(bt ? { base: fieldsOf(bt), times: this.changes(t).by, ...(same(t.artifacts, bt.artifacts) ? {} : { arts: Object.fromEntries((bt.artifacts ?? []).map((a) => [a.id, artOf(a)])) }), delta: true as const, thread: deltaOf(t, bt) } : { thread: t }) }; }), deleted: gone.map((id) => ({ id, at: now })) };
     try { local.setItem(JOURNAL_PREFIX + this.tab, JSON.stringify(j)); this.journaled = true; return true; } catch { return false; }
   }
 

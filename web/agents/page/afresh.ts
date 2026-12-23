@@ -7,7 +7,8 @@ import { endOverdueReturn } from "../../workspace/agent-pair";
 const RETRY_MS = 5000, SLOW_MS = 10_000, GIVE_UP_MS = 60_000;
 const LOADING = "Loading the current version of this page…";
 const SLOW = "Still loading the current version of this page: the site is slow to answer. This is the page as you left it, to read until then.";
-const UNREACHED = "The current version of this page can't be loaded: there's no network, or the site doesn't answer. This is the page as you left it, to read and copy from. Nothing can be typed or sent here; the current version loads by itself once the site answers.";
+const UNREACHED = "The current version of this page can't be loaded: there's no network, or the site doesn't answer. This is the page as you left it, to read and copy from. Nothing can be typed or sent here; the current version loads by itself once the site answers, or when you reload it by hand.";
+const FAILED = "The current version of this page can't be loaded: the site answered with an error. This is the page as you left it, to read and copy from. Nothing can be typed or sent here; the site is asked again every few seconds, or reload the page by hand.";
 
 /** What the page says of itself, at its top; `trouble`: more than a wait. */
 export function say(text: string, trouble = true) {
@@ -84,43 +85,51 @@ export function loadAfresh() {
   if (begun) return;
   begun = true;
   setHold("all");
-  let answered = false, retry: ReturnType<typeof setTimeout> | 0 = 0, unreached = false;
+  let answered = false, retry: ReturnType<typeof setTimeout> | 0 = 0, failed = false;
   // (not for the moment it mostly takes)
   const soon = setTimeout(() => say(LOADING, false), document.getElementById("older-copy")!.hidden ? 300 : 0);
-  const slow = setTimeout(() => { if (!unreached) say(SLOW, false); }, SLOW_MS);
+  const slow = setTimeout(() => { if (!failed) say(SLOW, false); }, SLOW_MS);
   const ask = async () => {
     if (retry) clearTimeout(retry);
     retry = 0;
-    let ok = false;
+    let ok = false, why = UNREACHED;
     try {
       const r = await fetch(location.href, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(GIVE_UP_MS) });
-      // (a redirect, to a sign-in say, is the browser's to follow)
-      ok = r.ok || r.type === "opaqueredirect";
+      // (a redirect, to a sign-in say, is the browser's to follow; and a sign-in page may be the answer itself)
+      ok = r.ok || r.type === "opaqueredirect" || r.status === 401 || r.status === 403;
+      why = FAILED;
       void r.body?.cancel().catch(() => {});
     } catch {}
     if (answered) return;
     if (ok) return go();
-    unreached = true;
+    failed = true;
     clearTimeout(soon); clearTimeout(slow);
-    say(UNREACHED);
+    say(why);
     if (!retry) retry = setTimeout(ask, RETRY_MS);
   };
   const online = () => void ask();
   addEventListener("online", online);
+  // (left again while it waited, or as its reload was under way, which that ended, and shown again from the cache: from
+  //  the start)
+  let drop = () => {};
+  const shown = (e: PageTransitionEvent) => { if (!e.persisted) return; drop(); answered = false; addEventListener("online", online); void ask(); };
+  addEventListener("pageshow", shown);
   const go = () => {
     answered = true;
     removeEventListener("online", online);
     if (retry) clearTimeout(retry);
-    if (unreached) say(LOADING, false);
+    if (failed) say(LOADING, false);
+    failed = false;
     // (a grant's age counted up to now, however long the wait was)
     try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
     const asked = asks();
     let done = false;
-    const off = () => { if (done) return; done = true; begun = false; clearTimeout(soon); clearTimeout(slow); nav?.removeEventListener("navigateerror", off); calledOff(asked); };
+    const off = () => { if (done) return; drop(); begun = false; clearTimeout(soon); clearTimeout(slow); removeEventListener("pageshow", shown); calledOff(asked); };
     // (called off, never merely slow: the browser says which. One that doesn't: something asked, and the page is still
     //  here a while after the question was closed, which holds up its timers)
     const nav = (globalThis as { navigation?: EventTarget }).navigation;
-    nav?.addEventListener("navigateerror", off);
+    drop = () => { done = true; };
+    nav?.addEventListener("navigate", (e) => (e as Event & { signal: AbortSignal }).signal.addEventListener("abort", off), { once: true });
     location.reload();
     if (!nav && asked) setTimeout(off, 3000);
   };

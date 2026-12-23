@@ -102,7 +102,7 @@ declare const __SB_LATEX__: boolean | undefined;
 //  storage as on any reload. The pages this one shares its parts with (Files, boards) keep their documents: a kernel or
 //  unsaved work may be in them)
 let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
-let back = loading();
+let back = loading(), stopped = false;
 let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
 started();
 addEventListener("pagehide", (e) => {
@@ -135,7 +135,12 @@ function watchUse() {
   document.addEventListener("visibilitychange", used);
 }
 if (over) watchUse(); // (gone into the cache before this ran: page/left.ts)
-addEventListener("pageshow", (e) => { if (e.persisted) void comeBack(); });
+addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  // (its load stopped, as leaving again does, nothing in it unsaved then: tried again)
+  if (stopped) stopped = back = false;
+  void comeBack();
+});
 const endOverdue = () => { try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} }; // (no sessionStorage: no record)
 /** A cached document shown again: the page loads afresh (page/afresh.ts), once what is typed in the pane is saved. Text
  * that can't be saved (a conflict, a write refused) is in this document alone: then it stays, and says what it is, as it
@@ -169,7 +174,7 @@ function stay(unsaved: boolean) {
   if (!staying) addEventListener("beforeunload", (e) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
   staying = true;
 }
-onCalledOff((asked) => stay(asked || unsavedText()));
+onCalledOff((asked) => { const unsaved = asked || unsavedText(); stay(unsaved); back = true; stopped = !unsaved; });
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
 watchSidebarPress();
 wireConnBar();

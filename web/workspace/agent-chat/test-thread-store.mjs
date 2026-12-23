@@ -1022,6 +1022,20 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     check(c.openModel.model === "two" && c.openModel.preamble === undefined, "a model changed as the page left, then the context cleared in another tab: that model, without the summary", c.openModel);
   }
   {
+    // (the work of a save while a reply streams: an artifact that hasn't changed is gone through once, in the chat's own
+    //  JSON; one changed in its own object is still seen)
+    const { env, clock, tabs: [A] } = await held1(1);
+    let read = 0;
+    for (const a of A.x("C").artifacts) Object.defineProperty(a, "toJSON", { enumerable: false, value() { read++; return { ...this }; } });
+    A.set((c) => c.entries.push(turn("live", ["a"]))); await A.store.flush();
+    read = 0;
+    for (let i = 0; i < 5; i++) { clock.t += 1000; A.set((c) => { c.entries.at(-1).parts[0].text += "b"; }); await A.store.flush(); }
+    const n = read, before = env.backend.recs.get("C").times.by["a:report"];
+    clock.t += 1000; A.set((c) => { c.artifacts[0].body = "in place"; }); await A.store.flush();
+    const r = env.backend.recs.get("C");
+    check(n === 10 && before < clock.t && r.times.by["a:report"] === clock.t && r.times.by["a:other"] < clock.t && /in place/.test(r.json), "five saves of a streaming reply: each unchanged artifact gone through once a save; one changed in place has its time", { n, before, by: r.times.by });
+  }
+  {
     // (a record of a page that keeps no times: as if all of it changed when it was written)
     const { env, clock, tabs: [A], next } = await held1(1);
     A.hold(); A.set((c) => { c.title = "A's"; c.pinned = true; }); A.store.cached(); await sleep(5);

@@ -1904,7 +1904,8 @@ export async function runA14({ site, ok, want = () => true }) {
   // A14-11na: Back while the site answers slowly, never, or can't be reached: the page says which, never that something
   // isn't saved; it can be read and copied from, takes nothing that would be lost, and does nothing of its own; it loads
   // afresh when the site answers
-  /** Requests for the page itself, each let go by `how(n)`: ms to wait, "never", or "fail". */
+  /** Requests for the page itself, each let go by `how(n)`: ms to wait, "never", "fail", or an answer's status in words
+   *  ("401"). */
   const pageAnswers = async (B, P, how) => {
     const A = { n: 0, how };
     B.handlers.add((m) => {
@@ -1912,6 +1913,7 @@ export async function runA14({ site, ok, want = () => true }) {
       const { requestId, request } = m.params, h = new URL(request.url).pathname === "/agents/" ? (A.n++, A.how(A.n)) : 0;
       if (h === "never") return;
       if (h === "fail") return void P.send("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" }).catch(() => {});
+      if (typeof h === "string") return void P.send("Fetch.fulfillRequest", { requestId, responseCode: +h, responseHeaders: [{ name: "content-type", value: "text/html" }], body: Buffer.from(`<!doctype html><title>answer ${h}</title><p>answer ${h}</p>`).toString("base64") }).catch(() => {});
       setTimeout(() => void P.send("Fetch.continueRequest", { requestId }).catch(() => {}), h);
     });
     await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/*" }] });
@@ -2002,6 +2004,60 @@ export async function runA14({ site, ok, want = () => true }) {
     const said = await until2(async () => /older copy of the page/.test(await saysTop(P)), 12000), text = await saysTop(P);
     await P.draft("typed after");
     ok(said && (stop ? /was stopped/.test(text) && !/isn't saved/.test(text) && asks === 0 : /older copy of the page.*isn't saved/.test(text) && asks === 1) && (await P.ev(`!!window.__a14doc`)) && (await P.composer()) === "typed after", `${id}: ${stop ? "the load stopped" : "asked as it reloads, the person stays"}: said to be an older copy, and usable`, { said, text, asks });
+  });
+
+  // A14-11ne: the site answers, but not with the page: a sign-in page sent as 401 or 403 is shown, as a reload would; an
+  // error is said to be one, and asked past
+  for (const status of ["401", "403", "404", "500"]) await run(`A14-11ne.${status}`, async (B) => {
+    const id = `A14-11ne.${status}`, P = await B.tab({ retry: true }), signIn = status < "404";
+    await seedNext(P, THREE);
+    await openNext(P, "ui=next&chat=one");
+    await markDoc(P);
+    const R = await pageAnswers(B, P, () => status);
+    await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+    if (signIn) return ok(await until2(() => P.ev(`document.title === "answer ${status}"`), 8000), `${id}: the site's own sign-in page is shown`, await P.ev(`document.title`));
+    const said = await until2(async () => /the site answered with an error/.test(await saysTop(P)), 8000), text = await saysTop(P);
+    await until2(async () => R.n > 1, 8000);
+    const n = R.n, here = await P.ev(`!!window.__a14doc`);
+    R.how = () => 0;
+    await freshDoc(P);
+    ok(said && here && n > 1 && !/no network/.test(text) && /reload the page by hand/.test(text), `${id}: said to be an error of the site's, with reloading by hand as a way out; asked again, and loaded once the page is there`, { said, text, n });
+  });
+
+  // A14-11nf: left again while its reload is under way (which that ends), and shown from the cache once more: loaded
+  // afresh, not kept as an older copy. `.off`: the browser says the reload has ended before the page is hidden; `.under`:
+  // it hasn't by the time the page is shown; `.real`: the browser's own Back, Back and Forward
+  for (const how of ["off", "under", "real"]) await run(`A14-11nf.${how}`, async (B) => {
+    const id = `A14-11nf.${how}`, P = await B.tab({ retry: true });
+    await seedNext(P, THREE);
+    const board = async () => { await P.ev(`(location.assign("/board/"), true)`).catch(() => {}); await P.until(`location.pathname === "/board/" && document.readyState === "complete"`); };
+    const go = async (d) => { const h = await P.send("Page.getNavigationHistory"); await P.send("Page.navigateToHistoryEntry", { entryId: h.entries[h.currentIndex + d].id }); };
+    if (how === "real") await board();
+    await openNext(P, "ui=next&chat=one");
+    if (how === "real") { await board(); await sleep(500); }
+    await markDoc(P).catch(() => {});
+    let hold = true, held = 0;
+    const R = await pageAnswers(B, P, (n) => (hold && n > 1 ? (held++, how === "under" ? 6000 : "never") : 0));
+    // (from the page itself: nothing can be asked of it while its reload is under way)
+    if (how === "under") await P.ev(`(navigation.addEventListener("navigate", () => setTimeout(() => { ${HIDE}; ${SHOW}; }, 2500), { once: true }), true)`);
+    if (how === "real") void go(-1); else await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+    await until2(async () => held > 0, 8000);
+    const n = held;
+    hold = false;
+    if (how === "real") {
+      await go(-1);
+      await P.until(`location.pathname === "/board/" && document.readyState === "complete"`);
+      await sleep(500);
+      void go(1);
+    } else if (how === "off") {
+      await P.send("Page.stopLoading");
+      await P.until(`/was stopped/.test(document.querySelector("#older-copy").textContent)`);
+      void P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+    }
+    if (how === "under") { await until2(async () => R.n > 2, 8000); await sleep(6500); } // (asked, reloaded, asked again; the first reload's hold over)
+    const fresh = await until2(() => P.ev(`!window.__a14doc && location.pathname === "/agents/" && !!window.__sbChatStore`), 12000);
+    await sleep(1500);
+    ok((how === "real" || n > 0) && (how !== "under" || R.n > 2) && fresh && (await saysTop(P)) === "", `${id}: left again during its reload and shown once more: loaded afresh`, { held: n, asked: R.n, fresh, says: await saysTop(P) });
   });
 
   // A14-11nc: the classic page: a save its storage refused, then one made as it left, which was kept: nothing is only in
