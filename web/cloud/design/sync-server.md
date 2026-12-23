@@ -351,7 +351,7 @@ Version 1: JSON messages over WebSockets, plus HTTP for blobs and for the case w
 Client to server:
 
 ```
-{t: "hello", v: 1, device, name, index_after: seq, docs: [{owner, doc, after: seq}], account?, generation?, marks?: [{seq, digest}]}   docs: at most 1,000; marks: 40
+{t: "hello", v: 3, device, name, index_after: seq, docs: [{owner, doc, after: seq}], account?, generation?, marks?: [{seq, digest}]}   docs: at most 1,000; marks: 40
 {t: "ops", req, ops: [{dseq, t, by, op, path, to?, kind, ref?, fid?, sha256?, size?, base?}]}
 {t: "pull_index", req, after: seq}
 {t: "doc_claim", req, owner?, doc, epoch, client}                          r9 §5.8: before any batch of the client
@@ -366,7 +366,7 @@ Client to server:
 Server to client:
 
 ```
-{t: "welcome", v: 1, state, limits, used_bytes, index_head, next_dseq, server_time, common?}
+{t: "welcome", v: 3, state, limits, used_bytes, index_head, next_dseq, server_time, common?, place?}
 {t: "ack", req, ops?: [{dseq, seq} | {dseq, code}], batch?: {seq, new, resent, head},
         claim?: {client, fgen, next_cseq}, fence?: {clients: [{client, fgen, next_cseq} | {client, absent: true}]}}
 {t: "index", req?, ops: [... with seq], more}        at most 1,000 ops and 1 MiB; then pull_index
@@ -382,10 +382,12 @@ Server to client:
 
 - **The client's binding** (CORR-PR58-1): `hello`'s `account` (the account's hash) and `generation` name the namespace whose outbox the client sends. If either isn't this account object's, hello is refused (`forbidden`, reason `account`; `conflict`, reason `generation`) and nothing is sent on the socket. A socket whose session switched to another account between the page's discovery and the upgrade is refused this way. Blob requests carry the same binding as headers (§5.4). **Both are optional in v1: absent means unbound** (accepted, as before the binding). The step-3 client always sends both. A later version can make them mandatory once no unbound client remains.
 - **The marks: has the server gone back to older data?** A restore from a backup, or a machine's snapshot, leaves a log that is shorter, or that has given the same seqs to other ops. A client can't see that from `index_head` alone.
-  - `hello` may carry `marks`: up to 40 entries of the log that the device has read, `{seq, digest}`, the newest first. `welcome` then has `common`: the seq of the newest one this log has with the same digest, or 0 (web/sync-protocol/marks.ts).
-  - `common` is the device's place: this is the log it read. Anything less: it isn't, however the server went back, and also when the log is longer again.
-  - The digest covers every field of the entry but a sealed op's envelope, which its signature covers. The server computes one digest for a device that is in step.
-  - Both fields are optional. A client that sends no marks sees no change. A server from before them refuses a hello that has them, as any unknown field; so `GET /api/sync/v1/status` says `marks`, how many it takes, and a client sends them only then.
+  - `hello` may carry `marks`: up to 40 places of the log that the device has read, `{seq, digest}`, the newest first. The digest covers the log from its first entry up to that one, each entry's taking in the one before (web/sync-protocol/marks.ts). `welcome` then has `common`: the seq of the newest one this log has with the same digest, or 0.
+  - `common` is the device's place: this is the log it read. Anything less: it isn't, however the server went back, also when the log is longer again, and also when a device sent a change again and it got its old seq.
+  - `place` in `welcome` is the digest at `index_after`: a device with a place and no marks yet (`marks: []`) starts from it, and computes the later ones from the pages.
+  - The digest covers every field of an entry but a sealed op's envelope, which its signature covers.
+  - The account's object keeps the digest after every 64 entries (`log_digests`), computed when a hello with marks first needs it, so appending costs nothing. One hello adds at most 16,384 entries to it; until the log is caught up, `welcome` has no `common` and no `place`, and nothing follows from that.
+  - All of these fields are optional. A client that sends no marks sees no change. A server from before them refuses a hello that has them, as any unknown field; so `GET /api/sync/v1/status` says `marks`, how many it takes, and a client sends them only then.
   - The marks say nothing on why. For an encrypted account `common` is only a claim, as everything the server says.
 - **`index_changed`** (plan-sync-index-changed r1): after an `ops` message that added to the index log, the account's other sockets past `hello` are told the log's head, so a device sees another's changes without waiting for its next pull.
   - It carries no ops: a client that wants them pulls (`pull_index`) through its own pacing. It is advisory: a lost notice costs nothing, since the next notice, any pull or the next `hello` carries the log.

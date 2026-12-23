@@ -31,7 +31,7 @@ import {
   type Op, type Release,
 } from "./protocol.ts";
 import { PULL_FIELDS, batchHash, chainNext, chainSeed, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkUpto, hex } from "./doc-protocol.ts";
-import { MAX_MARKS, checkMarks, commonOf } from "./marks.ts";
+import { EMPTY_LOG, MAX_MARKS, checkMarks, commonOf, nextDigest } from "./marks.ts";
 import { checkSealedOp, isChainGeneration, isChainHead } from "./protocol.ts";
 import { sealedOpMessage } from "../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
@@ -547,7 +547,10 @@ export class ReferenceServer {
     if (!a.devices.has(m.device)) a.devices.set(m.device, { next_dseq: 1, answers: new Map(), refused: 0 });
     ws.device = m.device;
     const head = a.ops.length ? a.ops[a.ops.length - 1].seq : 0;
-    ws.deliver({ t: "welcome", v: VERSION, state: a.state, generation: a.generation, index_head: head, next_dseq: a.devices.get(m.device)!.next_dseq, server_time: this.now(), ...(marks ? { common: commonOf(marks, (seq) => a.ops.find((o) => o.seq === seq) as Record<string, unknown> | undefined) } : {}) });
+    // (marks.ts: the log's digest at each entry, read once)
+    const digests = new Map<number, string>();
+    if (marks) for (let d = EMPTY_LOG, i = 0; i < a.ops.length; i++) digests.set(a.ops[i].seq, (d = nextDigest(d, a.ops[i] as unknown as Record<string, unknown>)));
+    ws.deliver({ t: "welcome", v: VERSION, state: a.state, generation: a.generation, index_head: head, next_dseq: a.devices.get(m.device)!.next_dseq, server_time: this.now(), ...(marks ? { common: commonOf(marks, (seq) => digests.get(seq)), ...(digests.has(m.index_after) ? { place: digests.get(m.index_after) } : {}) } : {}) });
     ws.deliver({ t: "index", ...this.index(a, m.index_after) });
     // (the documents the page names whose head is past its cursor: told as `changed`, as another device's batch would be)
     for (const d of docs) {

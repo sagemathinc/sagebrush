@@ -545,22 +545,26 @@ const dev2 = "device-two-0002";
   ok(h2.welcome.next_dseq === 1 && h2.index.ops.length === 3, "another device gets the whole log, and its own dseq");
   // (marks.ts: a device proves its place in the log; one that sends none sees no `common`)
   {
-    // (the digest computed here again, without marks.ts's code: none of these ops has nested fields)
+    // (the digests computed here again, without marks.ts's code: none of these ops has nested fields)
     const COVERED = ["device", "dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent", "head", "adds", "releases", "chain_gen", "signer", "sig"];
-    const mark = (o) => ({ seq: o.seq, digest: createHash("sha256").update("sagebrush sync mark 1\n" + JSON.stringify([o.seq, ...COVERED.map((k) => o[k] ?? null)])).digest("hex") }), [o1, , o3] = h2.index.ops;
-    const asked = async (marks) => {
+    let upTo = "";
+    const [m1, m2, m3] = h2.index.ops.map((o) => ({ seq: o.seq, digest: (upTo = createHash("sha256").update("sagebrush sync mark 1\n" + upTo + "\n" + JSON.stringify([o.seq, ...COVERED.map((k) => o[k] ?? null)])).digest("hex")) }));
+    const asked = async (marks, index_after = 0) => {
       const x = await socket(sa);
-      x.send({ t: "hello", v: 3, device: dev2, name: "test", index_after: 0, marks });
+      x.send({ t: "hello", v: 3, device: dev2, name: "test", index_after, marks });
       const r = await x.next((m) => m.t === "welcome" || m.t === "error");
       x.ws.close();
       return r;
     };
-    ok(!("common" in h2.welcome), "no marks sent: welcome has no common");
-    ok((await asked([mark(o3), mark(o1)])).common === 3, "marks of entries as the page gave them: common is the newest");
-    ok((await asked([{ ...mark(o3), digest: "0".repeat(64) }, mark(o1)])).common === 1, "another entry at the newest mark's seq: common is the next one's");
-    ok((await asked([{ seq: 9, digest: mark(o3).digest }, mark(o1)])).common === 1, "a mark past the log's end: common is the next one's");
-    ok((await asked([{ ...mark(o3), digest: mark(o1).digest }])).common === 0 && (await asked([])).common === 0, "none of them there, or none sent in the list: 0");
-    ok((await asked([mark(o1), mark(o3)])).code === "invalid" && (await asked("x")).code === "invalid" && (await asked(Array.from({ length: 41 }, (_, i) => ({ seq: 41 - i, digest: "0".repeat(64) })))).code === "limit", "marks out of order, not a list, or more than 40: refused");
+    const none = "0".repeat(64);
+    ok(!("common" in h2.welcome) && !("place" in h2.welcome), "no marks sent: welcome has no common and no place");
+    ok((await asked([m3, m1])).common === 3, "marks of entries as the page gave them: common is the newest");
+    ok((await asked([{ ...m3, digest: none }, { ...m2, digest: none }, m1])).common === 1, "other entries at the newest marks' seqs: common is the next one's");
+    ok((await asked([{ seq: 9, digest: m3.digest }, m1])).common === 1, "a mark past the log's end: common is the next one's");
+    ok((await asked([{ ...m3, digest: m1.digest }])).common === 0, "none of them there: 0");
+    const [p0, p2, p9] = [await asked([]), await asked([], 2), await asked([], 9)];
+    ok(p0.common === 0 && !("place" in p0) && p2.place === m2.digest && !("place" in p9), "place: the digest at index_after, and none at 0 or past the end");
+    ok((await asked([m1, m3])).code === "invalid" && (await asked("x")).code === "invalid" && (await asked(Array.from({ length: 41 }, (_, i) => ({ seq: 41 - i, digest: none })))).code === "limit", "marks out of order, not a list, or more than 40: refused");
   }
   const a2 = await s2.ask({ t: "ops", ops: [op(1, { op: "mkdir", path: "/E" })] });
   ok(a2?.ops?.[0].seq === 4, "the server's seq orders both devices' ops");
@@ -6770,6 +6774,72 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   x = await inTime(d6, () => ask(s, { t: "snapshot", doc: d6, at_seq: 6, ...K2, cut_patch: i6[5] }));
   ok(x?.code === "invalid" && x.detail?.why === "not_materialized", "BH-0a-2 §5.3: after that session is revoked, its token gives no coverage (nor does what was served before): not_materialized: " + JSON.stringify(x?.detail ?? x?.t));
   s.ws.close();
+}
+
+// ---- the marks on a long log: a device proves its place, also where the log went back (marks.ts)
+{
+  const s0 = await signIn(A), acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(A)));
+  const COVERED = ["device", "dseq", "t", "by", "op", "path", "to", "kind", "ref", "fid", "sha256", "size", "base", "parent", "head", "adds", "releases", "chain_gen", "signer", "sig"];
+  const say = async (device, extra, after = 0) => {
+    const x = await socket(s0);
+    x.send({ t: "hello", v: 3, device, name: "test", index_after: after, ...extra });
+    const w = await x.next((m) => m.t === "welcome" || m.t === "error");
+    return { x, w, ix: w.t === "welcome" ? await x.next((m) => m.t === "index") : null };
+  };
+  /** The whole log and its digest at every seq, computed here without marks.ts's code */
+  const read = async () => {
+    const { x, ix } = await say("device-reader-1", {});
+    const ops = [...ix.ops], at = new Map();
+    for (let more = ix.more; more; ) {
+      const p = await x.ask({ t: "pull_index", after: ops.at(-1).seq });
+      ops.push(...p.ops);
+      more = p.more;
+    }
+    x.ws.close();
+    let d = "";
+    for (const o of ops) at.set(o.seq, (d = createHash("sha256").update("sagebrush sync mark 1\n" + d + "\n" + JSON.stringify([o.seq, ...COVERED.map((k) => o[k] ?? null)])).digest("hex")));
+    return { ops, at, head: ops.at(-1)?.seq ?? 0 };
+  };
+  const marksAt = (at, seqs) => seqs.map((seq) => ({ seq, digest: at.get(seq) }));
+  const asked = async (marks, after) => {
+    const { x, w } = await say("device-reader-1", { marks }, after);
+    x.ws.close();
+    return w;
+  };
+  const real = (await read()).head;
+  await acct.testLog({ to: real + 200 });
+  let { at, head } = await read();
+  const some = [head, head - 1, head - 63, head - 64, head - 65, real, 65, 64, 63, 1].filter((x, i, l) => l.indexOf(x) === i && x > 0).sort((a, b) => b - a);
+  let bad = "";
+  for (const q of some) {
+    const w = await asked(marksAt(at, some.filter((x) => x <= q)), q);
+    if (w.common !== q || w.place !== at.get(q)) bad += ` ${q}`;
+  }
+  ok(bad === "", `the digest at any place of a log of ${head} changes is the one a device computes from the pages:${bad}`);
+  // a log longer than one hello reads, as one from before the digests is
+  await acct.testLog({ to: head + 16_384 + 200 });
+  ({ at, head } = await read());
+  const first = await asked(marksAt(at, [head]), head), second = await asked(marksAt(at, [head]), head);
+  ok(first.t === "welcome" && !("common" in first) && !("place" in first) && second.common === head && second.place === at.get(head), "a log not read yet: no common and no place, then both on a later hello: " + JSON.stringify([first.common, second.common, head]));
+  // back to an older copy, then another change, and a change sent again: the same entry at the same seq
+  const send1 = async (device, path, t) => {
+    const { x, w } = await say(device, {}, head);
+    const r = await x.ask({ t: "ops", ops: [{ dseq: w.next_dseq, t, by: "person", op: "mkdir", path, kind: "folder" }] });
+    x.ws.close();
+    return r.ops?.[0].seq;
+  };
+  const base = head;
+  await send1("device-marks-01", "/marks old", 1790000000001);
+  await send1("device-marks-02", "/marks again", 1790000000002);
+  const was = await read(), marks = marksAt(was.at, [base + 2, base + 1, base]);
+  ok((await asked(marks, base + 2)).common === base + 2, "two changes more: in step");
+  await acct.testLog({ seq: base });
+  ok((await asked(marks, base)).common === base, "the server went back: the newest mark it still has");
+  await send1("device-marks-03", "/marks new", 1790000000003);
+  await send1("device-marks-02", "/marks again", 1790000000002);
+  await send1("device-marks-03", "/marks more", 1790000000004);
+  const now = await read(), w = await asked(marks, base + 2);
+  ok(JSON.stringify(now.ops.find((o) => o.seq === base + 2)) === JSON.stringify(was.ops.at(-1)) && w.common === base && w.place === now.at.get(base + 2) && w.place !== was.at.get(base + 2), "a change sent again that got its old seq doesn't hide another one before it: common is the last entry both logs have: " + JSON.stringify([w.common, base]));
 }
 
 // G-3a: the minimums (plan r4): sync JSON 2xx and 4xx

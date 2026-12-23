@@ -1,10 +1,13 @@
 // Marks: how a device proves its place in an account's index log, so that a server that went back to older data (a
 // restore from a backup, a machine's snapshot) is noticed however it happened, also when its log is longer again.
 //
-// A mark is {seq, digest}: an entry the device has read, and the digest of that entry.  `hello` carries at most
-// MAX_MARKS of them, the newest first; `welcome` answers `common`, the seq of the newest one whose entry this log has
-// with the same digest, or 0.  `common` is the device's place: the log it read is this one.  Anything less: it isn't.
-// A client that sends no marks gets no `common`.  A server from before marks refuses a hello that has them, so a client
+// A mark is {seq, digest}: an entry the device has read, and the digest of the log from its first entry up to that one.
+// So two logs that part at an entry have other digests from there on, also where a device then sends the same change
+// again and it gets the same seq.  `hello` carries at most MAX_MARKS of them, the newest first; `welcome` answers
+// `common`, the seq of the newest one this log has with the same digest, or 0, and `place`, the digest at the hello's
+// `index_after` (a device that has a place and no marks starts from it).  `common` is the device's place: the log it
+// read is this one.  Anything less: it isn't.  No `common`: the server can't tell yet, and nothing follows from it.
+// A client that sends no marks gets neither.  A server from before marks refuses a hello that has them, so a client
 // sends them only to one whose `status` says `marks`, how many it takes.
 import { SyncError, fields, isNat } from "./protocol.ts";
 import { sha256 } from "./doc-protocol.ts";
@@ -21,15 +24,20 @@ const COVERED = ["device", "dseq", "t", "by", "op", "path", "to", "kind", "ref",
 const DOMAIN = "sagebrush sync mark 1\n";
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
 
+/** The digest before the first entry */
+export const EMPTY_LOG = "";
+/** A server keeps the digest after every STEP entries, and reads the ones between: at most STEP for one digest */
+export const STEP = 64;
+
 /** A plain value with its objects' keys sorted: `adds` and `releases` read alike however they were stored */
 const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted)
   : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])]))
   : v;
 
-/** The digest of the log's entry `o`, its `seq` included: 64 hex digits */
-export function entryDigest(o: Readonly<Record<string, unknown>>): string {
-  const text = DOMAIN + JSON.stringify([o.seq, ...COVERED.map((k) => sorted(o[k]) ?? null)]);
+/** The digest of the log up to its entry `o` (its `seq` included), from the digest up to the entry before: 64 hex digits */
+export function nextDigest(before: string, o: Readonly<Record<string, unknown>>): string {
+  const text = DOMAIN + before + "\n" + JSON.stringify([o.seq, ...COVERED.map((k) => sorted(o[k]) ?? null)]);
   return Array.from(sha256(new TextEncoder().encode(text)), (b) => HEX[b]).join("");
 }
 
@@ -47,11 +55,20 @@ export function checkMarks(v: unknown): Mark[] {
   });
 }
 
-/** The newest of `marks` (checked) that the log has too, `entry` giving its entry at a seq; 0: none */
-export function commonOf(marks: readonly Mark[], entry: (seq: number) => Record<string, unknown> | undefined): number {
-  for (const m of marks) {
-    const o = entry(m.seq);
-    if (o && entryDigest(o) === m.digest) return m.seq;
+/**
+ * The newest of `marks` (checked) that the log has too, `digestAt` giving the log's digest at a seq; 0: none.  A log that
+ * has one has every older one, so a device in step costs one digest, and any other at most seven.
+ */
+export function commonOf(marks: readonly Mark[], digestAt: (seq: number) => string | undefined): number {
+  const has = (m: Mark) => digestAt(m.seq) === m.digest;
+  if (!marks.length) return 0;
+  if (has(marks[0])) return marks[0].seq;
+  // (marks[lo] isn't there; marks[hi] is, or hi is past the end)
+  let lo = 0, hi = marks.length;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (has(marks[mid])) hi = mid;
+    else lo = mid;
   }
-  return 0;
+  return hi < marks.length ? marks[hi].seq : 0;
 }
