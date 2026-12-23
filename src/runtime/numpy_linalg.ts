@@ -1345,7 +1345,9 @@ function range(size: Float64Array): [number, number] {
 // x 2^k, 2^k in two factors, each in range
 function timesPower2(x: Float64Array, k: number): Float64Array {
   const a = 2 ** (k >> 1), b = 2 ** (k - (k >> 1));
-  return x.map((v) => v * a * b);
+  const y = new Float64Array(x.length);
+  for (let i = 0; i < x.length; i++) y[i] = x[i] * a * b;
+  return y;
 }
 
 // qlSymEig, the largest entry, of size most, brought to about 1 where its square may be out of range
@@ -1367,7 +1369,9 @@ function jacobiEig(A0: Float64Array, n: number, most: number): [Float64Array, Fl
   let k = Math.max(Math.min(ilogb(most) - 1000, 0), -2000);
   // (a matrix that isn't positive definite, which the rotations soon show, has no such guarantee: in twice the
   // precision if its numbers have the range, or, where that is too slow, by QL)
-  const wide = ilogb(most) - A0.reduce((e, x) => x === 0 ? e : Math.min(e, ilogb(x)), 2000) >= 1700;
+  let least = 2000;
+  for (const x of A0) if (x !== 0) least = Math.min(least, ilogb(x));
+  const wide = ilogb(most) - least >= 1700;
   for (;;) {
     const A = timesPower2(A0, -k), V = new Float64Array(n * n); // (V: the eigenvectors as rows)
     for (let i = 0; i < n; i++) V[i * n + i] = 1;
@@ -1405,7 +1409,9 @@ function jacobiEig(A0: Float64Array, n: number, most: number): [Float64Array, Fl
       w[i] = A[i * n + i];
       for (let j = 0; j < n; j++) U[j * n + i] = V[i * n + j];
     }
-    if (k > 0 || w.every(Number.isFinite)) return [timesPower2(w, k), U];
+    let finite = true;
+    for (const x of w) finite &&= Number.isFinite(x);
+    if (k > 0 || finite) return [timesPower2(w, k), U];
     k = Math.max(ilogb(most) - 1000, 1);
   }
 }
