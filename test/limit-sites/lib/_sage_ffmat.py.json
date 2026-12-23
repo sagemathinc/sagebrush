@@ -404,20 +404,25 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
- "lib/_sage_ffmat.py :: _loose_meet :: raise NotImplementedError(\"joining a matrix over %r and one over %r is not available in sagebrush yet\" % (S, x.parent())) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Polynomials beside rounded numbers: their common ring is not modelled for matrices, independent of size"
- },
  "lib/_sage_ffmat.py :: _loose_op_matrices :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, A.parent(), B.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices",
   "reason": "Sage's TypeError for a sum, difference or product of matrices of incompatible shapes."
  },
+ "lib/_sage_ffmat.py :: _loose_op_matrices :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, A.parent(), B.parent())) #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Sage's TypeError where the two rings don't meet."
+ },
  "lib/_sage_ffmat.py :: _loose_vector :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage-mode matrices",
   "reason": "Rings whose meeting isn't modelled: the vector keeps its entries and its ring isn't recorded."
+ },
+ "lib/_sage_ffmat.py :: _meet_ring :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Polynomials over a tower of number fields, whatever their size."
  },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",

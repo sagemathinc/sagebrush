@@ -471,6 +471,9 @@ class NumberField_absolute(_ParentMethods):
         sa = _sa()
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
+        ideal = _sys.modules.get("_sage_nf_ideal")
+        if ideal is not None and isinstance(S, ideal.Order):
+            return self.has_coerce_map_from(S._K)
         if isinstance(S, NumberField_absolute):
             if (self._emb is None and not hasattr(self, "_cyclotomic_order")) or self._n % S._n:
                 return False

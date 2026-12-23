@@ -1,0 +1,114 @@
+matrix(SR,[[x,z]])*matrix(RR,[[1],[-1]]) -> [1.00000000000000*x - 1.00000000000000*z]
+matrix(SR,[[x,z]])*matrix(QQ,[[1],[-1]]) -> [x - z]
+matrix(SR,[[x,z]])+matrix(RR,[[1,-1]]) -> [x + 1.00000000000000 z - 1.00000000000000]
+matrix(SR,[[x],[z]])*matrix(RR,[[2]]) -> [2.00000000000000*x]
+[2.00000000000000*z]
+(matrix(SR,[[x,z]])*matrix(RR,[[1],[-1]])).base_ring() -> Symbolic Ring
+vector(RR,[1/3]).change_ring(QQ) -> (1/3)
+sum(vector(RR,[0.1,0.2,-0.3]).change_ring(QQ)) -> 0
+vector(QQ,[0.1,0.2]) -> (1/10, 1/5)
+matrix(RR,[[1/3]]).change_ring(QQ) -> [1/3]
+matrix(QQ,[[0.1]]) -> [1/10]
+vector(RDF,[1/3]).change_ring(QQ) -> (1/3)
+vector(RR,[pi]).change_ring(QQ) -> (245850922/78256779)
+vector(RR,[0.1]).base_extend(QQ) -> TypeError
+vector(QQ,2,[0.1,0.2]) -> (1/10, 1/5)
+vector(QQ,{1:0.1}) -> (0, 1/10)
+vector([0.1,0.2]).change_ring(QQ) -> (1/10, 1/5)
+vector(RealField(100),[1/3]).change_ring(QQ) -> (1/3)
+abs(w) -> NameError
+abs(w).parent() -> NameError
+abs(1-r) -> r - 1
+abs(1-c) -> NameError
+vector([1,2]).base_extend(SR)[0].parent() -> Symbolic Ring
+vector(QQ,[1/3]).change_ring(SR)[0].parent() -> Symbolic Ring
+vector([1,2]).base_extend(SR) -> (1, 2)
+vector([1,2]).base_extend(SR).base_ring() -> Symbolic Ring
+sum(vector([1,2]).base_extend(SR)).parent() -> Symbolic Ring
+[t.parent() for t in vector([1,2]).change_ring(QQ)] -> [Rational Field, Rational Field]
+vector([1,2]).change_ring(RR)[0].parent() -> Real Field with 53 bits of precision
+matrix([[1,2]]).change_ring(SR)[0,0].parent() -> Symbolic Ring
+matrix([[1,2]]).base_extend(SR)[0][0].parent() -> Symbolic Ring
+vector([1,2]).change_ring(QQ['x'])[0].parent() -> Univariate Polynomial Ring in x over Rational Field
+vector([1,2]).change_ring(K)[0].parent() -> Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+vector([1,2]).change_ring(AA)[0].parent() -> Algebraic Real Field
+vector(SR,[1,2])[0].parent() -> Symbolic Ring
+vector([1,2]).change_ring(CDF)[0].parent() -> Complex Double Field
+vector(RR,[1,2]).change_ring(SR)[0].parent() -> Symbolic Ring
+vector(K,[r]).change_ring(SR)[0].parent() -> Symbolic Ring
+vector(K,[r]).change_ring(SR) -> (sqrt(2))
+list(vector([1,2]).base_extend(SR))[1].parent() -> Symbolic Ring
+vector([1,2]).change_ring(SR)*vector([1,2]) -> 5
+(vector([1,2]).change_ring(SR)*vector([1,2])).parent() -> Symbolic Ring
+vector([1,2]).change_ring(SR).norm() -> sqrt(5)
+vector([1,2]).change_ring(SR)/2 -> (1/2, 1)
+vector([1,2]).change_ring(SR)==vector([1,2]) -> True
+(vector(Z,[u,1])/identity_matrix(QQ,2)).base_ring().is_field() -> True
+(vector(Z,[u,1])/identity_matrix(QQ,2)).base_ring() -> Fraction Field of Univariate Polynomial Ring in u over Rational Field
+(vector(Z,[u,1])/identity_matrix(ZZ,2)).base_ring() -> Fraction Field of Univariate Polynomial Ring in u over Integer Ring
+vector(Z,[u,1])/matrix(QQ,[[1,2],[3,4]]) -> (-2*u + 3/2, u - 1/2)
+(vector(QQ['x'],[x,1])/identity_matrix(ZZ,2)).base_ring() -> Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(vector(QQ['x'],[x,1])/identity_matrix(QQ,2)).base_ring() -> Fraction Field of Univariate Polynomial Ring in x over Rational Field
+matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/3]])) -> [1 1]
+K.has_coerce_map_from(O) -> True
+N.has_coerce_map_from(O) -> False
+matrix(SR,[[1,2]])[0,0].parent() -> Symbolic Ring
+matrix(SR,[[1,2],[3,4]]).det().parent() -> Symbolic Ring
+matrix(SR,[[1,2],[3,4]]).inverse() -> [  -2    1]
+[ 3/2 -1/2]
+matrix(SR,[[1,2],[3,4]]).eigenvalues() -> [-1/2*sqrt(33) + 5/2, 1/2*sqrt(33) + 5/2]
+matrix(SR,[[1,2],[2,4]]).rank() -> 1
+matrix(SR,2,2,[1,x,x^2,3]).det() -> -x^3 + 3
+matrix(SR,[[x,1],[0,x]])^2 -> [x^2 2*x]
+[  0 x^2]
+matrix(SR,[[x,1]]).base_ring() -> Symbolic Ring
+matrix(SR,[[0.5]]) -> [0.500000000000000]
+matrix(SR,[[CC(I)]]) -> [1.00000000000000*I]
+matrix(SR,[[AA(2).sqrt()]]) -> [1.414213562373095?]
+matrix(SR,[[AA(2).sqrt(),1]])*matrix(SR,[[1],[1]]) -> [2.414213562373095?]
+matrix(SR,[[QQbar(I)]]) -> [I]
+matrix(SR,[[1/2]])+matrix(QQ,[[1/2]]) -> [1]
+matrix(SR,[[1/2]])+matrix(RR,[[1/2]]) -> [1.00000000000000]
+matrix(SR,[[y]])*matrix(RR,[[1/2]]) -> [0.500000000000000*y]
+matrix(RR,[[1/2]])*matrix(SR,[[y]]) -> [0.500000000000000*y]
+matrix(SR,[[y]])*matrix(K,[[r]]) -> [sqrt(2)*y]
+matrix(SR,[[y]])-matrix(CC,[[2]]) -> [y - 2.00000000000000]
+matrix(RDF,[[2]])-matrix(SR,[[y]]) -> [-y + 2.0]
+matrix([[x]])*matrix([[c]]) -> [c*x]
+matrix([[c]])*matrix([[x]]) -> [c*x]
+matrix([[x,1]])*matrix([[c],[1]]) -> [c*x + 1]
+matrix([[c]])*matrix(QQ,[[1/2]]) -> [1/2*c]
+matrix([[c]]).augment(matrix(QQ,[[1/2]])).base_ring() -> Number Field in c with defining polynomial x^2 - 3 over its base field
+matrix([[c,1]]).stack(matrix(K,[[r,1]])).det() -> c - r
+matrix(T3,[[c]]).augment(matrix(ZZ,[[2]])) -> [c 2]
+matrix([[x,1]]).stack(matrix(K,[[r,1]])).det() -> x - r
+(matrix([[x,1]]).stack(matrix(K,[[r,1]]))^2).list() -> [x^2 + r, x + 1, r*x + r, r + 1]
+vector(SR,[1,2])*vector(SR,[3,4]) -> 11
+vector(SR,[x,1]).base_ring() -> Symbolic Ring
+vector(SR,[x,1])[0].parent() -> Symbolic Ring
+matrix(QQ,[[1.5,2]]) -> [3/2   2]
+matrix(ZZ,[[2.0]]) -> [2]
+matrix(ZZ,[[2.5]]) -> TypeError
+vector(ZZ,[2.0]) -> (2)
+matrix(QQ,[[float(0.1)]]) -> [1/10]
+vector(QQ,[RDF(0.1)]) -> (1/10)
+matrix(QQ,1,2,{(0,0):0.1}) -> [1/10    0]
+matrix(SR,1,2,{(0,0):x}) -> [x 0]
+matrix(SR,2,2,0) -> [0 0]
+[0 0]
+matrix(SR,2,2,1)[0,0].parent() -> Symbolic Ring
+MatrixSpace(SR,1,2)([1,2])[0,0].parent() -> Symbolic Ring
+matrix(SR,[[1,2]])==matrix(ZZ,[[1,2]]) -> True
+matrix(SR,[["y"]]) -> [y]
+matrix(SR,[[infinity]]) -> [+Infinity]
+matrix(SR,[[True]]) -> [1]
+matrix(SR,[[I]]) -> [I]
+matrix(SR,[[1,2],[3,4]]).rref() -> [1 0]
+[0 1]
+matrix(SR,[[1,2],[3,5]]).echelon_form() -> [1 0]
+[0 1]
+matrix(SR,[[2,1],[0,2]]).jordan_form() -> [2 1]
+[0 2]
+vector(O,[r]).base_extend(K) -> (r)
+matrix(SR,[[y]])*matrix(AA,[[2]]) -> [2*y]
+matrix(AA,[[2]])*matrix(SR,[[y]]) -> [2*y]

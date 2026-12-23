@@ -22,18 +22,6 @@ class _OrderElement(NumberFieldElement):
 
     inverse = __invert__
 
-    def abs(self, prec=None, i=None):
-        """The absolute value as a real number, under the field's embedding.
-
-        EXAMPLES::
-
-            sage: K.<r> = QuadraticField(2); O = K.maximal_order(); O(1 - r).abs(), abs(O(1 - r))
-            (0.414213562373095, r - 1)
-        """
-        if i is None and self._K._emb is not None:
-            return abs(self.n(prec or 53))
-        return super().abs(prec, i)
-
     def __reduce__(self):
         return self.parent(), (self._K._from_model(self._c),)
 

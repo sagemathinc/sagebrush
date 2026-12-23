@@ -534,6 +534,11 @@
   "owner": "Sage kernel",
   "reason": "Catches the refusal of a common ring that is not modelled and scales entry by entry, with the ring read off the result."
  },
+ "lib/_sage_matrix.py :: _symbolic_entry :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "An algebraic number that SR doesn't take stays an entry as it is."
+ },
  "lib/_sage_matrix.py :: _symbolic_scalar :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op, c.parent(), A.parent()) if left else (op, A.parent(), c.parent()))) #0": {
   "class": "none",
   "owner": "Sage-mode matrices",

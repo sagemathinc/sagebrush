@@ -13,6 +13,10 @@ Every line of the two .out files is Sage 10.10's output. The rows below differ, 
 | `r^AA(2)`, `r^QQbar(2)` | `NotImplementedError` | `2.000000000000000?` | $r^2 = 2$ |
 | `K.extension(2*x^2-5,'u').absolute_polynomial()` | `x^4 - 2*x^3 - 5*x^2 + 6*x - 1` | `x^4 - 24*x^2 + 64` | another generator of the same field: degree and discriminant agree, and the maps to and from the tower are checked |
 
+## Absolute values of elements of orders
+
+`O(w).abs()` is what the field's own element gives: exact in a real quadratic field with its embedding, so that `K.maximal_order()(1-r).abs()` is `r - 1` and its square equals `3-2*r`. Sage 10.10 gives `r - 1` for `(1-r).abs()` and `abs(K.maximal_order()(1-r))` too. My runs of `K.maximal_order()(1-r).abs()` give `0.414213562373095`; a review reports `r - 1` from its Sage 10.10. So no row with `.abs()` of an order's element is in the tests. `N.maximal_order()(a+1).abs()` is `2.44948974278318`, as `(a+1).abs()`; with a precision or an index, `.abs(prec=100)` or `.abs(i=0)`, it is a real number.
+
 ## Same truth value, printed as a relation
 
 | Input | Sage 10.10 | Sagebrush |

@@ -119,11 +119,6 @@
   "owner": "number fields",
   "reason": "The mathematical term maximal order in a docstring or example."
  },
- "lib/_sage_nf_ideal.py :: _OrderElement.abs :: sage: K.<r> = QuadraticField(2); O = K.maximal_order(); O(1 - r).abs(), abs(O(1 - r)) #0": {
-  "class": "none",
-  "owner": "number fields",
-  "reason": "The mathematical term maximal order in a docstring example."
- },
  "lib/_sage_nf_ideal.py :: _ResidueField.__init__ :: raise NotImplementedError(\"no residue power basis found among the integral generators\") #0": {
   "class": "coverage",
   "owner": "number fields",

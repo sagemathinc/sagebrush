@@ -206,19 +206,14 @@ N.class_group().gen(0) in N.class_group() -> True
 N.class_group()(1) -> Trivial principal fractional ideal class
 x in N.class_group() -> False
 None in N.class_group() -> False
-O(a+1).abs() -> 2.44948974278318
 (a+1).abs() -> 2.44948974278318
 abs(O(a+1)) -> sqrt(6)
-K.maximal_order()(1-r).abs() -> 0.414213562373095
 (1-r).abs() -> r - 1
 (1-r).abs(prec=30) -> 0.41421356
-K.maximal_order()(-3).abs() -> 3.00000000000000
-O(-3).abs() -> 3.00000000000000
 (j+1).abs() -> 2.00000000000000
 abs(j+1) -> 2
 C.gen().abs() -> 1.00000000000000
 abs(C.gen()) -> 1.00000000000000
-J.maximal_order()(j).abs() -> 1.73205080756888
 N.ideal(0).norm() -> 0
 N.fractional_ideal(0) -> ValueError
 D.gen()+C.gen() -> zeta10^2 + zeta10

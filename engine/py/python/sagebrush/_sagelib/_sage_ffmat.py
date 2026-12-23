@@ -915,18 +915,47 @@ def _vector_pushout(R, S):
     return qb.QQbar  # (AA and QQbar)
 
 
-def _loose_meet(A, B):
-    """SR, standing for the ring where the matrices A and B meet, one of them
-    _loose; TypeError where an entry of that one and the other's ring don't
-    add, a refusal where its entries would have to be rounded."""
-    L, M = (A, B) if _loose(A) else (B, A)
-    S = M.base_ring()
-    if getattr(M, "_is_ffmatrix", False):
-        x = next(x for r in L._rows for x in r if not isinstance(x, (int, _F)))
-        if not S.is_exact():
-            raise NotImplementedError("joining a matrix over %r and one over %r is not available in sagebrush yet" % (S, x.parent()))
-        x + S.one()
-    return _sa().SR
+def _entry_ring(M):
+    """The base ring of the matrix M; for a _loose one the ring where its
+    entries meet (Sage's TypeError when they don't)."""
+    if not _loose(M):
+        return M.base_ring()
+    P = _sa().ZZ
+    for x in _entries(M._rows):
+        S = _sa().QQ if isinstance(x, _F) else _sa().ZZ if isinstance(x, int) else x.parent()
+        if S is not P:
+            P = _meet_ring(P, S)
+            if P is None:
+                raise TypeError("unable to find a common ring for all elements")
+    return P
+
+
+def _tower(R):
+    m = _sys.modules.get("_sage_nf_relative")
+    return m is not None and isinstance(R, m.NumberField_relative)
+
+
+def _meet_ring(R, S):
+    """The ring where R and S meet, as _vector_pushout, towers of number
+    fields included; None when there is none."""
+    R, S = _order_field(R), _order_field(S)
+    if R is S or R == S:
+        return R
+    if not (_tower(R) or _tower(S)):
+        return _vector_pushout(R, S)
+    if not _tower(R):
+        R, S = S, R
+    import _sage_matrix
+    if S is _sa().ZZ or S is _sa().QQ:
+        return R
+    if _sage_matrix._poly_base(S):
+        raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
+    if _ring_class(S) not in ("nf", None):
+        return None  # (a tower comes without an embedding into the numbers)
+    try:
+        return (R.gen() + S.gen()).parent()
+    except TypeError:
+        return None
 
 
 def _loose_op_matrices(A, B, op):
@@ -945,26 +974,27 @@ def _loose_op_matrices(A, B, op):
     """
     import _sage_matrix
     ms = (_sage_matrix.Matrix, FFMatrix)
-    if not (isinstance(A, ms) and isinstance(B, ms) and (_loose(A) or _loose(B))):
+    if not (isinstance(A, ms) and isinstance(B, ms)):
+        return None
+    loose = _loose(A) or _loose(B)
+    if not loose and not any(M.base_ring() is _sa().SR and _ring_class(N.base_ring()) in ("num", "AA", "QQbar") for M, N in ((A, B), (B, A))):
         return None
     a, b = A.dimensions(), B.dimensions()
     if a[1] != b[0] if op == "*" else a != b:
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, A.parent(), B.parent()))
-    L, M = (A, B) if _loose(A) else (B, A)
-    P = None
-    if not _loose(M) and not M.base_ring().is_exact():
-        # (polynomials beside numbers: over the numbers' polynomial ring)
-        es = [x for x in _entries(L._rows) if not isinstance(x, (int, _F))]
-        if all(_sage_matrix._poly_scalar(x) for x in es):
-            P = _vector_pushout(M.base_ring(), es[0].parent())
+    P = _meet_ring(_entry_ring(A), _entry_ring(B))
+    if P is None:
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, A.parent(), B.parent()))
+    if loose and all(_loose(M) or M.base_ring().is_exact() for M in (A, B)):
+        P = None  # (the entries meet as they are)
     if P is not None:
-        A, B = ([[P(x) for x in r] for r in N._rows] for N in (A, B))
+        into = _sage_matrix._symbolic_entry if P is _sa().SR else P
+        A, B = ([[into(x) for x in r] for r in N._rows] for N in (A, B))
         if op == "*":
             rows = [[sum((x * y for x, y in zip(r, c)), P(0)) for c in zip(*B)] for r in A]
         else:
             rows = [[x + y if op == "+" else x - y for x, y in zip(r, s)] for r, s in zip(A, B)]
         return _sage_matrix.Matrix(_sa().SR, rows, b[1])
-    _loose_meet(A, B)
     if op == "*":
         _sage_matrix._shape(a[0], b[1])
         cols = [[r[j] for r in B._rows] for j in range(b[1])]
@@ -1014,25 +1044,25 @@ def _joined(A, B, how):
     k = 0 if how == "augment" else 1
     if a[k] != b[k]:
         raise TypeError("number of %s must be the same, %d != %d" % (("rows", "columns")[k], a[k], b[k]))
-    R, S = A.base_ring(), B.base_ring()
-    if R is S or R == S:
-        P = R
-    elif _loose(A) or _loose(B):
-        # The entries stay as they are, over the ring sagebrush doesn't record.
-        P = R = S = _loose_meet(A, B)
-    else:
-        P = _vector_pushout(R, S)
+    P = _meet_ring(_entry_ring(A), _entry_ring(B))
+    if P is None and k == 0 and isinstance(A.base_ring(), _ff.IntegerModRing_) and A.base_ring()._n == 2:
+        # (Sage's binary matrices take the other one's entries into their ring)
+        P = A.base_ring()
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (A.parent(), B.parent()))
+    from _sage_matrix import Matrix, _plain_base, _shape, _symbolic_entry
     m, n = (a[0], a[1] + b[1]) if k == 0 else (a[0] + b[0], a[1])
-    if not _is_ff(P):
-        from _sage_matrix import Matrix, _shape
-        _shape(m, n)
-    else:
+    if _is_ff(P):
         _admit_size(P, m, n)
-    rows = [[list(r) if T is P else [P(x) for x in r] for r in M._rows] for M, T in ((A, R), (B, S))]
+    else:
+        _shape(m, n)
+    into = _symbolic_entry if P is _sa().SR else P
+    rows = [[list(r) if M.base_ring() is P else [into(x) for x in r] for r in M._rows] for M in (A, B)]
     rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
-    return FFMatrix(P, rows, n) if _is_ff(P) else Matrix(P, rows, n)
+    if _is_ff(P):
+        return FFMatrix(P, rows, n)
+    # (polynomials: over a ring sagebrush doesn't record, _loose)
+    return Matrix(P if _plain_base(P) else _sa().SR, rows, n)
 
 
 def _matrix_divide(A, B):
@@ -1061,10 +1091,9 @@ def _matrix_divide(A, B):
             pass
         else:
             from _sage_frac import _FractionField
-            if (exact and _vec_base(A) is not None and _sage_matrix._poly_base(RA) and not isinstance(RA, _FractionField)
-                    and RA.base_ring() is not _sa().ZZ and hasattr(RA, "fraction_field")):
+            if _vec_base(A) is not None and _sage_matrix._poly_base(RA) and not isinstance(RA, _FractionField):
                 # (a quotient is over the fraction field, as Sage)
-                P = RA.fraction_field()
+                P = _vector_pushout(RA, RB).fraction_field()
                 X = _sage_matrix.Vector(P(x) for x in X)
                 X._ring = P
             return X

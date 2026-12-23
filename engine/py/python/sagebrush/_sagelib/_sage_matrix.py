@@ -49,9 +49,12 @@ def _exact_entry(base, x):
 def _declared(base, x):
     """x as an entry over the declared ring base, ZZ or QQ: Sage's TypeError
     for one that isn't in it (an irrational algebraic number, a polynomial,
-    pi), which was kept as it was. Strings and None are converted later."""
+    pi), which was kept as it was; a floating-point number as QQ(x) reads
+    it (0.1 is 1/10). Strings and None are converted later."""
     if x is None or isinstance(x, (int, _F, str)):
         return x
+    if isinstance(x, float) or type(x).__name__ != "Rational" and hasattr(x, "is_NaN"):
+        return base(x)
     try:
         _F(x)
         return x
@@ -61,9 +64,15 @@ def _declared(base, x):
 
 
 def _symbolic_entry(x):
-    """x as an entry over SR: a number field's element by its embedding."""
-    nf = _sys.modules.get("_sage_nf")
-    return _sa().SR(x) if nf is not None and isinstance(x, nf.NumberFieldElement) else x
+    """x as an entry over SR (a number field's element by its embedding, a
+    polynomial as an expression in its variable). An irrational algebraic
+    number SR doesn't take stays as it is, as Sage prints it."""
+    if type(x).__name__ == "Expression":
+        return x
+    try:
+        return _sa().SR(x)
+    except NotImplementedError:
+        return x
 
 
 def _sr_rational(x):
@@ -966,7 +975,8 @@ def _vector_over(R, v):
 
 def _vector_base_extend(v, R):
     B = v.base_ring()
-    if R is not B and R is not _sa().SR and not R.has_coerce_map_from(B):
+    Bs = [x.parent() for x in v if not isinstance(x, (int, _F))] if _ffmat()._loose(v) else [B]
+    if R is not B and R is not _sa().SR and not all(R.has_coerce_map_from(S) for S in Bs):
         raise TypeError("Base extension of self (over '%r') to ring '%r' not defined." % (B, R))
     return _vector_over(R, v)
 
@@ -1408,10 +1418,11 @@ def _symbolic_scalar(A, c, op, left=False):
 
 def _joins(A, B):
     """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
-    over a field or Z/nZ of its own, or one of A and B, not both, over SR."""
+    over a field or Z/nZ of its own, or either over SR (which stands for
+    a ring that isn't recorded too)."""
     if getattr(B, "_is_ffmatrix", False):
         return True
-    return isinstance(B, Matrix) and A._base is not B._base and _sa().SR in (A._base, B._base)
+    return isinstance(B, Matrix) and _sa().SR in (A._base, B._base)
 
 
 class Matrix:
