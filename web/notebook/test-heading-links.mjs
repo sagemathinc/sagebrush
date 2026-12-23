@@ -55,7 +55,7 @@ try {
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 60000);
   for (const [name, want] of Object.entries(r?.want ?? {})) check(J(r.got[name]) === J(want), name, r.got[name]);
-  check(Object.keys(r?.want ?? {}).length === 14, "every link clicked", r);
+  check(Object.keys(r?.want ?? {}).length === 30, "every link clicked", r);
   check(r?.typeset === true, "the heading's math typeset before its link is clicked");
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
