@@ -164,3 +164,28 @@ a, b | b + 2 | Multivariate Polynomial Ring in a, b over Rational Field
 a, b | ERR ZeroDivisionError
 no variable q | z | Univariate Polynomial Ring in z over Univariate Polynomial Ring in t over Rational Field
 no variable q | t | Univariate Polynomial Ring in t over Rational Field
+SR | X^2 + 2*X + sin(1) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 2*u + sin(1) + 4 | Symbolic Ring
+SR | X^2 + 2*X + sin(1) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | s*X^2 + s*X + sin(s) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 9*s + sin(s) + 3 | Symbolic Ring
+SR | pi*X^2 + u*X | Univariate Polynomial Ring in X over Symbolic Ring
+SR | u*X | Univariate Polynomial Ring in X over Symbolic Ring
+SR | s*X^2 + u*X + sin(s) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | s*X^2 + u*X + sin(s) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 3*u + sin(1) + 9 | Symbolic Ring
+SR | ERR TypeError
+SR | 2*X^2 + (u + 4)*X + u + sin(2) + 2 | Univariate Polynomial Ring in X over Symbolic Ring
+SR | u*X^2 + s*X + sin(u) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 1/2*X^2 + u*X + sin(1/2) | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 0 | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 1 | Univariate Polynomial Ring in X over Symbolic Ring
+SR | 2 | Symbolic Ring
+SR | ERR TypeError
+SR | X^2 + 3 | Univariate Polynomial Ring in X over Symbolic Ring
+Frac(SR['t']) | Z^2 + t*Z + 3 | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | 2*t + 7 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + 5*Z + s | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + 5*Z + 1 | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + t*Z + u | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+Frac(SR['t']) | Z^2 + t*Z + s | Univariate Polynomial Ring in Z over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring

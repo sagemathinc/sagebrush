@@ -28,3 +28,11 @@ M = Frac(QQ['a,b']); a, b = M.gens(); y = M['y'].gen()
 show("a, b", lambda: (a*y + b).subs(a=2, b=3)); show("a, b", lambda: (a*y + b).subs(a=2)); show("a, b", lambda: (a*y + b)(y=1, a=2)); show("a, b", lambda: (y/a).subs(a=0))
 for f in (QQ['t']['z'].gen(), QQ['t'].gen()):
     show("no variable q", lambda: f.subs(q=1))
+
+# the symbols of SR's coefficients
+s, u, w = var('s u w'); X = PolynomialRing(SR, 'X').gen(); R = X.parent(); f = s*X^2 + u*X + sin(s)
+for g in [lambda: f.subs(s=1, u=2), lambda: f.subs(s=1, X=2), lambda: f(s=1, u=2), lambda: f.subs(u=s), lambda: f.subs({X: 3}, u=1), lambda: f.subs(s=pi), lambda: f.subs(s=0), lambda: f.subs(q=1), lambda: f(q=1), lambda: f.subs(3, s=1), lambda: f(3, X=1), lambda: f.subs(X=X + 1, s=2), lambda: f.subs(s=u, u=s), lambda: f.subs(s=1/2), lambda: R(0).subs(s=1), lambda: R(s).subs(s=1), lambda: R(s).subs(X=5, s=2), lambda: f(1, 2), lambda: (X^2 + s).subs(s=3)]:
+    show("SR", g)
+F = Frac(SR['t']); Z = PolynomialRing(F, 'Z').gen(); h = Z^2 + F(s) + Z*F.gen()
+for g in [lambda: h.subs(s=3), lambda: h.subs(Z=2, s=3), lambda: h.subs(t=5), lambda: h(t=5, s=1), lambda: h.subs(s=u), lambda: h.subs(q=1)]:
+    show("Frac(SR['t'])", g)

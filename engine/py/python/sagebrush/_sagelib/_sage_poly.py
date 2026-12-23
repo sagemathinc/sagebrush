@@ -698,13 +698,14 @@ def _derivative_count(args, gen, name):
 def _univariate_subs(f, args, kwds, strict=False):
     name = f.parent().variable_name()
     if kwds:
-        # (a name of no variable is ignored, as Sage: f.subs(q=2) is f; polynomials in several variables refuse it)
+        # (a name of no variable is ignored, as Sage: f.subs(q=2) is f; polynomials in several variables refuse it,
+        # and the symbolic ring looks for it in each coefficient)
         names, R = {name}, f.base_ring()
         while names and _inner_ring_of(R):
             R = R.ring() if type(R).__name__ == "_FractionField" else R
             names = None if type(R).__name__.startswith("MPolynomialRing") else names | {R.variable_name()}
             R = R.base_ring()
-        if names:
+        if names and R is not _sa().SR:
             kwds = {k: v for k, v in kwds.items() if k in names}
     if not args:
         return f(**kwds) if kwds else f
@@ -1479,8 +1480,11 @@ def PolynomialRing(base, *args, **kwds):
     import _sage_mpoly
     if isinstance(base, (PolynomialRing_, _sage_ff.PolynomialRing_ff_, _sage_mpoly.MPolynomialRing_)):
         import _sage_tower
-        # (_over_ring: over Z/n[x], n composite)
-        return (_sage_tower.ring if _sage_tower.supports(base) else _sage_nfpoly._over_ring)(base, names)
+        if _sage_tower.supports(base):
+            return _sage_tower.ring(base, names)
+        # (_over_ring: over Z/n[x], n composite; SR[x] is refused below, its coefficients would take z for a symbol)
+        if not getattr(base, "_symbolic", False):
+            return _sage_nfpoly._over_ring(base, names)
     if type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative"):
         import _sage_padic_ext
         return _sage_padic_ext.PolynomialRing_padic(base, names)

@@ -416,10 +416,17 @@ class _TowerPolynomial:
             return _poly._call_inner(self, args, kwds)
         if args == (None,) or not self and not args and self.variable_name() not in kwds:
             return self
+        symbolic = self._ring._symbolic or self._ring._field and getattr(self._ring._inner, "_symbolic", False)
+        if symbolic and kwds:
+            if args and self.variable_name() in kwds:
+                raise TypeError("unsupported mix of keyword and positional arguments")
+            # (SR would take the variables of the polynomial for symbols)
+            if any(isinstance(v, _TowerPolynomial) and len(v._c) > 1 for k, v in kwds.items() if k != self.variable_name()):
+                raise TypeError("a polynomial cannot replace a symbol of the coefficients")
         if args:
             x = args[0]
         else:
-            if self.variable_name() not in kwds and any(type(v).__name__ == "Expression" for v in kwds.values()):
+            if not symbolic and self.variable_name() not in kwds and any(type(v).__name__ == "Expression" for v in kwds.values()):
                 from _sage_expr import SR_parent
                 x = SR_parent.var(self.variable_name())
             else:
@@ -428,7 +435,10 @@ class _TowerPolynomial:
             return self.base_ring()(0)
         value = 0
         for c in reversed(self._c):
-            value = value * x + (c(**kwds) if kwds else c)
+            c = c(**kwds) if kwds else c
+            if symbolic and isinstance(x, _TowerPolynomial) and type(c).__name__ == "Expression":
+                c = x.base_ring()(c)
+            value = value * x + c
         return value
 
     def derivative(self, *args):
