@@ -442,28 +442,32 @@ def parse(source, filename='<unknown>', mode='exec', *,
     """
     # (CPython's parse is compile(source, filename, mode, PyCF_ONLY_AST, ...); this is that compile, in the order
     # its checks run: feature_version, the filename, the mode's type, optimize, the mode, the source's type)
-    optimized = optimize > 0
-    if feature_version is not None:
-        if isinstance(feature_version, tuple):
-            major, minor = feature_version  # Should be a 2-tuple.
-            if major != 3:
-                raise ValueError(f"Unsupported major version: {major}")
-            feature_version = minor
-    # (os.fsdecode only for a bytes or path-like filename: a str is its own, and importing os's lazy half here would
-    # make it part of every start that calls literal_eval)
-    if type(filename) is not str:
+    optimized = bool(optimize > 0)
+    type_comments = bool(type_comments)
+    if feature_version is None:
+        feature_version = -1
+    elif isinstance(feature_version, tuple):
+        major, minor = feature_version  # Should be a 2-tuple.
+        if major != 3:
+            raise ValueError(f"Unsupported major version: {major}")
+        feature_version = minor
+    # (os.fspath only for a bytes or path-like filename: a str, or one of a subclass, is its own, and importing os's
+    # lazy half here would make it part of every start that calls literal_eval; the bytes themselves, whatever a
+    # subclass's methods say)
+    if not issubclass(type(filename), str):
         import os
-        filename = str.__str__(os.fsdecode(filename))
-    if "\0" in filename:
+        filename = os.fspath(filename)
+        if issubclass(type(filename), bytes):
+            filename = bytes.decode(filename, "utf-8", "surrogateescape")
+    if str.__contains__(filename, "\0"):
         raise ValueError("embedded null character")
-    if not isinstance(mode, str):
+    if not issubclass(type(mode), str):
         raise TypeError(f"compile() argument 'mode' must be str, not {'None' if mode is None else type(mode).__name__}")
-    mode = str.__str__(mode)
+    mode = str.encode(mode, "utf-8").decode("utf-8")  # (a lone surrogate's UnicodeEncodeError)
     if "\0" in mode:
         raise ValueError("embedded null character")
     optimize = _index(optimize)
-    if feature_version is not None:
-        feature_version = _index(feature_version)
+    feature_version = _index(feature_version)
     if not -1 <= optimize <= 2:
         raise ValueError("compile(): invalid optimize value")
     if mode not in _MODE_NODES:
@@ -478,10 +482,12 @@ def parse(source, filename='<unknown>', mode='exec', *,
             raise TypeError("compile() arg 1 must be a string, bytes or AST object") from None
     # (the parser has 3.14's grammar only: an older version's refusals of newer syntax aren't here yet; a negative
     # one is the running version's)
-    if feature_version is not None and 0 <= feature_version < 14:
+    if 0 <= feature_version < 14:
         raise NotImplementedError("ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's "
                                   "parser has Python 3.14's grammar only")
     if isinstance(source, AST):
+        if optimized:
+            raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
         want = _MODE_NODES[mode]
         if not isinstance(source, _CLASSES[want]):
             raise TypeError(f"expected {want} node, got {type(source).__name__}")
@@ -513,7 +519,16 @@ def parse(source, filename='<unknown>', mode='exec', *,
     if mode == "exec" and not source.endswith("\n"):
         source += "\n"
     # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
-    return _build(_tree(source, filename, mode))
+    if type(filename) is str:
+        return _build(_tree(source, filename, mode))
+    try:
+        return _build(_tree(source, str.__str__(filename), mode))
+    except SyntaxError as e:
+        # (a str subclass's own object is the error's filename)
+        if len(e.args) == 2:
+            e.args = (e.args[0], (filename, *e.args[1][1:]))
+        e.filename = filename
+        raise
 
 
 # (CPython 3.14's ASDL types of each node's fields, in _fields' order: pyparse/vendor/cpython/Python.asdl)
@@ -587,17 +602,17 @@ def _c_int(v):
 
 def _index(v):
     # (compile's integer arguments, as its argument parser reads them)
-    if type(v) is not int:
+    if not issubclass(type(v), int):
         import operator
         v = operator.index(v)
-    return _c_int(v)
+    return _c_int(int.__index__(v))
 
 
 def _int(v):
-    # (a C int: True is 1)
-    if not isinstance(v, int):
+    # (a C int: True is 1; an int subclass's own value, whatever its methods say)
+    if not issubclass(type(v), int):
         raise ValueError(f"invalid integer value: {v!r}")
-    return _c_int(int(v))
+    return _c_int(int.__index__(v))
 
 
 def _constant(v):
@@ -659,9 +674,9 @@ def _fields(obj, node, name):
         if kind == "l":
             if v is _MISSING:
                 v = []
-            if not isinstance(v, list):
+            if not issubclass(type(v), list):
                 raise TypeError(f'{name} field "{field}" must be a list, not a {type(v).__name__}')
-            v = [_conv(x, typ) for x in v]
+            v = [_conv(x, typ) for x in list.__iter__(v)]
         elif kind == "o":
             # (an optional int not given is 0: ImportFrom's level)
             v = (0 if typ == "int" else None) if v is _MISSING or v is None else _conv(v, typ)
@@ -734,7 +749,8 @@ class _Validator:
     """CPython 3.14's PyAST_Validate (Python/ast.c): position ranges, lists without None, the bodies, targets and names that must not
     be empty, each expression's context, constants, the shapes of BoolOp, Dict, Compare, comprehensions and match
     patterns, Raise, Try, arguments' defaults, AnnAssign's simple target, ImportFrom's level and names that spell
-    None, True or False. A None in a list of patterns or except handlers is refused too (CPython crashes on it)."""
+    None, True or False. A None in a list of patterns, a pattern's keys or attributes or except handlers is refused too
+    (CPython crashes on it)."""
 
     def mod(self, m):
         name = type(m).__name__
@@ -907,12 +923,12 @@ class _Validator:
             for h in s.handlers:
                 if h is None:
                     raise ValueError("None disallowed in except handler list")
-                # (CPython's reads no positions of an except* handler)
+                # (CPython's reads no positions and no name of an except* handler)
                 if k == "Try":
                     self.positions(h)
                 if h.type is not None:
                     self.expr(h.type, "Load")
-                if h.name is not None:
+                if k == "Try" and h.name is not None:
                     self.name(h.name)
                 self.body(h.body, "ExceptHandler")
             self.stmts(s.finalbody)
@@ -967,6 +983,8 @@ class _Validator:
             if p.rest is not None:
                 self.capture(p.rest)
             for key in p.keys:
+                if key is None:
+                    raise ValueError("None disallowed in expression list")
                 # (None, True and False are keys, though not values)
                 if type(key).__name__ == "Constant" and (key.value is None or key.value is True or key.value is False):
                     continue
@@ -982,6 +1000,8 @@ class _Validator:
             if type(cls).__name__ != "Name":
                 raise ValueError("MatchClass cls field can only contain Name or Attribute nodes.")
             for ident in p.kwd_attrs:
+                if ident is None:
+                    raise ValueError("None disallowed in identifier list")
                 self.name(ident)
             self.patterns(p.patterns, False)
             self.patterns(p.kwd_patterns, False)

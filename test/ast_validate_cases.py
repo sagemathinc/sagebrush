@@ -179,3 +179,55 @@ view = memoryview(b"x")
 view.release()
 t("released view", lambda: p(view))
 t("feature_version -5", lambda: p("x", feature_version=-5))
+print("== except* names, odd subclasses and truth values")
+for kind in ("except", "except*"):
+    m = p("try: pass\n%s E: pass" % kind)
+    m.body[0].handlers[0].name = "True"
+    t(kind + " as True", lambda: p(m))
+t("feature_version (3, None)", lambda: p("x", feature_version=(3, None)))
+for src in ("\ufeffx", "x +", b"\xff", b"# coding: nope\nx"):
+    fn = S("p")
+    try:
+        p(src, fn)
+    except SyntaxError as e:
+        print(ascii(src), e.filename is fn, type(e.filename).__name__)
+class Low(int):
+    __int__ = __index__ = lambda self: 0
+class High(int):
+    __int__ = __index__ = lambda self: 2**31
+    __lt__ = __le__ = __gt__ = __ge__ = lambda self, other: False
+for v in (Low(2**31), High(1)):
+    name = type(v).__name__
+    t(name + " lineno", lambda: ast.Constant(p(ast.Module([ast.Pass(lineno=v, col_offset=0)], [])).body[0].lineno))
+    t(name + " feature_version", lambda: p("x", feature_version=v if name == "Low" else High(14)))
+t("Low optimize", lambda: p("x", optimize=Low(2**31)))
+t("mode surrogate", lambda: p("x", mode="\ud800"))
+t("mode surrogate, optimize", lambda: p("x", mode="\ud800", optimize=-2))
+class B(bytes):
+    decode = lambda self, *args: "other"
+t("bytes subclass filename", lambda: p("x", B(b"a\0")))
+t("bytes subclass filename in an error", lambda: p("x +", B(b"a")))
+t("bytes filename not UTF-8", lambda: ascii(p("x", b"\xff") and "read"))
+class O(int):
+    def __gt__(self, other):
+        return self
+    def __bool__(self):
+        raise RuntimeError("truth")
+t("optimize's truth", lambda: p(ast.Module([], []), optimize=O(0)))
+class T:
+    def __bool__(self):
+        raise RuntimeError("type_comments")
+t("type_comments' truth", lambda: p(ast.Module([], []), type_comments=T()))
+t("type_comments' truth, feature_version", lambda: p("x", type_comments=T(), feature_version=(2, 7)))
+class L(list):
+    def __iter__(self):
+        return iter(())
+    def __len__(self):
+        return 0
+m = p("match x:\n case [y]: pass")
+m.body[0].cases[0].pattern.patterns[0].name = "_"
+m.body[0].cases[0].pattern.patterns = L(m.body[0].cases[0].pattern.patterns)
+t("a list subclass's own items", lambda: p(m))
+class Claims:
+    __class__ = list
+t("a claimed list", lambda: p(ast.Module(Claims(), [])))

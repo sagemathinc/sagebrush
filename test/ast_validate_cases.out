@@ -386,3 +386,26 @@ Sub -> TypeError required field "end_lineno" missing from pattern
 Two -> Module(body=[Pass()])
 released view -> TypeError compile() arg 1 must be a string, bytes or AST object
 feature_version -5 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+== except* names, odd subclasses and truth values
+except as True -> ValueError identifier field can't represent 'True' constant
+except* as True -> Module(body=[TryStar(body=[Pass()], handlers=[ExceptHandler(type=Name(id='E', ctx=Load()), name='True', body=[Pass()])])])
+feature_version (3, None) -> TypeError 'NoneType' object cannot be interpreted as an integer
+'\ufeffx' True S
+'x +' True S
+b'\xff' True S
+b'# coding: nope\nx' True S
+Low lineno -> OverflowError Python int too large to convert to C int
+Low feature_version -> OverflowError Python int too large to convert to C int
+High lineno -> Constant(value=1)
+High feature_version -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+Low optimize -> OverflowError Python int too large to convert to C int
+mode surrogate -> UnicodeEncodeError 'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed
+mode surrogate, optimize -> UnicodeEncodeError 'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed
+bytes subclass filename -> ValueError embedded null character
+bytes subclass filename in an error -> SyntaxError ('invalid syntax', ('a', 1, 4, 'x +\n', 1, 5))
+bytes filename not UTF-8 -> 'read'
+optimize's truth -> RuntimeError truth
+type_comments' truth -> RuntimeError type_comments
+type_comments' truth, feature_version -> RuntimeError type_comments
+a list subclass's own items -> ValueError can't capture name '_' in patterns
+a claimed list -> TypeError Module field "body" must be a list, not a Claims

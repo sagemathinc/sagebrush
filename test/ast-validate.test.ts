@@ -25,12 +25,13 @@ test("ast_validate_cases.out is what CPython 3.14.10 prints", (t) => {
 });
 
 // (CPython 3.14.10 crashes on these)
-test("a None among patterns or except handlers is a ValueError", () => {
+test("a None among patterns, a pattern's keys or attributes, or except handlers is a ValueError", () => {
   const src = String.raw`
 import ast
 x, C, A = ast.Name("x"), ast.Name("C"), ast.MatchAs()
 P = [ast.MatchSequence([None]), ast.MatchOr([A, None]), ast.MatchClass(C, [None], [], []),
-     ast.MatchClass(C, [], ["a"], [None]), ast.MatchMapping([ast.Constant(1)], [None], None)]
+     ast.MatchClass(C, [], ["a"], [None]), ast.MatchMapping([ast.Constant(1)], [None], None),
+     ast.MatchMapping([None], [A], None), ast.MatchClass(C, [], [None], [A])]
 for s in [ast.Match(x, [ast.match_case(p, None, [ast.Pass()])]) for p in P] + [ast.Try([ast.Pass()], [None], [], [])]:
     try:
         ast.parse(ast.fix_missing_locations(ast.Module([s], [])))
@@ -39,5 +40,13 @@ for s in [ast.Match(x, [ast.match_case(p, None, [ast.Pass()])]) for p in P] + [a
         print(e)
 `;
   const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
-  assert.deepEqual(got, [...Array(5).fill("None disallowed in pattern list"), "None disallowed in except handler list"]);
+  assert.deepEqual(got, [...Array(5).fill("None disallowed in pattern list"), "None disallowed in expression list",
+    "None disallowed in identifier list", "None disallowed in except handler list"]);
+});
+
+// (CPython removes the docstring: not supported, so refused rather than given back as it was)
+test("optimize > 0 of a tree is refused in words", () => {
+  const src = "import ast\ntry:\n    print(ast.dump(ast.parse(ast.parse('0'), optimize=2)))\nexcept NotImplementedError as e:\n    print(e)";
+  const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim();
+  assert.equal(got, "ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet");
 });
