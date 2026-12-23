@@ -30,3 +30,16 @@ def off():
 t("axis off",off)
 def edge(): f,a=plt.subplots(); a.pie([1,1],startangle=0); return f
 t("no edge",edge)
+# (a z-order set, then taken back: under a line again, a wedge, a rectangle and an ellipse; the line crosses the center)
+def reset(make, z=(4, None)):
+    def g():
+        f=plt.figure(); a=f.add_axes([0,0,1,1]); a.plot([-1,1],[0,0],color="blue",lw=8); w=make(a); a.set(xlim=(-1,1),ylim=(-1,1))
+        for v in z: w.set_zorder(v)
+        f.subplots_adjust=lambda **k: None
+        return f
+    return g
+from matplotlib.patches import Rectangle, Ellipse
+for z in ((4,), (4, None), (None,), (1,)):
+    t("wedge z %s"%(z,), reset(lambda a: a.pie([1],colors=["red"]).wedges[0], z))
+    t("rectangle z %s"%(z,), reset(lambda a: a.add_patch(Rectangle((-.5,-.5),1,1,color="red")), z))
+    t("ellipse z %s"%(z,), reset(lambda a: a.add_patch(Ellipse((0,0),1,1,color="red")), z))

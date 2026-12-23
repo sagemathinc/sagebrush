@@ -234,7 +234,7 @@ class Patch:
         return 1 if self._z is None else self._z
 
     def set_zorder(self, z):
-        self._z = z  # (None: matplotlib's patches', 1)
+        self._z = 1 if z is None else z  # (None: matplotlib's patches', 1, given: drawn by it among the others)
         self._shown()
 
     def get_clip_on(self):
