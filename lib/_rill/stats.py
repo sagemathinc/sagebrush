@@ -838,6 +838,9 @@ def fivenum(sess, call, args):
         n = len(order)
         if n == 0:
             return RVector("logical", [None] * 5)
+        # (the lower hinge's depth, from R's help page boxplot.stats, Details: the hinges are the quartiles for an odd n, at
+        # depth 1 + (n - 1) / 4 = (n + 3) / 4; for an even n they are observations when n = 2 mod 4 and the middle of two when
+        # n = 0 mod 4, at depth (n + 2) / 4.  floor((n + 3) / 2) / 2 is both)
         n4 = math.floor((n + 3) / 2) / 2
         d = (1.0, n4, (n + 1) / 2, n + 1 - n4, float(n))
         out = []
