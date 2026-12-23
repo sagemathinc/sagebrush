@@ -643,6 +643,18 @@ async function aheadOfServer() {
   const c1 = viewClient(w);
   check(await until(() => c1.status.state === "synced"), "ahead: the log's end where this device is: synced");
   await stop(c1);
+  // (a welcome on its way while another tab takes over and reads further: the place stored since then isn't compared.  The
+  // case's own hold: the place raised in the database once the hello is out)
+  const c2 = viewClient(w), welcome = c2.welcome.bind(c2);
+  let raised = 0;
+  c2.welcome = async (conn, m) => {
+    await rawPut(w.ws, "meta", (raised = m.index_head + 1), `sync:${nsOf(c2)}:cursor`);
+    await welcome(conn, m);
+    await rawPut(w.ws, "meta", read, `sync:${nsOf(c2)}:cursor`);
+  };
+  check(await until(() => c2.status.state === "synced") && raised === read + 1 && c2.debug().halted === undefined, "ahead: a place another tab stored after the hello: not stopped: " + J([raised, c2.status]));
+  check((await metaGet(w.ws, `sync:${nsOf(c2)}:ahead`)) === undefined, "ahead: …and nothing kept");
+  await stop(c2);
   await w.mkdir("/a2");
   await ctl("log", { reset: true });
   await ctl("set", { set: { rewriteWelcome: { index_head: read - 1 } } });

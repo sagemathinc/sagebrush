@@ -269,6 +269,8 @@ type Conn = {
   /** the seq the log is read up to on this connection: the newest accepted record awaiting its echo, and (with
    * onIndex) welcome's index_head; only ever raised, by those and by acks' accepted seqs */
   target: number;
+  /** the newest seq this device had read, or had accepted, before this connection's hello: the server's log reached it */
+  read: number;
   /** index pages read in this slice of the connection (hello's and pulls'), at most CLIENT.replayPages */
   pages: number;
   /** an idle pull's discovery (D8b r2): pulls may go past the target, each page raising it, until one ends the log */
@@ -725,8 +727,9 @@ export class SyncClient {
     // (with the confirmed index (D5): `request_after` from its durable cursor `apply_after`, lowered to just before
     // the oldest record awaiting its echo; ops at or below apply_after only match echoes, never reduced again)
     // (without it (step 3): from just before the oldest awaiting its echo, else this run's cursor, as before)
+    const place = this.opts.onIndex ? await cursorOf(this.w, ns) : this.cursor;
     const start = this.opts.onIndex
-      ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, await cursorOf(this.w, ns))
+      ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, place)
       : awaiting ? awaiting.lo - 1 : this.cursor;
     // (what pull had verified, as of the durable cursor: read with it, never defaulted below it)
     if (this.opts.onIndex && this.opts.e2e) this.pullState = await this.metaGet(sealedPullKey(ns));
@@ -738,7 +741,7 @@ export class SyncClient {
     return new Promise<End>((done) => {
       let ended = false;
       const c: Conn = {
-        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, pages: 0,
+        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, read: Math.max(place, awaiting?.hi ?? 0), pages: 0,
         have: new Set(), missing: new Set(), final: new Set(), gone: new Set(), chain: Promise.resolve(),
         end: (why) => {
           if (ended) return;
@@ -849,12 +852,10 @@ export class SyncClient {
     c.serverNext = m.next_dseq;
     // (this device has read, or had accepted, seqs the server's log doesn't reach: the server went back to older data, as
     // after a restore from a backup.  Seqs are given again there, so what others change now would be passed over here,
-    // unseen, once the log is longer again: kept, so that this device stops for good and never says "synced".  Every seq
-    // compared was in the log before this hello was sent)
-    if (isNat(m.index_head)) {
-      const read = Math.max(this.cursor, c.target, this.opts.onIndex ? await cursorOf(this.w, c.ns) : 0);
-      if (read > m.index_head) await this.metaPut(key(c.ns, "ahead"), { read, head: m.index_head, at: this.clock.now() });
-    }
+    // unseen, once the log is longer again: kept, so that this device stops for good and never says "synced".  Only
+    // what was known before the hello is compared: another tab may have taken over since, and read further than the log
+    // reached when this welcome was made)
+    if (isNat(m.index_head) && c.read > m.index_head) await this.metaPut(key(c.ns, "ahead"), { read: c.read, head: m.index_head, at: this.clock.now() });
     const ahead = (await this.metaGet(key(c.ns, "ahead"))) !== undefined;
     if (ahead) c.halted = "ahead";
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
