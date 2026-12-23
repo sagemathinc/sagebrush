@@ -1549,7 +1549,7 @@ class Series:
         pushout.  ZZ: the fraction field when o needs it (ZZ[[z]] meets 1/2
         or a series over QQ in QQ[[z]]).  Otherwise the base."""
         B = self._R._base
-        if _no_operand(o, B):
+        if isinstance(o, Series) and o._R is self._R or _no_operand(o, B):
             return B
         S = _finite_scalar_ring(o, self._R._name)
         if S is None and _finite(B):
@@ -1790,6 +1790,8 @@ class Series:
         """Series in different variables do not meet (Sage refuses), nor a series and a polynomial
         (or a quotient of two) in other variables (_foreign_poly); reflected (x + u, x - u, x*u, x/u)
         names the polynomial's parent first, as Sage."""
+        if isinstance(o, Series) and o._R is self._R:
+            return
         if isinstance(o, Series) and o._R._name != self._R._name:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
         if self._foreign_poly(o, op, arith=True):
@@ -2186,20 +2188,21 @@ class Series:
             sage: g == g, g == g + 9, g == g + 3, S([Qp(3, 5)(0, 2)], 3) == 0
             (True, True, False, True)
         """
-        if isinstance(o, Series) and o._R._name != self._R._name:
-            return False  # (no common parent, as Sage: the constants 1 of QQ[[t]] and QQ[[u]] too)
-        if self._foreign_poly(o) or _finite(self._R._base) and _characteristic_zero(o, self._R._name) is not None:
-            return False
-        S = _finite_scalar_ring(o, self._R._name)
-        if S is not None and S is not self._R._base and not _poly_base(self._R._base):
-            # (in the ring where they meet, as Sage: 6 over ZZ[[t]] is GF(5)(1), t over ZZ and over
-            # Zmod(6) is t; none: unequal)
-            try:
-                T = self._residue_base(S, "==")
-            except TypeError:
+        if not (isinstance(o, Series) and o._R is self._R):
+            if isinstance(o, Series) and o._R._name != self._R._name:
+                return False  # (no common parent, as Sage: the constants 1 of QQ[[t]] and QQ[[u]] too)
+            if self._foreign_poly(o) or _finite(self._R._base) and _characteristic_zero(o, self._R._name) is not None:
                 return False
-            if T is not self._R._base:
-                return self._over(T) == o
+            S = _finite_scalar_ring(o, self._R._name)
+            if S is not None and S is not self._R._base and not _poly_base(self._R._base):
+                # (in the ring where they meet, as Sage: 6 over ZZ[[t]] is GF(5)(1), t over ZZ and over
+                # Zmod(6) is t; none: unequal)
+                try:
+                    T = self._residue_base(S, "==")
+                except TypeError:
+                    return False
+                if T is not self._R._base:
+                    return self._over(T) == o
         o = self._coerce(o)
         if o is None:
             return False

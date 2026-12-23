@@ -30,13 +30,18 @@
  },
  "lib/_sage_ffsub.py :: conway_ok :: except _sff.ConwayBudgetExceeded: #0": {
   "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
   "owner": "finite fields + configuration",
-  "reason": "conway_ok's lookup of an unknown Conway polynomial, for fields of at most 2^16 elements by default: past it, or past the search's budget, the field is treated as one of another modulus, whose subfields and embeddings are the same by the general algorithms"
+  "reason": "ff.conway_work: past the budget of the search for the Conway polynomial, a field given by a modulus counts as one of another modulus"
  },
  "lib/_sage_ffsub.py :: conway_ok :: if f is None or q > min(bound, CONWAY_MAX) or getattr(K, \"_not_conway\", False): #0": {
-  "class": "3",
+  "class": "none",
   "owner": "finite fields + configuration",
-  "reason": "conway_ok's lookup of an unknown Conway polynomial, for fields of at most 2^16 elements by default: past it, or past the search's budget, the field is treated as one of another modulus, whose subfields and embeddings are the same by the general algorithms"
+  "reason": "where an unknown Conway polynomial is looked up for a given modulus (2^16 elements by default); a larger field counts as one of another modulus: general embeddings, and no sum with an element of another extension"
  },
  "lib/_sage_ffsub.py :: cover :: if p ** L > EMBED_MAX: #0": {
   "class": "3",
