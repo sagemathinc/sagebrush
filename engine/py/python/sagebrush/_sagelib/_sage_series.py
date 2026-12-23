@@ -758,7 +758,7 @@ def _is_padic(B):
 
 
 def _finite_base(B):
-    return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
+    return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext", "ResidueField")
 
 
 def _integral_domain(B):
@@ -1664,7 +1664,8 @@ class Series:
         if B is sa.ZZ:
             return S
         if B is sa.QQ:
-            if scalar and op in ("*", "/") and S.is_field():
+            # (the residue field of a prime of a number field takes nothing from QQ, in Sage too)
+            if scalar and op in ("*", "/") and S.is_field() and not hasattr(S, "_gen_lift"):
                 return S
         elif _finite_scalar_ring(B(0)) is not None:
             if B.has_coerce_map_from(S):
