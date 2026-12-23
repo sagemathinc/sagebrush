@@ -520,7 +520,10 @@ async function runCommand(file: string, text: string, timeout: number, json: boo
   const before = preHashes(dirname(resolve(file)));
   const t0 = Date.now();
   const done = await new Promise<{ code: number | null; timedOut: boolean; err: string }>((res) => {
-    const p = spawn(cmd[0], [...cmd.slice(1), join(tmp, "driver.sage"), join(tmp, "items.json"), outp, depp], { cwd: dirname(resolve(file)), stdio: ["ignore", "ignore", "pipe"] });
+    const p = spawn(cmd[0], [...cmd.slice(1), join(tmp, "driver.sage"), join(tmp, "items.json"), outp, depp], {
+      cwd: dirname(resolve(file)), stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, PYTHONIOENCODING: undefined }, // (its messages are read here as UTF-8)
+    });
     let err = "", timedOut = false;
     p.stderr!.on("data", (d) => { if (err.length < 16384) err += d; });
     const t = setTimeout(() => { timedOut = true; p.kill("SIGKILL"); }, timeout * 1000);

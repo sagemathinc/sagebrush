@@ -5832,6 +5832,7 @@ def _load_file(path, g):
     ext = os.path.splitext(path)[1]
     if ext in (".pyx", ".spyx"):
         raise NotImplementedError("load() of a Cython file (%s) is not available in Sagebrush" % ext)
+    # (UTF-8 text, a coding declaration a comment, as Sage's load() reads a file)
     with open(path) as fh:
         src = fh.read()
     if ext == ".sage":

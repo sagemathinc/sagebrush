@@ -9,7 +9,7 @@ unparse and the location helpers are CPython's code. Not here yet, refused by na
 answer: the modes 'single' and 'func_type', type_comments=True, optimize > 0, a feature_version below 3.14, compile()'s
 PyCF_* flags and main.
 """
-from _pyjs_ast import tree as _tree
+from _pyjs_ast import source as _source, tree as _tree
 
 __all__ = ["literal_eval", "AST"]
 
@@ -362,73 +362,6 @@ def literal_eval(node_or_string):
     return _convert(node_or_string)
 
 
-_COOKIE = None
-
-
-def _cookie(line):
-    # (PEP 263's coding declaration in a comment line, as CPython's tokenizer finds it: the encoding's name, or None)
-    global _COOKIE
-    if _COOKIE is None:
-        import re
-        _COOKIE = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)", re.ASCII)
-    m = _COOKIE.match(line)
-    return m.group(1).decode("ascii") if m else None
-
-
-def _normal_name(name):
-    # (CPython's tokenizer's get_normal_name: its first 12 characters lowercased, '_' as '-'; UTF-8's and Latin-1's
-    # spellings named as the tokenizer names them, any other name as written)
-    buf = "".join("-" if c == "_" else c.lower() for c in name[:12])
-    if buf == "utf-8" or buf.startswith("utf-8-"):
-        return "utf-8"
-    if buf in ("latin-1", "iso-8859-1", "iso-latin-1") or buf.startswith(("latin-1-", "iso-8859-1-", "iso-latin-1-")):
-        return "iso-8859-1"
-    return name
-
-
-def _decode(data, filename):
-    """A bytes source as CPython's compile reads it: a UTF-8 BOM, then a coding declaration on the first or second
-    line (the second only after a blank or comment-only first line), else UTF-8."""
-    import codecs
-    bom = data.startswith(codecs.BOM_UTF8)
-    if bom:
-        data = data[3:]
-    lines = data.split(b"\n", 2)
-    name, where = None, 0
-    for i, line in enumerate(lines[:2]):
-        name = _cookie(line)
-        if name is not None:
-            where = i + 1
-            break
-        if line.strip(b" \t\f\r") not in (b"",) and not line.lstrip(b" \t\f").startswith(b"#"):
-            break
-    if name is not None:
-        # (a BOM with another declared encoding is refused before the declared one is looked up, as CPython's)
-        enc = _normal_name(name)
-        if bom and enc != "utf-8":
-            text = lines[where - 1].rstrip(b"\r").decode("latin-1")
-            raise SyntaxError(f"encoding problem: {enc} with BOM", (filename, where, 0, text, where, len(text)))
-        try:
-            codecs.lookup(enc)
-        except LookupError:
-            raise SyntaxError(f"unknown encoding: {name}", (filename, 0, -1, None, None, None)) from None
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError as e:
-            raise SyntaxError(str(e), (filename, 0, -1, None, None, None)) from None
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError as e:
-        lineno = data.count(b"\n", 0, e.start) + 1
-        line_start = data.rfind(b"\n", 0, e.start) + 1
-        line_end = data.find(b"\n", e.start)
-        line = data[line_start:] if line_end < 0 else data[line_start:line_end]
-        col = e.start - line_start + 1
-        raise SyntaxError(f"Non-UTF-8 code starting with '\\x{data[e.start]:02x}' on line {lineno}, but no encoding "
-                          "declared; see https://peps.python.org/pep-0263/ for details",
-                          (filename, lineno, col, line.decode("utf-8", "replace"), lineno, col)) from None
-
-
 # (the mode's tree class, for an AST given to parse)
 _MODE_NODES = {"exec": "Module", "eval": "Expression", "single": "Interactive", "func_type": "FunctionType"}
 
@@ -479,9 +412,8 @@ def parse(source, filename='<unknown>', mode='exec', *,
     if optimize > 0:
         raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
     if isinstance(source, bytes):
-        if b"\0" in source:
-            raise SyntaxError("source code string cannot contain null bytes")
-        source = _decode(source, filename)
+        # (compile()'s own reading of bytes, a coding declaration's; a BOM is no part of the text)
+        source = _source(source, filename).removeprefix("\ufeff")
     else:
         # (a str: its UTF-8 first, a lone surrogate's UnicodeEncodeError; then a NUL refused; a BOM is a character
         # like another, never skipped, as CPython's tokenizer reads a str's)

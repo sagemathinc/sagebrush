@@ -344,8 +344,10 @@ def _reload(mod, path):
     bindings if execution fails, then keep its classes (updated) and rebind
     names bound to its old functions.  Returns notes on what could not be
     updated."""
-    with open(path) as fh:
-        src = fh.read()
+    # (read as an import reads it, in the codec its coding declaration names)
+    from _pyjs_ast import source
+    with open(path, "rb") as fh:
+        src = source(fh.read(), path)
     code = compile(src, path, "exec")
     ns = mod.__dict__
     old = dict(ns)
