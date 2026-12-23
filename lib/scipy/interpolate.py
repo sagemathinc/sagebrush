@@ -582,6 +582,9 @@ def _find_intervals(x, xv, extrapolate):
     out of range, the first or last if extrapolating), and which points
     have none (NaN, or out of range without extrapolation)."""
     n = len(x)
+    if x[n - 1] < x[0]:
+        # (decreasing: x[i] >= v > x[i+1])
+        return _find_intervals(-x, -xv, extrapolate)
     a, b = x[0], x[n - 1]
     idx = np.searchsorted(x, xv, side='right') - 1
     idx = idx.clip(0, n - 2)
@@ -622,15 +625,38 @@ def _evaluate_poly1(s, c, ci, dx):
     return res
 
 
-def _increasing_only(x):
-    # (decreasing breakpoints are refused, never computed as if increasing: evaluation, integrate and antiderivative
-    # alike (TESTS review of dca2fae3: integrate gave -2.0 where SciPy gives -6.0))
-    if len(x) > 1 and x[-1] < x[0]:
-        raise NotImplementedError("scipy.interpolate: a PPoly with decreasing breakpoints is not in Sagebrush yet")
+_C_NAMES = {'l': 'long', 'q': 'long long', 'i': 'int', 'h': 'short', 'b': 'signed char', '?': 'bool', 'f': 'float'}
+
+
+def _c_double(a):
+    # (a const double[::1] argument of _ppoly.pyx)
+    if a.dtype != np.float64:
+        kind = a.dtype.char
+        got = 'Python object' if kind == 'O' else "'%s'" % _C_NAMES.get(kind, a.dtype.name)
+        raise ValueError("Buffer dtype mismatch, expected 'const double' but got " + got)
+
+
+def _c_arrays(c, x):
+    # The arrays as _ppoly.pyx and _bspl take them: construct_fast checks none, and integer coefficients have
+    # no compiled loop.
+    if c.dtype != np.float64 and c.dtype != np.complex128:
+        raise TypeError("No matching signature found")
+    _c_double(x)
+
+
+def _derivative_order(nu):
+    # Cython's conversion to a C int: a float is truncated
+    if not hasattr(type(nu), '__int__') or isinstance(nu, str):
+        raise TypeError("an integer is required")
+    nu = int(nu)
+    if not -2**31 <= nu < 2**31:
+        raise OverflowError("value too large to convert to int" if -2**63 <= nu < 2**63 else
+                            "Python int too large to convert to C long")
+    return nu
 
 
 def _ppoly_evaluate(c, x, xv, dx, extrapolate):
-    _increasing_only(x)
+    _c_arrays(c, x)
     out = np.empty((len(xv), c.shape[2]), dtype=c.dtype)
     if len(xv) == 0:
         return out
@@ -657,6 +683,11 @@ def _fix_continuity(c, x, order):
 
 def _ppoly_integrate(c, x, a, b, extrapolate):
     """The integral over [a, b] (a <= b) of each column (_ppoly's integrate)."""
+    if b < a:
+        raise ValueError("Integral bounds not in order")
+    down = x[-1] < x[0]
+    if down:
+        a, b = b, a  # (the pieces in their own order; the sign is turned at the end)
     xa = np.array([float(a)])
     xb = np.array([float(b)])
     ia, va_ok = _find_intervals(x, xa, extrapolate)
@@ -674,7 +705,7 @@ def _ppoly_integrate(c, x, a, b, extrapolate):
         vb = _evaluate_poly1(hi, c, np.array([k]), -1)[0]
         va = _evaluate_poly1(lo, c, np.array([k]), -1)[0]
         out = out + vb - va
-    return out
+    return -out if down else out
 
 
 def _poch(z, m):
@@ -748,6 +779,7 @@ class PPoly:
     def __call__(self, x, nu=0, extrapolate=None):
         if extrapolate is None:
             extrapolate = self.extrapolate
+        nu = _derivative_order(nu)
         if nu < 0:
             # (SciPy's refusal, before any work: a huge negative order looped once per order (SEC review of dca2fae3))
             raise ValueError("Order of derivative cannot be negative")
@@ -781,7 +813,7 @@ class PPoly:
         else:
             c2 = self.c[:-nu, :].copy()
         factor = _poch(np.arange(c2.shape[0], 0, -1), nu)
-        c2 = c2 * factor.reshape((c2.shape[0],) + (1,) * (c2.ndim - 1))
+        c2 *= factor.reshape((c2.shape[0],) + (1,) * (c2.ndim - 1))
         return self.construct_fast(c2, self.x, self.extrapolate, self.axis)
 
     def antiderivative(self, nu=1):
@@ -789,12 +821,13 @@ class PPoly:
         continuous across the breakpoints."""
         if nu <= 0:
             return self.derivative(-nu)
-        _increasing_only(self.x)
         c = np.zeros((self.c.shape[0] + nu, self.c.shape[1]) + self.c.shape[2:],
                      dtype=self.c.dtype)
         factor = _poch(np.arange(self.c.shape[0], 0, -1), nu)
-        c[:-nu] = self.c / factor.reshape((self.c.shape[0],) + (1,) * (self.c.ndim - 1))
+        c[:-nu] = self.c
+        c[:-nu] /= factor.reshape((self.c.shape[0],) + (1,) * (self.c.ndim - 1))
         c3 = self._c3(c)
+        _c_arrays(c3, self.x)
         _fix_continuity(c3, self.x, nu - 1)
         c = c3.reshape(c.shape)
         if self.extrapolate == 'periodic':
@@ -807,7 +840,7 @@ class PPoly:
         """The definite integral from a to b."""
         if extrapolate is None:
             extrapolate = self.extrapolate
-        _increasing_only(self.x)
+        _c_arrays(self.c, self.x)
         sign = 1
         if b < a:
             a, b = b, a
@@ -840,6 +873,7 @@ class PPoly:
         if extrapolate is None:
             extrapolate = self.extrapolate
         c = self._c3()
+        _c_double(c)
         if self.c.ndim == 2:
             return _real_roots(c[:, :, 0], self.x, float(y), discontinuity, extrapolate)
         roots = np.empty(c.shape[2], dtype=object)
@@ -947,21 +981,33 @@ def _real_roots(coeffs, x, y, discontinuity, extrapolate, last=np.nan):
     return np.array(roots, dtype=float)
 
 
+def _pow(a, n):
+    # C's pow for an integer n >= 0: an infinity where Python raises
+    try:
+        return _math.pow(a, n)
+    except OverflowError:
+        return -_math.inf if a < 0 and n % 2 else _math.inf
+
+
 def _c_powers(v, n, is_complex):
     # Cython's power, a column: libm's pow, one point at a time. (NumPy's
     # loop over an array rounds about one power in 10**5 differently.) For
     # complex coefficients the point is complex too, and Cython multiplies
     # up to the fourth power.
     if not is_complex:
-        return np.array([_math.pow(a, n) for a in v]).reshape(-1, 1)
+        return np.array([_pow(a, n) for a in v]).reshape(-1, 1)
     out = []
     for a in v:
         if n <= 4:
             a = (1., a, a*a, a*a*a, (a*a)*(a*a))[n]
         elif a >= 0:
-            a = _math.pow(a, n)
+            a = _pow(a, n)
         elif a < 0:
-            r, angle = _math.exp(_math.log(-a) * n), _math.pi * n
+            angle = _math.pi * n
+            try:
+                r = _math.exp(_math.log(-a) * n)
+            except OverflowError:
+                r = _math.inf
             a = complex(r * _math.cos(angle), r * _math.sin(angle))
         out.append(a)
     return np.array(out).reshape(-1, 1)
@@ -981,14 +1027,12 @@ class BPoly:
         return self
 
     def __call__(self, x, nu=0, extrapolate=None):
-        if not hasattr(type(nu), '__int__') or isinstance(nu, str):
-            raise TypeError("an integer is required")
-        nu = int(nu)  # (Cython's conversion: a float is truncated)
+        nu = _derivative_order(nu)
         if nu < 0:
             raise NotImplementedError("Cannot do antiderivatives in the B-basis yet.")
         if extrapolate is None:
             extrapolate = self.extrapolate
-        _increasing_only(self.x)
+        _c_arrays(self.c, self.x)
         x = np.asarray(x, dtype=float)
         xv = x.ravel()
         if extrapolate == 'periodic':
@@ -996,7 +1040,11 @@ class BPoly:
             extrapolate = False
         i, valid = _find_intervals(self.x, xv, extrapolate)
         ds = (self.x[i+1] - self.x[i])[:, None]
-        s = (xv[:, None] - self.x[i, None]) / ds
+        with np.errstate(all='ignore'):  # (compiled code, which warns of nothing)
+            return self._bernstein(x, np.where(valid, xv, self.x[i])[:, None], i, valid, ds, nu)
+
+    def _bernstein(self, x, xv, i, valid, ds, nu):
+        s = (xv - self.x[i, None]) / ds
         c = self._c3()
         if nu:
             k = len(c)-1

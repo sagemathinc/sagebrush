@@ -35,9 +35,9 @@ def _periodic(x, y, w, k, s, task):
     # the triangular factor as a band plus its last kk dense columns.
     if np.any(x[:-1] >= x[1:]) or np.any(w[:-1] <= 0) or (task >= 0 and s < 0):
         raise _BadInput(10)
-    if s != 0 or task != 0:
-        raise NotImplementedError("FITPACK per=1 with smoothing or supplied knots")
     n = len(x) - 1
+    if (s != 0 or task != 0) and not (n == 1 and task == 0):
+        raise NotImplementedError("FITPACK per=1 with smoothing or supplied knots")
     period = x[-1] - x[0]
     t = np.empty(len(x)+2*k)
     t[k:-k] = x
@@ -49,7 +49,9 @@ def _periodic(x, y, w, k, s, task):
     kk = k - k % 2
     if not kk:
         if n == 1:
-            raise NotImplementedError("FITPACK per=1 with two samples")
+            # (as many knots as a constant has: that constant, by its one datum)
+            c = y[:1] * w[0] / w[0]
+            return t, np.concatenate((c, c)), 0. * float(np.sum(y[0])), -2
         return t, np.concatenate((y[:-1], y[:1])), 0., -1
     split = n - kk
     offset, basis = _basis(t, k, x[:-1])

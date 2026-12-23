@@ -171,3 +171,63 @@ for seed in range(16):
     for nu in range(4):
         attempt(f'bernstein {seed} {nu}', lambda: q(np.linspace(-3.5, 3.5, 300 if seed < 8 else 12), nu))
 attempt('akima', lambda: interpolate.Akima1DInterpolator.from_bernstein_basis(q))
+
+def seen(label, f):
+    try:
+        v = f()
+        print(label, v.tolist() if isinstance(v, np.ndarray) else v)
+    except Exception as e:
+        print(label, type(e).__name__, str(e).strip())
+
+
+# Breakpoints that go down: evaluation, derivatives, integrals, both forms
+for x in ([3., 1.5, 0.], [1., 0.]):
+    n = len(x) - 1
+    for degree in (0, 1, 2):
+        c = np.array([[1.5, -2., .25], [3., 4., -1.], [.5, 1., 2.]])[:degree+1, :n]
+        for kind in (PPoly, BPoly):
+            for extrapolate in (True, False, 'periodic'):
+                p = kind(c, x, extrapolate)
+                at = [-1., 0., .5, 1.5, 2., 3., 4.]
+                print(kind.__name__, x, degree, extrapolate)
+                seen(" values", lambda: p(at))
+                seen(" slopes", lambda: p(at, 1))
+                seen(" derivative", lambda: p.derivative()(at))
+                seen(" antiderivative", lambda: p.antiderivative().c)
+                for a, b in ((0, 3), (3, 0), (1.5, 1.5), (1.5, 3), (0, 1.5), (-1, 5)):
+                    seen(" integral %s %s" % (a, b), lambda: p.integrate(a, b))
+seen("bernstein down", lambda: BPoly([[1], [3]], [1, 0])(.5))
+
+# One part of a complex coefficient that isn't finite
+s = BSpline([0, 0, 1, 1], [complex(1, np.nan), 1], 1)
+seen("complex", lambda: [s(.5).real, s(.5).imag])
+seen("complex inf", lambda: [str(v) for v in BSpline([0, 0, 1, 1], [complex(np.inf, 2), 1], 1)([.25, .5, 1.])])
+
+# Coefficients and breakpoints that the compiled loops don't take
+p = PPoly.from_spline(([0., 0., 2., 2.], [1, 2], 1))
+seen("int coefficients", lambda: p(.5))
+seen("int integral", lambda: p.integrate(0, 1))
+seen("int roots", lambda: p.roots())
+seen("float32", lambda: PPoly.construct_fast(np.ones((2, 1), 'f4'), np.array([0., 1.]))(.5))
+seen("int breakpoints", lambda: PPoly.construct_fast(np.ones((2, 1)), np.array([0, 1]))(.5))
+
+# Powers beyond the floats, at points that have no value and at points that have one
+seen("far point", lambda: BPoly([[1]]*5, [0, 1], extrapolate=False)([.5, 1e100]))
+seen("far point, extrapolated", lambda: BPoly([[1]]*5, [0, 1])([.5, 1e100]))
+seen("wide", lambda: BPoly([[0], [0], [1]], [0, 1e200])(5e199, nu=2))
+seen("wide 1", lambda: BPoly([[0], [0], [1]], [0, 1e200])([5e199, 1e200], nu=1))
+
+# The order of a derivative is a C int
+for nu in (2**31 - 1, 2**31, 2**32, 2**70, -2**40, 1.7, '1', None):
+    for name, p in (('BSpline', BSpline([0, 0, 1, 1], [0, 1], 1)), ('BPoly', BPoly([[1], [2]], [0, 1])),
+                    ('PPoly', PPoly([[1], [2]], [0, 1]))):
+        if name != 'BPoly' or nu != 2**31 - 1:
+            seen("nu %s %r" % (name, nu), lambda: p(.5, nu))
+
+# Weights and samples that a least-squares spline can't use
+x = np.arange(6.)
+for w in (np.ones((6, 1)), np.ones(5), np.float64(1.)):
+    seen("weights", lambda: make_lsq_spline(x, x, [0.]*4 + [5.]*4, w=w).c.round(6))
+seen("few samples", lambda: make_lsq_spline(x[:3], x[:3], [0.]*4 + [5.]*4))
+seen("few samples, inner knots", lambda: make_lsq_spline(x, x, [0.]*4 + [1., 2., 3.] + [5.]*4))
+seen("index only", lambda: PPoly([[1], [2]], [0, 1])(.5, Index(1)))

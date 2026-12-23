@@ -169,3 +169,26 @@ with warnings.catch_warnings(record=True) as caught:
     attempt('closed', lambda: splprep(curve, s=0, per=1, quiet=0))
     print(curve.tolist())
 print([(w.category.__name__, str(w.message)) for w in caught])
+
+def seen(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, str(e).strip())
+
+
+# Two samples of a periodic function are one value: a constant
+for k in (1, 2, 3):
+    for y in ([2, 3], [2.5, -1]):
+        seen("two periodic k=%d" % k, lambda: [getattr(v, 'tolist', lambda: v)() for v in splrep([0, 1], y, k=k, per=1, s=0)])
+seen("two periodic, all", lambda: [splrep([0, 1], [2, 3], k=1, per=1, s=0, full_output=1)[i] for i in (1, 2)])
+tck, u = splprep([[2, 3], [5, 7]], u=[0, 1], k=1, per=1, s=0)
+print(tck[0].tolist(), [c.tolist() for c in tck[1]], tck[2], u.tolist())
+print(splev([0, .3, 1, 1.7], splrep([0, 1], [2, 3], k=1, per=1, s=0)).tolist())
+
+# The parameters that splprep returns are its own
+x = np.arange(6.)
+for u in (np.arange(12.)[::2], np.arange(6.)[::-1][::-1], np.arange(6)):
+    _, v = splprep([x, x*x], u=u, s=0)
+    v[0] = 41
+    print(u[0], v.strides, v.dtype)

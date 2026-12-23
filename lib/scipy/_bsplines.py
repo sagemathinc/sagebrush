@@ -17,7 +17,7 @@ def _array(x, check=True):
 def _real(t, check):
     t = _array(t, check)
     if np.iscomplexobj(t):
-        raise ValueError("Expected a 1-dim C contiguous array  of dtype = 12")
+        raise ValueError("Expected a 1-dim C contiguous array  of dtype = 12\n")
     return t
 
 
@@ -63,6 +63,12 @@ def _basis(t, k, x, nu=0):
 
 
 def _evaluate(t, c, k, x, nu, extrapolate, nan=True):
+    if np.iscomplexobj(c):
+        # (the two parts apart: one that isn't finite leaves the other alone)
+        out = np.zeros((len(x),) + c.shape[1:], dtype=c.dtype)
+        out.real = _evaluate(t, c.real, k, x, nu, extrapolate, nan)
+        out.imag = _evaluate(t, c.imag, k, x, nu, extrapolate, nan)
+        return out
     if nu > k + 1:
         return np.zeros((len(x),) + c.shape[1:], dtype=c.dtype)
     n = len(t) - k - 1
@@ -75,7 +81,7 @@ def _evaluate(t, c, k, x, nu, extrapolate, nan=True):
     for j in range(k + 1):
         out = out + c[idx + j] * h[j].reshape((len(x),) + (1,) * (c.ndim - 1))
     if not valid.all():
-        out[~valid] = complex(np.nan, np.nan) if np.iscomplexobj(c) else np.nan
+        out[~valid] = np.nan
     return out
 
 
@@ -189,7 +195,7 @@ class BSpline:
         return self.t, self.c, self.k
 
     def __call__(self, x, nu=0, extrapolate=None):
-        nu = operator.index(nu)
+        nu = _c_int(nu)
         if nu < 0:
             raise NotImplementedError(f"Cannot do derivative order nu= {nu}")
         if extrapolate is None:
@@ -323,7 +329,9 @@ def _c_vector(v):
         if v.dtype.kind not in 'biuf':
             raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % v.dtype)
     v = np.asarray(v, dtype=float)
-    if v.ndim != 1:
+    if v.ndim == 1:
+        v = np.ascontiguousarray(v)  # (a copy of a strided array: splprep returns u)
+    else:
         raise ValueError("object %s for desired array" % ("too deep" if v.ndim else "of too small depth"))
     return v
 
@@ -658,8 +666,12 @@ def make_lsq_spline(x, y, t, k=3, w=None, axis=0, check_finite=True, *, method="
         raise ValueError(f"Unknown method ={method!r}.")
     if np.any(x[1:] < x[:-1]):
         raise ValueError("Expect x to be a 1D non-decreasing sequence.")
+    if w.ndim != 1:
+        raise ValueError("Expected a 1-dim C contiguous array  of dtype = 12\n")
     n = len(t) - k - 1
-    if n < k+1 or n > len(x) or w.ndim != 1:
+    if k >= 0 and len(x) < n:
+        raise ValueError("nc = %d > m = %d" % (n, len(x)))
+    if n < k+1:
         raise NotImplementedError("make_lsq_spline: underdetermined or invalid design matrix")
     if not y.size:
         raise ValueError("cannot reshape array of size 0 into shape (0)")
