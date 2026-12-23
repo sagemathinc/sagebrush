@@ -89,6 +89,40 @@ async function s3(req) {
   };
   batches.length = 0;
   ok((await deleteVolume(V1, short, send)).done && store.size === 1 && batches.length === 3 && batches[2].join() === `v/${V1}/HEAD`, "pages of one key, the first empty: everything still goes, HEAD last: " + JSON.stringify(batches));
+
+  // a batch that fails while an upload lands: the failure is reported, also when it was the call's last batch
+  for (const pages of [0, 18, 19]) {
+    const some = new Set([`v/${V1}/HEAD`, `v/${V1}/config`]);
+    for (let i = 0; i < pages * 1000; i++) some.add(`up/${V1}/p/${i}`);
+    const listed = async ({ prefix, limit }) => ({ objects: [...some].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((key) => ({ key })), truncated: false });
+    let sends = 0;
+    const r = await deleteVolume(V1, listed, async (ks) => {
+      sends++;
+      if (ks[0] === `v/${V1}/config`) { some.add(`up/${V1}/p/late`); return 503; }
+      for (const k of ks) some.delete(k);
+      return 200;
+    });
+    ok(sends === pages + 1 && !r.done && r.stuck && r.status === 503 && some.has(`v/${V1}/HEAD`), `${pages} pages of staging, then a 503 and a late upload: stuck, with the 503: ` + JSON.stringify([r, sends]));
+  }
+
+  // a staged object deleted, then uploaded again while the rest goes: deleted again, not "stuck"
+  {
+    const some = new Set([`v/${V1}/HEAD`, `v/${V1}/config`, `up/${V1}/p/x`]);
+    const listed = async ({ prefix }) => ({ objects: [...some].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false });
+    const r = await deleteVolume(V1, listed, async (ks) => { for (const k of ks) some.delete(k); if (ks[0] === `v/${V1}/config`) some.add(`up/${V1}/p/x`); return 200; });
+    ok(r.done && some.size === 0, "an object uploaded again: deleted again: " + JSON.stringify([r, ...some]));
+  }
+
+  // an upload that lands while v/ is listed for the last time
+  const left = new Set([`v/${V1}/HEAD`]);
+  let landed = false;
+  const landing = async ({ prefix }) => {
+    const objects = [...left].filter((k) => k.startsWith(prefix)).map((key) => ({ key }));
+    if (prefix.startsWith("v/") && !objects.length && !landed) { landed = true; left.add(`up/${V1}/p/late`); }
+    return { objects, truncated: false };
+  };
+  const d = await deleteVolume(V1, landing, async (ks) => { for (const k of ks) left.delete(k); return 200; });
+  ok(landed && d.done && left.size === 0, "an upload landing during the last listing of v/ is deleted too: " + JSON.stringify([d, ...left]));
 }
 
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
@@ -160,6 +194,30 @@ try {
     ok(kept(await x.sweep(), "unreadable") && (await under(x.vid)).length === 3, "an unreadable HEAD: kept");
     await r2.bucket.put(`v/${x.vid}/HEAD`, "{}");
     ok(kept(await x.sweep(), "unreadable"), "a HEAD without a generation: kept");
+    // (a HEAD at generation 0 that says anything was stored contradicts itself)
+    const zero = { v: 1, snapshot: null, generation: 0, device: "dev", time_ms: 1, declared_bytes: 0, index: [], locator: null, sealed_meta: "m" };
+    for (const odd of [{ v: 2 }, { snapshot: sha("s") }, { index: [sha("i")] }, { index: undefined }, { index: "" }, { declared_bytes: 5 }, { locator: {} }]) {
+      await r2.bucket.put(`v/${x.vid}/HEAD`, JSON.stringify({ ...zero, ...odd }));
+      ok(kept(await x.sweep(), "unreadable") && (await under(x.vid)).length === 3, "a contradictory HEAD: kept: " + JSON.stringify(odd));
+    }
+    // (an object no create writes, on an owned volume)
+    for (const k of ["data/aa/" + sha("p"), "keys/notes.txt", "keys/" + sha("k") + "/x", "other"]) {
+      x = await make();
+      await r2.bucket.put(`v/${x.vid}/${k}`, "x");
+      ok(kept(await x.sweep(), "unreadable") && await whole(x, 4), "an unexplained object: kept: " + k);
+    }
+    // (a first commit whose lease ended at the swap: what it copied is canonical, and its staging then expired)
+    x = await make();
+    const c = await commit(x);
+    await x.v.testHold({ name: "swap" });
+    const committing = c.run();
+    await x.v.testReached();
+    await x.v.testEndLease({ push_id: c.push_id });
+    await x.v.testOpen({ name: "swap" });
+    ok((await committing).error?.status === 410, "a first commit fails at the swap");
+    await r2.bucket.delete((await under(x.vid)).filter((k) => k.startsWith("up/")));
+    ok(kept(await x.sweep(), "unreadable") && await whole(x, 4), "the snapshot it copied: kept");
+    ok((await x.purge()).ok?.state === "deleting" && !(await under(x.vid)).length, "and a purge deletes it");
     x = await make();
     await x.v.testFailGet();
     ok(kept(await x.sweep(), "unreadable") && await whole(x), "R2 not answering for HEAD: kept, and it works on");
@@ -170,7 +228,7 @@ try {
   // ---- a create cut short: no owner row, some of config, a key file and HEAD
   {
     const cut = async (vid, names, ahead) => {
-      for (const k of names) await r2.bucket.put(`v/${vid}/${k}`, k === "HEAD" ? '{"generation":0}' : "x");
+      for (const k of names) await r2.bucket.put(`v/${vid}/${k}`, k === "HEAD" ? '{"v":1,"snapshot":null,"generation":0,"device":"dev","time_ms":1,"declared_bytes":0,"index":[],"locator":null,"sealed_meta":"m"}' : "x");
       await at(vid).testAhead({ ms: ahead });
       return at(vid).sweep({ vid, owner: own.owner, created_ms: Date.now() - DAY });
     };
@@ -179,6 +237,7 @@ try {
     ok((await cut(id("c"), [], 2 * DAY)).ok?.state === "deleted" && !(await under(id("c"))).length, "two days on: swept");
     ok((await cut(id("d"), ["config", "keys/" + sha("k"), "HEAD"], 2 * DAY)).ok?.state === "deleted" && !(await under(id("d"))).length, "config, key and HEAD without an owner: swept");
     ok(kept(await cut(id("e"), ["config", "data/aa/" + sha("p")], 2 * DAY), "unreadable") && (await under(id("e"))).length === 2, "a pack beside it: unexplained, kept");
+    ok(kept(await cut(id("k"), ["config", "keys/notes.txt"], 2 * DAY), "unreadable") && (await at(id("k")).purge({ vid: id("k"), owner: own.owner })).error?.status === 409 && (await under(id("k"))).length === 2, "a key file not named by a SHA-256: kept, and a purge refuses");
     ok((await cut(id("f"), [], HOUR)).ok?.state === "deleted", "a day-old row and nothing written at all: nothing to keep");
     const create = (vid) => at(vid).create({ ...own, vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
     ok((await create(id("f"))).error?.status === 409 && !(await under(id("f"))).length, "and that id can't be created any more");
@@ -251,6 +310,12 @@ try {
     await r2.bucket.put(`v/${id26("z")}/snapshots/${sha("s")}`, "x");
     ok((await zp()).error?.status === 409 && (await under(id26("z"))).length === 2, "objects no account is recorded for, beyond a cut-short create's: refused, kept");
     await r2.bucket.delete(`v/${id26("z")}/snapshots/${sha("s")}`);
+    await stage(id26("z"), "p", "staged by nobody");
+    ok((await zp()).error?.status === 409 && (await under(id26("z"))).length === 2, "staging with no recorded account, beside config: refused, kept");
+    await r2.bucket.delete(`v/${id26("z")}/config`);
+    ok((await zp()).error?.status === 409 && (await under(id26("z"))).length === 1, "or alone: refused, kept");
+    await r2.bucket.delete(await under(id26("z")));
+    await r2.bucket.put(`v/${id26("z")}/config`, "x");
     await z.testFailGet();
     ok((await zp()).error?.status === 503 && (await under(id26("z"))).length === 1, "R2 not answering for HEAD: 503, call again");
     ok((await zp()).ok?.state === "deleting" && !(await under(id26("z"))).length, "a cut-short create's: gone at once, whatever its age");

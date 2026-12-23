@@ -41,10 +41,12 @@ export async function deleteBatch(c, vid, keys, { fetch: send = fetch, now = Dat
 
 /**
  * Delete everything volume `vid` has: its staging, then its objects, and its HEAD last of all (so a delete cut short
- * leaves a volume whose HEAD still says what it was).  At most `batches` batches a call.  Resolves to
- * - `{ done: true }`: a listing after the last delete shows nothing under either prefix;
+ * leaves a volume whose HEAD still says what it was); an upload that lands meanwhile goes after them.  At most `batches` batches
+ * a call.  Resolves to
+ * - `{ done: true }`: listings after the last delete show nothing under either prefix, staging's the last of them (an
+ *   upload can land there; only a commit writes under v/, and none runs beside a delete);
  * - `{ done: false, stuck: false }`: more to do, call again;
- * - `{ done: false, stuck: true, status }`: a batch was sent and a key of it is still listed (R2 answered `status`: a
+ * - `{ done: false, stuck: true, status }`: the batch just sent, and a key of it is still listed (R2 answered `status`: a
  *   403 is a credential it no longer takes; a 200, an object it kept).  Nothing is claimed; try later.
  * `list` is the bucket binding's; `send` one deleteBatch.
  * @param {string} vid
@@ -66,12 +68,16 @@ export async function deleteVolume(vid, list, send, batches = 20) {
       cursor = page.cursor;
     }
   };
+  const up = `up/${vid}/`, own = `v/${vid}/`;
+  // (each batch is checked at once, by listing its own prefix again before anything else: an upload that lands meanwhile
+  // can't hide a batch that failed)
+  let from = up, status = 0;
   /** @type {Set<string>} */
   let last = new Set();
-  let status = 0;
   for (let n = 0; ; n++) {
-    let keys = await next(`up/${vid}/`);
-    if (keys.length === 0) keys = await next(`v/${vid}/`);
+    let keys = await next(from);
+    if (keys.length === 0 && from === up) keys = await next((from = own));
+    if (keys.length === 0) keys = await next((from = up)); // (the last listing is staging's: an upload can land there)
     if (keys.length === 0) return { done: true };
     if (keys.some((k) => last.has(k))) return { done: false, stuck: true, status };
     if (n >= batches) return { done: false, stuck: false };
