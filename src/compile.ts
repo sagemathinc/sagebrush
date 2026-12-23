@@ -462,8 +462,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
 // when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
-export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
-  const m = R.newModule(name);
+export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
   made?.(m);
   m.__file__ = filename;
   m.__package__ = pkg ?? (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
