@@ -42,6 +42,7 @@ NAMES = {
     'EuclideanSpace': '_sage_manifolds',
     'FiniteField': '_sage_ff',
     'FiniteRankFreeModule': '_sage_manifolds',
+    'Frac': '_sage_poly',
     'GF': '_sage_ff',
     'GL': '_sage_groups',
     'Gamma0': '_sage_modular',
@@ -312,6 +313,7 @@ DEPS = {
     '_sage_graph': ('sage_plot',),
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_modular': ('_sage_poly',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
 }
@@ -373,6 +375,7 @@ ALL = (
     'Factorization',
     'FiniteField',
     'FiniteRankFreeModule',
+    'Frac',
     'GF',
     'GL',
     'Gamma0',

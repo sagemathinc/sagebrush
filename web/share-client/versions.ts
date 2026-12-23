@@ -1,6 +1,7 @@
 // A published notebook's versions, as the Share dialog says them: how many times it was published and when last, and
 // what changed since (its cells, added, removed or edited, compared by id, else by position).  Read from the share's
 // own records only: the versions list (signed in, the owner's) and the latest version's notebook file.
+import { parseExact } from "../../src/exact-json";
 
 export interface Published {
   /** how many versions, and the latest's time (ms) */
@@ -16,7 +17,7 @@ type Cell = { id?: string; cell_type?: string; source?: string | string[] };
 const text = (c: Cell) => (Array.isArray(c.source) ? c.source.join("") : c.source ?? "");
 const cellsOf = (bytes: ArrayBuffer | Uint8Array): Cell[] | null => {
   try {
-    const nb = JSON.parse(new TextDecoder().decode(bytes));
+    const nb = parseExact(new TextDecoder().decode(bytes));
     return Array.isArray(nb?.cells) ? nb.cells : null;
   } catch {
     return null;

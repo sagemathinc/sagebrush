@@ -20,7 +20,10 @@ const FROM = process.env.SAGEBRUSH_PARITY_FILES_FROM;
 
 // The check's own budget: past it every tsc run is killed (its whole process group) and the test fails at once,
 // never leaving a compiler running for node --test to wait on (#18188's shard waited 36 minutes after a timeout).
-const BUDGET_MS = 180_000;
+// 360 s, not 180: with src/emit.ts and src/frontend.ts both changed it takes 104 to 136 s alone on a machine, and it
+// ran past 180 s twice in CI, where three more of the shard's test files run beside it on 4 CPUs. Both files stay
+// checked; #21608 is to make the walk cheaper.
+const BUDGET_MS = 360_000;
 
 test("the scoped parity check: tsc 7 agrees with every kind in the changed census files, and their reviewed entries are exact", { timeout: BUDGET_MS + 30_000, skip: FROM === undefined ? "SAGEBRUSH_PARITY_FILES_FROM is unset (CI's pull-request tier sets it)" : false }, async (t) => {
   t.after(() => P.stopParity());
