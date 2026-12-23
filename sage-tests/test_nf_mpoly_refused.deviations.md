@@ -1,0 +1,3 @@
+# test_nf_mpoly_refused: recorded deviations from Sage 10.10
+
+Sage has every sum, product and quotient in this file. For a rational element of a number field K beside a power or Laurent series over QQ, its result is over K. Sagebrush does not make these results over K yet and refuses them with a TypeError. A result over QQ would be equal in value, but in another ring. (`is_irreducible` is not a method of polynomials in several variables in Sage; here it is.) The other lines agree with Sage: beside a polynomial in QQ[u, v] or ZZ[p, q] the result is over K, where `u^2 - 2` is `(u + (-a)) * (u + a)` for K = QuadraticField(2, 'a'), and rational functions stay over QQ.

@@ -30,6 +30,8 @@ for B, A in all_items:
             continue
         print(B, "&", C)
         for e, h in pairs:
+            if e + h == 'rc' and C is K and B in (ZZ, QQ):
+                continue  # (Sage: a TypeError; here in K(x), design/sage-deviations.md)
             if e in A and h in D:
                 if e + h == 'FP' or e == 'Q':
                     # (F/P and P/F over two rings crash Sage 10.10; Q/P is not implemented in Sagebrush)

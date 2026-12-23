@@ -408,6 +408,11 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `5*W + 2*w - 7*w`, the same rings | `7*w` | `0` |
 | `w + c*v`, `v` in `GF(49)[x]/(x^3 + 2)`, `c` the generator of `GF(49)` | `ValueError: c is not in the image of ...` | `(c + 1)*w` over `GF(49)` |
 | `(x + 3)/Zmod(6)(5)`, `x` in `ZZ[x,y]` | `TypeError: self must be an integral domain` | `5*x + 3` over `Z/6` |
+| `w == v` and `w + v`, `w` in `GF(7)[x]/(x^3 + 2)`, `v` in `ZZ[x]/(x^2 + 1)`, both named `w` | `True` and `0` (in a quotient by 1) | `False` and `TypeError` |
+| `a + b` and `b + a`, `a` in `(Z/6)[x]/(x^3 + 2)`, `b` in `(Z/14)[x]/(x^3 + 2)` | `2*w` over `Z/6` and `2*w` over `Z/14` | `0` over `Z/2`, in both orders |
+| `a == b` and `b == a`, `a` in `GF(7)[x]/((x + 1)*(x^2 + 2))`, `b` in `(Z/14)[x]/((x + 1)*(x^3 + 2))` | `False` and `True` | `True` and `True` |
+| `s + 1/x`, `s*(1/x)`, `s = sqrt(2)`, `1/x` over `QQ` | `TypeError` (and `s/x` is `s/x`) | `(s*x + 1)/x`, `s/x` over `QQ(s)` |
+| `x in I`, `1 in I`, `I = ideal(x/y)` in the fraction field of `QQ[x,y]` | `TypeError` | `True`, as `x/y in I` |
 
 Proofs:
 - **Division.**  Over a field the quotient `q` and remainder `r` of `f` by `g` are the unique polynomials with
@@ -428,6 +433,16 @@ Proofs:
   in the second, where `5 + 3 = 1` and `5 + 2 - 7 = 0`.  Sage gives that ring for the sum in the other order.
 - **Quotients over `GF(7)` and `GF(49)`.**  `GF(7)` is contained in `GF(49)` and the modulus is the same, so `w` maps
   to `v`, and `v + c*v = (c + 1)*v`.
+- **Quotients with coprime moduli.**  `x^3 + 2` and `x^2 + 1` generate the unit ideal of `GF(7)[x]`, so the only ring
+  that both quotients map to with `x` going to `x` is the zero ring.  There all elements are equal, `1 == 0` too; for
+  `ZZ[x]/(x^3 + 2)` and `ZZ[x]/(x^2 + 1)` Sage itself has `False` and `TypeError`.
+- **Quotients over `Z/6` and `Z/14`.**  There is no ring map from `Z/14` to `Z/6` (14 is not a multiple of 6) or back;
+  both map to `Z/2`, where the sum is `2*w = 0`.  Sage has `a == b`, but `a + b` and `b + a` with different parents.
+- **Quotients with a common factor.**  Both rings map to `GF(7)[x]/(x + 1)`, and `a` and `b` go to `x`.  Equality is
+  symmetric.
+- **A number and a fraction.**  `QQ(x)` is contained in `QQ(s)(x)` and so is `s`; `s*(1/x)` is the quotient `s/x`,
+  which Sage has.
+- **Ideals of a field.**  An ideal with a nonzero element is the whole field, so `x` and `1` are in it.
 - **Division by a unit.**  `5*5 = 25 = 1` modulo 6, so `1/5 = 5` and `5*(x + 3) = 5*x + 15 = 5*x + 3`.  Sage's
   `(x + 3)*(1/Zmod(6)(5))` gives the same.
 
