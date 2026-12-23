@@ -64,3 +64,30 @@ for (e in c(1.37e-306, 4.4e-306, 1.9e-305, 2.8e-305, 3.0e-305, 4e-305, 1.3e-304,
   print(complex(real = 0, imaginary = 1.7e300) / complex(real = e, imaginary = big), digits = 17)
   print(complex(real = 1.9e300, imaginary = 0) / complex(real = e, imaginary = big), digits = 17)
 }
+#-- cx-divide-tie-and-signs
+print(c(complex(real = 1.1, imaginary = 2.3) / complex(real = 3.7, imaginary = 3.7), 3i / 1i, (1+1i) / (1+1i)), digits = 17)
+z <- c(3i / 1i, complex(real = 1, imaginary = -2) / complex(real = 0, imaginary = -0), complex(real = 1, imaginary = -2) / complex(real = -0, imaginary = 0))
+1 / Re(z); 1 / Im(z)
+#-- cx-divide-far-apart
+u <- complex(real = c(2^-900 * 1.3, 2^300 * 1.3), imaginary = c(1.7, 2^-790 * 1.7))
+v <- complex(real = c(2^1000 * 1.1, 2^600 * 1.1), imaginary = c(2^-80, 2^-500 * 1.9))
+print(u / v, digits = 17)
+#-- cx-power-overflows-in-one-part
+print(complex(real = 9, imaginary = 1)^complex(real = 323.3, imaginary = 0.7), digits = 12)
+print(complex(real = 9, imaginary = 1)^complex(real = 400.5, imaginary = 0.7), digits = 12)
+print(complex(real = 9, imaginary = 0)^323.5, digits = 12)
+#-- cx-power-just-not-whole
+z <- complex(real = 1.1, imaginary = 0.7)
+print(c(z^3, z^(3 + 2^-51), z^complex(real = 3, imaginary = 1e-320)), digits = 14)
+#-- cx-divide-digits
+a <- complex(real = c(1.1, 0.3, -2.7, 5.5, 0.1, 7.3), imaginary = c(2.3, 0.7, 1.9, -0.2, 0.9, 3.1))
+print(a / complex(real = c(3.7, 1.9, -4.1, 2.9, 0.7, 6.1), imaginary = c(-0.9, 1.3, 3.3, 1.7, 0.3, 5.9)), digits = 17)
+print(a / complex(real = c(-0.9, 1.3, 3.3, 1.7, 0.3, 5.9), imaginary = c(3.7, 1.9, -4.1, 2.9, 0.7, 6.1)), digits = 17)
+#-- cx-divide-ratio-of-zero
+b <- 2^900 * c(1.7, 1.1, 1.3, 1.9, 1.23, 1.77)
+x <- complex(real = 2^-200 * 1.3, imaginary = b) / complex(real = 2^600 * 1.1, imaginary = 2^-480 * 1.9)
+print(Re(x), digits = 17)
+print(Im(x), digits = 17)
+x <- complex(real = b, imaginary = 2^-200 * 1.3) / complex(real = 2^-480 * 1.7, imaginary = 2^600 * 1.3)
+print(Re(x), digits = 17)
+print(Im(x), digits = 17)
