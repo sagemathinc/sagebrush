@@ -1729,6 +1729,26 @@
    "class": "r-inexact",
    "reason": "the second quantile is exactly 1.6821e-16: Rill's value is 0.2 of what one last place of p moves it by off, R's 0.8 (design/rill.md section 14)",
    "sha256": "353f935c3fb4c444c1070eefb1a3c8c2623850c9f816666e4a191f5249fcaf38"
+  },
+  "rill-tests/quant/test_1.R#quant-2": {
+   "class": "r-inexact",
+   "reason": "R's quantile is 5 units in the last place off: exactly -29.63818020329221195, whose nearest double Rill gives (design/rill.md section 14)",
+   "sha256": "11e9c43f8ed3dcbf1b0f45cb26216199a0d8b060bdd5eb05bfed21a7d484772a"
+  },
+  "rill-tests/quant/test_1.R#quant-3": {
+   "class": "r-inexact",
+   "reason": "the exact quantile is 1.6821e-16: Rill's value is 0.2 of what one last place of p moves it by off, R's 0.8 (design/rill.md section 14)",
+   "sha256": "af9e8c855d557887928647616e14932e25b6e9d079675a6184164c826409130f"
+  },
+  "rill-tests/quant/test_1.R#quant-6": {
+   "class": "r-inexact",
+   "reason": "the mean of the two doubles is nearest to 0.37695384216667288 (exact fractions); R's is one double lower (design/rill.md section 14)",
+   "sha256": "0336e7222c87fdd064b4cd8d232632dc2fe701a727620d67e92b9ff6b97c8edd"
+  },
+  "rill-tests/quant/test_1.R#quant-7": {
+   "class": "zero-sign",
+   "reason": "the mean of two negative zeros is -0 in Rill, as the IEEE sum gives it, and +0 in R (design/rill.md section 14)",
+   "sha256": "d28657d2957201fe0711c336b0105fde9560268d59a15936309f61fff2e80cc5"
   }
  },
  "format": 1
