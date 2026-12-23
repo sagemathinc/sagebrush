@@ -219,8 +219,6 @@ print(array(c("a","bbb"), 2), right=TRUE); print(array(c("a","bbb"), 2, list(c("
 #-- review-18
 show <- function(e) tryCatch(print(e), error=function(e) cat("ERR", conditionMessage(e), "\n")); d <- data.frame(v=1:2)
 print(table(c("a","b","b")), right=FALSE); print(table(c("a","b","b")), right=TRUE)
-#-- error-of-a-call-of-values
-do.call(data.frame, list(1:2, 1:3))
 #-- with-callback-of-the-callers-name
 i <- 5; sapply(list(data.frame(v = 1:2)), with, sum(v) + i)
 #-- error-frames-of-closures-in-r
@@ -236,3 +234,27 @@ x <- !array(c(0, 2.5, NA), 3, list(c("a", "b", "c"))); x; dim(x); names(x); leng
 y <- !array(c(0L, 3L), 2, list(c("p", "q"))); y * 2
 #-- apply-of-two-margins-with-empty-results
 apply(matrix(1:4, 2), 1:2, function(v) v[v > 5]); apply(matrix(1:4, 2), 1:2, function(v) NULL)
+#-- apply-error-header
+apply(matrix(1:4, 2), 1, function(r) stop("z"))
+#-- apply-error-header-in-a-function
+g <- function() apply(matrix(1:4, 2), 1:2, function(r) stop("z")); g()
+#-- apply-error-header-alias
+a <- apply; g <- function() a(matrix(1:4, 2), 1, function(r) stop("z")); g()
+#-- apply-error-header-do-call
+do.call("apply", list(matrix(1:4, 2), 1, function(r) stop("z")))
+#-- apply-error-builtin
+g <- function() apply(matrix(1:4, 2), 2, function(r) log("a")); g()
+#-- apply-error-primitive-callback
+apply(matrix(1:4, 2), 1, sum, "a")
+#-- apply-error-missing-argument
+apply(matrix(1:4, 2), 1, function(r, k) r + k)
+#-- apply-error-nested
+lapply(1:2, function(i) apply(matrix(1:4, 2), 1, function(r) stop("z")))
+#-- apply-error-own-argument
+g <- function() apply(1:3, 1, sum); g()
+#-- apply-warning-header
+g <- function() apply(matrix(1:4, 2), 1, function(r) { warning("z"); r }); g()
+#-- apply-data-frame-names
+x <- apply(matrix(1:4, 2), 1, data.frame); names(x[[1]])
+#-- apply-data-frame-error
+apply(matrix(1:4, 2), 1, data.frame, 1:3)

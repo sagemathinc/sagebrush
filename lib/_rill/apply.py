@@ -19,10 +19,12 @@ REDUCE_CALL = {right: Lang(sym("f"), [(None, sym("init")), (None, Lang(sym("[[")
 # writes dots[[1L]][[2L]] for the second element of its first vector, R 4.5.3)
 FUN_ARGS = (FUN_CALL.args[0][1],)
 APPLY_ARGS = (Lang(sym("["), [(None, sym("newX")), (None, MISSING), (None, sym("i"))]),)
+# (and apply's call, in a header: "Error in FUN(newX[, i], ...) : x", "Calls: apply -> FUN", R 4.5.3)
+APPLY_CALL = Lang(sym("FUN"), [(None, APPLY_ARGS[0]), (None, sym("..."))])
 # (the frames each of these closures of R's adds on the "Calls:" line, outermost first, R 4.5.3: "sapply -> lapply
 # -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
 FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
-          "mapply": ("mapply",), "do.call": ("do.call",)}
+          "mapply": ("mapply",), "do.call": ("do.call",), "apply": ("apply",)}
 
 
 def _data(value, caller):
@@ -822,7 +824,7 @@ def _apply(sess, call, vals, extra):
             else:
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
-            out.append((yield _invoke(target, [(None, part)], extra, written=APPLY_ARGS)))
+            out.append((yield _invoke(target, [(None, part)], extra, APPLY_CALL, APPLY_ARGS)))
         setting = vals.get("simplify")
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
         result = RList(out, _names(names))
@@ -851,7 +853,7 @@ def _apply(sess, call, vals, extra):
 
 def apply(sess, call, args):
     vals, extra = _args(args, ("X", "MARGIN", "FUN", "simplify"))
-    return Callback(_apply(sess, call, vals, extra), frame_call=call, frame_names=())
+    return _framed(call, "apply", lambda callback: _own_errors(call, "apply", _apply(sess, call, vals, extra)))
 
 
 def ifelse(sess, call):

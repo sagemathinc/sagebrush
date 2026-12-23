@@ -970,11 +970,6 @@
    "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
    "sha256": "0d33b89a40c3e4422ea7085b2d85c3d006534ad4bd1e2eaff5b161f6cdc0355a"
   },
-  "rill-tests/apply/test_2.R#error-of-a-call-of-values": {
-   "class": "not-implemented",
-   "reason": "R's header shows data.frame()'s own source as the function called; refused (A1.4)",
-   "sha256": "ea1f63005fa80818a70683b5a26a0c64e150c3a52565e68a3cccc315b5f1e628"
-  },
   "rill-tests/apply/test_2.R#with-callback-of-the-callers-name": {
    "class": "not-implemented",
    "reason": "R finds lapply()'s own i there; an expression naming one of its variables is refused (A1.4)",

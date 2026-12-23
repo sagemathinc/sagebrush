@@ -1299,6 +1299,15 @@ print(json.dumps(out))
   }
 });
 
+// (R's header would be the called function's own definition: refused, never shown as Rill's "<vector>"; no R output is
+// recorded for it, since that is a line of R's source)
+test("an error in a call do.call() makes of values is refused", () => {
+  const src = `import json, sys; sys.path.insert(0, "lib"); import _rill; print(json.dumps(_rill.run_cases([["a", "do.call(data.frame, list(1:2, 1:3))"]])))`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(JSON.parse(r.stdout)[0].stderr, /^Error: Sagebrush's R doesn't support an error in a call made with values yet\n/);
+});
+
 // gl(): its codes and its levels' text stay within its reservation, for a long result, for many levels and with
 // given labels (on the host's CPython, whose tracemalloc counts every allocation)
 test("§8.5: gl() stays within its reservation (measured)", () => {
