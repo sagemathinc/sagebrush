@@ -97,7 +97,7 @@ esac
     const r = packDir(pkg, { pass: FAKE_PASS, env: fakeEnv("good") });
     check("wrapper: a good pack", r.size === 100 && r.entryCount === 3 && r.key.npm === "11.0.0-fake" && /^[0-9a-f]{64}$/.test(r.key.script_sha256), JSON.stringify(r));
     check("wrapper: the exact arguments", readFileSync(join(fake, "args"), "utf8").trim() === ARGS.join(" "));
-    const rec = makeRecord({ commit: "c".repeat(40), tree: "t".repeat(40), run: { id: "1", attempt: "1", job: "checks" }, m: r });
+    const rec = makeRecord({ commit: "c".repeat(40), tree: "t".repeat(40), run: { id: "1", attempt: "1", job: "size-totals" }, m: r });
     check("wrapper: the record validates", recordProblems(rec).length === 0, recordProblems(rec).join("; "));
     writeFileSync(join(tmp, "rec.json"), JSON.stringify(rec));
     const back = readRecord(join(tmp, "rec.json"));
@@ -224,7 +224,7 @@ esac
   }
   // ---- the base binding
   {
-    const sizes = { commit: "b".repeat(40), tree: "t".repeat(40), run: { id: "9", attempt: "1", job: "checks" } };
+    const sizes = { commit: "b".repeat(40), tree: "t".repeat(40), run: { id: "9", attempt: "1", job: "size-totals" } };
     const good = { format: FORMAT, v: 1, ...sizes, key: { npm: "1", node: "1", script_sha256: "s" }, size: 1, unpackedSize: 1, entryCount: 1, files: [["a", 1]] };
     check("bind: the same producer", bindFetched(sizes, good) === good);
     check("bind: another commit", bindFetched(sizes, { ...good, commit: "x" }).unavailable === "the base's npm-pack record names another commit");
@@ -284,20 +284,20 @@ esac
     const iRecord = sb.findIndex((s) => s.startsWith("name: record (the base)"));
     const iOld = sb.findIndex((s) => /\n {8}if: .*need_old/.test(s));
     check("contract: size-base packs after the base record, without an old-key build", iRecord >= 0 && iPack === iRecord + 1 && iOld === -1, `${iRecord} ${iPack} ${iOld}`);
-    const ck = steps(job("checks"));
+    const ck = steps(job("size-totals"));
     const iRec = ck.findIndex((s) => s.includes("npm-pack-metrics.mjs --record"));
     const iSizes = ck.findIndex((s) => s.startsWith("name: the size record"));
     const iUp = ck.findIndex((s) => s.includes("name: sizes-${{ github.sha }}"));
-    check("contract: checks records after the size record and before the upload", iSizes >= 0 && iRec > iSizes && iUp > iRec, `${iSizes} ${iRec} ${iUp}`);
+    check("contract: size-totals records after the size record and before the upload", iSizes >= 0 && iRec > iSizes && iUp > iRec, `${iSizes} ${iRec} ${iUp}`);
     check("contract: the upload is the size-record directory (sizes.json at its root)", iUp >= 0 && /\n {10}path: \$\{\{ runner\.temp \}\}\/size-record\/?\n/.test(ck[iUp] + "\n") && ck.some((s) => s.includes('--record --out "$RUNNER_TEMP/size-record/sizes.json"')), ck[iUp]);
     const sg = steps(job("size-gate"));
     const iGate = sg.findIndex((s) => s.startsWith("name: the gate\n"));
     const iRep = sg.findIndex((s) => s.includes("npm-pack-metrics.mjs --report"));
     check("contract: the report runs after the gate, with if: always()", iGate >= 0 && iRep > iGate && /\n {8}if: always\(\)\n/.test(sg[iRep]), sg[iRep]);
-    for (const [where, s] of [["checks", ck[iRec]], ["size-base", sb[iPack]], ["size-gate", sg[iRep]]]) check(`contract: the ${where} npm-pack step is continue-on-error`, /\n {8}continue-on-error: true\n/.test(s ?? ""), s);
+    for (const [where, s] of [["size-totals", ck[iRec]], ["size-base", sb[iPack]], ["size-gate", sg[iRep]]]) check(`contract: the ${where} npm-pack step is continue-on-error`, /\n {8}continue-on-error: true\n/.test(s ?? ""), s);
     // (by their test-discovery target: scripts/web-tests.mjs)
     const mine = targetsOf("scripts/test-npm-pack-metrics.mjs");
-    check("contract: the tests run in checks", ck.some((s) => mine.some((t) => s.includes(`node scripts/web-tests.mjs run ${t}\n`))));
+    check("contract: the tests run in checks", steps(job("checks")).some((s) => mine.some((t) => s.includes(`node scripts/web-tests.mjs run ${t}\n`))));
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });
