@@ -1476,7 +1476,7 @@ class Series:
         if I is not None and (B is _sa().ZZ or B is _sa().QQ):
             return I
         if _number_field(B) and (I is not None or isinstance(o, float)):
-            # (B(o) is a fraction near o)
+            # (B(o) is the simplest fraction that rounds to o, an exact number)
             return _inexact_meet(B, o)
         if I is not None and _poly_base(B) and B.base_ring() in (_sa().ZZ, _sa().QQ):
             return B.change_ring(I)
@@ -2056,7 +2056,7 @@ class Series:
             # (in different variables: no common parent, so unequal, as Sage)
             return False
         if _inexact_parent(o) is not None or isinstance(o, float) and _number_field(self._R._base):
-            # (in the field of o: a fraction near RealField(100).pi() is not equal to it)
+            # (in the field of o, where several fractions round to it)
             if _number_field(self._R._base):
                 es = [self._v + i for i, c in enumerate(self._c) if not _is_zero(c)]
                 try:

@@ -8,4 +8,4 @@ refused ones (`NotImplementedError`) Sage computes over the field of the inexact
 | `series over K`: a series over Q(sqrt(2)) with a real or complex number | a series over that number's field: `a*x*RealField(100).pi()` is `4.4428829381583662470158809901*x` | refused, as the product `a*RR(1)` of the elements is |
 | `fractions over ...`: a vector over a fraction field with one | over the fractions of its polynomials, `RDF(x)` | refused: there are no fractions over the reals from exact ones here |
 
-Before, the number was replaced by a fraction that agrees with it to about 16 digits.
+Before, the number was replaced by the simplest fraction that rounds to it, and the result was presented as exact.

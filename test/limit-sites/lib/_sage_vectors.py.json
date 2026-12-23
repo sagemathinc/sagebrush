@@ -14,9 +14,9 @@
   "owner": "Sage-mode matrices",
   "reason": "the example of ring_vector's docstring, not a site of its own"
  },
- "lib/_sage_vectors.py :: ring_vector :: raise NotImplementedError(\"a vector over %s with an entry of %s is not available in sagebrush yet\" #0": {
+ "lib/_sage_vectors.py :: _keep_digits :: raise NotImplementedError(\"a vector over %s with an entry of %s is not available in sagebrush yet\" % (ring, P)) #0": {
   "class": "coverage",
   "owner": "Sage-mode matrices",
-  "reason": "a real or complex entry beside a number field element and a fraction or series: refused by name, where its nearest fraction lost digits"
+  "reason": "a real or complex entry beside a number field element and a fraction or series: refused by name, where the simplest fraction that rounds to it was taken for its value"
  }
 }

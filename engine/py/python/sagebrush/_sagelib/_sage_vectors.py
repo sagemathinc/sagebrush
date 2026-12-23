@@ -58,7 +58,7 @@ def _base_zero(R):
 
 def _keep_digits(ring, x):
     """Refuse a real or complex number x beside a ring with exact coefficients, where it would become a fraction
-    near it (Sage's ring is over the reals or the complexes)."""
+    that rounds to it (Sage's ring is over the reals or the complexes)."""
     P = _inexact_parent(x) or (float if isinstance(x, float) else None)
     if P is not None:
         zero = _base_zero(ring)

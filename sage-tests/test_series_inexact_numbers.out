@@ -1,8 +1,8 @@
 QQ | 1.0000000000000000000000000000 + 3.1415926535897932384626433833*x | Power Series Ring in x over Real Field with 100 bits of precision
 QQ | 3.1415926535897932384626433833 + 1.0000000000000000000000000000*x | Power Series Ring in x over Real Field with 100 bits of precision
 QQ | (3.1415926535897932384626433833 + 3.1415926535897932384626433833*x, 3.1415926535897932384626433833) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in x over Real Field with 100 bits of precision
-QQ | [True, True, False, True, True, True, False] | <class 'list'>
-K, == | TypeError
+QQ | [True, True, True, False, True, True, True, False] | <class 'list'>
+K, == | refused
 no embedding | TypeError
 no embedding | TypeError
 no embedding | TypeError
