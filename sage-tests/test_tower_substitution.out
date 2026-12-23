@@ -1,0 +1,88 @@
+(6, 1) 2*t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 2) 2*t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 3) 2*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 6
+(6, 4) 2*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 6
+(6, 5) 2*z + 5 | Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 6) 2*z + 5 | Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 7) 1 | Ring of integers modulo 6
+(6, 8) 1 | Ring of integers modulo 6
+(6, 9) 2*z + 4*x + 1 | Multivariate Polynomial Ring in z, x over Ring of integers modulo 6
+(6, 10) y^2 + 2*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 6
+(6, 11) 4*z*t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 12) 4*z*t^3 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 13) 2*z + 5 | Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 14) TypeError
+(6, 15) 1 | Ring of integers modulo 6
+(6, 16) 4*z + 5 | Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 17) 1 | Ring of integers modulo 6
+(6, 18) TypeError
+(6, 20) TypeError
+(6, 21) 2*z + 4*x + 1 | Multivariate Polynomial Ring in z, x over Ring of integers modulo 6
+(6, 22) x*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 6
+(6, 23) 4*t^4 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 24) 0 | Multivariate Polynomial Ring in z, x over Ring of integers modulo 6
+(6, 25) 4*t^4 + 5 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(4, 1) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 2) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 3) 2*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 4
+(4, 4) 2*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 4
+(4, 5) 1 | Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 6) 1 | Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 7) 1 | Ring of integers modulo 4
+(4, 8) 1 | Ring of integers modulo 4
+(4, 9) 2*z + 1 | Multivariate Polynomial Ring in z, x over Ring of integers modulo 4
+(4, 10) y^2 + 2*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 4
+(4, 11) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 12) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 13) 1 | Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 14) TypeError
+(4, 15) 1 | Ring of integers modulo 4
+(4, 16) 1 | Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 17) 1 | Ring of integers modulo 4
+(4, 18) TypeError
+(4, 20) TypeError
+(4, 21) 2*z + 1 | Multivariate Polynomial Ring in z, x over Ring of integers modulo 4
+(4, 22) x*y^2 + z*y + 1 | Univariate Polynomial Ring in y over Multivariate Polynomial Ring in z, x over Ring of integers modulo 4
+(4, 23) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 4
+(4, 24) 2 | Multivariate Polynomial Ring in z, x over Ring of integers modulo 4
+(4, 25) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 4
+(0, 30) TypeError
+(0, 31) TypeError
+(0, 32) 38 | Rational Field
+(0, 33) 0 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 34) 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 35) 2 | Rational Field
+(0, 36) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 37) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 38) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 39) 1 | Rational Field
+(0, 40) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 41) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 42) 12*t^3 + 16 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 43) (4*z + 4)*t^3 + (12*z + 12)*t^2 + (12*z + 12)*t + 9*z + 10 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 44) (4*z + 4)*t^3 + 5*z + 6 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(0, 45) 0 | Univariate Polynomial Ring in z over Rational Field
+(0, 46) 3 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Rational Field
+(6, 30) TypeError
+(6, 31) TypeError
+(6, 32) 2 | Ring of integers modulo 6
+(6, 33) 0 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 34) 2 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 35) 2 | Ring of integers modulo 6
+(6, 36) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 37) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 38) 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 39) 1 | Ring of integers modulo 6
+(6, 40) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 41) 4*z*t^3 + 5*z + 1 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 42) 4 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 43) (4*z + 4)*t^3 + 3*z + 4 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 44) (4*z + 4)*t^3 + 5*z | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 45) 0 | Univariate Polynomial Ring in z over Ring of integers modulo 6
+(6, 46) 3 | Univariate Polynomial Ring in t over Univariate Polynomial Ring in z over Ring of integers modulo 6
+50 x^2 + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+51 5 | Ring of integers modulo 6
+52 x^2 + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+53 3 | Ring of integers modulo 6
+56 x + 1 | Univariate Polynomial Ring in x over Rational Field
+57 4 | Rational Field

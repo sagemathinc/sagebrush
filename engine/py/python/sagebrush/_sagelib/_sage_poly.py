@@ -697,9 +697,11 @@ def _derivative_count(args, gen, name):
 
 def _univariate_subs(f, args, kwds, strict=False):
     name = f.parent().variable_name()
+    if not _inner_ring(f):
+        kwds = {name: kwds[name]} if name in kwds else {}
     if not args:
-        return f(kwds[name]) if name in kwds else f
-    if strict and name in kwds:
+        return f(**kwds) if kwds else f
+    if (strict or _inner_ring(f)) and name in kwds:
         raise TypeError("unsupported mix of keyword and positional arguments")
     x, = args
     if isinstance(x, dict):
@@ -712,7 +714,29 @@ def _univariate_subs(f, args, kwds, strict=False):
         if not x:
             return f
         x = x.get(gen, x.get(0))
-    return f(x)
+    return f(x, **kwds)
+
+
+def _inner_ring(f):
+    """Whether f's coefficients are polynomials, in which f(2, z=3) and f.subs(z=3) substitute as well."""
+    return type(f.base_ring()).__name__.startswith(("PolynomialRing", "_TowerRing", "MPolynomialRing"))
+
+
+def _call_inner(f, args, kwds):
+    """f(x, *rest, **kwds) for f over a ring of polynomials, as Sage: rest and the keywords, except f's own
+    variable, are given to its coefficients."""
+    name = f.parent().variable_name()
+    kwds = dict(kwds)
+    if args and name in kwds:
+        raise TypeError("unsupported mix of keyword and positional arguments")
+    if len(args) > 1 and not _inner_ring(f):
+        raise TypeError("Wrong number of arguments")
+    x, rest = (args[0], args[1:]) if args else (kwds.pop(name, f.parent().gen()), ())
+    cs = f.list() or [f.base_ring().zero()]
+    value = cs[-1](*rest, **kwds) * x ** 0
+    for c in reversed(cs[:-1]):
+        value = value * x + c(*rest, **kwds)
+    return value
 
 
 def _compose_value(f, x):

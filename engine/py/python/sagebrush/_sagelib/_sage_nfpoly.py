@@ -989,15 +989,21 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
             (11, y^2 + a)
+            sage: B = Zmod(6)['z']['t']; t = B.gen(); z = B.base_ring().gen(); f = 4*z*t^3 + 5
+            sage: f(z=2), f(1, 2), f(t=1, z=2), f.subs(z=t)
+            (2*t^3 + 5, 1, 1, 4*t^4 + 5)
         """
+        if not args and not kwds:
+            return self
+        if isinstance(self._ring, _PolynomialRingOverRing) and self._ring._coefficient_names() and (len(args) > 1 or kwds and (args or set(kwds) != {self._ring._name})):
+            from _sage_poly import _call_inner
+            return _call_inner(self, args, kwds)
         if args:
             # (a value given by position wins over a keyword, as Sage: f(2, x=None)
             # is f(2) (Codex's review of #11295))
             (x,) = args
         elif kwds:
             x = kwds.get(self._ring._name, self._ring.gen())
-        else:
-            (x,) = args
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
@@ -1027,7 +1033,7 @@ class Polynomial_nf:
             r = r * x + c
         return r
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
@@ -1037,9 +1043,13 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
-        if isinstance(x, dict):
+        # (no parameter named x: a keyword x is a variable of the coefficients)
+        if len(args) > 1:
+            raise TypeError("subs() takes one value, a dictionary or keywords")
+        x = args[0] if args else None
+        if isinstance(x, dict) or kwds and isinstance(self._ring, _PolynomialRingOverRing) and self._ring._coefficient_names():
             from _sage_poly import _univariate_subs
-            return _univariate_subs(self, (x,), kwds)
+            return _univariate_subs(self, () if x is None else (x,), kwds)
         if kwds:
             x = kwds.get(self._ring._name, x)
         if x is None:

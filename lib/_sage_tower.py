@@ -398,9 +398,26 @@ class _TowerPolynomial:
                 b *= b
         return r
 
+    def subs(self, *args, **kwds):
+        """Substitute for the generator, and by keyword for the variables of the coefficients.
+
+        EXAMPLES::
+
+            sage: A = QQ['z']; z = A.gen(); t = A['t'].gen(); f = 4*z*t^3 + 5
+            sage: f.subs(z=2), f.subs({t: 2}), f.subs(2, z=1), f.subs(z=t)
+            (8*t^3 + 5, 32*z + 5, 37, 4*t^4 + 5)
+        """
+        return _poly._univariate_subs(self, args, kwds, strict=True)
+
+    substitute = subs
+
     def __call__(self, *args, **kwds):
+        if len(args) > 1:
+            return _poly._call_inner(self, args, kwds)
+        if args == (None,) or not self and not args and self.variable_name() not in kwds:
+            return self
         if args:
-            x, = args
+            x = args[0]
         else:
             if self.variable_name() not in kwds and any(type(v).__name__ == "Expression" for v in kwds.values()):
                 from _sage_expr import SR_parent
