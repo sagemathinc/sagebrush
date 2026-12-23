@@ -1117,7 +1117,9 @@ class Session:
             frame = owner.parent
             if candidate is MISSING:
                 err = _missing_error(name, True)
-                err.call = call
+                from .errors import context_call
+                from .jumps import names_caller
+                err.call = context_call(self) if names_caller(self, name) else call
                 raise err
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
         target = self.attached_function(name)

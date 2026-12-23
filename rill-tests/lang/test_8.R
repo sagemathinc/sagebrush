@@ -44,3 +44,15 @@ f(v = 2)
 #-- lang-error-field-refused
 e <- tryCatch(sum[1], error = identity)
 is.function(e$object)
+#-- lang-missing-function-loop
+f <- function(sum) { sum(1); while (FALSE) 1 }
+f()
+#-- lang-missing-function-loop-closure
+f <- function(paste) for (i in 1) paste(i)
+f()
+#-- lang-missing-function-nested
+f <- function(sum) { h <- function() for (i in 1) 1; sum(1) }
+f()
+#-- lang-function-no-subscript
+f <- function() 1
+f[[]]

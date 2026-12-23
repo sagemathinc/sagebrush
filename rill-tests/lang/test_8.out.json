@@ -77,6 +77,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "lang-missing-function-loop",
+   "status": 1,
+   "stderr": "Error in f() : argument \"sum\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-loop-closure",
+   "status": 1,
+   "stderr": "Error in paste(i) : argument \"paste\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-nested",
+   "status": 1,
+   "stderr": "Error in f() : argument \"sum\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-function-no-subscript",
+   "status": 1,
+   "stderr": "Error in f[[]] : object of type 'closure' is not subsettable\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/lang/test_8.R",

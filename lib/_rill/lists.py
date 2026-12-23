@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, has_class, unmatched, user_marked
+from .values import MISSING, NULL, UNKNOWN_FIELD, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, has_class, unmatched, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -99,7 +99,7 @@ def double_bracket(sess, call, args):
     """x[[i]] (and x[[i, exact = FALSE]]): one element, by a single position or name, of a list or an atomic
     vector; R 4.5.3's errors and NULLs (rill-tests/list/)."""
     if isinstance(args[0][1], (RClosure, RBuiltin)):
-        if sum(name != "exact" for name, _ in args) != 2:
+        if len(args) > 1 and sum(name != "exact" for name, _ in args) != 2:
             raise NotSupported("[[ of a function with these arguments")
         from .callfns import not_subsettable
         raise not_subsettable(sess, args[0][1], call)
@@ -193,10 +193,17 @@ def _call_part(x, i, call):
     return part
 
 
+def _known(v):
+    """v, unless it is a field of an error of R's own whose value Rill doesn't know: that is refused."""
+    if v is UNKNOWN_FIELD:
+        raise NotSupported("this field of an error of R's own")
+    return v
+
+
 def _element(x, k):
     """x's element k: a list's value itself, or an atomic vector's element as a length-one vector (no names)."""
     if isinstance(x, RList):
-        return x.data[k]
+        return _known(x.data[k])
     return RVector(x.type, [x.data[k]])
 
 
@@ -239,7 +246,7 @@ def dollar_list(x, call):
         # (an NA name reads as "NA" here, unlike in [[, R 4.5.3)
         names = ["NA" if nm is None else nm for nm in names]
     pos = _match_name(names, name, False)
-    return NULL if pos is None else x.data[pos]
+    return NULL if pos is None else _known(x.data[pos])
 
 
 # ---------------------------------------------------------------- unlist

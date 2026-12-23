@@ -915,31 +915,6 @@
    "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
    "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
   },
-  "rill-tests/syntax-shadow/test_1.R#quote-formal-missing": {
-   "class": "not-implemented",
-   "reason": "R names the lookup call (quote(a)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
-   "sha256": "fc7156a464410377edfe5869d9a17b1b0571e6f5d4e0b14d45b00133b06b2027"
-  },
-  "rill-tests/syntax-shadow/test_1.R#missing-sum-direct": {
-   "class": "not-implemented",
-   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
-   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
-  },
-  "rill-tests/syntax-shadow/test_1.R#missing-sum-if": {
-   "class": "not-implemented",
-   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
-   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
-  },
-  "rill-tests/syntax-shadow/test_1.R#missing-sum-brace": {
-   "class": "not-implemented",
-   "reason": "R names the lookup call (sum(1)) until its byte compiler has compiled the closure (a loop, a later call), then f(); Rill names f(), as master does (#16813) (A1.1's evaluator)",
-   "sha256": "2027524a1fb9f5656ba112e2220bfbd4912bbdc4d4ab013e8c64fe9cee708e3a"
-  },
-  "rill-tests/syntax-shadow/test_1.R#missing-do-call": {
-   "class": "not-implemented",
-   "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
-   "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
-  },
   "rill-tests/vec/test_12.R#range-frame-recursive-null": {
    "class": "not-implemented",
    "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
@@ -1244,11 +1219,6 @@
    "class": "not-implemented",
    "reason": "deparse() of a `function` call whose formals aren't a pairlist: an error in R, refused in words here (A3: language objects)",
    "sha256": "120761eabeb392bae4f6b721a5e52dd4cdae318f6bc01efa999150b174307864"
-  },
-  "rill-tests/conditions/test_5.R#tapply-missing-function-not-caught": {
-   "class": "not-implemented",
-   "reason": "anyNA() isn't there yet (A3); the refusal isn't caught, so that a handler's \"no\" doesn't stand for R's value",
-   "sha256": "6a9c581b463d0f851ac9e6a8577e25c4cdd0d2900bdcc54c0e6515f84f0847f4"
   },
   "rill-tests/files/test_4.R#cat-file-argument-fails": {
    "class": "file-safety",

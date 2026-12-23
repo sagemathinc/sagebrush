@@ -37,6 +37,31 @@ def _needs_context(loop):
     return False
 
 
+def names_caller(sess, name):
+    """Whether the error of calling a missing argument of this name is under the call of the function running, not under
+    the call itself: for a primitive's name but a replacement's, where the running function, or one it was made in, has
+    a loop's word anywhere in its body (R 4.5.3: all 488 names Rill has compared, rill-tests/syntax-shadow/test_1.R
+    missing-*, rill-tests/lang/test_8.R lang-missing-function-loop)."""
+    from .callfns import _type
+    if name not in sess.builtins or name.endswith("<-") or _type(sess, name) == "closure":
+        return False
+    frame = sess.frame
+    while frame is not None:
+        closure = getattr(frame, "closure", None)
+        stack = [closure.definition.args[1][1]] if closure is not None else []
+        while stack:
+            e = stack.pop()
+            if isinstance(e, (LazyArg, _Promise)):
+                e = e.expr
+            if isinstance(e, Lang):
+                if isinstance(e.fn, Sym) and e.fn.name in ("for", "while", "repeat"):
+                    return True
+                stack.append(e.fn)
+                stack.extend(a for _, a in e.args)
+        frame = getattr(frame, "parent", None)
+    return False
+
+
 # (the small host frames a deeply nested evaluate() needs left, to begin: CPython has 1,000; the compiled engine runs on
 # the JavaScript host's stack, about 4,600 of them, whose end is less exact)
 HEADROOM = 60
