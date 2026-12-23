@@ -214,8 +214,38 @@ def all_equal(sess, call, args):
     current = _arg(args, "current")
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
-    target, current = _checked(target, "target"), _checked(current, "current")
-    tol, scale = _options(call, args, _mode(target) == "numeric")
+    checked = [v for k, v in args if k == "check.attributes"]
+    if checked:
+        args = [(k, v) for k, v in args if k != "check.attributes"]
+        if len(checked) != 1 or not (_is_flag(checked[0], True) or _is_flag(checked[0], False)):
+            raise NotSupported("all.equal(check.attributes =) other than TRUE or FALSE")
+        if _is_flag(checked[0], False):
+            # (the elements alone, of vectors, matrices and arrays)
+            if not all(isinstance(v, RVector) and not (v.attrs and set(v.attrs) - {"names", "dim", "dimnames"})
+                       for v in (target, current)) or \
+                    len({bool(v.attrs) and "dim" in v.attrs for v in (target, current)}) != 1:
+                raise NotSupported("all.equal(check.attributes = FALSE) of this kind of value")
+            target, current = RVector(target.type, target.data), RVector(current.type, current.data)
+    if any(type(v) is RList or isinstance(v, RVector) and v.attrs and set(v.attrs) != {"names"} for v in (target, current)):
+        from .alleq import differences
+        numeric = isinstance(target, RVector) and _mode(target) == "numeric" and not _is_factor(target)
+        msgs = differences(target, current, *_options(call, args, numeric))
+    else:
+        msgs = atomic_differences(_checked(target, "target"), _checked(current, "current"),
+                                  *_options(call, args, _mode(target) == "numeric"))
+    if not msgs:
+        return RVector("logical", [True])
+    with mem.reserve(len(msgs), "character"):
+        return RVector("character", msgs)
+
+
+def _is_factor(v):
+    from .factors import is_factor
+    return is_factor(v)
+
+
+def atomic_differences(target, current, tol, scale):
+    """all.equal's messages for two vectors with at most names, or NULL."""
     mt, mc = _mode(target), _mode(current)
     nt = 0 if target is NULL else len(target.data)
     nc = 0 if current is NULL else len(current.data)
@@ -269,10 +299,7 @@ def all_equal(sess, call, args):
                 if k:
                     msgs.append(_plural(k, "string mismatch", "string mismatches") if mt == "character"
                                 else _plural(k, "element mismatch", "element mismatches"))
-    if not msgs:
-        return RVector("logical", [True])
-    with mem.reserve(len(msgs), "character"):
-        return RVector("character", msgs)
+    return msgs
 
 
 # (identical()'s flags at their defaults, R 4.5.3: any other value is refused)

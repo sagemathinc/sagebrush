@@ -235,7 +235,7 @@ def _error(message, call, *frames):
 # (typeof() of the functions R 4.5.3 makes neither closures nor builtins, and of those the evaluator's table of closures
 # leaves out, by calling typeof() on each name Rill has)
 _SPECIAL = frozenset(("[", "$", "[[", "[<-", "[[<-", "$<-", "log", "round", "signif", "rep"))
-_CLOSURES = frozenset(("colnames<-", "rownames<-", "url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz",
+_CLOSURES = frozenset(("colnames<-", "rownames<-", "row.names<-", "dimnames<-", "url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz",
                        "gzcon", "help", "?", "example", "demo", "help.start", "help.search", "stop"))
 
 
@@ -983,13 +983,18 @@ def _named(e, run):
         raise
 
 
+def _frame_names():
+    from . import dfops
+    return dfops._HANDLERS
+
+
 def operand(sess, name, f, e, args, before, refusal):
     """The value of builtin f (called as name, perhaps an alias) applied to args, one of them a list, which it refused:
     the rule fitted here, else refusal again."""
     if sess.builtins.get(name) is not f:
         name = _by_function.get(id(f))
         if name is None:
-            for k in (*_HANDLERS, "$", "[[", "$<-", "[[<-", "names", "nrow", "ncol", "length", "dim", "str", "print", "["):
+            for k in (*_HANDLERS, "$", "[[", "$<-", "[[<-", "names", "nrow", "ncol", "length", "dim", "str", "print", "[", "abs", *_frame_names()):
                 g = sess.builtins.get(k)
                 if g is not None:
                     _by_function[id(g)] = k
@@ -1000,6 +1005,19 @@ def operand(sess, name, f, e, args, before, refusal):
         if v is None:
             raise refusal
         return v
+    if any(isinstance(v, RList) and v.attrs and "class" in v.attrs for _, v in args):
+        # (a data frame has a class: the rule is its own)
+        from .dfops import handler
+        h = handler(name, args)
+        if h is not None:
+            warned = sess.warnings[before:]
+            del sess.warnings[before:]
+            v = _named(e, lambda: h(sess, name, f, e, args))
+            if v is None:
+                # (not one of the forms the rule is for)
+                sess.warnings[before:] = warned
+                raise refusal
+            return v
     h = _HANDLERS.get(name)
     if h is None or not all(_plain(v) for _, v in args if isinstance(v, RList)):
         raise refusal
