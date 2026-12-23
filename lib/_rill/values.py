@@ -267,3 +267,15 @@ def cplx_of(x, y):
 def cplx_na(z):
     """A complex element R prints, formats and coerces as NA: NA_complex_ or a part that is NA."""
     return z is None or type(z) is PartNA
+
+
+PLAIN_ATTRS = frozenset(("names", "dim", "dimnames"))
+
+
+def user_marked(v):
+    """Whether v carries an attribute or a class only the user can have made (marks.py has the ones Rill makes)."""
+    attrs = getattr(v, "attrs", None)
+    if not attrs or attrs.keys() <= PLAIN_ATTRS or not isinstance(v, (RVector, RList)):
+        return False
+    from .marks import marked
+    return marked(attrs)

@@ -219,11 +219,10 @@ def _frame_taker(d, what):
         raise NotSupported("%s of a data frame with this kind of column" % what)
     takes = [_taker(c, what, column=True)[1] for c in d.data]
     rn = d.attrs["row.names"]
-    attrs = {"names": d.attrs["names"], "class": d.attrs["class"]}
 
     def take(rows):
-        return RList([t(rows) for t in takes],
-                     {**attrs, "row.names": RVector(rn.type, [rn.data[r] for r in rows])})
+        return RList([t(rows) for t in takes], {
+            "names": d.attrs["names"], "row.names": RVector(rn.type, [rn.data[r] for r in rows]), "class": d.attrs["class"]})
     return take
 
 

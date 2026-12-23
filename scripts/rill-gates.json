@@ -1989,6 +1989,42 @@
   "gate:regular expressions": {
    "decision": "refused",
    "why": "no regular-expression engine yet: only plain text is searched for (lib/_rill/textfns.py)"
+  },
+  "builtin:structure": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attr<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attributes": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:attributes<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:class<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:oldClass": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:oldClass<-": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:unclass": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:is.object": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
   }
  }
 }

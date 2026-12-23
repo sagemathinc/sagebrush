@@ -37,6 +37,13 @@ def make_df(cols, names, row_names):
                         "row.names": row_names})
 
 
+def class_last(df):
+    """df with its class behind its other attributes, as subscripts, assignments, merge() and most of R's functions
+    leave it (attributes(), R 4.5.3; data.frame() and cbind() set the row names last)."""
+    df.attrs["class"] = df.attrs.pop("class")
+    return df
+
+
 # (marks the row names a data frame gets when none are given: R treats them apart from row names that happen to be
 # 1..n, which a row subset, head() or tail() or row.names = 1:n gives, R 4.5.3)
 AUTO_ROWS = "automatic"
@@ -253,7 +260,9 @@ def data_frame(sess, call, args, plain=False):
             rn = first_names
         else:
             rn = _auto_rows(n)
-        return make_df(out, names, rn)
+        df = make_df(out, names, rn)
+        # (data.frame() of no columns has its class last, R 4.5.3)
+        return df if out else class_last(df)
 
 
 def _row_names_arg(v, n, has_args, call):
@@ -672,7 +681,7 @@ def index_df(df, args, call):
         with mem.reserve(cbound, "list", (cbound, "integer"), (cbound, "character"),
                          extra_bytes=unique_bytes(cbound, _longest(names))):
             cs = _cols_index(df, j, call)
-            return make_df([df.data[c] for c in cs], make_unique([names[c] for c in cs]), df.attrs["row.names"])
+            return class_last(make_df([df.data[c] for c in cs], make_unique([names[c] for c in cs]), df.attrs["row.names"]))
     i = pos[0]
     # (the selected columns' names made unique, unless only rows are selected)
     repair = unique_bytes(cbound, _longest(names)) if i is MISSING or j is not MISSING else 0
@@ -748,8 +757,8 @@ def _pick(df, i, j, drop, call):
     picked_names = [names[c] for c in cs]
     keep = j is MISSING and i is not MISSING
     out = make_df(picked, picked_names if keep else make_unique(picked_names), new_rn)
-    kept = {k: df.attrs[k] for k in ("terms", "na.action") if keep and k in df.attrs}
-    if kept:
+    kept = {k: v for k, v in df.attrs.items() if keep and k in ("terms", "na.action", "out.attrs")}
+    if i is not MISSING:
         # (rows of a model frame are one, with its terms, unless columns are selected too: R 4.5.3)
         out.attrs = {"names": out.attrs["names"], **kept, "row.names": new_rn, "class": out.attrs["class"]}
     return out

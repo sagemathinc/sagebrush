@@ -13,8 +13,8 @@ import math
 from . import fmt, mem
 from .eval import NotSupported, RError, method_call
 from .factors import is_factor, labels_of, levels_of, make
-from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _take, is_df,
-                     make_df, make_unique, nrow_of)
+from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _take, class_last,
+                     is_df, make_df, make_unique, nrow_of)
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
 _NUMBERS = ("logical", "integer", "double")
@@ -82,7 +82,7 @@ def picked(df, at):
     """df[at], at column positions from 0."""
     index = RVector("integer", [i + 1 for i in at])
     with _pick_reservation(df, nrow_of(df), len(at), (len(at), "integer")):
-        return _pick(df, MISSING, index, False, Lang(sym("["), [(None, sym("x")), (None, sym("ind"))]))
+        return class_last(_pick(df, MISSING, index, False, Lang(sym("["), [(None, sym("x")), (None, sym("ind"))])))
 
 
 def _columns(df):
@@ -293,7 +293,7 @@ def na_omit(sess, call, args):
     else:
         gone = _missing(x)
     if True not in gone:
-        return x
+        return class_last(RList(x.data, dict(x.attrs))) if frame else x
     names = x.attrs["row.names"] if frame else x.attrs.get("names") if x.attrs else None
     with mem.reserve(len(gone), "integer", (len(gone), "character"), (len(gone), "double")):
         omitted = [i for i, g in enumerate(gone) if g]
@@ -480,6 +480,7 @@ def math_(sess, name, f, e, args):
         out = [f(sess, call, [(args[0][0], RVector(c.type, c.data))] + more) for c in df.data]
         out = _like(df, [RVector(c.type, c.data) for c in out])
         # (a tibble stays one: sqrt(tibble(a = 4)); an operator gives a plain data frame, R 4.5.3 with tibble 3.3)
+        del out.attrs["class"]
         out.attrs["class"] = df.attrs["class"]
         return out
 
@@ -515,7 +516,9 @@ def as_data_frame(sess, call, args):
             return x
         if list(x.attrs["class"].data) != ["tbl_df", "tbl", "data.frame"]:
             raise NotSupported("as.data.frame() of this kind of data frame")
-        return make_df(x.data, list(_names(x)), x.attrs["row.names"])
+        out = make_df(x.data, list(_names(x)), x.attrs["row.names"])
+        # (a tibble's order, R 4.5.3 with tibble 3.3)
+        return RList(out.data, {k: out.attrs[k] for k in ("row.names", "names", "class")})
     if table:
         if given:
             raise NotSupported("as.data.frame(row.names =) of a table")
@@ -531,7 +534,7 @@ def as_data_frame(sess, call, args):
             name = _one_string(nm, "nm")
         else:
             name = argument_name(next((a for k, a in call.args if k in ("x", None)), None) or x)
-        return data_frame(sess, inner, [(name, x)] + given + options + unchecked)
+        return class_last(data_frame(sess, inner, [(name, x)] + given + options + unchecked))
 
 
 def _one_string(v, what):
@@ -620,6 +623,7 @@ def expand_grid(sess, call, args):
             cols.append(_take(v, at))
             step *= size
         out = make_df(cols, names, _auto_rows(total))
+        rows = out.attrs.pop("row.names")
         if keep:
             shown = []
             for nm, (_, v) in zip(names, items):
@@ -640,6 +644,9 @@ def expand_grid(sess, call, args):
                          {"names": RVector("character", tags)} if any(tags) else None),
                  RList(shown, {"names": RVector("character", list(names))})],
                 {"names": RVector("character", ["dim", "dimnames"])})
+            cls = out.attrs.pop("class")
+            out.attrs["class"] = cls
+        out.attrs["row.names"] = rows
         return out
 
 
@@ -684,9 +691,10 @@ def stack(sess, call, args):
     if len(kept) < len(parts):
         if any(isinstance(v, RVector) and v.attrs and not set(v.attrs) <= {"names"} | {"levels", "class", "units"} for v in parts):
             raise NotSupported("stack() of a list with an element of this kind")
-        sess.warn("non-vector %s will be ignored" % ("columns" if frame else "elements"), None, caller=False)
     if not kept:
         raise error("no vector columns were selected" if frame else "at least one vector element is required")
+    if len(kept) < len(parts):
+        sess.warn("non-vector %s will be ignored" % ("columns" if frame else "elements"), None, caller=False)
     if any(v.type not in _NUMBERS + ("character",) for _, v in kept):
         raise NotSupported("stack() of a list with an element of this kind")
     from .base import RANK, coerce

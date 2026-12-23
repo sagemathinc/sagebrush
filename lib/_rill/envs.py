@@ -819,12 +819,8 @@ def nargs(sess, call, args):
         return RVector("integer", [None])
     if not isinstance(frame, _Frame):
         raise NotSupported("nargs() in an environment that isn't a function's")
-    if frame.via_recall:
-        # (R counts Recall()'s arguments; Rill keeps the first call's)
-        raise NotSupported("nargs() in a function Recall() called")
-    if any(isinstance(a, Sym) and a.name == "..." for _, a in frame.call.args):
-        raise NotSupported("nargs() of a call passing ...")
-    return RVector("integer", [len(frame.call.args)])
+    # (the arguments given, an empty one and each of a forwarded ... counted: R 4.5.3)
+    return RVector("integer", [len(frame.actuals)])
 
 
 def _count(sess, frame, every, what):

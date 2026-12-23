@@ -380,7 +380,7 @@ def _by_text(pairs):
 def _result(x, y, bx, by_, kinds, pairs, order, names, held):
     from .collate import Sorting
     from .base import coerce_elt
-    from .frames import _auto_rows, make_df, nrow_of
+    from .frames import _auto_rows, class_last, make_df, nrow_of
     nx, ny = nrow_of(x), nrow_of(y)
     if pairs is None:
         count = nx * ny
@@ -463,7 +463,7 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             out.append(_take(x.data[i], [a for a, _ in rows]))
         for j in yr:
             out.append(_take(y.data[j], [b for _, b in rows]))
-        return make_df(out, names, _auto_rows(len(rows)))
+        return class_last(make_df(out, names, _auto_rows(len(rows))))
 
 
 def _take(col, at):

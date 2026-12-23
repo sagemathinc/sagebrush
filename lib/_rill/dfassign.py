@@ -15,7 +15,7 @@ from . import mem
 from .dfops import CARRIED, _plainly, carried, error, renewed as _result
 from .eval import LazyArg, NotSupported, RError, _LoopJump
 from .factors import is_factor
-from .frames import _auto_rows, _is_auto_rows, is_df, make_df, nrow_of
+from .frames import _auto_rows, _is_auto_rows, class_last, is_df, nrow_of
 from .values import MISSING, NULL, Lang, RList, RVector, sym
 
 _CALL = Lang(sym("[<-"), [(None, sym("x")), (None, sym("i")), ("value", sym("value"))])
@@ -227,7 +227,12 @@ def _assign(sess, x, i, j, value):
             cols[k] = _put(sess, cols[k], rows, part, total)
     if added:
         rn = _more_rows(rn, added, total)
-    return _result(x, cols, names, rn)
+    out = _result(x, cols, names, rn)
+    if new:
+        # (x["new"] <- v leaves the names behind the row names, R 4.5.3)
+        attrs = out.attrs
+        attrs["names"], attrs["class"] = attrs.pop("names"), attrs.pop("class")
+    return out
 
 
 def _recycled(v, n):
@@ -401,7 +406,9 @@ def within(sess, call, args):
         if not frame:
             return RList(cols, {"names": RVector("character", kept)})
         out = _result(data, cols, kept, data.attrs["row.names"])
-        if made:
+        if made and any(k not in kept for k in names):
+            class_last(out)  # (columns removed after new ones came, R 4.5.3)
+        elif made:
             # (after a new variable the names come behind the other attributes, R 4.5.3)
             names, cls = out.attrs.pop("names"), out.attrs.pop("class")
             out.attrs.update({"names": names, "class": cls})

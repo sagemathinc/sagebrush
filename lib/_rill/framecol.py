@@ -11,7 +11,7 @@ import math
 from . import mem
 from .eval import PLAIN, NotSupported, RError
 from .factors import is_factor
-from .frames import _column_ok, _is_time_column, nrow_of
+from .frames import _column_ok, _is_time_column, class_last, nrow_of
 from .values import NULL, Lang, RList, RVector, sym
 
 
@@ -74,7 +74,7 @@ def _set_column(x, at, name, value, what):
             if at is None:
                 return x
             kept = list(old[:at]) + list(old[at + 1:])
-            return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
+            return class_last(RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept))))
     if not _column_ok(value) and not _is_time_column(value):
         raise NotSupported("%s with this kind of value" % what)
     n, k = nrow_of(x), len(value.data)
@@ -91,7 +91,7 @@ def _set_column(x, at, name, value, what):
         else:
             cols.append(col)
             names.append(name)
-        return RList(cols, dict(x.attrs, names=RVector("character", names)))
+        return class_last(RList(cols, dict(x.attrs, names=RVector("character", names))))
 
 
 def double_bracket_assign(sess, x, i, value, call):
