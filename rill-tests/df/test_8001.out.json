@@ -1,0 +1,241 @@
+{
+ "cases": [
+  {
+   "id": "mf00",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "mf01",
+   "status": 0,
+   "stderr": "Warning message:\nIn data.frame(m, w = 1:6) :\n  row names were found from a short variable and have been discarded\n",
+   "stdout": "  y z w\n1 1 0 1\n2 2 1 2\n3 3 2 3\n4 1 0 4\n5 2 1 5\n6 3 2 6\n"
+  },
+  {
+   "id": "mf02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  w y z\na 1 1 0\nb 2 2 1\nc 3 3 2\n"
+  },
+  {
+   "id": "mf03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y z w\n1 1 0 1\n2 2 1 2\n3 3 2 3\n"
+  },
+  {
+   "id": "mf04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer \n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "mf05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y w\n1 1 1\n2 2 2\n3 3 3\n"
+  },
+  {
+   "id": "mf06",
+   "status": 0,
+   "stderr": "Warning message:\nIn data.frame(m, w = 1:6) :\n  row names were found from a short variable and have been discarded\n",
+   "stdout": "  y w\n1 1 1\n2 2 2\n3 3 3\n4 1 4\n5 2 5\n6 3 6\n"
+  },
+  {
+   "id": "mf07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y w\na 1 1\nb 2 2\nc 3 3\n"
+  },
+  {
+   "id": "mf08",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y w\n2 2 1\n3 3 2\n4 4 3\n"
+  },
+  {
+   "id": "mf09",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y z w\n1 1 4 1\n2 2 5 2\n3 3 6 3\n"
+  },
+  {
+   "id": "mf10",
+   "status": 0,
+   "stderr": "Warning message:\nIn data.frame(m, w = 1:6) :\n  row names were found from a short variable and have been discarded\n",
+   "stdout": "integer \n  y z w\n1 1 4 1\n2 2 5 2\n3 3 6 3\n4 1 4 4\n5 2 5 5\n6 3 6 6\n"
+  },
+  {
+   "id": "mf11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y z w\n1 1 0 1\n3 3 2 2\n"
+  },
+  {
+   "id": "mf12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  q.y q.z w\n1   1   0 1\n2   2   1 2\n3   3   2 3\n"
+  },
+  {
+   "id": "mf13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y z w\n1 1 0 1\n2 2 1 2\n"
+  },
+  {
+   "id": "mf14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE TRUE \n"
+  },
+  {
+   "id": "mf32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y z w\n1 1 0 1\n3 3 2 2\n"
+  },
+  {
+   "id": "mf34",
+   "status": 0,
+   "stderr": "Warning message:\nIn data.frame(m[1:2, ], w = 1:4) :\n  row names were found from a short variable and have been discarded\n",
+   "stdout": "  y z w\n1 1 0 1\n2 3 2 2\n3 1 0 3\n4 3 2 4\n"
+  },
+  {
+   "id": "mf35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y z w\n1 1 4 1\n2 2 5 2\n  y z w\n3 3 6 1\n2 2 5 2\n"
+  },
+  {
+   "id": "mf36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "FALSE FALSE \n"
+  },
+  {
+   "id": "mf37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  y z\n1 1 0\n3 3 2\n"
+  },
+  {
+   "id": "mf38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\nattr(,\"variables\")\nlist(y, x)\nattr(,\"factors\")\n  x\ny 0\nx 1\nattr(,\"term.labels\")\n[1] \"x\"\nattr(,\"order\")\n[1] 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\nattr(,\"predvars\")\nlist(y, x)\nattr(,\"dataClasses\")\n        y         x \n\"numeric\" \"numeric\" \n"
+  }
+ ],
+ "file": "rill-tests/df/test_8001.R",
+ "format": "rill-out",
+ "v": 1
+}
