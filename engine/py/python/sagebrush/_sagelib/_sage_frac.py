@@ -187,10 +187,61 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+# (polynomials in one variable over ZZ and QQ, a finite field or Z/n, a number field)
+_UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
+
+
+def _fraction_meet(a, b, R, op, reverse):
+    """The fraction a over the ring R and b in the fraction field where Sage's coercion has them meet, (a,
+    None) where there is none, or None for a b left to _pair's other rules.  R's own conversion takes much
+    more: it read GF(5)['x']'s x, or QQ['x']'s, as y, and GF(7)(3) as 3 in GF(5)."""
+    fraction = isinstance(b, FractionFieldElement)
+    p = b._num if fraction else b
+    kind = type(p).__name__
+    if not fraction and _finite_polynomial(R, b):
+        return None
+    if kind in _UNIVARIATE:
+        S = p.parent()
+        if S == R:
+            return (a, b) if fraction else None
+        if op == "/" and not reverse and not fraction and not S.is_integral_domain():
+            return a, None
+        other = S.gen()
+    elif fraction:
+        return None
+    elif kind == "PolynomialInexact" and p.parent().variable_name() != R.variable_name():
+        return a, None
+    elif kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+        other = b
+    elif kind == "str" or R.characteristic() and not isinstance(b, (int, _F)) and not (kind == "float" and not b) and kind not in ("MPolynomial", "MFraction", "_TowerPolynomial"):
+        return a, None  # (a number, a series or a symbol of characteristic 0)
+    else:
+        return None
+    try:
+        P = (R.gen() + other).parent()
+        if P.variable_name() != R.variable_name() or type(P.gen()).__name__ not in _UNIVARIATE:
+            return a, None
+        F = P.fraction_field()
+        lift = lambda q: F(P(q._num), P(q._den))
+        return lift(a), lift(b) if fraction else F(P(b))
+    except (TypeError, ValueError, AttributeError):
+        return a, None
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
     R = a._num.parent() if fraction else a._S._R
+    if fraction and type(b) is not int and type(a._num).__name__ in _UNIVARIATE:
+        m = _fraction_meet(a, b, R, op, reverse)
+        if m is not None:
+            return m
+    if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        K, k = b.parent(), R.base_ring()
+        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
+            # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
+            P = K[R.variable_name()]
+            return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.
@@ -293,6 +344,13 @@ class FractionFieldElement:
         Fraction Field of Univariate Polynomial Ring in x over Rational Field
         sage: h(3), h.numerator(), h.denominator()
         (-7/2, x^3 + 1, x^2 - 17)
+
+    An element b of a number field K and a fraction over QQ meet in Frac(K[x])
+    (Sage has b/x and vector([b, 1])*(1/x), but raises a TypeError for b*(1/x))::
+
+        sage: K.<b> = NumberField(x^2 + 3)
+        sage: b/x, b*(1/x), 1/x + b, vector([b, 1])/x
+        (b/x, b/x, (b*x + 1)/x, (b/x, 1/x))
     """
 
     __slots__ = ("_num", "_den")
@@ -484,6 +542,8 @@ class FractionFieldElement:
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if isinstance(o, QuotientElement):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
@@ -512,7 +572,8 @@ class FractionFieldElement:
             return False
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         n, d = self._num, self._den
