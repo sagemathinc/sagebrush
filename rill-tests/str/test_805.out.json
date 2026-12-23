@@ -65,6 +65,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"dogs - do\"\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "follow-perl-gives-up",
+   "status": 0,
+   "stderr": "Warning message:\nIn grepl(\"(\\\\w+\\\\s?)+$\", c(paste0(strrep(\"word \", 40), \"! ab\"),  :\n  PCRE error\n\t'match limit exceeded'\n\tfor element 1\n",
+   "stdout": "[1] FALSE  TRUE\n"
   }
  ],
  "file": "rill-tests/str/test_805.R",

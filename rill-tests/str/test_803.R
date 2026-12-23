@@ -1,4 +1,4 @@
-# Rill corpus: random regular expressions, both dialects (R 4.5.3): 200 patterns that Rill accepts, generated and
+# Rill corpus: random regular expressions, both dialects (R 4.5.3): 196 patterns that Rill accepts, generated and
 # then recorded, each through gsub, grepl and strsplit. Each case runs in a fresh R session; its recorded output is
 # test_803.out.json (run.py --regen).
 #-- regex-random-default-1
@@ -43,12 +43,10 @@ p <- "[[:space:]]{2}(?:b)abc\\.+"; x <- c(" b", "b-_", " bAcc"); gsub(p, "<\\1>"
 p <- "[^ ]+ ?[a-c]+^"; x <- c("\nb\nb-- b_1-1", "b", "b a"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[0-9]{0,3}-[^ ]b$"; x <- c(" 1", "b_.", "A1 b c _a_bA"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "c{1,2}"; x <- c(" \n\nAcbac", "aa  b", "A-b b1a\n"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
-p <- "[[:space:]]{1,2}|."; x <- c(" -", "1"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[^ ][^ ]*?"; x <- c("_bbba", "c \naa", "ca1-bab_"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 #-- regex-random-default-5
 p <- "\\.{2,}"; x <- c("b.b\n\nA c", "  b 1", " _a.1abb"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[^ ]\\w*.a|[a-c][^ ]"; x <- c(" \n ab", "\n", "_.A"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
-p <- "[a-c]\\>|_*c"; x <- c("_ a a ab", "_a\n_abca", "c .ba-1a"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[[:space:]]{0,3}c\\.a*"; x <- c("1AAaaa_A", "ba1", "1 -._A A abc"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[0-9]\\w{2}\\d"; x <- c("a-\n.A", "aaa_.", "a-b_c-ba"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "^([a-c]|-)$"; x <- c("_bb. ab ", "_", "b\n"); gsub(p, "<\\1>", x); grepl(p, x); unlist(strsplit(x, p))
@@ -58,9 +56,7 @@ p <- "\\s[[:alpha:]]+?"; x <- c("bbc", "b_b baa ", " "); gsub(p, "-", x); grepl(
 p <- "(-)-+?"; x <- c("Aa", "c", "b"); gsub(p, "<\\1>", x); grepl(p, x); unlist(strsplit(x, p))
 #-- regex-random-default-6
 p <- "\\.*\\s+"; x <- c("b bbc", "_ba__b-.", "1"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
-p <- "^_|."; x <- c("b", "a_-", "."); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[ab]+( )"; x <- c("--b-A1  ", "_bcAaba .1. ", "\n\nc"); gsub(p, "<\\1>", x); grepl(p, x); unlist(strsplit(x, p))
-p <- ".{1,2}[a-c]*"; x <- c("\nA", "b", " b "); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "\\B[a-c]"; x <- c("a\n--_abaa-c-", "-cb b -a", "\n"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[[:space:]]\\s"; x <- c("_a ", " a1a.", "a c"); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))
 p <- "[[:alpha:]]*$"; x <- c(" ", "\n.", "c_a \n1-."); gsub(p, "-", x); grepl(p, x); unlist(strsplit(x, p))

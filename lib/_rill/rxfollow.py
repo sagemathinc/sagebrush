@@ -1,5 +1,4 @@
-"""Rill's own matcher, for the regular expressions Sagebrush's backtracking re can't be trusted with (regex.py): those
-that could take too long there, or whose longest match it might not find first.  Written from the published method
+"""Rill's own matcher, for what Sagebrush's backtracking re can't tell about a regular expression (regex.py).  Written from the published method
 (Thompson's automaton and the subset construction, each state built when a text first needs it).
 
 A text is read twice at most, however the pattern is built: once from its end, to mark every place where a match can
@@ -7,7 +6,11 @@ start, and then from a place marked, to find where the match that starts there e
 where the longest one ends.  In perl's it is where the first one ends, in the order a backtracking engine tries: the
 ways are kept in that order, and those after one that has matched are dropped.
 
-It says where a match is, not what its groups hold.
+It says where a match is, not what its groups hold.  sure() says whether R's default dialect takes that match: R 4.5.3
+sometimes passes over the first place a match can start, for one that starts inside that match, or right after it, and
+ends later (sub("(b|c|cc)(b|c|cc)", "-", "bccc") is "b-").  In 15,000 random patterns over all short texts it did so only
+for patterns that can match one text in two ways (regex.py, _two_ways), and never for one whose matches all have the
+same length.
 """
 
 from .eval import NotSupported
@@ -15,6 +18,7 @@ from .regex import MAX_PLACES, _Automaton, _CLASS, _has
 
 MAX_WORK = 2000000      # steps to build the states of one call's patterns, each its share
 MAX_READ = 2 * 10 ** 7  # characters one call reads, going back over the text included
+EACH = 15               # what one search costs, in characters
 HELD_BYTES = 5 << 23    # what those states can hold, reserved by the caller
 
 # (what stands beside a place in the text: its edge, a word character, another one, perl's "\n" that ends the text)
@@ -41,11 +45,12 @@ class _Row(dict):
 
 class _States:
     """The states of one direction.  back: from the end of the text, a match beginning anywhere; first: only the ways
-    that come before one that has matched."""
+    that come before one that has matched; more: a match may also begin at every place read, going forwards."""
 
-    def __init__(self, tree, perl, back, first, work, what):
+    def __init__(self, tree, perl, back, first, work, what, more=False):
         a = _Automaton(_backwards(tree) if back else tree, MAX_PLACES)
         self.nodes, self.start, self.perl, self.back, self.first = a.nodes, a.start, perl, back, first
+        self.more = back or more
         self.ats = any(n[0] == "at" for n in a.nodes)
         self.rows, self.left, self.what = {}, work, what
 
@@ -53,6 +58,7 @@ class _States:
         key = kernel, beside
         got = self.rows.get(key)
         if got is None:
+            self.left -= 25 + len(kernel) // 2
             got = self.rows[key] = _Row()
             got.kernel, got.beside = key
         return got
@@ -100,10 +106,10 @@ class _States:
                 matched = True
                 if self.first:
                     break
-        self.left -= len(done) + 5
+        self.left -= len(done) + 8
         if self.left < 0:
             raise NotSupported("%s with a regular expression that has this many ways to match" % self.what)
-        if self.back and c:
+        if self.more and c:
             out.append(self.start)
         kernel = tuple(dict.fromkeys(out)) if self.first else tuple(sorted(set(out)))
         got = row[c] = matched, self.row(kernel, beside if self.ats else _OTHER) if kernel else None
@@ -135,8 +141,9 @@ class Follower:
     """The pattern of tree, searched as a compiled pattern of re is."""
 
     def __init__(self, tree, perl, share, what):
-        self.perl, self.what, work = perl, what, MAX_WORK // (2 * share)
+        self.perl, self.what, work = perl, what, MAX_WORK // (3 * share)
         self.ends, self.begins = _States(tree, perl, False, perl, work, what), _States(tree, perl, True, False, work, what)
+        self.more = None if perl else _States(tree, perl, False, False, work, what, True)
         self.text, self.marks, self.left = None, None, MAX_READ // share
 
     def count(self, n):
@@ -147,6 +154,7 @@ class Follower:
     def mark(self, s):
         """Every place where a match can start."""
         self.count(len(s))
+        self.text = self.marks = None
         t, j = self.begins, len(s)
         marks, row, last = bytearray(j + 1), t.begin(_EDGE), self.perl
         for c in reversed(s):
@@ -182,18 +190,42 @@ class Follower:
                 break
             j += 1
         if row is not None and j < n:
-            kept = row.pop("\n", None)
-            matched, after = t.step(row, "\n", _LAST)
-            del row["\n"]
-            if kept:
-                row["\n"] = kept
+            last = row.get("\n$")
+            if last is None:
+                kept = row.pop("\n", None)
+                last = row["\n$"] = t.step(row, "\n", _LAST)
+                del row["\n"]
+                if kept:
+                    row["\n"] = kept
+            matched, after = last
             if matched:
                 best = j
             row, j = after, n
         if row is not None and (row.get("") or t.step(row, "", _EDGE))[0]:
             best = n
-        self.count(j - b)
+        self.count(j - b + EACH)
         return best
+
+    def sure(self, s, b, e):
+        """Refuse the match from b to e where another starts in it, or at its end, and ends later."""
+        if s is not self.text:
+            self.mark(s)
+        if self.marks.find(1, b + 1, e + 1) < 0:
+            return
+        t, n, j = self.more, len(s), b + 1
+        row = t.begin(t.kind(s[b]))
+        while j < e:
+            row = (row.get(s[j]) or t.step(row, s[j], t.kind(s[j])))[1]
+            j += 1
+        t = self.ends
+        row = t.row(row.kernel, row.beside)
+        while row is not None and j <= n:
+            c = s[j] if j < n else ""
+            matched, row = row.get(c) or t.step(row, c, t.kind(c) if c else _EDGE)
+            if matched and j > e:
+                raise NotSupported("%s with a pattern that matches in two ways, on text where R may not take the first match" % self.what)
+            j += 1
+        self.count(j - b + EACH)
 
     def search(self, s, at=0):
         if s is not self.text:

@@ -86,3 +86,7 @@ grepl("[a-c--]", "a")
 x <- c("a", "B", "s", "\\", "5", " ", "_"); grepl("[^[:alnum:]\\s]", x); grepl("[^a-cb]", x); grepl("[^a-zA-Z0-9]", x, ignore.case = TRUE); gsub("[^A-Za-z]", "", "a1 B2_c", ignore.case = TRUE)
 #-- regex-strsplit-anchored
 strsplit(c("aaxbb", "abc"), "^[a-w]*x"); strsplit("aab", "^a"); strsplit("a1b2", "^([a-z][0-9])?", perl = TRUE)
+#-- regex-two-ways
+gsub("^\\s+|\\s+$", "", c("  a b  ", "   ", "")); sub("(.*)=(.*)", "\\2", "a=b=c"); gsub("\\d+\\.?\\d*", "N", "1.5 and 22 or 3."); strsplit("bcx", "(b|c|cc)(b|c|cc)"); sub("(b|c|cc)(b|c|cc)", "<>", "bcx")
+#-- regex-two-ways-grepl
+grepl("(b|c|cc)(b|c|cc)", c("bccc", "b"))

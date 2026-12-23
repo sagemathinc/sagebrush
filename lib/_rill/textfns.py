@@ -553,31 +553,32 @@ def _empty_matches(s, fixed, perl):
 
 def _all_matches(rx, x, perl, ascii_only):
     """gregexpr() by a regular expression: counted, then built."""
-    total = most = 0
-    for s in x:
-        k = 0
-        for b, e, _ in () if s is None else rx.all(s):
-            k += 1
-            if b == e and perl and not s.isascii():
-                raise NotSupported("gregexpr(perl = TRUE) at an empty match in text that isn't ASCII")
-        total += max(1, k)
-        most = max(most, k)
-    g = rx.groups
-    with mem.reserve(len(x), "list", (2 * total * (1 + g), "integer"),
-                     extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + (MATCH_BYTES * most + 16 * total * g if g else 0) + rx.stack):
-        out = []
+    with mem.reserve(0, "character", extra_bytes=rx.stack):
+        total = most = 0
         for s in x:
-            if s is None:
-                out.append(_match([None], [None], False))
-                continue
-            at, lengths, rows = [], [], []
-            for b, e, m in rx.all(s):
-                at.append(b + 1)
-                lengths.append(e - b)
-                if g:
-                    rows.append(m)
-            out.append(_match(at or [-1], lengths or [-1], ascii_only, _captures(rows or [False], g) if g else None))
-        return RList(out)
+            k = 0
+            for b, e, _ in () if s is None else rx.all(s):
+                k += 1
+                if b == e and perl and not s.isascii():
+                    raise NotSupported("gregexpr(perl = TRUE) at an empty match in text that isn't ASCII")
+            total += max(1, k)
+            most = max(most, k)
+        g = rx.groups
+        with mem.reserve(len(x), "list", (2 * total * (1 + g), "integer"),
+                         extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + (MATCH_BYTES * most + 16 * total * g if g else 0)):
+            out = []
+            for s in x:
+                if s is None:
+                    out.append(_match([None], [None], False))
+                    continue
+                at, lengths, rows = [], [], []
+                for b, e, m in rx.all(s):
+                    at.append(b + 1)
+                    lengths.append(e - b)
+                    if g:
+                        rows.append(m)
+                out.append(_match(at or [-1], lengths or [-1], ascii_only, _captures(rows or [False], g) if g else None))
+            return RList(out)
 
 
 @_held("text")
@@ -842,36 +843,37 @@ def strsplit(sess, call, a):
             rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", fixed, perl, fold, wide=wide, share=share)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
-    # (Rill's own matchers each keep their states to the end)
-    stack = max([rx.stack for rx in rxs.values() if rx is not None and not rx.keeps], default=0) + sum(
-        rx.stack for rx in rxs.values() if rx is not None and rx.keeps)
-    for i, s in enumerate(x.data):
-        p = split[i % k]
-        if s is None or p is None:
-            count += 1
-        elif rxs[p] is not None:
-            count += sum(1 for _ in rxs[p].pieces(s))
-            chars += len(s)
-        else:
-            count += s.count(p) + 1 if p else len(s)
-            chars += len(s)
-    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n + stack):
-        out = []
+    # (a matcher that keeps its states keeps them to the end)
+    stacks = [(rx.keeps, rx.stack) for rx in rxs.values() if rx is not None]
+    stack = max([v for keeps, v in stacks if not keeps], default=0) + sum(v for keeps, v in stacks if keeps)
+    with mem.reserve(0, "character", extra_bytes=stack):
         for i, s in enumerate(x.data):
-            p = split[i % len(split)]
+            p = split[i % k]
             if s is None or p is None:
-                parts = [s]
+                count += 1
             elif rxs[p] is not None:
-                parts = [s[b:e] for b, e in rxs[p].pieces(s)]
-            elif not p:
-                parts = list(s)
+                count += sum(1 for _ in rxs[p].pieces(s))
+                chars += len(s)
             else:
-                # (R 4.5.3 drops one empty piece at the end, never one at the start: ",a," is "" "a")
-                parts = s.split(p)
-                if not parts[-1]:
-                    parts.pop()
-            out.append(chr_(parts))
-        return RList(out, _name_attrs(_names(x)))
+                count += s.count(p) + 1 if p else len(s)
+                chars += len(s)
+        with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n):
+            out = []
+            for i, s in enumerate(x.data):
+                p = split[i % len(split)]
+                if s is None or p is None:
+                    parts = [s]
+                elif rxs[p] is not None:
+                    parts = [s[b:e] for b, e in rxs[p].pieces(s)]
+                elif not p:
+                    parts = list(s)
+                else:
+                    # (R 4.5.3 drops one empty piece at the end, never one at the start: ",a," is "" "a")
+                    parts = s.split(p)
+                    if not parts[-1]:
+                        parts.pop()
+                out.append(chr_(parts))
+            return RList(out, _name_attrs(_names(x)))
 
 
 # ---------------------------------------------------------------- operators on a match vector

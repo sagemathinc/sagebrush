@@ -23,3 +23,5 @@ sub("é|éa", "-", "xéab"); regexpr("(é|a)+b", "xéaéb"); gsub("[é-ü]+|a", 
 gsub("foo|foobar", "-", "FooBar foo", ignore.case = TRUE)
 #-- follow-boundary
 sub("\\b(do|dog)\\b", "-", "dogs dog do"); grepl("\\<(do|dog)+\\>", c("dodog", "dogx"))
+#-- follow-perl-gives-up
+grepl("(\\w+\\s?)+$", c(paste0(strrep("word ", 40), "! ab"), "ab"), perl = TRUE)
