@@ -47,6 +47,7 @@
   "test_examples.py",
   "test_fft.py",
   "test_fft_audit3.py",
+  "test_fill_diagonal.py",
   "test_fill_wide_float.py",
   "test_flags.py",
   "test_flat_casts_and_protocols.py",

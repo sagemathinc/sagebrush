@@ -2062,6 +2062,21 @@ def triu_indices_from(arr, k=0):
     return triu_indices(arr.shape[-2], k, arr.shape[-1])
 
 
+def fill_diagonal(a, val, wrap=False):
+    if a.ndim < 2:
+        raise ValueError("array must be at least 2-d")
+    end = None
+    if a.ndim == 2:
+        step = a.shape[1] + 1
+        if not wrap:
+            end = a.shape[1] * a.shape[1]
+    else:
+        if _builtins.any([n != a.shape[0] for n in a.shape]):
+            raise ValueError("All dimensions of input must be of equal length")
+        step = 1 + _builtins.sum([a.shape[0] ** i for i in range(1, a.ndim)])
+    a.flat[:end:step] = val
+
+
 def diag_indices(n, ndim=2):
     # (as NumPy's: the same index array once per axis)
     idx = arange(n)
