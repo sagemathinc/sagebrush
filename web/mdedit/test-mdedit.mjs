@@ -231,6 +231,16 @@ if (!part || part === "api") {
   const links = await ev((ts) => ts.map((t) => { __e2.load(t); return __e2.c.querySelector("a")?.getAttribute("href") ?? "none"; }), ["[x](<java\tscript:alert(1)>)", "[x](\u0001javascript:alert(1))", "[x][r]\n\n[r]: \u0001javascript:alert(1)", "[x](JaVaScRiPt:alert(1))", "<javascript:alert(1)>", "[x](vbscript:a)", "[x](data:text/html,a)", "[x](https://a.b/c?d)", "[x](mailto:a@b.c)", "[x](#here)", "[x](a/b.md)"]);
   eq("addresses", links.join(" "), "none none none none none none none https://a.b/c?d mailto:a@b.c #here a/b.md");
   eq("a picture's odd name", await ev(() => { const was = __e2.o.file, asked = []; __e2.o.file = (n) => (asked.push(n), n === "a b.png" ? { url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", info: "" } : undefined); __e2.load("![p](attachment:100%.png) ![q](attachment:a%20b.png)"); __e2.o.file = was; return [asked.includes("100%.png"), [...__e2.c.querySelectorAll(".me-im")].map((x) => x.classList.contains("me-lost")).join()].join(); }), "true,true,false");
+  // a picture of another site is fetched only when asked for, unless the page says otherwise
+  const remote = await ev(async () => {
+    const src = "https://user@pics.invalid/a.png", D = document.createElement("div"), o = [], q = (e) => [...e.c.querySelectorAll(".me-im img")].map((x) => x.getAttribute("src") ?? "none").join();
+    document.body.append(D);
+    const A = new __e2.constructor(D, { value: `![p](${src}) x ![q](plots/b.png) ![r](c.png)`, picture: (s) => (s === "plots/b.png" ? "data:image/gif;base64,R0lGODlhAQABAAAAACw=" : null) }), B = new __e2.constructor(D, { value: `![p](${src})`, remote: true });
+    o.push(q(A), A.c.querySelector("button").textContent, A.c.querySelectorAll(".me-lost").length, q(B));
+    A.c.querySelector("button").click(); o.push(q(A).split(",")[0], A.c.querySelectorAll("button").length);
+    A.edit("type", (m) => { m.set(m.T.length); m.insert("z"); }); o.push(q(A).split(",")[0], A.value.endsWith("z"));
+    A.destroy(); B.destroy(); D.remove(); return o.join("|"); });
+  eq("a picture of another site", remote, "none,data:image/gif;base64,R0lGODlhAQABAAAAACw=,none|Show the picture from pics.invalid|1|https://user@pics.invalid/a.png|https://user@pics.invalid/a.png|0|https://user@pics.invalid/a.png|true");
   eq("link asked for, then gone", await ev(async () => { const D = document.createElement("div"); document.body.append(D); let go; const seen = [], A = new __e2.constructor(D, { value: "abc", ask: () => new Promise((ok) => (go = ok)), onChange: (t) => seen.push(t) }); A.m.a = 0; A.m.f = 3; A.askLink(); A.destroy(); go("https://x.y"); await new Promise((r) => setTimeout(r, 20)); D.remove(); return seen.length; }), 0);
   // formatted text from other pages: what is plain text there is plain text here
   const from = (h) => ev((h) => __me.editor.o.fromHtml(h), h);

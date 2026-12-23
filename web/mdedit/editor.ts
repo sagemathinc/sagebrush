@@ -40,6 +40,11 @@ export interface Options {
    *  the screen was there, if not as many pixels as it has. While it takes its time: `editor.adding` */
   addFile?(blob: Blob, about: { language?: string; width?: number }): string | null | Promise<string | null>;
   file?(name: string): { url?: string | null; info?: string } | undefined;
+  /** Pictures from other sites: true shows them at once; else each has a button that does, so its server doesn't learn that
+   *  the text was opened. */
+  remote?: boolean;
+  /** what to show for a picture with any other address, like "plots/a.png"; null: nothing is known of it */
+  picture?(src: string): string | null;
   openFile?(name: string, at: number, back: (text: string) => void): void;
   /** draws a formula into an element; false: it can't be read, and is shown as it was typed */
   math?(tex: string, display: boolean, into: HTMLElement): boolean | void;
@@ -69,6 +74,7 @@ export class Editor {
   down = false; leave = false; plainPaste = false;
   goal: number | null = null; // (where up and down aim)
   put: any[] | null = null;   // (the selection as last set or read)
+  shown = new Set<string>(); // (pictures of other sites asked for here)
   last: any = null; sel: any[] = []; refs = ""; refsAt = 0; drawn = 0;
   bar: HTMLElement | null = null; pop: any = null; shut: number | null = null;
   later: string | null = null; // (the text as it is elsewhere, come while an input method was at work)
@@ -469,14 +475,19 @@ export class Editor {
       el.onclick = () => this.o.openFile?.(id, el, (text) => { const n = now(); this.edit("file", (m) => { m.a = n.s; m.f = n.e; m.erase(); m.pasteCode(text); }); });
     } else {
       el.classList.add("me-im");
-      const img = h("img"), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : /^(https?:|data:image\/)/i.test(x.src) ? x.src : null;
+      const img = h("img"), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : /^(https?:|data:image\/)/i.test(x.src) ? x.src : this.o.picture?.(x.src) ?? null;
+      const held = /^https?:/i.test(x.src) && !this.o.remote && !this.shown.has(x.src);
       img.alt = x.alt; img.draggable = false;
-      if (src) img.src = src; else el.classList.add("me-lost");
+      if (held) {
+        el.classList.add("me-held");
+        const show = btn(`Show the picture from ${/^https?:\/\/([^/?#]*)/i.exec(x.src)[1].replace(/^.*@/, "")}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
+        el.append(ui(show));
+      } else if (src) img.src = src; else el.classList.add("me-lost");
       if (x.width) img.style.width = /^\d+$/.test(x.width) ? x.width + "px" : x.width;
       img.onload = () => this.show(true);
       const grip = h("i", "me-grip"), size = h("em", "me-size");
       el.append(img, grip, size);
-      el.onmousedown = (e) => { if (e.button || e.target === grip) return; e.preventDefault(); const n = now(); this.go(n.s, n.e); };
+      el.onmousedown = (e) => { if (e.button || e.target === grip || e.target.closest("button")) return; e.preventDefault(); const n = now(); this.go(n.s, n.e); };
       grip.onpointerdown = (e) => {
         e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
         const z = this.zoom(), x0 = e.clientX, w0 = img.offsetWidth, max = this.c.clientWidth - 8;
