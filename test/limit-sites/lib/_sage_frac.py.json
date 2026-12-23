@@ -4,6 +4,11 @@
   "owner": "number theory",
   "reason": "dispatch for the maximal ideal predicate in ZZ, no resource check"
  },
+ "lib/_sage_frac.py :: _approximate_meet :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "fractions",
+  "reason": "no common field (another variable, another kind of number): the caller's own rules decide, as Sage's coercion; not a resource limit"
+ },
  "lib/_sage_frac.py :: _divisible_mod :: S.charge(budget, w * (len(a) + len(b)) * (n.bit_length() + 2 * len(a) + 3), refuse) #0": {
   "class": "3",
   "disposition": {
