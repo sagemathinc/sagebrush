@@ -1305,6 +1305,19 @@ def _keep_wide_sums(R, sums, k, d):
     return R if kept is plain else _Wide(R.m * np.where(plain != 0, kept / np.where(plain != 0, plain, 1.0), 1.0), R.e)
 
 
+# (the largest 1-norm the degree 13 approximant is used for: Higham 2005)
+def _expm_complex(A):
+    """exp(A) of a complex A, finite and not diagonal: the real exponential of the matrix of twice the size with
+    [[re, -im], [im, re]] for each entry (entry by entry, not in four blocks: a triangular A stays nearly so)"""
+    n = A.shape[0]
+    B = np.empty((2 * n, 2 * n))
+    B[::2, ::2] = B[1::2, 1::2] = A.real
+    B[1::2, ::2] = A.imag
+    B[::2, 1::2] = -A.imag
+    E = _expm_one(B, bool(np.tril(B, -1).any()), bool(np.triu(B, 1).any()), True)
+    return E[::2, ::2] + 1j * E[1::2, ::2]
+
+
 def _expm_one(A, below, above, finite):
     """exp(A), told whether A has nonzero entries below and above its diagonal,
     and only finite ones"""
@@ -1312,10 +1325,10 @@ def _expm_one(A, below, above, finite):
         return np.diag(np.exp(np.diag(A))).astype(A.dtype)
     if not finite:
         return np.full(A.shape, np.nan, dtype=A.dtype)
-    if not above and A.dtype.kind != "c":
-        return _expm_one(A.T, above, below, finite).T
     if A.dtype.kind == "c":
-        raise _unsupported("expm of a complex matrix that isn't diagonal")
+        return _expm_complex(A) if A.imag.any() else _expm_one(A.real, below, above, True)
+    if not above:
+        return _expm_one(A.T, above, below, finite).T
     triangular = not below
     if A.shape[0] == 2 and not triangular:
         R = _expm_2x2(*A.ravel().tolist())
