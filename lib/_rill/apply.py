@@ -45,6 +45,11 @@ def _data(value, caller):
         from .dates import elements, is_time
         if is_time(value):
             return elements(value)
+    if type(value) is RList and value.attrs and "class" in value.attrs:
+        from .frames import is_df
+        if is_df(value):
+            # (a data frame is the list of its columns)
+            return RList(value.data, {"names": value.attrs["names"]})
     if caller != "Filter":
         value = _bare(value)
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
@@ -809,6 +814,13 @@ def _filter(sess, call, vals, callback):
         n, m = len(values), sum(map(len, flags))
         with mem.reserve(m, kind, (m, "integer"), (m, "list"), (0 if names is None else m, "character")):
             at = [i for i, e in enumerate(itertools.chain.from_iterable(flags)) if e]
+            from .frames import is_df
+            if is_df(x):
+                # (x[these], a data frame, R 4.5.3)
+                if at and at[-1] >= n:
+                    raise NotSupported("Filter() with a function that returns several values, on a data frame")
+                from .dfops import picked
+                return picked(x, at)
             selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
             attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
             return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
@@ -854,6 +866,11 @@ def _apply(sess, call, vals, extra):
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
     x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
+    if type(x) is RList and x.attrs and "class" in x.attrs:
+        from .frames import is_df
+        if is_df(x):
+            from .dfops import as_matrix
+            x = as_matrix(sess, x)
     shape = dims(x)
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:

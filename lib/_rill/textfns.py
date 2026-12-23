@@ -2,28 +2,35 @@
 and strsplit, as R 4.5.3 behaves (black box: rill-tests/str/). A first-use module: Rill's start doesn't carry it
 (base._lazy).
 
-No regular expressions: a pattern is searched for as plain text. That is what fixed = TRUE means, and what any pattern
-without a character special in either of R's dialects means (SPECIAL). Every other pattern, and ignore.case = TRUE, is
-refused (NotSupported), before any argument runs where the call shows it (preflight).
+A pattern is searched for as plain text where fixed = TRUE says so, and where it has no character special in either of
+R's dialects (SPECIAL).  Every other pattern, and ignore.case = TRUE, is a regular expression (regex.py) in grepl, grep,
+sub, gsub and strsplit, and refused in regexpr and gregexpr.  What is refused (NotSupported) is refused before any
+argument runs where the call shows it (preflight).
 
 Memory (design §8.5): each result is measured with running counts, its peak reserved, then built. Every search is
-str.find, count, replace or split, linear in the text.
+str.find, count, replace or split, linear in the text, or a regular expression whose work regex.py bounds.
 """
 
 import bisect
+import itertools
 
 from . import mem
 from .args import TEXT_FORMAL
 from .eval import NotSupported, RError
 from .strings import CHAR_BYTES, _as_chars, _ints
-from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, chr_, has_class, int_, lgl
+from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, Sym, chr_, has_class, int_, lgl
 
 # (every character that is special somewhere in R's default dialect or in perl = TRUE's; "]" and "}", special only
 # after their opening ones, are refused with them)
 SPECIAL = frozenset("\\.|()[]{}^$*+?")
+# (a longer pattern is an error in R 4.5.3's default dialect, "Out of memory": measured, more than 1,463 characters in
+# sub() and strsplit(), 2,559 in grepl(); a few less with groups around them)
+LONGEST = 1400
 _INT_MAX = 2147483647
+# (the functions that take regular expressions)
+REGEX = frozenset(("grepl", "grep", "sub", "gsub", "strsplit"))
 # the host's bytes for one vector of a list result beyond its elements (its object and its list), and for one with
-# gregexpr()'s attributes (their dict and the match.length vector)
+# gregexpr()'s attributes (their dict and the match.length vector): 129 and 430 measured
 VECTOR_BYTES = 256
 MATCH_BYTES = 768
 # what an integer of its own can take beyond mem's allowance for one: 40 bytes with its place in a list, which holds
@@ -49,9 +56,37 @@ def _text(v, what):
     return out
 
 
+def _levels(v):
+    """A factor's levels, None for any other value: unclass() leaves the levels of what is a factor no more."""
+    levels = v.attrs.get("levels") if has_class(v, "factor") else None
+    return levels.data if isinstance(levels, RVector) and levels.type == "character" else None
+
+
+def _by_levels(v):
+    """v's levels where R searches those and not the elements: a factor's with fewer levels than elements (R 4.5.3:
+    a level that isn't ASCII then counts, one that no element has too)."""
+    levels = _levels(v)
+    return levels if levels is not None and len(levels) < len(v.data) else ()
+
+
+def _wide(texts):
+    return any(s is not None and not s.isascii() for s in texts)
+
+
 def _longest(v, n):
-    """The length of the longest of v's first n strings, 0 where v isn't character."""
-    return max((len(s) for s in v.data[:n] if s is not None), default=0) if getattr(v, "type", "") == "character" else 0
+    """The length of the longest of the texts of v's first n elements that are there as strings: a character vector's,
+    a factor's levels, a list's single strings."""
+    if not isinstance(v, (RVector, RList)):
+        return 0
+    data = itertools.islice(v.data, n)
+    if isinstance(v, RList):
+        data = (e.data[0] for e in data if isinstance(e, RVector) and e.type == "character" and len(e.data) == 1)
+    elif v.type != "character":
+        levels = _levels(v)
+        if levels is None:
+            return 0
+        data = (levels[k - 1] for k in data if k is not None and 0 < k <= len(levels))
+    return max((len(s) for s in data if s is not None), default=0)
 
 
 def _held(*params):
@@ -67,6 +102,7 @@ def _held(*params):
             if not vs and wide < 4096:
                 return f(sess, call, a)
             with mem.reserve(0, "character", *[(len(v.data), "character") for v in vs],
+                             # (4 kB more than the copy measured, in frames and the search's own table)
                              extra_bytes=(wide + 8192 if wide >= 4096 else 0)
                              + sum(mem.text_extra(v) for v in vs)):
                 return f(sess, call, a)
@@ -96,14 +132,26 @@ def _options(sess, call, a, fn):
         for name, on in (("ignore.case", fold), ("perl", perl)):
             if on:
                 sess.warn("argument '%s = TRUE' will be ignored" % name, call)
-    elif fold:
+    elif fold and fn not in REGEX:
         raise NotSupported("%s(ignore.case = TRUE)" % fn)
-    return fixed, perl
+    return fixed, perl, fold and not fixed
 
 
 def _check_plain(p, fixed, fn):
-    if not fixed and p is not None and not SPECIAL.isdisjoint(p):
+    if not fixed and p is not None and fn not in REGEX and not SPECIAL.isdisjoint(p):
         raise NotSupported("regular expressions in %s() (only plain text, or fixed = TRUE)" % fn)
+    if not fixed and p is not None and len(p) > LONGEST and SPECIAL.isdisjoint(p):
+        raise NotSupported("%s() with a pattern of more than %d characters" % (fn, LONGEST))
+
+
+def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False, share=1):
+    """Pattern p as a regular expression for texts, None where plain text search does."""
+    if fixed or p is None or not fold and SPECIAL.isdisjoint(p):
+        return None
+    if not p:
+        return None
+    from . import regex
+    return regex.build(sess, call, p, texts, fn, perl, fold, groups, wide, share)
 
 
 def _first(sess, call, a, name, fn, fixed=True, na_error=False):
@@ -129,6 +177,8 @@ def _constant(call, plan, name):
     if name not in plan:
         return MISSING
     v = call.args[plan.index(name)][1]
+    if isinstance(v, Sym) and v.name in ("T", "F"):
+        return lgl([v.name == "T"])  # (as good as constants: a call that gives them another value may be refused early)
     return v if isinstance(v, RVector) or v is NULL else None
 
 
@@ -146,12 +196,22 @@ def preflight(call, plan):
         raise NotSupported("%s(useBytes = TRUE)" % fn)
     if shown("fixed") is not False:
         return
-    if shown("ignore.case"):
+    fold = shown("ignore.case")
+    if fold and fn not in REGEX:
         raise NotSupported("%s(ignore.case = TRUE)" % fn)
-    p = _constant(call, plan, key)
+    p, perl = _constant(call, plan, key), shown("perl")
     if isinstance(p, RVector):
-        for s in _text(p, "%s(%s =)" % (fn, key)):
+        r = _constant(call, plan, "replacement") if fn in ("sub", "gsub") else MISSING
+        groups = isinstance(r, RVector) and r.type == "character" and any(s and "\\" in s for s in r.data[:1])
+        ps = _text(p, "%s(%s =)" % (fn, key))[:None if fn == "strsplit" else 1]
+        wide = _wide(ps) or isinstance(r, RVector) and r.type == "character" and _wide(r.data[:1])
+        for s in ps:
             _check_plain(s, False, fn)
+            if s and fn in REGEX and None not in (perl, fold) and (fold or not SPECIAL.isdisjoint(s)):
+                from . import regex
+                regex.check(s, fn, perl, fold, groups, min(25, len(set(ps))), wide)
+            elif s and fold and not s.isascii():
+                raise NotSupported("%s() with case ignored, in text that isn't ASCII" % fn)
 
 
 def _kept(v):
@@ -324,27 +384,42 @@ def strtoi(sess, call, a):
 
 # ---------------------------------------------------------------- grepl, grep, sub, gsub
 
+def _search(sess, call, v, p, x, fn, *options):
+    """_regex() for grepl() and grep() on v, whose text is x."""
+    try:
+        return _regex(sess, call, p, x, fn, *options, wide=_wide(_by_levels(v)))
+    except RError as err:
+        if _by_levels(v) and err.message.startswith("invalid regular expression"):
+            # (R 4.5.3's message names a call of its own there)
+            raise NotSupported("%s() with an invalid pattern on a factor" % fn) from None
+        raise
+
+
 @_held("x")
 def grepl(sess, call, a):
-    fixed, _ = _options(sess, call, a, "grepl")
+    fixed, perl, fold = _options(sess, call, a, "grepl")
     p, x = _first(sess, call, a, "pattern", "grepl", fixed), _text(a["x"], "grepl()")
+    rx = _search(sess, call, a["x"], p, x, "grepl", fixed, perl, fold)
     # (a list grown one element at a time holds up to an eighth more)
-    with mem.reserve(len(x), "logical", extra_bytes=len(x) + 1024):
+    with mem.reserve(len(x), "logical", extra_bytes=len(x) + 1024 + (rx.stack if rx is not None else 0)):
+        if rx is not None:
+            return lgl([s is not None and rx.search(s) is not None for s in x])
         return lgl([None if p is None else s is not None and p in s for s in x])
 
 
 @_held("x")
 def grep(sess, call, a):
-    fixed, _ = _options(sess, call, a, "grep")
+    fixed, perl, fold = _options(sess, call, a, "grep")
     value, invert = _flag(a, "value", "grep"), _flag(a, "invert", "grep")
     p, x, names = _first(sess, call, a, "pattern", "grep", fixed), _text(a["x"], "grep()"), _names(a["x"])
-    n = len(x)
+    n, rx = len(x), _search(sess, call, a["x"], p, x, "grep", fixed, perl, fold)
+    found = (lambda s: p in s) if rx is None else lambda s: rx.search(s) is not None
     # (an NA pattern: NA for every element, whatever invert; an NA element matches nothing)
     # (the places found, and grep()'s own positions, one more each: two lists of n integers of their own)
     held = [(n, "integer")] + ([(n, "character")] if value and names is not None else [])
     with mem.reserve(n, "character" if value else "integer", *held,
-                     extra_bytes=(INT_EXTRA if value else 32 + 2 * INT_EXTRA) * n):
-        at = [i for i, s in enumerate(x) if p is None or (s is not None and p in s) != invert]
+                     extra_bytes=(INT_EXTRA if value else 32 + 2 * INT_EXTRA) * n + (rx.stack if rx is not None else 0)):
+        at = [i for i, s in enumerate(x) if p is None or (s is not None and found(s)) != invert]
         if not value:
             return int_([None if p is None else i + 1 for i in at])
         return chr_([None if p is None else x[i] for i in at],
@@ -368,16 +443,94 @@ def _replacement(r, perl):
         i = j + 2
 
 
+def _template(r, perl):
+    """A replacement as its parts in order: text, or (a group's number, the case it takes: "U", "L" or None)."""
+    out, i, case = [], 0, None
+    while True:
+        j = r.find("\\", i)
+        if j < 0:
+            j = len(r)
+        if j > i:
+            out.append(r[i:j])
+        if j == len(r):
+            return out
+        c = r[j + 1:j + 2]
+        if "1" <= c <= "9":
+            out.append((int(c), case))
+        elif perl and c in ("U", "L", "E") and c:
+            case = None if c == "E" else c
+        elif c:
+            out.append(c)
+        i = j + 2
+
+
+def _cased(s, case):
+    """s in upper or lower case, character by character, as \\U and \\L make it."""
+    if case is None:
+        return s
+    if not s.isascii():
+        raise NotSupported("\\%s of text that isn't ASCII" % case)
+    return s.upper() if case == "U" else s.lower()
+
+
+def _replace(rx, x, r, perl, every, attrs):
+    """sub() and gsub() by a regular expression: the matches are gone through twice, to measure and to build."""
+    n_r = 0 if r is None else len(r)
+    with mem.reserve(0, "character", (n_r + 1, "character"), extra_bytes=rx.stack):
+        parts = [] if r is None else _template(r, perl)
+        plain = sum(len(t) for t in parts if isinstance(t, str))
+        refs = [t for t in parts if not isinstance(t, str) and t[0] <= rx.groups]
+        total = longest = most = 0
+        if r is not None:
+            for s in x:
+                size = count = 0
+                for b, e, m in () if s is None else rx.matches(s, every):
+                    count += 1
+                    size += plain - (e - b)
+                    for g, _ in refs:
+                        i, j = m.span(g)
+                        size += j - i
+                if count:
+                    total += len(s) + size
+                    longest = max(longest, len(s) + size)
+                    most = max(most, count)
+        # (one string's pieces at a time: for each match the text before it and the replacement)
+        with mem.reserve(len(x), "character", (2 * most + 1, "character"),
+                         extra_bytes=CHAR_BYTES * (total + 2 * longest)):
+            if longest > _INT_MAX:
+                raise NotSupported("strings longer than 2^31 - 1 characters")
+            out = []
+            for s in x:
+                if s is None:
+                    out.append(None)
+                    continue
+                if r is None:
+                    out.append(s if rx.search(s) is None else None)
+                    continue
+                pieces, at = [], 0
+                for b, e, m in rx.matches(s, every):
+                    pieces.append(s[at:b])
+                    pieces.append("".join([t if isinstance(t, str) else _cased(m.group(t[0]) or "", t[1])
+                                           for t in parts if isinstance(t, str) or t[0] <= rx.groups]))
+                    at = e
+                out.append(s if not pieces else "".join(pieces) + s[at:])
+            return chr_(out, attrs)
+
+
 def _substitute(fn, every):
     @_held("x")
     def run(sess, call, a):
-        fixed, perl = _options(sess, call, a, fn)
+        fixed, perl, fold = _options(sess, call, a, fn)
         p = _first(sess, call, a, "pattern", fn, fixed)
         r = _first(sess, call, a, "replacement", fn)
         x, attrs = _text(a["x"], fn + "()"), _kept(a["x"])
         if fixed and p == "":
             raise RError("zero-length pattern", call)
         escapes = 0 if fixed or r is None else r.count("\\")
+        rx = _regex(sess, call, p, x, fn, fixed, perl, fold, groups=bool(escapes),
+                    wide=r is not None and not r.isascii() or _wide(_by_levels(a["x"])))
+        if rx is not None:
+            return _replace(rx, x, r, perl, every, attrs)
         with mem.reserve(0, "character", (2 * escapes, "character"),
                          extra_bytes=2 * CHAR_BYTES * len(r) if escapes else 0):
             if escapes:
@@ -424,10 +577,10 @@ def _match(at, lengths, ascii_only):
 
 
 def _match_args(sess, call, a, fn):
-    fixed, perl = _options(sess, call, a, fn)
+    fixed, perl, _ = _options(sess, call, a, fn)
     p = _first(sess, call, a, "pattern", fn, fixed, na_error=True)
     x = _text(a["text"], fn + "()")
-    return p, x, fixed, perl, p.isascii() and all(s is None or s.isascii() for s in x)
+    return p, x, fixed, perl, p.isascii() and not _wide(x) and not _wide(_by_levels(a["text"]))
 
 
 @_held("text")
@@ -501,7 +654,7 @@ def _cut(s, first, last):
 def _pieces(s, at, lengths, invert):
     """The pieces regmatches() makes of one string for its gregexpr() matches, each (start, end), None for NA:
     the matches; with invert TRUE what is between them; with invert NA (None) both in turn."""
-    if not at or min((p for p in at if p is not None), default=1) < 1 and list(at) != [-1]:
+    if not at or min((p for p in at if p is not None), default=1) < 1 and (len(at) > 1 or at[0] != -1):
         raise NotSupported("regmatches() with match data other than regexpr()'s or gregexpr()'s")
     if at[0] is None or at[0] == -1:
         if len(at) > 1:
@@ -577,37 +730,79 @@ def regmatches(sess, call, a):
 
 @_held("split")
 def strsplit(sess, call, a):
-    fixed, _ = _options(sess, call, a, "strsplit")
+    fixed, perl, fold = _options(sess, call, a, "strsplit")
     x = a["x"]
     split = _text(a["split"], "strsplit(split =)") or [""]
     if isinstance(x, RVector) and x.type == "character":
-        for s in split[:len(x.data)]:
+        for s in itertools.islice(split, len(x.data)):
             _check_plain(s, fixed, "strsplit")
     else:
         raise RError("non-character argument", call)
-    n, count, chars = len(x.data), 0, 0
-    for i, s in enumerate(x.data):
-        p = split[i % len(split)]
-        if s is None or p is None:
-            count += 1
-        else:
-            count += s.count(p) + 1 if p else len(s)
-            chars += len(s)
-    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n):
-        out = []
-        for i, s in enumerate(x.data):
-            p = split[i % len(split)]
-            if s is None or p is None:
-                parts = [s]
-            elif not p:
-                parts = list(s)
+    # (the texts of each split, a place each in a list that can hold an eighth more; for each different split an entry
+    # in a dict, and for each one that has texts a list and an entry in another)
+    n = len(x.data)
+    kinds = _kinds(split)
+    with mem.reserve(0, "character", extra_bytes=10 * n + 200 * kinds + 312 * min(kinds, n)):
+        return _split(sess, call, x, split, (fixed, perl, fold), min(25, kinds))
+
+
+def _kinds(split):
+    """How many different strings split has. The set that counts them is reserved for a number of them that grows as
+    needed: at most 48 bytes each at these sizes, and 131 for any other number (measured, CPython 3.14)."""
+    most = 4096
+    while True:
+        with mem.reserve(0, "character", extra_bytes=min(64 * most, 160 * len(split))):
+            seen = set()
+            for s in split:
+                seen.add(s)
+                if len(seen) > most:
+                    break
             else:
-                # (R 4.5.3 drops one empty piece at the end, never one at the start: ",a," is "" "a")
-                parts = s.split(p)
-                if not parts[-1]:
-                    parts.pop()
-            out.append(chr_(parts))
-        return RList(out, _name_attrs(_names(x)))
+                return len(seen)
+        most *= 4
+
+
+def _split(sess, call, x, split, options, share):
+    n, count, chars, k = len(x.data), 0, 0, len(split)
+    rxs, texts = {}, {}
+    for i, s in enumerate(x.data):
+        texts.setdefault(split[i % k], []).append(s)
+    wide = _wide(split) or _wide(x.data)
+    for p in split:
+        # (R 4.5.3 reads every pattern, one with no text of its own too)
+        if p not in rxs:
+            rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", *options, wide=wide, share=share)
+            if len(rxs) > 25 and rxs[p] is not None:
+                raise NotSupported("strsplit() with over 25 different patterns")
+    stack = max((rx.stack for rx in rxs.values() if rx is not None), default=0)
+    with mem.reserve(0, "character", extra_bytes=stack):
+        for i, s in enumerate(x.data):
+            p = split[i % k]
+            if s is None or p is None:
+                count += 1
+            elif rxs[p] is not None:
+                count += sum(1 for _ in rxs[p].pieces(s))
+                chars += len(s)
+            else:
+                count += s.count(p) + 1 if p else len(s)
+                chars += len(s)
+        with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * chars + VECTOR_BYTES * n):
+            out = []
+            for i, s in enumerate(x.data):
+                p = split[i % len(split)]
+                if s is None or p is None:
+                    parts = [s]
+                elif rxs[p] is not None:
+                    parts = [s[b:e] for b, e in rxs[p].pieces(s)]
+                elif not p:
+                    parts = list(s)
+                else:
+                    # (R 4.5.3 drops one empty piece at the end, never one at the start: ",a," is "" "a")
+                    parts = s.split(p)
+                    if not parts[-1]:
+                        parts.pop()
+                out.append(chr_(parts))
+            return RList(out, _name_attrs(_names(x)))
 
 
 # ---------------------------------------------------------------- operators on a match vector
