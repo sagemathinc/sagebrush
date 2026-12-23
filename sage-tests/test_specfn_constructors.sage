@@ -364,3 +364,16 @@ for k in QQ, ZZ:
         v[1] = 3
         print("assigned", name, v, ~v[1], v.parent() == VectorSpace(F, 2))
 print("decimals", tried(lambda: ZZ['t'](1.5)), tried(lambda: Frac(ZZ['t'])(1.5)), ZZ['t'](2.0), Frac(QQ['t'])(1.5))
+# In place: a new vector, and the old one unchanged.
+for v, w in (vector([1,2]), vector([3,4])), (vector(QQ,[1,2]), vector([1/2,4])), (vector([S,2]), vector([3,4])), (vector(GF(7),[1,2]), vector(GF(7),[3,6])), (vector([3,4]), vector(c.parent(),[1,c])), (Frac(QQ['t']).gen()*vector([1,2]), vector([3,4])):
+    u = v; u += w
+    x = v; x -= w
+    y = v; y *= 2
+    print("in place", u, x, y, v)
+u = vector([1,2])
+def plus(u, w):
+    u += w
+    return u
+print("in place unequal", tried(lambda: plus(u, vector([1,2,3]))), u)
+z = vector([2,4]); y = z; z /= 2
+print("in place quotient", z, y)

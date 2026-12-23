@@ -435,6 +435,19 @@ class Vector(list):
                 x = R(x)
         list.__setitem__(self, i, x)
 
+    # in place: the vector operations, giving a new vector as in Sage, never list concatenation or repetition
+    def __iadd__(self, other):
+        """
+        EXAMPLES::
+
+            sage: v = vector([1, 2]); w = v; v += vector([3, 4]); v, w
+            ((4, 6), (1, 2))
+        """
+        return self + other
+
+    def __imul__(self, other):
+        return self * other
+
     def __iter__(self):
         if self._ring is _sa().QQ:
             return map(_qq_entry, list.__iter__(self))

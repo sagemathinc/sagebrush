@@ -61,4 +61,5 @@ if __name__ == "__main__":
         ("spaces", fault("matrix._AmbientOther.__eq__", " and self._R == other._R", "")),
         ("spaces", fault("matrix._AmbientOther.__hash__", "hash((self._R, self._n))", "id(self)")),
         ("decimals", fault("poly.PolynomialRing_.__call__", "if self._base is ZZ and f.parent() is not self:", "if False:")),
+        ("in place", fault("matrix.Vector.__iadd__", "return self + other", "return list.__iadd__(self, other)")),
     ])
