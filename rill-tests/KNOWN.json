@@ -515,21 +515,6 @@
    "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
    "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
   },
-  "rill-tests/graphics/test_3.R#barplot-overflow-span": {
-   "class": "not-implemented",
-   "reason": "A5 graphics cannot draw barplot() when subtracting the finite value limits overflows.",
-   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
-  },
-  "rill-tests/graphics/test_3.R#barplot-subnormal-span": {
-   "class": "not-implemented",
-   "reason": "A5 graphics cannot draw barplot() with a subnormal value span that underflows when divided into ticks.",
-   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
-  },
-  "rill-tests/graphics/test_3.R#boxplot-formula-environment-values": {
-   "class": "not-implemented",
-   "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
-   "sha256": "99062bdb6297a1e3150fddc25ddae677d5dc03502e3719305c5de3ca6906624d"
-  },
   "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
    "class": "not-implemented",
    "reason": "arguments a builtin never uses are evaluated before it runs, then refused: lazy arguments, with closures (A1.3)",
@@ -927,8 +912,8 @@
   },
   "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-in-function": {
    "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "8be3cdc8406cb915c55123d4e8de0cee30ae5b4b65e97d5d850fbedc57f3c33c"
+   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message and the frames the same",
+   "sha256": "db97d56247b59c88d15f0249f2df4130355592aaa03b2351981a2a48c5ec1aa7"
   },
   "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-later": {
    "class": "internal-call",
@@ -979,6 +964,41 @@
    "class": "not-implemented",
    "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
    "sha256": "0d33b89a40c3e4422ea7085b2d85c3d006534ad4bd1e2eaff5b161f6cdc0355a"
+  },
+  "rill-tests/apply/test_2.R#with-callback-of-the-callers-name": {
+   "class": "not-implemented",
+   "reason": "R finds lapply()'s own i there; an expression naming one of its variables is refused (A1.4)",
+   "sha256": "363bcc39401eae732829f00566be12fc9abbebcedf71680f768daf194c24117e"
+  },
+  "rill-tests/apply/test_2.R#not-of-a-numeric-array-times-two": {
+   "class": "not-implemented",
+   "reason": "R keeps the names attribute of ! of a numeric array in arithmetic; refused (A1.4)",
+   "sha256": "74d8278dc68578c1fa2ca31467673dd62135127a2580bbe8bc433041f832ec61"
+  },
+  "rill-tests/dplyr/test_6.R#injection-refused": {
+   "class": "not-implemented",
+   "reason": "rlang's injection operator !! is refused, never read as two negations (A2)",
+   "sha256": "986468436bd7f888da781f72ca94317a873b52ccdf2d23d03de44234cf06c997"
+  },
+  "rill-tests/dplyr/test_6.R#embrace-refused": {
+   "class": "not-implemented",
+   "reason": "rlang's {{ }} is refused, never read as a block in a block (A2)",
+   "sha256": "f0f76484d1c41a2301308cef2c5b119159f0b978ae1b4fb46a3bcd7892de9f9e"
+  },
+  "rill-tests/graphics/test_3.R#barplot-overflow-span": {
+   "class": "not-implemented",
+   "reason": "A5 graphics cannot draw barplot() when subtracting the finite value limits overflows.",
+   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+  },
+  "rill-tests/graphics/test_3.R#barplot-subnormal-span": {
+   "class": "not-implemented",
+   "reason": "A5 graphics cannot draw barplot() with a subnormal value span that underflows when divided into ticks.",
+   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+  },
+  "rill-tests/graphics/test_3.R#boxplot-formula-environment-values": {
+   "class": "not-implemented",
+   "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
+   "sha256": "99062bdb6297a1e3150fddc25ddae677d5dc03502e3719305c5de3ca6906624d"
   },
   "rill-tests/apply/test_22276.R#map-simplify-error": {
    "class": "internal-call",

@@ -26,10 +26,10 @@ ALONE_IN_FRAME = frozenset(("stop", "warning"))
 # builtins that aren't primitives in R, and that Session._r_closure doesn't tell from one
 CLOSURES = frozenset(("bzfile", "fifo", "gzcon", "gzfile", "pipe", "stop", "unz", "url", "xzfile", "zstdfile"))
 # the closure-in-R builtins whose Callback runs what it yields under the frames it names (Callback.frame_names)
-NAMED_FRAMES = frozenset(("lapply", "sapply", "vapply", "Map", "mapply", "isFALSE", "do.call", "local", "eval",
+NAMED_FRAMES = frozenset(("apply", "lapply", "sapply", "vapply", "Map", "mapply", "isFALSE", "do.call", "local", "eval",
                           "stopifnot", "message", "identical", "ifelse", "match.arg"))
 # (of these, the ones that force an argument under other frames than they call their function: match.fun's)
-APPLIES = frozenset(("lapply", "sapply", "vapply", "Map", "mapply", "isFALSE"))
+APPLIES = frozenset(("apply", "lapply", "sapply", "vapply", "Map", "mapply", "isFALSE"))
 # the evaluator's own handlers: tryCatch()'s frames around expr, those its handler function is called from, and the
 # one its error = argument is evaluated in; and Recall()'s own, left by a tail call (invocation)
 HANDLER_FRAMES = {"catching": 4, "catch_error": 4, "handler": 3, "error_handler": 1, "recall": 1}

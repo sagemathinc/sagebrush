@@ -2,7 +2,6 @@
 
 from . import mem
 from .eval import NotSupported
-from .seqrep import _by, _method_call, _scalar, _seq_error
 from .values import has_class
 from .vecops import _is_na, _order_error
 
@@ -11,6 +10,7 @@ def factor_by(sess, from_, to, by, call):
     """seq(from, to, by) with a factor by: the warning that it has no quotient, then the error for one (R 4.5.3:
     seq(1, 2, by = factor(1)) is "invalid '(to - from)/by'").  R's warning also names a call of its own; Rill's
     names none.  A factor end is refused."""
+    from .seqs import _method_call, _scalar, _seq_error
     mc = _method_call(call, "seq.default")
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)
     b = 1.0 if to is None else _scalar(to, "to", mc)
@@ -19,7 +19,8 @@ def factor_by(sess, from_, to, by, call):
         return
     if has_class(from_, "factor") or has_class(to, "factor"):
         raise NotSupported("seq() with by and a factor end")
-    _by(by, mc)
+    if len(by.data) != 1:
+        _scalar(by, "by", mc)
     sess.warn("'/' is not meaningful for ordered factors" if has_class(by, "ordered") else
               "\u2018/\u2019 not meaningful for factors", caller=False)
     raise _seq_error("invalid '(to - from)/by'", call)

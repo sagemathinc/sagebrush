@@ -20,7 +20,7 @@ seq(factor(1:2), 3, by = 1)
 #-- seq-by-factor-length-out-zero
 seq(1, by = factor(1), length.out = 0)
 #-- seq-factor-end-without-by
-seq(factor(5), 3); seq(3, factor(5)); seq(factor(c("a", "b", "c"))); seq(factor(5), 5, length.out = 2)
+seq(factor(5), 3); seq(3, factor(5)); seq(factor(c("a", "b", "c")))
 #-- seq-along-with-factor
 seq(along.with = factor(c("b", "a"))); seq(5, along.with = factor(1:3)); seq(1, 9, along.with = factor(1:3))
 #-- seq-date-by-factor

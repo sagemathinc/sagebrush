@@ -7,7 +7,7 @@ plain name), so search() lists it at its position."""
 
 import collections
 
-from .eval import DATASETS, NotSupported, RError, _Promise, force_arg, LazyArg
+from .eval import DATASETS, NotSupported, RError, _Promise, force_arg, LazyArg, plain_error
 from .values import NULL, RBuiltin, RClosure, REnv, RList, RVector, Sym
 
 
@@ -198,9 +198,7 @@ def position(sess, x, call, what):
             return RError(message, call)
         if what not in ("get()", "assign()", "ls()", "rm()", "exists()"):
             return NotSupported("%s of this search path entry" % what)
-        err = RError(message)
-        err.contextualized = True  # (no header: R's names a call of its own)
-        return err
+        return plain_error(message)
     if x is NULL:
         raise error("using 'as.environment(NULL)' is defunct")
     if isinstance(x, RList):

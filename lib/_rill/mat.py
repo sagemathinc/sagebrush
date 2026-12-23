@@ -334,6 +334,7 @@ def bind(sess, call, args, cols):
     then); otherwise it is dropped, though its type still counts.  The whole peak is reserved before anything
     is copied (§8.5)."""
     from .base import coerce
+    from .eval import argument_expr
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":
@@ -343,7 +344,9 @@ def bind(sess, call, args, cols):
         if v is not NULL:
             _atomic(v, "cbind/rbind")
         if tag is None:
-            e = call.args[i][1]
+            e = argument_expr(call.args[i][1])
+            if e is None:
+                raise NotSupported("cbind/rbind() called by this function")
             tag = e.name if isinstance(e, Sym) else None
         parts.append((i + 1, tag, v))
     typed = [v for _, _, v in parts if v is not NULL]
@@ -359,7 +362,10 @@ def bind(sess, call, args, cols):
             if ext is None:
                 ext = e
             elif e != ext:
-                raise RError("number of %s of matrices must match (see arg %d)" % ("rows" if cols else "columns", k), call)
+                err = RError("number of %s of matrices must match (see arg %d)" % ("rows" if cols else "columns", k), call)
+                # (its own frame on the "Calls:" line, under the caller's name: "Calls: Reduce -> f", R 4.5.3)
+                err.frames = ["cbind" if cols else "rbind"]
+                raise err
     matrices = ext is not None
     if ext is None:
         ext = max(len(v.data) for v in typed)
@@ -1471,6 +1477,12 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
             sess._apply(f, as_call, actual))
     except RError as err:
+        if name == "stop":
+            # (its error is under outer's own call, or none: R 4.5.3)
+            if not err.callless:
+                err.call, err.frames = call, ["FUN"]
+                raise _in_outer(err)
+            raise
         if err.call is as_call or err.call is None:
             err.call = fun_call
         # (a builtin may set its frames as a tuple)
@@ -1920,9 +1932,10 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts, quote=True):
+def print_matrix(x, write, opts, quote=True, right=False):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
-    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width."""
+    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width.  Strings and the names above
+    them are left-justified, or right-justified with right, where a [,j] stays left-justified (R 4.5.3)."""
     nr, nc = dims(x)
     if nr == 0 and nc == 0:
         write("<0 x 0 matrix>\n")
@@ -1948,8 +1961,9 @@ def print_matrix(x, write, opts, quote=True):
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
     # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
     # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
-                         titles=titles, strict=True)
+    left = x.type == "character"
+    return print_columns(nr, rn, heads, cols, write, opts.width, left=left and not right, empty=empty,
+                         left_head=left and cn is None, titles=titles, strict=True)
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,

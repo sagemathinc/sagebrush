@@ -258,8 +258,9 @@ def names_of(v):
     return v.attrs.get("names") if v.attrs else None
 
 
-def print_value(v, write, opts=DEFAULT, quote=True):
-    """print(v) for an atomic vector or NULL (strings unquoted with quote False); None for what Rill doesn't
+def print_value(v, write, opts=DEFAULT, quote=True, right=False):
+    """print(v) for an atomic vector or NULL (strings unquoted with quote False, and right-justified with right, R
+    4.5.3: print(c("a", "bb"), right = TRUE) is [1]  "a" "bb"); None for what Rill doesn't
     print yet (the caller says so)."""
     if v is NULL:
         write("NULL\n")
@@ -270,7 +271,7 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
         from .mat import dims, print_matrix
         if dims(v) is not None and set(v.attrs) <= {"dim", "dimnames"}:
-            return print_matrix(v, write, opts)
+            return print_matrix(v, write, opts, right=right)
         if set(v.attrs) <= {"dim", "dimnames"}:
             from .arrays import print_array
             return print_array(v, write, opts, quote)
@@ -291,22 +292,18 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     w = max(width(s) for s in strs)
     labw = len("[%d]" % n)
     per = max(1, (opts.width - labw) // (w + 1))
-    left = v.type == "character"
+    left = v.type == "character" and not right
     for i in range(0, n, per):
         lab = ("[%d]" % (i + 1)).rjust(labw)
         write(lab + "".join(" " + _pad(s, w, left) for s in strs[i:i + per]) + "\n")
     return True
 
 
-def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
+def print_factor(labels, line, ordered, names, write, opts=DEFAULT, right=False):
     """print() of a factor (R 4.5.3, rill-tests/fac/): its labels unquoted, NA as <NA>, laid out as a character
-    vector (left-justified, or under its names), then "Levels:" and the levels, " < " between them for an ordered
-    one; an empty factor is factor() (ordered() for an ordered one).  Labels and levels are escaped as print()
-    escapes a string, without quotes: a newline is \\n.  A levels line wider than `width` is refused (R shortens
-    it, by rules Rill doesn't model yet); it is checked before anything is written."""
-    line = "Levels: " + (" < " if ordered else " ").join(escape_string(l, "") for l in levels)
-    if width(line) > opts.width:
-        return None
+    vector (left-justified, right-justified with right, or under its names), then line, its levels_line; an empty
+    factor is factor() (ordered() for an ordered one).  Labels and levels are escaped as print() escapes a string,
+    without quotes: a newline is \\n."""
     if not labels:
         write("ordered()\n" if ordered else "factor()\n")
     else:
@@ -320,9 +317,27 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
             per = max(1, (opts.width - labw) // (w + 1))
             for i in range(0, n, per):
                 lab = ("[%d]" % (i + 1)).rjust(labw)
-                write(lab + "".join(" " + _pad(s, w, True) for s in strs[i:i + per]) + "\n")
+                write(lab + "".join(" " + _pad(s, w, not right) for s in strs[i:i + per]) + "\n")
     write(line + "\n")
-    return True
+
+
+def levels_line(levels, ordered, line_width):
+    """The "Levels:" line under a factor (R 4.5.3, rill-tests/apply/test_2.R).  The levels that fit are counted
+    from the first, each with its separator, in line_width - 15 columns.  When that isn't all of them, the line gives
+    their number, all but one of those that fit (at least one), " ... " and the last level: factor(1:26) at width 60
+    is "26 Levels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 ... 26".  Where only one fits, or none, the last is left
+    out too: "3 Levels: 1 < ...".  A single level is never shortened, and the line is never wrapped."""
+    shown = [escape_string(l, "") for l in levels]
+    sep = " < " if ordered else " "
+    fit = used = 0
+    for s in shown:
+        used += width(s) + len(sep)
+        if used > line_width - 15:
+            break
+        fit += 1
+    if fit == len(shown) or len(shown) == 1:
+        return "Levels: " + sep.join(shown)
+    return "%d Levels: " % len(shown) + sep.join(shown[:max(1, fit - 1)] + ["..."] + (shown[-1:] if fit > 1 else []))
 
 
 def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0, missing=None):
@@ -461,6 +476,8 @@ class VectorCall(Lang):
     """A vector shown as the call c(...) that makes it, deparsed as R deparses the vector itself: its line may also
     break after its last element, before its ")" (R 4.5.3: a warning's `value = c("aaaaaaaaaa", "bbbbbbbbbb" :`)."""
     __slots__ = ()
+
+
 NEWLINE = object()  # (a line break deparse always makes: inside braces)
 INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
@@ -558,6 +575,9 @@ def _expand(e, scipen=None, closure_block=False):
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
+            if isinstance(args[0][1], RVector) and args[0][1].type == "complex" and args[0][1].data[:1] != [None]:
+                # (a complex constant is bracketed before a subscript, R 4.5.3: (0+1i)[[2]])
+                return ["(", args[0][1], ")", f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
             return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
         if f == "{":
             # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")
@@ -634,7 +654,8 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None):
                 cur, width = ["    "], 4
             continue
         cur.append(p)
-        width += len(p)
+        # (R counts bytes: rep("é", 20) breaks after ten, rep("ab", 20) after eleven, R 4.5.3)
+        width += len(p) if p.isascii() else len(p.encode("utf-8", "surrogatepass"))
     lines.append("".join(cur))
     return lines
 
