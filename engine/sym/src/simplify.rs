@@ -22,6 +22,10 @@ pub fn together(e: &Expr) -> (Expr, Expr) {
             // S are (...)/S, not (...)/S^k, whose expansion grows past any use (and past the wasm stack)
             let parts: Vec<(Expr, Expr)> = v.iter().map(together).collect();
             let dens: Vec<(Q, Vec<(Expr, Q)>)> = parts.iter().map(|(_, d)| denominator_factors(d)).collect();
+            // (zero only once it is multiplied out, as 1 + x - (1 + x) is)
+            if dens.iter().any(|(c, _)| c.is_zero()) {
+                return (one(), zero());
+            }
             let all_int = dens.iter().all(|(c, _)| c.is_integer());
             let mut lc = Q::one();
             let mut lf: Vec<(Expr, Q)> = vec![];
@@ -185,6 +189,10 @@ pub fn simplify_rational(e: &Expr) -> Expr {
     };
     if np.is_zero() {
         return zero();
+    }
+    // (zero only once it is expanded: 1/(1/(1 + 1/x) + 1/(1 + x) - 1))
+    if dp.is_zero() {
+        return div(&n, &zero());
     }
     // Only the denominator is factored: its factors are cancelled from the
     // numerator by exact division (factoring a numerator in many kernels,

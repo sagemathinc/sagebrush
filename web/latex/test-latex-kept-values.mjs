@@ -6,7 +6,8 @@
 //   bun web/latex/test-latex-kept-values.mjs
 import { Engine } from "./engine/pipeline.mjs";
 import { itemKey, KEPT, STALE_TITLE, BLOCKED, interactsAt, staleTitle, inlineHtml, blockHtml } from "./engine/sagetex.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { keepLast, statesOf, tally, resultsText } from "./run-core.mjs";
 import { interactsHtml } from "./interact.ts";
 setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");

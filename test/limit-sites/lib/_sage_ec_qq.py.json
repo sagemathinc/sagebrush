@@ -9,6 +9,16 @@
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
  },
+ "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "coefficients in RDF, CC or RealField(p) for p other than 53: curves over those fields are not available yet (Sage has them)"
+ },
+ "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (P,)) #1": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
  "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"j construction requires QQ, RR or a finite field\") #0": {
   "class": "coverage",
   "owner": "elliptic curves",

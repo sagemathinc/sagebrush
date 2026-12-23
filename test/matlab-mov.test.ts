@@ -291,10 +291,10 @@ test("a window of equal values: variance and standard deviation exactly 0, as MA
   }
   assert.deepEqual(got.get("one"), [0, 0, 0, 0, 0, 0]);
   assert.deepEqual(got.get("neg"), [0]);
-  // (each window holding two or more infinities: NaN; movstd([Inf Inf], 2) starts with [Inf] alone, one value, 0 as
-  // before; [-Inf -Inf 2] with [0 1] ends on 2 alone, 0)
+  // (each window holding an infinity: NaN, one alone too, as MATLAB R2026b's movstd([Inf Inf], 2) starts (issue #2241);
+  // [-Inf -Inf 2] with [0 1] ends on 2 alone, 0)
   const inf = got.get("inf")!;
-  assert.ok(inf.slice(0, 7).every(Number.isNaN) && inf[7] === 0 && Number.isNaN(inf[8]), `inf: ${inf}`);
+  assert.ok(inf.length === 9 && inf.every(Number.isNaN), `inf: ${inf}`);
   assert.ok(got.get("infomit")!.slice(0, 3).every(Number.isNaN), `infomit: ${got.get("infomit")}`);
   const infbf = got.get("infbf")!;
   assert.ok(Number.isNaN(infbf[0]) && Number.isNaN(infbf[1]) && infbf[2] === 0, `infbf: ${infbf}`);
