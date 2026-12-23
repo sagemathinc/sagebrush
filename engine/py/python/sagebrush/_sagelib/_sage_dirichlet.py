@@ -335,8 +335,6 @@ class DirichletCharacter:
         for a, b in ((self, other), (other, self)):
             if a._G._has_coercion_from(b._G):
                 if not a._G._finite and not b._G._finite:
-                    if self.order() > 2 and G._base != H._base and (G._embedding_given() or H._embedding_given()):
-                        return False  # (which root of unity is which is not known)
                     return a._embedded_phases() == b._embedded_phases()
                 try:
                     return a._e == a._G(b)._e
@@ -350,7 +348,7 @@ class DirichletCharacter:
         return tuple(_Fr(phase * e % lam, lam) for e in self._e)
 
     def _embedded_phases(self):
-        """The same with the values as complex numbers, by the embedding of a quadratic field."""
+        """The same with the values as complex numbers, by the embedding of a number field."""
         return tuple(self._embedded_phase(e) for e in self._e)
 
     def _embedded_phase(self, e):
@@ -479,6 +477,21 @@ class DirichletCharacter:
         return "Dirichlet character modulo %d of conductor %d mapping %s" % (self._G._N, self.conductor(), maps)
 
 
+_SUBFIELDS = {}  # (L, K): whether K lies in L
+
+
+def _image(K, x):
+    """The element x of the embedded number field K as an algebraic number."""
+    import _sage_qqbar as q
+    return q._embed_nf(K._to_user(x._c), K._chosen_root())
+
+
+def _lies_in(K, L, normal):
+    """Whether the embedded number field K lies in L, as fields of complex numbers (normal: one of them is
+    a normal field, so any map of K into L shows it)."""
+    return any(normal or _image(L, f(K.gen())) == K._chosen_root() for f in K.embeddings(L))
+
+
 class DirichletGroup:
     """The Dirichlet characters modulo N with values in the given base ring.
 
@@ -494,7 +507,7 @@ class DirichletGroup:
     """
 
     # (a group pickled before the base ring was an argument has only its modulus and generators)
-    _base = _zeta = _phase = None
+    _base = _zeta = _phase = _embedded_phase = None
     _explicit_root = _finite = False
     _pickled_exponent = None
 
@@ -609,40 +622,45 @@ class DirichletGroup:
         K = self._base
         return not (K is None or K is QQ or K is ZZ or self._finite or hasattr(K, "_cyclotomic_order"))
 
-    def _quadratic(self):
-        """The discriminant of a quadratic field of the values that has an embedding in the complex
-        numbers and is no CyclotomicField, else None."""
+    def _embedded(self):
+        """Whether the values are in a number field that is no CyclotomicField and has an embedding in the
+        complex numbers (one in QQbar gives no coercions with cyclotomic fields, as in Sage)."""
         from _sage_nf import _nf_embedded
         K = self._base
-        return int(K.discriminant()) if self._custom_field() and _nf_embedded(K) and K.degree() == 2 else None
+        return self._custom_field() and _nf_embedded(K) and (K._embedding_key or " ")[0] != "AlgebraicNumber"
 
-    def _embedding_given(self):
-        """Whether the values are in a field with another embedding than a QuadraticField has by itself."""
-        from _sage_nf import QuadraticField, _nf_embedded
-        K = self._base
-        return (self._custom_field() and _nf_embedded(K)
-                and not (K.degree() == 2 and K._uf[1:] == (0, 1) and K == QuadraticField(-K._uf[0], K._name)))
+    def _cyclotomic(self):
+        """The n of the cyclotomic field of the values, None in another field."""
+        return None if self._custom_field() else self._lam if self._base is None else getattr(self._base, "_cyclotomic_order", None)
 
-    def _embedded_field(self):
-        """For an embedded number field of the values that is no CyclotomicField: its degree with its
-        discriminant if it is quadratic, with n if it is Q(zeta_n), n even, else with 0; None without
-        an embedding."""
-        from _sage_nf import _nf_embedded
-        K = self._base
-        if not self._custom_field() or not _nf_embedded(K):
-            return None
-        n, w = K.degree(), self._roots()
-        return n, int(K.discriminant()) if n == 2 else w if _phi(w) == n else 0
-
-    def _conjugate_root(self):
-        """Whether the root of unity taken for e^(2 pi i/n) in a quadratic field is its conjugate."""
-        n = self._roots() if self._custom_field() else 2
-        return n > 2 and self._base.degree() == 2 and self._root(n).list()[1] < 0
+    def _contains_field(self, other):
+        """Whether the field of the other group's values lies in this one's, both in the complex numbers."""
+        if any(G._custom_field() and not G._embedded() for G in (self, other)):
+            return False
+        m, n = self._cyclotomic(), other._cyclotomic()
+        if m and n:
+            return _lcm(2, m) % n == 0
+        a, b = [(_phi(k) if k else G._base.degree()) for G, k in ((self, m), (other, n))]
+        if a % b or b <= 1:
+            return b <= 1
+        if b == 2 and (m or a == 2):
+            d, e = [int(G._base.discriminant()) if k is None else {3: -3, 4: -4, 6: -3}.get(k) for G, k in ((other, n), (self, m))]
+            return _lcm(2, m) % abs(d) == 0 if m else d == e
+        L, K = self.base_ring(), other.base_ring()
+        if (L, K) not in _SUBFIELDS:
+            if len(_SUBFIELDS) > 256:
+                _SUBFIELDS.clear()
+            _SUBFIELDS[L, K] = _lies_in(K, L, bool(m or n))
+        return _SUBFIELDS[L, K]
 
     def _embedded_root_phase(self):
-        """_root_phase, by the embedding of a quadratic field."""
-        conjugate = self._quadratic() is not None and self._conjugate_root()
-        return -self._root_phase() if conjugate else self._root_phase()
+        """_root_phase, by the embedding of a number field: the k with zeta = e^(2 pi i k/lambda)."""
+        if self._embedded_phase is None:
+            self._embedded_phase = self._root_phase()
+            if self._lam > 2 and self._embedded():
+                from cmath import phase, pi
+                self._embedded_phase = round(phase(complex(_image(self._base, self._zeta))) * self._lam / (2 * pi)) % self._lam
+        return self._embedded_phase
 
     def _exponent(self, t):
         """The k with the group's root to the power k equal to e^(2 pi i t)."""
@@ -661,7 +679,7 @@ class DirichletGroup:
 
     def _orbit_key(self, chi):
         """Sage's order of characters by their values on the generators, in QQ and in quadratic fields
-        (the real parts in increasing order, then the imaginary ones) and in finite fields (the
+        (the real parts in increasing order, then the imaginary ones), in embedded real fields and in finite fields (the
         coordinates as digits). Others keep the order found."""
         from sage_all import QQ, ZZ
         K = self._base
@@ -671,10 +689,15 @@ class DirichletGroup:
             values = [self._value(e) for e in chi._e]
             return tuple(int(v) if K.degree() == 1 else tuple(int(c) for c in reversed(v.polynomial().padded_list(K.degree())))
                          for v in values)
+        if self._custom_field():
+            if K.degree() != 2 and not K._real_embedding():
+                return ()
+            from functools import cmp_to_key
+            key = cmp_to_key(lambda a, b: a._compare(b))
+            return tuple(key(self._value(e)) for e in chi._e)
         if (_phi(self._lam) if K is None else K.degree()) != 2:
             return ()
-        sign = -1 if self._conjugate_root() else 1
-        return tuple((abs(2 * t - 1), -sign * t) for t in chi._phases())
+        return tuple((abs(2 * t - 1), -t) for t in chi._phases())
 
     def base_ring(self):
         """The coefficient ring of the characters."""
@@ -767,24 +790,7 @@ class DirichletGroup:
             return True
         if self._base is QQ:
             return False
-        if self._custom_field() or other._custom_field():
-            if self._base == other._base:
-                return True
-            # (an embedded quadratic field, or one that is some Q(zeta_n): from Q(zeta_n) if that is the same field, and
-            # into each Q(zeta_m) that has it, those with the discriminant's absolute value dividing m)
-            c, d = self._embedded_field(), other._embedded_field()
-            if not other._custom_field():
-                n = other._lam if other._base is None else other._base._cyclotomic_order
-                return c is not None and (n <= 2 or c == (_phi(n), {3: -3, 4: -4, 6: -3}.get(n) or _lcm(2, n)))
-            if d is None or not d[1]:
-                return False
-            if self._custom_field():
-                return c == d
-            m = self._lam if self._base is None else self._base._cyclotomic_order
-            return _lcm(2, m) % abs(d[1]) == 0
-        m = self._lam if self._base is None else self._base._cyclotomic_order
-        n = other._lam if other._base is None else getattr(other._base, "_cyclotomic_order", None)
-        return _lcm(2, m) % n == 0
+        return self._custom_field() and self._base == other._base or self._contains_field(other)
 
     def __call__(self, x):
         """Construct a character from 1, generator values, or another character."""
@@ -805,16 +811,15 @@ class DirichletGroup:
             step = pow(D, -1, avoid) if avoid > 1 else 0
             lifts = [g + D * ((1 - g) * step % avoid) for g, _ in self._gens]
             into = self._has_coercion_from(x._G)
-            if (self._quadratic() and (into or x._G._quadratic() or not (x._G._finite or x._G._custom_field()))
-                    or into and x._G._quadratic()):
+            if any(G._embedded() for G in (self, x._G)) and all(G._embedded() or G._cyclotomic() for G in (self, x._G)):
                 return DirichletCharacter(self, [self._exponent(x._embedded_phase(x._value_exponent(a))) for a in lifts])
             from sage_all import QQ, ZZ
-            if x._G._finite or self._finite or self._custom_field():
+            if x._G._finite or self._finite or self._custom_field() or x._G._base is QQ or x._G._base is ZZ:
                 refused = False
-            elif self._base is QQ or self._base is ZZ or x._G._custom_field() and x._G._quadratic() is None:
+            elif self._base is QQ or self._base is ZZ or x._G._custom_field() and not x._G._embedded():
                 refused = x.order() > 2
             else:
-                refused = not (x._G._custom_field() or into or x._G._has_coercion_from(self))
+                refused = not (x._G._custom_field() or self._contains_field(x._G) or x._G._contains_field(self))
             if refused:
                 raise TypeError("cannot convert %r to an element of %r" % (x, self))
             x = [x(a) for a in lifts]
