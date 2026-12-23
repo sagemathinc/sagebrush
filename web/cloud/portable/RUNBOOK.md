@@ -184,7 +184,7 @@ Then:
 sudo systemctl reload caddy
 ```
 
-Caddy gets the certificates itself. It also passes each visitor's address to Sagebrush, and Sagebrush trusts that address only from 127.0.0.1, where Caddy runs.
+Caddy gets the certificates itself. It also passes each visitor's address to Sagebrush, and Sagebrush trusts that address only from 127.0.0.1, where Caddy runs. With a proxy elsewhere, set `trusted_proxy` in `config.json` to its address. Otherwise everyone counts as one address, and one address may have 100 file downloads under way at once.
 
 ## 7. Sign in
 

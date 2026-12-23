@@ -1,6 +1,7 @@
 // The files origin's listener.  Bun.serve drops the Content-Length a handler states when the body is a stream of ours,
 // as every bucket read is (r2-disk.ts guardedBody): the answer goes out chunked, and the workspace refuses a download
 // that doesn't state its size, so a synced file never reached a second device.  node:http sends the length as stated.
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
@@ -9,11 +10,73 @@ import { pipeline } from "node:stream/promises";
 /** Longer than a proxy keeps an idle connection (Caddy: 2 minutes), so it never sends a request into one just closed */
 const KEEP_ALIVE_MS = 150_000;
 
+/** How long a reader may take nothing of what waits for it before it's cut off: one that stopped reading would hold its
+ * file and some memory for good.  Whatever its computer takes starts it again (in steps of up to 64 KB, so about 0.5 KB/s
+ * is enough), and it doesn't run while the file is read */
+const STALL_MS = 120_000;
+/** Answers under way at once, from one address and in all.  Past the first the address is refused (503); past the second
+ * the address with the most loses its oldest, so strangers who hold files open can't keep everyone else out.  One held
+ * open takes about 2 MB.  An answer is one file and lasts as long as its download, so many people fit behind one address */
+const PER_ADDRESS = 100, IN_ALL = 300;
+
+export interface FilesLimits { stallMs?: number; perAddress?: number; inAll?: number }
 export interface FilesListener { hostname: string; port: number; stop(force?: boolean): void }
 
-/** `handle` gets each request without a body (the files origin takes none) and its peer's address */
-export async function listenFiles(hostname: string, port: number, handle: (req: Request, peer: string) => Promise<Response>): Promise<FilesListener> {
-  const server = createServer({ keepAliveTimeout: KEEP_ALIVE_MS }, (q, s) => void answer(q, s, handle));
+/** An answer under way: for whom, what waited for its reader when that last changed (null: nothing), and when that was */
+interface Under { s: ServerResponse; port: number | undefined; who: string; waits: string | null; since: number }
+
+/** What the kernel still holds for the readers of our connections, by the reader's port (/proc/net/tcp).  Only this shows a
+ * slow reader taking some: the stream asks for more only once about 1 MB has gone, and bytesWritten counts what waits.
+ * (Two readers with one port, at two addresses, show as one: either's progress then counts for both) */
+function unsent(ours: number): Map<number, string> {
+  const m = new Map<number, string>();
+  for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+    let rows: string[] = [];
+    try {
+      rows = readFileSync(f, "latin1").split("\n");
+    } catch {
+      // (no IPv6 here)
+    }
+    for (const row of rows) {
+      // (number, our address:port, the reader's address:port, state, unsent:unread, all in hexadecimal)
+      const x = /^ *\d+: \w+:(\w+) \w+:(\w+) \w+ (\w+):/.exec(row);
+      if (!x || parseInt(x[1], 16) !== ours) continue;
+      const p = parseInt(x[2], 16);
+      m.set(p, `${m.get(p) ?? ""} ${x[3]}`);
+    }
+  }
+  return m;
+}
+
+type Handle = (req: Request, peer: string) => Promise<Response>;
+type Who = (req: Request, peer: string) => string;
+/** A place among the answers under way: called to give it back; null when that address has all of its own */
+type Enter = (s: ServerResponse, port: number | undefined, who: string) => (() => void) | null;
+
+/** `handle` gets each request without a body (the files origin takes none) and its peer's address; `who`: the address a
+ * request counts for */
+export async function listenFiles(hostname: string, port: number, handle: Handle, who: Who = (_, peer) => peer, limits: FilesLimits = {}): Promise<FilesListener> {
+  const { stallMs = STALL_MS, perAddress = PER_ADDRESS, inAll = IN_ALL } = limits;
+  // (oldest first)
+  const under = new Set<Under>();
+  const enter: Enter = (s, port, who) => {
+    const by = new Map<string, Under[]>();
+    for (const u of under) {
+      const of = by.get(u.who);
+      if (of) of.push(u);
+      else by.set(u.who, [u]);
+    }
+    if ((by.get(who)?.length ?? 0) >= perAddress) return null;
+    if (under.size >= inAll) {
+      const [oldest] = [...by.values()].reduce((a, b) => (b.length > a.length ? b : a));
+      under.delete(oldest);
+      oldest.s.destroy();
+    }
+    const u: Under = { s, port, who, waits: null, since: 0 };
+    under.add(u);
+    return () => under.delete(u);
+  };
+  const server = createServer({ keepAliveTimeout: KEEP_ALIVE_MS }, (q, s) => void answer(q, s, handle, who, enter));
   await new Promise<void>((done, fail) => {
     server.once("error", fail);
     server.listen(port, hostname, () => {
@@ -21,10 +84,28 @@ export async function listenFiles(hostname: string, port: number, handle: (req: 
       done();
     });
   });
+  const ours = (server.address() as AddressInfo).port;
+  // (the readers who take nothing: all that waits for them, in the stream and in the kernel, is as it was `stallMs` ago)
+  const look = setInterval(() => {
+    const waiting: Under[] = [];
+    for (const u of under) {
+      if (u.s.writableLength > 0) waiting.push(u);
+      else u.waits = null;
+    }
+    if (!waiting.length) return;
+    const kernel = unsent(ours), now = performance.now();
+    for (const u of waiting) {
+      const waits = `${u.s.writableLength} ${u.s.socket?.bytesWritten} ${kernel.get(u.port ?? 0)}`;
+      if (waits !== u.waits) Object.assign(u, { waits, since: now });
+      else if (now - u.since >= stallMs) u.s.destroy();
+    }
+  }, stallMs / 8);
+  look.unref();
   return {
     hostname,
-    port: (server.address() as AddressInfo).port,
+    port: ours,
     stop(force) {
+      clearInterval(look);
       server.close();
       if (force) server.closeAllConnections();
     },
@@ -43,8 +124,8 @@ function exactly(stated: string | null): (body: AsyncIterable<Uint8Array>) => As
   };
 }
 
-async function answer(q: IncomingMessage, s: ServerResponse, handle: (req: Request, peer: string) => Promise<Response>): Promise<void> {
-  let r: Response;
+async function answer(q: IncomingMessage, s: ServerResponse, handle: Handle, who: Who, enter: Enter): Promise<void> {
+  let r: Response, leave: ReturnType<Enter> = null;
   try {
     const headers = new Headers();
     for (let i = 0; i < q.rawHeaders.length; i += 2) headers.append(q.rawHeaders[i], q.rawHeaders[i + 1]);
@@ -56,14 +137,26 @@ async function answer(q: IncomingMessage, s: ServerResponse, handle: (req: Reque
       s.writeHead(400).end();
       return;
     }
-    r = await handle(req, q.socket.remoteAddress ?? "unknown");
+    const peer = q.socket.remoteAddress ?? "unknown";
+    leave = enter(s, q.socket.remotePort, who(req, peer));
+    if (!leave) {
+      s.writeHead(503, { "retry-after": "5" }).end("too many downloads at once from this address\n");
+      return;
+    }
+    r = await handle(req, peer);
   } catch (e) {
+    leave?.();
     console.error(`sagebrush: a request for a file failed: ${(e as Error)?.message ?? e}`);
     if (!s.headersSent) s.writeHead(500);
     s.end();
     return;
   }
   try {
+    if (s.destroyed) {
+      // (it lost its place, or its reader left, while the file was looked up)
+      await r.body?.cancel();
+      return;
+    }
     s.writeHead(r.status, Object.fromEntries(r.headers));
     if (!r.body || q.method === "HEAD") {
       await r.body?.cancel();
@@ -73,5 +166,7 @@ async function answer(q: IncomingMessage, s: ServerResponse, handle: (req: Reque
     // (a read that failed, bytes that aren't the length stated, or a reader that left: the connection is cut off, so
     // what was sent never looks whole)
     s.destroy();
+  } finally {
+    leave();
   }
 }

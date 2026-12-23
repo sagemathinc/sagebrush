@@ -389,7 +389,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
       if (e instanceof ActorRefused || (e as { retryable?: boolean }).retryable) return new Response("try again later", { status: 503, headers: { "retry-after": "5" } });
       throw e;
     }
-  }) : null;
+  }, clientIp) : null;
   runtime.start();
   // (the site's daily jobs, under their durable claim: daily.ts)
   const daily = scheduled && (opts.site?.dailyHourUtc ?? 9) < 24 ? startDaily(d1.db, "site", scheduled, { hourUtc: opts.site?.dailyHourUtc ?? 9 }) : null;
