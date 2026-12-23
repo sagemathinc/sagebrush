@@ -513,6 +513,22 @@ await until(`${F}.space3d.room === null`, 3000);
 const results = `${F}.document.querySelector('[data-c="results"]').textContent`;
 await ev(`(() => { const q = ${F}.document.querySelector('[data-c="q"]'); q.value = "bloomflower"; q.dispatchEvent(new (${F}.Event)("input", { bubbles: true })); })()`);
 ok(await ev(`/flower\\.js/.test(${results}) && /function bloomflower/.test(${results})`), "after Back, search finds a word far into it", await ev(results));
+// (the folder written again in the middle of an entry, with one more file: the entry goes on, and the folder is there after
+//  it. The refresh reaches the page before the file's text can: that one goes by way of this page)
+const enterMeanwhile = (path, more) => ev(`(async () => {
+  const f = ${F}, before = f.space3d.space, m = structuredClone(window.__refresh);
+  for (const p of ["flower.js", "other.ipynb", "${more}"]) m.space.tree.files.push([p, 3, p.endsWith(".ipynb") ? "notebook" : "file"]);
+  const entry = f.space3d.enter(${idOf(path)});
+  const seen = new Promise((r) => f.addEventListener("message", () => setTimeout(() => r(f.space3d.space === before)), { once: true }));
+  f.postMessage(m, location.origin);
+  return { waits: await seen, entered: await entry, room: f.space3d.room, more: f.space3d.space.nodes.some((n) => n.path === "${more}"), said: ${said} };
+})()`);
+const mid = await enterMeanwhile("flower.js", "new1.js");
+ok(mid.waits && mid.entered && /flower\.js$/.test(mid.room ?? "") && !mid.more, "a folder written again while a script is entered: the script is entered all the same", mid);
+await clickBack();
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some((n) => n.path === "new1.js")`, 5000), "...and Back leads out to the folder as written again");
+const refusedMid = await enterMeanwhile("other.ipynb", "new2.js");
+ok(refusedMid.waits && !refusedMid.entered && refusedMid.room === null && refusedMid.more && /other.*too long to enter/.test(refusedMid.said), "...and one refused says why, with the folder as written again shown", refusedMid);
 await closePair();
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 

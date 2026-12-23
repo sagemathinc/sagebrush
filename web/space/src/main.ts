@@ -1641,7 +1641,7 @@ addEventListener("resize", viewOffset);
 // room: treeroom.js, pyroom.js), Back past where you entered leaves it, and the title shows the rooms you are in, each
 // a way back out.  `scopes`: the spaces left on the way in, outermost first, with their places.
 const scopes = [];
-let spaceName = "", entering = false, focusNode = null; // (focusNode: what an import named, arrived at)
+let spaceName = "", entering = false, refreshed: (() => void) | null = null, focusNode = null; // (focusNode: what an import named, arrived at)
 const MAX_SHOWN = 4000; // (lines of a file the drawer highlights)
 const ENTER_HINT = { dir: "Its folders and files, and what imports what", python: "Its functions and classes, and what calls what",
   import: "Through to the file it imports", js: "Its functions and classes, and what calls what", class: "Its methods, and which calls which",
@@ -1779,7 +1779,7 @@ async function enterRoom(nd, direct = false) {
   let pushed = false;
   try {
     const room = await roomFor(nd, k);
-    // (the space changed while the file was fetched or parsed (an agent wrote it, another space was picked): not entered)
+    // (another space was picked while the file was fetched or parsed: not entered. The same one written again waits, embed)
     if (space !== from) return false;
     // (where Back will bring you out: here; in a headset, where the camera is isn't a place in the space, so the outer
     //  space's view of everything)
@@ -1809,6 +1809,10 @@ async function enterRoom(nd, direct = false) {
   } finally {
     entering = false;
     editing.busy(false);
+    // (the same space written again meanwhile: shown now, or, once inside, what Back leads out to)
+    const show = refreshed;
+    refreshed = null;
+    show?.();
   }
 }
 // (out of the room you are in, to the space around it, as it was; returns where you were in it when you entered)
@@ -2958,7 +2962,7 @@ addEventListener("pagehide", stopAgent);
 
 function embed() {
   root.classList.add("embed");
-  let current = null, opening = null;
+  let current = null;
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
@@ -2970,10 +2974,11 @@ function embed() {
   function receive(m) {
     const name = String(m.name ?? "space");
     const again = name === current;
-    // (the lengths pass may finish during the notebook read. Keep the latest tree for Back without
-    //  replacing the folder enterRoom is reading from. A different space supersedes this opening.)
-    if (again && opening) { opening.refresh = m.space; return; }
-    if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; }
+    // (written again while an object of it is entered, as a folder is once its files are read: it waits until you are in,
+    //  or refused, so the entry goes on. Only the latest is kept, and another space takes its place at once)
+    if (again && entering) { refreshed = () => receive(m); return; }
+    refreshed = null;
+    if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
     current = name;
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
@@ -2982,11 +2987,7 @@ function embed() {
       if (!again && typeof m.enter === "string") {
         const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
         if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
-        const pending = opening = { refresh: null };
         await enterRoom(nd, true);
-        if (opening !== pending) return;
-        opening = null;
-        if (pending.refresh) await load(name, pending.refresh, true);
       }
     }).catch(fail);
   }
