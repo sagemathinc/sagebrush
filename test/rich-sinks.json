@@ -434,7 +434,7 @@
     "web/board/code.ts :: text"
    ]
   },
-  "web/share-client/view.ts :: relative :: box.innerHTML = renderMarkdown(md, { remote: \"click\", pixels: new PixelBudget() }); #0": {
+  "web/share-client/view.ts :: relative :: box.innerHTML = renderMarkdown(md, { texParens: true, remote: \"click\", pixels: new PixelBudget() }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []
@@ -663,7 +663,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { remote: \"click\" }); #0": {
+  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { texParens: true, remote: \"click\" }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []
@@ -697,7 +697,7 @@
    "owner": "phase-5",
    "readers": []
   },
-  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === \"you\", markdown(m.text, { remote: false, html: false }))).join(\"\"); #0": {
+  "web/space/src/main.ts :: renderChat :: log.innerHTML = chat.messages.slice(-8).map(m => chatMessage(m.from === \"you\", markdown(m.text, { texParens: true, remote: false, html: false }))).join(\"\"); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -869,7 +869,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/edit.ts :: paint :: md.innerHTML = markdown(ta.value, { remote: false }); #0": {
+  "web/space/src/edit.ts :: paint :: md.innerHTML = markdown(ta.value, { texParens: true, remote: false }); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []

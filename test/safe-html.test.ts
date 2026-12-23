@@ -326,7 +326,7 @@ test("markdown: a relative link keeps its file's name, whatever is in it", () =>
     ["https://x.example/a&#32;b", "https://x.example/a%20b"],
     ["l'été.ipynb", "l'%C3%A9t%C3%A9.ipynb"], ["例(1).ipynb", "%E4%BE%8B(1).ipynb"], ["C++入門.ipynb", "C++%E5%85%A5%E9%96%80.ipynb"],
     ["R&amp;D.ipynb", "R&D.ipynb"], ["R&D.ipynb", "R&D.ipynb"], ["😀.ipynb", "%F0%9F%98%80.ipynb"], ["&#xD800;x", "%EF%BF%BDx"],
-    ["100%.ipynb", "100%.ipynb"], ["a%20b.ipynb", "a%20b.ipynb"], ["%2F%2Fevil.example", "%2F%2Fevil.example"], 
+    ["100%.ipynb", "100%.ipynb"], ["a%20b.ipynb", "a%20b.ipynb"], ["%2F%2Fevil.example", "%2F%2Fevil.example"],
     // (a backslash in a path is the slash a browser reads it as; not in a query or a fragment)
     ["docs/a&#92;b.html", "docs/a/b.html"], ["docs\\a.html", "docs/a.html"], ["..&#92;a&#92;b?c&#92;d#e&#92;f", "../a/b?c\\d#e\\f"], ["a&#92;b:c", "a/b:c"],
     // (the spaces at the ends of a name in <...> are its own; around an address on another site they aren't)

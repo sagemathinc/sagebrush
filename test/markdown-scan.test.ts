@@ -185,10 +185,13 @@ test("markdown: an equation is read before the Markdown around it and in it, as 
     // (inside braces a delimiter closes nothing)
     ["$$a \\text{if $$b$$ c}$$ d", "D(a \\text{if $$b$$ c}) d"], ["$\\text{a $n$ b}$ c", "I(\\text{a $n$ b}) c"], ["$$a\\{$$ b", "D(a\\{) b"], ["$$a}$$ b", "D(a}) b"], ["$$a{$$ b", "$$a{$$ b"],
     // (code first is code; an equation first holds a backtick)
-    ["`$a` b$", "$a b$"], ["$$ `$$` b", "D(`)` b"], ["$`a$ b`", "$a$ b"], ["`a $$x$$ b", "`a D(x) b"], ["```\n$$a\n```\nb$$", "$$a b$$"], ["$$a\n```\nb$$\n```\nc", "$$a b$$ c"], ["> ```\n> $$a$$\n> ```\n\n$b$", "$$a$$ I(b)"], ["- ```\n  $a$\n  ```\n- $b$", "$a$ I(b)"], ["    $$a\n    b$$", "$$a b$$"],
+    ["`$a` b$", "$a b$"], ["$$ `$$` b", "D(`)` b"], ["$`a$ b`", "$a$ b"], ["`a $$x$$ b", "`a D(x) b"], ["```\n$$a\n```\nb$$", "$$a b$$"], ["$$a\n```\nb$$\n```\nc", "$$a b$$ c"], ["> ```\n> $$a$$\n> ```\n\n$b$", "$$a$$ I(b)"], ["$a\n> ```\n> x\nb$", "$a x b$"], ["- ```\n  $a$\n  ```\n- $b$", "$a$ I(b)"], ["    $$a\n    b$$", "$$a b$$"],
     ["<code>$x$</code> $y$", "$x$ I(y)"], ["``` `$a``$", "``` `$a``$"],
     // (an address is one)
-    ["[x](a$b) and [y](c$d)", "[x](a$b) and [y](c$d)"], ["[$x$](u$) c$", "[I(x)](u$) c$"], ["http://a.b/$x$ $y$", "[http://a.b/$x$](http://a.b/$x$) I(y)"], ["<b title=\"$\">a</b> $x$", "a I(x)"],
+    ["[x](a$b) and [y](c$d)", "[x](a$b) and [y](c$d)"], ["[$x$](u$) c$", "[I(x)](u$) c$"], ["http://a.b/$x$ $y$", "[http://a.b/$x$](http://a.b/$x$) I(y)"], ["<b title=\"$\">a</b> $x$", "a I(x)"], ["<b title=\"$a\">c</b>$x$", "cI(x)"],
+    ["[x][r] $x$\n\n[r]: a$b$c", "[x](a$b$c) I(x)"], ["$x$ ![a $b$](u)", "I(x) a $b$"],
+    // (a block of raw HTML is shown as written, its equations too)
+    ["<div>\n$$x$$\n</div>\n\n$y$", "$$x$$ I(y)"],
     // (the marks of a quote around an equation aren't in it)
     ["> $$\n> a\n> $$\n> b", "D(a) b"], ["> > $$a\n> > - 1$$", "D(a - 1)"],
     // (alone on its lines, a blank line may be in it)
