@@ -25,4 +25,4 @@ Ours is the same number, exact or written differently:
 
 Ours refuses a computation that Sage does: `RIF(2) + p(2)`, `RIF(2)*a`, `p(2) + QuadraticField(-1).gen()`, `a.sqrt()`, `numerator(a/2)`, `vector([NumberField(x^3 - 2, 'b').gen(), 1]).norm()`, `numpy.array(p.values()).sum()` and `numpy.array(p.values(), dtype=complex)`.
 
-Refused by both, though it worked here before: arithmetic of a value over Q(zeta_2) with a decimal, RDF, GF(p), Zmod(n) or Qp, such as `c(2)*2.0` and `sum(c(n)*1.0/n for n in range(1, 50))`. Write `ZZ(c(2))*2.0`; test_dirichlet_values.deviations.md lists the forms that work, and says where `.real()`, `.imag()` and `.numerator()` differ from Sage.
+Refused by both, though it worked here before #19824: arithmetic of a value over Q(zeta_2) with a decimal, RDF, GF(p), Zmod(n) or Qp, such as `c(2)*2.0` and `sum(c(n)*1.0/n for n in range(1, 50))`. Write `ZZ(c(2))*2.0`; test_dirichlet_values.deviations.md lists the forms that work, and says where `.real()`, `.imag()` and `.numerator()` differ from Sage.

@@ -791,7 +791,7 @@ class DirichletGroup:
 
         EXAMPLES::
 
-            sage: DirichletGroup(20).decomposition()
+            sage: print(DirichletGroup(20).decomposition())
             [
             Group of Dirichlet characters modulo 4 with values in Cyclotomic Field of order 4 and degree 2,
             Group of Dirichlet characters modulo 5 with values in Cyclotomic Field of order 4 and degree 2

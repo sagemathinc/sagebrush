@@ -4,7 +4,7 @@ Every line of test_dirichlet_values.out is Sage 10.10's output. The inputs below
 
 ## Refused now, as in Sage: values over Q(zeta_2) with other kinds of numbers
 
-The values of a character of order at most 2 used to be plain integers here. They lie in the group's field, Q(zeta_2), as in Sage, and arithmetic of such a value with a decimal, an element of RDF, GF(p), Zmod(n) or Qp, or a Python float is a TypeError, as in Sage. These worked before and do not now:
+Until #19824 the values of a character of order at most 2 were plain integers here. They lie in the group's field, Q(zeta_2), as in Sage, and arithmetic of such a value with a decimal, an element of RDF, GF(p), Zmod(n) or Qp, or a Python float is a TypeError, as in Sage. These worked before #19824 and are refused since:
 
 - `c(2)*2.0`, `c(2) + RDF(2)`, `c(2)*GF(5)(2)`, `c(2)*Zmod(6)(5)`, `c(2)*Qp(5)(2)`
 - `sum(c(n)*1.0/n for n in range(1, 50))`, `sum(c(n)*GF(5)(n) for n in range(5))`
