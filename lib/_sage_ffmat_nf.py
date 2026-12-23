@@ -4,7 +4,7 @@ and printing are the same whenever this loads."""
 import itertools
 from fractions import Fraction as _F
 
-from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_ring, _num_kind, _over,
+from _sage_ffmat import (FFMatrix, FFVector, _algebraic, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_ring, _num_kind, _over,
                          _real_numeric_kind, _real_part_field, _rel_base, _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
 
 
@@ -124,8 +124,8 @@ def _numerical(R):
 
 
 def _solve_meeting(M, b, left=False):
-    """M and the right-hand side b (a vector or a matrix) over the ring where
-    they meet, or None when M*x = b (x*M = b if left) is solved over M's own.
+    """x with M*x = b (x*M = b if left), b a vector or a matrix, over the ring
+    where M and b meet; None when that is M's own and b lies over it.
 
     TESTS::
 
@@ -143,9 +143,10 @@ def _solve_meeting(M, b, left=False):
     R, S = M.base_ring(), b.base_ring()
     if S is R or S is sa.ZZ or S is sa.QQ and R is not sa.ZZ or _numerical(R) and _numerical(S):
         return None  # (two numerical fields, of any rounding: solve_right's own rules)
+    solve = lambda A, c: A.solve_left(c) if left else A.solve_right(c)
     C, d = _nf_view(M), _nf_view(b)
     if C is not M or d is not b:
-        return (C, d)
+        return solve(C, d)
     m, n = (M.ncols(), b.ncols() if is_mat else len(b)) if left else (M.nrows(), b.nrows() if is_mat else len(b))
     if m != n:
         s = "columns" if left else "rows"
@@ -154,23 +155,113 @@ def _solve_meeting(M, b, left=False):
         P = _vector_pushout(R, S)
     except NotImplementedError:
         return None  # (rings it does not know: b's entries converted into M's)
+    if P == R:
+        return solve(M, b.change_ring(R))
+    if P is None or _ring_class(P) is None:
+        c = _rational_side(R, S, b)
+        if c is not None:
+            return solve(M, c)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), b.parent()))
-    if P == R:
-        return M, b.change_ring(R)
+    if _num_kind(P) and (_nf_ring(R) or _algebraic(R) and not (M.is_square() and _vector_pushout(R, _real_part_field(P)) == _real_part_field(P))):
+        x = _solve_exactly(M, b, P, solve)
+        if x is not None:
+            return x
     if (_num_kind(P) or (0,))[0]:
         # (a real matrix stays real beside a complex b: x's two parts apart)
         F = R if _num_kind(R) else _real_part_field(P)
         if not _num_kind(F)[0] and (F is R or _vector_pushout(R, F) == F):
-            return M if F is R else M.change_ring(F), b.change_ring(P)
-    return M.change_ring(P), b.change_ring(P)
+            return solve(M if F is R else M.change_ring(F), b.change_ring(P))
+    return solve(M.change_ring(P), b.change_ring(P))
+
+
+def _rational_side(R, S, b):
+    """b over the number field R when each of its entries is a rational
+    number, a float's its simplest one, or a constant of a polynomial ring S
+    over QQ or a number field; else None.  Rational numbers lie in every
+    number field, so M*x = b is solved where Sage finds no ring for R and S.
+
+    TESTS::
+
+        sage: K.<a> = QuadraticField(2); L.<b> = QuadraticField(3); M = matrix(K, [[a]]); R.<t> = QQ[]
+        sage: M.solve_right(vector(L, [2])), M.solve_right(vector(R, [2])), M.solve_left(matrix(R, [[2]]))
+        ((a), (a), [a])
+        sage: N.<n> = NumberField(x^2 - 7); matrix(N, [[n]]).solve_right(vector(RDF, [0.5])), matrix(N, [[n]]).solve_right(vector(SR, [7]))
+        ((1/14*n), (n))
+        sage: M.solve_right(vector(R, [t]))
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: matrices over Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? are not available in sagebrush yet
+        sage: M.solve_right(vector(L, [b]))
+        Traceback (most recent call last):
+        ...
+        TypeError: no common canonical parent for objects with parents: 'Full MatrixSpace of 1 by 1 dense matrices over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Vector space of dimension 1 over Number Field in b with defining polynomial x^2 - 3 with b = 1.732050807568878?'
+    """
+    if not _nf_ring(R):
+        return None
+    sa, known = _sa(), _ring_class(S) in ("nf", "rel", "num", "SR")
+
+    def entry(x):
+        if not known:
+            if not (hasattr(x, "is_constant") and hasattr(x, "constant_coefficient") and x.is_constant()):
+                raise TypeError
+            x = x.constant_coefficient()
+        z = R(x)
+        sa.QQ(z)  # (a TypeError when it is not rational)
+        return z
+    try:
+        if hasattr(b, "_rows"):
+            return FFMatrix(R, [[entry(x) for x in r] for r in b._rows], b.ncols())
+        return FFVector(R, [entry(x) for x in b])
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _solve_exactly(M, b, P, solve):
+    """solve(M, b) for M over an exact field and b over a numerical one: b's
+    numbers are rational, so the system is solved exactly and the solution
+    rounded into P.  None when b has an infinity or a NaN.
+
+    TESTS::
+
+        sage: K.<a> = QuadraticField(2); M = matrix(K, [[2, 3], [1, 1], [3, 4]]); M.solve_right(vector(RDF, [1, 2, 3]))
+        (5.0, -3.0)
+        sage: J.<i> = QuadraticField(-1); matrix(J, [[i]]).solve_right(vector(RDF, [1])), matrix([[i]]).solve_left(matrix(CDF, [[I]]))
+        ((-1.0*I), [1.0])
+    """
+    K = M._base
+    rows = b._rows if hasattr(b, "_rows") else [list(b)]
+    z = [x for r in rows for x in r]
+    if _num_kind(b.base_ring())[0]:
+        parts = [[x.real() for x in z], [x.imag() for x in z]]
+    else:
+        parts = [z]
+    # (exactly: QQ(RDF(0.1)) is 1/10)
+    q = lambda x: x.exact_rational() if hasattr(x, "exact_rational") else _F(float(x))
+    try:
+        parts = [[K(q(x)) for x in p] for p in parts]
+    except (ValueError, OverflowError):
+        return None
+    out = []
+    for p in parts:
+        if out and not any(p):
+            break
+        n = b.ncols() if hasattr(b, "_rows") else len(p)
+        out.append(solve(M, FFMatrix(K, [p[k * n:(k + 1) * n] for k in range(len(rows))], n) if hasattr(b, "_rows") else FFVector(K, p)))
+    f = P if len(out) == 1 else None
+    i = None if f else P(0, 1)
+    if hasattr(b, "_rows"):
+        if f:
+            return FFMatrix(P, [[f(x) for x in r] for r in out[0]._rows], out[0].ncols())
+        return FFMatrix(P, [[P(x) + i * P(y) for x, y in zip(r, s)] for r, s in zip(out[0]._rows, out[1]._rows)], out[0].ncols())
+    return FFVector(P, [f(x) for x in out[0]] if f else [P(x) + i * P(y) for x, y in zip(*out)])
 
 
 def _solve_right(M, v):
     """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector or
     FFMatrix v, over the ring where they meet."""
-    p = _solve_meeting(M, v)
-    return p[0].solve_right(p[1]) if p else FFMatrix(v._base, M._rows, M.ncols()).solve_right(v)
+    x = _solve_meeting(M, v)
+    return x if x is not None else FFMatrix(v._base, M._rows, M.ncols()).solve_right(v)
 
 
 def _nf_eq(x, y, R, S, rows, other):

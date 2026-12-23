@@ -210,8 +210,6 @@ K L M1 | TypeError
 K L wide | TypeError
 K L tall | TypeError
 K L none | TypeError
-K L zero | TypeError
-K L int | TypeError
 K L short | ValueError
 K L long | ValueError
 K C right | TypeError
@@ -222,8 +220,6 @@ K C M1 | TypeError
 K C wide | TypeError
 K C tall | TypeError
 K C none | TypeError
-K C zero | TypeError
-K C int | TypeError
 K C short | ValueError
 K C long | ValueError
 K N right | TypeError
@@ -234,8 +230,6 @@ K N M1 | TypeError
 K N wide | TypeError
 K N tall | TypeError
 K N none | TypeError
-K N zero | TypeError
-K N int | TypeError
 K N short | ValueError
 K N long | ValueError
 K SR right | (-2*(sqrt(2) - 3)/(sqrt(2) - 6) + 1, (sqrt(2) - 3)/(sqrt(2) - 6)) | Symbolic Ring
@@ -338,8 +332,6 @@ L K M1 | TypeError
 L K wide | TypeError
 L K tall | TypeError
 L K none | TypeError
-L K zero | TypeError
-L K int | TypeError
 L K short | ValueError
 L K long | ValueError
 L C right | TypeError
@@ -350,8 +342,6 @@ L C M1 | TypeError
 L C wide | TypeError
 L C tall | TypeError
 L C none | TypeError
-L C zero | TypeError
-L C int | TypeError
 L C short | ValueError
 L C long | ValueError
 L N right | TypeError
@@ -362,8 +352,6 @@ L N M1 | TypeError
 L N wide | TypeError
 L N tall | TypeError
 L N none | TypeError
-L N zero | TypeError
-L N int | TypeError
 L N short | ValueError
 L N long | ValueError
 L SR right | (-2*(sqrt(2) - 3)/(sqrt(3) - 6) + 1, (sqrt(2) - 3)/(sqrt(3) - 6)) | Symbolic Ring
@@ -466,8 +454,6 @@ C K M1 | TypeError
 C K wide | TypeError
 C K tall | TypeError
 C K none | TypeError
-C K zero | TypeError
-C K int | TypeError
 C K short | ValueError
 C K long | ValueError
 C L right | TypeError
@@ -478,8 +464,6 @@ C L M1 | TypeError
 C L wide | TypeError
 C L tall | TypeError
 C L none | TypeError
-C L zero | TypeError
-C L int | TypeError
 C L short | ValueError
 C L long | ValueError
 C N right | TypeError
@@ -490,8 +474,6 @@ C N M1 | TypeError
 C N wide | TypeError
 C N tall | TypeError
 C N none | TypeError
-C N zero | TypeError
-C N int | TypeError
 C N short | ValueError
 C N long | ValueError
 C SR right | ((2/37*I + 12/37)*sqrt(2) - 6/37*I + 1/37, -(1/37*I + 6/37)*sqrt(2) + 3/37*I + 18/37) | Symbolic Ring
@@ -574,8 +556,6 @@ N K M1 | TypeError
 N K wide | TypeError
 N K tall | TypeError
 N K none | TypeError
-N K zero | TypeError
-N K int | TypeError
 N K short | ValueError
 N K long | ValueError
 N L right | TypeError
@@ -586,8 +566,6 @@ N L M1 | TypeError
 N L wide | TypeError
 N L tall | TypeError
 N L none | TypeError
-N L zero | TypeError
-N L int | TypeError
 N L short | ValueError
 N L long | ValueError
 N C right | TypeError
@@ -598,8 +576,6 @@ N C M1 | TypeError
 N C wide | TypeError
 N C tall | TypeError
 N C none | TypeError
-N C zero | TypeError
-N C int | TypeError
 N C short | ValueError
 N C long | ValueError
 N SR right | TypeError
@@ -610,8 +586,6 @@ N SR M1 | TypeError
 N SR wide | TypeError
 N SR tall | TypeError
 N SR none | TypeError
-N SR zero | TypeError
-N SR int | TypeError
 N SR short | ValueError
 N SR long | ValueError
 N AA right | TypeError
@@ -638,26 +612,6 @@ N QQb zero | TypeError
 N QQb int | TypeError
 N QQb short | ValueError
 N QQb long | ValueError
-N RR right | TypeError
-N RR left | TypeError
-N RR Mright | TypeError
-N RR Mleft | TypeError
-N RR M1 | TypeError
-N RR wide | TypeError
-N RR zero | TypeError
-N RR int | TypeError
-N RR short | ValueError
-N RR long | ValueError
-N RDF right | TypeError
-N RDF left | TypeError
-N RDF Mright | TypeError
-N RDF Mleft | TypeError
-N RDF M1 | TypeError
-N RDF wide | TypeError
-N RDF zero | TypeError
-N RDF int | TypeError
-N RDF short | ValueError
-N RDF long | ValueError
 N GF right | TypeError
 N GF left | TypeError
 N GF Mright | TypeError
