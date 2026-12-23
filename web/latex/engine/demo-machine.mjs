@@ -344,6 +344,8 @@ export class Machine extends CoreMachine {
         if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
         else { read.add(k); st.urlBefore = URL_NAMES.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
       }
+      // (its file read: its \AtEndOfPackage code, once; what that code adds with \AtEndOfPackage isn't run, as in LaTeX)
+      if (st.atEnd) { const l = st.atEnd; st.atEnd = null; this.pushList(l.concat([this.csTok("sb@nextpkg")])); return; }
       // (its file read (or none): its registered commands now)
       // (a \url or \href its file defined: the package's, for a later package to replace)
       if (st.urlBefore) URL_NAMES.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
@@ -740,6 +742,13 @@ export class Machine extends CoreMachine {
     P.prim("PassOptionsToPackage", function () {
       const l = this.optList(this.readArgRaw()), k = "pkg:" + this.toks2str(this.expanded(this.readArgRaw())), was = opts(this, k);
       this.charge(was.length + 1); this.setS("opt:" + k, meaning("data", { data: was.concat(l) }), true);
+    });
+    // (outside a package file, nothing; one list, bounded as \AtBeginDocument's)
+    P.prim("AtEndOfPackage", function () {
+      const a = this.readArgRaw(), st = this.pkgFrames?.at(-1)?.steps[0]; if (!st || st.atEnd === null) return;
+      const n = (st.atEnd?.length ?? 0) + a.length;
+      if (n > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      this.charge(n); this.reserve(n * 4); st.atEnd = (st.atEnd ?? []).concat(a);
     });
     P.prim("PassOptionsToClass", function () { this.readArgRaw(); this.readArgRaw(); });
     P.prim("OptionNotUsed", function () {});
