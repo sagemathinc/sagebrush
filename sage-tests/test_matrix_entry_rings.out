@@ -298,3 +298,8 @@ matrix(SR,[[x]]).stack(matrix(GF(5),[[1]])) -> TypeError: positive characteristi
 matrix(SR,[[x]]).augment(vector(GF(5),[1])) -> TypeError: positive characteristic not allowed in symbolic computations
 matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions() -> (0, 5)
 matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring() -> Integer Ring
+PolynomialRing(QQ,"t").gen()*matrix(2,2,[1,2,3,4]) -> [  t 2*t]
+[3*t 4*t]
+matrix(QQ,[[PolynomialRing(QQ,"t").gen()]]) -> TypeError: t is not a constant polynomial
+matrix(QQ,[[PolynomialRing(QQ,"t")(2)]]) -> [2]
+(PolynomialRing(QQ,"t").gen()*identity_matrix(2)).change_ring(QQ) -> TypeError: t is not a constant polynomial

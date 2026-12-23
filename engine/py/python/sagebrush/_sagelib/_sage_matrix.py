@@ -35,15 +35,34 @@ def _norm(c):
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
 
 
-def _exact_entry(base, x):
+def _is_polynomial(x):
+    """A polynomial that isn't constant."""
+    return type(x).__name__ == "Polynomial" and x.degree() > 0
+
+
+def _no_polynomials(m):
+    """The matrix m over ZZ or QQ, once no entry is a polynomial that isn't
+    constant: Sage's TypeError for matrix(QQ, [[x]])."""
+    for r in m._rows:
+        for x in r:
+            if type(x) is not int and _is_polynomial(x):
+                raise TypeError("%s is not a constant polynomial" % (x,))
+    return m
+
+
+def _exact_entry(base, x, products=False):
     """x as an entry of a matrix or vector over base (ZZ or QQ): its
     conversion QQ(x) or ZZ(x).  A real number goes to the simplest rational
     that rounds to it (0.1 is 1/10, not the double's binary value
     3602879701896397/36028797018963968), and to ZZ only when integral; a
     residue to its lift; None to 0; a string as QQ(s) or ZZ(s) read it; NaN,
     an infinity and a complex number are refused.  (An int or a rational is
-    returned as it is: the caller checks a ZZ entry's denominator.)"""
+    returned as it is: the caller checks a ZZ entry's denominator.)  With
+    products, a polynomial that isn't constant is kept: x*M for M over ZZ or
+    QQ has such entries, and matrix(QQ, ...) refuses them (_no_polynomials)."""
     if isinstance(x, (int, _F)):
+        return x
+    if products and _is_polynomial(x):
         return x
     if x is None:
         return 0
@@ -1280,7 +1299,7 @@ class Matrix:
             # (a string entry converts as QQ(s) or ZZ(s) do, '1/2' in QQ, and
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
-            rows = [[x if type(x) is int else _exact_entry(base, x) for x in r] for r in rows]
+            rows = [[x if type(x) is int else _exact_entry(base, x, base is _sa().QQ) for x in r] for r in rows]
         self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
             # (entries in QQ: SR(2) is 2 there, as Sage converts it; kept
@@ -1909,7 +1928,7 @@ class Matrix:
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
-        return Matrix(R, self._rows, self._nc)
+        return _no_polynomials(Matrix(R, self._rows, self._nc))
 
     # ---- arithmetic
     def _same(self, other):
@@ -5321,7 +5340,8 @@ def matrix(*args, **kwds):
                                     % (_sa().parent(others[0]) if others else "<class 'str'>"))
         k = max([_entry_kind(x) for r in rows for x in r] or [0])
         base = (sa.ZZ, sa.QQ, sa.SR)[k]
-    return Matrix(base, rows, ncols)
+    m = Matrix(base, rows, ncols)
+    return m if base is sa.SR else _no_polynomials(m)
 
 
 Matrix_ = matrix

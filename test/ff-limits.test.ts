@@ -16,7 +16,7 @@ import { slowSkip } from "./slow-tests";
 //   ff.embed_max   GF(2^6) and GF(2^9)'s common field GF(2^18) at 2^12 (the
 //                  old literal 20, now EMBED_BITS), and GF(3^8) with GF(3^2)
 //                  at 6561 and 6560 (the exact comparison)
-//   ff.conway_work the cold search for GF(3^8), 1530226
+//   ff.conway_work the cold search for GF(5^6), 1063670
 //   ff.root_bits   exponents of 64 and 65 bits at 64
 // And at the ceiling, ff.work = 10^8: the polynomial-degree bound still
 // refuses first; the largest call admitted, GF(2^79)'s, runs in a 96 MiB
@@ -106,9 +106,9 @@ test("ff.embed_max bounds Evaluate at another field's element: the common field 
   }
 });
 
-test("ff.conway_work: the cold Conway search for GF(3^8) is admitted at its 1530226 cops and refused one short (Sage and Magma)", () => {
-  boundary("sage", "ff.conway_work", 1530226, "print(GF(3^8))\n", "Finite Field in z8 of size 3^8", "beyond the bounded search here", true);
-  boundary("magma", "ff.conway_work", 1530226, "F := GF(3^8); print F;\n", "Finite field of size 3^8", "is not supported yet", true);
+test("ff.conway_work: the cold Conway search for GF(5^6) is admitted at its 1063670 cops and refused one short (Sage and Magma)", () => {
+  boundary("sage", "ff.conway_work", 1063670, "print(GF(5^6))\n", "Finite Field in z6 of size 5^6", "beyond the bounded search here", true);
+  boundary("magma", "ff.conway_work", 1063670, "F := GF(5^6); print F;\n", "Finite field of size 5^6", "is not supported yet", true);
 });
 
 test("ff.root_bits: at 64, an exponent of 64 bits is taken and one of 65 refused (Sage and Magma)", () => {

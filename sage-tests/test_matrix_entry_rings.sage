@@ -473,3 +473,7 @@ show('matrix(SR,[[x]]).stack(matrix(GF(5),[[1]]))', lambda: matrix(SR,[[x]]).sta
 show('matrix(SR,[[x]]).augment(vector(GF(5),[1]))', lambda: matrix(SR,[[x]]).augment(vector(GF(5),[1])))
 show('matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions()', lambda: matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions())
 show('matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring()', lambda: matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring())
+show('PolynomialRing(QQ,"t").gen()*matrix(2,2,[1,2,3,4])', lambda: PolynomialRing(QQ,"t").gen()*matrix(2,2,[1,2,3,4]))
+show('matrix(QQ,[[PolynomialRing(QQ,"t").gen()]])', lambda: matrix(QQ,[[PolynomialRing(QQ,"t").gen()]]))
+show('matrix(QQ,[[PolynomialRing(QQ,"t")(2)]])', lambda: matrix(QQ,[[PolynomialRing(QQ,"t")(2)]]))
+show('(PolynomialRing(QQ,"t").gen()*identity_matrix(2)).change_ring(QQ)', lambda: (PolynomialRing(QQ,"t").gen()*identity_matrix(2)).change_ring(QQ))
