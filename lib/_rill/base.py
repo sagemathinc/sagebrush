@@ -3506,7 +3506,7 @@ FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=
 FORMALS["vapply"] = Closure("X", "FUN", "FUN.VALUE", DOTS, "USE.NAMES", required=("X", "FUN", "FUN.VALUE"))
 FORMALS["mapply"] = Closure("FUN", DOTS, "MoreArgs", "SIMPLIFY", "USE.NAMES", required=("FUN",))
 FORMALS["Map"] = Closure("f", DOTS, required=("f",))
-FORMALS["Reduce"] = Closure("f", "x", "init", "right", "accumulate", required=("f", "x"))
+FORMALS["Reduce"] = Closure("f", "x", "init", "right", "accumulate", "simplify", required=("f", "x"))
 FORMALS["Filter"] = Closure("f", "x", required=("f", "x"))
 FORMALS["do.call"] = Closure("what", "args", "quote", "envir", required=("what", "args"))
 BUILTINS["apply"] = apply_
