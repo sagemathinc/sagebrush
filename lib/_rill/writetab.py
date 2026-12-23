@@ -287,6 +287,11 @@ def _target(sess, call, given, name):
     if isinstance(v, RVector) and v.data[0] is None:
         raise RError("missing value where TRUE/FALSE needed")
     if not isinstance(v, RVector) or v.type != "character":
+        # (R looks a number up among the open connections first: 1 and 2, always open for writing, give this error, as
+        # TRUE and 1.5 do, and any other number one that depends on what is open: R 4.5.3, write.table(x, 3) is
+        # "invalid connection")
+        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not 1 <= v.data[0] < 3:
+            raise NotSupported("%s() to this kind of file =" % name)
         raise RError("'file' must be a character string or connection")
     return v if v.data[0] else None
 
