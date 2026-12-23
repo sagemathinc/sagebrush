@@ -14,11 +14,6 @@
   "owner": "ordinary error or text",
   "reason": "names a mathematical precondition or describes a value; refuses no size"
  },
- "lib/_sage_poly.py :: FactorizationOrder._order :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) from None #0": {
-  "class": "none",
-  "owner": "ordinary error or text",
-  "reason": "names a mathematical precondition or describes a value; refuses no size"
- },
  "lib/_sage_poly.py :: Polynomial._root_power :: raise NotImplementedError(\"a polynomial to a fractional power (an n-th root) is not implemented in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "univariate polynomials (Sage mode)",
