@@ -292,3 +292,9 @@ True
 (Algebraic Real Field, Algebraic Field)
 ZeroDivisionError
 ([4.472135954999579?], [2.236067977499790?*I], 1)
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+(0.000000000000000, 0, -2, sin(2), Symbolic Ring, -2.236067977499790?)
+(+infinity, +infinity, -infinity, 2.5e+300)
