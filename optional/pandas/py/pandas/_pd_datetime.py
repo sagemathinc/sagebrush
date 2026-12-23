@@ -383,17 +383,20 @@ _DATE_WORDS = frozenset((
 
 _MONTH_WORDS = frozenset("jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov november "
                          "dec december".split())
+# (the words the parser passes over)
+_SKIPPED = frozenset("at on and ad m t of st nd rd th".split())
 # (the quarters pandas reads: 2024q1, 24-q1, 1q2024, ...)
 _QUARTER = re.compile(r"(?:\d\d|\d{4})-?q[1-4]|(?:\d|\d{3}) q[1-4]|[1-4]q(?:-\d|-?\d\d|-?\d{4}| \d| \d{3})", re.I)
 
 
 def _unparsed(s):
-    # (no digit and no month's name, or a word that is no part of a date, a time zone's name in capitals aside: pandas'
+    # (no digit and not one month's name alone, or a word that is no part of a date, a time zone's name in capitals aside: pandas'
     # DateParseError; else a form this subset doesn't read; "now" and "today" are read as they are here only, not "Today")
     words = re.findall(r"[^\W\d_]+", s)
     if not _QUARTER.fullmatch(s) and s not in ("now", "today") and (
             any(w.lower() not in _DATE_WORDS and w != w.upper() for w in words)
-            or not re.search(r"\d", s) and not any(w.lower() in _MONTH_WORDS for w in words)):
+            or not re.search(r"\d", s) and (sum(w.lower() in _MONTH_WORDS for w in words) != 1
+                                            or any(w.lower() not in _MONTH_WORDS and w.lower() not in _SKIPPED for w in words))):
         return DateParseError("Unknown datetime string format, unable to parse: %s" % s)
     return _subset("reading the time %r (only ISO dates and times, M/D/YYYY and YYYYMMDD are read)" % s[:60])
 

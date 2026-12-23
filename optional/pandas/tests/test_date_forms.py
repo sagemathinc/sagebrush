@@ -9,7 +9,8 @@ FORMS = ["2024-02-30", "2024-xx-01", "bad", " 2020", "2021", "2020 ", "2020-01 "
          "2020-1-2T03:04:05", "2020-1-2", "2020-01-02 3:04", "2020-1-2 03:04:05", "2020-01-02T3:04", "2020-1-02T03:04",
          "2020-13-01", "", "NaT", None, "2020-1-2T03:04:05.5", "2020-01-02 foo", "1st bar 2020"]
 # (forms with a q, and words, that are no date either)
-WORDS = ["q", "q1", "2024q5", "2024q0", "2024q12", "seq1", "2024q", "20241q", "2024q1 x", "2024-01-0q", "tomorrow", "noon", "Today", "NOW", "Now", "today ", " now", "now.", "xjan", "bad mar", "?"]
+WORDS = ["q", "q1", "2024q5", "2024q0", "2024q12", "seq1", "2024q", "20241q", "2024q1 x", "2024-01-0q", "tomorrow", "noon", "Today", "NOW", "Now", "today ", " now", "now.", "xjan", "bad mar", "jan feb",
+         "mar am", "?"]
 for errors in ("raise", "coerce"):
     for x in FORMS + WORDS:
         try:
@@ -36,7 +37,7 @@ for errors in ("raise", "coerce"):
             print(errors, repr(x), repr(y), "|", r)
 
 # (pandas reads these; a build that doesn't must refuse them, never take them for NaT or for no date)
-READ = ["2024q1", "2024Q2", "24q1", "24-q4", "2024-q3", "1q2024", "4q-2024", "1q24", "1 q1", "4q 4", "mar", "MAR", "september", "Jan 5 2024",
+READ = ["2024q1", "2024Q2", "24q1", "24-q4", "2024-q3", "1q2024", "4q-2024", "1q24", "1 q1", "4q 4", "mar", "MAR", "of mar", "september", "Jan 5 2024",
         "2024 may", "now", "today"]
 for errors in ("raise", "coerce"):
     for x in READ:

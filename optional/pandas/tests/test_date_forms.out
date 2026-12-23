@@ -41,6 +41,8 @@ raise ' now' | DateParseError
 raise 'now.' | DateParseError
 raise 'xjan' | DateParseError
 raise 'bad mar' | DateParseError
+raise 'jan feb' | DateParseError
+raise 'mar am' | DateParseError
 raise '?' | DateParseError
 raise ['Today', '2024-01-01'] | DateParseError
 raise ['2024-01-01', 'Today'] | ValueError
@@ -615,6 +617,8 @@ coerce ' now' | NaT
 coerce 'now.' | NaT
 coerce 'xjan' | NaT
 coerce 'bad mar' | NaT
+coerce 'jan feb' | NaT
+coerce 'mar am' | NaT
 coerce '?' | NaT
 coerce ['Today', '2024-01-01'] | ['NaT', '2024-01-01 00:00:00']
 coerce ['2024-01-01', 'Today'] | ['2024-01-01 00:00:00', 'NaT']
@@ -1206,6 +1210,11 @@ raise ['MAR'] True
 raise ['MAR', 'MAR'] True
 raise ['MAR', 'bad'] True
 raise ['MAR', '2024-01-01'] True
+raise of mar True
+raise ['of mar'] True
+raise ['of mar', 'of mar'] True
+raise ['of mar', 'bad'] True
+raise ['of mar', '2024-01-01'] True
 raise september True
 raise ['september'] True
 raise ['september', 'september'] True
@@ -1292,6 +1301,11 @@ coerce ['MAR'] True
 coerce ['MAR', 'MAR'] True
 coerce ['MAR', 'bad'] True
 coerce ['MAR', '2024-01-01'] True
+coerce of mar True
+coerce ['of mar'] True
+coerce ['of mar', 'of mar'] True
+coerce ['of mar', 'bad'] True
+coerce ['of mar', '2024-01-01'] True
 coerce september True
 coerce ['september'] True
 coerce ['september', 'september'] True
