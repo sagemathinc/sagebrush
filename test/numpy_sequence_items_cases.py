@@ -4,9 +4,10 @@ can't be read, and how often and when each is read. numpy-sequences.test.ts runs
 compares the lines. (float_power of objects, a TypeError in NumPy, isn't here: NotImplementedError yet.)"""
 import warnings
 from array import array as A
-from collections import UserList as U, deque as D
+from collections import UserDict, UserList as U, deque as D
 from decimal import Decimal
 from fractions import Fraction as F
+from types import MappingProxyType
 import operator as o
 import re
 import numpy as np
@@ -67,6 +68,11 @@ T("index then value", lambda: store(float, Raises([1, 2]), 1))
 T("overflow nested", lambda: store("uint8", [D([256, -1])], slice(None), (1, 2)))
 T("float index", lambda: np.take(np.arange(3), A("d", [1.5])))
 T("float repeats", lambda: np.repeat([9], A("d", [1.5])))
+for n, v in (("proxy", MappingProxyType({0: 1, 1: 2})), ("UserDict", UserDict({0: 1, 1: 2})), ("dict", {0: 1}), ("class proxy", type.__dict__["__dict__"].__get__(Counted))):
+    if n == "class proxy":
+        T(n, lambda: (np.array(v).shape, np.array([v, v]).shape))
+    else:
+        T(n, lambda: np.array(v)); T(n + " list", lambda: np.array([v, v]).shape); T(n + " float", lambda: np.array(v, dtype=float)); T(n + " ==", lambda: np.array([0, 1]) == v)
 T("ragged buffer", lambda: np.array([None, A("i", [1, 2])]))
 T("unrelated class", lambda: np.array(Unrelated([1, 2])))
 # 64-bit and character arrays

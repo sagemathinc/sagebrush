@@ -1239,7 +1239,8 @@ function isOtherSeq(x: any): boolean {
       || x instanceof StrDType || x instanceof ObjDType || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox || x instanceof Obj.PyBytes
       || x instanceof PyArray || isSeq(x)) return false;
   const t = Obj.typeOf(x);
-  if (t === T.memoryview || t === T.bytearray || Obj.lookupType(t, "__getitem__") === undefined) return false;
+  // (a mappingproxy too is no sequence to NumPy: one object, as a dict)
+  if (t === T.memoryview || t === T.bytearray || t.$name === "mappingproxy" || Obj.lookupType(t, "__getitem__") === undefined) return false;
   if (sagePoly(t)) return polyCoefficients(x) && !oneObject?.has(x);
   if (Obj.lookupType(t, "__len__") === undefined) return false;
   return !Obj.isinstance(x, T.dict) && pyScalar(x) === null && !hasArrayProtocol(x) && !oneObject?.has(x);
