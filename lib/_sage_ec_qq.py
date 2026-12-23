@@ -229,6 +229,13 @@ class _PeriodLattice:
         return "Period lattice associated to %r" % (self._E,)
 
 
+def _refuse_number_field(coefficients):
+    """Refuse a curve over a number field, given by its elements only: rational ones were read as
+    rationals, and the curve was over QQ (torsion of order 6 instead of 12 for y^2 = x^3 + 1 over QQ(sqrt(-3)))."""
+    for t in coefficients:
+        if type(t).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            import _sage_ec_ff
+            _sage_ec_ff.elliptic_curve(t.parent(), [0, 1])  # (its refusal, in its words)
 # (Sage's classes of complex values, in its TypeError for ZZ: CDF's, else
 # ComplexField's)
 _COMPLEX_CLASS = {"ComplexDoubleElement": "sage.rings.complex_double.ComplexDoubleElement"}
@@ -283,6 +290,8 @@ def construct(x, y, j, minimal_twist):
     from _sage_modular import _coefficients
     from _sage_poly import QQ, ZZ
     if j is not None:
+        if x is None:
+            _refuse_number_field((j,))
         import _sage_ec as ec
         if y is not None:
             raise TypeError("unexpected coefficients with j")
@@ -339,6 +348,9 @@ def construct(x, y, j, minimal_twist):
         return EllipticCurve(ZZ, E.a_invariants()) if x is ZZ else E
     if y is not None:
         x = [x, y]
+    if hasattr(x, "__iter__") and not isinstance(x, str):
+        x = list(x)
+        _refuse_number_field(x)
     if isinstance(x, (list, tuple)):
         # coefficients in GF(p) or Zmod(p) (Mod(7, 11), GF(p)(3)): the curve over that ring
         for t in x:
