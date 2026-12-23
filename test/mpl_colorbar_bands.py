@@ -127,7 +127,7 @@ drawn("proportional ends", bn(n=4, cmap=four, extend="both"), spacing="proportio
 drawn("uniform ends", bn(n=4, cmap=four, extend="both"), extendfrac="auto")
 drawn("own ends", bn(n=4, cmap=four.with_extremes(under="yellow", over="magenta"), extend="both"), extendfrac=.2)
 drawn("ends of viridis", bn(n=4, extend="both"), extendfrac=.2)
-drawn("asked for", bn(), extend="max", extendfrac=.2)
+drawn("asked for", bn(n=4, cmap=four.with_extremes(over="magenta")), extend="max", extendfrac=.2)
 drawn("twice", bn((0, 1, 1, 10)))
 drawn("decreasing", bn((10, 1, 0)))
 drawn("log", bn((1, 10, 1000)))
@@ -149,4 +149,4 @@ f = plt.figure(figsize=(4, 4)); cax = f.add_axes([.6, .1, .1, .8]); f.colorbar(S
 t = cax.transData
 print([[round(float(v), 3) for v in t.transform((.5, y))] for y in (0, .5, 1, 5, 10, 11)], np.round(t.inverted().transform([(260, 40), (250, 200), (260, 360)]), 4).tolist())
 f, ax = plt.subplots(); cb = f.colorbar(ax.imshow([[0, 50]], norm=BoundaryNorm(np.arange(25), 256)))
-print("minor", cb.ax.get_yticks().tolist(), cb.ax.get_yticks(minor=True).tolist(), cb.spacing, cb.ticklocation)
+print("minor", list(map(float, cb.ax.get_yticks())), list(map(float, cb.ax.get_yticks(minor=True))), cb.spacing, cb.ticklocation)
