@@ -19,6 +19,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "doctest output: a Python complex keeps Python's refusal with a finite-field matrix; not a cap"
  },
+ "lib/_sage_ffmat.py :: FFMatrix.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "An unsupported exponent type, independent of input size."
+ },
  "lib/_sage_ffmat.py :: FFMatrix._from_qq :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, a.parent(), b.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
