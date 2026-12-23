@@ -158,3 +158,4 @@ plain, y 2
 one decade in view 1 #ffffff
 reset, the other kind's lines [False, True]
 reset, the other kind's color ['#ff0000', '#ffffff']
+many decades True
