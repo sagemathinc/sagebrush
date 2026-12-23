@@ -5015,6 +5015,7 @@ def _draw_axes(ax, mx, mfig):
         put([_fy(t) for t in at] if k == "Y" else at, [_tex(ax, l, "TickLabelInterpreter") for l in labs])
     _draw_line_labels(ax, mx, xl, yl)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
+        mx.set_axisbelow(True)  # (MATLAB's Layer 'bottom': under every plot, which are drawn as they were added)
         mx.grid(True)
     if _ratio_set(ax, "DataAspectRatio"):
         _equal(mx, ax)

@@ -463,7 +463,13 @@ async function main() {
       if (!kernel.worker) kernel.start();
       if (gh) (kernel as any).worker?.postMessage({ startDir: startDirOf(f) });
       // (where the sandbox can't run, a Run touches no cell: the page says why once, the outputs as shared kept)
-      nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun: () => (RUNNER_BROWSER ? false : (($("#status").textContent = sandboxText.no), true)) });
+      // (nor in a language the interpreter doesn't run: GNU Octave, GNU R, CPython)
+      const refuseRun = () => {
+        const why = RUNNER_BROWSER ? WorkerKernel.cantRun(nb?.mode) : sandboxText.no;
+        if (why) $("#status").textContent = why;
+        return !!why;
+      };
+      nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
       // (the book's version, when the reader has a copy, keeps nothing: their copy is one, and it isn't written over)
       store = new CopyStore(doc, f, copy, !(at && which === "original" && copies()[keyOf(f)]));
       await nb.attach(store);
