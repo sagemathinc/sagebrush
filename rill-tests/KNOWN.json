@@ -300,6 +300,11 @@
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
    "sha256": "354002fee075484bc8874189647a89061a87a81430ecf5fc48d0ef916814674e"
   },
+  "rill-tests/lm/test_5.R#perfect-spread-overflow-origin": {
+   "class": "r-inexact",
+   "reason": "an exact fit: the residuals are 0, R has rounding noise whose squares overflow (documented deviation, design/rill.md section 14)",
+   "sha256": "b1f63a4b21b5ffb4f6e1f1c8b3e45468b4a09991c438a3a17d5920724660383d"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

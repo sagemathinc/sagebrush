@@ -22,19 +22,22 @@ import math
 
 from .eval import NotSupported
 
-# Safe range for a column's norm, derived.  Below HIGH, u (elements at most 2)
-# times the column sums to under n * 2**501, far from 2**1024.  Above LOW, the
-# roundings that matter (2**-53 of the norm) are far above 2**-1022, so that
-# nothing is lost to underflow.
-_LOW = math.ldexp(1.0, -450)
-_HIGH = math.ldexp(1.0, 500)
+# Safe range for a column's norm, derived.  |u| <= 2, so by Cauchy and Schwarz
+# every partial sum of u'y is at most 2 |y| and every element of y + t u at
+# most 3 |y|: no overflow below HIGH.  Above LOW, the roundings that matter
+# (2**-53 of the norm) are above 2**-1022, so that nothing is lost to underflow.
+# Inside it nothing is scaled: a column (1e-100, 1e240) keeps its small element
+# ('wide-response', 'wide-columns', 'wide-lead').
+_LOW = math.ldexp(1.0, -960)
+_HIGH = math.ldexp(1.0, 1020)
 
 
 class QR:
-    __slots__ = ("cols", "qraux", "rank", "pivot", "n")
+    __slots__ = ("cols", "qraux", "rank", "pivot", "n", "vs")
 
-    def __init__(self, cols, qraux, rank, pivot, n):
+    def __init__(self, cols, qraux, rank, pivot, n, vs):
         self.cols = cols
+        self.vs = vs  # the reflections, (tau, v) or None
         self.qraux = qraux
         self.rank = rank
         self.pivot = pivot
@@ -63,35 +66,30 @@ def _unscale(x, e):
     try:
         return [math.ldexp(a, e) for a in x]
     except OverflowError:
-        # R shows Inf and NaN here.
+        # (a norm beyond the largest double: the diagonal can't be shown)
         raise NotSupported("a result beyond double precision") from None
 
 
-# The arrangement of the arithmetic is our own and plain: a column is divided
-# by its norm, sums run in the order of the rows, back substitution by columns,
-# each product and each sum rounded.  So last bits differ from R's, where they
+# The arrangement of the arithmetic is our own and plain: sums of products by
+# math.sumprod (Python's documentation: "extended precision"), so that a zero
+# in exact arithmetic is mostly 0 here too; back substitution by columns, each
+# product and each sum rounded.  So last bits differ from R's, where they
 # depend on the processor too: the residual that is 0 in exact arithmetic of
 # lm(y ~ x), y = 1 3 2 5 4 and x = 0, is 2.220446e-16, 1.180569e-16 or 0 with
 # one R 4.5.3 on three of them.
-def _dot(u, y):
-    t = 0.0
-    for a, b in zip(u, y):
-        t += a * b
-    return t
-
-
 def _add(t, u, y):
     """y + t u."""
     return [b + t * a for a, b in zip(u, y)]
 
 
-def _reflect(u, y, k):
-    """y[k:] := (I - u u'/u[0]) y[k:], in place."""
+def _reflect(v, y, k):
+    """y[k:] := (I - v v'/tau) y[k:], in place; v = (tau, elements)."""
+    tau, v = v
     tail = y[k:]
     # The sum first, then the division, as in [G], Figure 4.
-    t = -_dot(u, tail) / u[0]
+    t = -math.sumprod(v, tail) / tau
     if t != 0.0:
-        y[k:] = _add(t, u, tail)
+        y[k:] = _add(t, v, tail)
 
 
 def decompose(cols, n, tol=1e-7):
@@ -112,6 +110,7 @@ def decompose(cols, n, tol=1e-7):
         expo.append(e)
     pivot = list(range(1, p + 1))
     qraux = [0.0] * p
+    vs = [None] * p
     free = p  # columns from this place on have been moved to the right edge
     for k in range(min(n, p)):
         while True:
@@ -147,6 +146,14 @@ def decompose(cols, n, tol=1e-7):
         # 'negzero-lead'): no cancellation in u[0], [G] 2.1.
         if x[0] < 0.0:
             s = -s
+        # The reflection itself is applied with v = x + s e1 and tau = v'v/2,
+        # scaled by the power of two that brings |s| into 1/2...1: so whole
+        # numbers with a whole norm stay exact, and what is 0 in exact
+        # arithmetic is 0 ('exact-zero', 'exact-dependent').
+        f = -math.frexp(s)[1]
+        v = [math.ldexp(a, f) for a in x]
+        v[0] += math.ldexp(s, f)
+        vs[k] = 0.5 * math.sumprod(v, v), v
         u = [a / s for a in x]
         u[0] += 1.0
         qraux[k] = u[0]
@@ -154,7 +161,7 @@ def decompose(cols, n, tol=1e-7):
         work[k][k] = math.ldexp(-s, e)
         # All columns behind, the moved ones too ('moved').
         for j in range(k + 1, p):
-            _reflect(u, work[j], k)
+            _reflect(vs[k], work[j], k)
     for j in range(p):
         top = min(j + 1, n)
         if expo[j]:
@@ -163,7 +170,7 @@ def decompose(cols, n, tol=1e-7):
         # last row ('last-row', 'n1neg').
         if n and j >= n - 1:
             qraux[j] = abs(work[j][n - 1])
-    return QR(work, qraux, min(free, n), pivot, n)
+    return QR(work, qraux, min(free, n), pivot, n, vs)
 
 
 def _apply(q, y, back):
@@ -176,10 +183,8 @@ def _apply(q, y, back):
     # applies H1 first (section 5, Figure 7) and Q applies it last.
     order = range(min(q.rank, q.n - 1))
     for k in reversed(order) if back else order:
-        if q.qraux[k] != 0.0:
-            u = q.cols[k][k:]
-            u[0] = q.qraux[k]
-            _reflect(u, out, k)
+        if q.vs[k] is not None:
+            _reflect(q.vs[k], out, k)
     return _unscale(out, e)
 
 
@@ -208,8 +213,16 @@ def coef(q, effects):
         if t:
             for i in range(k):
                 b[i] = _minus(b[i], t * c[i][0], f + c[i][1])
-    out = [_unscale([m], e)[0] for m, e in b]
+    out = [_double(m, e) for m, e in b]
     return out + [None] * (len(q.cols) - r)
+
+
+def _double(m, e):
+    """m 2**e as a double: Inf where it is too large ('coef-inf')."""
+    try:
+        return math.ldexp(m, e)
+    except OverflowError:
+        return math.copysign(math.inf, m)
 
 
 def _minus(a, m, e):

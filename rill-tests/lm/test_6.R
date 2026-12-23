@@ -192,3 +192,16 @@ x2 <- c(0, 0, 1, 0)
 y <- c(0, 1e75, 1e177, 0)
 m <- lm(y ~ 0 + x0 + x1 + x2)
 print(m$coefficients)
+#-- lm-qr-wide-response
+x <- c(1e-100, 0); y <- c(1e-100, 1e240); lm(y ~ 0 + x)$coefficients
+#-- lm-qr-wide-columns
+a <- c(1e-100, 0); b <- c(1e-100, 1e240); y <- c(0, 1e240); lm(y ~ 0 + a + b)$coefficients
+#-- lm-qr-wide-lead
+x <- c(-1e-100, 1e240); y <- c(0, 1); as.vector(lm(y ~ 0 + x)$qr$qr)
+#-- lm-qr-coef-inf
+x <- c(1e-100, 0); y <- c(1e240, 0); lm(y ~ 0 + x)$coefficients; z <- -y; lm(z ~ 0 + x)$coefficients
+#-- lm-qr-exact-zero
+a <- c(15, 40, 24); b <- c(3, 0, -8); y <- c(1, 2, 4); m <- lm(y ~ 0 + a + b); m$effects; as.vector(m$qr$qr)
+#-- lm-qr-exact-dependent
+a <- c(15, 40, 24, 0); b <- c(15.00001, 40, 24, 0); u <- c(1, 0, 0, 0.003); v <- c(0, 0, 0, 1); y <- c(1, 2, 4, 8)
+m <- lm(y ~ 0 + a + b + u + v); m$rank; m$coefficients
