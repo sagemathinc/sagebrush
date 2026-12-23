@@ -1344,7 +1344,7 @@ print(json.dumps(out))
 });
 
 // data frames and matrices: refused in words, never another answer than R 4.5.3's
-test("cor(), cov(), var() and expand.grid() refuse what they don't follow R in", () => {
+test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
   for (const [src, what] of [
     ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3))", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
     ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
@@ -1352,6 +1352,15 @@ test("cor(), cov(), var() and expand.grid() refuse what they don't follow R in",
     ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
     ["var(matrix(1:6, 3))", "var\\(\\) of a matrix or a value with attributes \\(A3's matrices\\)"],
     ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- matrix(5:6, 2)', "\\[<- of a data frame's column with a matrix"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- integer()', "\\[<- of a data frame with no values"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[1, ] <- 4:6', "\\[<- of several columns of a data frame with more values than cells"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[, c(0, 1)] <- 7', "\\[<- of a data frame with column 0"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[2.5, ] <- 7', "\\[<- of a data frame with a fractional subscript past its last row"],
+    ['d <- data.frame(a = 1:2, b = 3:4); d[matrix(c(Inf, 1), 1, 2)]', "selecting from a data frame with a matrix past the integer range"],
+    ['d <- data.frame(a = 1:2, b = 3:4); row.names(d) <- c(p = 1L, q = 2L)', "integer row names that have names of their own"],
+    ['!data.frame(g = factor("a"), n = 1)', "! of a data frame with a column of this kind"],
+    ['which(array(1:3, 3, dimnames = list(c("a", "b", "c"))) == 2, arr.ind = TRUE)', "which\\(\\) of an array"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
