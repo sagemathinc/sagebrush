@@ -1429,6 +1429,11 @@ class NumberFieldElement:
             # (conversions, not coercions: K(f) is f's value at the generator,
             # K([1, 2]) reads coordinates.  Arithmetic with f is in K[x])
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if isinstance(other, (list, tuple)):
+            # (a list, or a vector, is no element of K in arithmetic, though
+            # K(list) converts coefficients: a * vector([1, 0]) was a, and
+            # a + [1, 0] was a + 1; the vector's own operation runs instead)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
         except Exception:

@@ -1,0 +1,226 @@
+# Vectors and matrices over ZZ and QQ: zero tests, the ring of vector() and
+# matrix() from their data, nrows= and ncols=, scalars from other rings, and
+# lists, which are no vectors
+y = polygen(QQ, "y")
+K.<a> = NumberField(y^2 + 1)
+F4.<g> = GF(4)
+X = SR.var("X")
+v = vector(QQ, [1, 0])
+w = vector(ZZ, [0, 1])
+z = vector(ZZ, [1, 0])
+M = matrix(ZZ, [[1, 2], [3, 4]])
+def show(label, f):
+    try:
+        r = f()
+        p = r.parent() if hasattr(r, "parent") else type(r).__name__
+        print(label, "|", str(r).replace("\n", " ; "), "|", p)
+    except Exception as e:
+        print(label, "| ERR", type(e).__name__)
+# zero tests
+for R in [ZZ, QQ, SR, GF(5), K, RR]:
+    print(R, bool(vector(R, [0, 0])), bool(vector(R, [0, 1])), not vector(R, [0, 0]),
+          bool(matrix(R, 2, [0] * 4)), bool(matrix(R, 2, [0, 0, 0, 1])))
+print(bool(vector(ZZ, [])), bool(matrix(QQ, 0, 0)), bool(matrix(ZZ, 0, 3)), vector(QQ, [0, 0]).is_zero())
+print(bool(vector(SR, [X - X])), bool(vector(SR, [X])), bool(matrix(SR, [[X - X]])), bool(matrix(GF(3), 2, [3, 0, 0, 3])))
+show("zero norm", lambda: vector(ZZ, [0, 0]).norm(Infinity))
+# the ring of vector() and matrix() from their data
+show("matrix([v])", lambda: matrix([v]))
+show("matrix([v, w])", lambda: matrix([v, w]))
+show("matrix([w, v])", lambda: matrix([w, v]))
+show("matrix([w, w])", lambda: matrix([w, w]))
+show("matrix([v, [1, 2]])", lambda: matrix([v, [1, 2]]))
+show("matrix(v)", lambda: matrix(v))
+show("matrix(2, 1, v)", lambda: matrix(2, 1, v))
+show("matrix(1, v)", lambda: matrix(1, v))
+show("column_matrix(v)", lambda: column_matrix(v))
+show("matrix SR vector", lambda: matrix([vector(SR, [1, 2])]))
+show("matrix SR and QQ vectors", lambda: matrix([vector(SR, [1, 2]), v]))
+show("vector(v)", lambda: vector(v))
+show("vector SR vector", lambda: vector(vector(SR, [1, 2])))
+show("vector([v[0], w[0]])", lambda: vector([v[0], w[0]]))
+show("vector([QQ(1), 2])", lambda: vector([QQ(1), 2]))
+show("vector([4/2])", lambda: vector([4/2]))
+show("matrix([[4/2]])", lambda: matrix([[4/2]]))
+show("matrix(2, 2, [QQ(1), 0, 0, 1])", lambda: matrix(2, 2, [QQ(1), 0, 0, 1]))
+show("vector([a, 1/2])", lambda: vector([a, 1/2]))
+show("matrix([[a, 1/2]])", lambda: matrix([[a, 1/2]]))
+show("matrix([vector(K, [a, 2]), v])", lambda: matrix([vector(K, [a, 2]), v]))
+show("vector([AA(2), 1])", lambda: vector([AA(2), 1]))
+show("matrix([[QQbar(2), 1]])", lambda: matrix([[QQbar(2), 1]]))
+show("matrix([1, 2])", lambda: matrix([1, 2]))
+show("vector([1/2, 1])", lambda: vector([1/2, 1]))
+# nrows= and ncols=
+for kw in [dict(nrows=2), dict(ncols=1), dict(nrows=1), dict(ncols=2)]:
+    show("matrix(v, %s)" % kw, lambda: matrix(v, **kw))
+for kw in [dict(ncols=2), dict(nrows=2), dict(nrows=4), dict(nrows=2, ncols=2), dict(nrows=3), dict(nrows=2, ncols=3)]:
+    show("matrix([1, 2, 3, 4], %s)" % kw, lambda: matrix([1, 2, 3, 4], **kw))
+show("matrix(QQ, [1, 2, 3, 4], ncols=2)", lambda: matrix(QQ, [1, 2, 3, 4], ncols=2))
+show("matrix(GF(5), [1, 2, 3, 4], ncols=2)", lambda: matrix(GF(5), [1, 2, 3, 4], ncols=2))
+show("matrix(SR, [1, 2], nrows=2)", lambda: matrix(SR, [1, 2], nrows=2))
+show("matrix(rows, nrows=2)", lambda: matrix([[1, 2], [3, 4]], nrows=2))
+show("matrix(rows, nrows=1)", lambda: matrix([[1, 2], [3, 4]], nrows=1))
+show("matrix(rows, ncols=4)", lambda: matrix([[1, 2], [3, 4]], ncols=4))
+show("matrix(QQ, nrows=2, ncols=2)", lambda: matrix(QQ, nrows=2, ncols=2))
+show("matrix(5, nrows=1, ncols=1)", lambda: matrix(5, nrows=1, ncols=1))
+show("matrix(ZZ, 3, nrows=3)", lambda: matrix(ZZ, 3, nrows=3))
+show("matrix(2, 2, entries, nrows=2)", lambda: matrix(2, 2, [1, 2, 3, 4], nrows=2))
+show("matrix(vector(GF(5)), nrows=2)", lambda: matrix(vector(GF(5), [1, 2]), nrows=2))
+print(matrix([[1, 2]], immutable=True).is_immutable())
+# scalars from other rings, on either side
+for c, cn in [(GF(5)(3), "GF(5)(3)"), (g, "g"), (Zmod(6)(5), "Zmod(6)(5)"), (a, "a"), (QQbar(2), "QQbar(2)"), (AA(2), "AA(2)"), (1/2, "1/2"), (RR(2), "RR(2)")]:
+    show("z * " + cn, lambda: z * c)
+    show(cn + " * z", lambda: c * z)
+    show("z / " + cn, lambda: z / c)
+    show("M * " + cn, lambda: M * c)
+    show(cn + " * M", lambda: c * M)
+    if c.parent().characteristic() == 0:
+        show(cn + " * v", lambda: c * v)
+show("(GF(5)(3) * z) * 2", lambda: (GF(5)(3) * z) * 2)
+show("(M * GF(5)(3)) * 2", lambda: (M * GF(5)(3)) * 2)
+show("M / GF(7)(3)", lambda: matrix(QQ, [[1, 2], [3, 4]]) / GF(7)(3))
+show("a + z", lambda: a + z)
+show("a + [1, 0]", lambda: a + [1, 0])
+show("a * [1, 0]", lambda: a * [1, 0])
+for R in [RR, RDF, CC]:
+    show("vector(%s) * GF(5)(2)" % R, lambda: vector(R, [1, 0]) * GF(5)(2))
+    show("GF(5)(2) * vector(%s)" % R, lambda: GF(5)(2) * vector(R, [1, 0]))
+    show("matrix(%s) * GF(5)(2)" % R, lambda: matrix(R, [[1, 2]]) * GF(5)(2))
+show("vector(RR) * 2", lambda: vector(RR, [1, 0]) * 2)
+# lists and tuples are no vectors
+for o, on in [([1, 2], "[1, 2]"), ((1, 2), "(1, 2)")]:
+    show("z + " + on, lambda: z + o)
+    show(on + " + z", lambda: o + z)
+    show("z - " + on, lambda: z - o)
+    show("z * " + on, lambda: z * o)
+    show(on + " * z", lambda: o * z)
+    show("z.dot_product(%s)" % on, lambda: z.dot_product(o))
+show("cross_product list", lambda: vector([1, 0, 0]).cross_product([0, 1, 0]))
+show("z + w", lambda: z + w)
+show("z * w", lambda: z * w)
+show("v.dot_product(w)", lambda: v.dot_product(w))
+show("cross_product", lambda: vector([1, 0, 0]).cross_product(vector([0, 1, 0])))
+show("2 * z", lambda: 2 * z)
+# more relatives: an empty matrix by nrows=, a polynomial or symbolic ring
+# meeting a vector, and the ring of a dict of entries
+u = polygen(QQ, "u")
+show("matrix([], nrows=0)", lambda: matrix([], nrows=0))
+show("matrix([], ncols=0)", lambda: matrix([], ncols=0))
+show("z + u", lambda: z + u)
+show("z - u", lambda: z - u)
+show("u + z", lambda: u + z)
+show("vector(SR) * GF(5)(2)", lambda: vector(SR, [1, 0]) * GF(5)(2))
+show("GF(5)(2) * vector(SR)", lambda: GF(5)(2) * vector(SR, [1, 0]))
+show("vector(SR) * a", lambda: vector(SR, [1, 0]) * a)
+show("matrix(SR) * a", lambda: matrix(SR, [[1]]) * a)
+show("vector(SR) * QQbar(2)", lambda: vector(SR, [X, 0]) * QQbar(2))
+print(matrix({(0, 0): QQ(1)}).base_ring(), matrix(2, 2, {(0, 0): QQ(1)}).base_ring())
+# a vector of a dict: Sage's vector, or (in sagebrush) a refusal, never its keys
+try:
+    print(vector({0: QQ(1), 2: 1}) == vector(QQ, [1, 0, 1]))
+except NotImplementedError:
+    print(True)
+# entries from a function: the ring the same values give as a list
+def par(x):
+    try:
+        return str(x.parent())
+    except Exception:
+        return type(x).__name__
+def full(f, fR):
+    """The ring, each entry and its parent, and whether the same call with
+    that ring given builds the same entries."""
+    M = f()
+    R = M.base_ring()
+    E = fR(R)
+    return (R, [str(x) for x in M.list()], [par(x) for x in M.list()],
+            E == M and E.base_ring() == R and [str(x) for x in E.list()] == [str(x) for x in M.list()])
+def entry_fn(f, R=None):
+    L = [[f(i, j) for j in range(2)] for i in range(2)]
+    A = matrix(2, 2, f) if R is None else matrix(R, 2, 2, f)
+    B = matrix(L) if R is None else matrix(R, L)
+    return (A.base_ring(), str(A).replace("\n", " ; "), A == B and A.base_ring() == B.base_ring(),
+            [par(x) for x in A.list()], full(lambda: matrix(2, 2, f), lambda S: matrix(S, 2, 2, f))[3])
+for fn, R, f in [
+        ('QQ(i + j)', None, lambda i, j: QQ(i + j)),
+        ('1/(i + j + 1)', None, lambda i, j: 1/(i + j + 1)),
+        ('1.0/(i + j + 1)', None, lambda i, j: 1.0/(i + j + 1)),
+        ('RDF(i)/3', None, lambda i, j: RDF(i)/3),
+        ('CC(i, j)', None, lambda i, j: CC(i, j)),
+        ('float(i)/3', None, lambda i, j: float(i)/3),
+        ('complex(i, j)', None, lambda i, j: complex(i, j)),
+        ('GF(5)(i + j)', None, lambda i, j: GF(5)(i + j)),
+        ('Zmod(6)(i + 5*j)', None, lambda i, j: Zmod(6)(i + 5*j)),
+        ('a*i + j', None, lambda i, j: a*i + j),
+        ('AA(2).sqrt()*i', None, lambda i, j: AA(2).sqrt()*i),
+        ('QQbar(-1).sqrt()*i', None, lambda i, j: QQbar(-1).sqrt()*i),
+        ('X*i + j', None, lambda i, j: X*i + j),
+        ('i if j else QQ(1)/2', None, lambda i, j: i if j else QQ(1)/2),
+        ('i if j else RR(1.5)', None, lambda i, j: i if j else RR(1.5)),
+        ("1.0/(i + j + 1)", SR, lambda i, j: 1.0/(i + j + 1)), ("QQ(i + j)", ZZ, lambda i, j: QQ(i + j))]:
+    show("entries " + fn + " over " + str(R), lambda: entry_fn(f, R))
+show("entries None", lambda: matrix(2, 2, lambda i, j: None))
+show("entries str", lambda: matrix(2, 2, lambda i, j: "a"))
+show("0 rows", lambda: matrix(0, 2, lambda i, j: QQ(1)).dimensions())
+show("0 columns", lambda: matrix(2, 0, lambda i, j: QQ(1)).dimensions())
+show("QQ, 0 rows", lambda: matrix(QQ, 0, 2, lambda i, j: 1.5).dimensions())
+show("by keywords, QQ(i + j)", lambda: matrix(lambda i, j: QQ(i + j), nrows=2, ncols=2))
+show("by keywords, 1.0/(i + j + 1)", lambda: matrix(lambda i, j: 1.0/(i + j + 1), nrows=2, ncols=2)[1, 1])
+show("matrix(SR, [[1.0/3, X]])", lambda: (matrix(SR, [[1.0/3, X]]), [par(x) for x in matrix(SR, [[1.0/3, X]]).list()]))
+show("matrix(SR, [[CC(1, 2)]])", lambda: (matrix(SR, [[CC(1, 2)]]), [par(x) for x in matrix(SR, [[CC(1, 2)]]).list()]))
+# a scalar entry in QQ, and integral dimensions in QQ
+show("matrix(QQ(2), nrows=2)", lambda: matrix(QQ(2), nrows=2))
+show("matrix(2, 2, QQ(2))", lambda: matrix(2, 2, QQ(2)))
+show("matrix(ZZ, 2, 2, QQ(2))", lambda: matrix(ZZ, 2, 2, QQ(2)))
+show("matrix(QQ, 4/2, 4/2, 1)", lambda: matrix(QQ, 4/2, 4/2, 1))
+show("matrix(4/2, 4/2)", lambda: matrix(4/2, 4/2))
+show("matrix(4/2, [1, 2, 3, 4])", lambda: matrix(4/2, [1, 2, 3, 4]))
+# a graph by keywords
+show("graph, nrows=2", lambda: matrix(Graph([(0, 1)]), nrows=2))
+show("graph, ncols=2", lambda: matrix(Graph([(0, 1)]), ncols=2))
+show("graph, nrows=3", lambda: matrix(Graph([(0, 1)]), nrows=3))
+# a vector of a dict over a ring: Sage's vector, or a refusal, never its keys
+for R in [GF(5), QQ, K]:
+    try:
+        print(vector(R, {0: 1, 2: 3}) == vector(R, [1, 0, 3]))
+    except NotImplementedError:
+        print(True)
+# vectors with no entries set no ring; the rows' own rings meet
+e, es = vector(QQ, []), vector(SR, [])
+for r, rn in [([e], "[e]"), ([e, e], "[e, e]"), (e, "e"), ([es], "[es]"), (es, "es"), ([es, es], "[es, es]"), ([vector(GF(5), [])], "[GF(5) empty]")]:
+    show("matrix(%s)" % rn, lambda: (str(matrix(r).parent()), full(lambda: matrix(r), lambda R: matrix(R, r))))
+show("empty beside a row", lambda: matrix([e, vector(QQ, [1])]))
+L.<b> = QuadraticField(2)
+vs, vs1 = vector(SR, [X, 1]), vector(SR, [1, 2])
+rows = {"vs": vs, "vs1": vs1, "K": vector(K, [a, 1]), "L": vector(L, [b, 1]), "GF5": vector(GF(5), [1, 2]),
+        "QQbar": vector(QQbar, [QQbar(2).sqrt(), 1]), "AA": vector(AA, [AA(2).sqrt(), 1]), "QQ": vector(QQ, [1/2, 1]), "ZZ": vector(ZZ, [1, 1])}
+for p, q in [("vs", "K"), ("K", "vs"), ("vs1", "K"), ("K", "vs1"), ("vs", "L"), ("L", "vs"), ("vs1", "L"), ("vs", "GF5"), ("GF5", "vs"),
+             ("vs1", "GF5"), ("QQ", "K"), ("QQ", "GF5"), ("ZZ", "GF5")]:
+    show("matrix([%s, %s])" % (p, q), lambda: (str(matrix([rows[p], rows[q]]).parent()), full(lambda: matrix([rows[p], rows[q]]), lambda R: matrix(R, [rows[p], rows[q]]))))
+# rows meet in order, each row's ring before its entries: of two rings
+# that coerce into each other, the first one's
+tiny, big = RR("1e-400"), RR("1e400")
+for p, q, pn, qn in [([tiny], vector(RDF, [2]), "[RR 1e-400]", "RDF vector"), ([big], vector(RDF, [2]), "[RR 1e400]", "RDF vector"),
+                     ([CC(1, 1)], vector(CDF, [2]), "[CC]", "CDF vector"), ([RR(1)], vector(CC, [CC(1, 2)]), "[RR]", "CC vector"),
+                     ([1], vector(QQ, [1/2]), "[1]", "QQ vector"),
+                     ([3], vector(GF(5), [3]), "[3]", "GF(5) vector"), ([1/2], vector(K, [a]), "[1/2]", "K vector"), ([X], vector(L, [b]), "[X]", "L vector")]:
+    show("matrix([%s, %s])" % (pn, qn), lambda: full(lambda: matrix([p, q]), lambda R: matrix(R, [p, q])))
+    show("matrix([%s, %s])" % (qn, pn), lambda: full(lambda: matrix([q, p]), lambda R: matrix(R, [q, p])))
+print(matrix([[RR("1e-400")], vector(RDF, [2])])[0, 0] == 0)
+# a symbolic matrix holds symbolic entries: a quadratic field's by its root
+Q.<c> = QuadraticField(-5)
+for r, rn in [([[X, b, RR(1)]], "[[X, b, RR(1)]]"), ([[X, 1 + 3*b]], "[[X, 1 + 3*b]]"), ([[X, c]], "[[X, c]]"), ([[X, QQbar(-1).sqrt()]], "[[X, QQbar(I)]]"),
+              ([vector(SR, [X, 1]), vector(L, [b, 1])], "[SR vector, L vector]")]:
+    show("matrix(%s)" % rn, lambda: full(lambda: matrix(r), lambda R: matrix(R, r)))
+print(matrix([[X, b, RR(1)]]) == matrix(SR, [[X, sqrt(2), RR(1)]]))
+show("vector([X, b])", lambda: (vector([X, b]), [par(x) for x in vector([X, b])], vector([X, b]) == vector(SR, [X, sqrt(2)])))
+# a Python float or complex in SR stays one
+for f, fn in [(lambda i, j: float(0.1), "float"), (lambda i, j: complex(1, 2), "complex")]:
+    show("matrix(SR, 1, 1, %s)" % fn, lambda: (matrix(SR, 1, 1, f), type(matrix(SR, 1, 1, f)[0, 0].pyobject()).__name__))
+    show("matrix(SR, [[%s]])" % fn, lambda: (matrix(SR, [[f(0, 0)]]), type(matrix(SR, [[f(0, 0)]])[0, 0].pyobject()).__name__))
+show("matrix([[X, float]])", lambda: (matrix([[X, float(0.1)]]), type(matrix([[X, float(0.1)]])[0, 1].pyobject()).__name__))
+# a scalar in QQ with no entries
+for d in [(0, 2), (2, 0), (2, 2)]:
+    show("matrix(%d, %d, QQ(0))" % d, lambda: str(matrix(d[0], d[1], QQ(0)).base_ring()))
+# a vector over SR converts its numbers as a matrix does
+for w, wn in [(vector(SR, [X, b]), "vector(SR, [X, b])"), (vector(SR, [X, float(0.1)]), "vector(SR, [X, float])"), (vector(SR, [X, RR(1.5)]), "vector(SR, [X, RR(1.5)])")]:
+    show(wn, lambda: (w, [par(x) for x in w], type(w[1].pyobject()).__name__ if "float" in wn else "-"))
+print(vector(SR, [X, b]) == vector(SR, [X, sqrt(2)]))
