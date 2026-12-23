@@ -415,10 +415,10 @@ class Picture {
     if ((m = /^(above|below|left|right) of$/.exec(key))) {
       st.anchor = "center";
       // (a shift by the first node distance, a number in it pt: outside a node that is all; in one, scaled as it is there,
-      //  the distance its last)
+      //  turned and stretched by the options before it, the distance its last)
       const [x, y] = PLACES[m[1]], d = st.ndist[0].v;
       if (!st.inNode) { st.m = mul(st.m, [1, 0, 0, 1, x * d, y * d]); return; }
-      st.placeOf = { name: nodeName(val) }; st.oldOf = [st.oldOf[0] + x * st.m[0], st.oldOf[1] + y * st.m[0]]; return;
+      st.placeOf = { name: nodeName(val) }; st.oldOf = [st.oldOf[0] + x * st.m[0] + y * st.m[2], st.oldOf[1] + x * st.m[1] + y * st.m[3]]; return;
     }
     if (st.inNode && !st.point && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
     if (st.inNode && key === "scale" && !(num() > 0)) fail("a node scaled to nothing");
@@ -1241,7 +1241,8 @@ class Picture {
   // (a filled tip is as see-through as a filling, its rim, arrows.meta's, as the line; the others as the line)
   marker(name, color, st) {
     const [tip, meta, n, rev] = this.tipOf(name, st), { lw, dop, fop } = st;
-    const line = isLine(tip), key = [tip, color, fmtNum(lw), n, tipGap(tip, meta, lw), line ? dop : fop, !line && meta && (tip === "tri" || dop !== fop) ? dop : "", rev ? 1 : ""].join("|");
+    const line = isLine(tip), key = [tip, color, fmtNum(lw), n, tipGap(tip, meta, lw), line ? dop : fop, !line && meta && (tip === "tri" || dop !== fop) ? dop : "", rev ? 1 : "",
+      !line && Math.min(dop, fop) < 1 ? (meta ? "" : "0") : "-"].join("|");
     if (!this.markers.has(key)) this.markers.set(key, "tk" + ++this.R.idn);
     return "url(#" + this.markers.get(key) + ')"';
   }
@@ -1656,9 +1657,21 @@ function roundCorners(segs, r) {
 // an arrow tip as an SVG marker, its size following the line width (markerUnits strokeWidth), its colour the stroke's
 // (in the picture's units, pt, not the stroke's: TeX's tips grow as a + b·lw, not in proportion to the line, so each is
 //  drawn from tipSize, the numbers the box uses: half width hw, the wide end `back` behind the end point)
+// (a see-through one, its line ending inside it, is drawn as measured, for the two to meet. HEADS, at a line width w, in pt:
+//  its wide end a + b·w behind the end point, its point c·w behind, half as wide as d + e·w; turned round, its wide end f·w
+//  behind; then a stealth's notch, or how a latex curves. arrows.meta's have an outline of the line's width as well)
+const HEADS = { latex: [3, 4, 2.06, 1.125, 0.817, 0.5, 0.123, 0.078, 0.663, 0.52], latex0: [2.8, 3, 0, 1.05, 1.125, 0, 0.267, 0.133, 0.7, 0.533],
+  stealth: [3, 2.885, 1.42, 1.125, 0.5645, 1.615, 2.024, 2.376], stealth0: [2.24, 2.4, 0, 1.12, 1.2, 0, 1.4, 1.5], tri: [2.338, 2.618, 1, 1.35, 1.05, 0.5] };
+function headPath(tip, legacy, lw, rev) {
+  const [a, b, c, d, e, g, ...k] = HEADS[tip + legacy], B = a + b * lw, C = c * lw, H = d + e * lw;
+  const P = (x, y) => fmtNum(rev ? x - B - g * lw : -x) + " " + fmtNum(y), Q = (x, y) => P(C + x * (B - C), y * H);
+  const T = P(C, 0), up = P(B, H), down = P(B, -H);
+  if (tip === "latex") return "M" + T + "C" + Q(k[0], k[1]) + " " + Q(k[2], k[3]) + " " + up + "L" + down + "C" + Q(k[2], -k[3]) + " " + Q(k[0], -k[1]) + " " + T + "Z";
+  return "M" + T + "L" + up + (tip === "stealth" ? "L" + P(k[0] + k[1] * lw, 0) : "") + "L" + down + "Z";
+}
 // (n heads, each gap behind the one before; op: the line's or the filling's opacity, rim: the opacity of a filled tip's
 //  outline when that is painted apart, or ""; rev: turned round, its wide end in front)
-function markerSvg(id, tip, color, w, n, gap, op, rim, rev) {
+function markerSvg(id, tip, color, w, n, gap, op, rim, rev, seen) {
   const lw = +w, { hw, back } = tipSize(tip, lw), f = fmtNum, ink = (k, o) => " " + k + '="' + color + '"' + (o < 1 ? " " + k + '-opacity="' + f(+o) + '"' : "");
   const pen = ' stroke-width="' + w + '"', join = ' stroke-linejoin="round"', line = ' fill="none"' + ink("stroke", op) + pen + ' stroke-linecap="round"' + join + "/>";
   const fill = ink("fill", op) + (rim && ink("stroke", rim) + pen + (tip === "tri" ? "" : join)) + "/>";
@@ -1673,9 +1686,11 @@ function markerSvg(id, tip, color, w, n, gap, op, rim, rev) {
     tri: '<path d="M' + f(lw - back) + " " + f(0.25 * lw - hw) + "L" + f(-lw / 2) + " 0L" + f(lw - back) + " " + f(hw - 0.25 * lw) + 'Z"' + fill,
     bar: '<path d="M0 ' + f(-hw) + "L0 " + f(hw) + '"' + ink("stroke", op) + pen + ' stroke-linecap="square"/>',
   };
+  // (its outline and its inside as see-through as each other: painted as one)
+  if (seen !== "-") shapes[tip] = '<path d="' + headPath(tip, seen, lw, rev) + '"' + (seen ? ink("fill", op) : (rim && rim !== op ? ink("fill", op) + ink("stroke", rim) : ink("fill", 1) + ink("stroke", 1) + ' opacity="' + f(+op) + '"') + pen + ' stroke-miterlimit="10"') + "/>";
   let heads = "";
   for (let k = n - 1; k >= 0; k--) {
-    const t = [k ? "translate(-" + f(k * gap) + " 0)" : "", rev && "matrix(-1 0 0 1 " + f((tip === "tri" ? lw : 0) - back) + " 0)"].filter(Boolean).join(" ");
+    const t = [k ? "translate(-" + f(k * gap) + " 0)" : "", rev && seen === "-" && "matrix(-1 0 0 1 " + f((tip === "tri" ? lw : 0) - back) + " 0)"].filter(Boolean).join(" ");
     heads += t ? shapes[tip].replace("<path ", '<path transform="' + t + '" ') : shapes[tip];
   }
   return '<marker id="' + id + '" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible">' + heads + "</marker>";
