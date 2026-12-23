@@ -1428,6 +1428,30 @@ _MESSAGES = {0: "The solver successfully reached the end of the integration inte
              1: "A termination event occurred."}
 
 
+def _event_value(v):
+    # (a float of its own, as SciPy's compiled root finder reads each value: a 0-d array would be changed in place
+    # through its other names in _brentq; a NumPy complex scalar gives its real part)
+    if isinstance(v, (str, bytes)):
+        raise TypeError("must be real number, not %s" % type(v).__name__)
+    return float(v)
+
+
+def _event_sign(v):
+    # (a float with the value's own sign, as SciPy compares the values themselves with 0: a Decimal too small for a
+    # float is not a zero, and a complex number with real part 0 is ordered by its imaginary part)
+    if isinstance(v, np.ndarray) and v.size == 1:
+        v = v.item()
+    f = _event_value(v)
+    cplx = isinstance(v, (complex, np.complexfloating))
+    if cplx and v.imag != v.imag:
+        return math.nan
+    if f == 0:
+        w = v.imag if cplx else v
+        if w != 0:
+            return 5e-324 if w > 0 else -5e-324 if w < 0 else math.nan
+    return f
+
+
 def _brentq(f, a, b, xtol, rtol, maxiter=100):
     """A root of f in [a, b], where f changes sign: Brent's method (Brent,
     "Algorithms for Minimization without Derivatives", 1973, ch. 4)."""
@@ -1573,7 +1597,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
         # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
-        g = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t0, solver.y) for ev in events)]
+        g = [_event_sign(v) for v in (ev(t0, solver.y) for ev in events)]
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1595,7 +1619,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         if events is not None:
             ya = solver.y
             # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
-            g_new = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t, ya) for ev in events)]
+            g_new = [_event_sign(v) for v in (ev(t, ya) for ev in events)]
             active = []
             for i in range(len(events)):
                 up = g[i] <= 0 <= g_new[i]
@@ -1608,7 +1632,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
                     sol = solver.dense_output()
                 for i in active:
                     event_count[i] += 1
-                roots = [_brentq(lambda tt, ev=events[i]: ev(tt, sol(tt)), t_old, t, 4 * _EPS, 4 * _EPS)
+                roots = [_brentq(lambda tt, ev=events[i]: _event_value(ev(tt, sol(tt))), t_old, t, 4 * _EPS, 4 * _EPS)
                          for i in active]
                 terminate = False
                 if any(event_count[i] >= max_events[i] for i in active):
