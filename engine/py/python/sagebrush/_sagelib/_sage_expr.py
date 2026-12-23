@@ -7346,40 +7346,155 @@ def _sr_poly_terms(e, names):
     return out
 
 
-def _coeffs_in(e, ring):
-    """The coefficients of e, a rational function of ring's variable that is a polynomial, in ring's
-    base (constant first); Sage's TypeError for another variable or any other function of it."""
-    name = ring.variable_name()
-    if e.is_relational() and e._op()[0] == "rel:Eq":
-        e = e.lhs() - e.rhs()  # (Sage reads x == 1 as x - 1)
-    others = [n for n in e._names() if n != name]
-    if others:
-        raise TypeError("%s is not a variable of %r" % (others[0], ring))
-    B = ring.base_ring()
-    if name not in e._names():
-        return [_in_base(B, e)]
-    try:
-        d = e.degree(name)
-    except ValueError:
-        e = e.simplify_rational()
-        if name in e.denominator()._names():
-            raise TypeError("fraction must have unit denominator")
-        if name not in e._names():
-            return [_in_base(B, e)]
-        try:
-            d = e.degree(name)
-        except ValueError:
-            raise TypeError("%s is not a polynomial in %s" % (e, name)) from None
+def _in_ring(e, ring):
+    """The expression e evaluated in the univariate polynomial ring: every number in e in its base, and e's sums,
+    products, integer powers and quotients there, as Sage (not e expanded first: sqrt(2) is not in QQ, so
+    (x + sqrt(2))*(x - sqrt(2)) is not in QQ[x], and x^2 + 4 over x - 1 is x + 1 over GF(5) only)."""
+    if e.is_relational():
+        if e._op()[0] != "rel:Eq":
+            raise ValueError("%s is not a polynomial" % e)
+        # (Sage reads x == 1 as x - 1)
+        return _in_ring(e.lhs(), ring) - _in_ring(e.rhs(), ring)
     import _sage_poly
-    if d >= _sage_poly._MAX_DENSE_COEFFS:
-        import _memguard
-        raise _memguard.memory_guard("Converting an expression of degree %d to a dense polynomial" % d, (d + 1) * 8,
-                                     _sage_poly._MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
-    return [_in_base(B, c) for c in e.list(name)]
+    B, name = ring.base_ring(), ring.variable_name()
+    most = _sage_poly._MAX_DENSE_COEFFS
+    kind = type(B).__name__
+    algebraic = kind.startswith(("NumberField", "_Algebraic"))
+
+    def guard(d):
+        if d >= most:
+            import _memguard
+            raise _memguard.memory_guard("Converting an expression of degree %d to a dense polynomial" % d, (d + 1) * 8,
+                                         most * 8, "one polynomial", fixed=True)
+
+    def monomial(e):
+        """(c, k) for e = c*x^k with an integer k >= 0 and a number c in B, else None."""
+        op = e._op()
+        if op[0] == "symbol" and str(e) == name:
+            return B(1), 1
+        if op[0] == "pow":
+            n = _integral(Expression(op[2]))
+            if n is not None and n >= 0 and Expression(op[1])._op()[0] == "symbol" and str(Expression(op[1])) == name:
+                return B(1), n
+        if op[0] == "mul":
+            c, k = B(1), 0
+            for t in op[1:]:
+                m = monomial(Expression(t))
+                if m is None:
+                    return None
+                c, k = c * m[0], k + m[1]
+            return c, k
+        return (_in_base(B, e), 0) if e.is_numeric() else None
+
+    def fraction(e):
+        """(numerator, denominator) of e, in the ring."""
+        op = e._op()
+        tag, args = op[0], [Expression(t) for t in op[1:]] if op[0] in ("add", "mul", "pow", "neg") else []
+        m = monomial(e)
+        if m is not None:
+            guard(m[1])
+            return ring([0] * m[1] + [m[0]]), one
+        if tag == "add":
+            coeffs, u, v = {}, ring(0), one
+            for t in args:
+                m = monomial(t)
+                if m is not None:
+                    guard(m[1])
+                    coeffs[m[1]] = coeffs[m[1]] + m[0] if m[1] in coeffs else m[0]
+                    continue
+                a, b = fraction(t)
+                u, v = (u + a, v) if b is v or b == v else (u * b + a * v, v * b)
+            if coeffs:
+                a = ring([coeffs.get(i, 0) for i in range(max(coeffs) + 1)])
+                u = u + (a if v is one else a * v)
+            return u, v
+        if tag == "mul":
+            u, v = one, one
+            for t in args:
+                a, b = fraction(t)
+                guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
+                u, v = u * a, v if b is one else v * b
+            return u, v
+        if tag == "neg":
+            a, b = fraction(args[0])
+            return -a, b
+        if tag == "pow":
+            n = _integral(args[1])
+            if n is not None:
+                a, b = fraction(args[0])
+                guard(abs(n) * max(a.degree(), b.degree()))
+                if n < 0:
+                    a, b, n = b, a, -n
+                    if b == 0:
+                        raise ZeroDivisionError("division by zero")
+                return a ** n, b if b is one else b ** n
+        names = e._names()
+        if not names:
+            return ring([_in_base(B, e)]), one
+        others = [n for n in names if n != name]
+        if others:
+            raise (NotImplementedError if algebraic else TypeError)("%s is not a variable of %r" % (others[0], ring))
+        raise (ValueError if kind.startswith("_Algebraic") and tag != "pow" else TypeError)("%s is not a polynomial in %s" % (e, name))
+
+    if not e._names():
+        return ring([_in_base(B, e)])
+    one = ring(1)
+    try:
+        u, v = fraction(e)
+    except (TypeError, ZeroDivisionError):
+        # (4*(x + 1/2)*(x - 1/2) is 4*x^2 - 1 over ZZ and Z/6 too)
+        from sage_all import QQ, ZZ
+        if B is not ZZ and not B.characteristic() or _FLOAT_RE.search(e._s) or e._s[:1] in "fg":
+            raise
+        try:
+            q = _in_ring(e, QQ[name])
+        except Exception:
+            q = None
+        if q is None:
+            raise
+        return ring(q)
+    if v is one:
+        return u
+    if v == 0:
+        raise ZeroDivisionError("division by zero")
+    try:
+        q, r = u.quo_rem(v) if hasattr(u, "quo_rem") else _long_division(u, v)
+    except NotImplementedError:
+        q, r = _long_division(u, v)
+    except (TypeError, ValueError, ArithmeticError):
+        q = r = None
+    if r is None or r != 0:
+        p = B.characteristic()
+        raise (ValueError if p > 2 and B.is_field() and B.degree() == 1 else TypeError)("%s is not a polynomial over %r" % (e, B))
+    return q
+
+
+def _long_division(u, v):
+    """Quotient and remainder of two polynomials over an inexact field (the remainder None when v's leading
+    coefficient has no inverse)."""
+    ring, a, b = u.parent(), u.list(), v.list()
+    q = [0] * max(len(a) - len(b) + 1, 0)
+    for i in reversed(range(len(q))):
+        try:
+            c = q[i] = a[i + len(b) - 1] / b[-1]
+        except (TypeError, ValueError, ArithmeticError):
+            return None, None
+        for j, d in enumerate(b[:-1]):
+            a[i + j] = a[i + j] - c * d
+        a.pop()
+    return ring(q), 0 if all(c == 0 for c in a) else ring(a)
+
+
+def _integral(e):
+    """The exponent e as an int, when it is an integer or a float with an integer value; else None."""
+    n = _py_number(e._s) if e.is_numeric() else None
+    return int(n) if n is not None and not isinstance(n, complex) and n == n and abs(n) != float("inf") and n == int(n) else None
 
 
 def _in_base(B, c):
-    """The constant expression c in the ring B, a float by its value."""
+    """The constant expression c in the ring B, a float by its value; a variable is refused with Sage's error."""
+    if type(B).__name__.startswith(("NumberField", "_Algebraic")) and c._names():
+        raise NotImplementedError("%s is not in %r" % (c, B))
     v = _py_number(c._s)
     return B(c if v is None else v)
 

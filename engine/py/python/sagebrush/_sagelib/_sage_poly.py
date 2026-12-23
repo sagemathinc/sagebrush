@@ -688,8 +688,16 @@ def _derivative_count(args, gen, name):
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
-def _symbolic_coeffs(x, ring):
-    """The coefficients of a symbolic expression or function x as a polynomial in ring; None for any other x.
+def _numbers(x, B):
+    """The coefficients x with symbolic numbers in the ring B (SR(0.1) is 1/10 in QQ, as Sage)."""
+    if not any(hasattr(c, "_s") for c in x):
+        return x
+    from _sage_expr import Expression, _in_base
+    return [_in_base(B, c) if isinstance(c, Expression) else c for c in x]
+
+
+def _symbolic_poly(x, ring):
+    """A symbolic expression or function x as a polynomial in ring; None for any other x.
 
     A fraction that reduces to a polynomial is one over every base::
 
@@ -701,10 +709,10 @@ def _symbolic_coeffs(x, ring):
         ....:     print(e.need_bytes)
         16777224
     """
-    if type(x).__name__ not in ("Expression", "SymbolicFunction"):
-        return None
-    from _sage_expr import Expression, _callable, _coeffs_in, _expr
-    return _coeffs_in(_expr(x), ring) if isinstance(x, Expression) or _callable(x) else None
+    if not hasattr(x, "_s") and type(x).__name__ != "SymbolicFunction":
+        return None  # (without loading the symbolic module)
+    from _sage_expr import Expression, _callable, _expr, _in_ring
+    return _in_ring(_expr(x), ring) if isinstance(x, Expression) or _callable(x) else None
 
 
 class PolynomialRing_(_ParentMethods):
@@ -895,7 +903,7 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            f = Polynomial(self, [c if type(c).__name__ != "Expression" else self._base(c) for c in x])
+            f = Polynomial(self, list(_numbers(x, self._base)))
             if f.parent() is not self:
                 raise TypeError("no conversion of this rational to integer")
             return f
@@ -906,9 +914,9 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
-        c = _symbolic_coeffs(x, self)
-        if c is not None:
-            return Polynomial(self, c)
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
         return Polynomial(self, [x])

@@ -144,28 +144,6 @@
   "owner": "Sage kernel",
   "reason": "a special function's RR or CC value past the doubles: Sage's have MPFR's exponents and sagebrush's hold doubles, so it is refused, never a double's overflowed infinity or underflowed 0; an unsupported case, not a resource cap"
  },
- "lib/_sage_expr.py :: _coeffs_in :: _sage_poly._MAX_DENSE_COEFFS * 8, \"one polynomial\", fixed=True) #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
- },
- "lib/_sage_expr.py :: _coeffs_in :: if d >= _sage_poly._MAX_DENSE_COEFFS: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
- },
  "lib/_sage_expr.py :: _complete_mp :: raise NotImplementedError(\"the value of %s is not available in sagebrush yet\" % _call(\"str\", calls[0])[0]) #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -260,6 +238,32 @@
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _in_base :: raise NotImplementedError(\"%s is not in %r\" % (c, B)) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
+ },
+ "lib/_sage_expr.py :: _in_ring :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "a ring without quo_rem: the quotient is found by long division"
+ },
+ "lib/_sage_expr.py :: _in_ring :: most = _sage_poly._MAX_DENSE_COEFFS #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (others[0], ring)) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "Sage's own error type for a variable that is not the ring's over a number field, AA or QQbar; not a cap"
  },
  "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",

@@ -3,8 +3,8 @@ y = var('y'); k = var('k'); g(x) = x^2 + 1
 def show(f):
     try:
         v = f(); print(v, "|", v.parent())
-    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
-        print("refused")
+    except Exception as e:
+        print(type(e).__name__)
 expressions = [x, SR(3), SR(0), (x + 1)^3, x*(x + 1), x/2, x/3 + 1/5, 2.0*x, 0.1*x, sqrt(4)*x, sqrt(2)*x, sqrt(5)*x + 1, I*x, I + 0*x, x + y, y, y^2 + 3, x + y - y,
                x^(1/2), 1/x, x^k, x^2/x, (x^2 - 1)/(x - 1), x + 1/x, pi, pi*x, sin(x), sin(x)^2 + cos(x)^2, abs(x), g, x == 1, factorial(3)*x, exp(log(x)), x^10, SR(oo), (x + 1)^20 - (x + 1)^20]
 for R in (QQ['x'], ZZ['x'], GF(5)['x'], GF(9, 'a')['x'], QuadraticField(5)['x'], CyclotomicField(4)['x'], Qp(5, 4)['x'], QQ['t']):

@@ -9,31 +9,31 @@ x^2 + x | Univariate Polynomial Ring in x over Rational Field
 2*x | Univariate Polynomial Ring in x over Rational Field
 1/10*x | Univariate Polynomial Ring in x over Rational Field
 2*x | Univariate Polynomial Ring in x over Rational Field
-refused
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x | Univariate Polynomial Ring in x over Rational Field
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
 x | Univariate Polynomial Ring in x over Rational Field
 x + 1 | Univariate Polynomial Ring in x over Rational Field
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x^2 + 1 | Univariate Polynomial Ring in x over Rational Field
 x - 1 | Univariate Polynomial Ring in x over Rational Field
 6*x | Univariate Polynomial Ring in x over Rational Field
 x | Univariate Polynomial Ring in x over Rational Field
 x^10 | Univariate Polynomial Ring in x over Rational Field
-refused
+TypeError
 0 | Univariate Polynomial Ring in x over Rational Field
 Univariate Polynomial Ring in x over Integer Ring
 x | Univariate Polynomial Ring in x over Integer Ring
@@ -41,36 +41,36 @@ x | Univariate Polynomial Ring in x over Integer Ring
 0 | Univariate Polynomial Ring in x over Integer Ring
 x^3 + 3*x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Integer Ring
 x^2 + x | Univariate Polynomial Ring in x over Integer Ring
-refused
-refused
+TypeError
+TypeError
 2*x | Univariate Polynomial Ring in x over Integer Ring
-refused
+TypeError
 2*x | Univariate Polynomial Ring in x over Integer Ring
-refused
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x | Univariate Polynomial Ring in x over Integer Ring
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
 x | Univariate Polynomial Ring in x over Integer Ring
 x + 1 | Univariate Polynomial Ring in x over Integer Ring
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x^2 + 1 | Univariate Polynomial Ring in x over Integer Ring
 x - 1 | Univariate Polynomial Ring in x over Integer Ring
 6*x | Univariate Polynomial Ring in x over Integer Ring
 x | Univariate Polynomial Ring in x over Integer Ring
 x^10 | Univariate Polynomial Ring in x over Integer Ring
-refused
+TypeError
 0 | Univariate Polynomial Ring in x over Integer Ring
 Univariate Polynomial Ring in x over Finite Field of size 5
 x | Univariate Polynomial Ring in x over Finite Field of size 5
@@ -79,35 +79,35 @@ x | Univariate Polynomial Ring in x over Finite Field of size 5
 x^3 + 3*x^2 + 3*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
 x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
 3*x | Univariate Polynomial Ring in x over Finite Field of size 5
-refused
+ZeroDivisionError
 2*x | Univariate Polynomial Ring in x over Finite Field of size 5
-refused
+TypeError
 2*x | Univariate Polynomial Ring in x over Finite Field of size 5
-refused
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x | Univariate Polynomial Ring in x over Finite Field of size 5
-refused
-refused
-refused
+TypeError
+ValueError
+TypeError
 x | Univariate Polynomial Ring in x over Finite Field of size 5
 x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
-refused
-refused
-refused
-refused
-refused
-refused
+ValueError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x^2 + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
 x + 4 | Univariate Polynomial Ring in x over Finite Field of size 5
 x | Univariate Polynomial Ring in x over Finite Field of size 5
 x | Univariate Polynomial Ring in x over Finite Field of size 5
 x^10 | Univariate Polynomial Ring in x over Finite Field of size 5
-refused
+TypeError
 0 | Univariate Polynomial Ring in x over Finite Field of size 5
 Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
@@ -116,35 +116,35 @@ x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 x^3 + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 x^2 + x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 2*x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
-refused
-refused
-refused
+ZeroDivisionError
+TypeError
+TypeError
 2*x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
-refused
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
 x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 x + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x^2 + 1 | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 x + 2 | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 0 | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 x | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 x^10 | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
-refused
+TypeError
 0 | Univariate Polynomial Ring in x over Finite Field in a of size 3^2
 Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
@@ -157,31 +157,31 @@ x^2 + x | Univariate Polynomial Ring in x over Number Field in a with defining p
 2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 1/10*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
-refused
+TypeError
 a*x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+NotImplementedError
+NotImplementedError
+NotImplementedError
 x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
-refused
-refused
-refused
+TypeError
+TypeError
+NotImplementedError
 x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x^2 + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 x - 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 6*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 x^10 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
-refused
+TypeError
 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
@@ -194,31 +194,31 @@ x^2 + x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and d
 2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 1/10*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
-refused
-refused
+TypeError
+TypeError
 zeta4*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
-refused
-refused
-refused
+NotImplementedError
+NotImplementedError
+NotImplementedError
 x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
-refused
-refused
-refused
+TypeError
+TypeError
+NotImplementedError
 x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 x + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 x^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 x - 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 6*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 x^10 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
-refused
+TypeError
 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
 Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 (1 + O(5^4))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
@@ -231,74 +231,74 @@ Univariate Polynomial Ring in x over 5-adic Field with capped relative precision
 (2 + O(5^4))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 (3*5^-1 + 2 + 2*5 + 2*5^2 + O(5^3))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 (2 + O(5^4))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
-refused
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 (1 + O(5^4))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
 (1 + O(5^4))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 (1 + O(5^4))*x^2 + 1 + O(5^4) | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 (1 + O(5^4))*x + 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4) | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 (1 + 5 + O(5^4))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 (1 + O(5^4))*x | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 (1 + O(5^4))*x^10 | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
-refused
+TypeError
 0 | Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
 Univariate Polynomial Ring in t over Rational Field
-refused
+TypeError
 3 | Univariate Polynomial Ring in t over Rational Field
 0 | Univariate Polynomial Ring in t over Rational Field
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
-refused
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
 0 | Univariate Polynomial Ring in t over Rational Field
 x + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
 3*x | Univariate Polynomial Ring in x over Ring of integers modulo 6
 5*x | Univariate Polynomial Ring in x over Ring of integers modulo 6
-refused
-refused
+ZeroDivisionError
+TypeError
 x + 2 | Univariate Polynomial Ring in x over Rational Field
-refused
+TypeError
 3*x | Univariate Polynomial Ring in x over Rational Field
 True False False False x - 1 (x + 1)^2

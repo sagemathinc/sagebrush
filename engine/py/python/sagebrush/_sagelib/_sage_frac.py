@@ -1110,9 +1110,16 @@ def _contains(self, x):
             pass
     try:
         self(x)
-        return True
     except (TypeError, ValueError, ArithmeticError):
         return False
+    except NotImplementedError:
+        if type(x).__name__ != "Expression":
+            raise
+        return False  # (another variable, over a number field, AA or QQbar)
+    if type(x).__name__ == "Expression" and (x.is_relational() or self.characteristic()):
+        # (converted, but not equal to it: x == 1 is no polynomial, nor is x one over GF(5))
+        return False
+    return True
 
 
 def _cyclotomic_polynomial(self, n):
