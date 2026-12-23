@@ -955,6 +955,79 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     const art = compact(new Engine().update(D("article", "", "\\frontmatter\\section{One}Text."), { cold: true }).chunks.join(""));
     check("classes-matter-only-in-book-classes", art === "1onetext.", art);
   }
+  // (the numbers of the classes with chapters, each its own way, in and out of \frontmatter, \backmatter and \appendix:
+  //  the last string is pdftotext's of pdflatex's output for the same document, every page \thispagestyle{empty} (report's part page, which
+  //  prints its number all the same: left out). Compared
+  //  without spaces, case, and a period or colon ending a word (amsbook's "Figure 1." is "Figure 1:" here). @E, @F and @T
+  //  are an equation, a figure and a theorem. Each failed before: amsbook had no chapter numbers, and the others counted
+  //  front and back matter chapters; a chapter didn't count again what is numbered within its sections); num-scrbook-chapterprefix didn't: it keeps the option's "Chapter")
+  {
+    const X = { "@E": "\\begin{equation}a\\end{equation}", "@F": "\\begin{figure}[h]F\\caption{Cap}\\end{figure}", "@T": "\\begin{thm}M\\end{thm}" };
+    const flat = (h) => h.replace(/\\tag\{(.*?)\}/g, "($1)").replace(/<[^>]+>/g, " ").replace(/[.:](?=\s|$)/g, "").replace(/\s+/g, "").toLowerCase();
+    for (const [name, cls, opt, pre, body, tex] of [
+      ["num-amsbook-chapters", "amsbook", "reqno", "\\newtheorem{thm}{Theorem}[chapter]", "\\chapter{One}\\label{c}\\section{S}\\subsection{T}\\label{t}@E@F@T\\chapter{Two}@E@F@T\\section{S}\\ref{c} \\ref{t} \\thesection", "CHAPTER 1 One 1. S 1.1. T. a (1) F Figure 1. Cap Theorem 1.1. M CHAPTER 2 Two a (2) F Figure 1. Cap Theorem 2.1. M 1. S 1 1.1 1"],
+      ["num-amsbook-appendix", "amsbook", "", "\\newtheorem{thm}{Theorem}[chapter]", "\\chapter{One}\\appendix\\chapter{Ap}\\label{a}\\section{S}\\label{b}@T\\ref{a} \\ref{b} \\thechapter", "CHAPTER 1 One APPENDIX A Ap 1. S Theorem A.1. M A1A"],
+      ["num-amsbook-matter", "amsbook", "reqno", "", "\\frontmatter\\chapter{Pre}\\section{S}@E@F\\mainmatter\\chapter{One}\\section{S}\\label{s}@E@F\\backmatter\\chapter{Notes}\\section{S}@E@F\\chapter{More}\\ref{s} \\thechapter@E@F", "CHAPTER 1 Pre 1. S a (1) F Figure 1. Cap CHAPTER 2 One 1. S a (2) F Figure 1. Cap 3 Notes 1. S a (3) F Figure 1. Cap 4 More 14 a (4) F Figure 1. Cap"],
+      ["num-memoir-matter", "memoir", "", "", "\\frontmatter\\chapter{Pre}\\section{S}@E@F\\mainmatter\\chapter{One}\\section{S}\\label{s}@E@F\\backmatter\\chapter{Notes}\\section{S}@E@F\\chapter{More}\\ref{s} \\thechapter@E@F", "Pre S a (1) F Figure 1: Cap Chapter 1 One 1.1 S a (1.1) F Figure 1.1: Cap Notes S a (1.2) F Figure 1: Cap More 1.1 1 a (1.3) F Figure 2: Cap"],
+      ["num-scrbook-matter", "scrbook", "", "", "\\frontmatter\\chapter{Pre}\\section{S}@E@F\\mainmatter\\chapter{One}\\section{S}\\label{s}@E@F\\backmatter\\chapter{Notes}\\section{S}@E@F\\chapter{More}\\ref{s} \\thechapter@E@F", "Pre 1 S a (1) F Figure 1: Cap 1 One 1.1 S a (1.1) F Figure 1.1: Cap Notes 1 S a (1) F Figure 1: Cap More 1.1 1 a (1) F Figure 1: Cap"],
+      ["num-book-before-chapter-1", "book", "", "", "@E@F\\frontmatter\\chapter{Pre}@E@F\\mainmatter\\chapter{One}@E@F", "a (1) F Figure 1: Cap Pre a (2) F Figure 2: Cap Chapter 1 One a (1.1) F Figure 1.1: Cap"],
+      ["num-memoir-before-chapter-1", "memoir", "", "", "@E@F", "a (1) F Figure 0.1: Cap"],
+      ["num-scrreprt-before-chapter-1", "scrreprt", "", "", "@E@F", "a (0.1) F Figure 1: Cap"],
+      ["num-scrreprt-appendix", "scrreprt", "numbers=noenddot", "", "\\chapter{One}\\section{S}\\appendix\\chapter{Ap}\\section{S}@E@F", "1 One 1.1 S A Ap A.1 S a (A.1) F Figure A.1: Cap"],
+      ["num-scrbook-chapterprefix", "scrbook", "chapterprefix,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{Ap}", "Chapter 1 One Appendix A Ap"],
+      ["num-scrreprt-appendixprefix", "scrreprt", "appendixprefix=true,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{Ap}", "1 One Appendix A Ap"],
+      ["num-scrbook-unnumbered-resets", "scrbook", "", "", "\\chapter{One}@E\\setcounter{secnumdepth}{-1}\\chapter{Two}@E", "1 One a (1.1) Two a (1.1)"],
+      ["num-memoir-maxsecnumdepth", "memoir", "", "\\maxsecnumdepth{subsection}", "\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}\\mainmatter\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}", "Chapter 1 A 1.1 S 1.1.1 T U Chapter 2 A 2.1 S 2.1.1 T U"],
+      ["num-memoir-setsecnumdepth", "memoir", "", "", "\\setsecnumdepth{subsection}\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}\\mainmatter\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}", "Chapter 1 A 1.1 S 1.1.1 T U Chapter 2 A 2.1 S T U"],
+      ["num-memoir-front-setsecnumdepth", "memoir", "", "", "\\frontmatter\\setsecnumdepth{section}\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}\\mainmatter\\chapter{A}\\section{S}\\subsection{T}\\subsubsection{U}", "A 0.1 S T U Chapter 1 A 1.1 S T U"],
+      ["num-amsbook-numberwithin", "amsbook", "reqno", "\\numberwithin{equation}{chapter}\\numberwithin{figure}{section}", "\\chapter{A}@E@F\\chapter{B}\\section{S}@E@F\\section{T}@F", "CHAPTER 1 A a (1.1) F Figure 0.1. Cap CHAPTER 2 B 1. S a (2.1) F Figure 1.1. Cap 2. T F Figure 2.1. Cap"],
+      ["num-article-numberwithin-subsection", "article", "", "\\usepackage{amsmath}\\numberwithin{equation}{subsection}\\newtheorem{thm}{Theorem}[subsection]", "\\section{A}\\subsection{B}@E@T\\section{D}@E@T", "1 A 1.1 B a (1.1.1) Theorem 1.1.1 M 2 D a (2.0.1) Theorem 2.0.1 M"],
+      ["num-report-section-theorem", "report", "", "\\newtheorem{thm}{Theorem}[section]", "\\chapter{A}\\section{S}@T\\chapter{B}@T\\thesubsection", "Chapter 1 A 1.1 S Theorem 1.1.1 M Chapter 2 B Theorem 2.0.1 M 2.0.0"],
+      ["num-amsbook-parts", "amsbook", "", "", "\\part{I}\\label{p}\\ref{p} \\thepart", "Part 1 I 11"],
+      ["num-report-thepart", "report", "", "", "\\part{I}\\thepart", "Part I I I"],
+      ["num-scrbook-title-notes", "scrbook", "", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May ∗ Sky. Body."],
+      ["num-scrreprt-title-notes", "scrreprt", "", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May ∗ Sky. Body."],
+      ["num-scrbook-titlepage-false", "scrbook", "titlepage=false", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May Body. ∗ Sky."],
+      ["num-scrartcl-titlepage", "scrartcl", "titlepage", "\\title{Rain\\thanks{Sky.}}\\author{Robin}\\date{May}", "\\maketitle Body.", "Rain∗ Robin May ∗ Sky. Body."],
+      // (the review's: parts numbered 1 in some classes (beamer prints no heading for one and mnras "PART ONE": Part 1 here,
+      //  \thepart and \ref as TeX's); a document's own \thesection kept; \newtheorem{thm}[equation], the equations' counter)
+      ["num-thepart-beamer", "beamer", "", "", "\\part{P}\\begin{frame}Part \\thepart\\end{frame}", "Part 1 P Part 1"],
+      ["num-thepart-mnras", "mnras", "", "", "\\part{P}\\label{p}\\thepart{} \\ref{p}", "Part 1 P 1 1"],
+      ["num-scrbook-own-thesection", "scrbook", "", "\\renewcommand{\\thesection}{\\Roman{section}}", "\\frontmatter\\setcounter{section}{1}(\\thesection)\\mainmatter(\\thesection)", "(I)(I)"],
+      ["num-scrreprt-komaoptions", "scrreprt", "numbers=noenddot", "\\KOMAoptions{chapterprefix=true}", "\\chapter{One}\\appendix\\chapter{Ap}", "Chapter 1 One Appendix A Ap"],
+      ["num-footnote-numberwithin", "article", "", "\\usepackage{amsmath}\\numberwithin{footnote}{section}", "\\section{A}x\\footnote{N}\\section{B}y\\footnote{O\\label{f}}\\ref{f}", "1 A x1.1 2 B y2.1 2.1 1.1 N 2.1 O"],
+      ["num-shared-equation", "amsart", "reqno", "\\numberwithin{equation}{section}\\newtheorem{thm}[equation]{Theorem}\\newtheorem{lem}[equation]{Lemma}", "\\section{A}\\begin{equation}a\\label{e}\\end{equation}\\begin{thm}M\\label{t}\\end{thm}\\begin{lem}L\\label{l}\\end{lem}@E\\section{B}\\begin{thm}M\\label{u}\\end{thm}@E\\ref{e} \\ref{t} \\ref{l} \\ref{u}", "1. A a (1.1) Theorem 1.2. M Lemma 1.3. L a (1.4) 2. B Theorem 2.1. M a (2.2) 1.1 1.2 1.3 2.1"],
+      ["num-shared-equation-within-after", "amsart", "reqno", "\\newtheorem{thm}[equation]{Theorem}\\newtheorem{lem}[equation]{Lemma}\\numberwithin{equation}{section}", "\\section{A}\\begin{equation}a\\label{e}\\end{equation}\\begin{thm}M\\label{t}\\end{thm}\\begin{lem}L\\label{l}\\end{lem}@E\\section{B}\\begin{thm}M\\label{u}\\end{thm}@E\\ref{e} \\ref{t} \\ref{l} \\ref{u}", "1. A a (1.1) Theorem 1.2. M Lemma 1.3. L a (1.4) 2. B Theorem 2.1. M a (2.2) 1.1 1.2 1.3 2.1"],
+      ["num-shared-equation-book", "book", "", "\\newtheorem{thm}[equation]{Theorem}\\newtheorem{lem}[equation]{Lemma}", "\\chapter{C}\\section{A}\\begin{equation}a\\label{e}\\end{equation}\\begin{thm}M\\label{t}\\end{thm}\\begin{lem}L\\label{l}\\end{lem}@E\\section{B}\\begin{thm}M\\label{u}\\end{thm}@E\\ref{e} \\ref{t} \\ref{l} \\ref{u}", "Chapter 1 C 1.1 A a (1.1) Theorem 1.2 M Lemma 1.3 L a (1.4) 1.2 B Theorem 1.5 M a (1.6) 1.1 1.2 1.3 1.5"],
+      ["num-shared-subsection", "amsart", "", "\\newtheorem{thm}[subsection]{Theorem}", "\\section{A}\\subsection{Q}@T\\subsection{R}", "1. A 1.1. Q. Theorem 1.2. M 1.3. R."],
+      ["num-shared-figure", "article", "", "\\newtheorem{thm}[figure]{Theorem}", "\\section{A}@F@T", "1 A F Figure 1: Cap Theorem 2 M"],
+      ["num-amsbook-section-within-chapter", "amsbook", "reqno", "\\numberwithin{section}{chapter}\\numberwithin{equation}{section}\\newtheorem{thm}{Theorem}[section]", "\\chapter{C}\\section{S}\\subsection{T}@E@T(\\thesection)(\\thesubsection)\\chapter{D}\\section{S}\\label{s}@E@T\\ref{s}", "CHAPTER 1 C 1.1. S 1.1.1. T. a (1.1.1) Theorem 1.1.1. M (1.1)(1.1.1) CHAPTER 2 D 2.1. S a (2.1.1) Theorem 2.1.1. M 2.1"],
+      ["num-amsbook-chapter-past-secnumdepth", "amsbook", "", "\\setcounter{secnumdepth}{-1}", "\\chapter{One}\\label{c}(\\thechapter) Ref \\ref{c}. \\chapter*{St}(\\thechapter)\\chapter{Two}(\\thechapter)", "One (1) Ref 1. St (1) Two (2)"],
+      ["num-shared-equation-addtocounter", "article", "", "\\newtheorem{thm}[equation]{Theorem}", "@T@E\\addtocounter{equation}{-1}\\begin{thm}M\\label{t}\\end{thm}Ref \\ref{t}\\setcounter{equation}{7}@T\\stepcounter{equation}@T", "Theorem 1 M a (2) Theorem 2 M Ref 2 Theorem 8 M Theorem 10 M"],
+      ["num-align-addtocounter", "article", "", "\\usepackage{amsmath}", "\\begin{align}a\\\\b\\end{align}\\addtocounter{equation}{-1}\\begin{equation}a\\label{x}\\end{equation}\\ref{x}", "\\begin{align*}a (1)\\\\b (2)\\end{align*} a (2) 2"],
+      ["num-memoir-numberwithin-and-matter", "memoir", "", "\\usepackage{amsmath}\\numberwithin{figure}{section}\\numberwithin{equation}{section}", "\\frontmatter\\chapter{P}@F\\mainmatter\\chapter{One}\\section{Sec}@F@E\\section{Sec}@F\\backmatter\\chapter{E}@F", "P F Figure 1: Cap Chapter 1 One 1.1 Sec F Figure 1.1: Cap a (1.1.1) 1.2 Sec F Figure 1.1: Cap E F Figure 1: Cap"],
+      ["num-scrbook-prefix-last-option", "scrbook", "chapterprefix=true,appendixprefix=false,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{App}\\KOMAoptions{appendixprefix}\\chapter{Bpp}\\KOMAoptions{chapterprefix=false}\\chapter{Cpp}", "Chapter 1 One A App Appendix B Bpp C Cpp"],
+      ["num-within-macro-name", "article", "", "\\usepackage{amsmath}\\newcommand{\\by}{section}\\numberwithin{equation}{\\by}", "\\section{A}\\begin{equation}x\\label{x}\\end{equation}See \\ref{x}", "1 A x (1.1) See 1.1"],
+      ["num-shared-macro-name", "article", "", "\\newcommand{\\sh}{thm}\\newtheorem{thm}{Theorem}\\newtheorem{lem}[\\sh]{Lemma}", "@T\\begin{lem}L\\end{lem}@T", "Theorem 1 M Lemma 2 L Theorem 3 M"],
+      ["num-shared-subsection-macro-name", "amsart", "", "\\newcommand{\\sh}{subsection}\\newtheorem{thm}[\\sh]{Theorem}", "\\section{S}@T(\\thesubsection)", "1. S Theorem 1.1. M (1.1)"],
+      ["num-scrreprt-komaoptions-appendixprefix", "scrreprt", "numbers=noenddot", "\\KOMAoptions{appendixprefix=true,chapterprefix={false}}", "\\chapter{One}\\appendix\\chapter{App}", "1 One Appendix A App"],
+      ["num-within-macro-names-itself", "article", "", "\\usepackage{amsmath}\\def\\r{\\r}\\def\\s{a\\s\\s}\\def\\p#1{section}\\numberwithin{equation}{\\r}\\numberwithin{equation}{\\s}\\numberwithin{equation}{\\p}\\numberwithin{equation}{\\csname p\\endcsname}", "\\section{A}Text@E", "1 A Text a (1)"],
+      ["num-scrreprt-prefixes-after-appendix", "scrreprt", "numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{App}\\KOMAoptions{appendixprefix=false,chapterprefix=true}\\chapter{Bpp}\\KOMAoptions{appendixprefix=true,chapterprefix=false}\\chapter{Cpp}", "1 One A App Appendix B Bpp C Cpp"],
+      ["num-scrreprt-appendixprefix-then-chapterprefix", "scrreprt", "numbers=noenddot,appendixprefix=false", "\\KOMAoptions{chapterprefix}", "\\chapter{One}\\appendix\\chapter{App}", "Chapter 1 One A App"],
+      ["num-scrbook-appendixprefix-wins", "scrbook", "appendixprefix=true,chapterprefix=false,numbers=noenddot", "", "\\chapter{One}\\appendix\\chapter{App}", "1 One Appendix A App"],
+      ["num-scrbook-chapter-past-secnumdepth", "scrbook", "", "", "\\chapter{One}\\section{Sec}\\setcounter{secnumdepth}{-1}\\chapter{Two}\\setcounter{secnumdepth}{2}\\section{Sec}(\\thesection)", "1 One 1.1 Sec Two 1.1 Sec (1.1)"],
+      ["num-shared-subsection-in-text", "amsart", "", "\\newtheorem{thm}[subsection]{Theorem}", "\\section{Sec}\\subsection{Q}@T(\\thesubsection)\\subsection{R}(\\thesubsection)", "1. Sec 1.1. Q. Theorem 1.2. M (1.2) 1.3. R. (1.3)"],
+      ["num-shared-part", "article", "", "\\newtheorem{thm}[part]{Theorem}", "\\part{P}@T\\part{Q}(\\thepart)", "Part I P Theorem II M Part III Q (III)"],
+      ["num-within-part", "article", "", "\\newtheorem{thm}{Theorem}[part]", "\\part{P}@T\\part{Q}@T", "Part I P Theorem I.1 M Part II Q Theorem II.1 M"],
+      ["num-appendix-section-first-amsbook", "amsbook", "", "\\numberwithin{section}{chapter}", "\\chapter{One}\\section{Sec}\\appendix\\section{Sec}(\\thesection)", "Chapter 1 One 1.1. Sec .1. Sec (.1)"],
+      ["num-appendix-subsection-first", "article", "", "", "\\section{One}\\subsection{Sec}\\appendix\\subsection{Sec}(\\thesubsection)\\section{A}", "1 One 1.1 Sec .1 Sec (.1) A A"],
+      ["num-footnote-given-numberwithin", "article", "", "\\usepackage{amsmath}\\numberwithin{footnote}{section}", "\\section{Sec}X\\footnote[7]{Note\\label{n}}Y\\footnote{Next} Ref \\ref{n}", "1 Sec X1.7 Y1.1 Ref 1.7 1.7 Note 1.1 Next"],
+      ["num-article-part-unnumbered", "article", "", "", "\\setcounter{secnumdepth}{-1}\\part{P}\\section{S}\\setcounter{secnumdepth}{0}\\part{Q}(\\thepart)", "P S Part I Q (I)"],
+    ]) {
+      const got = flat(new Engine().update("\\documentclass[" + opt + "]{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body.replace(/@[EFT]/g, (m) => X[m]) + "\n\\end{document}\n", { cold: true }).chunks.join(""));
+      check(name, got === flat(tex), [got, flat(tex)]);
+    }
+  }
   // (in the article class, TeX's own: the last \author is the author, the abstract where it is written, the date shown)
   const ar = new Engine().update("\\documentclass{article}\n\\title{T}\n\\author{Ann One}\n\\author{Bo Two}\n\\begin{document}\n\\begin{abstract}Abs text.\\end{abstract}\n\\maketitle\nBody.\n\\end{document}\n").chunks.join("");
   check("article-front-matter-unchanged", !ar.includes("Ann One") && ar.includes("Bo Two") && ar.indexOf("Abs text.") < ar.indexOf('class="titleblock"') && ar.includes('class="date"'), ar.slice(0, 500));
@@ -2832,6 +2905,28 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
+// (\numberwithin{footnote}{section}: \footnotemark, its [n] and \footnote's too with the section's number, a minipage's
+//  notes lettered without it; expected values pdfLaTeX's)
+for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "1.1."]]) {
+  const r = new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\\numberwithin{footnote}{section}\n\\begin{document}" + ch + "\\section{S}\n\nA\\footnote{a} B\\footnotemark C\\footnotemark[7] D\\footnote[9]{d}\\begin{minipage}{5cm}M\\footnote{m} N\\footnotemark\\end{minipage} E\\footnote{e}\n\\end{document}\n");
+  const got = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), at = got.indexOf("A " + p);
+  check("footnotes-within-a-section-" + cls, got.slice(at) === "A 1 B 2 C 7 D 9 M a N 3 a m E 4 1 a 9 d 4 e".replace(/\d/g, (k) => p + k), got);
+}
+
+// (a document's own \thesection in the classes with chapters, with \numberwithin, a group's own and \appendix: the numbers
+//  pdfLaTeX writes to the .aux; amsbook's \numberwithin{section}{chapter} replaces the document's)
+{
+  const body = "\\chapter{C}\\section{S}\\label{s}\\subsection{U}\\label{u}\\begin{equation}x\\label{e}\\end{equation}{\\renewcommand{\\thesection}{G\\arabic{section}}\\section{T}\\label{g}}\\section{V}\\label{v}\\appendix\\chapter{A}\\section{B}\\label{a}\\begin{equation}x\\label{b}\\end{equation}\n\nRefs \\ref{s} \\ref{u} \\ref{e} \\ref{g} \\ref{v} \\ref{a} \\ref{b}.";
+  const refs = (cls, pre) => /Refs ([^<]*)\./.exec(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("").replace(/<[^>]+>/g, ""))?.[1];
+  const own = "\\renewcommand{\\thesection}{\\Roman{section}}", eq = "\\numberwithin{equation}{section}";
+  for (const [n, cls, pre, want] of [
+    ["scrbook", "scrbook", own, "I I.1 1.1 G2 III I A.1"], ["scrbook-within", "scrbook", own + eq, "I I.1 I.1 G2 III I I.1"], ["memoir-within", "memoir", own + eq, "I I I.1 G2 III I I.1"],
+    ["amsbook", "amsbook", own, "I I.1 1 G2 III I 2"], ["amsbook-within", "amsbook", own + eq + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1.1 G2 1.3 A.1 A.1.1"],
+    ["scrreprt-then-within", "scrreprt", own + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1 G2 1.3 A.1 A.1"], ["amsbook-subsection-within-chapter", "amsbook", "\\numberwithin{subsection}{chapter}", "1 1.1 1 G2 3 1 2"],
+    ["scrreprt-chapter", "scrreprt", "\\renewcommand{\\thechapter}{\\Alph{chapter}}", "A.1 A.1.1 A.1 G2 A.3 A.1 A.1"],
+  ]) { const r = refs(cls, pre); check("own-heading-format-" + n, r === want, r); }
+}
+
 // (#9164: two titles, each with its own \maketitle: each as its fields are there. Expected values are pdfLaTeX's, but
 //  that memoir, beamer and titling list a title's notes again with the next one's, here once; what
 //  follows the first title is by class: a second title in beamer, memoir, KOMA's and llncs; its words as text in article,
@@ -2992,6 +3087,26 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\chapter{C}See \\ref{k}.\\appendix\\chapter{D}", "T 0.1 A 0.1 n Chapter 1 C See 0.1. Appendix A D"],
     ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\appendix\\chapter{D}\\maketitle x", "Appendix A D T A.1 A A.1 n x"],
     ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\maketitle\\chapter{C}", "T 0.1 A 0.1 n Chapter 1 C"],
+    // (with \numberwithin{footnote}: its format the later of the two; in the other classes' numbers and parts)
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A \u2217 2 T B \u2217 \u2217 x \u2217 y"],
+    ["article", "\\usepackage{amsmath}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\numberwithin{footnote}{section}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A 1.1 2 T B 2.1 1.1 x 2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}{\\renewcommand{\\thefootnote}{*}A\\footnote{x}}B\\footnote{y}", "1 S A * B 1.2 * x 1.2 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}B\\footnote{y}", "1 S A a a x B 1.1 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\numberwithin{footnote}{chapter}\\title{T\\thanks{q}}\\author{A\\footnotemark[3]}\\date{}", "\\maketitle\\chapter{C}A\\footnote{x}", "T 0.1 A 0.3 0.1 q Chapter 1 C A 1.1 1.1 x"],
+    ["scrreprt", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A \u2217 \u2217 q A a a x"],
+    ["scrartcl", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A A a \u2217 q a x"],
+    ["amsart", "\\usepackage{amsmath}", "\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part 1 P A 1.1 1.1 n"],
+    ["amsart", "\\usepackage{amsmath}", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}A\\footnote{n}", "Part A P A 1 1 n"],
+    ["amsart", "\\newtheorem{thm}{Theorem}[part]", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}\\begin{thm}X\\end{thm}", "Part A P Theorem A.1 . X"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\part{P}\\begin{thm}X\\end{thm}\\renewcommand{\\thepart}{\\arabic{part}}\\part{Q}\\begin{thm}Y\\end{thm}", "Part I P Theorem I.1 X Part 2 Q Theorem 2.1 Y"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\def\\thepart{P\\arabic{part}}\\part{P}\\begin{thm}X\\label{t}\\end{thm}\\ref{t}", "Part P1 P Theorem P1.1 X P1.1"],
+    ["scrbook", "", "\\frontmatter\\chapter{F}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}\\mainmatter\\chapter{C}\\section{S}B\\footnote{y}", "F 1 S A 1.1 1.1 x 1 C 1.1 S B 1.1.1 1.1.1 y"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "Chapter 1 C 1. S A 1.1 1.1 x"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Chapter 2 D B 2.1 2.1 y"],
+    ["memoir", "", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\appendix\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Appendix A D B A.1 A.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\part{P}\\part{Q}\\numberwithin{footnote}{subsection}\\section{S}\\subsection{U}A\\footnote{x}\\subsection{V}B\\footnote{y}", "Part I P Part II Q 1 S 1.1 U A 1.1.1 1.2 V B 1.2.1 1.1.1 x 1.2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\edef\\thefootnote{\\thefootnote}\\section{S}A\\footnote{x}", "1 S A 0.0 0.0 x"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\renewcommand{\\thempfootnote}{\\thefootnote.\\alph{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "1 S A 1.0.a 1.0.a x"],
     ["article", "\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T ∗ A ∗ A 1 ∗ q 1 x"],
   ]) { const h = new Engine().update("\\documentclass{" + c + "}" + pre + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); check("note-format-title-" + c, h === want, h); }
   // (a format the preview can't read, and a number with no symbol, where LaTeX stops: said, with the number)
