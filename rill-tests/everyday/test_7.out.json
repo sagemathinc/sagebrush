@@ -665,6 +665,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "$a\n    user   system  elapsed \n1.666667 2.666667 3.333333 \n\n$b\n$b[[1]]\n    user   system  elapsed \n1.666667 2.666667 3.333333 \n\n\n"
+  },
+  {
+   "id": "missing-expr-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error in system.time() : argument \"expr\" is missing, with no default\n"
   }
  ],
  "file": "rill-tests/everyday/test_7.R",

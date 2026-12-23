@@ -237,3 +237,5 @@ tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); format.proc_time <- function(x, ..
 tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, FALSE)}, error = function(e) cat(conditionMessage(e), "\n"))
 #-- kept-35
 tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; L <- list(a=x, b=list(x)); print(L, digits=2)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- missing-expr-call
+z <- capture.output(r <- try(system.time(), silent = TRUE), type = "message"); cat(r)
