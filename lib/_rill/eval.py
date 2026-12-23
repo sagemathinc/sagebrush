@@ -665,7 +665,7 @@ class Session:
                             expr, mode = branch, "eval"
                             continue
                         val, self.visible = NULL, False
-                    elif kind in ("branch", "if_branch"):
+                    elif kind in ("branch", "if_branch", "recall"):
                         pass  # The selected expression determines the result's visibility.
                     elif kind == "for_sequence":
                         _, e = k
@@ -1123,6 +1123,8 @@ class Session:
                 if frame.via_recall:
                     frames.append("Recall")
                 frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
+            elif k[0] == "recall":
+                frames.append("Recall")
             elif self.scopes and _is_forcing(k):
                 # (with() places it among the pending calls: pending_calls)
                 continue

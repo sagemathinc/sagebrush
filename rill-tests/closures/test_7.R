@@ -79,3 +79,74 @@ tryCatch(f(6000), error = function(e) "too deep")
 #-- tailcall-argument-frame
 f <- function(type = c("aa", "bb")) Tailcall(g, match.arg(type, c("aa", "bb"))); g <- function(t) t; f("b")
 f <- function(a, b) Tailcall(g, nargs()); f(1, 2); f <- function(a) Tailcall(g, missing(a)); f(); f(1)
+#-- exec-elsewhere-ignores-envir
+x <- 1; e <- new.env(); e$x <- 2; e$g <- function() "in e"; g <- function() "global"
+f <- function() { x <- 9; return(Exec(quote(x + 0), e)) }; f()
+f <- function() { x <- 9; if (TRUE) { Exec(quote(x + 0), e) } }; f()
+f <- function() { x <- 9; on.exit(cat("bye\n")); Exec(quote(x + 0), e) }; f()
+f <- function() { x <- 9; c(Exec(quote(x + 0), e), switch("a", a = Exec(quote(x + 0), e))) }; f()
+f <- function() { x <- 9; for (i in 1) y <- Exec(quote(x + 0), e); y }; f()
+f <- function() Exec(quote(g()), e); f()
+f <- function() c(Exec(quote(g()), e)); f()
+Exec(quote(g()), e)
+Exec(quote(sum(x)), 5)
+sapply(1:2, function(x) Exec(quote(x + 0), e)); sapply(1:2, function(x) c(Exec(quote(x + 0), e)))
+f <- function(a = Exec(quote(x + 0), e)) { x <- 5; a }; f()
+f <- function() return(Exec({ cat("expr\n"); quote(sum(x)) }, { cat("envir\n"); e })); f()
+f <- function() Exec(quote("sum"(1, 2))); f()
+#-- exec-envir-still-evaluated
+f <- function() return(Exec(quote(sum(1)), stop("env"))); f()
+#-- exec-null-envir
+f <- function() Exec(quote(sum(1)), NULL); f()
+#-- exec-envir-before-the-check
+f <- function() Exec(5, { cat("envir\n"); globalenv() }); f()
+#-- tailcall-string-at-the-end
+f <- function() if (FALSE) 1 else { Tailcall("sum", 1, 2) }; f()
+f <- function() Tailcall(quote(sum), 1, 2); f()
+sapply(1:2, function(i) Tailcall("sum", i, 1))
+f <- function() { on.exit(cat("bye\n")); on.exit(); Tailcall("sum", 1) }; f()
+f <- function() { s <- sum; return(Tailcall(s, 1, 2)) }; f()
+f <- function() return(Tailcall(function(a, b) a - b, 1, 2)); f()
+#-- tailcall-string-top-level
+Tailcall("sum", 1, 2)
+#-- tailcall-string-in-return
+f <- function() return(Tailcall("sum", stop("arg"))); f()
+#-- tailcall-string-with-exits
+f <- function() { on.exit(cat("bye\n")); Tailcall("sum", 1) }; f()
+#-- tailcall-string-in-an-argument
+f <- function() c(Tailcall("sum", 1, 2)); f()
+#-- tailcall-string-in-switch
+f <- function() switch("a", a = Tailcall("sum", 1, 2)); f()
+#-- tailcall-symbol-value-in-return
+f <- function() return(Tailcall(quote(sum), 1, 2)); f()
+#-- tailcall-string-computed
+f <- function() Tailcall(paste0("su", "m"), 1, 2); f()
+#-- tailcall-from-recall-keeps-its-frame
+g <- function() sys.nframe()
+f <- function(n) if (n) Recall(n - 1) else Tailcall(g); f(0); f(1); f(2)
+f <- function(n) if (n) Recall(n - 1) else Exec(quote(g())); f(1); f(2)
+f <- function(n) if (n > 1) Recall(n - 1) else if (n) Tailcall(f, n - 1) else sys.nframe(); f(1); f(3)
+g <- function(k) if (k) Tailcall(g, k - 1) else sys.nframe()
+f <- function(n) if (n) Recall(n - 1) else Tailcall(g, 3); f(1); f(3)
+g <- function() parent.frame()
+f <- function(n) { m <- n; if (n) Recall(n - 1) else Tailcall(g) }; f(1)$m
+f <- function(n) if (n) c(Recall(n - 1), n) else Tailcall(c, 0); f(3)
+f <- function(n) if (n) tryCatch(Recall(n - 1), error = function(e) "caught") else Tailcall("stop", "z"); f(2)
+#-- tailcall-target-takes-an-argument-named-FUN
+g <- function(FUN, ...) list(FUN, ...)
+f <- function(...) Tailcall(g, ...); f(FUN = 4); f(FUN = 4, 5)
+f <- function(...) Tailcall(FUN = sum, ...); f(FUN = 2, 3); f(F = 2, 3)
+f <- function() Tailcall(sum, FUN = 2, 3); f()
+g <- function(...) names(list(...)); f <- function(...) Tailcall(g, ...); f(FUN = 1, 2, FU = 3)
+Tailcall(FUN = sum, FUN = 2)
+#-- named-empty-forwarded-then-replaced
+f <- function(...) round(...); f(1.23, digits = , 1); f(1.23, digits = ); f(1.23, dig = , 1)
+f <- function(...) signif(...); f(123.456, digits = , 2)
+f <- function(...) log(...); f(8, base = , 2); f(8, base = )
+f <- function(...) rep(...); f(1:3, times = , 2); f(1:3, each = , 2); f(1:3, times = ); f(1:2, times = , each = 2)
+f(1:2, times = , 2, each = 2); f(1:4, times = , each = , 2)
+f <- function(...) paste(...); f("a", sep = , "b"); f(c("a", "b"), collapse = , sep = )
+f <- function(...) matrix(...); f(1:4, nrow = , ncol = 2)
+f <- function(...) mean(...); f(c(1, 2, 30), trim = , 0.4)
+#-- named-empty-forwarded-to-sum
+f <- function(...) sum(...); f(1, na.rm = , 2)

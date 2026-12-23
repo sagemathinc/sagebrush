@@ -127,6 +127,10 @@ def _length_out(sess, v, call):
     raise _seq_error("'length.out' must be a non-negative number", call)
 
 
+def _is_zero(v):
+    return isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and v.data[0] == 0
+
+
 def seq(sess, call, args):
     from_, to, by = _arg(args, "from"), _arg(args, "to"), _arg(args, "by")
     if has_class(from_ if from_ is not None else to, "Date"):
@@ -134,8 +138,8 @@ def seq(sess, call, args):
         return dates.seq(sess, call, args)
     if has_class(to, "Date") or has_class(from_, "difftime") or has_class(to, "difftime"):
         raise NotSupported("seq() with these classed endpoints")
-    if any(has_class(by, c) for c in ("Date", "difftime", "POSIXt")):
-        # (R's arithmetic on them is an error, Ops.Date's or `/.difftime`'s; never read as plain numbers)
+    classed = any(has_class(by, c) for c in ("Date", "difftime", "POSIXt"))
+    if classed and from_ is None and to is None:
         raise NotSupported("seq() with a by of this class")
     lo, along = _arg(args, "length.out"), _arg(args, "along.with")
     for name, _ in args:
@@ -157,6 +161,10 @@ def seq(sess, call, args):
     given = [x is not None for x in (from_, to, by)]
     if all(given) and n is not None:
         raise _seq_error("too many arguments", call)
+    if classed and n != 0 and not (n is None and _is_zero(from_) and _is_zero(to)):
+        # (R's arithmetic on them is an error, Ops.Date's or `/.difftime`'s; never read as plain numbers.  The
+        # sequences that need none ignore by: R 4.5.3, seq(0, 0, by = as.Date(1)) is 0, length.out = 0 integer(0))
+        raise NotSupported("seq() with a by of this class")
     mc = _method_call(call, "seq.default")
     if n is None:
         if from_ is not None and to is None and by is None:

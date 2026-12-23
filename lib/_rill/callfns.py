@@ -11,6 +11,8 @@ from .values import MISSING, NULL, Lang, RVector, ShownCall, Sym, sym
 EMPTY_FIRST = {"array", "outer", "setNames", "library", "require"} | _T_F_DISTRIBUTIONS
 # (R counts a named empty argument in nargs(), which these answer by: diag(x = , 3) is 1 by 1, diag(3) 3 by 3)
 COUNT_ARGS = {"diag", "seq"}
+# (the primitives that match as closures do here too, R 4.5.3: f <- function(...) round(...); f(1.23, digits = , 1) is 1.2)
+MATCH_EMPTY = {"log", "rep", "round", "signif"}
 
 
 # ---------------------------------------------------------------- arguments
@@ -44,21 +46,29 @@ def named_empty(name, e, sig, args, plan):
     """The call, arguments and plan of builtin `name` given a named empty argument."""
     if name in COUNT_ARGS:
         raise NotSupported("%s() with a named empty argument" % name)
+    if name in PRIMITIVES_WITH_CLOSURE_MATCHING and name not in MATCH_EMPTY:
+        # (these evaluate the empty argument: f <- function(...) sum(...); f(1, na.rm = , 2) is an error, R 4.5.3)
+        return e, args, plan
+    if not isinstance(sig, Closure):
+        return e, args, plan
+    first = sig.formals[0]
     kept, kept_plan = supplied(args, plan)
-    if kept is not args and name not in PRIMITIVES_WITH_CLOSURE_MATCHING:
-        # (R 4.5.3: setNames(1:2, nm = , c("a", "b")) has the names "a" and "b"; a primitive evaluates
-        # the empty argument: f <- function(...) rep(...); f(x = , 1:2, 2) is an error)
-        first = sig.formals[0]
-        if name not in EMPTY_FIRST and plan.count(first) > kept_plan.count(first):
-            # (R dispatches on the empty argument, so on the default method, whatever replaced it: f <-
-            # function(...) format(...); f(x = , factor("a")) is "1")
-            raise NotSupported("%s() with an empty %s = and a value for it" % (name, first))
-        args, plan = kept, kept_plan
-        if isinstance(e, _AliasCall):
-            e = _AliasCall(name, args, e.alias, e.shown)
-        else:
-            e = ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else e)
-    return e, args, plan
+    if name == "rep" and plan.count(first) > kept_plan.count(first):
+        # (its first is evaluated, being what it dispatches on: f <- function(...) rep(...); f(x = , 1:2, 2) is an error)
+        return e, args, plan
+    if name not in EMPTY_FIRST and plan.count(first) > kept_plan.count(first):
+        # (R dispatches on the empty argument, so on the default method, whatever replaced it: f <-
+        # function(...) format(...); f(x = , factor("a")) is "1")
+        raise NotSupported("%s() with an empty %s = and a value for it" % (name, first))
+    # (an empty argument no other replaced is one left out, R 4.5.3: f <- function(...) paste(...);
+    # f("a", sep = , "b") is "a b"; the first keeps its error)
+    keep = [i for i, (tag, v) in enumerate(kept) if tag is None or kept_plan[i] in (None, first) or not _is_empty(v)]
+    if len(keep) == len(args):
+        return e, args, plan
+    args, plan = [kept[i] for i in keep], [kept_plan[i] for i in keep]
+    if isinstance(e, _AliasCall):
+        return _AliasCall(name, args, e.alias, e.shown), args, plan
+    return ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else e), args, plan
 
 
 # ---------------------------------------------------------------- functions of the running call

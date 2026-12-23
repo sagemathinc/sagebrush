@@ -865,6 +865,8 @@ def seq(sess, call, args):
     if by is not None and ends + int(n is not None) != 2:
         raise error("given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified")
     if has_class(by, "factor") or has_class(by, "Date"):
+        if len(by.data) != 1:
+            raise error("'by' must be of length 1")
         raise error("invalid mode for 'by'")
     months = None
     if isinstance(by, RVector) and by.type == "character":

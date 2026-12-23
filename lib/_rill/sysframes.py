@@ -8,7 +8,7 @@ what a function called through them answers; through any other, the number is re
 from .envs import _current, _frame
 from .eval import (SYNTAX_CALLS, Callback, NotSupported, RError, _AliasCall, _later, _Literal,
                    _missing_error, _Promise, UNFORCED)
-from .values import MISSING, Lang, RBuiltin, RClosure, REnv, RVector, Sym, chr_, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RVector, Sym, chr_, sym
 
 # the closures of R's that force any argument of theirs in their own frame (R 4.5.3: h <- function() sys.nframe();
 # paste(h(), sep = "") is 2)
@@ -31,8 +31,8 @@ NAMED_FRAMES = frozenset(("lapply", "sapply", "vapply", "Map", "mapply", "isFALS
 # (of these, the ones that force an argument under other frames than they call their function: match.fun's)
 APPLIES = frozenset(("lapply", "sapply", "vapply", "Map", "mapply", "isFALSE"))
 # the evaluator's own handlers: tryCatch()'s frames around expr, those its handler function is called from, and the
-# one its error = argument is evaluated in
-HANDLER_FRAMES = {"catching": 4, "catch_error": 4, "handler": 3, "error_handler": 1}
+# one its error = argument is evaluated in; and Recall()'s own, left by a tail call (invocation)
+HANDLER_FRAMES = {"catching": 4, "catch_error": 4, "handler": 3, "error_handler": 1, "recall": 1}
 # the functions the evaluator runs itself, no value of which Rill has
 EVALUATED = SYNTAX_CALLS | {"missing", "on.exit", "Recall", "tryCatch", "match.arg", "match.call"}
 
@@ -138,12 +138,21 @@ class _Invocation:
         self.tail = tail
 
 
+def _ends(konts):
+    """Where the function runs that a call evaluated now is the end of, as the value of its body, of a { there or of
+    an if's branch, with no exit expressions; None elsewhere: at top level, in an argument, in return()."""
+    i = len(konts) - 1
+    while i >= 0 and (konts[i][0] == "if_branch" or konts[i][0] == "brace" and konts[i][2] == len(konts[i][1].args)):
+        i -= 1
+    return i if i >= 0 and konts[i][0] == "closure" and not konts[i][1].exits else None
+
+
 def invocation(sess, e, konts):
-    """Call e.target (_Invocation).  A tail call that is all its function has left to do, as the value of its
-    body, of a { there or of an if's branch, with no exit expressions, takes the function's place: its frame
-    goes, and the call runs from where the function was called, its arguments still the function's (R 4.5.3:
-    f <- function(n) if (n == 0) sys.nframe() else Tailcall(f, n - 1); f(5) is 1, and return(Tailcall(f, n - 1))
-    is an ordinary call: 6)."""
+    """Call e.target (_Invocation).  A tail call that is all its function has left to do (_ends) takes the
+    function's place: its frame goes, and the call runs from where the function was called, its arguments still the
+    function's (R 4.5.3: f <- function(n) if (n == 0) sys.nframe() else Tailcall(f, n - 1); f(5) is 1, and
+    return(Tailcall(f, n - 1)) is an ordinary call: 6).  Recall()'s own frame stays where the function was called by
+    it (f <- function(n) if (n) Recall(n - 1) else Tailcall(sys.nframe) is f, Recall, then the call)."""
     if not isinstance(e, _Invocation):
         raise NotSupported("evaluating this kind of value")
     target, call = e.target, e.call
@@ -151,11 +160,9 @@ def invocation(sess, e, konts):
         return sess._invoke(target, call, konts)
     konts.pop()[1].steps.close()
     size = len(konts) + 1
-    i = len(konts) - 1
-    while i >= 0 and (konts[i][0] == "if_branch" or konts[i][0] == "brace" and konts[i][2] == len(konts[i][1].args)):
-        i -= 1
+    i = _ends(konts)
     back = sess.frame
-    ends = i >= 0 and konts[i][0] == "closure" and not konts[i][1].exits
+    ends = i is not None
     if ends:
         _, left, back = konts[i]
         left.left = True
@@ -167,6 +174,8 @@ def invocation(sess, e, konts):
             with reserve(0, "list", extra_bytes=SMALL_BYTES + 1):
                 pass
         del konts[i:]
+        if left.via_recall:
+            konts.append(("recall",))
     if e.frame is not back and not (ends and konts and konts[-1][0] == "environment"):
         # (the frame to go on in; one that is already there does for a chain of tail calls)
         konts.append(("environment", back, sess.scopes, sess.data_columns, UNFORCED))
@@ -213,7 +222,9 @@ def tailcall(sess, call, args):
 
 def _tailcall(sess, call):
     """Tailcall(FUN, ...): FUN(...), in place of the function calling it where it is what that function ends with
-    (invocation).  FUN is the first argument, whatever its name; a symbol or a string names a function."""
+    (invocation).  FUN is the first argument, whatever its name; a symbol names a function, and so does a string or
+    a symbol FUN evaluates to, but only there: elsewhere it is an ordinary call, of a value that is no function
+    (R 4.5.3: f <- function() Tailcall("sum", 1); f() is 1, return(Tailcall("sum", 1)) an error)."""
     if not call.args:
         raise RError('argument "FUN" is missing, with no default')
     frame = _current(sess, "Tailcall()")
@@ -221,14 +232,17 @@ def _tailcall(sess, call):
     if fun is MISSING or isinstance(fun, (_Literal, _Promise)) or isinstance(fun, Sym) and fun.name == "...":
         raise NotSupported("Tailcall() with FUN empty, from ... or passed by a builtin")
     target = None
-    if isinstance(fun, RVector) and fun.type == "character" and frame is not None:
-        name = "NA" if fun.data[0] is None else fun.data[0]
-    elif isinstance(fun, Sym):
+    if isinstance(fun, Sym):
         name = fun.name
     else:
         name, target = None, (yield fun)
-        if isinstance(target, Sym):
+        if _ends(sess.stacks[-1]) is None:
+            if not isinstance(target, (RClosure, RBuiltin)):
+                raise RError("attempt to apply non-function")
+        elif isinstance(target, Sym):
             fun, name = target, target.name
+        elif isinstance(fun, RVector) and fun.type == "character":
+            name = "NA" if fun.data[0] is None else fun.data[0]
     if name is not None:
         target = yield from _function_named(sess, name, frame, call)
         if target is None:
@@ -244,21 +258,28 @@ def exec_(sess, call, args):
 
 
 def _exec(sess, call, args):
-    """Exec(expr, envir): the call expr's value is, evaluated in envir as Tailcall() calls a function."""
+    """Exec(expr, envir): the call expr's value is, evaluated in envir as Tailcall() calls a function where it is
+    what the function calling Exec() ends with; elsewhere envir's value isn't used, and the call is evaluated where
+    Exec() is (R 4.5.3: f <- function() { x <- 9; return(Exec(quote(x + 0), e)) } is 9 whatever e holds)."""
     if "expr" not in args:
         raise RError('argument "expr" is missing, with no default')
     frame = _current(sess, "Exec()")
     expr = yield args["expr"].expr
+    env = (yield args["envir"].expr) if "envir" in args else None
     if not isinstance(expr, Lang):
         raise RError('"expr" must be a call expression')
-    if "envir" in args:
-        env = yield args["envir"].expr
+    if env is not None and _ends(sess.stacks[-1]) is not None:
+        if env is NULL:
+            raise RError("use of NULL environment is defunct")
         if not isinstance(env, REnv):
             raise NotSupported("Exec(envir =) other than an environment")
         frame = _frame(sess, env, call, "Exec()")
         # (its refusal of an environment Rill's lookup can't end at)
         Callback.in_environment(expr, env)
     target = None
+    if isinstance(expr.fn, RVector) and expr.fn.type == "character":
+        # (R reads "sum"(1) as sum(1))
+        expr = Lang(sym(expr.fn.data[0]), expr.args)
     if isinstance(expr.fn, Sym):
         target = yield from _function_named(sess, expr.fn.name, frame, call)
     # (no target: the evaluator runs expr itself)

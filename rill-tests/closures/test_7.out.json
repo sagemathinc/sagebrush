@@ -137,6 +137,102 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"bb\"\n[1] NA\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "exec-elsewhere-ignores-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 2\nbye\n[1] 9\n[1] 9 9\n[1] 9\n[1] \"in e\"\n[1] \"global\"\n[1] \"global\"\n[1] 1\n[1] 2 2\n[1] 1 2\n[1] 5\nexpr\nenvir\n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "exec-envir-still-evaluated",
+   "status": 1,
+   "stderr": "Error in f() : env\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "exec-null-envir",
+   "status": 1,
+   "stderr": "Error in f() : use of NULL environment is defunct\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "exec-envir-before-the-check",
+   "status": 1,
+   "stderr": "Error in f() : \"expr\" must be a call expression\nExecution halted\n",
+   "stdout": "envir\n"
+  },
+  {
+   "id": "tailcall-string-at-the-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 2 3\n[1] 1\n[1] 3\n[1] -1\n"
+  },
+  {
+   "id": "tailcall-string-top-level",
+   "status": 1,
+   "stderr": "Error: attempt to apply non-function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tailcall-string-in-return",
+   "status": 1,
+   "stderr": "Error in f() : attempt to apply non-function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tailcall-string-with-exits",
+   "status": 1,
+   "stderr": "Error in f() : attempt to apply non-function\nExecution halted\n",
+   "stdout": "bye\n"
+  },
+  {
+   "id": "tailcall-string-in-an-argument",
+   "status": 1,
+   "stderr": "Error in f() : attempt to apply non-function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tailcall-string-in-switch",
+   "status": 1,
+   "stderr": "Error in f() : attempt to apply non-function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tailcall-symbol-value-in-return",
+   "status": 1,
+   "stderr": "Error in f() : attempt to apply non-function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tailcall-string-computed",
+   "status": 1,
+   "stderr": "Error: attempt to apply non-function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tailcall-from-recall-keeps-its-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 5\n[1] 3\n[1] 5\n[1] 1\n[1] 5\n[1] 3\n[1] 7\n[1] 0\n[1] 0 1 2 3\n[1] \"caught\"\n"
+  },
+  {
+   "id": "tailcall-target-takes-an-argument-named-FUN",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 4\n\n[[1]]\n[1] 4\n\n[[2]]\n[1] 5\n\n[1] 5\n[1] 5\n[1] 5\n[1] \"FUN\" \"\"    \"FU\" \n[1] 2\n"
+  },
+  {
+   "id": "named-empty-forwarded-then-replaced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.2\n[1] 1\n[1] 1.2\n[1] 120\n[1] 3\n[1] 2.079442\n[1] 1 2 3 1 2 3\n[1] 1 2 3 1 2 3\n[1] 1 2 3\n[1] 1 1 2 2\n[1] 1 1 2 2 1 1 2 2\n[1] 1 2 3 4 1 2 3 4\n[1] \"a b\"\n[1] \"a\" \"b\"\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] 2\n"
+  },
+  {
+   "id": "named-empty-forwarded-to-sum",
+   "status": 1,
+   "stderr": "Error in f(1, na.rm = , 2) : argument is missing, with no default\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/closures/test_7.R",

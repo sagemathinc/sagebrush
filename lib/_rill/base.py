@@ -2306,7 +2306,7 @@ FORMALS["parent.frame"] = Closure("n")
 FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
 FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
 FORMALS["sys.nframe"] = Closure()
-FORMALS["Tailcall"] = Closure("FUN", DOTS)
+FORMALS["Tailcall"] = Closure(DOTS)
 FORMALS["Exec"] = Closure("expr", "envir")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
