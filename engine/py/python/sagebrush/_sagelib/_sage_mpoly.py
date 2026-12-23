@@ -5527,7 +5527,9 @@ class MPolynomialIdeal:
 
 
 class _VarietyPoint(dict):
-    """A point indexed by polynomial generators or their names."""
+    """A point indexed by polynomial generators or their names. A key is
+    converted to the points' ring first, as in Sage, whose hashes differ
+    between QQ[x] and AA[x]."""
     _latex_container = True
 
     def _key(self, key):
@@ -5535,6 +5537,12 @@ class _VarietyPoint(dict):
             for g in self:
                 if str(g) == key:
                     return g
+            return key
+        for g in self:
+            try:
+                return g.parent()(key)
+            except (TypeError, ValueError):
+                return key
         return key
 
     def __getitem__(self, key):

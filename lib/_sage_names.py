@@ -310,6 +310,7 @@ DEPS = {
     '_sage_group_algebra': ('_sage_matrix', '_sage_poly', 'sage_permgroup'),
     '_sage_hmf': ('_sage_lang',),
     '_sage_modular': ('_sage_poly',),
+    '_sage_nf': ('_sage_poly',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
 }
@@ -1001,6 +1002,7 @@ SHIM_NAMES = {
     'galois_group': 'sage_permgroup',
     'grad': '_sage_manifolds',
     'groebner_basis': '_sage_mpoly',
+    'hash_key': '_sage_poly',
     'is_exact_algebraic': '_sage_ff',
     'jupyter_bundle': 'sage_plot3d',
     'laplacian': '_sage_manifolds',

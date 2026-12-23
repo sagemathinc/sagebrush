@@ -111,8 +111,8 @@ w = var("w"); show(symbolic_equal("2w", 2*w))
 try: same_permutation("(1 2)", "()")
 except TypeError as e: print("TypeError:", e)
 show(same_permutation("( 1 , 2 ) (3,4)", "(1,2)(3,4)"))
-# (B1320: a complex number with no imaginary part is its real part in a set, so hash follows ==; Sage keeps C(1/2) and 1/2
-# apart only because its hashes differ across parents, a known difference)
+# (B1320: a complex number with no imaginary part is its real part in these sets, which match by value; Sage's own sets
+# keep C(1/2) and 1/2 apart, as their hashes differ)
 C54 = ComplexField(54)
 print(same_set([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_multiset([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_set([C54(ZZ(2)^1024)], [ZZ(2)^1024]).ok, same_set([C54(2^60)], [2^60]).ok)
 # (a finite real past a float's range keeps its exact verdict)
@@ -161,11 +161,16 @@ C54 = ComplexField(54)
 print(same_sequence(["1"], [C54(1)]).ok, same_set(["1"], [C54(1)]).ok, same_multiset(["1"], [C54(1)]).ok, C54(1) == "1", "1" == C54(1))
 print(same_sequence("(1,)", [1]).ok, parse_list("(1,)"), parse_list("[1,]"), parse_list("1,"), parse_list("(1,2,)"), parse_list("1,,2"))
 print(same_sequence([AA(1)/2], [float(0.5)]).ok, same_set([AA(1)/2], [float(0.5)]).ok, same_multiset([AA(1)/2], [float(0.5)]).ok, AA(1)/3 == float(1/3), AA(2).sqrt() == float(sqrt(2.0)), AA(1)/10 == 0.1, QQbar(I) == complex(0, 1), AA(1)/2 == float("nan"))
-# (equal values hash alike: every pair now equal dedups in a set and finds the other in a dict; the decimal literal 0.1
+# (every pair equal is one item of same_set and same_multiset, though Sage's hashes keep the two apart in a set and here
+# too; inside a tuple as well; the decimal literal 0.1
 # and a nonreal Python complex stay unequal to the algebraic numbers, as their hashes differ)
 pairs = [(AA(1)/2, 0.5), (AA(1)/2, float(0.5)), (QQbar(1)/2, complex(0.5, 0)), (AA(-3), RR(-3)), (AA(1)/4, RealField(100)(0.25)), (AA(1)/2, CDF(0.5, 0))]
-print(all(a == b and b == a and hash(a) == hash(b) and len({a, b}) == 1 and {a: 1}.get(b) == 1 and {b: 1}.get(a) == 1 for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
+print(all(a == b and b == a and hash(a) != hash(b) and len({a, b}) == 2 and same_set([a], [b]).ok and same_set([a, b], [b]).ok and same_multiset([a, 7], [7, b]).ok and same_set([(a, 1)], [(b, 1)]).ok for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
 # (a real past the double range hashes as the float's overflow, so it stays unequal; an algebraic number and CDF agree
 # in both orders; text never equals a complex double)
 big, tiny = RR(2)**1024, RR(2)**-1075
 print(AA(big.exact_rational()) == big, big == AA(big.exact_rational()), AA(tiny.exact_rational()) == tiny, (AA(1)/10 == CDF(QQ(1)/10)) == (CDF(QQ(1)/10) == AA(1)/10), (AA(1)/3 == CDF(QQ(1)/3)) == (CDF(QQ(1)/3) == AA(1)/3), "1" == CDF(1), CDF(1) == "1", same_sequence(["1"], [CDF(1)]).ok)
+# (a rational as text, a float, an element of RR, CC, AA, SR or a plain Fraction is the expected rational; one that only
+# rounds to it isn't)
+print([same_set([v, 3], [3, 1/2]).ok and same_multiset([3, 1/2], [v, 3]).ok for v in (0.5, float(0.5), RR(1/2), CC(1/2), RealField(100)(1/2), AA(1/2), SR(1/2), RDF(1/2), CDF(1/2), QQ(1/2), Fraction(int(1), int(2)), complex(0.5, 0))])
+print(same_set("1/2, 3/4", [1/2, 3/4]).ok, same_multiset("0.5, 1/2", [1/2, 1/2]).ok, same_set("0.5, 1/2", [1/2]).ok, same_set([RR(1/3)], [1/3]).ok, same_set([1/2, 5], [0.5, 2]).verdict(), same_multiset([0.5, 1/2], [1/2]).verdict())

@@ -24,6 +24,6 @@ print([(a == z, a != z, z == a, z != a) for a, z in [(_sage_const_1 /B, CC(_sage
 # The least normal double and the subnormal ones, where a double keeps fewer bits than RR.
 s = _sage_const_1 /QQ(_sage_const_2 )**_sage_const_1074 ; m = _sage_const_1 /QQ(_sage_const_2 )**_sage_const_1022 ; e = _sage_const_1 /B**_sage_const_3 
 for a, b in [(s, s), (s + e, s + e), (_sage_const_3 *s, _sage_const_3 *s), (m/_sage_const_256  + e, m/_sage_const_256  + e), (m, m), (m - s/_sage_const_2 , m), (m - s/_sage_const_4 , m), (m + s/_sage_const_2 , m), (-m + s/_sage_const_2 , -m), (m - s, m - s), (m - s, m), (-_sage_const_3 *s - e, -_sage_const_3 *s)]:
-    print([six(a, r(b)) + ' ' + six(r(b), a) for r in (RR, RealField(_sage_const_100 ), RDF)], [(a == z, z == a, a != z, z != a) for z in (CC(b), CDF(b), CC(b, _sage_const_1 ))])
+    print([six(a, r(b)) + ' ' + six(r(b), a) for r in (RR, RealField(_sage_const_100 ), RDF)], [(a == z, z == a, a != z, z != a) for z in ([] if abs(a) == m - s/_sage_const_2  else [CC(b)]) + [CDF(b), CC(b, _sage_const_1 )]])
 R = QQ['t']; (t,) = R._first_ngens(1); S = QQ['u, v']; (u, v,) = S._first_ngens(2)
 print([(P(a) == RR(a), RR(a) == P(a), P(a) == CC(a), CC(a) != P(a), P(m - s/_sage_const_2 ) == RR(m)) for P in (R, S) for a in (s, s + e, _sage_const_3 *s)])

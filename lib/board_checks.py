@@ -20,6 +20,7 @@ raises: the check then decides nothing.
 
 import itertools
 import math
+import sys
 from fractions import Fraction
 
 __all__ = ["Verdict", "CannotDecide", "close", "same_set", "same_multiset", "same_sequence",
@@ -777,6 +778,44 @@ def _sci(v):
 
 
 # ------------------------------------------------------------ collections
+def _key(v):
+    """What v is matched by in a set or multiset: a number with an exact
+    rational value by that value, whatever its type, so that an answer 0.5 or
+    "1/2" is the expected 1/2 (Sage's hashes differ there, and a set of them
+    has two elements); a tuple or frozenset item by item; else v itself."""
+    if isinstance(v, (str, bool)):
+        return v
+    if type(v) is tuple:
+        return tuple([_key(x) for x in v])
+    if type(v) is frozenset:
+        return frozenset([_key(x) for x in v])
+    S = sys.modules.get("sage_all")
+    t = type(v).__name__
+    try:
+        if t == "Expression":
+            v = v.pyobject()
+        if t.startswith("Algebraic") or type(v).__name__.startswith("Algebraic"):
+            v = S.QQ(v)
+    except Exception:
+        return v  # (not a constant, or not rational)
+    q = _exact_complex(complex(v) if t in ("RealDoubleElement", "ComplexDoubleElement") else v)
+    if q is None or q[1] != 0:
+        return v
+    if q[0].denominator == 1:
+        # (itself if it hashes as the integer: GF(5)(1) == 1, but not 1.0)
+        return v if hash(v) == hash(q[0].numerator) else q[0].numerator
+    return q[0] if S is None else _qq(S, q)
+
+
+def _counted(xs):
+    """The items by _key, each as [how often, the first one as given]."""
+    out = {}
+    for x in xs:
+        {x}  # (its TypeError, if it has no hash)
+        out.setdefault(_key(x), [0, x])[0] += 1
+    return out
+
+
 def same_set(answer, expected):
     """Right when they are equal as sets (order and repeats aside).
 
@@ -785,18 +824,20 @@ def same_set(answer, expected):
         sage: from board_checks import *
         sage: same_set({3, 1, 2}, [1, 2, 3, 3]).ok
         True
+        sage: same_set([0.5, 2.0], [1/2, 2]).ok, same_set('1/2, 2', [1/2, 2]).ok
+        (True, True)
         sage: same_set([1, 5], [1, 2]).verdict()
         'it is missing $2$; $5$ is not in it'
     """
     a = _items(answer, "same_set: the answer")
     e = _items(expected, "same_set: the expected set")
     try:
-        sa, se = set(a), set(e)
+        sa, se = _counted(a), _counted(e)
     except TypeError as err:
         raise TypeError("same_set: items must be hashable (%s)" % err)
-    if sa == se:
+    if sa.keys() == se.keys():
         return _right()
-    return _wrong(_diff(se - sa, sa - se))
+    return _wrong(_diff([se[k][1] for k in se if k not in sa], [sa[k][1] for k in sa if k not in se]))
 
 
 def _diff(missing, extra):
@@ -828,17 +869,18 @@ def same_multiset(answer, expected):
     """
     a = _items(answer, "same_multiset: the answer")
     e = _items(expected, "same_multiset: the expected multiset")
-    from collections import Counter
     try:
-        ca, ce = Counter(a), Counter(e)
+        ca, ce = _counted(a), _counted(e)
     except TypeError as err:
         raise TypeError("same_multiset: items must be hashable (%s)" % err)
-    if ca == ce:
+    count = lambda c, k: c[k][0] if k in c else 0
+    bad = [(k, (ca.get(k) or ce[k])[1]) for k in {**ca, **ce} if count(ca, k) != count(ce, k)]
+    if not bad:
         return _right()
-    bad = [v for v in _sorted(set(ca) | set(ce)) if ca[v] != ce[v]]
-    v = bad[0]
+    v = _sorted([x for _, x in bad])[0]
+    k = next(k for k, x in bad if x is v)
     times = lambda n: "%d time%s" % (n, "" if n == 1 else "s")
-    reason = "%s appears %s, not %d" % (_tex(v), times(ca[v]), ce[v])
+    reason = "%s appears %s, not %d" % (_tex(v), times(count(ca, k)), count(ce, k))
     if len(bad) > 1:
         reason += " (and %d more differ%s)" % (len(bad) - 1, "s" if len(bad) == 2 else "")
     return _wrong(reason)

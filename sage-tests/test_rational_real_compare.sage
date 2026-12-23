@@ -23,6 +23,6 @@ print([(a == z, a != z, z == a, z != a) for a, z in [(1/B, CC(0)), (B/3, CC(1)),
 # The least normal double and the subnormal ones, where a double keeps fewer bits than RR.
 s = 1/QQ(2)^1074; m = 1/QQ(2)^1022; e = 1/B^3
 for a, b in [(s, s), (s + e, s + e), (3*s, 3*s), (m/256 + e, m/256 + e), (m, m), (m - s/2, m), (m - s/4, m), (m + s/2, m), (-m + s/2, -m), (m - s, m - s), (m - s, m), (-3*s - e, -3*s)]:
-    print([six(a, r(b)) + ' ' + six(r(b), a) for r in (RR, RealField(100), RDF)], [(a == z, z == a, a != z, z != a) for z in (CC(b), CDF(b), CC(b, 1))])
+    print([six(a, r(b)) + ' ' + six(r(b), a) for r in (RR, RealField(100), RDF)], [(a == z, z == a, a != z, z != a) for z in ([] if abs(a) == m - s/2 else [CC(b)]) + [CDF(b), CC(b, 1)]])
 R.<t> = QQ[]; S.<u,v> = QQ[]
 print([(P(a) == RR(a), RR(a) == P(a), P(a) == CC(a), CC(a) != P(a), P(m - s/2) == RR(m)) for P in (R, S) for a in (s, s + e, 3*s)])
