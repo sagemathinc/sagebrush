@@ -695,13 +695,17 @@ def stack(sess, call, args):
         raise NotSupported("stack() of a list with an element of this kind")
     kept = [(nm, v) for nm, v in zip(names, parts)
             if isinstance(v, RVector) and not (v.attrs and set(v.attrs) - {"names"})]
+    method = "stack.data.frame" if frame else "stack.default"
+    own = method_call(call, method)
     if len(kept) < len(parts):
         if any(isinstance(v, RVector) and v.attrs and not set(v.attrs) <= {"names"} | {"levels", "class", "units"} for v in parts):
             raise NotSupported("stack() of a list with an element of this kind")
     if not kept:
-        raise error("no vector columns were selected" if frame else "at least one vector element is required")
+        err = RError("no vector columns were selected" if frame else "at least one vector element is required", own)
+        err.frames = ("stack", method)
+        raise err
     if len(kept) < len(parts):
-        sess.warn("non-vector %s will be ignored" % ("columns" if frame else "elements"), None, caller=False)
+        sess.warn("non-vector %s will be ignored" % ("columns" if frame else "elements"), own)
     if any(v.type not in _NUMBERS + ("character",) for _, v in kept):
         raise NotSupported("stack() of a list with an element of this kind")
     from .base import RANK, coerce
@@ -865,7 +869,7 @@ def _index(sess, name, f, e, args):
 
 def _need_numbers(message):
     def refuse(sess, name, f, e, args):
-        raise error(message)
+        raise RError(message, method_call(e, "%s.default" % name))
     return refuse
 
 

@@ -11,6 +11,8 @@ INTERNAL_ATTRS = frozenset((
     "reference", "automatic",
     # (expand.grid()'s, dfops.py)
     "out.attrs",
+    # (regexpr()'s and gregexpr()'s matches, strutil.py)
+    "match.length", "index.type", "useBytes",
     # (try()'s value's condition, tries.py; warnings()'s dots, warnings.py)
     "condition", "dots"))
 # the classes Rill's own code makes or treats as its own, and the implicit ones

@@ -135,26 +135,6 @@
    "reason": "readr, forcats, lubridate, purrr, stringr are beyond phase D: the banner lists the packages Rill attaches and names the rest (rlead's ruling, Dec 7 2026)",
    "sha256": "79a4e0198cff9e173c3976e0fd7200eea70d1e091e61a9628a34a23f2b884bc2"
   },
-  "rill-tests/df/test_1.R#df-13": {
-   "class": "not-implemented",
-   "reason": "sapply() of a data frame (A3: apply family); colMeans() is exact",
-   "sha256": "c5bad640c130306fda100101279d4351985aa046404a4d7d05d75ea3911a4393"
-  },
-  "rill-tests/df/test_4.R#df-columns-infinite": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "1565b5e263378836e41b48b907b9318f4a53341665ce76765e53914f39797943"
-  },
-  "rill-tests/df/test_4.R#df-columns-long-mask": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "a6d339a84c4bac3966a36cfa86c01709801daf0f3960d2fbe401aa4129589207"
-  },
-  "rill-tests/df/test_4.R#df-rows-infinite": {
-   "class": "not-implemented",
-   "reason": "selecting rows with Inf or NaN, which R answers with a row of NAs named NA (A3: data frame row selection); Rill refuses",
-   "sha256": "977a3f852aded7a22385f0021856c1e49daf941d7dce81213ead8664ba977a90"
-  },
   "rill-tests/df/test_4.R#head-nan": {
    "class": "not-implemented",
    "reason": "R's invalid 'n' error names the S3 method head.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
@@ -169,11 +149,6 @@
    "class": "not-implemented",
    "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
    "sha256": "b91236497cd6ddb0691aa32a3f687e084dd28a95625b3759ff7cc107379f6413"
-  },
-  "rill-tests/df/test_6.R#df-columns-fraction-inf": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "5a44b86b73b815dd240d435506f14cd046ceba64f245b41e3486796478c97123"
   },
   "rill-tests/df/test_6.R#df-columns-mixed-signs": {
    "class": "not-implemented",

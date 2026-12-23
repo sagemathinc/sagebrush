@@ -13,7 +13,7 @@ import re
 from bisect import bisect_left
 
 from . import fmt, mem
-from .eval import PLAIN, NotSupported, RError, argument_expr, plain_error
+from .eval import PLAIN, NotSupported, RError, argument_expr, method_call, plain_error
 from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class
 
 
@@ -559,6 +559,15 @@ def frame_element(df, i, col):
 
 # ---------------------------------------------------------------- [
 
+def _undefined(call):
+    """The error for columns a data frame doesn't have: named, for a call of [, by its method (R 4.5.3)."""
+    if not (isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name == "["):
+        return plain_error("undefined columns selected")
+    err = RError("undefined columns selected", method_call(call, "[.data.frame"))
+    err.frames = ("[", "[.data.frame")
+    return err
+
+
 def _cols_index(df, j, call):
     """The column positions df[, j] takes (0-based): positive or negative numbers, a logical mask, names."""
     names = df.attrs["names"].data
@@ -574,7 +583,7 @@ def _cols_index(df, j, call):
         out = []
         for s in j.data:
             if s not in names:
-                raise RError("undefined columns selected", call)
+                raise _undefined(call)
             out.append(names.index(s))
         return out
     if j.type in ("integer", "double"):
@@ -591,7 +600,7 @@ def _cols_index(df, j, call):
             raise NotSupported("selecting columns with -Inf")
         if any(e != e or e == math.inf for e in vals):
             # (NaN or Inf names no column, R 4.5.3)
-            raise RError("undefined columns selected", call)
+            raise _undefined(call)
         ks = [int(e) for e in vals]
         if all(e < 0 for e in ks if e != 0) and any(e < 0 for e in ks):
             drop = {-e - 1 for e in ks if e < 0}
@@ -600,17 +609,17 @@ def _cols_index(df, j, call):
             raise RError("only 0's may be mixed with negative subscripts", call)
         out = [e - 1 for e in ks if e > 0]
         if any(c >= k for c in out):
-            raise RError("undefined columns selected", call)
+            raise _undefined(call)
         return out
     if j.type == "logical":
         # (an empty mask selects no column: d[logical(0)] is n x 0, R 4.5.3, #3107)
         if not j.data:
             return []
         if None in j.data:
-            raise RError("undefined columns selected", call)
+            raise _undefined(call)
         if any(j.data[k:]):
             # (a mask longer than the columns selects columns that don't exist, R 4.5.3)
-            raise RError("undefined columns selected", call)
+            raise _undefined(call)
         return [c for c in range(k) if j.data[c % len(j.data)]]
     raise NotSupported("selecting columns with a %s index" % j.type)
 
@@ -667,7 +676,7 @@ def _rows_index(df, i, call):
             if None in ks or -math.inf in ks:
                 raise NotSupported("selecting rows with negative numbers and NA, or -Inf")
             if any(e > 0 for e in ks):
-                raise RError("only 0's may be mixed with negative subscripts", call)
+                raise plain_error("only 0's may be mixed with negative subscripts")
             drop = {-e - 1 for e in ks}
             return [r for r in range(n) if r not in drop]
         return [e - 1 if e is not None and e <= n else None for e in ks if e != 0]

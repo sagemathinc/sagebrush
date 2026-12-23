@@ -80,7 +80,7 @@ def replace(sess, e, st, val, konts):
                             return method, st
                 # (under the getter's own call, on R's *tmp*: "Error in `*tmp*`[[3]] : subscript out of bounds")
                 got = Lang(lv.fn, [(None, sym("*tmp*"))] + st["written"][k][1:])
-                v = sess._apply(sess.function(lv.fn.name, e), got, args)
+                v = sess._apply(sess.builtins[st["getter"].name] if st.get("getter") else sess.function(lv.fn.name, e), got, args)
             if isinstance(v, Callback):
                 raise NotSupported("this replacement target")
             _done(st, v)
@@ -139,8 +139,11 @@ def _enter(sess, e, st, what, k):
         st["setter"] = sess.builtins.get(f.name if isinstance(f, RBuiltin) else name)
         if st["setter"] is None:
             raise RError('could not find function "%s"' % name, e)
-    elif isinstance(f, RBuiltin) and f.name != name or name in SYNTAX_CALLS:
+    elif name in SYNTAX_CALLS:
         raise NotSupported("this replacement target")
+    else:
+        # (g <- names; g(x)[2] <- "b" reads x's names: R 4.5.3)
+        st["getter"] = f if isinstance(f, RBuiltin) else None
     if getattr(x, "attrs", None):
         if user_marked(x):
             from .s3 import target_method
