@@ -7,7 +7,7 @@
   "files": {
     "py/scipy/io/__init__.py": "da184106d998fde279fcccb4968fd9b45036df12da1ec8de86767991980b078b",
     "py/scipy/io/_market.py": "12823658d3a508d66aa0ab6d98c35eec56c0cf6fea01f3d5c38402bda7b7e8b9",
-    "py/scipy/io/matlab.py": "5a8866a75cb3955df6de659fcb9a8bd476bcfe2704c0ba648c76ace709865e20",
+    "py/scipy/io/matlab.py": "b9e249a22bb63131dae00bdaa96fe282a42a3de2c3e8422628dc927f6bf2256f",
     "py/scipy/io/wavfile.py": "78360d65f93280bd0538b9bf3272f0d9873b3d093b7302433916c480fdaf302f"
   },
   "requires": [],
