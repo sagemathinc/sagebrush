@@ -440,6 +440,42 @@ const CASES = {
       await O.stop(); await A.stop();
     }
   },
+  // (what an older build's tab does to one kept back: its ops name a notebook the account was never told of)
+  "older tab moves it": async (k, contents) => {
+    if (!OLD) return console.log("note: no OLD_SITE, so no older build's tab: not run");
+    const W = "window.sagebrush.workspace";
+    const old = async (b) => { const o = await b.newTab(); await o.send("Network.setExtraHTTPHeaders", { headers: { "x-test-old": "1" } }); await o.go(); return o; };
+    const close = async (b, o) => { const id = o.ws.url.split("/").pop(); await o.stop(); await fetch(`http://127.0.0.1:${b.port}/json/close/${id}`); await sleep(1000); };
+    const at = (r) => reduceAll(ref.accounts.get(k.account)?.ops ?? []).byId.get(r)?.path ?? null;
+    const say = async (r, want, what) => k.say(await until(() => at(r) === want), `${what} (${at(r)})`);
+    // (renamed there, not edited, with this build's page open: found with no reload)
+    const A = await k.browser("A"); await k.on(A);
+    const a = (await which(A))[WELCOME][0], OA = await old(A);
+    await OA.ev(`${W}.rename("/Welcome.ipynb", "/Mine.ipynb").then(() => 1)`);
+    await say(a, "/Mine.ipynb", "renamed in the older tab, never edited: in the account under that name, with no reload");
+    await close(A, OA);
+    // (put in Trash there, and that tab closed; this build's page reloaded, it is restored and edited)
+    for (const reload of [true, false]) {
+      const B = await k.browser(reload ? "B" : "C"); await k.on(B);
+      const b = (await which(B))[WELCOME][0], O = await old(B);
+      if (reload) await B.send("Page.navigate", { url: "about:blank" });
+      await O.ev(`${W}.remove("/Welcome.ipynb").then(() => 1)`);
+      await sleep(1000);
+      await close(B, O);
+      if (reload) await B.go();
+      k.say(await until(() => /^\/Trash\//.test(at(b) ?? "")), `put in Trash in the older tab${reload ? ", this build's page opened after" : ""}: in the account's Trash (${at(b)})`);
+      const back = await B.ev(`${W}.list("/Trash").then((l) => ${W}.restore(l.find((e) => e.ref === ${J(b)}).path)).then((e) => e.path)`);
+      await B.until(row(back));
+      await B.ev(`[...document.querySelectorAll("#wssidebar .frow[data-sel]")].find((r) => r.dataset.path === ${J(back)})?.click()`);
+      await B.until(`document.querySelectorAll("#cells .cell").length === 5 && !document.querySelector("#cells .cell:not(.markdown) textarea").readOnly`, 30_000);
+      await sleep(500);
+      k.say(await type(B, 0, "restored = 1"), "restored here, and edited");
+      await until(() => at(b) === back);
+      await k.settled(B);
+      k.say(at(b) === back && (await which(B))[back]?.[0] === b, `it is in the account where it is here (${at(b)}, ${back}, ${J(await B.syncLine())})`);
+      if (contents) k.say(await until(() => ref.accounts.get(k.account).docs.has(b)), "with its contents");
+    }
+  },
   "renamed, removed": async (k) => {
     const A = await k.browser("A"), B = await k.browser("B");
     await k.on(A); await k.on(B);

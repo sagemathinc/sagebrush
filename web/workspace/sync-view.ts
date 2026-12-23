@@ -22,7 +22,7 @@ import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
-import { keptIn, madeName } from "./sync-kept";
+import { keptAt, keptIn } from "./sync-kept";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const nkeyOf = (p: string) => parentOf(p) + "\u0000" + nameOf(p).normalize("NFC");
@@ -271,8 +271,10 @@ export async function viewer(c: ViewContext) {
       const v = await confirmedOf(id);
       // (a first visit's notebook kept off sync (sync-kept.ts): placed as if its create were waiting, so a confirmed
       // entry of its name makes it `name (2)` here, and it is never taken for one the server lost)
-      if (v.kind !== "none" || local?.kind !== "notebook" || local.trashed || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v, intent: false, content: false, unsent: mine.unsent };
-      mine = { ...mine, any: true, journal: { ns: journalNs, id, parent: "", name: madeName(local.path) + ".ipynb", kind: local.kind, trashed: false } };
+      // (only where it was made or put so: one a tab of an older build moved is let go where it is)
+      const made = v.kind === "none" && local?.kind === "notebook" ? keptAt(local) : undefined;
+      if (!local || !made || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v, intent: false, content: false, unsent: mine.unsent };
+      mine = { ...mine, any: true, journal: { ns: journalNs, id, parent: "", name: made + ".ipynb", kind: local.kind, trashed: false } };
       // (moved aside: marked renamed and retitled, as this device's own create is)
       (c.ownPlaced ??= new Map()).set(id, local.path);
     }

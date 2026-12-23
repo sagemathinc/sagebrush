@@ -15,7 +15,7 @@
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
-import { nameOf, splitExt } from "./paths";
+import { nameOf, parentOf, splitExt } from "./paths";
 import { IdbStore, bytesHash, openHistoryDb } from "../notebook/stores.js";
 
 const KEPT = "firstVisit:kept";
@@ -38,9 +38,12 @@ const RECORD = new Set(["id", "name", "mode", "cells", "rev", "updated", "histor
 const CELL = new Set(["id", "type", "code", "outputs", "n"]);
 const only = (o: object, keys: Set<string>) => Object.keys(o).every((k) => keys.has(k));
 
-/** The name a kept notebook was made with, from where it is: sync's view may have put it at `name (k)` (a person's own
- * rename takes it off the list). */
-export const madeName = (path: string) => splitExt(nameOf(path))[0].replace(/( \(\d+\))+$/, "");
+/** The name a notebook at `e` was made with, if that is where it was made, or where sync's view then put it (`name (k)`,
+ * marked so); undefined anywhere else: a person moved it. */
+export function keptAt(e: Entry): string | undefined {
+  const made = splitExt(nameOf(e.path))[0].replace(/( \(\d+\))+$/, "");
+  return Object.hasOwn(MADE, made) && (e.path === `/${made}.ipynb` || (parentOf(e.path) === "/" && e.renamed?.to === e.path)) ? made : undefined;
+}
 
 /** Whether `doc` holds exactly the cells `want` names, none ever run. */
 async function cellsAsMade(doc: { mode?: string; cells?: unknown } | undefined, want: { mode: string; sha256: string }): Promise<boolean> {
@@ -58,9 +61,9 @@ async function cellsAsMade(doc: { mode?: string; cells?: unknown } | undefined, 
  * contents never began to sync here (before a reset of this browser's sync, say: the account may have it). */
 async function asMade(w: Workspace, e: Entry | undefined, first = false): Promise<boolean> {
   if (!w.main || e?.kind !== "notebook" || !e.ref || e.trashed || e.remote || e.missing) return false;
-  const base = splitExt(nameOf(e.path))[0], made = first ? base : madeName(e.path);
-  const want = Object.hasOwn(MADE, made) ? MADE[made] : undefined;
-  if (!want || e.path !== `/${base}.ipynb`) return false;
+  const made = keptAt(e);
+  if (!made) return false;
+  const want = MADE[made], base = splitExt(nameOf(e.path))[0];
   const [rec, waiting] = await inTx(w.main, ["notebooks", "pendingHistory"], "readonly", (tx) => Promise.all([
     req(tx.objectStore("notebooks").get(e.ref!)),
     req(tx.objectStore("pendingHistory").getAll(IDBKeyRange.bound([e.ref!], [e.ref!, []]))),
@@ -138,7 +141,7 @@ export function tellKept(w: Workspace) {
 
 /** How long a release that failed (the workspace busy) waits to be tried again. */
 const AGAIN_MS = 5000;
-/** Looks at each kept notebook now and after every save of it, in any tab, and lets it sync once it isn't as it was made,
+/** Looks at each kept notebook now and after every save of it and op on it, in any tab, and lets it sync once it isn't as it was made,
  * or can't be read.  Every tab watches, whichever holds sync's connection: that may be an older build's, which knows
  * nothing of the list and only sends the `create` logged (once: releaseKept takes it off the list with it).
  * `released`: told when one no longer is on the list, whoever took it off; `waiting`: how many should sync and couldn't
@@ -165,7 +168,7 @@ export function watchKept(w: Workspace, released: (ref: string) => void, waiting
   const look = (ref: string) => attempt(ref, async () => {
     if (subs.has(ref)) await recheck(w, ref);
   });
-  const list = (again = false) => attempt("", async () => {
+  const list = (again: (ref: string) => boolean) => attempt("", async () => {
     const refs = await keptNow(w);
     if (over) return;
     for (const [ref, off] of [...subs]) if (!refs.includes(ref)) {
@@ -176,12 +179,13 @@ export function watchKept(w: Workspace, released: (ref: string) => void, waiting
     for (const ref of refs) {
       const had = subs.has(ref);
       if (!had) subs.set(ref, new IdbStore(w.main!, ref).subscribe(() => void look(ref)));
-      if (!had || again) void look(ref);
+      if (!had || again(ref)) void look(ref);
     }
   });
-  const unwatch = w.watch(() => void list()), ch = channelOf(w);
-  ch.onmessage = () => void list(true);
-  void list();
+  // (an op on one that left it on the list: an older build's tab renamed it, or put it in Trash)
+  const unwatch = w.watch((c) => void list((ref) => c.ops.some((o) => o.ref === ref && o.origin !== "server"))), ch = channelOf(w);
+  ch.onmessage = () => void list(() => true);
+  void list(() => false);
   return () => {
     over = true;
     unwatch();

@@ -1,5 +1,5 @@
 // test-sync-kept.mjs's cases, in the page.
-import { Workspace, K, capture, readNotebooks, SyncOwner, IdbStore, openHistoryDb } from "./m.js";
+import { Workspace, K, capture, readNotebooks, SyncOwner, wireOf, SyncIndex, reduce, applyView, VIEW_STORES, capNow, IdbStore, openHistoryDb } from "./m.js";
 
 const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tx = (db, store, mode, f) => new Promise((ok, no) => { const t = db.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); });
@@ -11,7 +11,7 @@ const until = async (f, ms = 4000) => { for (const t = Date.now(); Date.now() - 
 let n = 0;
 /** A browser after its first visit: a Workspace with the notebook Sagebrush makes, as the page stores it. */
 async function visit(name = "Welcome", mode = "python") {
-  const opts = { name: "kept-" + ++n, mainName: "kept-main-" + n }, w = await Workspace.open(opts), ref = "nb" + n + "x";
+  const opts = { name: "kept-" + ++n, mainName: "kept-main-" + n }, w = await Workspace.open(opts), ref = crypto.randomUUID();
   const doc = () => ({ name, mode, cells: structuredClone(window.CELLS[name]) });
   await put(w.main, "notebooks", { ...doc(), id: ref, rev: 1, updated: 1 });
   const h = await openHistoryDb();
@@ -171,6 +171,119 @@ export async function run() {
     ok(await until(async () => (await v.creates()) === 1), "a change no save told of: found at the next connection");
     off();
   }
+  // ---- an older build's tab: its Workspace leaves the list alone and logs its ops as ever.  What this browser logs goes
+  // up as it does (wireOf), after an account's own ops, and the shared reducer puts it there
+  {
+    const TRASHED = "/Trash/Welcome.ipynb", HOME = "/Welcome.ipynb";
+    const older = async (v) => { const o = await Workspace.open(v.opts); o.unkeep = async () => {}; return o; };
+    const mine = async (v) => { const l = await v.w.list("/", { recursive: true }), t = await v.w.list("/Trash", { recursive: true }).catch(() => []); return [...l, ...t].find((e) => e.ref === v.ref); };
+    /** the account after this browser's ops from `from` on: its index, and the ops from the notebook's create on that it passed over */
+    const account = async (v, from) => {
+      const ix = new SyncIndex(), over = [];
+      let seq = 0, made = false;
+      for (const o of await all(v.w.ws, "ops")) {
+        const op = o.seq > from && o.origin !== "server" ? wireOf(o, seq + 1) : null;
+        if (!op) continue;
+        const r = reduce(ix, { ...op, seq: ++seq, device: "a".repeat(16) });
+        if (o.ref === v.ref && o.op === "create") made = true;
+        if (made && r.skipped) over.push(`${op.op} ${op.path}: ${r.skipped}`);
+      }
+      return { at: ix.byId.get(v.ref), paths: [...ix.byId.values()].map((e) => e.path).sort(), over };
+    };
+    const other = (o, p) => o.create(p, { content: { mode: "python", cells: [{ id: "o", code: "other = 1" }] } });
+    // (each: what the older tab does; then where the account has the notebook once this build has looked, and, with
+    // `then`, after what this build's page does next)
+    const CASES = {
+      "put in Trash": { old: (o) => o.remove(HOME), at: TRASHED },
+      "put in Trash, then restored here": { old: (o) => o.remove(HOME), at: TRASHED, then: (w) => w.restore(TRASHED), end: HOME },
+      "put in Trash and restored there, then edited": { old: async (o, v) => { await o.remove(HOME); await o.restore(TRASHED); await v.change((r) => { code(r).code = "1"; }); }, at: HOME },
+      "put in Trash, another put at its name": { old: async (o) => { await o.remove(HOME); await other(o, HOME); }, at: TRASHED, paths: [TRASHED, HOME] },
+      "put in Trash, another put at its name, then restored here": { old: async (o) => { await o.remove(HOME); await other(o, HOME); }, at: TRASHED, then: (w) => w.restore(TRASHED), end: "/Welcome (2).ipynb", paths: ["/Welcome (2).ipynb", HOME] },
+      "put in Trash and edited": { old: async (o, v) => { await o.remove(HOME); await v.change((r) => { code(r).code = "1"; }); }, at: TRASHED },
+      "moved into a folder": { old: async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); }, at: "/D/Welcome.ipynb", paths: ["/D", "/D/Welcome.ipynb"] },
+      "in a folder, put in Trash from it": { old: async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); await o.remove("/D/Welcome.ipynb"); }, at: TRASHED, from: "/D/Welcome.ipynb", then: (w) => w.restore(TRASHED), end: "/D/Welcome.ipynb", paths: ["/D", "/D/Welcome.ipynb"] },
+      "in a folder, put in Trash from it, then the folder too": { old: async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); await o.remove("/D/Welcome.ipynb"); await o.remove("/D"); }, at: TRASHED, from: HOME, paths: ["/Trash/D", TRASHED] },
+      "in a folder, put in Trash from it, the folder deleted for good": { old: async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); await o.remove("/D/Welcome.ipynb"); await o.remove("/D"); await o.forget("/Trash/D"); }, at: TRASHED, from: HOME, paths: [TRASHED] },
+      "in a folder put in Trash": { old: async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); await o.remove("/D"); }, at: TRASHED, local: "/Trash/D/Welcome.ipynb", paths: ["/Trash/D", TRASHED] },
+      "in a folder put in Trash, and restored there": { old: async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); await o.remove("/D"); await o.restore("/Trash/D"); }, at: "/D/Welcome.ipynb", paths: ["/D", "/D/Welcome.ipynb"] },
+      "put in Trash, restored, renamed": { old: async (o) => { await o.remove(HOME); await o.restore(TRASHED); await o.rename(HOME, "/Mine.ipynb"); }, at: "/Mine.ipynb" },
+      "put in Trash with a name of its own there": { old: async (o) => { const e = await other(o, "/X.ipynb"); await o.rename(e.path, HOME.replace("W", "w")); await o.remove(HOME.replace("W", "w")); await o.remove(HOME); }, trash: true },
+      "renamed and left as it was": { old: (o) => o.rename(HOME, "/Mine.ipynb"), at: "/Mine.ipynb" },
+      "renamed to a name sync might give it": { old: (o) => o.rename(HOME, "/Welcome (5).ipynb"), at: "/Welcome (5).ipynb" },
+      "deleted for good": { old: async (o) => { await o.remove(HOME); await o.forget(TRASHED); }, gone: true },
+    };
+    for (const [what, c] of Object.entries(CASES)) for (const open of [true, false]) {
+      const v = await visit(), o = await older(v);
+      await v.pick();
+      const from = (await all(v.w.ws, "ops")).at(-1).seq, told = [];
+      let off = () => {};
+      // (this build's tab open all along, or opened after)
+      if (open) {
+        off = K.watchKept(v.w, () => {}, () => {});
+        await sleep(100);
+        // (a person's own pace: each step looked at before the next)
+        for (const m of ["mkdir", "rename", "remove", "restore", "forget"]) { const f = o[m].bind(o); o[m] = async (...a) => { const e = await f(...a); await sleep(100); return e; }; }
+      }
+      await c.old(o, v);
+      await sleep(50);
+      v.w.watch((ch) => told.push(...ch.ops));
+      // (a change made to the record by no save: looked at again as at a connection; an op needs nothing more)
+      if (open && what.endsWith("edited")) K.tellKept(v.w);
+      if (!open) off = K.watchKept(v.w, () => {}, () => {});
+      const let_ = await until(async () => !(await K.keptNow(v.w)).length);
+      await sleep(50);
+      const a = await account(v, from), here = await mine(v), when = open ? "with this build's tab open" : "found by this build's tab later";
+      if (c.gone) ok(let_ && !here && !a.at, `older tab, ${what} (${when}): off the list, nothing of it in the account (${J(a.paths)})`);
+      else {
+        // (let go at its first move, with this build's tab open: the account follows what comes after)
+        const same = c.trash ? a.at && a.at.path.startsWith("/Trash/") && here.path.startsWith("/Trash/") : open ? a.at?.path === here.path : a.at?.path === c.at && here.path === (c.local ?? c.at) && (!c.from || a.at.trashed?.from === c.from);
+        ok(let_ && same && !a.over.length && (open || !c.paths || c.then || J(a.paths) === J([...c.paths].sort())), `older tab, ${what} (${when}): in the account as here, no op of it passed over (${J({ at: a.at?.path, from: a.at?.trashed?.from, here: here?.path, over: a.over, paths: a.paths })})`);
+      }
+      // (a folder on the disk that mirrors this workspace is told of nothing that moves another file)
+      if (!open && c.at?.startsWith("/Trash/")) ok(told.length > 0 && told.every((x) => x.origin === "server"), `older tab, ${what}: letting it go tells no change to files here (${J(told.map((x) => [x.op, x.path, x.origin]))})`);
+      if (c.then) {
+        await c.then(v.w);
+        const b = await account(v, from), now = await mine(v);
+        ok(b.at?.path === c.end && now.path === c.end && !b.over.length && (!c.paths || J(b.paths) === J([...c.paths].sort())), `older tab, ${what} (${when}): in the account where it is here (${J({ at: b.at?.path, here: now.path, over: b.over, paths: b.paths })})`);
+      }
+      off();
+      o.close();
+    }
+    {
+      const v = await visit(), o = await older(v);
+      await v.pick();
+      await o.remove(HOME);
+      await o.restore(TRASHED);
+      const off = K.watchKept(v.w, () => {}, () => {});
+      await sleep(300);
+      ok((await K.keptNow(v.w)).length === 1 && (await v.creates()) === 0, "older tab, put in Trash and restored there, unchanged: as it was made, so still kept");
+      off();
+      o.close();
+    }
+    // (this build's page acting on one in Trash before any look let it go)
+    for (const [what, f, end] of [["restored", (w) => w.restore(TRASHED), HOME], ["deleted for good", (w) => w.forget(TRASHED), undefined], ["Trash emptied", (w) => w.emptyTrash(), undefined]]) {
+      const v = await visit(), o = await older(v);
+      await v.pick();
+      const from = (await all(v.w.ws, "ops")).at(-1).seq;
+      await o.remove(HOME);
+      await f(v.w);
+      const a = await account(v, from);
+      ok(!(await K.keptNow(v.w)).length && a.at?.path === end && (await mine(v))?.path === end && !a.over.length, `older tab, put in Trash; ${what} here before it was looked at: the same in the account (${J({ at: a.at?.path, over: a.over })})`);
+      o.close();
+    }
+    // (sync's view, before a look: one an older tab moved stays where it was put)
+    for (const [what, f, at] of [["moved into a folder", async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); }, "/D/Welcome.ipynb"], ["in a folder put in Trash", async (o) => { await o.mkdir("/D"); await o.rename(HOME, "/D/Welcome.ipynb"); await o.remove("/D"); }, "/Trash/D/Welcome.ipynb"], ["renamed", (o) => o.rename(HOME, "/Welcome (5).ipynb"), "/Welcome (5).ipynb"]]) {
+      const v = await visit(), o = await older(v), cap = await capNow(v.w), empty = { byId: async () => undefined, gone: async () => undefined, folder: async () => [] };
+      await v.pick();
+      await f(o);
+      // (its ops gone up and passed over, as an older holder's are)
+      await put(v.w.ws, "meta", 1e6, "sync:n:1:scanned");
+      await new Promise((yes, no) => { const t = v.w.ws.transaction([...new Set([...VIEW_STORES, "syncIndex", "meta"])], "readwrite"); applyView({ w: v.w, tx: t, ns: "n:1", store: empty, cap }, [v.ref]).catch((e) => { no(e); t.abort(); }); t.oncomplete = yes; t.onerror = t.onabort = () => no(t.error); });
+      ok((await mine(v))?.path === at, `older tab, ${what}: sync's view leaves it there (${(await mine(v))?.path})`);
+      o.close();
+    }
+  }
+
   // ---- failures while it is watched: never "Synced" over an edit that waits
   {
     const v = await visit();

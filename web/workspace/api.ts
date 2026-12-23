@@ -4337,13 +4337,25 @@ export class Workspace {
   }
 
   /** A notebook kept off sync (sync-kept.ts) taken off that list, its `create` logged as it is at `e`: the scan then
-   * sends it as it does any new notebook.  Nothing if it isn't on it. */
+   * sends it as it does any new notebook.  Nothing if it isn't on it.
+   *
+   * One in Trash (put there by a tab of an older build, which knows no such list): the shared reducer makes nothing in
+   * Trash, and passes over an op it can't apply with nothing sent again.  So its create is where it was, then its
+   * removal.  Where it was in a folder that isn't there now, or in a folder itself in Trash: at the root, so that
+   * neither is made or brought back.  A name taken since is the reducer's `name (2)`. */
   private async unkeep(tx: IDBTransaction, ops: Op[], e: Entry) {
     const meta = tx.objectStore("meta"), kept = await keptIn(meta);
     if (!e.ref || !kept.includes(e.ref)) return;
     putKept(meta, kept.filter((r) => r !== e.ref));
-    const { trashed: _t, ...was } = e;
-    await this.log(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
+    const { trashed, ...was } = e;
+    if (!within(e.path, TRASH)) return this.log(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
+    const want = trashed?.from ?? e.path, up = parentOf(want), at = join(TRASH, nameOf(e.path)), logged: Op[] = [];
+    const from = !within(want, TRASH) && (up === "/" || (await (await entriesOf(tx)).get(up))?.kind === "folder") ? want : join("/", nameOf(want));
+    await this.log(tx, logged, { op: "create", path: from, kind: e.kind }, { ...was, path: from });
+    await this.log(tx, logged, { op: "remove", path: from, to: at, kind: e.kind }, { ...was, path: at, trashed: trashed ?? { from, at: this.now() } });
+    // (told as sync's own: nothing moves here now, and what is at `from` may be another file, which a folder on the disk
+    // (disk-mirror.ts) would move)
+    ops.push(...logged.map((o) => ({ ...o, origin: "server" as const })));
   }
   /** (sync-kept.ts) The same, for one whose contents changed. */
   async releaseKept(ref: string): Promise<void> {

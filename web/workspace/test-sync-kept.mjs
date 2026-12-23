@@ -1,7 +1,8 @@
 // ci: web-sync.6 order=11 runner=bun chrome
 // What keeps a first visit's notebook off sync, and what lets it go (web/workspace/sync-kept.ts, #22823), in headless
 // Chromium with real Workspaces in IndexedDB: each thing that makes it the person's, alone; the race between the look
-// and the list; the list looked at again; reads and writes that fail; and several tabs' watches at once.  Whole pages
+// and the list; the list looked at again; reads and writes that fail; and several tabs' watches at once; and what a tab of an older build does to one,
+// its ops and those logged after them given to the shared reducer as they go up.  Whole pages
 // and the server are test-sync-first-visit.mjs's.  The cases are in sync-kept-cases.js.
 //   CHROME=google-chrome bun web/workspace/test-sync-kept.mjs
 import { spawn } from "node:child_process";
@@ -14,7 +15,7 @@ import { welcomeNotebooks } from "../examples/welcome.ts";
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-kept-site-"));
 const entry = join(site, "entry.ts");
-writeFileSync(entry, [["{ Workspace }", "api.ts"], ["* as K", "sync-kept.ts"], ["{ capture }", "sync-adopt.ts"], ["{ readNotebooks }", "sync-panel.ts"], ["{ SyncOwner }", "sync-owner.ts"], ["{ IdbStore, openHistoryDb }", "../notebook/stores.js"]].map(([what, from]) => `export ${what} from ${JSON.stringify(join(here, from))};`).join("\n"));
+writeFileSync(entry, [["{ Workspace }", "api.ts"], ["* as K", "sync-kept.ts"], ["{ capture }", "sync-adopt.ts"], ["{ readNotebooks }", "sync-panel.ts"], ["{ SyncOwner }", "sync-owner.ts"], ["{ wireOf }", "sync-outbox.ts"], ["{ SyncIndex, reduce }", "sync-reduce.ts"], ["{ applyView, VIEW_STORES }", "sync-view.ts"], ["{ capNow }", "sync-pins.ts"], ["{ IdbStore, openHistoryDb }", "../notebook/stores.js"]].map(([what, from]) => `export ${what} from ${JSON.stringify(join(here, from))};`).join("\n"));
 const built = await Bun.build({ entrypoints: [entry], outdir: site, naming: "m.js", target: "browser", format: "esm" });
 if (!built.success) {
   console.error(built.logs.join("\n"));
