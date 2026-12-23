@@ -1884,11 +1884,28 @@ class _SymbolElement:
         ((1,0), True, (1,0))
         sage: x + x, x - x, -x/2, bool(x), bool(x - x)  # sagebrush only
         (2*(1,0), 0, -1/2*(1,0), True, False)
+
+    The image of a symbol under a map on a subspace lies in the map's
+    codomain, and keeps it as its parent::
+
+        sage: S = M.cuspidal_submodule(); y = S.star_involution()(M.modular_symbol([-1/8, 0]))  # sagebrush only
+        sage: y, y.parent() == S, y.parent().hecke_matrix(2).trace(), (2*y).parent() == S, (x + y).parent() == M  # sagebrush only
+        (-(1,8) + (1,9), True, -4, True, True)
+
+    Symbols of two subspaces add in the ambient space (Sage 10.10 refuses
+    the sum of two different subspaces' symbols)::
+
+        sage: M = ModularSymbols(37, sagemath_basis=True); A, B = M.cuspidal_submodule().decomposition()  # sagebrush only
+        sage: y = 0*A.star_involution()(0) + 0*B.star_involution()(0); y, y.parent() == M  # sagebrush only
+        (0, True)
     """
 
-    def __init__(self, M, row=None, unit=None):
+    def __init__(self, M, row=None, unit=None, parent=None):
+        # The coordinates are those of the ambient space M. The parent is M,
+        # or the subspace that a map on it took the symbol to.
         # (a basis vector is known by its place until its row is needed)
         self._M, self._unit, self._row = M, unit, None
+        self._parent = M if parent is None else parent
         if unit is None:
             from sage_all import QQ, Rational, vector
             self._row = vector(QQ, [Rational._from_coprime_ints(x.numerator, x.denominator) for x in row])
@@ -1901,9 +1918,10 @@ class _SymbolElement:
         return self._row
 
     def parent(self):
-        return self._M
+        return self._parent
 
-    ambient_module = parent
+    def ambient_module(self):
+        return self._M
 
     def list(self):
         return list(self._v)
@@ -1920,16 +1938,18 @@ class _SymbolElement:
     def __bool__(self):
         return not self.is_zero()
 
-    def _with(self, v):
+    def _with(self, v, parent=None):
         from _sage_modular import _qfrac
-        return type(self)(self._M, [_qfrac(x) for x in v])
+        return type(self)(self._M, [_qfrac(x) for x in v], parent=parent or self._parent)
 
     def __add__(self, other):
         if not isinstance(other, _SymbolElement):
             return self if isinstance(other, int) and other == 0 else NotImplemented
         if type(self) is not type(other) or self._M != other._M:
             raise TypeError("the symbols are in different spaces")
-        return self._with(self._v + other._v)
+        # (symbols of different subspaces add in the ambient space)
+        P = self._parent
+        return self._with(self._v + other._v, P if P is other._parent or P == other._parent else self._M)
 
     __radd__ = __add__
 
@@ -2126,7 +2146,7 @@ class _Star:
         A = self._M.ambient()
         if self._M is not A:
             v = [sum((a * b[j] for a, b in zip(v, self._M._B) if a), _Fr(0)) for j in range(A.dimension())]
-        return _SymbolElement(A, v)
+        return _SymbolElement(A, v, parent=self._M)
 
     def domain(self):
         return self._M

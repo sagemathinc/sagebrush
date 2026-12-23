@@ -438,6 +438,7 @@ The owner's rule is to be better than Sage where the right value can be proved. 
 | `ModularSymbols(70, 2, 1).new_submodule().dual_hecke_matrix(6)`, also levels 45 (sign 0) and 30 | RuntimeError | the matrix | The subspace is the whole part of the space at its Hecke eigenvalues, so its complement, and with it the dual, exists. `check_duals` in `engine/py/test_modular_forms.py` checks the pairing. |
 | `ModularSymbols(11).cuspidal_submodule().dual_hecke_matrix(5/2)` | the matrix of T_2 | TypeError | There is no T_(5/2). |
 | `d(x) + d(x)`, `d = ModularSymbols(11).boundary_map()`, `x` a symbol | NotImplementedError | `(2, -2)` | Boundary symbols form a vector space. They always print as coordinates here; Sage prints multiples by cusps. |
+| `A.star_involution()(a) + B.star_involution()(b)`, `a` and `b` symbols in different subspaces `A` and `B` | TypeError | their sum, in the ambient space | The sum is defined there. Sage adds a symbol of a subspace to one of the ambient space the same way. |
 
 Ruling: December 22, 2026 ("Be better than sage if you can be"). Pinned by `sage-tests/test_modsym_certified`, `test_modsym_structure` and `test_modsym_characters`, with their `.deviations.md` files.
 
