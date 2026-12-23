@@ -49,7 +49,9 @@ fn edges() {
         // the least and greatest divisors of k bits, and one of long runs
         let ds = [&one << (k - 1), (&one << (k - 1)) + &one, (&one << k) - &one, (&one << k) - (&one << (k / 2)), (&one << (k - 1)) + (&one << (k / 2)) - &one];
         for (i, d) in ds.iter().enumerate() {
-            for lq in [64usize, k / 2, k - 1, k, k + 1, 2 * k + 5] {
+            // (whole blocks, a bit past them, and past them by less and
+            // by more than the piece dashu's division takes)
+            for lq in [64usize, k / 2, k - 1, k, k + 1, k + k / 10, 2 * k + 5, 2 * k + k / 10, 2 * k + k / 5, 3 * k] {
                 let q = random(lq, &mut s);
                 let p = &q * d;
                 for (j, a) in [&p - &one, p.clone(), &p + &one, &p + d - &one].iter().enumerate() {
@@ -66,8 +68,14 @@ fn edges() {
 #[test]
 fn operators_and_signs() {
     let mut s = 0x2545_F491_4F6C_DD1D;
-    let (la, ld) = (3 * NEWTON_DIV_BITS + 77, NEWTON_DIV_BITS + 3);
-    assert!(newton_route(la, ld) && !newton_route(la, NEWTON_DIV_BITS - 1) && !newton_route(ld + NEWTON_DIV_BITS - 1, ld) && !newton_route(1, 2));
+    const B: usize = NEWTON_DIV_BITS;
+    let (la, ld) = (4 * B + 77, B + 3);
+    assert!(newton_route(la, ld) && !newton_route(la, B - 1) && !newton_route(ld + B - 1, ld) && !newton_route(1, 2));
+    // (either may be the longer: a quotient three times the least divisors,
+    // twice those from 11/8 of the least length; its length is la - ld)
+    assert!(newton_route(3 * B, 2 * B) && !newton_route(3 * B - 1, 2 * B));
+    assert!(newton_route(4 * B, B) && !newton_route(4 * B - 1, B) && !newton_route(3 * B, B));
+    assert!(newton_route(B / 8 * 27, B / 8 * 11) && !newton_route(B / 8 * 27 - 1, B / 8 * 11));
     let (a, d) = (random(la, &mut s), random(ld, &mut s));
     let big = |x: &UBig, neg: bool| {
         let v = BigInt::parse_bytes(format!("{x:x}").as_bytes(), 16).unwrap();
