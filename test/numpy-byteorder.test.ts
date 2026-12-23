@@ -112,7 +112,7 @@ for f in (lambda: np.asarray([1], like=object()), lambda: np.asarray(Missing()),
     except NotImplementedError as e:
         print(e)
 `);
-  assert.match(out, /^asarray\(like=\) is not supported\n__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured array dtypes.*\nstructured array dtypes.*\n.*ndmax.*\nreinterpreting native int64.*\n$/);
+  assert.match(out, /^asarray\(like=\) is not supported\n__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured dtype is not.*\nstructured dtype is not.*\n.*ndmax.*\nreinterpreting native int64.*\n$/);
 });
 
 test("the byte-order descriptor and bytes survive frombuffer and load", () => {
