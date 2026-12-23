@@ -1893,18 +1893,6 @@ class NumberFieldElement:
             return hash(self._c[0])
         return hash(tuple(self._c))
 
-    def multiplicative_order(self):
-        """Order as a root of unity, or +Infinity."""
-        from _sage_modular import _lcm, _factor
-        n = getattr(self._K, "_cyclotomic_order", None)
-        w = _lcm(n, 2) if n else self._K.number_of_roots_of_unity()
-        if self ** w != 1:
-            return _sa().Infinity
-        for p, _ in _factor(w):
-            while w % p == 0 and self ** (w // p) == 1:
-                w //= p
-        return _sa().Integer(w)
-
     def __eq__(self, other):
         ideals = _sys.modules.get("_sage_nf_ideal")
         if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
@@ -2509,10 +2497,15 @@ class NumberFieldElement:
         # number of roots of unity w (the group they form is cyclic of order w).
         if not self or not self.is_integral() or abs(self.norm()) != 1:
             return _sa().infinity
-        w = int(K.number_of_roots_of_unity())
+        from _sage_modular import _lcm, _factor
+        n = getattr(K, "_cyclotomic_order", None)
+        w = _lcm(n, 2) if n else int(K.number_of_roots_of_unity())
         if self ** w != 1:
             return _sa().infinity
-        return _sa().Integer(min(d for d in range(1, w + 1) if w % d == 0 and self ** d == 1))
+        for p, _ in _factor(w):
+            while w % p == 0 and self ** (w // p) == 1:
+                w //= p
+        return _sa().Integer(w)
 
     def is_square(self, root=False):
         """Whether the element is a square in its field; with root=True, the

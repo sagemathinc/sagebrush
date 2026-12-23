@@ -1,0 +1,221 @@
+R((x-1)*(x-26)).roots(Q,secure=True) -> PrecisionError
+(x*(x-25)).roots(Q) -> [(O(5^2), 2)]
+R(x*(x-25)).roots(Q) -> [(0, 1), (5^2 + O(5^4), 1)]
+R((x-1)*(x-2)).roots(Qp(5,12)) -> [(2 + O(5^8), 1), (1 + O(5^8), 1)]
+R(x-26).roots(Q) -> [(1 + O(5^2), 1)]
+R(25*(x-1)).roots(Q) -> [(1 + O(5^2), 1)]
+t.norm(K)==t -> True
+t.trace(K)==t -> True
+t.trace(Qp(5,3)) -> NotImplementedError
+t.norm(QQ) -> NotImplementedError
+t.norm(B) -> NotImplementedError
+t.trace(K3) -> NotImplementedError
+s.norm(K) -> NotImplementedError
+s.norm(Z)==s -> True
+t.norm(Z) -> NotImplementedError
+s.norm(P) -> NotImplementedError
+K(0,2).is_zero(3) -> PrecisionError
+K(0,2).is_zero(2) -> True
+K(0,2).is_zero() -> True
+K(5,2).is_zero(1) -> True
+K(5,2).is_zero(2) -> False
+K(5,2).is_zero(5) -> False
+K(0).is_zero(9) -> True
+t.is_zero(0) -> True
+K(25,3).is_zero(5/2) -> TypeError
+K(0,2).is_zero(Infinity) -> False
+K(0).is_zero(Infinity) -> True
+K(0.2) -> 5^-1 + O(5^4)
+K(0.2).valuation() -> -1
+Z(0.2) -> ValueError
+K(0.5) -> 3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + O(5^5)
+K(RDF(0.2)) -> 5^-1 + O(5^4)
+K(float(0.5)) -> 3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + O(5^5)
+K(RR(3)) -> 3 + O(5^5)
+K(0.1) -> 3*5^-1 + 2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)
+K(1.0/3) -> 2 + 3*5 + 5^2 + 3*5^3 + 5^4 + O(5^5)
+K(RealField(100)(0.2)) -> 5^-1 + O(5^4)
+t+0.2 -> TypeError
+t==0.2 -> False
+P(0.2) -> 5^-1 + O(5^4)
+K(1,1)^5 -> 1 + O(5^2)
+K(1,1)^5==6 -> False
+K(1,1)^25 -> 1 + O(5^3)
+K(1,2)^5 -> 1 + O(5^3)
+K(5,2)^5 -> 5^5 + O(5^7)
+(1+t).add_bigoh(2)^5 -> (4*t + 2) + 3*5 + t*5^2 + O(5^3)
+(1+t).add_bigoh(2)^10 -> (2*t + 2) + (4*t + 1)*5 + (4*t + 4)*5^2 + O(5^3)
+K(1,1)^(-5) -> 1 + O(5^2)
+K(0,2)^5 -> O(5^10)
+K(0,2)^0 -> 1 + O(5^5)
+K(1,1)^0 -> 1 + O(5^5)
+t^5 -> (4*t + 1) + (2*t + 4)*5 + (t + 3)*5^2 + t*5^3 + O(5^5)
+t^10 -> (4*t + 4) + 4*5 + (t + 1)*5^2 + (t + 3)*5^3 + (3*t + 3)*5^4 + O(5^5)
+K(0)^0 -> 1 + O(5^5)
+K(0)^2 -> 0
+K(0)^-1 -> ZeroDivisionError
+K(0,2)^-1 -> PrecisionError
+t^(1/2) -> NotImplementedError
+s^(-5) -> 3*t + (4*t + 4)*5 + (2*t + 1)*5^2 + 2*5^3 + (3*t + 2)*5^4 + O(5^5)
+K(2,1)^(5) -> 2 + 5 + O(5^2)
+t^0.5 -> TypeError
+Qq(4,5,names='w').gen().add_bigoh(1)^2 -> (w + 1) + (w + 1)*2 + O(2^2)
+Qq(4,5,names='w').gen().add_bigoh(1)^4 -> w + O(2^3)
+Qq(4,6,names='w').gen().add_bigoh(2)^2 -> (w + 1) + (w + 1)*2 + (w + 1)*2^2 + O(2^3)
+P(1,1)^5 -> 1 + O(5^2)
+K(t.residue()) -> t + O(5)
+K.teichmuller(t.residue())==K.teichmuller(t) -> True
+K(k(2)) -> 2 + O(5)
+K(k(0)) -> O(5)
+Z(t.residue()) -> t + O(5)
+K(G.gen()) -> NotImplementedError
+K(GF(5)(2)) -> 2 + O(5)
+K(Zmod(25)(7)) -> 2 + 5 + O(5^2)
+K(B.residue_field().gen()) -> NotImplementedError
+K(GF(7)(2)) -> TypeError
+t+u0 -> TypeError
+K(u0,3) -> t + O(5)
+t==v -> False
+t+v -> TypeError
+t*v -> TypeError
+t-v -> TypeError
+t/v -> TypeError
+K(v) -> t + O(5^5)
+B(t) -> v + O(5^5)
+v in K -> False
+t in B -> False
+t!=v -> True
+t==K3.gen() -> False
+t+K3.gen() -> TypeError
+K(K3.gen()) -> t + O(5^3)
+t==s -> True
+t+s -> 2*t + O(5^5)
+K(s) -> t + O(5^5)
+Z(t) -> t + O(5^5)
+Z(t/5) -> ValueError
+Qq(25,5,names='t',print_mode='terse').gen()+t -> TypeError
+Qq(25,5,names='t',print_mode='terse').gen()==t -> False
+Z(1/5,relprec=0) -> ValueError
+Z(1/5,absprec=0) -> ValueError
+Z(1/5,absprec=-1) -> ValueError
+Z(5,relprec=0) -> O(5)
+Z(1/5,2) -> ValueError
+Z(K(0,-1)) -> ValueError
+(s+1/2).parent().is_field() -> True
+(s+1/2) -> (t + 3) + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + O(5^5)
+(s+1/5).parent() -> 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+(s*(1/2)).parent().is_field() -> True
+(s+1).parent() -> 5-adic Unramified Extension Ring in t defined by x^2 + 4*x + 2
+(s+2/1).parent() -> 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+(s+QQ(2)).parent().is_field() -> True
+(1/2+s).parent().is_field() -> True
+(s-1/2).parent().is_field() -> True
+(s/2).parent() -> 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+(s+Zp(5,5)(1/2)).parent() -> 5-adic Unramified Extension Ring in t defined by x^2 + 4*x + 2
+(s+P(1)).parent() -> 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+s==1/2 -> False
+(s+Zp(5,3)(1)).parent() -> 5-adic Unramified Extension Ring in t defined by x^2 + 4*x + 2
+(t+P(1)).parent() -> 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+(s+int(2)).parent() -> 5-adic Unramified Extension Ring in t defined by x^2 + 4*x + 2
+P.extension(y^2-2,names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 2
+P.extension(y^2-2,names='a').is_field() -> True
+P.extension(y^2-2,names='a').gen()^2 -> 2 + O(5^5)
+P.extension(y^2-P(2,3),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 2
+P.extension(y^2-2,names='a').defining_polynomial() -> (1 + O(5^5))*y^2 + O(5^5)*y + 3 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5)
+P.extension(y^2-2,names='a').modulus(exact=True) -> y^2 - 2
+P.extension(P(3)*y^2-2,names='a') -> NotImplementedError
+P.extension(y^2-P(1/2),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 1/2
+P.extension(y^2-P(1/2),names='a').gen()^2 -> 3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + O(5^5)
+Zp(5,5).extension(Zp(5,5)['y'].gen()^2-2,names='a') -> 5-adic Unramified Extension Ring in a defined by y^2 - 2
+P.extension(Qp(5,8)['y'].gen()^2-2,names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 2
+P.extension(Qp(5,3)['y'].gen()^2-2,names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 2
+P.extension(y^2-1,names='a') -> NotImplementedError
+P.extension(y^2-2,names='a')==P.extension(x^2-2,names='a') -> False
+(5*t).valuation(3) -> ValueError
+(5*t).valuation(5) -> 1
+(5*t).valuation(1) -> ValueError
+t.ordp(3) -> ValueError
+t.ordp(5) -> 0
+t.valuation('a') -> ValueError
+Qq(25,7/2,names='a').precision_cap() -> TypeError
+Qq(25,3.0,names='a').precision_cap() -> 3
+Qq(25,3.5,names='a').precision_cap() -> TypeError
+Qq(25,0,names='a') -> PrecisionError
+Qq(25,-1,names='a') -> ValueError
+Zq(25,7/2,names='a') -> TypeError
+t.add_bigoh(3/2) -> TypeError
+t.add_bigoh(2.0) -> t + O(5^2)
+t.add_bigoh(2.5) -> TypeError
+t.add_bigoh(Infinity) -> t + O(5^5)
+t.add_bigoh(0) -> O(5^0)
+t.add_bigoh(-1) -> O(5^-1)
+s.add_bigoh(-1) -> O(5^-1)
+t.add_bigoh('a') -> TypeError
+t.add_bigoh(4/2) -> t + O(5^2)
+K.teichmuller(t,6) -> PrecisionError
+K.teichmuller(t,5) -> t + (2*t + 3)*5 + (4*t + 4)*5^2 + 2*5^3 + (4*t + 4)*5^4 + O(5^5)
+K.teichmuller(t,3) -> t + (2*t + 3)*5 + (4*t + 4)*5^2 + O(5^3)
+K.teichmuller(t,1) -> t + O(5)
+K.teichmuller(t,0) -> ValueError
+K.teichmuller(t,-1) -> ValueError
+K.teichmuller(5,2) -> O(5^2)
+K.teichmuller(5) -> 0
+K.teichmuller(0) -> 0
+K.teichmuller(0,2) -> O(5^2)
+K.teichmuller(5,6) -> O(5^6)
+K.teichmuller(1/5) -> ValueError
+K.teichmuller(K(0,2)) -> 0
+K.teichmuller(K(0,2),3) -> O(5^3)
+K.teichmuller(K(0,2),1) -> O(5)
+K.teichmuller(K(1,2)) -> 1 + O(5^5)
+K.teichmuller(K(1,2),4) -> 1 + O(5^4)
+K.teichmuller(2) -> 2 + 5 + 2*5^2 + 5^3 + 3*5^4 + O(5^5)
+K.teichmuller(t,3/2) -> TypeError
+Z.teichmuller(5,2) -> O(5^2)
+K.teichmuller(K(0,0)) -> ValueError
+P.extension(y^2-P(1/2,3),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 1/2
+P.extension(y^2-P(1/2,3),names='a').precision_cap() -> 3
+P.extension(Qp(5,3)['y'].gen()^2-2,names='a').precision_cap() -> 3
+P.extension(Qp(5,8)['y'].gen()^2-2,names='a').precision_cap() -> 5
+P.extension(y^2-P(1234),names='a') -> NotImplementedError
+P.extension(y^2-P(1233),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 + 21/38
+P.extension(y^2-P(7/11),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 7/11
+P.extension(y^2-P(97),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 + 21/32
+P.extension(y^2-P(37/33),names='a') -> NotImplementedError
+P.extension(y^2-P(53/41),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 + 1142
+P.extension(y^2-P(57),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 + 3068
+P.extension(y^2-P(38),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 38
+P.extension(y^2-P(2,1),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 + 3
+P.extension(y^2-P(2,1),names='a').precision_cap() -> 1
+P.extension(y^2+P(0,2)*y-2,names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 2
+P.extension(y^2+P(0,2)*y-2,names='a').precision_cap() -> 2
+P.extension(y^2+P(0,0)*y-2,names='a') -> PrecisionError
+P.extension(y^2-P(2,3),names='a').gen()^2 -> 2 + O(5^3)
+P.extension(y^2-2,names='a').gen().norm() -> 3 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5)
+P.extension(y^2+y+1,names='a') -> 5-adic Unramified Extension Field in a defined by y^2 + y + 1
+P.extension(y^3+y+1,names='a') -> 5-adic Unramified Extension Field in a defined by y^3 + y + 1
+P.extension(y^2-2/5,names='a') -> ValueError
+P.extension(y^2-P(2+5*7),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 37
+P.extension(y^2-P(2+5^4*3),names='a') -> 5-adic Unramified Extension Field in a defined by y^2 + 1248
+Zp(5,5).extension(y^2-2,names='a') -> 5-adic Unramified Extension Ring in a defined by y^2 - 2
+P.extension(Zp(5,5)['y'].gen()^2-2,names='a') -> 5-adic Unramified Extension Field in a defined by y^2 - 2
+Qq(25,5,names=['a','b']) -> ValueError
+K([0,0,1]) -> ValueError
+K([1,2,0]) -> ValueError
+K([1]) -> 1 + O(5^5)
+K([]) -> 0
+P.extension(x^2-2,names=['a','b']) -> ValueError
+t.norm(K.fraction_field())==t -> True
+K(1/2)==0.5 -> False
+0.5 in K -> False
+1/5 in K -> True
+1/5 in K.integer_ring() -> False
+K.integer_ring().gen() in K -> True
+t in K.integer_ring() -> True
+'a' in K -> False
+K(int(3))==3 -> True
+K.gen()^0.0 -> TypeError
+t^2.0 -> TypeError
+t^RR(2) -> TypeError
+K(GF(25,'t0',modulus=K.residue_field().modulus()).gen()) -> t + O(5)
+K(K.residue_field()(3))==3 -> True

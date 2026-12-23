@@ -24,15 +24,35 @@
   "owner": "p-adics (extensions)",
   "reason": "precision cap and limit as words, error text: not caps"
  },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionElement.norm :: raise NotImplementedError(\"only the trace and norm to %r are available\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "Trace and norm go to the ground ring only; Sage refuses every other base too."
+ },
  "lib/_sage_padic_qq.py :: UnramifiedExtensionElement.residue :: raise NotImplementedError(\"residue() with absprec > 1 for unramified extensions is not available (as in Sage)\") #0": {
   "class": "coverage",
   "owner": "p-adics (extensions)",
   "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
  },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionElement.trace :: raise NotImplementedError(\"only the trace and norm to %r are available\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "Trace and norm go to the ground ring only; Sage refuses every other base too."
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "p-adics (extensions)",
+  "reason": "Membership is False when the element has no conversion."
+ },
  "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric.__getitem__ :: raise NotImplementedError(\"polynomial rings over unramified extensions are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "p-adics (extensions)",
   "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+ },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric._lift_residue :: raise NotImplementedError(\"conversion from %r, not the residue field of %r\" % (k, self)) #0": {
+  "class": "coverage",
+  "owner": "p-adics (extensions)",
+  "reason": "Only elements of the parent's own residue field lift, as in Sage."
  },
  "lib/_sage_padic_qq.py :: UnramifiedExtensionGeneric.defining_polynomial :: \"\"\"F, over ZZ (exact=True) or over the ground ring to precision cap. #0": {
   "class": "none",
@@ -74,9 +94,9 @@
   "owner": "p-adics (extensions)",
   "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
  },
- "lib/_sage_padic_qq.py :: extension :: raise NotImplementedError(\"unramified extensions by a polynomial with inexact coefficients are not available in sagebrush yet\") #0": {
+ "lib/_sage_padic_qq.py :: extension :: raise NotImplementedError(\"unramified extensions by a polynomial with inexact coefficients that is not monic are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "p-adics (extensions)",
-  "reason": "unramified extension features Sagebrush does not model yet (or Sage refuses too)"
+  "reason": "A non-monic modulus with inexact coefficients, refused by Sage too, independent of size."
  }
 }

@@ -928,6 +928,10 @@ class NumberFieldIdeal:
             return True
         if self._K.class_number(proof=proof, unconditional=unconditional) == 1:
             return True
+        if self._K.degree() == 2 and self._K.discriminant() < 0:
+            # Exact, by the reduced form: no relations needed.
+            from _sage_nf_classgroup import _imaginary_key
+            return _imaginary_key(self)[0] == 1
         C = self._K.class_group(proof=proof, unconditional=unconditional)
         if C._by_relations():
             try:
@@ -936,8 +940,6 @@ class NumberFieldIdeal:
                 pass
         if self._generator() is not None:
             return True
-        if self._K.degree() == 2 and self._K.discriminant() < 0:
-            return False
         return self._K.class_group(proof=proof, unconditional=unconditional)(self).is_one()
 
     def ideal_class_log(self, proof=None):
