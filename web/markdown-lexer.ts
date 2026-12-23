@@ -6,9 +6,10 @@
 // with Marked alone.)
 import { Lexer, Tokenizer, type MarkedOptions } from "marked";
 
-/** The text whose first run of lines was looked through last, without an underline in it, and how much was left of it where
- * the run ended. It holds for the end of that text wherever it is read: the rule reads nothing before it. */
-class RunLexer extends Lexer { seen = ""; rest = 0; }
+/** The run of lines looked through last, without an underline in it, and how much of the text was left where it ended. The
+ * end of that run, wherever it is read, has none either (what follows it is looked at again). Only the run is compared,
+ * not the text after it: a long text of many short runs would take time by the square of its length. */
+class RunLexer extends Lexer { run = ""; rest = 0; }
 
 const UNDERLINE = /\n {0,3}(?:=+|-+) *(?:\n|$)/y;
 const LINE = /.*/y;
@@ -29,7 +30,8 @@ const at = (re: RegExp, s: string, i: number) => ((re.lastIndex = i), re.test(s)
 export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lheading"]> {
   const lexer = this.lexer as unknown as RunLexer, end = lexer instanceof RunLexer ? endOf(this.rules.block.lheading) : null;
   if (end) {
-    if (src.length > lexer.rest && lexer.seen.endsWith(src)) return undefined;
+    const left = src.length - lexer.rest;
+    if (left > 0 && left <= lexer.run.length && lexer.run.endsWith(src.slice(0, left)) && (src[left] !== "\n" || at(end, src, left + 1)) && !at(UNDERLINE, src, left)) return undefined;
     // (a line ends where the rule's `.` does: at a line feed, or at another of JavaScript's line ends, which it doesn't pass)
     let i = 0;
     for (;; i++) {
@@ -39,7 +41,7 @@ export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lh
       if (at(UNDERLINE, src, i)) return Tokenizer.prototype.lheading.call(this, src);
     }
     if (!at(UNDERLINE, src, i)) {
-      lexer.seen = src;
+      lexer.run = src.slice(0, i);
       lexer.rest = src.length - i;
       return undefined;
     }

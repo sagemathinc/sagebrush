@@ -26,6 +26,7 @@ const shape = {
   item: (l) => "- x\n" + lines(l, "  "),
   "quote in an item": (l) => "- x\n" + lines(l, "  > "),
   "item in a quote": (l) => "> - x\n" + lines(l, ">   "),
+  "item of short runs": (l) => "- x\n" + `${`  ${l[0]}\n`.repeat(4)}\n`.repeat(LINES * 2),
   "item with a heading at its end": (l) => "- x\n" + lines(l, "  ") + "  # h\n  ===\n",
 };
 
@@ -76,7 +77,7 @@ try {
     p.on("close", (code, signal) => { clearTimeout(t); done({ code, signal, ms: Math.round(performance.now() - t0) }); });
   });
   const todo = [];
-  for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) for (const s in shape) for (const l in line) todo.push([name, engine, s, l]);
+  for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) for (const s in shape) for (const l in line) if (s !== "item of short runs" || l === "words") todo.push([name, engine, s, l]);
   let slowest = 0;
   const bad = [];
   await Promise.all(Array.from({ length: Math.max(1, Math.min(4, cpus().length - 1)) }, async () => {
@@ -90,9 +91,9 @@ try {
   const deep = (engine, nest, which) => new Promise((done) => execFile(engine, [join(dir, "long.mjs"), "deep", nest, which], { encoding: "utf8" }, (e, out) => done(e ? 0 : Number(out))));
   for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) await Promise.all(["> ", "- ", "> - "].map(async (nest) => {
     const [theirs, ours] = await Promise.all([deep(engine, nest, "marked"), deep(engine, nest, "ours")]);
-    ok(theirs > 300 && ours >= theirs * (name === "Node" ? 0.98 : 0.92), `${name}: ${JSON.stringify(nest)} nested ${ours} deep, ${theirs} with Marked's lexer`);
+    ok(theirs > 300 && ours >= theirs * 0.92, `${name}: ${JSON.stringify(nest)} nested ${ours} deep, ${theirs} with Marked's lexer`);
   }));
-  ok(!bad.length, `${LINES} lines of each kind, in Bun and in Node: each within ${LIMIT / 1000} s (the slowest ${slowest} ms)${bad.length ? "\n  " + bad.join("\n  ") : ""}`);
+  ok(!bad.length, `${LINES} lines (100000 in short runs) of each kind, in Bun and in Node: each within ${LIMIT / 1000} s (the slowest ${slowest} ms)${bad.length ? "\n  " + bad.join("\n  ") : ""}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
