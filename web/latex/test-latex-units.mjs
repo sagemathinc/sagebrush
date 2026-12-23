@@ -1153,6 +1153,72 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     const h = all(new Engine().update(doc(b.replaceAll("@", D).replaceAll("\\@".replace("@", D), "\\@")), { cold: true })), got = h.match(/old|new/g)?.join(" ");
     check("local-definition-in-" + n, got === want && !/[be]group/.test(h), h.slice(0, 200));
   }
+  // (\\ after \centering in a cell, \aftergroup in a heading, a cell or a formula, $$ in one line of text, a } too many, a
+  //  name \let to $, and the other alignments and row ends: the words pdflatex prints, in order)
+  const doc2 = (b) => "\\documentclass{article}\n\\usepackage{amsmath,mathtools,amscd,url,array}\n\\def\\x{old}\\def\\setx{\\def\\x{new}}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+  const text2 = (b) => all(new Engine().update(doc2(b), { cold: true })).replace(/\s+/g, " ").trim();
+  for (const [n, b, want] of [["centering-in-a-cell", "\\begin{tabular}{p{5cm}}\\centering\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new new old"],
+    ["raggedright-in-a-cell", "\\begin{tabular}{p{5cm}}\\raggedright\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new new old"],
+    ["centering-arraybackslash", "\\begin{tabular}{p{5cm}}\\centering\\arraybackslash\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old old"],
+    ["centering-tabularnewline", "\\begin{tabular}{p{5cm}}\\centering\\def\\x{new}\\x\\\\ \\x\\tabularnewline \\x\\end{tabular} \\x", "new new old old"],
+    ["centering-next-cell", "\\begin{tabular}{p{2cm}p{2cm}}\\centering \\def\\x{new}\\x & \\x\\\\ \\x\\end{tabular} \\x", "new old old old"],
+    ["centering-in-braces", "\\begin{tabular}{p{5cm}}{\\centering a} \\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old old"],
+    ["centering-around", "\\begin{center}\\centering \\begin{tabular}{l}\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x\\end{center}", "new old old"],
+    ["aftergroup-heading", "\\section*{A\\aftergroup\\setx} \\x", "old"], ["aftergroup-heading-value", "\\section*{\\def\\x{new}A\\aftergroup\\x} \\x", "old old"],
+    ["aftergroup-footnote", "T\\footnote{A\\aftergroup\\setx} \\x", "old"], ["aftergroup-twice", "\\def\\s{\\aftergroup\\setx}\\section*{A\\aftergroup\\s} \\x", "new"],
+    ["aftergroup-cell", "\\begin{tabular}{ll}A\\aftergroup\\setx&\\x\\end{tabular} \\x", "old old"],
+    ["aftergroup-cell-value", "\\begin{tabular}{ll}\\def\\x{new}A\\aftergroup\\x&\\x\\end{tabular} \\x", "old old old"],
+    ["aftergroup-last-cell", "\\begin{tabular}{ll}A&B\\aftergroup\\setx\\end{tabular} \\x", "old"],
+    ["aftergroup-last-cell-value", "\\begin{tabular}{ll}A&\\def\\x{new}B\\aftergroup\\x\\end{tabular} \\x", "old old"],
+    ["aftergroup-row", "\\begin{tabular}{l}A\\aftergroup\\setx\\\\ \\x\\end{tabular} \\x", "old old"], ["aftergroup-caption", "\\begin{figure}[h]\\caption[S]{A\\aftergroup\\setx} \\x\\end{figure}", "old"],
+    ["aftergroup-braces", "{A\\aftergroup\\setx} \\x", "new"], ["aftergroup-brackets", "\\[A\\aftergroup\\setx\\] \\x", "old"], ["aftergroup-display-set", "$$A\\aftergroup\\setx$$ \\x", "new"],
+    ["mbox-empty", "\\mbox{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["makebox-empty", "\\makebox[3cm][l]{$$\\def\\x{new}$$ \\x} \\x", "new old"],
+    ["raisebox-empty", "\\raisebox{2pt}{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["raisebox-opt", "\\raisebox{2pt}[3pt][4pt]{$$\\def\\x{new}$$ \\x} \\x", "new old"],
+    ["fbox-inner-braces", "\\fbox{a {$$\\def\\x{new}$$ \\x} \\x} \\x", "new old old"], ["cell-empty", "\\begin{tabular}{l}$$\\def\\x{new}$$ \\x\\end{tabular} \\x", "new old"],
+    ["pcell-display", "\\begin{tabular}{p{5cm}}$$\\def\\x{new}\\x$$ \\x\\end{tabular} \\x", "new old old"], ["parbox-display", "\\parbox{5cm}{$$\\def\\x{new}\\x$$ \\x} \\x", "new old old"],
+    ["mbox-minipage", "\\mbox{\\begin{minipage}{5cm}$$\\def\\x{new}\\x$$ \\x\\end{minipage}} \\x", "new old old"], ["char-dollar", "\\char`$ \\def\\x{new}\\par\\x", "new"],
+    ["char-dollar-2", "\\char`$ a $\\def\\x{new}\\x$ \\x", "new old"], ["char-escaped", "\\char`\\$ \\def\\x{new}\\par\\x", "new"], ["url-bars", "\\url|a$b| \\def\\x{new}\\par\\x", "new"],
+    ["url-braces", "\\url{a$b} \\def\\x{new}\\par\\x", "new"], ["egroup-in-begingroup", "\\def\\x{mid}\\begingroup\\def\\x{new}\\egroup\\x\\endgroup{} \\x", "new mid"],
+    ["brace-in-begingroup", "\\def\\x{mid}\\begingroup\\def\\x{new}}\\x\\endgroup{} \\x", "new mid"], ["brace-in-env", "\\begin{quote}\\def\\x{new}a}\\x\\end{quote} \\x", "new old"],
+    ["brace-in-math", "$\\def\\x{new}a}\\x$ \\x", "new old"], ["let-display", "\\let\\D=$\\D\\D\\def\\x{new}A\\D\\D \\x", "old"], ["let-inline", "\\let\\D=$\\D\\def\\x{new}\\x\\D \\x", "new old"],
+    ["let-display-mixed", "\\let\\D=$$$\\def\\x{new}A\\D$ \\x", "old"], ["subarray", "\\[\\begin{subarray}{c}\\def\\x{new}A\\\\ \\x\\end{subarray}\\] \\x", "old old"],
+    ["CD", "\\[\\begin{CD}\\def\\x{new}A\\\\ @VVV\\\\ \\x\\end{CD}\\] \\x", "old old"], ["CD-arrow", "\\[\\begin{CD}\\def\\x{new}A @>>> \\x\\end{CD}\\] \\x", "old old"],
+    ["substack", "$\\substack{\\def\\x{new}\\x\\\\ \\x}$ \\x", "new old old"], ["shortstack", "\\shortstack{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"],
+    ["shortstack-opt", "\\shortstack[l]{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"], ["braces-break", "{\\def\\x{new}\\x\\\\ \\x} \\x", "new new old"],
+    ["crcr", "\\begin{tabular}{l}\\def\\x{new}A\\crcr \\x\\end{tabular} \\x", "old old"], ["cr", "\\begin{tabular}{l}\\def\\x{new}A\\cr \\x\\end{tabular} \\x", "old old"],
+    ["crcr-after", "\\begin{tabular}{l}\\def\\x{new}A\\\\ \\crcr \\x\\end{tabular} \\x", "old old"],
+    ["cr-crcr", "\\begin{tabular}{ll}\\def\\x{new}A&\\x\\cr\\crcr \\x&B\\crcr\\end{tabular} \\x", "old old old"], ["array-crcr", "$\\begin{array}{l}\\def\\x{new}A\\crcr \\x\\end{array}$ \\x", "old old"],
+    ["egroup-in-cell-brace", "\\begin{tabular}{ll}{\\def\\x{new}\\x} \\x & \\x\\end{tabular} \\x", "new old old old"],
+    ["bold-cell", "\\begin{tabular}{ll}\\bfseries\\def\\x{new} \\x & \\x\\end{tabular} \\x", "new old old"],
+    ["twice-cell", "\\def\\s{\\aftergroup\\setx}\\begin{tabular}{ll}A\\aftergroup\\s&\\x\\end{tabular} \\x", "new old"],
+    ["twice-row", "\\def\\s{\\aftergroup\\setx}\\begin{tabular}{ll}A\\aftergroup\\s\\\\ \\x&\\x\\end{tabular} \\x", "new old old"],
+    ["twice-foot", "\\def\\s{\\aftergroup\\setx}T\\footnote{A\\aftergroup\\s} \\x", "new"],
+    ["twice-caption", "\\def\\s{\\aftergroup\\setx}\\begin{figure}[h]\\caption{A\\aftergroup\\s} \\x\\end{figure} \\x", "old old"], ["brackets-Z", "\\[A\\aftergroup Z\\] \\x", "old"],
+    ["parens-set", "\\(A\\aftergroup\\setx\\) \\x", "new"], ["brackets-value", "\\[\\def\\x{new}A\\aftergroup\\x\\] \\x", "old old"],
+    ["align-set", "\\begin{align*}A\\aftergroup\\setx\\end{align*} \\x", "old"], ["align-set-row", "\\begin{align*}A\\aftergroup\\setx\\\\ \\x\\end{align*} \\x", "old old"],
+    ["center-set", "\\begin{center}A\\aftergroup\\setx\\end{center} \\x", "new"], ["substack-after", "$\\substack{A\\aftergroup\\setx\\\\ \\x}$ \\x", "old old"],
+    ["shortstack-last-row", "\\shortstack{\\x\\\\ A\\aftergroup\\setx} \\x", "old old"], ["shortstack-after", "\\shortstack{A\\aftergroup\\setx\\\\ \\x} \\x", "old old"], ["pmatrix-after", "$\\begin{pmatrix}A\\aftergroup\\setx&\\x\\end{pmatrix}$ \\x", "old old"],
+    ["math-in-cell-after", "\\begin{tabular}{ll}$A\\aftergroup\\setx$ \\x&\\x\\end{tabular} \\x", "new old old"], ["thanks", "\\section*{B $A\\aftergroup\\setx$ \\x} \\x", "new old"],
+    ["nested-heading-foot", "\\section*{A\\footnote{\\def\\x{new}B\\aftergroup\\x} \\x} \\x", "old old old"],
+    ["semi-in-braces", "\\def\\x{mid}{\\begingroup\\def\\x{new}\\egroup\\x\\endgroup{} \\x} \\x", "new mid mid"],
+    ["semi-in-braces-2", "\\def\\x{mid}{\\def\\x{new}\\begingroup a}\\x\\endgroup} \\x", "new mid"], ["arg-loop", "\\def\\a{\\aftergroup\\a}\\section*{A\\a} \\x", "old"]]) { const h = text2(b), got = (h.match(/old|new|mid/g) || []).join(" "); check("group-end-" + n, got === want && !/not closed|\\crcr/.test(h), h.slice(0, 200)); }
+  // (the deferred letter after the display, not in it; and tokens that defer themselves again end)
+  { const h = text2("$$A\\aftergroup Z$$ B"), l = text2("\\def\\a{\\aftergroup\\a}\\begin{tabular}{ll}A\\a&\\x\\\\ B\\end{tabular} \\begin{figure}\\caption{A\\a} \\x\\end{figure} \\x"); check("group-end-aftergroup-display", /A\s+Z\s+B/.test(h) && !/\$/.test(h), h); check("group-end-aftergroup-itself", (l.match(/old/g) || []).length === 3, l); }
+  { const html = (b) => new Engine().update(doc2(b), { cold: true }).chunks.join(""), nrows = (b) => (html(b).match(/<tr\b/g) || []).length;
+    check("group-end-crcr-after-a-row-adds-none", nrows("\\begin{tabular}{l}A\\\\ \\crcr B\\end{tabular}") === 2 && nrows("\\begin{tabular}{l}A\\cr B\\crcr C\\end{tabular}") === 3, html("\\begin{tabular}{l}A\\\\ \\crcr B\\end{tabular}"));
+    check("group-end-crcr-after-a-row-end-and-space", nrows("\\begin{tabular}{l}A\\\\\n\\crcr B\\end{tabular}") === 2 && nrows("\\begin{tabular}{l}A\\\\[3pt]\\hline\n\\crcr B\\end{tabular}") === 2, html("\\begin{tabular}{l}A\\\\\n\\crcr B\\end{tabular}"));
+    // (a $ before \verb: \verb still reads its text from the line)
+    for (const [n, b, want] of [["", "A $\\verb|a%b|$ B", /A \\texttt\{a\\%b\} B/], ["-braces", "A $\\verb|a}b|=1$ and $\\verb|{|$ then $c$ B", /and \\texttt\{\\\{\} then c B/], ["-let", "\\let\\D=$A \\D\\verb|a%b|\\D{} B", /A \\texttt\{a\\%b\} B/], ["-next-line", "A $%\n\\verb|a%b|$ B", /a\\%b\} B/], ["-cell", "\\begin{tabular}{l|l}$\\verb|&|$ & B\\end{tabular}", /\\& ?\} B/]]) { const h = text2(b); check("group-end-dollar-before-verb" + n, want.test(h) && !/not closed/.test(h), h); }
+    // (a $$ over lines and after names; a line's end or a blank line between is none)
+    for (const [n, b, want] of [["comment", "$%\n  $\\def\\x{new}\\x$$ \\x", "new old"], ["names-over-lines", "\\let\\D=$\\D \n \\D\\def\\x{new}\\x\\D\\D \\x", "new old"], ["names-with-spaces", "\\let\\D=$\\D  \\D\\def\\x{new}\\x\\D \\D{} \\x", "new old"], ["a-blank-line", "$%\n\n$\\def\\x{new}\\x$ $a$ \\x", "new old"], ["two-dollars-apart", "$ $\\def\\x{new}\\x{} $a$ \\x", "new new"]]) { const g = (text2(b).match(/old|new/g) || []).join(" "); check("group-end-display-by-" + n, g === want, g); }
+    // (\bgroup and \egroup in a column's insertions)
+    for (const [n, b, want] of [["spec", "\\begin{tabular}{>{\\bgroup\\bfseries}l<{\\egroup}r}a & b\\\\ d & e\\end{tabular} \\x", "a b d e old"], ["multicolumn", "\\begin{tabular}{ll}\\multicolumn{1}{>{\\bgroup\\bfseries}c<{\\egroup}}{A} & b\\end{tabular}", "A b"], ["starred", "\\begin{tabular*}{5cm}{>{\\bgroup\\bfseries}l<{\\egroup}r}a & b\\end{tabular*}", "a b"]]) { const h = text2(b); check("group-end-bgroup-in-a-column-" + n, h === want, h); }
+    // (many braces too many, or unmatched brackets, take time in proportion)
+    { const t = (k, b) => { const d = doc2("\\begin{center}" + b.repeat(k) + "\\end{center}"); let m = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(); new Engine().update(d, { cold: true }); m = Math.min(m, performance.now() - a); } return m; };
+      for (const [n, b] of [["braces", "a {b} } "], ["brackets", "a]{b & c} "]]) { const a = t(2000, b), c = t(20000, b); check("group-end-extra-" + n + "-in-proportion", c < 25 * a + 50, [a, c]); } }
+    const u = text2("\\url|a$b| c"); check("group-end-url-bars-text", u === "a$b c", u);
+    const c = text2("\\def\\s{\\aftergroup\\x}\\begin{figure}\\caption{A\\aftergroup\\s} B\\end{figure}"); check("group-end-twice-in-a-caption", /A\s*old\s+B/.test(c), c);
+    const m = text2("\\title{T}\\author{\\begingroup A}\\maketitle Body \\textbf{\\begingroup b} text."); check("group-end-begingroup-left-in-an-argument", /A.*Body b text\./.test(m), m); }
   // (left open in an environment of the document's own: the text after it is text)
   { const got = all(new Engine().update(doc("\\newenvironment{nt}{\\itshape}{}\\begin{nt}cost 5$ a\\end{nt} after $b$ end"), { cold: true })); check("formula-not-closed-in-own-environment", /not closed\s+after\s+b\s+end/.test(got), got); }
 }
@@ -1588,6 +1654,136 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     { const r = one("\\newcounter{ex}[enumi]\\begin{enumerate}\\item \\stepcounter{ex}A[\\arabic{ex}] \\item \\stepcounter{ex}B[\\arabic{ex}]\\end{enumerate} \\newcounter{sub}[section]\\section{X}\\stepcounter{sub}S[\\arabic{sub}].");
       check("format-of-a-counter-reset-by-an-item-is-said", !/[AB]\[\d+\]/.test(txt(r)) && r.problems.filter((p) => p.name === "arabic").length === 2 && /S\[1\]\.$/.test(txt(r)), [txt(r)]); }
     check("formats-it-cant-give-are-said", said.every(([b, cmd]) => { const r = one(b); return r.problems.some((p) => p.kind === "command" && p.name === cmd) && !/\[[\d∗†‡§¶‖]+\]/.test(txt(r).replace(/\\\w+/g, "")); }), said.map(([b]) => txt(one(b))));
+  }
+  // (the structure sweep against pdfLaTeX, rank 2, each expected line pdflatex's for the probe's source)
+  {
+    const txt = (d) => { const r = new Engine().update(d, { cold: true }); return [r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,)])/g, "$1").trim(), r]; };
+    const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n";
+    // (item 12: LaTeX's own theorem heads have no period, "Claim 1 Text."; amsthm's (the package or an AMS class) do)
+    const [t12] = txt(doc("\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}\\begin{claim}[Rain]More.\\end{claim}"));
+    check("sweep-plain-theorem-head-has-no-period", t12 === "Claim 1 Text. Claim 2 (Rain) More.", t12);
+    const [t12a] = txt(doc("\\usepackage{amsthm}\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}\\begin{claim}[Rain]More.\\end{claim}"));
+    check("sweep-amsthm-theorem-head-keeps-its-period", t12a === "Claim 1. Text. Claim 2 (Rain). More.", t12a);
+    const [t12b] = txt(doc("\\newtheorem{thm}{Theorem}[section]", "\\section{Red}\\begin{thm}One.\\end{thm}\\section{Blue}\\begin{thm}Two.\\end{thm}"));
+    check("sweep-plain-theorem-within-section", t12b === "1 Red Theorem 1.1 One. 2 Blue Theorem 2.1 Two.", t12b);
+    // (and the classes that load amsthm themselves, as pdflatex's heads show: acmart and elsarticle "Claim 1.", revtex4-2
+    //  and llncs "Claim 1")
+    const head = (cls, env) => { const [s] = txt("\\documentclass{" + cls + "}\n\\newtheorem{" + env + "}{Claim}\n\\begin{document}\n\\begin{" + env + "}Text.\\end{" + env + "}\n\\end{document}\n"); return /Claim 1\.? ?Text/.exec(s)?.[0] ?? s; };
+    const heads = { acmart: head("acmart", "claim"), elsarticle: head("elsarticle", "claim"), revtex: head("revtex4-2", "claim"), llncs: head("llncs", "myclaim") };
+    check("sweep-theorem-head-by-class", heads.acmart === "Claim 1. Text" && heads.elsarticle === "Claim 1. Text" && heads.revtex === "Claim 1 Text" && heads.llncs === "Claim 1 Text", heads);
+    // (item 4: the document's own \thesection, in the heading and in \ref; a subsection under it, I.1)
+    const [t4] = txt(doc("\\renewcommand{\\thesection}{\\Roman{section}}", "\\section{North}\\label{n}See \\ref{n}.\\subsection{Sub}\\label{s}See \\ref{s}."));
+    check("sweep-roman-thesection-in-heading-and-ref", t4 === "I North See I. I.1 Sub See I.1.", t4);
+    // (item 2: the document's own \labelenumi, \labelenumii with \theenumii; \ref stays \theenumi, 1)
+    const [t2] = txt(doc("\\renewcommand{\\labelenumi}{(\\alph{enumi})}", "\\begin{enumerate}\\item Red\\label{r}\\item Blue\\end{enumerate} See \\ref{r}."));
+    check("sweep-own-labelenumi", t2 === "(a) Red (b) Blue See 1.", t2);
+    const [t2b] = txt(doc("\\renewcommand{\\labelenumi}{\\Roman{enumi}:}\\renewcommand\\labelenumii{[\\theenumii]}", "\\begin{enumerate}\\item A\\begin{enumerate}\\item B\\end{enumerate}\\end{enumerate}"));
+    check("sweep-own-labelenumi-and-ii", t2b === "I: A [a] B", t2b);
+    // (item 7: an explicit page break sets the page's footnotes first)
+    const [t7] = txt(doc("", "First\\footnote{Short.}.\\newpage Second."));
+    check("sweep-footnote-before-newpage", t7 === "First 1. 1 Short. Second.", t7);
+    // (in two columns \newpage ends the column, and the column's footnotes come first: "A1 1x B.")
+    const [t7b] = txt("\\documentclass[twocolumn]{article}\n\\begin{document}\\pagestyle{empty}\nA\\footnote{x}\\newpage B.\n\\end{document}\n");
+    check("sweep-footnote-before-newpage-in-twocolumn", t7b === "A 1 1 x B.", t7b);
+    // (a format naming itself, or two naming each other, many times over: LaTeX stops with an error; here LaTeX's own
+    //  number, at once, never a string growing n-fold a round (it hung the preview))
+    {
+      const six = (c) => ("\\the" + c).repeat(6), t0 = performance.now();
+      const [self] = txt(doc("\\renewcommand{\\thesection}{" + six("section") + "}", "\\section{A}\\label{a}See \\ref{a}."));
+      const [mut] = txt(doc("\\renewcommand{\\thesection}{" + six("subsection") + "}\\renewcommand{\\thesubsection}{" + six("section") + "}", "\\section{A}\\subsection{B}\\label{b}See \\ref{b}."));
+      check("fmt-naming-itself-gives-latexs-number", /^1 ?A ?See 1\.$/.test(self), self);
+      check("fmt-naming-each-other-gives-latexs-number", /^1 ?A ?1\.1 ?B ?See 1\.1\.$/.test(mut), [mut, Math.round(performance.now() - t0)]);
+    }
+    // (item 1, a documented difference, pinned side by side: pdflatex prints "See page 2." and "See page 1."; the preview
+    //  doesn't lay out pages, so \pageref is ↑ with a title saying why and data-pageref carrying the key for a pass after
+    //  layout; never a made-up number)
+    const [t1, r1] = txt(doc("", "See page \\pageref{sec}.\\newpage\\section{Data}\\label{sec}"));
+    const h1 = r1.chunks.join("");
+    check("sweep-pageref-known-difference", t1 === "See page ↑. 1 Data" && /<a class="ref pageref" data-pageref="sec" title="page numbers aren’t known until the document is laid out in pages"/.test(h1), [t1, "pdflatex: See page 2. 1 Data"]);
+  }
+  // (Codex round 1 of #20921, each line pdflatex's: the document's formats are filled in by the renderer from its own
+  //  counters and scoped by group as TeX scopes them; \providecommand of one LaTeX defines changes nothing; one this can't
+  //  read is LaTeX's default; amsthm through ntheorem's option or a macro; a minipage's break leaves the page's footnotes)
+  {
+    const T = (d) => new Engine().update(d, { cold: true }).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,)\]])/g, "$1").replace(/\[ /g, "[").trim();
+    const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n";
+    for (const [name, d, want] of [
+      ["fmt-unnumbered-heading-doesnt-step", doc("", "\\setcounter{secnumdepth}{0}\\section{Skip}\\setcounter{secnumdepth}{3}\\section{First}\\label{x}See \\ref{x}."), "Skip 1 First See 1."],
+      ["fmt-skipped-level-resets", doc("", "\\section{A}\\subsubsection{X}\\section{B}\\subsubsection{Y}\\label{y}See \\ref{y}."), "1 A 1.0.1 X 2 B 2.0.1 Y See 2.0.1."],
+      ["fmt-label-in-a-group-ends-with-it", doc("", "{\\renewcommand\\labelenumi{X}\\begin{enumerate}\\item A\\end{enumerate}}\\begin{enumerate}\\item B\\end{enumerate}"), "X A 1. B"],
+      ["fmt-providecommand-of-a-latex-label-is-nothing", doc("", "\\providecommand\\labelenumi{X}\\begin{enumerate}\\item More\\end{enumerate}"), "1. More"],
+      ["fmt-unreadable-label-is-latexs", doc("", "\\renewcommand\\labelenumi{X}\\renewcommand\\labelenumi{\\textbf{\\arabic{enumi}.}}\\begin{enumerate}\\item More\\end{enumerate}"), "1. More"],
+      ["fmt-amsthm-through-ntheorem", doc("\\usepackage[amsthm]{ntheorem}\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}"), "Claim 1. Text."],
+      ["fmt-amsthm-through-a-macro", doc("\\newcommand{\\thmpkg}{amsthm}\\usepackage{\\thmpkg}\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}"), "Claim 1. Text."],
+      ["fmt-minipage-break-keeps-the-pages-footnotes", doc("", "A\\footnote{Note.}\\par\\begin{minipage}{3cm}B\\newpage C\\end{minipage}\\par D."), "A 1 B C D. 1 Note."],
+      ["fmt-empty-thesection", doc("", "\\section{A}\\renewcommand{\\thesection}{}\\section{B}\\label{x}See [\\ref{x}]."), "1 A B See []."],
+      ["fmt-from-a-figure-counter", doc("", "\\renewcommand\\thesection{\\arabic{figure}.\\arabic{section}}\\begin{figure}[h]\\caption{A}\\end{figure}\\section{B}"), "Figure 1: A 1.1 B"],
+      ["fmt-after-appendix-wins", doc("", "\\appendix\\renewcommand\\thesection{S\\arabic{section}}\\section{Data}\\label{x}See \\ref{x}."), "S1 Data See S1."],
+      ["fmt-appendix-letters-own-subsection", doc("", "\\renewcommand{\\thesubsection}{\\thesection-\\roman{subsection}}\\appendix\\section{Data}\\subsection{More}"), "A Data A-i More"],
+      ["fmt-chain-to-subparagraph", doc("", "\\renewcommand\\thesection{\\Roman{section}}\\setcounter{secnumdepth}{5}\\section{A}\\subparagraph{B}C."), "I A I.0.0.0.1 B C."],
+      // (Codex's final round: \begingroup...\endgroup ends a format too, as TeX's groups do (the machine scopes it);
+      //  after \appendix, \thesection is \Alph for a later \thesubsection of the document's own)
+      ["fmt-endgroup-ends-a-format", doc("", "\\begingroup\\renewcommand\\theenumi{\\Roman{enumi}}\\begin{enumerate}\\item A\\end{enumerate}\\endgroup\\begin{enumerate}\\item B\\label{b}\\end{enumerate}See \\ref{b}."), "I. A 1. B See 1."],
+      ["fmt-appendix-letter-under-own-subsection", doc("", "\\appendix\\renewcommand\\thesubsection{\\thesection.\\arabic{subsection}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "A North A.1 More See A.1."],
+      ["fmt-appendix-letter-under-own-alph-subsection", doc("", "\\appendix\\renewcommand\\thesubsection{\\thesection.\\alph{subsection}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "A North A.a More See A.a."],
+      // (the pre-review of the final round: a format given back to LaTeX's own by a group's end keeps the formats built on
+      //  it working; \appendix's \Alph is the machine's too, so a group's end after it gives \Alph back)
+      ["fmt-default-given-back-keeps-dependent-format", doc("", "\\renewcommand\\thesubsection{\\thesection.\\alph{subsection}}{\\renewcommand\\thesection{S\\arabic{section}}\\section{One}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "S1 One 2 North 2.a More See 2.a."],
+      ["fmt-label-given-back-uses-later-theenumi", doc("", "{\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\end{enumerate}}\\renewcommand\\theenumi{\\Roman{enumi}}\\begin{enumerate}\\item B\\label{b}\\end{enumerate}See \\ref{b}."), "[1] A I. B See I."],
+      ["fmt-group-after-appendix-gives-alph-back", doc("", "\\renewcommand\\thesection{S\\arabic{section}}\\appendix{\\renewcommand\\thesection{T\\arabic{section}}\\section{One}}\\section{North}\\subsection{More}\\label{x}See \\ref{x}."), "T1 One B North B.1 More See B.1."],
+      // (the second pre-review: a \global\let of a format keeps it past the group, as TeX keeps the macro; a theorem's,
+      //  an equation's or a figure's number within a level uses the document's format for it)
+      ["fmt-global-let-keeps-thesection", doc("", "\\begingroup\\renewcommand\\thesection{S\\arabic{section}}\\global\\let\\thesection\\thesection\\endgroup\\section{One}\\label{x}See \\ref{x} and \\thesection."), "S1 One See S1 and S1."],
+      ["fmt-global-let-keeps-theenumi", doc("", "\\begingroup\\renewcommand\\theenumi{\\Roman{enumi}}\\global\\let\\theenumi\\theenumi\\endgroup\\begin{enumerate}\\item A\\label{x}\\end{enumerate}See \\ref{x}."), "I. A See I."],
+      ["fmt-global-let-keeps-labelenumi", doc("", "\\begingroup\\renewcommand\\labelenumi{[\\theenumi]}\\global\\let\\labelenumi\\labelenumi\\endgroup\\begin{enumerate}\\item A\\end{enumerate}"), "[1] A"],
+      ["fmt-theorem-within-own-subsection", doc("\\newtheorem{thm}{Theorem}[subsection]", "\\appendix\\renewcommand\\thesubsection{\\thesection.\\alph{subsection}}\\section{North}\\subsection{More}\\begin{thm}Test.\\label{x}\\end{thm}See \\ref{x}."), "A North A.a More Theorem A.a.1 Test. See A.a.1."],
+      // (the final round: a nested list's format given back at its group's end is LaTeX's default for that level, \alph,
+      //  \roman, \Alph, not the machine's \arabic; a later list at the level and its \ref)
+      ["fmt-nested-list-format-given-back-level-2", doc("", "\\begin{enumerate}\n\\item A\n\\begin{enumerate}\\renewcommand\\theenumii{\\Roman{enumii}}\\item B\\end{enumerate}\n\\item C\n\\begin{enumerate}\\item D\\label{d}\\end{enumerate}\n\\end{enumerate}See \\ref{d}."), "1. A (I) B 2. C (a) D See 2a."],
+      ["fmt-nested-list-format-given-back-level-3", doc("", "\\begin{enumerate}\\item A\\begin{enumerate}\\item B\\begin{enumerate}\\renewcommand\\theenumiii{\\Alph{enumiii}}\\item C\\end{enumerate}\\item D\\begin{enumerate}\\item E\\label{e}\\end{enumerate}\\end{enumerate}\\end{enumerate}See \\ref{e}."), "1. A (a) B A. C (b) D i. E See 1(b)i."],
+      ["fmt-nested-list-format-given-back-level-4", doc("", "\\begin{enumerate}\\item A\\begin{enumerate}\\item B\\begin{enumerate}\\item C\\begin{enumerate}\\renewcommand\\theenumiv{\\roman{enumiv}}\\item D\\end{enumerate}\\item E\\begin{enumerate}\\item F\\label{f}\\end{enumerate}\\end{enumerate}\\end{enumerate}\\end{enumerate}See \\ref{f}."), "1. A (a) B i. C i. D ii. E A. F See 1(a)iiA."],
+      // (the third pre-review: LaTeX's default is the class's own meaning, taken at \documentclass, so a format the document
+      //  set earlier by \def or \global\let is given back at a group's end, not taken for the default)
+      ["fmt-earlier-global-let-given-back", doc("", "\\newcommand\\myformat{S\\arabic{section}}\\global\\let\\thesection\\myformat{\\renewcommand\\thesection{L\\arabic{section}}\\section{One}}\\section{Two}\\label{d}See \\ref{d}."), "L1 One S2 Two See S2."],
+      ["fmt-earlier-def-given-back", doc("", "\\def\\thesection{S\\arabic{section}}{\\renewcommand\\thesection{L\\arabic{section}}\\section{One}}\\section{Two}\\label{d}See \\ref{d}."), "L1 One S2 Two See S2."],
+      ["fmt-earlier-global-let-theenumii-given-back", doc("", "\\newcommand\\myformat{\\Roman{enumii}}\\global\\let\\theenumii\\myformat\\begin{enumerate}\\item A\\begin{enumerate}\\renewcommand\\theenumii{\\Alph{enumii}}\\item B\\end{enumerate}\\item C\\begin{enumerate}\\item D\\label{d}\\end{enumerate}\\end{enumerate}See \\ref{d}."), "1. A (A) B 2. C (I) D See 2I."],
+      ["fmt-earlier-global-let-labelenumi-given-back", doc("", "\\newcommand\\myformat{[\\theenumi]}\\global\\let\\labelenumi\\myformat{\\renewcommand\\labelenumi{X}\\begin{enumerate}\\item A\\end{enumerate}}\\begin{enumerate}\\item B\\end{enumerate}"), "X A [1] B"],
+      ["fmt-own-theenumi-in-label-and-ref", doc("", "\\renewcommand\\theenumi{\\Roman{enumi}}\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\label{a}\\end{enumerate}See \\ref{a}."), "[I] A See I."],
+    ]) { const g = T(d); check(name, g === want, g); }
+  }
+  // (the incremental engine compares string state (the class, natbib's, a format's text) by value: an edit of
+  //  \documentclass, or of a format inside a group, gives what a cold run gives)
+  {
+    const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const body = Array.from({ length: 12 }, (_, k) => "\\section{S" + k + "}Para " + k + ".\n").join("\n");
+    const d1 = (c) => "\\documentclass{" + c + "}\n\\begin{document}\n" + body + "\\end{document}\n";
+    const d2 = (f) => "\\documentclass{article}\n\\begin{document}\n\\section{A}x\n\n\\begingroup\\renewcommand\\thesection{" + f + "}\\section{B}\\label{b}\\endgroup\n\n" + body + "See \\ref{b}.\n\\end{document}\n";
+    const e1 = new Engine(); e1.update(d1("article")); const i1 = e1.update(d1("amsart"));
+    const e2 = new Engine(); e2.update(d2("\\Roman{section}")); const i2 = e2.update(d2("\\Alph{section}"));
+    // (two edits in one engine, the second inside a group: the state hash tells strings apart, so the later units aren't
+    //  reused with the first edit's format; "See Y5." as a cold run and pdflatex)
+    {
+      const base = (x, z) => "\\documentclass{article}\n\\begin{document}\\pagestyle{empty}\n\\section{A}\n\\renewcommand\\thesection{" + x + "\\arabic{section}}\n\\section{B}\n\\section{C}\n{" + z + "\\section{D}}\n\\section{E}\\label{e}See \\ref{e}.\n\\end{document}\n";
+      const e3 = new Engine(); e3.update(base("X", "")); e3.update(base("Y", "")); const i3 = e3.update(base("Y", "\\renewcommand\\thesection{Z\\arabic{section}}"));
+      check("incremental-two-edits-format-in-a-group", /See Y5 ?\./.test(txt(i3)) && txt(i3) === txt(new Engine().update(base("Y", "\\renewcommand\\thesection{Z\\arabic{section}}"), { cold: true })), txt(i3).slice(-30));
+    }
+    // (book: \global\let of \thechapter after \appendix, and a figure numbered within the document's \thechapter)
+    {
+      const bk = (body) => txt(new Engine().update("\\documentclass{book}\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n", { cold: true })).replace(/ ([.,:])/g, "$1");
+      const g1 = bk("\\appendix\\begingroup\\renewcommand\\thechapter{S\\arabic{chapter}}\\global\\let\\thechapter\\thechapter\\endgroup\\chapter{One}\\thispagestyle{empty}\\label{x}See \\ref{x} and \\thechapter.");
+      const g2 = bk("\\appendix\\renewcommand\\thechapter{S\\arabic{chapter}}\\chapter{Data}\\thispagestyle{empty}\\begin{figure}[h]\\caption{Graph}\\label{x}\\end{figure}See \\ref{x}.");
+      check("fmt-book-global-let-and-figure-within-chapter", /See S1 and S1\./.test(g1) && /Figure S1\.1: Graph See S1\.1\./.test(g2), [g1, g2]);
+    }
+    // (the state's string values told apart: the hash and both canonical forms, and a scoped edit still reuses units)
+    {
+      const { valueHash } = await import("./core/pmap.mjs"), inc1 = await import("./core/incremental.mjs"), inc2 = await import("./engine/incremental-demo.mjs");
+      const I = { name: (x) => String(x) }, strOk = valueHash("article") !== valueHash("amsart") && JSON.stringify(inc1.canonValue("X", I)) !== JSON.stringify(inc1.canonValue("Y", I)) && JSON.stringify(inc2.canonValue("X", I)) !== JSON.stringify(inc2.canonValue("Y", I)) && JSON.stringify(inc1.canonValue("X", I)) === JSON.stringify(inc1.canonValue("X", I));
+      const body = Array.from({ length: 30 }, (_, k) => "\\section{S" + k + "}Para " + k + ".\n").join("\n");
+      const dd = (x) => "\\documentclass{article}\n\\begin{document}\n" + body + "\n{\\renewcommand\\thesection{" + x + "\\arabic{section}}\\section{Z}}\n\n" + body + "\\end{document}\n";
+      const e4 = new Engine(); e4.update(dd("X")); const r4 = e4.update(dd("Y"));
+      check("incremental-strings-told-apart-and-reuse-kept", strOk && r4.stats.reused > 0 && txt(r4) === txt(new Engine().update(dd("Y"), { cold: true })), { strOk, reused: r4.stats.reused });
+    }
+    check("incremental-string-state-by-value", txt(i1) === txt(new Engine().update(d1("amsart"), { cold: true })) && txt(i2) === txt(new Engine().update(d2("\\Alph{section}"), { cold: true })), [txt(i2).slice(0, 80)]);
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)

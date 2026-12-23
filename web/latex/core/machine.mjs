@@ -640,7 +640,7 @@ export class Machine {
     }
     switch (m.type) {
       case "prim": m.fn.call(this, t); return;
-      case "char": this.step(m.tok); return;
+      case "char": this.stepChar(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
       // (the kernel's numbers (\@m, 1000), a \mathchardef each: used as numbers by LaTeX, nothing in text. A document's own
@@ -650,6 +650,8 @@ export class Machine {
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
   }
+
+  stepChar(t) { this.step(t); }   // (a name \let to a character: that character)
 
   // ---------------- checkpoints (§7.2): only at quiescent boundaries
   quiescent() {
