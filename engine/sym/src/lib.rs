@@ -31,6 +31,7 @@ pub mod series;
 pub mod simplify;
 pub mod solve;
 pub mod special;
+pub mod zero;
 
 pub use err::{catch, SymError};
 pub use expr::Expr;
