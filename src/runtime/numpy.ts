@@ -2109,10 +2109,11 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
   if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null;
   const want = flatDtype(dtype);
   if (want === undefined) return null;
+  // (float32 in a function of its own: these loops meet one kind of float array, and float64 doesn't pay for the range)
+  if (want === D.float32) return flatFloat32(x);
   const v0 = x[0];
   const ints = typeof v0 === "number" && Number.isInteger(v0);
-  // (float32: Python floats in its range, rounded once as they are stored)
-  const dt = ints ? D.int64 : want === D.float32 ? want : D.float64;
+  const dt = ints ? D.int64 : D.float64;
   if (want !== null && want !== dt) return null;
   // (every element checked before the array is made: a list the general path takes costs no allocation here)
   if (ints) {
@@ -2130,7 +2131,6 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
       if (typeof v === "number" ? Number.isInteger(v)
         : !((v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)
           || (f64 !== undefined && v instanceof Obj.PrimBox && Obj.typeOf(v) === f64 && (v as any).$f32 === undefined))) return null;
-      if (dt === D.float32 && !(typeof v === "number" ? Math.abs(v) <= F32_MAX : v instanceof Obj.FloatBox && Math.abs(v.v) <= F32_MAX)) return null;
     }
   }
   const out = empty([n], dt), d = out.data;
@@ -2142,6 +2142,21 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
       const w = v.$v;
       d[k] = typeof w === "number" ? w : w.v;
     } else d[k] = v.v;
+  }
+  return out;
+}
+// (Python floats in float32's range, rounded once as they are stored; null with any other element, as flatFromPy)
+function flatFloat32(x: any[]): NDArray | null {
+  const n = x.length;
+  for (let k = 0; k < n; k++) {
+    const v = x[k];
+    if (typeof v === "number" ? Number.isInteger(v) || !(Math.abs(v) <= F32_MAX)
+      : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float && Math.abs(v.v) <= F32_MAX)) return null;
+  }
+  const out = empty([n], D.float32), d = out.data;
+  for (let k = 0; k < n; k++) {
+    const v = x[k];
+    d[k] = typeof v === "number" ? v : v.v;
   }
   return out;
 }
