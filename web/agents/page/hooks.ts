@@ -1,7 +1,7 @@
 // The Agents page's hooks (web/agents/page.ts): where an addition to the page registers, in a module of its own, rather
 // than editing the page's modules. Each list is run in its order where its kind of addition goes; with none
 // registered, the page is as it was.
-import type { Artifact, Thread } from "../../workspace/agent-chat/events";
+import type { Artifact, Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import type { Host } from "./pane";
 
 /** An item of a chat's ⋯ menu in the chat list, before Delete: shown where `shows` says (always without it). */
@@ -10,7 +10,19 @@ export type SideMenuItem = { label: string; shows?: (t: Thread) => boolean; run:
  *  fills `h.el`, and sets on `h` what it can do (copy, flush, release, dispose, download), as mountHost's own do. */
 export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: string, a: Artifact, h: Host) => void };
 
+/** The page's places for an addition's controls, given once as the page starts. `headerTools`: in the chat's header,
+ *  first among its actions (find in this chat, the Turns | Chat toggle); a header redrawn keeps it, moved where its
+ *  tools go. */
+export type PageSlots = { headerTools: HTMLElement };
+
 export const hooks = {
+  /** Once, as the page starts, after the composer is mounted: its slots for controls. */
+  start: [] as ((slots: PageSlots) => void)[],
+  /** What the chat's log shows of the chat shown, asked as it's drawn: the first answer that isn't null wins (the Turns
+   *  view: one turn's entries, or none while its list shows); none, every entry. */
+  threadEntries: [] as ((thread: Thread) => (UserEntry | Turn)[] | null)[],
+  /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
+  sent: [] as ((thread: Thread) => void)[],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */
@@ -21,6 +33,10 @@ export const hooks = {
   draftChange: [] as (() => void)[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
+  /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
+  fileOpened: [] as ((thread: Thread, id: string) => void)[],
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
 };
+/** The person opened a file beside a chat. */
+export const fileOpened = (thread: Thread, id: string) => { for (const f of hooks.fileOpened) f(thread, id); };
