@@ -2373,8 +2373,14 @@ class FFMatrix:
             B = _mul_bin(A._base, r, k, c)
             p = B._mul_bin_route(A._base, r, k, c) if B else None
             if p:
-                rows = B._mul_bin_call(A._rows, o._rows, A._base, r, k, c, p)
+                # GF(2) uses the same word frame. Keep packed operands
+                # and the reply in that form until an element is needed.
+                aw = _packed_words(A) if p == 2 else None
+                bw = _packed_words(o) if p == 2 else None
+                rows = B._mul_bin_call(A._rows if aw is None else aw, o._rows if bw is None else bw, A._base, r, k, c, p)
                 if rows is not None:
+                    if p == 2:
+                        return _packed(A._base, r, c, rows)
                     return FFMatrix(A._base, rows, c)
             cols = o.columns()
             z = A._base.zero()

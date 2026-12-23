@@ -5,8 +5,8 @@ import { wasmCore } from "./cloud-core-wasm.ts";
 import type { Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
 import { CloudClient, CloudError } from "./cloud-client.ts";
-// (the chunk's own CloudError, for its tests: volumeGone compares by class)
-export { CloudError };
+// (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
+export { CloudError, CloudClient };
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
@@ -139,11 +139,11 @@ export function recreateQuestion(vid: string, n: { files: number; documents: num
     `Make a new cloud drive and upload its ${files} to it?${docs} You'll choose a passphrase for it. If you don't, nothing here changes and nothing is synced.`;
 }
 
-/** Whether a volume is gone from the server: its own config, asked for directly, answers 404 or 410. Anything else (a
- *  failure elsewhere, a network error) isn't taken as gone. */
+/** Whether a volume is gone from the server: its own config, asked for directly, answers 404 or 410. Anything else (the
+ *  token route refusing access, any other failure, a network error) isn't taken as gone. */
 export async function volumeGone(client: CloudClient, vid: string): Promise<boolean> {
   try { await client.read(vid, "config"); return false; }
-  catch (e) { return e instanceof CloudError && (e.status === 404 || e.status === 410) && e.code !== "gone"; }
+  catch (e) { return e instanceof CloudError && !e.fromToken && (e.status === 404 || e.status === 410) && e.code !== "gone"; }
 }
 
 /** A volume gone from the server, made again from this device's copy (recreate and

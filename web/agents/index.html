@@ -283,6 +283,12 @@
   #send-menu button.cur { background: var(--side); }
   #send-menu button:hover { background: var(--side); }
   #send-menu .hint { font-size: 12px; color: var(--muted); padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+  /* (Stop's question on a touch screen, composer.ts: just above the composer, so it stays with it when the
+     window turns or narrows, and never covers the Stop that opened it, however many lines the row of buttons takes; it
+     wraps rather than leave the composer. Under the pane and the chat list where those cover the page) */
+  .stop-confirm { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 14; box-sizing: border-box; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 14px; }
+  .stop-confirm button { min-height: 36px; }
+  .stop-confirm button.danger { color: #fff; background: var(--bad); border-color: var(--bad); }
   #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
   #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
   #agent-opts select:hover { color: var(--ink); }
@@ -491,6 +497,11 @@
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
      heading's height, the two headings drawn into each other (William, Dec 20)) */
+  /* On a shorter window the chat list yields to the Files heading and footer. Only the heading sets
+     the minimum space for Files, regardless of the length of the tree. */
+  body.ui-next nav.side #side-agents.open { flex-shrink: 1; }
+  body.ui-next nav.side #side-files.open { flex: 1 0 auto; }
+  body.ui-next nav.side #side-files .sec-b { contain: size; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */

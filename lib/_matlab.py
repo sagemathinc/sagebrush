@@ -419,7 +419,7 @@ def _dtclass(dt):
 def _contig(a):
     """a C-contiguous array with a's values (a copy: Sagebrush's numpy's
     ascontiguousarray can return a view whose reshape(-1) is a copy)"""
-    return np.array(a)
+    return np.array(a, order="C")
 
 
 def _canon(a):
@@ -1040,7 +1040,9 @@ def _rcond_estimate(A):
     as LAPACK's dgecon uses it), from the LU factors: ||A^-1||_1 is the
     1-norm of U^-1 L^-1, the row permutation aside; 0 if A is singular"""
     n = A.shape[0]
-    anorm = float(np.max(np.sum(np.abs(A), axis=0)))
+    # Overflow here selects the scaled norm below and needs no warning.
+    with np.errstate(over="ignore"):
+        anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
     ex = 0
@@ -1048,7 +1050,8 @@ def _rcond_estimate(A):
         # (a column sum past realmax from finite entries: ||A||_1 as anorm * 2^ex, the entries scaled by a
         # power of two, exactly, so the sum doesn't overflow)
         ex = _math.frexp(float(np.max(np.abs(A))))[1]
-        anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
+        with np.errstate(over="ignore"):
+            anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
     e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
     if e is not None:
         # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
@@ -3879,7 +3882,7 @@ def _set_numeric(cur, pos, v):
         else:
             va = _contig(va.real)
     flat_v = va.reshape(-1)
-    out = np.array(out)  # (a fresh contiguous array: its reshape(-1) is a view)
+    out = np.array(out, order="C")  # (a fresh contiguous array: its reshape(-1) is a view)
     k = out.dtype.kind
     if k in "iu":
         if flat_v.dtype.kind not in "iu":
@@ -5853,9 +5856,44 @@ def _pad_rows(rows):
     return _rows_char([r.ljust(w) for r in rows])
 
 
+def _value_texts(x, rest):
+    """a value object's elements as text for string, char and cellstr: in its format, or the format given; a locale
+    is English only ('en_…' or 'system'), and [] stands for the format"""
+    if len(rest) > 2:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    def row_text(v):
+        # (a character vector or a string scalar: a character matrix or a string array is not one)
+        return type(v) is Str or (type(v) is Char and _dims(v)[0] <= 1)
+
+    fmt = None
+    if rest and not (_isnumlike(rest[0]) and not _istext(rest[0]) and _numel(rest[0]) == 0):
+        if not row_text(rest[0]):
+            raise _err("The format must be a character vector or a string scalar.")
+        fmt = _text(rest[0])
+    if len(rest) == 2:
+        import re as _re
+        loc = _text(rest[1]) if row_text(rest[1]) else None
+        if loc is None or (loc != "system" and not _re.fullmatch(r"[a-z]{2}[_-][A-Z]{2}", loc)):
+            raise _err("The locale must be 'system' or a locale code such as 'en_US'.")
+        if loc != "system" and not loc.startswith("en"):
+            raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
+    return x.texts(fmt)
+
+
 @_bs("string")
-def string_(x):
+def string_(x, *rest):
     t = type(x)
+    if isinstance(x, ValueObj) and hasattr(x, "texts"):
+        # (NaT and NaN become <missing>, as string's page says)
+        texts = _value_texts(x, rest)
+        if x.missing().any():
+            # (MATLAB makes them <missing> strings, which Sagebrush's string functions don't carry yet: refused
+            # rather than shown as the text 'NaT')
+            raise _err("string of a %s array with NaT or NaN values (<missing> strings) is not supported in Sagebrush "
+                       "yet; char and cellstr show them as text." % x.mclass)
+        return _strarr(texts, x.shape)
+    if rest:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if t is Str or t is StrArr:
         return x
     if t is Char:
@@ -5881,7 +5919,11 @@ def strlength_(x):
 
 
 @_bs("cellstr")
-def cellstr_(x):
+def cellstr_(x, *rest):
+    if isinstance(x, ValueObj) and hasattr(x, "texts"):
+        return Cell([Char(s) for s in _value_texts(x, rest)], x.shape)
+    if rest:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is Cell:
         return cp(x)
     if type(x) is Char:
@@ -13077,12 +13119,14 @@ def trapz_n(*args):
             # (the halved sum of the pair sums, trapz(Y), times X: a scalar X gives X*trapz(Y) on
             # MathWorks' trapz page, finite where X times a pair sum would overflow, and nonzero
             # where X / 2 would underflow)
-            q = np.sum(A[1:] + A[:-1], axis=0) / 2
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(A[1:] + A[:-1], axis=0) / 2
             if x is not None:
                 q = _scalar(x) * q
         else:
             dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
-            q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
     else:
         q = np.zeros(A.shape[1])
     q = q.reshape((1, -1)) if dim == 1 else q.reshape((-1, 1))
@@ -14226,6 +14270,9 @@ def cond_n(x, p=None):
 
 @_bs("char")
 def char_n(*args):
+    if args and isinstance(args[0], ValueObj) and hasattr(args[0], "texts"):
+        # (char(t) and char(t, fmt): one row per element, in column order)
+        return _pad_rows(_value_texts(args[0], args[1:]))
     if len(args) == 1:
         return char_(*args)
     rows = []

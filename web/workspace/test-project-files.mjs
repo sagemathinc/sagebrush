@@ -636,8 +636,43 @@ try {
       target.dispatchEvent(new DragEvent("drop", { dataTransfer: dt2, bubbles: true, cancelable: true }));
       r.rowDropSaid = await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("nothing was moved or uploaded")));
       box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      // (a line said in another location's place ("Nothing here yet."): a drop there refused too, never into this browser)
+      const unE = registerLocation({ id: "cloud:empty", label: "Empty", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [] });
+      await until2(() => [...box.querySelectorAll('.fempty[data-location="cloud:empty"]')].some((x) => x.textContent === "Nothing here yet."));
+      const emptyLine = [...box.querySelectorAll('.fempty[data-location="cloud:empty"]')].find((x) => x.textContent === "Nothing here yet.");
+      const dt3 = new DataTransfer(); dt3.items.add(new File(["x"], "dropped2.txt"));
+      const over3 = new DragEvent("dragover", { dataTransfer: dt3, bubbles: true, cancelable: true });
+      emptyLine.dispatchEvent(over3);
+      emptyLine.dispatchEvent(new DragEvent("drop", { dataTransfer: dt3, bubbles: true, cancelable: true }));
+      r.noteDrop = { marked: !!box.querySelector(".drop"), said: await until2(() => [...box.querySelectorAll(".ftoast")].some((t) => t.textContent.includes("Empty doesn't take files from here yet"))) };
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      unE();
       box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
       unP(); unQ();
+    }
+    // (another location's folder from the keyboard: the focus stays on its row when its listing arrives late and when
+    //  the location says it changed, so ArrowLeft closes what ArrowRight opened; and the notes in its tree refuse drops)
+    {
+      let give = null; const tells = new Set();
+      const many = Array.from({ length: 1001 }, (_, i) => ({ path: "/m" + i, kind: "file", size: 1, mtime_ms: 1, version: "1" }));
+      const unK = registerLocation({ id: "cloud:kb", label: "Keys", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); },
+        list: (d) => (d === "/" ? Promise.resolve([{ path: "/data", kind: "folder", size: 0, mtime_ms: 1, version: "1" }, { path: "/f.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]) : new Promise((res) => { give = res; })) });
+      const frow = (p) => box.querySelector('.lrow[data-location="cloud:kb"][data-lpath="' + p + '"]');
+      const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      await until2(() => frow("/data"));
+      frow("/data").focus(); key("ArrowRight");
+      const loading = [...box.querySelectorAll('.fempty[data-location="cloud:kb"]')].map((x) => x.textContent);
+      await until2(() => give); give([{ path: "/data/a.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }]);
+      const opened = await until2(() => frow("/data/a.txt"));
+      const kept = document.activeElement === frow("/data");
+      for (const f of [...tells]) f(); await tick(60);
+      const keptOnChange = document.activeElement === frow("/data");
+      key("ArrowLeft"); await tick(20);
+      r.kbFolder = { loading, opened: !!opened, kept, keptOnChange, closed: frow("/data").getAttribute("aria-expanded") === "false" && !frow("/data/a.txt"), still: document.activeElement === frow("/data") };
+      unK();
+      const unM = registerLocation({ id: "cloud:cap", label: "Cap", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => many });
+      r.capNote = await until2(() => [...box.querySelectorAll('.fempty[data-location="cloud:cap"]')].some((x) => x.textContent === "1 more not shown"));
+      unM();
     }
     // (two browsers on separate handles of one workspace: "browser" stays registered until the last of them goes)
     const ws3 = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
@@ -680,7 +715,10 @@ try {
   check(lr.trashNoKeep, "Trash's rows: no Keep");
   check(lr.keepFocus, "Keep pressed from the keyboard: the focus stays on its toggle once the row is drawn again");
   check(lr.dropOver.prevented && !lr.dropOver.marked && lr.dropSaid && !lr.dropUploaded, "a file dropped on another location's row: refused there (no drop shown, nothing uploaded), and said: " + JSON.stringify({ over: lr.dropOver, said: lr.dropSaid, uploaded: lr.dropUploaded }));
+  check(!lr.noteDrop.marked && lr.noteDrop.said, "a file dropped on another location's \"Nothing here yet.\" line: refused and said, as on its rows: " + JSON.stringify(lr.noteDrop));
   check(lr.rowDropSaid, "a row of this browser dropped on another location's row: refused and said, nothing moved");
+  check(lr.kbFolder.loading.includes("Loading…") && lr.kbFolder.opened && lr.kbFolder.kept && lr.kbFolder.keptOnChange && lr.kbFolder.closed && lr.kbFolder.still, "another location's folder from the keyboard: the focus stays on its row as its listing arrives and on a change; ArrowLeft closes it: " + JSON.stringify(lr.kbFolder));
+  check(lr.capNote, "past the row limit in another location: how many more, said in its own place (a drop there is refused)");
   check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
   // writes on (S7): only New folder, Rename and Move, and Move to Trash offered, each working from the panel

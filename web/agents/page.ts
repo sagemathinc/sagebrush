@@ -114,6 +114,8 @@ wireConnBar();
 const editor: ReturnType<typeof mountComposer> = mountComposer({
   submit,
   stop: () => interrupt(current()),
+  // (the chat shown, and how many of its turns have ended: the same from a turn's sending to its end)
+  turn: () => { const t = current(); return `${t.id} ${t.entries.filter((e) => e.kind === "turn" && e.outcome).length}`; },
   render: md,
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
@@ -241,7 +243,7 @@ $("#new").onclick = async () => {
   document.body.classList.remove("nav-open");
 };
 mountSideToggle();
-if (uiNext()) mountSideAccount();
+if (uiNext()) mountSideAccount(mayLeaveThread);
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
@@ -259,8 +261,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && fullscreen) {
     setFullscreen(false);
     renderArtifacts();
-  } else if (e.key === "Escape" && isRunning(current()) && (uiNext() ? escapeStops(e) : !editor.field)) {
-    // (the next UI: only from the composer, with nothing open to close first; page/chat-polish.ts)
+  } else if (e.key === "Escape" && !e.repeat && isRunning(current()) && (uiNext() ? escapeStops(e) : !editor.field)) {
+    // (the next UI: only from the composer, with nothing open to close first; page/chat-polish.ts. A press of its own: the
+    //  repeats of one held down, whose first press closed something, stop nothing)
     interrupt(current());
   }
 });

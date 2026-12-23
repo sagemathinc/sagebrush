@@ -6,11 +6,11 @@ import { mountAccount } from "../../workspace/account";
 
 let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
-export function mountSideAccount() {
+export function mountSideAccount(beforeNavigate: () => Promise<boolean>) {
   const slot = document.getElementById("acctslot");
   if (mounted || !slot) return;
   mounted = true;
-  void mountAccount(slot).ready.then((a) => { signedInName = a.state === "in" ? a.name : null; }, () => {});
+  void mountAccount(slot, { beforeNavigate }).ready.then((a) => { signedInName = a.state === "in" ? a.name : null; }, () => {});
 }
 /** The signed-in person's name as the account shows it, or null (not signed in, or not known yet): who an agent's
  *  changes are for, in history (S6). */
