@@ -111,7 +111,7 @@ export interface VolumeEnv extends SyncEnv {
   R2_PARENT_SECRET_ACCESS_KEY?: string;
 }
 
-type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
+type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string; leave?: unknown };
 /** HEAD's JSON (§3); generation 0 has no snapshot yet */
 export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: Locator | null; sealed_meta: string };
 export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 503; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
@@ -483,6 +483,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const named = [{ what: "the snapshot", id: a.snapshot, key: keys.snapshot(vid, a.snapshot) }, ...a.index.map((id) => ({ what: "an index file", id, key: keys.index(vid, id) })), ...a.packs.map((id) => ({ what: "a pack", id, key: keys.data(vid, id) }))];
     const absent = await firstRefused(named.filter((x) => !staged.has(x.id)), async (x) => ((await b.head(x.key)) ? null : err(410, "gone", `${x.what} isn't staged or stored: its staging may have expired; nothing was committed`)));
     if (absent) return absent;
+    // (a pack the client forgot to name would be lost with staging, and HEAD would name an index file whose pack is gone.
+    // What is left can't be told from a shard here, so it is refused, unless the client says it means to: the push goes on)
+    const left = staged.size - names.length;
+    if (left && a.leave !== true) return err(400, "unnamed", `${left} staged object${left === 1 ? " isn't" : "s aren't"} named by this commit: name every pack, or send leave: true; nothing was committed`);
 
     // (each of those staged to its canonical key, where none is yet: the same name is the same bytes; a few at a time, each
     // streamed)

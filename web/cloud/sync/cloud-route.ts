@@ -31,7 +31,9 @@
 //   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config,
 //                                                              .../objects/locator/<object>/<shard>   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
-//                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}.
+//                                                               declared_bytes, on_conflict, leave} -> {generation}; 409
+//                                                              {head}; 400 "unnamed" if it leaves staged objects unnamed,
+//                                                              unless leave is true.
 //                                                              locator: "keep" (HEAD's; or left out), null, or this
 //                                                              push's own set
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/locator     {object, shards: [{shard, sha256}]} -> {stored, kept}: staged
@@ -409,7 +411,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const b = await body(req);
     if (b instanceof Response) return b;
     return fromVol(
-      await vol(vid).commit({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, snapshot: b.snapshot as string, index: b.index as string[], packs: b.packs as string[], locator: b.locator, declared_bytes: b.declared_bytes as number, on_conflict: b.on_conflict as string | undefined }),
+      await vol(vid).commit({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, snapshot: b.snapshot as string, index: b.index as string[], packs: b.packs as string[], locator: b.locator, declared_bytes: b.declared_bytes as number, on_conflict: b.on_conflict as string | undefined, leave: b.leave }),
       (v) => json(200, v),
     );
   }

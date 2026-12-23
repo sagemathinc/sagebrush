@@ -221,7 +221,8 @@ try {
   // FixedLengthStream's.  The bound itself, with real bodies: 64 MiB is taken, one byte more is 413)
   {
     const at = Buffer.alloc(64 << 20, 0x41), over = Buffer.alloc((64 << 20) + 1, 0x41);
-    ok((await put(A1, at)).status === 200, "a PUT of exactly 64 MiB: 200");
+    const own = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).json()).push_id; // (its own: the commit below names all of its push)
+    ok((await put(A1, at, undefined, own)).status === 200, "a PUT of exactly 64 MiB: 200");
     const r413 = await put(A1, over);
     ok(r413.status === 413, "a PUT of 64 MiB and one byte: 413: " + r413.status);
   }
@@ -415,9 +416,9 @@ try {
       const p = (await (await who("POST", `volumes/${vid}/pushes`, { json: { base_generation: g } })).json()).push_id;
       const pack = big(fill), sn = Buffer.from("snapshot over a big pack " + String.fromCharCode(fill));
       ok((await put(who, pack, undefined, p)).status === 200 && (await put(who, sn, undefined, p)).status === 200, "(a 60 MiB pack staged)");
-      tabs.push({ who, p, sn });
+      tabs.push({ who, p, sn, pack: sha(pack) });
     }
-    const rs = await Promise.all(tabs.map((t) => commit(t.who, { push_id: t.p, base_generation: g, snapshot: sha(t.sn), index: [] })));
+    const rs = await Promise.all(tabs.map((t) => commit(t.who, { push_id: t.p, base_generation: g, snapshot: sha(t.sn), index: [], packs: [t.pack] })));
     const sts = rs.map((r) => r.status).sort();
     ok(sts[0] === 200 && sts[1] === 409, "two concurrent commits with 60 MiB packs: one 200, one 409: " + sts);
     const after = await A1("GET", `volumes/${vid}/head`);

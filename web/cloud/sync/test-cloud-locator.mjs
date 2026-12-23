@@ -74,6 +74,12 @@ try {
   ok((await store(one.p, one.idx, [{ shard: "0e", sha256: one.idx }])).status === 200 && (await bucket.head(`up/${vid}/${one.p}/${one.idx}`)) !== null, "the index file stays staged");
   ok((await swap(one.p, { set: setId(0), p: 2, covers: [one.idx] })).status === 400, "a compaction with a set never stored: refused");
   r = await commit(one.body("keep"));
+  ok(r.status === 400 && r.error.code === "unnamed" && r.error.message.startsWith("2 ") && (await head()).generation === 0 && (await packs()).length === 0, "staged objects the commit doesn't name: refused, with their number, and nothing copied: " + J(r));
+  r = await commit({ ...one.body("keep"), packs: [one.pack, sha("lost")] });
+  ok(r.status === 410, "a named pack that is missing is said first (410: the client stages them all again)");
+  r = await commit({ ...one.body("keep"), leave: 1 });
+  ok(r.status === 400, "leave: only true");
+  r = await commit({ ...one.body("keep"), leave: true });
   ok(r.status === 200 && (await head()).locator === null, "committed; \"keep\" with nothing to keep is none: " + J(r));
   ok(await staged(one.p) === 5 && J(await packs()) === J([one.pack]), "shards still staged at the commit aren't taken for packs, nor for anything");
   const two = await prepare("two", [one.idx]);
