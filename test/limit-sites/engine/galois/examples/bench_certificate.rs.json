@@ -1,0 +1,7 @@
+{
+ "engine/galois/examples/bench_certificate.rs :: main :: Ok(g) if g.log.iter().any(|l| l.starts_with(\"certificate skipped\")) => \"no (over the budget)\".to_string(), #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ }
+}

@@ -34,18 +34,46 @@
 //!    The prime is chosen for cheap arithmetic (small unramified degree D)
 //!    in small degrees, and for a small short coset search in large ones.
 //!
-//! `proven` is true when every step is rigorous: when the cycle types alone
-//! decide, or when each descent step's value is proven to be an integer
-//! (a norm bound with the p-adic precision raised accordingly) and to
-//! differ from the values at all other cosets.  Otherwise (large indices)
-//! the result is what the numerical evidence says (48 bits of p-adic
-//! precision beyond the bound; no probability bound is claimed), like
-//! Magma's GaloisGroup before GaloisProof.  Proof::Always proves every step
-//! or returns an error.
+//! `proven` is true when the result is rigorous: when the cycle types alone
+//! decide, when the descent took no step (each candidate subgroup ruled out
+//! by non-integral values), or when a certificate (cert.rs) built from the
+//! descent (prove.rs) is accepted by the independent checker (check.rs),
+//! which re-derives every claim from f with exact arithmetic: for a step of
+//! small index, that the value is an integer (a norm bound with the p-adic
+//! precision raised accordingly) and differs from the values at all other
+//! cosets.  With Proof::WhenCheap, also when the descent proved each of its
+//! steps so itself, where that is cheap (as before certificates): the
+//! fallback when the certificate is over its budget or fails.
+//! A step of huge index (A23 over M23) is certified by an exact algebraic
+//! object of small degree instead of a p-adic value: for a K-orbit B of
+//! k-sets of roots that G does not preserve (the 253 heptads of S(4,7,23)),
+//! a polynomial h in Z[y] of degree |B| (built as prod_{S in B} (y - sum_{i
+//! in S} T(r_i))) and the factorization of f over Q[y]/(h) into a factor of
+//! degree k and its cofactor, whose roots alpha_S the checker matches with
+//! the sets S p-adically (the factor at alpha_S is prod_{i in S} (x - r_i));
+//! then Gal(f) permutes B, so Gal(f) <= Stab_G(B) = K.
+//! The lower bound rules out each maximal subgroup of the result by a
+//! Frobenius cycle type, the discriminant, or non-integral invariant values.
+//! With Proof::WhenCheap a certificate is built when the descent took a
+//! step, within a work budget of WHEN_CHEAP_FACTOR times the descent's own
+//! (meter.rs; if it is over the budget or fails, the descent's own proofs of
+//! its steps, else unproven); Proof::Always always builds and checks one
+//! (again with the steps' integral values if the first fails), or returns
+//! an error; Proof::Never gives the descent's answer, unproven beyond the
+//! cycle types (48 bits of p-adic precision beyond the bound for each step;
+//! no probability bound is claimed), like Magma's GaloisGroup before
+//! GaloisProof.
 
+pub mod cert;
+pub mod check;
 pub mod fq;
+mod kron;
+mod meter;
+mod prove;
 pub mod tables;
 pub mod zq;
+
+pub use prove::{find_structure_seed, force_orbit_steps};
 
 use fq::{El, Fq};
 use num_integer::Integer;
@@ -66,6 +94,11 @@ pub struct GaloisGroup {
     pub proven: bool,
     /// what was done, step by step
     pub log: Vec<String>,
+    /// the certificate that proves the result (cert.rs), when one was built:
+    /// with `Proof::Always`, and with `Proof::WhenCheap` when a step of the
+    /// descent was not proven otherwise and the certificate was within its
+    /// budget; it has been accepted by the independent checker (check.rs)
+    pub certificate: Option<cert::Certificate>,
 }
 
 impl GaloisGroup {
@@ -130,6 +163,9 @@ fn det(mut a: Vec<Vec<BigInt>>) -> BigInt {
                 None => return BigInt::zero(),
             }
         }
+        // (each entry: two products and a division, at about the pivot's size)
+        let w = meter::limbs_of(a[k][k].bits());
+        meter::products(3 * ((n - k - 1) * (n - k - 1)) as u64, w, w);
         for i in k + 1..n {
             for j in k + 1..n {
                 // (the minor in one buffer, divided exactly by the last pivot into it)
@@ -864,6 +900,11 @@ impl Roots {
     /// automorphism of Z_q (t -> phi(t), the root of M near t^p) for the
     /// others: r_pi(i) = phi(r_i).
     fn lifted(&self, k: u32) -> (Zq, Vec<Elt>) {
+        self.lifted_with(k, self.tsch.as_ref())
+    }
+
+    /// The same with the Tschirnhausen transformation `tsch` (None: the roots themselves).
+    fn lifted_with(&self, k: u32, tsch: Option<&Vec<BigInt>>) -> (Zq, Vec<Elt>) {
         let zq = Zq::new(&self.fq, k);
         let n = self.r0.len();
         let d = self.fq.degree();
@@ -883,6 +924,8 @@ impl Roots {
         };
         let apply_phi = |a: &Elt| -> Elt {
             let v = phi_pows.as_ref().unwrap();
+            let w = meter::limbs_of(zq.pk.bits());
+            meter::products((d * d + d) as u64, w, w);
             let mut out = vec![BigInt::zero(); d];
             for (j, c) in a.iter().enumerate() {
                 if c.is_zero() {
@@ -899,7 +942,7 @@ impl Roots {
                 continue;
             }
             let mut r = zq.lift_root(&self.fq, &self.f, &self.r0[i]);
-            if let Some(t) = &self.tsch {
+            if let Some(t) = tsch {
                 r = zq.eval(t, &r);
             }
             let mut j = i;
@@ -1023,6 +1066,10 @@ fn powers(zq: &Zq, roots: &[Elt], max_exp: u8) -> Vec<Vec<Elt>> {
 const PROOF_INDEX: usize = 20_000;
 const PROOF_BITS: f64 = 150_000.0;
 const SAFETY_BITS: f64 = 48.0;
+/// The steps the descent enumerated every coset of (its transversal's
+/// limit): a certificate that failed is built again with these steps proven
+/// by their integral values (the checker's form of the per-step proof).
+const VALUE_FALLBACK_INDEX: u128 = 200_000;
 
 /// Seconds since some fixed time, for traces (0 in WebAssembly, which has no clock).
 fn clock() -> f64 {
@@ -1080,12 +1127,38 @@ fn poly_string(t: &[BigInt]) -> String {
     s
 }
 
+/// Proof::WhenCheap's certificate may take this many times the descent's
+/// own work, both in the engine's meter units (meter.rs; no clock, so the
+/// same on every target) ...
+const WHEN_CHEAP_FACTOR: u64 = 4;
+/// ... and at least this many (about 0.1 s on a 2026 x86-64 core): after a
+/// descent of a few milliseconds, a certificate's fixed costs (its prime
+/// searches, the tables' subgroups) would otherwise decide.
+const WHEN_CHEAP_FLOOR: u64 = 100_000_000;
+
+thread_local! {
+    static WHEN_CHEAP_BUDGET: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Tests only: give Proof::WhenCheap's certificate no budget (on this thread).
+#[doc(hidden)]
+pub fn when_cheap_budget(on: bool) {
+    WHEN_CHEAP_BUDGET.with(|b| b.set(on));
+}
+
 /// How hard to work on proofs of the descent steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Proof {
-    /// prove a step when that is cheap (the default)
+    /// certify the result when the descent took a step, if the certificate
+    /// fits in WHEN_CHEAP_FACTOR times the descent's work (in meter units,
+    /// at least WHEN_CHEAP_FLOOR); if it does not ("certificate skipped:
+    /// over the WhenCheap budget" in the log), cannot be built or is
+    /// refused, proven by the descent's own proofs of its steps when it
+    /// made them (each cheap step's value an integer at its precision),
+    /// else unproven (the default)
     WhenCheap,
-    /// prove every step, however long it takes, or return an error
+    /// build and check a certificate (cert.rs), however long it takes, or
+    /// return an error: every result has one, 1T1 included
     Always,
     /// never (the answer is the same heuristic one, not proven)
     Never,
@@ -1099,6 +1172,9 @@ pub fn galois_group(f: &[BigInt]) -> Result<GaloisGroup, String> {
 
 /// The same, choosing how much to prove.
 pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, String> {
+    // (the descent's own work, in meter units: WhenCheap's certificate gets a multiple)
+    let units_at_start = meter::total();
+    let t_start = clock();
     let mut f: Vec<BigInt> = f.to_vec();
     while f.last().map_or(false, |c| c.is_zero()) {
         f.pop();
@@ -1118,9 +1194,17 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
     }
     let mut log = vec![];
     let groups = transitive_groups(n);
-    let result = |t: &TGroup, proven: bool, log: Vec<String>| GaloisGroup { degree: n, number: t.k, order: t.order, name: t.name.clone(), proven, log };
+    let result = |t: &TGroup, proven: bool, log: Vec<String>| GaloisGroup { degree: n, number: t.k, order: t.order, name: t.name.clone(), proven, log, certificate: None };
     if n == 1 {
-        return Ok(result(&groups[0], true, log));
+        let mut r = result(&groups[0], true, log);
+        if proof == Proof::Always {
+            // (degree 1: 1T1, the trivial certificate, checked like any other)
+            let c = cert::Certificate { n: 1, k: 1, kind: cert::Kind::Unique { primes: vec![] } };
+            check::check(&f, &c).map_err(|e| format!("proof=True: the certificate was refused: {}", e))?;
+            r.log.push(format!("certificate checked: {}", c.summary()));
+            r.certificate = Some(c);
+        }
+        return Ok(r);
     }
     // monic: a^(n-1) f(x/a)
     let a = f[n].clone();
@@ -1133,6 +1217,8 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
     // 1. Frobenius cycle types
     let mut frob: Vec<(u64, Vec<(Vec<u64>, u32)>)> = vec![];
     let mut types: HashSet<Vec<usize>> = HashSet::new();
+    // (prime, cycle type), for certificates
+    let mut frob_types: Vec<(u64, Vec<usize>)> = vec![];
     let t_primes = clock();
     for p in primes_from(2) {
         if frob.len() >= 120 {
@@ -1144,6 +1230,7 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
         let fac = sagebrush_poly::factor_mod(&g, p);
         let mut t: Vec<usize> = fac.iter().map(|(h, _)| h.len() - 1).collect();
         t.sort_unstable_by(|a, b| b.cmp(a));
+        frob_types.push((p, t.clone()));
         types.insert(t);
         frob.push((p, fac));
     }
@@ -1162,7 +1249,15 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
         return Err("internal error: no transitive group fits the Frobenius cycle types".into());
     }
     if candidates.len() == 1 {
-        return Ok(result(&groups[candidates[0]], true, log));
+        let mut r = result(&groups[candidates[0]], true, log);
+        if proof == Proof::Always {
+            // the elimination, re-derived by the checker
+            let c = prove::unique(n, candidates[0] + 1, even, &frob_types)?;
+            check::check(&f, &c).map_err(|e| format!("proof=True: the certificate was refused: {}", e))?;
+            r.log.push(format!("certificate checked: {}", c.summary()));
+            r.certificate = Some(c);
+        }
+        return Ok(r);
     }
     let cand: HashSet<usize> = candidates.iter().copied().collect();
 
@@ -1210,8 +1305,17 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
     let mut cur = top; // index of the type of G
     let mut c = Perm::identity(n); // G = conjf(H_cur, c)
     let mut proven = true;
+    // (Proof::WhenCheap: every step proven by the descent itself, as before
+    // certificates: its value integral at a precision of index times its
+    // bits, when that is cheap; the fallback when the certificate is not)
+    let mut per_step = true;
     let mut rng_state: u64 = 0x1234_5678;
+    // for the certificate: the steps, and the maximal subgroups of the
+    // current group rejected by their invariants
+    let mut steps_rec: Vec<prove::StepRecord> = vec![];
+    let mut rejected: Vec<prove::Rejected> = vec![];
     'descent: loop {
+        rejected.clear();
         let h = &groups[cur];
         trace(|| format!("at {} ({:.3}s)", h.label(), clock()));
         let gg = Group::new(n, h.gens.iter().map(|x| conjf(x, &c)).collect())?;
@@ -1273,7 +1377,9 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 let ints: Vec<usize> = (0..vals.len()).filter(|&i| zq.small_integer(&vals[i], bound.ceil() as u64 + 1).is_some()).collect();
                 trace(|| format!("  index {}, {} fixed cosets, {} integral {:?}, precision p^{}", index_big, fixed.len(), ints.len(), ints.iter().map(|&i| zq.small_integer(&vals[i], 4096).unwrap().to_string()).collect::<Vec<_>>(), k));
                 if ints.is_empty() {
-                    break; // Gal(f) is in no conjugate of K
+                    // Gal(f) is in no conjugate of K
+                    rejected.push(prove::Rejected { mi, inv: inv.clone(), tsch: roots.tsch.clone() });
+                    break;
                 }
                 // the values at all cosets, when there are few: an integral value
                 // must differ from all of them (a simple root of the resolvent)
@@ -1284,7 +1390,7 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 let pows_low: Vec<Vec<Elt>> = pows.iter().map(|v| v.iter().map(&low).collect()).collect();
                 let t_o = clock();
                 let others: Vec<Elt> = match &all {
-                    Some(t) if index <= PROOF_INDEX || proof == Proof::Always => evaluate_all(&zl, &pows_low, &inv, t),
+                    Some(t) if index <= PROOF_INDEX => evaluate_all(&zl, &pows_low, &inv, t),
                     _ => vals.iter().map(&low).collect(),
                 };
                 trace(|| format!("  values at {} cosets to p^{} at {:.3}s", others.len(), kl, clock()));
@@ -1319,37 +1425,35 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 let i = good[0];
                 let s = fixed[i].clone();
                 let value = zq.small_integer(&vals[i], bound.ceil() as u64 + 1).unwrap();
-                // rigor: the value differs from those at all other cosets, and is an integer
+                // (a step is proven by the certificate built after the descent:
+                // the checker re-derives its integrality and separation, or
+                // the factorization certificate of an orbit of sets)
+                proven = false;
+                // and with Proof::WhenCheap by the descent too, when that is
+                // cheap: the value differs from those at all other cosets
+                // (compared above), and is an integer.  The resolvent R has
+                // integral coefficients and roots of absolute value at most
+                // B, so if theta = value is not a root, 0 < |R(theta)| <=
+                // (B + |theta|)^index, while p^k1 divides R(theta): k1 bits
+                // beyond that prove R(theta) = 0.  (|theta| may exceed B:
+                // recognition allows a few more bits.)
                 let mut step_proven = false;
-                // the proof works at precision index * bound bits in a ring of degree D
-                let dd = roots.fq.degree() as f64;
-                // (proofs need the values at all cosets, compared above)
-                let all_compared = all.is_some() && (index <= PROOF_INDEX || proof == Proof::Always);
-                let cheap = index as f64 * (bound + 1.0) * dd.powf(1.5) < PROOF_BITS;
-                if proof == Proof::Always && !all_compared {
-                    return Err(format!("proof=True: the step {} -> {} has index {}, too large to compare the values at all cosets; use proof=None for the unproven answer", h.label(), kt.label(), index_big));
+                if proof == Proof::WhenCheap && all.is_some() && index <= PROOF_INDEX {
+                    let dd = roots.fq.degree() as f64;
+                    if index as f64 * (bound + 1.0) * dd.powf(1.5) < PROOF_BITS {
+                        let t_proof = clock();
+                        let per = bound.max(value.abs().bits() as f64) + 1.0;
+                        let k1 = ((index as f64 * per + 2.0) / (p as f64).log2()).ceil() as u32;
+                        let (zq1, rts1) = roots.lifted(k1.max(k));
+                        let pows1 = powers(&zq1, &rts1, inv.max_exp);
+                        let v1 = evaluate(&zq1, &pows1, &inv, &s);
+                        step_proven = zq1.small_integer(&v1, bound.ceil() as u64 + 1) == Some(value.clone());
+                        prof(6, t_proof);
+                        trace(|| format!("  proof at precision p^{}: {} in {:.2}s", k1, step_proven, clock() - t_proof));
+                    }
                 }
-                if all_compared && (proof == Proof::Always || (proof == Proof::WhenCheap && cheap)) {
-                    // The resolvent R has integral coefficients and roots of
-                    // absolute value at most B, so if theta = value is not a
-                    // root, 0 < |R(theta)| <= (B + |theta|)^index, while p^k1
-                    // divides R(theta): k1 bits beyond that prove R(theta) = 0.
-                    // (|theta| may exceed B: recognition allows a few more bits.)
-                    let t_proof = clock();
-                    let per = bound.max(value.abs().bits() as f64) + 1.0;
-                    let k1 = ((index as f64 * per + 2.0) / (p as f64).log2()).ceil() as u32;
-                    let t_p = clock();
-                    let (zq1, rts1) = roots.lifted(k1.max(k));
-                    let pows1 = powers(&zq1, &rts1, inv.max_exp);
-                    let v1 = evaluate(&zq1, &pows1, &inv, &s);
-                    step_proven = zq1.small_integer(&v1, bound.ceil() as u64 + 1) == Some(value.clone());
-                    prof(6, t_p);
-                    trace(|| format!("  proof at precision p^{}: {} in {:.2}s", k1, step_proven, clock() - t_proof));
-                }
-                if proof == Proof::Always && !step_proven {
-                    return Err(format!("proof=True: the step {} -> {} (index {}) could not be proven", h.label(), kt.label(), index_big));
-                }
-                proven &= step_proven;
+                per_step &= step_proven;
+                steps_rec.push(prove::StepRecord { cur, mi, inv: inv.clone(), tsch: roots.tsch.clone(), value: value.clone(), index: index_big });
                 log.push(format!(
                     "{} -> {} (index {}, {} of {} Frobenius-fixed cosets integral, invariant of degree {} with {} terms, value {}){}",
                     h.label(),
@@ -1372,7 +1476,59 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
         log.push(format!("{}: in no maximal transitive subgroup", h.label()));
         break;
     }
-    Ok(result(&groups[cur], proven, log))
+    let mut r = result(&groups[cur], proven, log);
+    if proof == Proof::Always || (proof == Proof::WhenCheap && !proven) {
+        // the certificate, and the independent checker's verdict on it: with
+        // Proof::WhenCheap within WHEN_CHEAP_FACTOR times the descent's units
+        // (at least WHEN_CHEAP_FLOOR), else skipped
+        let descent = meter::total().wrapping_sub(units_at_start);
+        let t_descent = clock() - t_start;
+        let budget = (proof == Proof::WhenCheap && WHEN_CHEAP_BUDGET.with(|b| b.get())).then(|| descent.saturating_mul(WHEN_CHEAP_FACTOR).max(WHEN_CHEAP_FLOOR));
+        let t_cert = clock();
+        let u_cert = meter::total();
+        let (checked, over) = meter::with_budget(budget, || {
+            let attempt = |value_up_to: u128| {
+                let inp = prove::ChainInput { g: &g, disc: &disc, even, frob: &frob_types, steps: &steps_rec, fin: cur, rejected: &rejected, value_up_to };
+                let t_build = clock();
+                let u_build = meter::total();
+                let built = prove::chain(&inp, &roots);
+                let u_built = meter::total();
+                trace(|| format!("certificate built in {:.3}s, {} units", clock() - t_build, u_built.wrapping_sub(u_build)));
+                let t_check = clock();
+                let checked = built.and_then(|c| check::check(&f, &c).map(|_| c).map_err(|e| format!("the certificate was refused: {}", e)));
+                trace(|| format!("certificate checked in {:.3}s, {} units", clock() - t_check, meter::total().wrapping_sub(u_built)));
+                checked
+            };
+            match attempt(0) {
+                // (it failed: again with every step whose cosets the descent
+                // enumerated proven by its integral value, as the descent's
+                // own proofs did before certificates)
+                Err(e) if !meter::over() && steps_rec.iter().any(|s| s.index <= VALUE_FALLBACK_INDEX) => {
+                    trace(|| format!("certificate: {}; again with the steps' integral values", e));
+                    attempt(VALUE_FALLBACK_INDEX).map_err(|e2| format!("{}; with the steps' integral values: {}", e, e2))
+                }
+                other => other,
+            }
+        });
+        trace(|| format!("units: descent {} in {:.3}s, certificate {} in {:.3}s, budget {:?}", descent, t_descent, meter::total().wrapping_sub(u_cert), clock() - t_cert, budget));
+        match checked {
+            Ok(c) => {
+                r.proven = true;
+                r.log.push(format!("certificate checked: {}", c.summary()));
+                r.certificate = Some(c);
+            }
+            Err(e) if proof == Proof::Always => return Err(format!("proof=True: {}", e)),
+            Err(e) => {
+                r.log.push(if over { format!("{} ({} units: {} times the descent's {}, at least {})", meter::OVER, budget.unwrap_or(0), WHEN_CHEAP_FACTOR, descent, WHEN_CHEAP_FLOOR) } else { format!("no certificate: {}", e) });
+                // (Proof::WhenCheap: the descent's own proofs, when it had them)
+                r.proven = per_step;
+                if per_step {
+                    r.log.push("proven by the descent: each step's value an integer at its precision, and unlike those at the other cosets".into());
+                }
+            }
+        }
+    }
+    Ok(r)
 }
 
 #[cfg(test)]

@@ -654,7 +654,10 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^3 - 2, 'a').galois_group()
             Galois group 3T2 (S3) with order 6 of x^3 - 2
         """
-        if getattr(self, "_galois", None) is None or (proof and not self._galois.proven):
+        # (an explicit proof=True wants a checked certificate: a cached result
+        # without one, proven or not, is computed again)
+        cached = getattr(self, "_galois", None)
+        if cached is None or (proof and (not cached.proven or getattr(cached, "certificate", None) is None)):
             from sage_permgroup import galois_group
             G = galois_group(self._f, proof=proof)
             G._text = "Galois group %s (%s) with order %s of %s" % (G.transitive_label(), G.name(), G._order_str, _repr_poly(self._f, self._var))
