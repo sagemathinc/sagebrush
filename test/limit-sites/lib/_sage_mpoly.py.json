@@ -63,6 +63,11 @@
   "class": "coverage",
   "owner": "ideals/varieties"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ is not available in sagebrush yet (change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "not a cap: dimensions, elimination, intersections and decompositions of an ideal over ZZ (Sage: a ValueError for most), which the basis over QQ would answer for another ideal"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
