@@ -15,6 +15,8 @@ import { devtoolsPort } from "../../test-port.mjs";
 import { confirmedPage, FRESH_CHANNEL } from "./confirmed.ts";
 import { ACCOUNT_HEADER as SERVER_HEADER, freshCovers, judge } from "./sensitive.ts";
 import { FRESH_CHOICES } from "./fresh-grant.ts";
+import { Database } from "bun:sqlite";
+import { handleGrants } from "./active-grants.ts";
 import { ACCOUNT_HEADER, CHANNEL } from "../../auth-client/request.ts";
 import { DURATIONS } from "../../auth-client/dialog.ts";
 
@@ -32,11 +34,12 @@ const reset = () => Object.assign(S, { who: A, reauthMs: null, freshUntil: null,
 const confirmAs = (id) => Object.assign(S, { who: id, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 });
 
 const site = mkdtempSync(join(tmpdir(), "sb-dialog-")), here = dirname(fileURLToPath(import.meta.url));
-writeFileSync(join(site, "entry.ts"), `export * from ${JSON.stringify(join(here, "../../workspace/index.ts"))};\nexport { openDialog } from ${JSON.stringify(join(here, "../../auth-client/dialog.ts"))};\n`);
+writeFileSync(join(site, "entry.ts"), `export * from ${JSON.stringify(join(here, "../../workspace/index.ts"))};\nexport { openDialog } from ${JSON.stringify(join(here, "../../auth-client/dialog.ts"))};\nexport { openAccountDialog } from ${JSON.stringify(join(here, "../../workspace/account.ts"))};\n`);
 execFileSync("bun", ["build", join(site, "entry.ts"), "--outdir", site, "--entry-naming", "ws.js", "--target", "browser", "--format", "esm"], { stdio: "ignore" });
 const page = `<!doctype html><meta charset="utf-8"><title>dialog</title><div id="panel"></div><script type="module">
 import * as W from "/ws.js";
 window.openDialog = W.openDialog;
+window.account = () => W.openAccountDialog({ email: "a@example.org", id: "x" });
 window.draw = async () => {
   window.section?.dispose();
   localStorage.clear();
@@ -48,6 +51,12 @@ window.draw = async () => {
 window.button = (re, root = document) => [...root.querySelectorAll("button")].find((b) => re.test(b.textContent) && !b.disabled);
 window.ready = true;
 </script>`;
+// the account's sessions, for "Security actions allowed": the real routes over SQLite
+const db = new Database(":memory:");
+db.run("CREATE TABLE sessions (token_hash TEXT, account_id TEXT, kind TEXT, expires INTEGER, abs_expires INTEGER, reauth_ms INTEGER, fresh_until INTEGER, fresh_factor TEXT, fresh_ua TEXT)");
+const d1 = { prepare: (sql) => ({ bind: (...v) => ({ all: async () => ({ results: db.query(sql).all(...v) }), run: async () => ({ meta: { changes: db.query(sql).run(...v).changes } }) }) }) };
+const G = { off: false, ends: 0 };
+const grant = (h, account, kind, leftMs, factor, ua) => { const s = Math.floor(Date.now() / 1000); db.run("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [h, account, kind, s + 9e5, s + 9e5, Date.now() - 120_500, Date.now() + leftMs, factor, ua]); };
 let origin, provider;
 const send = async (res, r) => { const h = Object.fromEntries(r.headers); res.writeHead(r.status, { "cross-origin-opener-policy": "same-origin", ...h }); res.end(Buffer.from(await r.arrayBuffer())); };
 const server = createServer((req, res) => void (async () => {
@@ -66,6 +75,12 @@ const server = createServer((req, res) => void (async () => {
     if (no) return send(res, no);
     S.ran.push(S.who);
     return send(res, Response.json({ state: "deleting" }, { status: 202 }));
+  }
+  if (p.startsWith("/api/share/fresh")) {
+    if (G.off) return send(res, new Response("", { status: 404 }));
+    if (req.method === "POST") G.ends++;
+    const r = await handleGrants(new Request("http://x" + req.url, { method: req.method, headers: req.headers, ...(body ? { body } : {}) }), p, { db: d1, id: S.who, account: hash(S.who), session: "h1", now: Date.now(), sha256Hex: async (s) => createHash("sha256").update(s).digest("hex") });
+    return send(res, r);
   }
   if (p === "/auth/login") { S.logins.push(u.search); return send(res, new Response(null, { status: 302, headers: { location: `${provider}/authorize?state=${u.searchParams.get("popup") ?? ""}` } })); }
   if (p === "/auth/callback") { confirmAs(S.next); return send(res, await confirmedPage(u.searchParams.get("state"), new Headers())); }
@@ -156,6 +171,40 @@ try {
   // (an admin's action: 5 minutes, whatever is chosen, so no choice is offered)
   const admin = await ev("(() => { const c = openDialog(window, { id: 'x', refusal: { action: 'admin.lti', max_age_ms: 300000, own_limit: true }, closed() {}, recheck() {} }); const d = document.querySelector('dialog'), r = [!!d.querySelector('select'), d.getAttribute('aria-labelledby') === d.querySelector('h2').id]; c.close(); return [...r, !!document.querySelector('dialog')]; })()");
   ok(JSON.stringify(admin) === "[false,true,false]", "an action with a shorter limit offers no durations; the dialog is named by its title, and gone when closed", admin);
+
+  // "Security actions allowed", in the account dialog
+  reset();
+  const FF = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", SF = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/604.1";
+  grant("h1", A, "workos", 899_000, "password", FF);
+  grant("h2", A, "workos", 8 * 3600_000 - 1000, "passkey", SF);
+  grant("h3", A, "signer", 3600_000 - 1000, "google", "<img src=x onerror=window.bad=1>");
+  grant("h4", B, "workos", 899_000, "password", FF);
+  const box = "document.querySelector('.sbacct-fresh')";
+  const rows = () => ev(`[...${box}.querySelectorAll('li')].map((l) => l.textContent)`), said = () => ev(`${box}.querySelector('[role=status]').textContent`);
+  const openAccount = async () => { await ev("document.querySelector('dialog')?.close(), account(), undefined"); return until(() => ev(`!!${box} && !${box}.hidden`)); };
+  ok(await openAccount(), "account: the section is shown once read");
+  const first = await rows();
+  ok(JSON.stringify(first) === JSON.stringify(["Firefox on Linux (this browser)Confirmed 2 min ago (password), 14 min leftEnd now", "Safari on iOSConfirmed 2 min ago (passkey), 7 h 59 min leftEnd now", "A browser, keys pageConfirmed 2 min ago (Google), 59 min leftEnd now"]), "account: this account's three, this browser first", first);
+  ok((await ev("window.bad")) === undefined, "account: a browser's own text is never markup");
+  await ev(`${box}.querySelectorAll('li button')[1].click()`);
+  ok((await until(async () => (await rows()).length === 2)) && (await said()) === "Ended." && !(await rows()).some((r) => /Safari/.test(r)) && G.ends === 1, "account: End now ends that one, and the list is read again", [await rows(), await said()]);
+  await click(/^End all$/, box);
+  ok(/on every device/.test(await ev(`${box}.textContent`)) && G.ends === 1, "account: End all asks first");
+  await click(/^Keep$/, box);
+  ok(G.ends === 1 && (await rows()).length === 2 && !!(await ev(`!!button(/^End all$/, ${box})`)), "account: Keep ends nothing");
+  // (another account signs in in another tab: this list's End ends nothing of that one's)
+  S.who = B;
+  await click(/^End now$/, box);
+  ok((await until(async () => /signed in differently/.test(await said()))) && db.query("SELECT COUNT(*) n FROM sessions WHERE fresh_until IS NOT NULL").get().n === 3 && (await rows()).length === 2, "account: another account signed in meanwhile: nothing ended, the other's list not shown", [await said(), await rows()]);
+  S.who = A;
+  await click(/^End all$/, box);
+  await click(/^End all$/, box);
+  ok((await until(async () => (await said()) === "All ended.")) && (await rows()).length === 0 && /ask you to sign in again/.test(await ev(`${box}.textContent`)) && db.query("SELECT account_id FROM sessions WHERE fresh_until IS NOT NULL").all().map((r) => r.account_id).join() === B, "account: End all ends this account's, and says what comes next", await said());
+  G.off = true;
+  await ev("document.querySelector('dialog')?.close(), account(), undefined");
+  await sleep(200);
+  ok(await ev(`${box}.hidden`), "account: a site without the list shows no section");
+  await ev("document.querySelector('dialog')?.close(), undefined");
   ok(errors.length === 0, "no page error", errors);
   ws.close();
 } finally {

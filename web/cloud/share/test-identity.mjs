@@ -1363,6 +1363,46 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const se = await now1(sp);
   ok(se.b.fresh_left_ms === 0 && se.b.confirmed_ago_ms !== null && (await now1(null)).status === 401, "RP5 a grant that was ended: nothing left; signed out: 401");
 
+  // where sign-ins still count, and ending them early (cloud/auth/active-grants.ts)
+  {
+    const reauth = async (who, sid) => cookieOf(await callback(await login("&reauth=1"), who, sid), "__Host-sb_session");
+    const list = async (c) => { const r = await fetchSite(mf, "/api/share/fresh", c ? { headers: { cookie: c } } : {}); return { status: r.status, cc: r.headers.get("cache-control"), b: await r.json() }; };
+    const end = async (c, body, headers = {}) => { const r = await fetchSite(mf, "/api/share/fresh/end", { method: "POST", headers: { ...(c ? { cookie: c } : {}), origin: SITE, "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }); return { status: r.status, b: await r.json().catch(() => null) }; };
+    const left = async (c) => (await now1(c)).b.fresh_left_ms > 0;
+    const hashOf = (c) => createHash("sha256").update(tok(c)).digest("hex");
+    const g1 = await reauth("user_01GRANTS", "session_01G1"), g2 = await reauth("user_01GRANTS", "session_01G2"), g3 = await reauth("user_01GRANTS", "session_01G3");
+    const other = await reauth("user_01OTHERG", "session_01G4"), never = cookieOf(await callback(await login(""), "user_01GRANTS", "session_01G5"), "__Host-sb_session");
+    const l = await list(g1);
+    ok(l.status === 200 && l.cc === "no-store" && l.b.grants.length === 3 && l.b.more === false && l.b.account === (await now1(g1)).b.account, `AG1 the account's three confirmed sign-ins are listed, and neither its ordinary one nor another account's (${JSON.stringify(l.b)})`);
+    ok(l.b.grants[0].current && l.b.grants.filter((g) => g.current).length === 1 && l.b.grants.every((g) => /^[0-9a-f]{32}$/.test(g.id) && !g.keys && g.left_ms > 13 * 60_000 && g.left_ms <= 15 * 60_000 && g.started_ago_ms >= 0 && Object.keys(g).join() === "id,current,keys,browser,factor,started_ago_ms,left_ms"), "AG1 this browser's first, each with its own times");
+    ok(![g1, g2, g3].some((c) => JSON.stringify(l.b).includes(tok(c)) || JSON.stringify(l.b).includes(hashOf(c)) || l.b.grants.some((g) => hashOf(c).startsWith(g.id))), "AG1 no session's token nor its stored hash is told");
+    ok((await list(null)).status === 401 && (await end(null, { all: true })).status === 401, "AG2 signed out: 401");
+    ok((await list(never)).b.grants.every((g) => !g.current) && (await end(never, { current: true })).b.ended === 0, "AG2 a session never confirmed isn't listed, and has nothing to end");
+    for (const bad of ["{}", "[]", "null", "x", { all: false }, { all: true, current: true }, { id: "x" }, { id: hashOf(g1) }, { current: 1 }]) ok((await end(g1, bad)).status === 400, `AG3 ${JSON.stringify(bad)}: 400`);
+    ok((await end(g1, { all: true }, { origin: "https://evil.test", "sec-fetch-site": "cross-site" })).status === 403, "AG3 from another site: 403");
+    ok((await end(g1, { all: true }, { "x-sagebrush-account": (await now1(other)).b.account })).status === 409, "AG3 naming another account: 409");
+    ok((await end(g1, { id: (await list(other)).b.grants[0].id })).b.ended === 0, "AG3 another account's id ends nothing");
+    ok((await left(g1)) && (await left(g2)) && (await left(g3)) && (await left(other)), "AG3 and all of that ended nothing");
+    // (the row's own id, from the list as the other browser sees itself)
+    const id2 = (await list(g2)).b.grants[0].id;
+    ok((await end(g1, { id: id2 })).b.ended === 1 && !(await left(g2)) && (await left(g1)) && (await left(g3)), "AG4 End now on another browser's row ends that one alone");
+    ok((await me(g2)).status === 200 && (await now1(g2)).b.confirmed_ago_ms !== null && (await end(g1, { id: id2 })).b.ended === 0 && (await list(g1)).b.grants.length === 2, "AG4 it stays signed in; ending it again is no error; it is off the list");
+    ok((await end(g1, { current: true })).b.ended === 1 && !(await left(g1)) && (await left(g3)), "AG5 End now on this browser's own ends it alone");
+    // (a session whose hourly check is due is still signed in, so it is listed; one past its own end isn't)
+    await db.prepare("UPDATE sessions SET validated = ?2, expires = ?3 WHERE token_hash = ?1").bind(hashOf(g3), nowS() - 3700, nowS() - 1).run();
+    ok((await list(g1)).b.grants.length === 1, "AG6 a session past its hour, not yet checked again, is listed");
+    await db.prepare("UPDATE sessions SET abs_expires = ?2 WHERE token_hash = ?1").bind(hashOf(g3), nowS() - 1).run();
+    ok((await list(g1)).b.grants.length === 0, "AG6 one past its absolute end isn't");
+    // (End all isn't bounded by the list)
+    const uid = (await (await me(g1)).json()).account_id, t = Date.now();
+    await db.batch(Array.from({ length: 60 }, (_, i) => db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms, fresh_until, fresh_ms, fresh_factor) VALUES (?1, ?2, ?3, ?4, 'dev', ?4, ?3, ?5, ?5 + 900000, 900000, 'password')").bind(createHash("sha256").update("ag" + i).digest("hex"), uid, nowS(), nowS() + 3600, t)));
+    const many = await list(g1);
+    ok(many.b.grants.length === 50 && many.b.more === true, `AG7 sixty more: fifty are listed, and that there are more (${many.b.grants.length})`);
+    const alive = async () => (await db.prepare("SELECT COUNT(*) n FROM sessions WHERE account_id = ?1 AND fresh_until IS NOT NULL").bind(uid).first()).n;
+    ok((await end(g1, { all: true })).b.ended === 61 && (await alive()) === 0 && (await left(other)), "AG7 End all ends every one, and none of another account's");
+    ok((await me(g1)).status === 200 && (await me(g2)).status === 200, "AG7 and signs nobody out");
+  }
+
   // T4: only a callback whose SIGNED state carries reauth sets reauth_ms; it is D1's clock when the session is made
   const t0 = Date.now();
   const ra = await callback(await login("&reauth=1"), "user_01REAUTH", "session_01RA1");

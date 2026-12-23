@@ -625,7 +625,8 @@ try {
     ok(!r.entry && /no longer counts as recent/.test(r.msg), "U-24b: an entry on a 902 s old sign-in with a slow answer: refused at Check", r);
     // (the session's own grant decides, not a fixed 15 minutes: 8 hours chosen, a login 2 hours ago still previews; ended
     //  early (End now), a login 1 minute ago doesn't, and no age is claimed)
-    for (const [age, freshMs, shown] of [[7_200_000, 28_800_000, true], [28_801_000, 28_800_000, false], [60_000, 0, false]]) {
+    //  (nor one whose time the page's clock hasn't reached: #23467)
+    for (const [age, freshMs, shown] of [[7_200_000, 28_800_000, true], [28_801_000, 28_800_000, false], [60_000, 0, false], [-1000, 900_000, true], [-1000, 0, false]]) {
       fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - age, now_ms: NOW, fresh_ms: freshMs } };
       P = await fresh();
       await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);

@@ -7,6 +7,8 @@
 //   POST /auth/logout
 //   POST /auth/dev                     dev only: a session for a test account
 //   GET  /api/share/me                 who you are, your usage and limits
+//   GET  /api/share/fresh              where your confirmed sign-in still counts; POST /api/share/fresh/end ends that
+//                                      early (cloud/auth/active-grants.ts)
 //   GET  /api/share/mine               your collections
 //   POST /api/share/first-upload       {title, license, files, attempt} -> {collection, version}: a
 //                                      new share, created with its first version (its own path: a
@@ -67,6 +69,7 @@ import { periods } from "./periods.ts";
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
 import { factorOf, freshChoice, FRESH_DEFAULT_MS, grantMs, type FreshChoice, type FreshFactor } from "../auth/fresh-grant.ts";
 import { confirmedPage, POPUP_ID } from "../auth/confirmed.ts";
+import { handleGrants } from "../auth/active-grants.ts";
 import { freshCovers, requireFresh } from "../auth/sensitive.ts";
 import { atSignerOrigin, kindsSql, signerOf, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
@@ -2184,6 +2187,8 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     const t = Date.now();
     return json({ account_id: r.id, account: await accountHash(r.id), confirmed_ago_ms: r.reauthMs === null ? null : Math.max(0, t - r.reauthMs), fresh_left_ms: freshCovers(r, t) ? r.freshUntil! - t : 0 }, 200, { "cache-control": "no-store" });
   }
+  const grantsDeps = async () => ({ db: env.SHARE_DB!, id, account: await accountHash(id), session: r.session, now: Date.now(), sha256Hex });
+  if (p === "/api/share/fresh" && m === "GET") return handleGrants(req, p, await grantsDeps());
   if (p === "/api/share/me" && m === "GET") {
     // (who you are, for the account menu: the account's own address where it has one (a DEV test session's), else the
     //  newest verified address of one of its identities: WorkOS's own answer, stored at sign-in and each refresh, never
@@ -2196,6 +2201,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+  if (p === "/api/share/fresh/end") return (await handleGrants(req, p, await grantsDeps())) ?? err(404, "not found");
   if (p === "/api/share/first-upload" && m === "POST") {
     const body = (await req.json().catch(() => null)) as (CommitBody & { attempt?: unknown }) | null;
     return body && typeof body === "object" ? firstUpload(env, who, body) : err(400, "a JSON object is required");

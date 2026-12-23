@@ -209,7 +209,7 @@ export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: Fl
   // (the core's own check knows only the default 15 minutes: the sign-in's age is judged here, once the core has found the
   //  entry well formed)
   const ctx = { aud, fleet: body.fleet, now };
-  const judgeAge = () => { if (!(now - body.auth_time_ms <= freshMs && body.auth_time_ms <= now + AUTH_SKEW_MS)) refuseEntry("stale_auth"); };
+  const judgeAge = () => { if (!(freshMs > 0 && now - body.auth_time_ms <= freshMs && body.auth_time_ms <= now + AUTH_SKEW_MS)) refuseEntry("stale_auth"); };
   if (body.op === "genesis") {
     if (mine) refuseEntry("has_fleet");
     let state: any;

@@ -547,6 +547,21 @@ const allow = await allowTable();
   ok(late.status === 403 && !cookieLine(late, SIGNER_COOKIE) && (await sessions("account_id = ?1", frow.account_id)).length === 0, "G8: a signer sign-in started before sign-out everywhere makes no session", late.status);
 }
 
+// ---- 5b. "End all" at the app's origin ends the keys page's confirmed sign-in too (cloud/auth/active-grants.ts)
+{
+  const hana = await signerSignIn("user_01HANA", "session_hana1"), hanaApp = await appSignIn("user_01HANA", "session_hanaapp");
+  const app = async (path, body) => jsonOf(await pub(path, { method: body ? "POST" : "GET", headers: { cookie: hanaApp.cookie, origin: APP_ORIGIN, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }));
+  // (a signed write that names its session, and is no entry: the gate judges it before its body is read)
+  const [hrow] = await sessions("token_hash = ?1", sha(tokenOf(hana.cookie)));
+  const write = async () => { const r = await gate("/api/fleet/v1/chain", { method: "POST", headers: { cookie: hana.cookie, origin: SIGNER_ORIGIN, "sec-fetch-site": "same-origin", "content-type": "application/json", "x-fleet-expect-account": hrow.account_id, "x-fleet-expect-reauth-ms": String(hrow.reauth_ms) }, body: "{}" }); return { status: r.status, error: (await jsonOf(r))?.error }; };
+  const before = await write(), seen = await app("/api/share/fresh");
+  ok(before.status === 400 && before.error === "bad_form", "AG8 (control): the keys page's write passes the sign-in gate", before);
+  ok(seen.grants.length === 1 && seen.grants[0].keys === true && seen.grants[0].current === false, "AG8: the app lists the keys page's confirmed sign-in", seen);
+  const ended = await app("/api/share/fresh/end", { all: true }), after = await write();
+  ok(ended.ended === 1 && after.status === 401 && after.error === "fresh_auth_required", "AG8: End all at the app's origin: the keys page's write then asks for a sign-in", { ended, after });
+  ok((await fleetSession(hana.cookie)).status === 200, "AG8: and it stays signed in");
+}
+
 // ---- 6. a new signer sign-in replaces the signer session it held, and nothing of the app's
 {
   const g = await signerSignIn("user_01GRACE", "session_grace1");

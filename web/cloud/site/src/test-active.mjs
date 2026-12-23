@@ -41,7 +41,7 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // (linux/src/ticket.ts: relay-token.ts's Linux pass tickets, #16718)
 // (cloud/hostrelay: the relay for agent hosts, which cloud/share/server.ts imports for the purge)
 // (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
-const EXTRA = ["cloud/hostrelay/server.ts", "cloud/hostrelay/tokens.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/auth/sensitive.ts", "cloud/auth/confirmed.ts", "cloud/linux/src/ticket.ts"];
+const EXTRA = ["cloud/hostrelay/server.ts", "cloud/hostrelay/tokens.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/auth/sensitive.ts", "cloud/auth/confirmed.ts", "cloud/auth/active-grants.ts", "cloud/linux/src/ticket.ts"];
 function build(subs = []) {
   const root = mkdtempSync(join(tmpdir(), "sb-active-")), dir = join(root, "web");
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }

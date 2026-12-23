@@ -4,6 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
+import { activeGrants } from "../auth-client/active-grants";
 import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -92,6 +93,11 @@ const CSS = `
 .sbacct-dlg button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; cursor: pointer;
   border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--code, var(--board-hover, #f3f2ec)); color: inherit; }
 @media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
+.sbacct-fresh h3 { margin: 6px 0 4px; font-size: 14px; outline: none; }
+.sbacct-fresh p { margin: 4px 0; }
+.sbacct-fresh ul { margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow-y: auto; }
+.sbacct-fresh li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; }
+.sbacct-fresh li button { flex: none; }
 .sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }
 .sbacct-dlg .sbacct-foot button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
 .sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }
@@ -154,6 +160,7 @@ export function openAccountDialog(a: { email: string; id: string }, opts: { pare
     }
     dlg.append(sec);
   }
+  dlg.append(activeGrants(document));
   const foot = document.createElement("div");
   foot.className = "sbacct-foot";
   const done = document.createElement("button");
