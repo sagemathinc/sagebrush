@@ -21,6 +21,7 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 23, 2026 | A reviewer's error header of `regmatches()` with altered match data | One line of that function's body | Not used; Rill refuses such match data by a check of its own on the values; the reviewer's script removes such headers now |
 | Dec 23, 2026 | The same reviewer's error headers of `Map()`, `mapply()` and `do.call(grepl, ...)` | Argument lists, no body | Not used; the same change to the script |
 | Dec 23, 2026 | An independent review of the statistics code found merged pieces of `lm.py` and `dist.py` (and, with less suspicion, some tolerances there and one constant in `specfn.py`) whose form or unreachable limits the papers and probes don't explain | Possibly a model's memory of R's own source; nobody opened any source | Rewritten by an author who hasn't seen them, from the published papers and recorded probes; every constant left gets its source in a comment; unpublished code with the same problem was removed |
+| Dec 23, 2026 | The author of an unpublished `shapiro.test()` wrote its coefficients from memory, because Royston's papers weren't open to them, and recalled how a published listing writes 1 - W | Numeric constants, checked only against web text and a reader's comment; the author reports not using the recalled form | Not published; held until each constant is checked against the papers, and 1 - W is derived again from the definition of W by somebody else |
 
 ## Rules for probes
 
