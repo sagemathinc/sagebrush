@@ -4,7 +4,7 @@ _magma imports this module when a collection first holds a matrix, so a session
 without one does not hold it."""
 
 from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, _MFFMatSpace, _MFinField,
-                    _MMatrix, _MModMat, _MPerm, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
+                    _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
                     _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ffm_like, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
@@ -12,18 +12,15 @@ from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, 
 
 
 def literal_parent(items, kind, pos):
-    """The universe of a literal's items, some of them matrices (or
-    permutations among integers), or _NOINF."""
+    """The universe of a literal's items, some of them matrices, or _NOINF."""
     # A field element can precede the matrix that determines the universe.
     c = next((x for x in items if isinstance(x, _MFFMat)), None)
     if c is None:
-        c = next((x for x in items if isinstance(x, (_smat.Matrix, _MPerm))), None)
+        c = next((x for x in items if isinstance(x, _smat.Matrix)), None)
     where = _UNIVERSE_FAIL[kind]
-    if isinstance(c, _MPerm) or (kind == "set" and isinstance(c, (_smat.Matrix, _MFFMat)) and not c.is_square()):
+    if kind == "set" and isinstance(c, (_smat.Matrix, _MFFMat)) and not c.is_square():
         first = next((i for i, x in enumerate(items) if _int(x)), None)
         if first is not None:
-            if kind == "seq":
-                raise MagmaError("No valid universe containing all elements", where, True, pos)
             other = next(i for i, x in enumerate(items) if x is c)
             raise MagmaError("Cannot coerce argument %d into the universe" % (max(first, other) + 1), where, True, pos)
     if not isinstance(c, (_smat.Matrix, _MFFMat)):

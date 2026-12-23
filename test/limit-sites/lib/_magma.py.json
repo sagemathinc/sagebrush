@@ -329,31 +329,6 @@
   "owner": "Magma compatibility/runtime memory",
   "reason": "a coercion map's (or its preimage's) sequence or set argument whose elements are collections: their sizes added, refused past the collection bound before any element is coerced"
  },
- "lib/_magma.py :: _MDihedralGroup._gens_fit :: \"\"\"Whether both generators print in at most `limit` characters, #0": {
-  "class": "3",
-  "owner": "Magma compatibility",
-  "row": "inv-25"
- },
- "lib/_magma.py :: _MDihedralGroup._gens_fit :: at most about `limit` steps whatever n is (LIMIT-714-1).\"\"\" #0": {
-  "class": "3",
-  "owner": "Magma compatibility",
-  "row": "inv-25"
- },
- "lib/_magma.py :: _MDihedralGroup._gens_fit :: def _gens_fit(self, limit): #0": {
-  "class": "3",
-  "owner": "Magma compatibility",
-  "row": "inv-25"
- },
- "lib/_magma.py :: _MDihedralGroup._gens_fit :: if w + 1 > limit: #0": {
-  "class": "3",
-  "owner": "Magma compatibility",
-  "row": "inv-25"
- },
- "lib/_magma.py :: _MDihedralGroup._gens_fit :: if w > limit: #0": {
-  "class": "3",
-  "owner": "Magma compatibility",
-  "row": "inv-25"
- },
  "lib/_magma.py :: _MOrder.__repr__ :: head = \"Maximal Equation Order of \" if self._is_equation_order() else \"Maximal Order of \" #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -827,15 +802,15 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
- "lib/_magma.py :: _like :: budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
- },
  "lib/_magma.py :: _into_universe :: paid = _ff_collection_budget(universe, items, _UNIVERSE_FAIL[kind]) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work reservation across a collection of coefficients"
+ },
+ "lib/_magma.py :: _like :: budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
  },
  "lib/_magma.py :: _like :: host's recursion limit, whatever bounds the caller has (HARD-934-1).\"\"\" #0": {
   "class": "1+2",
