@@ -199,7 +199,7 @@ def _elementwise(sess, f, call, args):
 # (what works on a table's class, or on it as it is)
 _AS_IT_IS = frozenset(("print", "invisible", "class", "inherits", "identity", "list", "length", "typeof", "is.numeric",
                        "is.integer", "is.double", "is.character", "is.factor", "is.null", "is.list", "is.logical",
-                       "is.complex", "is.ordered", "is.array", "dim", "nrow", "ncol", "names", "dimnames", "is.matrix"))
+                       "is.complex", "is.ordered", "is.vector", "is.array", "dim", "nrow", "ncol", "names", "dimnames", "is.matrix"))
 _ARITHMETIC = frozenset(("+", "-", "*", "/", "^", "%%", "%/%"))
 _MATH = frozenset(("sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round",
                    "signif", "abs", "sign"))
@@ -531,6 +531,8 @@ def _assign(sess, f, call, args, known=()):
     if "[[<-" in known and len(args) > 3:
         if not isinstance(value, RVector) or len(value.data) != 1:
             raise NotSupported("[[<- of an array with this value")
+        if len(args) - 2 != len(dim_of(x)):
+            raise RError("[[ ]] improper number of subscripts", call)
         one_cell(bare(x), [bare(v) for _, v in args[1:-1]], call)
         f = sess.builtins["[<-"]
     b, subs = bare(x), [(name, bare(v)) for name, v in args[1:-1]]
@@ -584,7 +586,7 @@ def _array_assign(sess, x, subs, value, call):
     from .assign import _coerce, _higher
     dim = dim_of(x)
     if len(subs) != len(dim):
-        raise RError("number of subscripts is incorrect" if len(subs) else "incorrect number of subscripts", call)
+        raise RError("incorrect number of subscripts%s" % (" on matrix" if len(subs) == 2 else ""), call)
     if not isinstance(value, RVector) or value.attrs and "class" in value.attrs:
         raise NotSupported("replacing in an array with this kind of value")
     cells, positions, names = _pick_bounds(x, subs)
@@ -638,6 +640,25 @@ def _unname(sess, f, call, args, known=()):
 
 # ---------------------------------------------------------------- order
 
+def _negated(sess, f, call, args, known=()):
+    """!x: a table of logicals stays one (R 4.5.3: rill-tests/table/test_12.R)."""
+    x = args[0][1]
+    if not is_table(x) or x.type != "logical":
+        return _plain(sess, f, call, args, known) if odd(x) else f(sess, call, args)
+    out = f(sess, call, [(args[0][0], RVector(x.type, x.data))])
+    return RVector(out.type, out.data, dict(x.attrs))
+
+
+def _repeated(sess, f, call, args, known=()):
+    """rep(x): of an empty table, that table."""
+    x = next((v for name, v in args if name == "x"), args[0][1])
+    if is_table(x) and not x.data and is_array(x):
+        if any(name not in ("times", "x", None) for name, _ in args):
+            raise NotSupported("rep(length.out =) or rep(each =) of an empty table")
+        return x
+    return _plain(sess, f, call, args, known)
+
+
 def _single(x, what):
     if not (is_table(x) and one_extent(bare(x))):
         raise NotSupported("%s() of this kind of table" % what)
@@ -658,6 +679,8 @@ def _ordered(sess, f, call, args, known=()):
         out = _on(sess, f, call, [(args[0][0], b)] + args[1:])
         return marked(out, None)
     if not one_extent(b):
+        if "rev" in known and len(dim_of(b)) == 1:
+            return RVector(x.type, x.data[::-1], dict(x.attrs))
         return _on(sess, f, call, [(args[0][0], RVector(b.type, b.data))] + args[1:])
     out = _on(sess, f, call, [(args[0][0], _named(b))] + args[1:])
     return _one(b, out, len(out.data) > 1)
@@ -696,6 +719,8 @@ def _head(sess, f, call, args, known=()):
     b = bare(x)
     if is_array(b) and len(dim_of(b)) > 2:
         raise NotSupported("head() or tail() of an array")
+    if not is_array(b) and "tail" in known:
+        raise NotSupported("tail() of a table without its dim")
     if is_array(b) and len(dim_of(b)) == 1:
         if not one_extent(b):
             raise NotSupported("head() or tail() of a table without dimnames")
@@ -810,6 +835,8 @@ def _unnamed(sess, call, args):
         raise NotSupported("unname() of this kind of value")
     if x is NULL or not x.attrs or not {"names", "dimnames"} & x.attrs.keys():
         return x
+    if "class" in x.attrs and "summaryDefault" in x.attrs["class"].data:
+        raise NotSupported("unname() of summary()'s value")
     attrs = {k: a for k, a in x.attrs.items() if k not in ("names", "dimnames")} or None
     return RList(x.data, attrs) if isinstance(x, RList) else RVector(x.type, x.data, attrs)
 
@@ -822,7 +849,8 @@ _HANDLERS = {
     "rownames<-": _renamed, "colnames<-": _renamed, "dim<-": _renamed, "class<-": _renamed,
     "oldClass<-": _renamed, "setNames": _renamed, "unname": _unname, "sort": _ordered,
     "rev": _ordered, "head": _head, "tail": _head, "diff": _diff, "quantile": _quantile, "t": _transposed,
-    "as.matrix": _as_matrix, "attributes": _through, "unclass": _unclass, "summary": _summary, "prop.table": _shared, "proportions": _shared, "which": _which}
+    "as.matrix": _as_matrix, "attributes": _through, "unclass": _unclass, "summary": _summary, "prop.table": _shared, "proportions": _shared, "which": _which,
+    "!": _negated, "rep": _repeated}
 # (the builtins of margins.py and this file take tables themselves)
 for _name in ("is.table", "margin.table", "marginSums", "addmargins", "aperm", "xtabs", "ftable", "sweep",
               "as.data.frame.matrix", "is.matrix"):

@@ -1433,7 +1433,7 @@ DOTS = Sym("...")
 
 def _outer_arrays(sess, call, args):
     """outer() with an array or a table among its operands: their elements' product under dim(X), dim(Y)."""
-    dims_, labels, titles, plain, titled = [], [], [], [], False
+    dims_, labels, titles, plain, titled, kept = [], [], [], [], False, False
     for name, v in sorted(args, key=lambda a: a[0] != "X"):
         if name not in ("X", "Y"):
             continue
@@ -1447,6 +1447,7 @@ def _outer_arrays(sess, call, args):
             labels += dn.data if dn is not None else [NULL] * len(attrs["dim"].data)
             titles += own or [""] * len(attrs["dim"].data)
             titled = titled or own is not None
+            kept = kept or dn is not None
         else:
             dims_.append(len(v.data))
             labels.append(attrs.get("names", NULL))
@@ -1456,7 +1457,7 @@ def _outer_arrays(sess, call, args):
     if not isinstance(out, RVector) or set(out.attrs or ()) - {"dim", "dimnames"}:
         raise NotSupported("outer() of an array whose FUN gives this kind of value")
     out = RVector(out.type, out.data, {"dim": RVector("integer", dims_)})
-    if any(e is not NULL for e in labels):
+    if kept or any(e is not NULL for e in labels):
         out.attrs["dimnames"] = RList(labels, {"names": RVector("character", titles)} if titled else None)
     return out
 
@@ -1681,7 +1682,7 @@ def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
     from .base import _cplx_op
     for v in (x, y) if x is NULL or y is not NULL else (x,):
         cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
-        if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None:
+        if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None and "factor" in cls.data:
             err = RError("requires numeric/complex matrix/vector arguments",
                          PLAIN)
             err.frames = ["outer"]

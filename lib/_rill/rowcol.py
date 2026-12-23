@@ -449,8 +449,6 @@ def _set_dimnames(sess, call, x, value):
         raise RError("length of 'dimnames' [%d] must match that of 'dims' [%d]" % (len(given), len(extents)), call)
     out = dict(attrs)
     if not given:
-        if table:
-            raise NotSupported("removing a table's dimnames")
         out.pop("dimnames", None)
         return RVector(x.type, x.data, out)
     if value.attrs and set(value.attrs) - {"names"}:

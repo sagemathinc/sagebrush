@@ -2130,10 +2130,6 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
-  "builtin:is.table": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
-  },
   "builtin:is.matrix": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

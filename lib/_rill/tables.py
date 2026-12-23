@@ -165,7 +165,7 @@ def check_builtin(sess, f, e, args, v):
     if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f and \
             len(v.attrs["dim"].data) == 2:
         return False
-    if v.type == "logical" and name == "which":
+    if v.type == "logical" and name in ("which", "!"):
         return True
     # (R keeps the class of a table of strings in these; Rill's don't: rill-tests/table/test_5.R
     # tab5-kept-class-refused)
