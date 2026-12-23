@@ -6463,7 +6463,8 @@ class Newform:
 
     def coefficient(self, n):
         """The eigenvalue of T_n for positive n."""
-        return self.coefficients([n])[0]
+        # (Sage takes a bytearray here, though not in a list)
+        return self.coefficients([bytes(n) if isinstance(n, bytearray) else n])[0]
 
     def is_cuspidal(self):
         """A newform is a cusp form."""
