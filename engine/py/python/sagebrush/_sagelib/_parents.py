@@ -192,7 +192,8 @@ def parent_of(x):
 
 
 _POLYNOMIALS = (("_sage_poly", "Polynomial"), ("_sage_ff", "Polynomial_ff"), ("_sage_nfpoly", "Polynomial_nf"),
-                ("_sage_rpoly", "PolynomialInexact"), ("_sage_mpoly", "MPolynomial"))
+                ("_sage_rpoly", "PolynomialInexact"), ("_sage_mpoly", "MPolynomial"), ("_sage_tower", "_TowerPolynomial"))
+_TOWER = (("_sage_tower", "_TowerPolynomial"),)
 _FRACTIONS = (("_sage_frac", "FractionFieldElement"), ("_sage_mpoly", "MFraction"))
 _SERIES = (("_sage_series", "Series"),)
 _SEVERAL = (("_sage_mpoly", "MPolynomial"), ("_sage_mpoly", "MFraction"))
@@ -421,7 +422,9 @@ def value_member(R, x):
         if _characteristic(x):
             return False
         if symbolic:
-            if _is_a(x, _POLYNOMIALS) and _is_a(x.base_ring().one(), _NUMBER_FIELD) and not _has_embedding(x.base_ring()):
+            if _is_a(x, _POLYNOMIALS) and _is_a(_one(x.base_ring()), _NUMBER_FIELD) and not _has_embedding(x.base_ring()):
+                return False
+            if _is_a(x, _TOWER) and x.parent()._symbolic and x.degree() > 0:
                 return False
             if hasattr(x, "nrows"):
                 return x.nrows() == x.ncols() and _all_in(x.list(), R)
@@ -483,6 +486,10 @@ def polynomial_member(R, x, B=None):
         return True
     if _apart(R, x):
         return False
+    if hasattr(R, "_symbolic") and hasattr(R, "_inner"):
+        return _tower_member(R, x, B)
+    if _is_a(x, _TOWER):
+        return _tower_in(x, R)
     several = hasattr(R, "ngens") and R.ngens() > 1
     if several and _inexact(B):
         # (Sage's RR['x,y'] has the zero of every ring, and no fraction or series that isn't constant)
@@ -544,6 +551,95 @@ def polynomial_member(R, x, B=None):
     if _characteristic(x) == 1 and _characteristic(B.one()) > 1:
         return False  # (the zero ring's 0)
     return x in B
+
+
+def _tower_in(x, R):
+    """Whether x, a polynomial over a polynomial ring, a field of fractions
+    or SR, is in the ring R: its variable and each of its coefficients are."""
+    if x.degree() <= 0:
+        c, P = _number(x), x.parent()
+        names = _names(P) if P._symbolic else _names(P) | _names(P._inner)
+        return c in R and (x.parent()._symbolic or _is_a(c, _POLYNOMIALS + _FRACTIONS) or bool(names & _names(R)))
+    if x.parent()._symbolic and not getattr(R, "_symbolic", False) and not getattr(R, "_symbolic_ring", False):
+        return False
+    p, q = _characteristic(x), _ring_characteristic(R)
+    if p != q and (p or x.parent()._symbolic or x.parent()._inner.base_ring() is not _ZZ[0]) and not (
+            p and _over_integers(R)):
+        return False
+    return _modules["_sage_poly"].PolynomialRing(_ZZ[0], x.parent().variable_name()).gen() in R and _all_in([_number(c) for c in x.list()], R)
+
+
+def _number(c):
+    """c, or its value when it is a constant of a ring over a ring; a
+    polynomial in several variables as one in those it has."""
+    while _is_a(c, _POLYNOMIALS + _FRACTIONS):
+        if _is_a(c, _FRACTIONS) and c.denominator() == 1:
+            c = c.numerator()
+        elif _layer(c)[0] == "constant":
+            c = _layer(c)[1]
+        else:
+            break
+    if _is_a(c, _SEVERAL) and _is_a(c, _POLYNOMIALS):
+        names, used = [str(v) for v in c.parent().variable_names()], {str(v) for v in c.variables()}
+        if len(used) < len(names):
+            keep = [i for i, v in enumerate(names) if v in used]
+            return _modules["_sage_poly"].PolynomialRing(c.base_ring(), [names[i] for i in keep])(
+                {tuple(e[i] for i in keep) if len(keep) > 1 else e[keep[0]]: k for e, k in c.dict().items()})
+    return c
+
+
+def _over_integers(R):
+    """Whether the numbers under the ring R are the integers."""
+    while hasattr(R, "base_ring") and R.base_ring() is not R and R is not _ZZ[0]:
+        R = R.base_ring()
+    return R is _ZZ[0]
+
+
+def _tower_member(R, x, B):
+    """polynomial_member for a polynomial ring over a polynomial ring, a field
+    of fractions or SR: x is in the base ring, or its coefficients by the
+    variable of R are."""
+    if not hasattr(x, "nrows") and not (_ring_characteristic(R) and getattr(parent_of(x), "_symbolic_ring", False)) and x in B:
+        return True
+    name = R.variable_name()
+    if _is_a(x, _TOWER) and x.parent().variable_name() != name:
+        return _tower_in(x, R)
+    if _is_a(x, _POLYNOMIALS):
+        p, q = _characteristic(x), _ring_characteristic(R)
+        if p != q and not (p and _over_integers(R)) and not (q and _over_integers(x.parent())):
+            return False
+        if not _is_a(x, _SEVERAL):
+            return x.parent().variable_name() == name and _all_in(x.list(), B)
+        names = [str(v) for v in x.parent().variable_names()]
+        if name not in names:
+            return False
+        i, parts = names.index(name), {}
+        rest = _modules["_sage_poly"].PolynomialRing(x.base_ring(), names[:i] + names[i + 1:])
+        for e, c in x.dict().items():
+            e = tuple(e)
+            parts.setdefault(e[i], {})[e[:i] + e[i + 1:] if len(e) > 2 else e[1 - i]] = c
+        return _all_in([rest(d) for d in parts.values()], B)
+    if _is_a(x, _FRACTIONS):
+        n, d = x.numerator(), x.denominator()
+        if not _tower_member(R, n, B) or not d in B:
+            return False
+        d = _number(d)
+        if d == 1:
+            return True
+        d = _parent_QQ()(d) if isinstance(d, int) else d
+        own = not _is_a(n, _SEVERAL) and n.parent().variable_name() == name
+        try:
+            return _all_in([_number(c) / d for c in (n if own else R(n)).list()], B)
+        except TypeError:
+            return False
+    if _is_a(x, _SERIES):
+        return not x._R._laurent and x._prec is None and x._R._name == name and _all_in(x._c, B)
+    if getattr(parent_of(x), "_symbolic_ring", False) and not _ring_characteristic(R):
+        try:
+            return bool(R(x) == x)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return False
+    return False
 
 
 def fraction_member(F, x):
