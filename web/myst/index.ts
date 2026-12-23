@@ -141,15 +141,15 @@ export function inlineText(s: string, noAlt = false): string {
   // (code spans, `...`, kept as written: set aside as placeholders (\u0000 n \u0000) while the Markdown around them,
   // emphasis around a code span included, is read, then put back, their backticks dropped)
   const code: string[] = [];
-  let t = codeSpans(s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim(), code)
+  let t = codeSpans(s.replace(/[\u0000\u0001]/g, "").replace(/\s+/g, " ").trim(), code)
     // (math, $...$ or $$...$$, likewise kept as written, dollars included: "$x<y$" is no tag, "$a*b*c$" no emphasis)
     .replace(/\$\$[^$]+\$\$|\$(?![\s$])[^$]*?[^\s\\$]\$|\$[^\s$]\$/g, (m) => `\u0000${code.push(m) - 1}\u0000`);
   if (noAlt) {
     // (a picture as CommonMark reads one: its address without spaces unless in <...> (one level of parentheses; read
-    // once, no backtracking into it), then an optional title; then a link or emphasis it leaves empty, dropped too)
-    const n = t.length;
-    t = t.replace(/!\[[^[\]]*\]\( ?(?:<[^<>]*>|(?=((?:[^()\s]|\([^()\s]*\))*))\1)(?: (?:"[^"]*"|'[^']*'|\([^()]*\)))? ?\)/g, "");
-    if (t.length < n) t = t.replace(/\[ ?\]\((?:[^()]|\([^()]*\))*\)/g, "").replace(/(\*{1,3}|_{1,3}) ?\1/g, "");
+    // once, no backtracking into it), then an optional title; then a link or emphasis it leaves empty, dropped too: where
+    // one was is marked (\u0001) until the end, so a "**" or "__" of the text's own stays)
+    t = t.replace(/!\[[^[\]]*\]\( ?(?:<[^<>]*>|(?=((?:[^()\s]|\([^()\s]*\))*))\1)(?: (?:"[^"]*"|'[^']*'|\([^()]*\)))? ?\)/g, "\u0001")
+      .replace(/\[( ?\u0001(?: ?\u0001)* ?)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/(^|[\s\p{P}\u0001])(\*{1,3}|_{1,3})(\u0001(?: ?\u0001)*)\2(?=$|[\s\p{P}\u0001])/gu, "$1$3");
   }
   t = t
     // (a link or picture: its text; brackets inside it end the try at once; its address may hold one level of
@@ -161,8 +161,10 @@ export function inlineText(s: string, noAlt = false): string {
     .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?\/?>/g, "")
     // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("C* overview",
     // "*nix"), an _ inside a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
-    .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}])/gu, "$1$3");
-  return (noAlt ? t.replace(/ {2,}/g, " ") : t).replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[+n]).trim();
+    .replace(/(^|[\s\p{P}\u0001])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}\u0001])/gu, "$1$3");
+  t = (noAlt ? t.replace(/\u0001/g, "").replace(/ {2,}/g, " ") : t).replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[+n]);
+  // (pictures alone with a space between them: a caption of that space, which numbers its figure)
+  return t.trim() || (noAlt && t ? " " : "");
 }
 // a :name: as docutils keeps it: lower case, its spaces one (fully_normalize_name); a reference finds it in any case
 export const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
@@ -530,7 +532,12 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
   let anchors = 0;
   const label = (lab: string | undefined, kind: string, display: string, cell: string, o: Occurrence, number = o.number) => {
     if (!lab) return;
-    if (idx.labels.has(lab) || idx.ambiguous.has(lab)) { o.dup = lab; return; }
+    if (idx.labels.has(lab) || idx.ambiguous.has(lab)) {
+      o.dup = lab;
+      // (a table's or figure's own name, a (label)= naming nothing before it: neither, as docutils has it)
+      if (has(NUMREF, kind) && idx.labels.get(lab)?.kind === "label") { idx.labels.delete(lab); idx.ambiguous.add(lab); }
+      return;
+    }
     o.anchor = ++anchors;
     // (the number apart from the display only for what {numref} reads it from: a table, a figure)
     idx.labels.set(lab, { kind, display, cell, anchor: o.anchor, ...(number && has(NUMREF, kind) ? { number } : {}) });
@@ -695,8 +702,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
             // paragraph, read as text)
             const caption = inlineText(d.name === "table" ? d.arg : d.body.trim().split(/\n[ \t]*\n/)[0] ?? "", true);
             if (caption) o.number = bump(d.name);
-            label(lab, d.name, caption || lab || "", cell, o);
-            for (const b of before) label(b.lab, d.name, caption || b.lab, cell, b.o, o.number);
+            label(lab, d.name, caption.trim() || lab || "", cell, o);
+            for (const b of before) label(b.lab, d.name, caption.trim() || b.lab, cell, b.o, o.number);
             // (one object given a name twice, by its :name: and a target above it or by two targets: neither one
             // resolves, as in jupyter-book)
             const own = new Set([...(lab && o.anchor ? [lab] : []), ...before.filter((b) => b.o.anchor).map((b) => b.lab)]);
