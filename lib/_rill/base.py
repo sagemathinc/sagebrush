@@ -281,9 +281,7 @@ def _dbl_op(op, a, b):
         return _dbl_mod(a, b)
     if op == "%/%":
         # (R 4.5.3: NaN in, NaN out; a zero divisor or an infinite dividend gives a signed Inf, NaN when both are
-        # zero or both infinite; an infinite divisor gives 0, or -1 for opposite signs; else the floor of
-        # (a - a %% b) / b, taken in 80-bit extended precision and rounded to double, so 1 %/% 0.1 is 9, as 1 %% 0.1
-        # is 0.1 short of 1, and 10.2 %/% 2.8 is 3; Inf when a/b overflows)
+        # zero or both infinite; an infinite divisor gives 0, or -1 for opposite signs)
         if a != a or b != b:
             return math.nan
         if b == 0 or math.isinf(a):
@@ -292,121 +290,43 @@ def _dbl_op(op, a, b):
             return math.copysign(math.inf, a) * math.copysign(1.0, b)
         if math.isinf(b):
             return 0.0 if a == 0 or (a > 0) == (b > 0) else -1.0
-        if math.isinf(a / b):
-            return a / b
         return _dbl_intdiv(a, b)
     raise NotSupported("operator %s" % op)
 
 
 def _dbl_mod(a, b):
-    """R's %% of two doubles (R 4.5.3 on x86-64): NaN for a NaN, an infinite dividend or a zero divisor; by an infinite
-    divisor, the dividend when its sign is the divisor's (a zero keeping its own sign), else the divisor; NaN when a/b
-    overflows. A divisor beyond 2^63 in size and larger than the dividend gives the dividend, or the dividend plus the
-    divisor when the signs differ (so 1.1 %% -1e300 is -1e300; a zero dividend keeps its sign there, (-0) %% 1e300 being -0, any other zero
-    result being +0). Otherwise, with q = floor(a/b) in double, t = a - q*b and then t - floor(t/b)*b, each step in
-    80-bit extended precision (so 1 %% 0.1 is 0.1 short of 1 and 1e-300 %% -1 is 0), a zero result being +0."""
+    """x %% y of two doubles: x - y * floor(x / y) (?Arithmetic), exact and rounded once, a zero being +0.  R 4.5.3's last
+    digits can be others (design/rill.md section 14).  NaN for a NaN, an infinite x or y = 0; by an infinite y, x when
+    its sign is y's or it is 0, else y (R 4.5.3)."""
     if a != a or b != b or b == 0 or math.isinf(a):
         return math.nan
     if math.isinf(b):
         return a if a == 0 or (a > 0) == (b > 0) else b
-    if math.isinf(a / b):
-        return math.nan
-    if abs(b) > _TWO63 and abs(a) < abs(b):
-        r = math.fmod(a, b)
-        if r != 0 and (r < 0) != (b < 0):
-            r = _x_double(_x_add(_x_of(r), _x_of(b)))
-        return r if r != 0 or a == 0 else 0.0
-    if _exact_ints(a, b):
-        return float(int(a) % int(b))
-    nb, eb = _x_of(b)
-    t = _x_add(_x_of(a), _x_round(-math.floor(a / b) * nb, eb))
-    j = _x_floor(_x_div(t, (nb, eb)))
-    r = _x_double(_x_add(t, _x_round(-j * nb, eb)))
-    return r if r != 0 else 0.0
+    # (C's fmod is exact: x less a whole number of y's, with x's sign and smaller than y (ISO C17, 7.12.10.1, F.10.7.1);
+    # one more y, where the signs differ, is the only step that rounds)
+    r = math.fmod(a, b)
+    if r == 0:
+        return 0.0
+    return r if (r < 0) == (b < 0) else r + b
 
 
 def _dbl_intdiv(a, b):
-    """R's %/% of finite doubles with a finite quotient (R 4.5.3 on x86-64), with q = a/b in double: floor(q) when |q|
-    passes 2^63; the floor of the 80-bit quotient when |q| < 1 (so -1e-300 %/% 1e300 is -1, though q is -0 in double);
-    otherwise floor(q) plus the floor of t/b, where t = a - floor(q)*b, each step in 80-bit extended precision, as %%
-    corrects its remainder (so 1 %/% 0.1 is 9, 1 being just under ten 0.1s, and 10.2 %/% 2.8 is 3)."""
-    if _exact_ints(a, b):
-        return float(int(a) // int(b))
-    if abs(a / b) > _TWO63:
-        return float(math.floor(a / b))
-    nb, eb = _x_of(b)
-    if abs(a / b) < 1:
-        return float(_x_floor(_x_div(_x_of(a), (nb, eb))))
-    fq = math.floor(a / b)
-    t = _x_add(_x_of(a), _x_round(-fq * nb, eb))
-    return float(fq + _x_floor(_x_div(t, (nb, eb))))
+    """x %/% y of two finite doubles, y nonzero: floor(x / y) (?Arithmetic) of the exact quotient, rounded once."""
+    q = a / b
+    if math.isinf(q):
+        return q
+    f = math.floor(q)
+    if f != q:
+        # (the exact quotient lies between the same two whole numbers: these are doubles, and rounding keeps order)
+        return float(f)
+    if math.fmod(a, b) == 0:
+        return q + 0.0  # (the quotient is whole; never -0)
+    # (rounded to a whole number that it isn't: 1 %/% 0.1 is 9, 0.1 being a little more than a tenth)
+    (n1, d1), (n2, d2) = a.as_integer_ratio(), b.as_integer_ratio()
+    return float(n1 * d2 // (n2 * d1))
 
 
 _TWO63 = 2.0 ** 63
-_TWO53 = 2.0 ** 53
-
-
-def _exact_ints(a, b):
-    """Whole-number operands exact in a double: the extended-precision steps of %% and %/% are then exact too."""
-    return a == int(a) and b == int(b) and abs(a) <= _TWO53 and abs(b) <= _TWO53
-
-
-# x86's 80-bit extended precision, as R's %% and %/% use it: a value is (n, e) for n * 2^e, n an integer of at most 64
-# bits after each rounding (ties to even); every value these form from doubles is in its exponent range.
-
-def _x_of(x):
-    """A double as (n, e), exactly."""
-    m, e = math.frexp(x)
-    return int(m * 9007199254740992.0), e - 53
-
-
-def _x_round(n, e, sticky=False):
-    """n * 2^e rounded to a 64-bit significand; sticky says a nonzero part below n was already dropped."""
-    neg = n < 0
-    if neg:
-        n = -n
-    sh = n.bit_length() - 64
-    if sh > 0:
-        q = n >> sh
-        rem, half = n - (q << sh), 1 << (sh - 1)
-        if rem > half or (rem == half and (sticky or q & 1)):
-            q += 1
-        n, e = q, e + sh
-    return (-n if neg else n), e
-
-
-def _x_add(x, y):
-    """x + y, rounded."""
-    (n1, e1), (n2, e2) = x, y
-    if e1 < e2:
-        return _x_round(n1 + (n2 << (e2 - e1)), e1)
-    return _x_round((n1 << (e1 - e2)) + n2, e2)
-
-
-def _x_div(x, y):
-    """x / y, rounded (y nonzero)."""
-    (n1, e1), (n2, e2) = x, y
-    num, den = abs(n1), abs(n2)
-    s = max(0, 66 + den.bit_length() - num.bit_length())
-    q, rem = divmod(num << s, den)
-    if (n1 < 0) != (n2 < 0):
-        q = -q
-    return _x_round(q, e1 - e2 - s, rem != 0)
-
-
-def _x_floor(x):
-    """The floor of x, an integer."""
-    n, e = x
-    return n << e if e >= 0 else n >> -e
-
-
-def _x_double(x):
-    """x rounded to the nearest double (Python's integer division rounds correctly, subnormals too); Inf past the top."""
-    n, e = x
-    try:
-        return float(n << e) if e >= 0 else n / (1 << -e)
-    except OverflowError:
-        return math.inf if n > 0 else -math.inf
 
 
 def _factor_kind(v):

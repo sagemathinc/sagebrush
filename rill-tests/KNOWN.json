@@ -1670,6 +1670,61 @@
    "reason": "R gives a date that has wrapped round where a year passes the largest integer; Rill refuses it (A5: dates)",
    "sha256": "726724aae95e1833c662944ee72e1e1ecfa43f3197c28948f7db33bc5db51d1b"
   },
+  "rill-tests/arith/test_10.R#mod-loss": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "f1c720734cd71a55cd8f22e0a34cb32bbd0c01e458a8ab1527a353e59618a434"
+  },
+  "rill-tests/arith/test_10.R#mod-tiny-negative": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "04852fce739e8689ab79c2896326b7f3d4b98e43ea227fe08e6ad052e1f96207"
+  },
+  "rill-tests/arith/test_10.R#mod-quotient-overflow-rest": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "169a6b12a9001e0aa62dc5912892e4af90c6717a2497bda79911c0cf2dfca752"
+  },
+  "rill-tests/arith/test_10.R#mod-last-digits": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "cb2e3fe5f45b036275eba4bd6c98fa983f76eac0d5d8c69b16b076147098ecfe"
+  },
+  "rill-tests/arith/test_10.R#mod-many": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "6018d7b91f8228dbaf31108fe6377bbcdef80de8cef96a7708fc91c5f590cbfa"
+  },
+  "rill-tests/arith/test_2.R#mod-nonfinite": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "3f9885df9732dc2321581ad67d5ff720c7ce6a9a912b4f4b8912084fd69a636b"
+  },
+  "rill-tests/arith/test_2.R#intdiv-extended-precision": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "60005158af22ac14c08bfcd818e29507f677149c74bb1212e26dcf3462401b3a"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "105cf2a349bf0415a4369bb7371d61dab6066def4b527be47ceb844b516a1a0d"
+  },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "c45233800f6245fe45336a4e01da52c2a5581b4819fa80d61092035a5b8fd416"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63-dividend-larger": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "d6c6462585c955089ca6a9d584573094c5a74bea5d41d90eabb734489cfe00e9"
+  },
+  "rill-tests/arith/test_2.R#mod-extended-ties-to-even": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "afe14e2c9ee6615f8f4daa18d8dcb9450294415645fc99a1e12a4403b7252190"
+  },
   "rill-tests/env/test_10.R#order-attached-made-again": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
@@ -1684,6 +1739,11 @@
    "class": "r-inexact",
    "reason": "R's comparison of the two widths fails for a penalty near the largest integer; Rill's is in whole numbers (documented deviation, design/rill.md section 14)",
    "sha256": "c8bc58fa017ff308284d6614664b75958d8185fc0b273dc724fc2cd43d39b168"
+  },
+  "rill-tests/arith/test_10.R#mod-by-one": {
+   "class": "r-inexact",
+   "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
+   "sha256": "103f4312fa4624a9d848089ae75dd0f3a02d11c81f3b38d32c7caa55bf5a010b"
   }
  },
  "format": 1
