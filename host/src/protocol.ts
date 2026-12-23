@@ -119,8 +119,8 @@ export class WrapContextError extends Error {}
 function field(s: string, what: string, max = 256): Uint8Array {
   if (typeof s !== "string" || s.length === 0 || s.length > max) throw new WrapContextError(`${what}: 1 to ${max} characters`);
   if (/[\u0000-\u001f\u007f]/.test(s)) throw new WrapContextError(`${what}: no control characters`);
-  // (a lone surrogate would be encoded as U+FFFD: two different texts, one encoding)
-  if (!s.isWellFormed()) throw new WrapContextError(`${what}: not well-formed Unicode`);
+  // (with the u flag a pair is one character, so only a lone surrogate matches; it would be encoded as U+FFFD: two different texts, one encoding)
+  if (/\p{Surrogate}/u.test(s)) throw new WrapContextError(`${what}: not well-formed Unicode`);
   return te.encode(s);
 }
 
@@ -133,7 +133,7 @@ const KNOWN_ALGS = new Set<number>(Object.values(WRAP_ALGS));
  *  fixed order (so no two contexts encode alike): the label, the wrap format's byte (WRAP_ALGS), the purpose, the
  *  version and the generation as 4-byte big-endian integers, and the rest as text.
  *  Throws WrapContextError for a context that isn't well formed: never a wrap under a partial context. */
-export function wrapAad(ctx: WrapContext, alg: number = WRAP_ALGS.AES256GCM_V1): Uint8Array {
+export function wrapAad(ctx: WrapContext, alg: number = WRAP_ALGS.AES256GCM_V1): Uint8Array<ArrayBuffer> {
   if (!KNOWN_ALGS.has(alg)) throw new WrapContextError(`alg: unknown wrap format ${alg}`);
   if (!PURPOSES.includes(ctx.purpose)) throw new WrapContextError(`purpose: one of ${PURPOSES.join(", ")}`);
   if (!KEY_KINDS.includes(ctx.key?.kind)) throw new WrapContextError(`key.kind: one of ${KEY_KINDS.join(", ")}`);
@@ -163,7 +163,7 @@ export async function wrapKey(wrapping: CryptoKey, ctx: WrapContext, key: Uint8A
   const alg = WRAP_ALGS.AES256GCM_V1;
   aes256(wrapping);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(ctx, alg) }, wrapping, key));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(ctx, alg) }, wrapping, key as BufferSource));
   const out = new Uint8Array(1 + 12 + ct.length);
   out[0] = alg; out.set(iv, 1); out.set(ct, 13);
   return out;

@@ -473,7 +473,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
     // whose sign-in was confirmed recently (fresh auth); read with the session alone
-    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([A-Za-z0-9_.-]{1,128})$/);
+    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
       if (!freshCovers(who.reauthMs)) return freshRefusal();
@@ -482,9 +482,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 4 << 10 });
       let b: Record<string, unknown>;
       try {
-        b = fields(JSON.parse(text), ["key_id", "epoch", "wrapped", "commit", "signer", "sig"], "volume key");
+        b = fields(JSON.parse(text), ["key_gen", "recipient_kind", "recipient_id", "alg", "sealed", "commitment", "signer", "sig"], "volume key");
       } catch {
-        return err(400, "invalid", { message: "send {key_id, epoch, wrapped, commit, signer, sig}" });
+        return err(400, "invalid", { message: "send {key_gen, recipient_kind, recipient_id, alg, sealed, commitment, signer, sig}" });
       }
       return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
     }

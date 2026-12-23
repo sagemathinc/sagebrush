@@ -21,11 +21,14 @@ export const LABELS = Object.freeze({
   docPresence: "sagebrush.e2e.doc.presence.v1",
   // ---- a document key generation's CEK, wrapped under K_wrap[e] for its declaration: the wrapping's AAD (doc-cek.ts)
   docCekWrap: "sagebrush.e2e.doc.cek-wrap.v1",
-  // ---- a storage volume's master key (sb cloud), wrapped under K_wrap[e]: the wrapping's AAD, and the signed bytes of
-  // a device's PUT of one (spelled in volume-key.mjs, the server's and the client's)
+  // ---- a storage volume's master key: the signed bytes of a device's PUT of one wrap, and the key's commitment
+  // (spelled in volume-key.mjs, the server's and the client's; the wrap's own AAD is host/src/protocol.ts's wrapAad)
+  volumeKeyRowPut: "sagebrush.e2e.volume-key-row.put.v1",
+  volumeKeyCommit: "sagebrush.e2e.volume.key-commit.v1",
+  // (retired before any client used them: the first encoding of that wrap and of its PUT. Never opened or signed, and
+  //  kept here so that neither label is given another meaning)
   volumeKeyWrap: "sagebrush.e2e.volume.key-wrap.v1",
   volumeKeyPut: "sagebrush.e2e.volume-key.put.v1",
-  volumeKeyCommit: "sagebrush.e2e.volume.key-commit.v1",
   // ---- the key chain's (keys and devices, §11.1 and §11.2): here so that one table covers every label
   keyring: "sagebrush.keyring.v1",
   kemPop: "sagebrush.kem-pop.v1",

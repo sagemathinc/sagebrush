@@ -28,6 +28,7 @@
     "web/workspace/fleet-verify.ts",
     "web/agents/fleet/page.ts",
     "web/workspace/e2e/index.ts",
+    "web/workspace/e2e/volume-wrap.ts",
     "web/workspace/agent-ui.ts",
     "web/workspace/agent-relay.ts",
     "web/workspace/agent-canon.ts",
