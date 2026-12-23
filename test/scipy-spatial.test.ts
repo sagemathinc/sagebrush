@@ -5,12 +5,20 @@ import { readFileSync } from "node:fs";
 
 const cli = __dirname + "/../src/cli.js";
 const cases = __dirname + "/../../test/scipy_spatial_cases";
+const edgeCases = __dirname + "/../../test/scipy_spatial_edge_cases";
 
 test("scipy.spatial distances and trees match the pinned SciPy 1.18.1 rows", () => {
   const want = readFileSync(cases + ".expected", "utf8").split("\n");
   const got = execFileSync(process.execPath, [cli, cases + ".py"], { encoding: "utf8" }).split("\n");
   for (let i = 0; i < Math.max(want.length, got.length); i++)
     assert.equal(got[i], want[i], "spatial output line " + (i + 1));
+});
+
+test("scipy.spatial with missing values, zero weights and narrow integers matches the pinned SciPy 1.18.1 rows", () => {
+  const want = readFileSync(edgeCases + ".expected", "utf8").split("\n");
+  const got = execFileSync(process.execPath, [cli, edgeCases + ".py"], { encoding: "utf8" }).split("\n");
+  for (let i = 0; i < Math.max(want.length, got.length); i++)
+    assert.equal(got[i], want[i], "spatial edge output line " + (i + 1));
 });
 
 test("spatial loads lazily and names unavailable sparse and structured outputs", () => {
