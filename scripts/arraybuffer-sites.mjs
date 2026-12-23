@@ -361,8 +361,11 @@ export const GENERATED = {
   "build/cli/lib-meta.gen.js": {
     generator: "scripts/build-cli.mjs",
     inputs: {
+      "scripts/agents-notices.mjs":
+        "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
+
       "scripts/build-cli.mjs":
-        "7609a780df07247186697afc001d9e946c77c7f63f3ca32c34f95f91e1b59b3e",
+        "502484341acfc3afb6aa98abc80fb7a37cc2524ab8090f518c76fd0f0cf7fc5a",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
@@ -377,7 +380,7 @@ export const GENERATED = {
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "33761e8587428d9b0ae65fc9ab9847397d20ff23fc92dd321700116888c9b06e",
+        "24191478100772e8d8f0acb60d46412153fbd81182b7afbeb0a84632ac6f1fb4",
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",
@@ -1174,8 +1177,39 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
       if (!ts.isSourceFile(encNode)) walk(encNode);
       return sha([...parts].sort().join(" ")).slice(0, 16);
     };
+    // the fingerprint a site entry is bound to: its declaration's, but for a site whose declaration is the module
+    // itself (top-level code, or an anonymous function passed at top level, as numpy.ts's fn("frombuffer", (..) =>
+    // ..) inside newBuiltinModule's callback), the innermost function around it (or else its top-level statement)
+    // plus that code's syntactic context. The module's fingerprint is the whole file's text, so any edit anywhere
+    // in the file moved it (coordinator's ruling, Dec 21 2026). The context is, for each ancestor up to the file:
+    // its kind, the path child's index, and the text of its other children except functions passed beside it;
+    // for a statement list or a class or object body, its kind alone (no index, no siblings), else an edit anywhere
+    // in the enclosing module callback would move it again. Still fail-closed: an edit to that function or statement
+    // moves it, and identical callbacks in different places (buffers.map(f), chunks.map(f)) are bound apart, so
+    // swapping them stales both entries (Codex HOLD, Dec 21 2026).
+    const LIST = (x) => ts.isSourceFile(x) || ts.isBlock(x) || ts.isModuleBlock(x) || ts.isCaseBlock(x) || ts.isCaseClause(x) || ts.isDefaultClause(x) || ts.isClassLike(x) || ts.isObjectLiteralExpression(x);
+    const siteDeclOf = (n, encNode) => {
+      const fp = idOf(encNode).fp;
+      if (!ts.isSourceFile(encNode)) return fp;
+      let x = n.parent;
+      while (x && !ts.isSourceFile(x) && !isFunctionLike(x)) x = x.parent;
+      if (!x || ts.isSourceFile(x)) for (x = n; x.parent && !ts.isSourceFile(x.parent); x = x.parent);
+      const parts = [rel, isFunctionLike(x) ? "<module> function" : "<module> statement", norm(x, sf)];
+      for (let c = x, a = x.parent; a; c = a, a = a.parent) {
+        const kids = [];
+        ts.forEachChild(a, (k) => void kids.push(k));
+        if (LIST(a)) parts.push(ts.SyntaxKind[a.kind]);
+        else {
+          parts.push(ts.SyntaxKind[a.kind] + " " + kids.indexOf(c));
+          for (const k of kids) if (k !== c && !isFunctionLike(k)) parts.push(norm(k, sf));
+        }
+      }
+      return sha(parts.join("\n")).slice(0, 16);
+    };
     const push = (n, encNode, r) => {
-      records.push({ key: curKey, file: rel, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, decl: idOf(encNode).fp, ...r });
+      const decl = idOf(encNode).fp;
+      const site = siteDeclOf(n, encNode);
+      records.push({ key: curKey, file: rel, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, decl, ...(site !== decl ? { siteDecl: site } : {}), ...r });
     };
     const typeStr = (n) => checker.typeToString(checker.getTypeAtLocation(n), undefined, ts.TypeFormatFlags.NoTruncation).slice(0, 120);
     const kindAt = (n) => {

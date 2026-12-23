@@ -51,7 +51,7 @@ const one = (c: any, text: string) => {
 // (train-16, r9, r10) the tracked tree only: each kind of reference into build/, built and not
 const GEN = "scripts/build-cli.mjs";
 const LM = "build/cli/lib-meta.gen.js";
-const GEN_INPUTS: { path: string; text: string }[] = ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
+const GEN_INPUTS: { path: string; text: string }[] = ["scripts/agents-notices.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
 const GEN_FILES = Object.fromEntries(GEN_INPUTS.map((i) => [i.path, i.text]));
 const LIB_META = 'globalThis.__SAGEBRUSH_BUILD_ID__ = "b";\nglobalThis.__SAGEBRUSH_VERSION__ = "v";\nglobalThis.__SAGEBRUSH_NOTICES__ = [];\n';
 const FX_OPTS = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
@@ -207,7 +207,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
   const want = S.GENERATED[LM].inputs;
   assert.deepEqual(S.inputShas(GEN_INPUTS), want, "the tracked closure is the reviewed one");
   assert.equal(S.generatorContract(GEN_INPUTS, GEN, LM), null, "the tracked generator holds the contract");
-  const main = GEN_INPUTS[0].text;
+  const main = GEN_FILES[GEN];
   const frag = main.split("\n").find((l: string) => l.includes('"lib-meta.gen.js"'))!;
   const withText = (path: string, text: string) => GEN_INPUTS.map((i) => (i.path === path ? { path, text } : i));
   const edit = (from: string, to: string, path = GEN) => {
@@ -261,7 +261,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     writeFileSync(join(dir, GEN), `import "./extra.mjs";\n${main}`);
     writeFileSync(join(dir, "scripts/extra.mjs"), 'import "./deeper.mjs";\n');
     const c = S.generatorClosure(dir, GEN);
-    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"]);
+    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/agents-notices.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"]);
     assert.deepEqual(c.missing, ["scripts/deeper.mjs"]);
     // an input that's a link into build/ is missing, never read
     mkdirSync(join(dir, "build"));
@@ -283,7 +283,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     ["one text", { ...want, "scripts/build-id.mjs": zero }, /its generator changed \(scripts\/build-id\.mjs: sha256 0{64}, reviewed [0-9a-f]{64}\)/],
     ["a new file", { ...want, "scripts/extra.mjs": zero }, /its generator changed \(scripts\/extra\.mjs: sha256 0{64}, reviewed none\)/],
     ["a file gone", without, /its generator changed \(scripts\/build-id\.mjs: sha256 none, not in the closure, reviewed [0-9a-f]{64}\)/],
-    ["no hashes", null, /its generator changed \(scripts\/build-cli\.mjs: sha256 none/],
+    ["no hashes", null, /its generator changed \(scripts\/agents-notices\.mjs: sha256 none/],
     ["a file named as an object's own method", { ...want, constructor: zero }, /its generator changed \(constructor: sha256 0{64}, reviewed none\)/],
   ];
   for (const [name, input_sha256, re] of changed) assert.match(G.generatedProblems(cur({ input_sha256 }))[0].detail, re, name);
@@ -826,4 +826,46 @@ test("E1.1: typescript-api is named only by the gates' scripts and their tests (
   const lock = readFileSync(join(ROOT, "pnpm-lock.yaml"), "utf8");
   assert.match(lock, /typescript@5\.9\.3:\n {4}resolution: \{integrity: sha512-jl1vZzPDinLr9eUt3J\/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==\}/);
   assert.doesNotMatch(lock.slice(lock.indexOf("  typescript@5.9.3:")).split("\n\n")[0], /requiresBuild/);
+});
+
+test("a module-level site's entry is bound to its own function and syntactic context, not the whole file: an edit elsewhere (even in the same module callback) leaves it; an edit to the function, or swapping two identical callbacks between statements, stales it (coordinator's ruling and Codex HOLD, Dec 21 2026)", () => {
+  // (numpy.ts's shape: an anonymous function passed at top level, so the site's declaration is the module)
+  const fn = "const reg: Record<string, Function> = {};\nconst fn = (n: string, f: Function) => { reg[n] = f; };\n";
+  const site = 'fn("frombuffer", (raw: Uint8Array, n: number) => { const dv = new DataView(raw.buffer, raw.byteOffset, n); return dv; });\n';
+  const top = "export const top = new Uint8Array(4);\n";
+  const base = fixture({ "src/runtime/m.ts": fn + site + top });
+  const other = fixture({ "src/runtime/m.ts": fn + "export const unrelated = 1;\n" + site + top });
+  const own = fixture({ "src/runtime/m.ts": fn + site.replace("return dv;", "dv.setUint8(0, 1); return dv;") + top });
+  const dv = (c: any) => one(c, ":: new DataView");
+  const u8 = (c: any) => one(c, "new Uint8Array ( 4 )");
+  const stale = (c: any, key: string, decl: string) => G.classify(c, { lib: Object.fromEntries([...c.libs.keys()].map((k) => [k, { class: "no-new-store", reason: "fixture" }])), sites: { [key]: { decl, class: "view", reason: "old" } }, deltas: [], derived: {} }, {}).problems.some((p: any) => p.problem === "stale" && p.key === key);
+  assert.ok(dv(base).siteDecl && dv(base).siteDecl !== dv(base).decl, "a module-level site has its own binding");
+  assert.notEqual(dv(base).decl, dv(other).decl, "the module's fingerprint moves with any edit (why the binding changed)");
+  assert.equal(dv(other).siteDecl, dv(base).siteDecl, "an unrelated edit leaves the site's binding");
+  assert.equal(u8(other).siteDecl, u8(base).siteDecl, "a top-level statement's binding is its own text too");
+  assert.ok(!stale(other, dv(other).key, dv(base).siteDecl), "the old approval still holds after an unrelated edit");
+  assert.notEqual(dv(own).siteDecl, dv(base).siteDecl, "an executable edit to the site's own function moves it");
+  assert.ok(stale(own, dv(own).key, dv(base).siteDecl), "and the old approval is rejected (fail-closed)");
+  // numpy.ts's whole shape: the registration inside one big module callback; an edit to a sibling registration leaves it
+  const mod = (other: string) => fixture({ "src/runtime/m.ts": fn + "declare function newMod(f: (m: unknown) => void): void;\nnewMod((m) => {\n" + site + other + "});\n" });
+  const inMod = dv(mod('fn("other", () => 1);\n'));
+  assert.ok(inMod.siteDecl && inMod.siteDecl !== inMod.decl);
+  assert.equal(dv(mod('fn("other", () => 2);\nconst more = 3;\n')).siteDecl, inMod.siteDecl, "a sibling's edit in the same callback leaves it");
+  // the swap witness: identical callbacks in two statements, reviewed differently; swapping the statements stales both
+  const decls = "declare const buffers: ArrayBuffer[];\ndeclare const chunks: number[];\ndeclare function sink(x: unknown): void;\n";
+  const sa = "sink(buffers.map((x) => new Uint8Array(x)));\n";
+  const sb = "sink(chunks.map((x) => new Uint8Array(x)));\n";
+  const before = fixture({ "src/runtime/w.ts": decls + sa + sb });
+  const after = fixture({ "src/runtime/w.ts": decls + sb + sa });
+  const occ = (c: any) => at(c, ":: new Uint8Array ( x )").sort((p: any, q: any) => p.key.localeCompare(q.key));
+  assert.equal(occ(before).length, 2);
+  const [b0, b1] = occ(before);
+  const [a0, a1] = occ(after);
+  assert.ok(b0.siteDecl && b1.siteDecl && b0.siteDecl !== b1.siteDecl, "identical callbacks in different statements are bound apart");
+  assert.equal(a0.key, b0.key);
+  assert.ok(stale(after, a0.key, b0.siteDecl) && stale(after, a1.key, b1.siteDecl), "after the swap, both old approvals are rejected");
+  assert.ok(!stale(before, b0.key, b0.siteDecl) && !stale(before, b1.key, b1.siteDecl), "(and both hold before it)");
+  // (a site inside a named declaration keeps that declaration's fingerprint: no siteDecl)
+  const named = fixture({ "src/runtime/n.ts": "export function f(n: number) { return new Uint8Array(n); }\n" });
+  assert.equal(one(named, "new Uint8Array ( n )").siteDecl, undefined);
 });
