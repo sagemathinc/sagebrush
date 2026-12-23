@@ -130,6 +130,11 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_limits.py ::  :: ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ...) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "the expected output of a docstring example, not a cap"
+ },
  "lib/_limits.py ::  :: and subtract like any number. Memory guards are not limits of this module #0": {
   "class": "none",
   "owner": "finite fields + configuration"

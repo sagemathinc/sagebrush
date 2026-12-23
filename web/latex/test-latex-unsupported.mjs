@@ -193,6 +193,67 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     "each mark on its name, in an option'd, spaced list, and on the command", pl);
 }
 
+// ---- an environment ended by another's \end, or never ended (#19368): LaTeX stops ("\begin{itemize} on input line 3
+//      ended by \end{itemise}"), so check says so, at the \end, with the \begin's line; a matched one, a user
+//      environment wrapping another, and one begun in a brace group say nothing
+{
+  const said = (body, pre = "") => {
+    const text = doc(pre, body), r = new Engine({}).update(text, {});
+    const res = checkResult("e.tex", text, { outcome: "ok", beamer: false, problems: classify(r.problems, NAMES), frames: [], sage: [] }, []);
+    return res.problems.map((p) => [p.line, p.severity, p.message]);
+  };
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const a = said("\\begin{itemize}\n\\item a\n\\end{itemise}");
+  check(eq(a, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{itemise}: LaTeX stops here (\\end{itemize} expected)"]]), "\\end{itemise} for \\begin{itemize}: an error at the \\end", a);
+  const b = said("\\begin{itemize}\n\\item a\n\\end{enumerate}");
+  check(eq(b, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{enumerate}: LaTeX stops here (\\end{itemize} expected)"]]), "\\end{enumerate} for \\begin{itemize}: an error", b);
+  const c = said("\\begin{itemize}\n\\item a");
+  check(eq(c, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{document}: LaTeX stops here (a missing \\end{itemize})"]]), "\\begin{itemize} never ended: an error at \\end{document}", c);
+  const ok = said("\\begin{itemize}\n\\item a\n\\begin{enumerate}\\item b\\end{enumerate}\n\\end{itemize}\n\\begin{center}x\\end{center}");
+  check(eq(ok, []), "matched environments, nested: nothing said", ok);
+  const user = said("\\begin{foo}\\item a\\end{foo}", "\\newenvironment{foo}{\\begin{itemize}}{\\end{itemize}}\n");
+  check(eq(user, []), "a user environment whose end code ends the one its begin code began: nothing said", user);
+  const brace = said("{\\begin{itemize}\\item a}\n\\end{itemize}");
+  check(eq(brace, []), "begun in a brace group (beamer's \\only<1>{\\begin{x}}): not compared", brace);
+  // (a theme's verbatim command the preview doesn't know, its argument read as code: from there on, not compared)
+  const verb = said("\\begin{itemize}\n\\item \\myverb{\\begin{center}}\n\\end{itemize}");
+  check(eq(verb.filter((p) => /ended by/.test(p[2])), []), "an \\begin in an unknown command's braces: not compared after it", verb);
+  // (the review's round 1: documents pdfLaTeX compiles say nothing; the ones it rejects are said)
+  const ended = (list) => list.filter((p) => /ended by/.test(p[2]));
+  for (const [body, pre, what] of [
+    ["\\verb |Use \\begin{itemize}|", "", "\\verb with a space before its delimiter: verbatim"],
+    ["\\code|\\begin{itemize}|", "\\newcommand{\\code}{\\verb}\n", "\\verb reached through a macro: verbatim"],
+    ["\\begin{center}\n\\begin{verbatim}\n\\end {verbatim}\n\\end{verbatim}\n\\end{center}", "", "\"\\end {verbatim}\" inside verbatim is text"],
+    ["\\begin{itemize}\\item a\\ifdefined\\item\\end{itemize}\\fi", "", "\\ifdefined on a name LaTeX defines: not compared after it"],
+    ["\\begin{itemize}\\item a\\ifx\\pdfoutput\\undefined\\else\\end{itemize}\\fi", "", "\\ifx on such a name: not compared after it"],
+  ]) { const r = ended(said(body, pre)); check(eq(r, []), what, r); }
+  // (round 2: such a conditional that neither begins nor ends an environment changes nothing after it)
+  for (const [cond, what] of [["\\ifdefined\\showsolutions Answer: 42.\\fi", "\\ifdefined"], ["\\ifx\\showsolutions\\undefined\\else Answer.\\fi", "\\ifx"],
+    ["\\ifcsname showsolutions\\endcsname Answer.\\fi", "\\ifcsname"], ["\\ifdefined\\showsolutions \\begin{center}A\\end{center}\\fi", "a whole environment in the branch"]]) {
+    const r = ended(said(cond + "\n\\section{Exercises}\n\\begin{itemize}\n\\item A\n\\end{enumerate}"));
+    check(eq(r.map((p) => [p[0], p[2].split(":")[0]]), [[7, "\\begin{itemize} on line 5 ended by \\end{enumerate}"]]), `after a finished ${what} conditional that leaves the environments as they were: a later mismatch still said`, r);
+  }
+  const eqx = said("\\begin{equation}x=1\\end{equationx}");
+  check(eq(ended(eqx).map((p) => p[2]), ["\\begin{equation} on line 3 ended by \\end{equationx}: LaTeX stops here (\\end{equation} expected)"]), "in an equation (the walk draws it from its source): said", eqx);
+  const pic = said("\\begin{itemize}\\item a\\begin{picture}(1,1)");
+  check(eq(ended(pic).map((p) => p[2].split(":")[0]), ["\\begin{picture} on line 3 ended by \\end{document}", "\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended picture in an unended itemize: both said", pic);
+  const bg = said("\\begin{itemize}\\item a\\begingroup x");
+  check(eq(ended(bg).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended itemize under a \\begingroup: said", bg);
+  const sp = said("\\begin{itemize}\\item a\\end{itemize }");
+  check(eq(ended(sp).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{itemize }"]), "names compared as written, spaces kept", sp);
+  // (an edit above the \begin: the line said moves with it, the reused events' marker too)
+  {
+    const body = "\\section{One}\nabc\n\\section{Two}\n\\begin{itemize}\n\\item B\n\\end{itemise}";
+    const text = doc("", body), e = new Engine({});
+    e.update(text, {});
+    const at = text.indexOf("abc") + 1, text2 = text.slice(0, at) + "\n" + text.slice(at);
+    const r = e.update(text2, { edit: { start: at, end: at, text: "\n" } });
+    const res = checkResult("e.tex", text2, { outcome: "ok", beamer: false, problems: classify(r.problems, NAMES), frames: [], sage: [] }, []);
+    const got = ended(res.problems.map((p) => [p.line, p.severity, p.message]));
+    check(eq(got.map((p) => [p[0], p[2].split(":")[0]]), [[9, "\\begin{itemize} on line 7 ended by \\end{itemise}"]]), "after an edit above: the \\begin's line and the \\end's, as a fresh check says", got);
+  }
+}
+
 // the document's own package beside it is read, as LaTeX reads it (once, @ a letter, its option declarations taking
 // their arguments): its macros draw (A017's \fg, A048's \cA were red); \let to a command only KaTeX has is an alias
 // (A062's \let\D\Delta was red), and \let\x\undefined stays an undefine for \ifx
