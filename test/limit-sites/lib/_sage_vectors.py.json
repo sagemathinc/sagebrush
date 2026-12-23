@@ -8,5 +8,15 @@
   "class": "none",
   "owner": "Sage-mode matrices",
   "reason": "Sage's TypeError for vectors, matrices and scalars with no common parent or of incompatible shapes; not a cap"
+ },
+ "lib/_sage_vectors.py :: ring_vector :: NotImplementedError: a vector over Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? with an entry of Real Double Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "the example of ring_vector's docstring, not a site of its own"
+ },
+ "lib/_sage_vectors.py :: ring_vector :: raise NotImplementedError(\"a vector over %s with an entry of %s is not available in sagebrush yet\" #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "a real or complex entry beside a number field element and a fraction or series: refused by name, where its nearest fraction lost digits"
  }
 }

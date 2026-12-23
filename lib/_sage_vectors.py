@@ -2,7 +2,7 @@
 polynomial rings, loaded with the first one (a Vector knows them by
 _over_ring, so that no test for them loads this module)."""
 
-from _sage_matrix import Matrix, Vector, _F, _bounded_list, _is_ffvector, _sa
+from _sage_matrix import Matrix, Vector, _F, _bounded_list, _inexact_parent, _is_ffvector, _sa
 
 
 def _series_entry(R, x):
@@ -47,6 +47,15 @@ def _join(R, *others):
     return z.parent()
 
 
+def _base_zero(R):
+    """The zero of the coefficients of R, a series ring, a polynomial ring or its fractions."""
+    if hasattr(R, "ring"):
+        R = R.ring()
+    while type(R).__name__ != "SymbolicRing" and hasattr(R, "base_ring") and R.base_ring() is not R and hasattr(R, "variable_name"):
+        R = R.base_ring()
+    return R(0)
+
+
 def ring_vector(entries, ring=None):
     """The vector of the entries over ring, else over their common ring.
 
@@ -56,6 +65,12 @@ def ring_vector(entries, ring=None):
         ((t, 1/2), Power Series Ring in t over Rational Field)
         sage: v = vector([1/QQ['t'].gen(), 2]); v.base_ring()
         Fraction Field of Univariate Polynomial Ring in t over Rational Field
+        sage: vector([RR(0.1), 1/RR['t'].gen()]).base_ring()
+        Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+        sage: vector([QuadraticField(2).gen(), RDF(0.1), 1/QQ['t'].gen()])  # sagebrush only (Sage: over RDF(t))
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a vector over Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? with an entry of Real Double Field is not available in sagebrush yet
     """
     entries = _bounded_list(entries)
     if ring is None:
@@ -67,6 +82,11 @@ def ring_vector(entries, ring=None):
         for x in entries:
             if type(x).__name__ not in ("FractionFieldElement", "Series", "int"):
                 ring = (ring(0) + x - x).parent()
+        inexact = [x for x in entries if _inexact_parent(x) is not None]
+        if inexact and _inexact_parent(_base_zero(ring)) is None and ring is not _sa().SR:
+            # (over QQ(sqrt(2))(x) a real entry was a fraction near it: Sage's ring is over the reals or the complexes)
+            raise NotImplementedError("a vector over %s with an entry of %s is not available in sagebrush yet"
+                                      % (ring, _inexact_parent(inexact[0])))
     if type(ring).__name__ == "SeriesRing_":
         return SeriesVector(ring, entries)
     if type(ring).__name__ == "_FractionField":
