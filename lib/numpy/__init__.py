@@ -1497,12 +1497,22 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
             check_shape(dims, dtype)
             if t is not type and not isinstance(fill_value, dict) \
                     and (hasattr(t, "__getitem__") and hasattr(t, "__len__") or hasattr(fill_value, "__array__")):
-                v = asarray(fill_value)
+                try:
+                    v = asarray(fill_value)
+                except NotImplementedError:
+                    # (a pandas column of text gives its array by to_numpy alone, one of categories its values one by one)
+                    if not hasattr(fill_value, "to_numpy"):
+                        raise
+                    try:
+                        v = fill_value.to_numpy()
+                    except NotImplementedError:
+                        v = asarray(list(fill_value))
                 if v.ndim == 0 and v.dtype.kind == "O" and dtype.kind in "biufc" and not hasattr(fill_value, "__array__"):
                     v = _np.array(fill_value, dtype)
                 fill_value = v
             elif dtype.kind in "biufc":
-                fill_value = _np.array(fill_value, dtype)
+                # (an empty array reads no value)
+                fill_value = 0 if 0 in dims else _np.array(fill_value, dtype)
     if given and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)) \
             and (isinstance(fill_value, dict) or not hasattr(type(fill_value), "__getitem__")) \
             and not hasattr(fill_value, "__array__") and dtype.kind in ("U", "S"):
@@ -7196,7 +7206,10 @@ def pad(array, pad_width, mode="constant", constant_values=0):
         raise ValueError("index can't contain negative values")
     if mode == "constant":
         # Each axis has a before and an after value, assigned separately.
-        constants = broadcast_to(asarray(constant_values), (a.ndim, 2)).tolist()
+        constants = asarray(constant_values)
+        if a.dtype.kind == "b":
+            constants = constants.astype(_builtins.bool)  # (its truth, whatever its size)
+        constants = broadcast_to(constants, (a.ndim, 2)).tolist()
     res = a
     for ax, (lo, hi) in enumerate(pw):
         if mode == "constant":

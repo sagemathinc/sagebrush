@@ -1729,9 +1729,9 @@ function toNum(v: any, dt?: DType): number {
   if (typeof v === "boolean") return +v;
   // (a NumPy complex scalar into a float dtype: its real part, with NumPy's ComplexWarning for each value, as NumPy's
   // cast of the scalar; a Python complex is refused below)
-  if (dt && dt.kind === "f" && v !== null && typeof v === "object" && (typeName(v) === "complex128" || typeName(v) === "complex64")) {
-    const c = v instanceof PyComplex ? v : v.$npscalar instanceof PyComplex ? v.$npscalar : Obj.unbox(v);
-    if (c instanceof PyComplex) {
+  if (dt && dt.kind === "f" && v !== null && typeof v === "object") {
+    const c = v instanceof PyComplex ? v : v.$npscalar;
+    if (c instanceof PyComplex && isNpComplex(v)) {
       warnComplexCast();
       return c.re;
     }
@@ -1767,6 +1767,9 @@ function toNum(v: any, dt?: DType): number {
 // (a NumPy complex scalar into an integer dtype: its real part cast, with NumPy's ComplexWarning; a Python complex is
 // no number there)
 function complexInto(dt: DType, v: PyComplex): number {
+  // (a subclass of complex with a __float__ or an __int__ of its own, read by it)
+  if (!isNpComplex(v) && dt.kind !== "b" && Obj.lookupType(Obj.typeOf(v), dt.isInt ? "__int__" : "__float__") !== undefined)
+    return toNum(Obj.callObj(dt.isInt ? T.int : T.float, [v]), dt);
   if (!dt.isInt || !isNpComplex(v)) return notNumber(dt, v);
   warnComplexCast();
   // (into a signed type by int(), checked; into an unsigned one cast)
@@ -1790,6 +1793,16 @@ function notNumber(dt: DType | undefined, v: any): never {
 // (a Python int past a double's range into a float or complex dtype)
 function pastDouble(v: any): void {
   if (typeof v === "bigint" && !Number.isFinite(Number(v))) raise(T.OverflowError, "int too large to convert to float");
+}
+// (whether a list or tuple holds an object with __array__ that is no array)
+function holdsProtocol(x: any): boolean {
+  if (!isSeq(x)) return !anyArray(x) && hasArrayProtocol(x);
+  return protocolSeq(x) || (Array.isArray(x) && x.some(holdsProtocol));
+}
+// (whether a list or tuple holds an object that is no number, text, sequence or array)
+function holdsOther(x: any): boolean {
+  if (!Array.isArray(x)) return typeof x === "object" && !(x instanceof Obj.FloatBox) && !(x instanceof Obj.PrimBox) && otherObject(x);
+  return x.some(holdsOther);
 }
 // (one value packed into dt)
 function packed(dt: DType, v: any): NDArray {
@@ -1836,6 +1849,8 @@ function fillValue(dt: DType, v: any): NDArray {
     return v instanceof StrArray ? (strAstype(v, dt) as NDArray) : v;
   }
   if (v instanceof PyComplex && !dt.cplx && dt.kind !== "b" && !isNpComplex(v)) {
+    // (a subclass's own __float__ or __int__)
+    if (Obj.lookupType(Obj.typeOf(v), dt.isInt ? "__int__" : "__float__") !== undefined) return packed(dt, v);
     if (dt.kind === "f") raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
     raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
   }
@@ -3110,7 +3125,9 @@ function elementValue(dt: DType, value: any): any {
     if (dt.cplx) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     raise(T.ValueError, "setting an array element with a sequence.");
   }
-  if (!isSeq(value)) return value;
+  // (a sequence of a class of its own is one too, unless it converts itself; its items are not read)
+  const own = dt.isInt ? INT_METHODS : dt.cplx ? ["__complex__", "__float__", "__index__"] : dt.kind === "b" ? [] : ["__float__", "__index__"];
+  if (!isSeq(value) && !(seqLike(value) && !own.some((m) => Obj.lookupType(Obj.typeOf(value), m) !== undefined))) return value;
   if (dt.kind === "b") return O.truth(value);
   if (dt.isInt) raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(value)}'`);
   if (dt.cplx) raise(T.TypeError, `must be real number, not ${typeName(value)}`);
@@ -3393,6 +3410,7 @@ function setitem(a: NDArray, key: any, value: any) {
     if (src !== null) return src;
     // (text into numbers: each parsed, as float(), int() or complex() reads it)
     if (value instanceof Obj.PyBytes && !(value instanceof Obj.PyByteArray)) return (src = packed(a.dt, value));
+    if (a.dt.kind === "f" || a.dt.cplx) pastDouble(value);
     if (view && a.dt.kind === "i" && value instanceof PyComplex) return (src = packed(a.dt, value));
     if ((Array.isArray(value) || strLike(value)) && strArg(value)) return (src = fromPy(value, a.dt, undefined, true));
     // (the admission first, on the value as given: whether it is a NumPy scalar decides its checks)
@@ -3405,14 +3423,14 @@ function setitem(a: NDArray, key: any, value: any) {
     // (a Python value into int64/uint64 through the admission, its original; a list or a tuple into a smaller
     // integer array refused by admitSmallInt above as np.array(value, dtype) refuses it (a NaN, an out-of-range
     // Python int; a NumPy scalar in it cast, wrapping into an unsigned dtype), then cast as an array)
-    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || otherObject(value) || ((a.dt.cplx || a.dt.kind === "b") && Array.isArray(value) && value.some(otherObject)) ? itemInto(a.dt, value) : realParts(operand(value).arr, view));
+    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || otherObject(value) || ((a.dt.cplx || a.dt.kind === "b") && holdsOther(value)) ? itemInto(a.dt, value) : realParts(operand(value).arr, view));
   };
   // (Python complex numbers into a real array: refused, as float() or int() refuses them; a NumPy one loses its
   // imaginary part, with the warning)
   const realParts = (v: NDArray, view: boolean): NDArray => {
     if (a.dt.cplx || a.dt.kind === "b") return v;
-    // (a sequence's items one by one)
-    if (!(value instanceof PyComplex)) return v.dt.cplx || (v.dt.kind === "f" && a.dt.isInt && isSeq(value)) ? fromPy(value, a.dt) : v;
+    // (a sequence's items one by one; one with an __array__ in it is not asked again)
+    if (!(value instanceof PyComplex)) return (v.dt.cplx ? !holdsProtocol(value) : v.dt.kind === "f" && a.dt.isInt && holdsOther(value)) ? fromPy(value, a.dt) : v;
     return !view && isNpComplex(value) ? v : packed(a.dt, value);
   };
   const r = resolveIndex(a, key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(false)))));

@@ -2,7 +2,7 @@
 // generic dunder path: int/float return NotImplemented for complex operands
 // and complex.__radd__ etc. take over.
 
-import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, fullTypeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj } from "./object";
+import { PrimBox, T, FloatBox, NotImplemented, PyBytes, raise, typeName, fullTypeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
 import { floatRepr, formatComplex, formatSpecText, repr } from "./format";
@@ -288,6 +288,7 @@ function complexCall(real: any = undefined, imag: any = undefined): PyComplex {
   if (real === undefined) return new PyComplex(0, 0);
   if (real instanceof PyComplex && real.constructor === PyComplex) return real;
   if (typeof real === "string") return parseComplex(real);
+  if (real instanceof PrimBox && typeof real.$v === "string") return parseComplex(real.$v);
   if (complexHook(real)) return new PyComplex(...complexResult(O.lookupSpecial(real, "__complex__")(real)));
   const v = isNumberLike(real) ? Ty.asDouble(real) : undefined;
   // (named as CPython 3.14 names it, %T: the module too, for a class not a builtin)

@@ -230,6 +230,10 @@ def arange(start, stop, step, dtype, device=None, like=None):
                 for i in range(2, n):
                     cur = cur + delta
                     out[i] = cur
+        elif dt.kind == "u" and dt.itemsize == 8 and 0 <= int(out[0]) + (n - 1) * (int(out[1]) - int(out[0])) < 2 ** 53:
+            # (a falling range: its negative delta wrapped is past the integers held here)
+            lo, d = int(out[0]), int(out[1]) - int(out[0])
+            out[2:] = lo + _np.arange(2, n) * d
         else:
             delta = out[1:2] - out[0:1]
             # (the indices in dt itself when it holds them all exactly, so a narrow output, as uint8, needs no int64
@@ -327,8 +331,8 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
         # (an array of the dtype asked for: as it is)
         return _np.array(a, dtype, copy, ndmin, order)
     sequence = not (isinstance(a, (ndarray, bytearray, memoryview)) or hasattr(a, "__array__"))
-    if sequence and copy is not False and dtype is not None and _dtype(dtype).kind == "O":
-        return _np.array(_np._object_array(a, ndmax), dtype, None, ndmin, order)
+    if sequence and dtype is not None and _dtype(dtype).kind == "O":
+        return _np.array(a if copy is False else _np._object_array(a, ndmax), dtype, False if copy is False else None, ndmin, order)
     try:
         r = _np.array(a, dtype, copy, ndmin, order)
     except (ValueError, TypeError, OverflowError, NotImplementedError):
