@@ -517,10 +517,7 @@ def _algebraic_extension(R, gens):
         name = "a"
     import _sage_nf
     try:
-        emb = repr(_sage_qqbar.AA(a)) if a._is_real() else repr(a)
-        if emb in ("I", "-I"):
-            emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
-        K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        K = _sage_nf._more()._with_root(_sage_nf.NumberField_absolute(f, name), _sage_qqbar.QQbar(a))
         if a._is_real():
             # Retain the exact embedding for ordering roots in this field.
             K._real_embedding = _sage_qqbar.AA(a)

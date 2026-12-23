@@ -6391,6 +6391,8 @@ def floor(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
+    if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement" and args[0]._K._root is not None:
+        return args[0].floor()  # (by the field's embedding, NumberField(f, 'a', embedding=z))
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 
@@ -6407,6 +6409,8 @@ def ceil(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
+    if len(args) == 1 and not kwds and type(args[0]).__name__ == "NumberFieldElement" and args[0]._K._root is not None:
+        return args[0].ceil()  # (by the field's embedding, NumberField(f, 'a', embedding=z))
     return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 

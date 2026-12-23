@@ -2127,9 +2127,12 @@ def _from_nf_element(x):
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
     n = _sage_nf._cyclo_order(K)
-    if n is None or K._n == 2:
+    if K._n == 2:
         return _from_expr(_sa().SR(x))
-    z = _root_of_unity(n)
+    if n is None and K._root is None:
+        raise NotImplementedError("%r of %r as an algebraic number is not available in sagebrush yet" % (x, K))
+    # (the coordinates are in the powers of the root of the monic model, K._d times the generator)
+    z = _root_of_unity(n) if n is not None else K._root * K._d
     r = AlgebraicNumber(None, [0], None)
     for c in reversed(x._c):
         r = r * z + AlgebraicNumber(None, [c], None)

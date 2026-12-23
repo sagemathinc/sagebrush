@@ -2874,8 +2874,8 @@ def _nf_root(K):
         return sa.QQbar.zeta(int(n))
     if emb is None or K.degree() != 2:
         return None
-    c, b, _ = K.polynomial().list()
-    if b:
+    c, b, a = K.polynomial().list()
+    if b or a != 1:
         return None
     r = sa.QQbar(-c).sqrt()
     return -r if str(emb).startswith("-") else r

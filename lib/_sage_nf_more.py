@@ -12,12 +12,19 @@ _RATIONAL_KINDS = ("FractionFieldElement", "MFraction")
 
 
 def _with_inexact(a, b, op, rev=False):
-    """a op b (b op a when rev) of an element a and an inexact number b.  A rational
-    a of a field with an embedding is that number in b's field, complex when a's field is, as Sage; other
+    """a op b (b op a when rev) of an element a and an inexact number b.  An element
+    of a field with an embedding is its number in b's field, complex when a's field is, as Sage; other
     elements are refused (_refuse_inexact)."""
-    if not (_nf_embedded(a._K) and a._is_rational()):
+    if not _nf_embedded(a._K):
         return _refuse_inexact(a, b, op, rev)
     import operator
+    if not a._is_rational():
+        q = _value_beside(a, b)
+        python = type(b) if type(b) is complex or type(b) is float and _nf_real(a._K) else None
+        b = q.parent()(b)
+        f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
+        r = f(b, q) if rev else f(q, b)
+        return bool(r) if op == "==" else python(r) if python else r
     q = _sa().QQ(a._c[0])
     if type(b) not in (float, complex) and not _nf_real(a._K):
         import _sage_ffmat
@@ -29,8 +36,179 @@ def _with_inexact(a, b, op, rev=False):
     return f(b, q) if rev else f(q, b)
 
 
+def _value_beside(a, b):
+    """The value of the element a of an embedded field in the field of the inexact number b (RDF for a Python
+    float), or in the complex field of its precision where a's field is not real."""
+    sa = _sa()
+    if type(b) in (float, complex):
+        F = sa.CDF if type(b) is complex or not _nf_real(a._K) else sa.RDF
+    else:
+        F = b.parent()
+        if not _nf_real(a._K):
+            import _sage_ffmat
+            F = _sage_ffmat._complexified(F)
+    return F(_algebraic(a))
+
+
+def _algebraic(x):
+    """The element x of an embedded field as an element of QQbar."""
+    import _sage_qqbar
+    return _sage_qqbar._convert(x)
+
+
+def _embedded_field(K, z):
+    """The number field K (given without an embedding) with its generator at the root of its polynomial nearest
+    to the number z, as Sage chooses it: among the real roots for a real z, the first by real, then imaginary
+    part of two at the same distance; an exact symbolic z, or an interval, must be (contain) a root."""
+    return _with_root(K, _nearest_root(K.polynomial(), z))
+
+
+def _with_root(K, r):
+    """The field K with its generator at the root r, an element of QQbar."""
+    from _sage_nf import _sqrt_repr, _unique
+    sa = _sa()
+    c = K._uf
+    if len(c) == 3 and c[1] == 0 and c[2] == 1 and _F(c[0]).denominator == 1:
+        s = _sqrt_repr(-int(c[0]))
+        emb = s if (r if r._is_real() else r.imag()) > 0 else "-" + s
+    else:
+        emb = repr(sa.AA(r)) if r._is_real() else repr(r)
+        if emb in ("I", "-I"):
+            emb = emb[:-1] + "1*I"
+    L = _unique(NumberField_absolute(K.polynomial(), K._name, emb, irreducible=True))
+    if K._n > 2:
+        if L._root is None:
+            L._root = r
+        elif L._root != r:
+            # (the printed digits are the field's identity)
+            raise NotImplementedError("two roots of %s that agree to the digits %s: not available in sagebrush yet" % (K.polynomial(), emb))
+    return L
+
+
+def _nearest_root(f, z):
+    sa = _sa()
+    import _sage_real
+    from _sage_qqbar import AlgebraicNumber, AlgebraicReal
+
+    def no_root():
+        return ValueError("%s is not a root of %s" % (z, f))
+
+    roots = lambda: sorted(f.roots(sa.QQbar, multiplicities=False), key=lambda r: (r.real(), r.imag()))
+    if isinstance(z, _sage_real.RealIntervalElement):
+        inside = [r for r in roots() if r._is_real() and sa.AA(r) in z]
+        if len(inside) != 1:
+            raise no_root() if not inside else ValueError("%s contains %d roots of %s" % (z, len(inside), f))
+        return inside[0]
+    if _is_expression(z):
+        try:
+            w = sa.QQbar(z)
+        except (TypeError, ValueError, ArithmeticError):
+            raise no_root() from None
+        if not f(w) == 0:
+            if not (w.real()._is_rational() and w.imag()._is_rational()):
+                raise no_root()
+            z = w  # (a number of QQ[I], as I itself: only near a root)
+        else:
+            return w
+        real = w._is_real()
+    elif isinstance(z, NumberFieldElement):
+        if not _nf_embedded(z._K):
+            raise TypeError("%r of %r has no value: its field has no embedding" % (z, z._K))
+        z, real = _algebraic(z), _nf_real(z._K)
+    elif isinstance(z, AlgebraicNumber):
+        real = isinstance(z, AlgebraicReal)
+    elif isinstance(z, (int, _F)):
+        real = True
+    elif _inexact_number(z):
+        z = z if type(z) not in (float, complex) else sa.RDF(z) if type(z) is float else sa.CDF(z)
+        real = z.parent()._real_or_complex_() == "real"
+    elif type(z).__name__.endswith("Infinity"):
+        raise no_root()
+    else:
+        raise TypeError("embedding must be a number, not %r" % (z,))
+    rs = roots()
+    if isinstance(z, AlgebraicNumber) and z in rs:
+        return next(r for r in rs if r == z)
+    if real:
+        rs = [r for r in rs if r._is_real()]
+        if not rs:
+            raise ValueError("%s has no real roots" % (f,))
+    p = 200 + 2 * (int(z.parent().precision()) if _inexact_number(z) else 100)
+    C = sa.ComplexField(p)
+    w = C(z)
+    if not (w.real() - w.real() == 0 and w.imag() - w.imag() == 0):
+        raise no_root()  # (infinite, or no number)
+
+    def distance(r):
+        v = C(r) - w
+        return v.real() ** 2 + v.imag() ** 2
+
+    best = None
+    for r in rs:
+        d = distance(r)
+        # (the same distance, to all digits but the last: the first root)
+        if best is None or d < best[0] - best[0] / 2 ** (p - 40):
+            best = d, r
+    return best[1]
+
+
+def _embedded_image(x, K):
+    """The element of the number field K that is the same complex number as x, an element of another field, when
+    x's field lies in K by the two embeddings (quadratic and cyclotomic fields, and copies of one field); None
+    otherwise, or where that is not known.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); L.<b> = QuadraticField(8); M.<c> = QuadraticField(2, embedding=-1)
+        sage: a + b, b + a, b == 2*a, a == -c, a == c, a + CyclotomicField(8).gen()
+        (3*a, 3/2*b, True, True, False, -zeta8^3 + 2*zeta8)
+    """
+    S = x._K
+    if not (type(S) is type(K) is NumberField_absolute and _nf_embedded(S) and _nf_embedded(K)):
+        return None
+    images = K.__dict__.setdefault("_images", {})
+    if S not in images:
+        import _sage_series_coerce
+        try:
+            images[S] = _sage_series_coerce._generator_image(S, K)
+        except NotImplementedError:
+            images[S] = None
+    g = images[S]
+    if g is None:
+        return None
+    r = K(0)
+    for c in reversed(S._to_user(x._c)):
+        r = r * g + K(c)
+    return r
+
+
+def _same_number(x, y):
+    """Whether the elements x and y of two fields with embeddings are one complex number."""
+    if x._is_rational() or y._is_rational() or x.minpoly() != y.minpoly():
+        return False
+    return bool(_algebraic(x) == _algebraic(y))
+
+
+def _embedded_hash(x):
+    """A hash of the number x, the same in every field with an embedding that holds it, cyclotomic ones apart."""
+    t = _quadratic_parts(x)
+    if t is not None:
+        p, q, D = t
+        return hash((p, q * q * D, q > 0))
+    n = x._K._n
+    if x.minpoly().degree() == 2:
+        # (as in a quadratic field: x = p +- sqrt(D))
+        p = _F(x.trace()) / n
+        y = x - p
+        z = _algebraic(y)
+        D = (y * y)._c[0]
+        return hash((p, D, (z if D > 0 else z.imag()) > 0))
+    # (traces over the degree do not depend on the field)
+    return hash((_F(x.trace()) / n, _F((x * x).trace()) / n))
+
+
 def _common_pair(a, b):
-    """a and b in their common parent where that is neither's: a larger cyclotomic field (_cyclo_pushout), or
+    """a and b in their common parent where that is neither's or b's: a larger cyclotomic field (_cyclo_pushout), or
     K[x] for a in K and a polynomial b over ZZ or QQ, or b's for a rational a; else None."""
     if type(a._K) is NumberField_absolute and _is_rational_polynomial(b):
         f = a._K[b.variable_name()](b.list())
@@ -39,6 +217,10 @@ def _common_pair(a, b):
         # (a rational function times 3 in K, over QQ as Sage; u^2 + K(-2) in QQ[u, v] is over K in Sage, where it
         # factors, so polynomials in several variables and series are refused)
         return _sa().QQ(a._c[0]), b
+    if isinstance(b, NumberFieldElement):
+        c = _embedded_image(a, b._K)
+        if c is not None:
+            return c, b
     return _cyclo_pushout(a, b)
 
 
@@ -322,14 +504,20 @@ class RationalValueMethods:
     def _number(self, f, what):
         """f of the element's rational value; TypeError for an irrational one."""
         if not self._is_rational() or _is_magma(self):
+            if isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
+                z = _algebraic(self)
+                if f is complex or f is float and z._is_real():
+                    return f(z)
             raise TypeError("%s not '%s'" % (what, type(self).__name__))
+        if f is complex:
+            f = lambda q: complex(float(q))
         return f(_sa().QQ(self._rational_()))
 
     def __float__(self):
         return self._number(float, "float() argument must be a string or a real number,")
 
     def __complex__(self):
-        return self._number(lambda q: complex(float(q)), "complex() argument must be a string or a number,")
+        return self._number(complex, "complex() argument must be a string or a number,")
 
     def __int__(self):
         # (truncated, as Sage's int() of a rational element; ZZ and Integer refuse K(1/2))
@@ -366,6 +554,8 @@ class RationalValueMethods:
         if self._is_rational():
             return _sa().floor(_sa().QQ(self._rational_()))
         self._sign()  # (a TypeError where the field has no real embedding)
+        if self._K._n > 2:
+            return _algebraic(self).floor()
         return _sa().floor(_sa().SR(self))
 
     def ceil(self):
@@ -400,25 +590,37 @@ class RationalValueMethods:
             sage: K.<a> = QuadraticField(2); abs(1 - a), abs(K(-3))
             (a - 1, 3)
         """
+        K = self.parent()
+        if isinstance(self, NumberFieldElement) and K._n > 2 and _nf_embedded(K) and not _nf_real(K):
+            return self.abs()
+        if isinstance(self, NumberFieldElement) and K._n == 2 and not self._is_rational() and _nf_embedded(K) and not _nf_real(K):
+            # (the square root of the norm: a rational number, or in SR)
+            return _sa().sqrt(_sa().QQ(self.norm()))
         return -self if self._sign() < 0 else self
 
     def n(self, prec=None, digits=None, algorithm=None):
-        """The numerical value of a rational element.
+        """The numerical value of a rational element, or by the field's embedding.
 
         EXAMPLES::
 
-            sage: K.<a> = QuadraticField(2); K(1/3).n()
-            0.333333333333333
+            sage: K.<a> = QuadraticField(2); K(1/3).n(), (a - 1).n(), a.n(digits=30)
+            (0.333333333333333, 0.414213562373095, 1.41421356237309504880168872421)
+            sage: CyclotomicField(5).gen().n()
+            0.309016994374947 + 0.951056516295154*I
         """
         if not self._is_rational():
+            if isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
+                return _sa().n(_algebraic(self), prec=prec, digits=digits)
+            if isinstance(self, NumberFieldElement) and type(self._K) is NumberField_absolute:
+                raise TypeError("%r has no numerical value: %r has no embedding" % (self, self._K))
             raise NotImplementedError("a numerical approximation of %r in %r is not available in sagebrush yet" % (self, self.parent()))
         return _sa().n(_sa().QQ(self._rational_()), prec=prec, digits=digits)
 
     numerical_approx = n
 
     def abs(self):
-        """The absolute value: in a quadratic field with a real embedding an element of the field, elsewhere (of
-        a rational element) in RR.
+        """The absolute value: in a field with a real embedding an element of the field, elsewhere in RR, by the
+        embedding or of a rational element.
 
         EXAMPLES::
 
@@ -426,8 +628,10 @@ class RationalValueMethods:
             (a - 1, 2.00000000000000)
         """
         K = self.parent()
-        if isinstance(self, NumberFieldElement) and K._n == 2 and _nf_embedded(K) and _nf_real(K):
+        if isinstance(self, NumberFieldElement) and (K._n == 2 or K._root is not None) and _nf_embedded(K) and _nf_real(K):
             return abs(self)
+        if isinstance(self, NumberFieldElement) and not self._is_rational() and _nf_embedded(K):
+            return _sa().RR(abs(_algebraic(self)))
         return abs(self).n()
 
     def is_one(self):
@@ -494,6 +698,21 @@ class RationalValueMethods:
             return self._in_field(other) / self
         except TypeError:
             return NotImplemented
+
+    def __rpow__(self, b):
+        """EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); 2^a, 2.0^a
+            (2^sqrt(2), 2.66514414269023)
+        """
+        if not isinstance(self, NumberFieldElement) or not _nf_embedded(self._K):
+            return NotImplemented
+        if _inexact_number(b):
+            v = _value_beside(self, b)
+            return v.parent()(b) ** v
+        if isinstance(b, (int, _F)):
+            return _sa().SR(b) ** _sa().SR(self)
+        return NotImplemented
 
     def gcd(self, other):
         """1, or 0 when both elements are 0: every nonzero element of a field is a unit.
@@ -657,6 +876,10 @@ class ElementMethods:
             r = _expr(abs(D)) ** _F(1, 2)
             return _expr(p) + _expr(q) * (r if D > 0 else _expr(I) * r)
         n = _cyclo_order(K)
+        if n is None and not any(K._f[1:-1]) and K._f[0] < 0 and _nf_real(K) and not K._emb.startswith("-"):
+            # (the model's root is a positive radical, 2^(1/3))
+            r = _expr(-int(K._f[0]))
+            return sum((_expr(c) * r ** _F(k, K._n) for k, c in enumerate(self._c) if c), _expr(0))
         if n is None:
             raise NotImplementedError("%r of %r as a symbolic expression is not available in sagebrush yet" % (self, K))
         s = _expr(0)
@@ -685,6 +908,8 @@ class ElementMethods:
         if self._is_rational():
             return _RationalValue._sign(self)
         t = _quadratic_parts(self) if type(self._K) is NumberField_absolute else None
+        if t is None and self._K._root is not None and _nf_real(self._K):
+            return 1 if _sa().AA(_algebraic(self)) > 0 else -1
         if t is None or t[2] < 0:
             raise TypeError("sign not well defined for %r" % (self,))
         p, q, D = t
@@ -700,9 +925,11 @@ class ElementMethods:
             return NotImplemented
         f = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
         if _inexact_number(other):
-            if not (_nf_embedded(self._K) and self._is_rational()):
+            if not _nf_embedded(self._K):
                 return NotImplemented
-            return f(_sa().QQ(self._c[0]), other)
+            if self._is_rational():
+                return f(_sa().QQ(self._c[0]), other)
+            return f(_value_beside(self, other), other) if _nf_real(self._K) else NotImplemented
         if _nf_embedded(self._K):
             if _is_expression(other):
                 return f(_sa().SR(self), other)
@@ -715,8 +942,8 @@ class ElementMethods:
             return NotImplemented
 
     def sqrt(self):
-        """A square root: in the field for the square of a rational number, in a quadratic field for r^2 D and,
-        in a real one, for any square; else symbolic, by the embedding.
+        """The square root: in the field for the square of a rational number, in a quadratic field for r^2 D and,
+        with an embedding, for any square (the root with a positive real part); else symbolic, by the embedding.
 
         EXAMPLES::
 
@@ -738,9 +965,13 @@ class ElementMethods:
             if not _nf_embedded(K):
                 raise ValueError("%r not a square in %r" % (self, K))
             return _sa().sqrt(_sa().QQ(c))
-        if K._n == 2 and _nf_embedded(K) and _nf_real(K):
+        if (K._n == 2 or K._root is not None) and _nf_embedded(K):
             r = self.is_square(root=True)[1]
             if r is not None:
-                return abs(r)
+                if _nf_real(K):
+                    return abs(r)
+                z = _algebraic(r)
+                re = z.real()
+                return -r if re < 0 or re == 0 and z.imag() < 0 else r
         from _sage_expr import _expr
         return _expr(self).sqrt()

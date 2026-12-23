@@ -212,6 +212,7 @@ class NumberField_absolute(_ParentMethods):
         self._name = name
         self._n = len(self._f) - 1
         self._emb = embedding_repr
+        self._root = None  # (the generator in QQbar, of an embedded field of degree 3 or more)
         self._data = None
         self._bnf = None
         self._bnf_uncertified = None
@@ -239,6 +240,21 @@ class NumberField_absolute(_ParentMethods):
         """
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
+
+    def gen_embedding(self):
+        """The number the generator stands for, in AA or QQbar; None in a field without an embedding.
+
+        EXAMPLES::
+
+            sage: QuadraticField(5).gen_embedding(), QuadraticField(-5, embedding=-I).gen_embedding()
+            (2.236067977499790?, -2.236067977499790?*I)
+            sage: QuadraticField(5, embedding=None).gen_embedding() is None
+            True
+        """
+        if not _nf_embedded(self):
+            return None
+        sa, z = _sa(), _more()._algebraic(self.gen())
+        return sa.AA(z) if z._is_real() else z
 
     def gen(self, i=0):
         """The generator (the class of x).
@@ -310,7 +326,7 @@ class NumberField_absolute(_ParentMethods):
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
-                y = _more()._cyclo_convert(x, self) if _cyclo_order(self) and _cyclo_order(x._K) else None
+                y = _more()._cyclo_convert(x, self) if _cyclo_order(self) and _cyclo_order(x._K) else _more()._embedded_image(x, self)
                 if y is not None:
                     return y
                 # (a conversion, not a coercion, as Sage: an element of another
@@ -367,7 +383,7 @@ class NumberField_absolute(_ParentMethods):
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
         if isinstance(S, NumberField_absolute):
-            return _cyclo_maps(S, self)
+            return _cyclo_maps(S, self) or _more()._embedded_image(S.gen(), self) is not None
         if S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
@@ -389,6 +405,9 @@ class NumberField_absolute(_ParentMethods):
                 return x
             if _cyclo_maps(x._K, self):
                 return _more()._cyclo_embed(_cyclo_order(x._K), x._c, self)
+            y = _more()._embedded_image(x, self)
+            if y is not None:
+                return y
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
         sa = _sa()
         par = None
@@ -434,7 +453,8 @@ class NumberField_absolute(_ParentMethods):
         return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
-        return isinstance(x, NumberFieldElement) and (x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None)
+        return isinstance(x, NumberFieldElement) and (x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None
+                                                     or x._K != self and _nf_embedded(self) and _more()._embedded_image(x, self) is not None)
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -1328,7 +1348,7 @@ _MORE = frozenset((
     "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
     "gcd", "is_integer", "is_one", "is_prime", "is_square", "is_unit", "lcm", "n", "numerical_approx", "round", "sign", "xgcd"))
 _MORE_ELEMENT = _MORE | {"_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
-_LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__lt__",
+_LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__rpow__", "__lt__",
                    "__le__", "__gt__", "__ge__"))
 
 
@@ -1370,6 +1390,7 @@ class _RationalValue:
     __abs__ = _late("__abs__")
     __floordiv__ = _late("__floordiv__")
     __rfloordiv__ = _late("__rfloordiv__")
+    __rpow__ = _late("__rpow__")
     __lt__ = _late("__lt__")
     __le__ = _late("__le__")
     __gt__ = _late("__gt__")
@@ -1487,6 +1508,9 @@ class NumberFieldElement(_RationalValue):
             # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
             # hashes, audit B1356)
             return hash(_more()._cyclo_lowest(n, self._c))
+        if _nf_embedded(self._K):
+            # (equal elements of QuadraticField(2) and QuadraticField(8) hash alike)
+            return _more()._embedded_hash(self)
         return hash(tuple(self._c))
 
     def multiplicative_order(self):
@@ -1524,7 +1548,7 @@ class NumberFieldElement(_RationalValue):
             # rationals they are (K(1) == 1 == L(1); hashes agree)
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
-            return False
+            return type(self) is type(other) and _nf_embedded(self._K) and _nf_embedded(other._K) and _more()._same_number(self, other)
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
@@ -1551,6 +1575,9 @@ class NumberFieldElement(_RationalValue):
             if other._K is not self._K:
                 if _cyclo_maps(other._K, self._K):
                     return _more()._cyclo_embed(_cyclo_order(other._K), other._c, self._K)
+                y = _more()._embedded_image(other, self._K)
+                if y is not None:
+                    return y
                 raise TypeError("no coercion between different number fields")
             return other
         if isinstance(other, (list, tuple, str)):
@@ -2365,7 +2392,7 @@ class UnitGroup:
         return self._K
 
 
-def NumberField(polynomial, name=None, names=None, **kwds):
+def NumberField(polynomial, name=None, names=None, check=True, embedding=None, **kwds):
     """K.<a> = NumberField(x^3 - 2): the number field defined by an
     irreducible polynomial over Q, a its root (class groups and units by
     Buchmann's algorithm, proven by default, see lib/_erh.py). A non-monic or
@@ -2384,6 +2411,18 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         (-1/3, [3/2*b + 1/2, 3*b], -3)
         sage: NumberField(x^2 + 5, 'b')
         Number Field in b with defining polynomial x^2 + 5
+
+    With embedding=z the generator stands for the root nearest to the number z (among the real roots for a
+    real z), so its elements have numerical values, an order (of real numbers) and coerce into RR or CC::
+
+        sage: K.<c> = NumberField(x^3 - 2, embedding=1.2); K, RR(c), c^2 > 3/2
+        (Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?, 1.25992104989487, True)
+        sage: L.<c> = NumberField(x^3 - 2, embedding=CC(-1, -1)); c.n(), c + 1.5
+        (-0.629960524947437 - 1.09112363597172*I, 0.870039475052563 - 1.09112363597172*I)
+        sage: NumberField(x^2 + x + 1, 'c', embedding=1)
+        Traceback (most recent call last):
+        ...
+        ValueError: x^2 + x + 1 has no real roots
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -2401,7 +2440,17 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
-    return _unique(NumberField_absolute(polynomial, str(name)))
+    _known_options("NumberField", kwds)
+    if embedding is None or embedding is False:
+        return _unique(NumberField_absolute(polynomial, str(name)))
+    return _more()._embedded_field(NumberField_absolute(polynomial, str(name)), embedding)
+
+
+def _known_options(name, kwds):
+    # (an option that changes the field was dropped without a word: embedding=)
+    for k in kwds:
+        if k not in ("latex_name", "latex_names", "assume_disc_small", "maximize_at_primes", "structure"):
+            raise TypeError("%s() got an unexpected keyword argument %r" % (name, k))
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -2419,8 +2468,10 @@ def _unique(K):
     return K
 
 
-def QuadraticField(D, name="a", names=None, **kwds):
-    """K.<a> = QuadraticField(D): Q(sqrt(D)), printed with Sage's embedding.
+def QuadraticField(D, name="a", check=True, embedding=True, latex_name="sqrt", names=None, **kwds):
+    """K.<a> = QuadraticField(D): Q(sqrt(D)), printed with Sage's embedding: a is the positive square root, or
+    the positive one of -D times I; with embedding=z the root nearest to the number z; with embedding=None a
+    has no value.
 
     EXAMPLES::
 
@@ -2430,6 +2481,10 @@ def QuadraticField(D, name="a", names=None, **kwds):
         (-5, 2)
         sage: QuadraticField(-1, 'b')
         Number Field in b with defining polynomial x^2 + 1 with b = 1*I
+        sage: K.<a> = QuadraticField(5, embedding=-2); K, a < 0, RR(a)
+        (Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790?, True, -2.23606797749979)
+        sage: QuadraticField(5, embedding=None)
+        Number Field in a with defining polynomial x^2 - 5
         sage: QuadraticField(5/2)  # sagebrush only (Sage: Q(sqrt(5/2)))
         Traceback (most recent call last):
         ...
@@ -2443,13 +2498,22 @@ def QuadraticField(D, name="a", names=None, **kwds):
     D = int(D)
     if D == 1 or _sa().is_square(D):
         raise ValueError("D must not be a square")
+    _known_options("QuadraticField", kwds)
+    if embedding is None or embedding is False:
+        return _unique(NumberField_absolute([-D, 0, 1], str(name)))
+    if embedding is not True:
+        return _more()._embedded_field(NumberField_absolute([-D, 0, 1], str(name)), embedding)
+    return _unique(NumberField_absolute([-D, 0, 1], str(name), _sqrt_repr(D)))
+
+
+def _sqrt_repr(D):
+    """sqrt(D), positive or I times a positive number, as Sage prints it in an embedding."""
     import math
     # Sage prints the double nearest sqrt|D| to 16 significant digits, and
     # an exact root as it is (QuadraticField(-1): b = 1*I)
     r = math.isqrt(abs(D))
     root = str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))
-    emb = root if D > 0 else root + "*I"
-    return _unique(NumberField_absolute([-D, 0, 1], str(name), emb))
+    return root if D > 0 else root + "*I"
 
 
 def _interval_repr_sqrt(n):
