@@ -1750,7 +1750,9 @@ const SyntaxError = exc("SyntaxError", Exception, (c) => {
   });
   method(c, "__str__", (self: any) => {
     const msg = str(self.msg ?? null);
-    const file = typeof self.filename === "string" ? self.filename.slice(self.filename.lastIndexOf("/") + 1) : null;
+    // (a str subclass's filename too, by its own characters)
+    const name = unbox(self.filename);
+    const file = typeof name === "string" ? name.slice(name.lastIndexOf("/") + 1) : null;
     const line = O.isPyInt(self.lineno) && typeof self.lineno !== "boolean" ? str(self.lineno) : null;
     if (file !== null && line !== null) return `${msg} (${file}, line ${line})`;
     if (file !== null) return `${msg} (${file})`;
