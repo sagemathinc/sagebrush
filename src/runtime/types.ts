@@ -1526,6 +1526,27 @@ function solidBase(c: any): any {
 
 const BaseException = objectType("BaseException", [object], new Map(), "builtins");
 T.BaseException = BaseException;
+// An exception's fields, as CPython's C struct has them: never entries of its __dict__ (vars(e) is {}), each kept in the
+// instance's own `$f_NAME`. The runtime reads and writes e.NAME, through the accessors on the class's JS prototype, which
+// its subclasses' prototypes have too; a Python program goes through the class's descriptor: a member, None until set,
+// which excFields makes (BaseException's args has its own getset, below)
+function excFields(c: PyType, names: string[], members = true): void {
+  (c as any).$excFields = true;
+  for (const name of names) {
+    const key = `$f_${name}`;
+    Object.defineProperty(c.$ctor!.prototype, name, {
+      get(this: any) { return this[key]; },
+      set(this: any, v: any) { this[key] = v; },
+      configurable: true,
+    });
+    if (!members) continue;
+    const m = new PyMember(c, name, 0);
+    m.key = key;
+    m.noneUnset = m.field = true;
+    c.$dict.set(name, m);
+  }
+}
+excFields(BaseException, ["args", "__cause__", "__context__", "__suppress_context__"], false);
 const newException = (cls: PyType, ...args: any[]) => {
   const o = new cls.$ctor!();
   o.args = tuple(args);
@@ -1548,11 +1569,11 @@ baseInit.$kw = (pos: any[], names: string[], _values: any[]) => {
 };
 // (args may be a tuple subclass's instance, sys.exit's: written by its own __str__ and __repr__, as CPython's)
 method(BaseException, "__str__", (self: any) => {
-  const a = self.args;
+  const a = self.$f_args;
   return a.length === 0 ? "" : a.length === 1 ? str(a[0]) : str(a);
 });
 method(BaseException, "__repr__", (self: any) => {
-  const a = self.args;
+  const a = self.$f_args;
   return a.length === 1 ? `${typeName(self)}(${repr(a[0])})` : typeName(self) + repr(a);
 });
 method(BaseException, "with_traceback", (self: any, _tb: any) => self);
@@ -1570,7 +1591,7 @@ method(BaseException, "add_note", (self: any, ...args: any[]) => {
 // and __context__ None or an exception, __cause__'s assignment setting __suppress_context__, a bool; the runtime's
 // own writes set the same properties directly)
 const noDelete = (name: string) => () => raise(T.TypeError, `${name} may not be deleted`);
-getset(BaseException, "args", (o) => o.args ?? tuple([]), (o, v) => void (o.args = tuple(O.toArray(v))), noDelete("args"));
+getset(BaseException, "args", (o) => o.$f_args ?? tuple([]), (o, v) => void (o.$f_args = tuple(O.toArray(v))), noDelete("args"));
 const excOrNone = (v: any, what: string) => {
   if (v !== null && !isinstance(v, BaseException)) raise(T.TypeError, `exception ${what} must be None or derive from BaseException`);
   return v;
@@ -1584,7 +1605,39 @@ getset(BaseException, "__suppress_context__", (o) => o.__suppress_context__ ?? f
   if (typeof v !== "boolean") raise(T.TypeError, "attribute value type must be bool");
   o.__suppress_context__ = v;
 }, () => raise(T.TypeError, "can't delete numeric/char attribute"));
-BaseException.$dict.set("__traceback__", null);
+// (always None: the runtime has no traceback objects)
+getset(BaseException, "__traceback__", () => null, (_o, v) => {
+  if (v !== null) raise(T.TypeError, "__traceback__ must be a traceback or None");
+}, noDelete("__traceback__"));
+// (its type and args, then its instance dict when it has entries; a copy or an unpickled one is made again by __init__,
+// which sets the fields from args, as CPython's)
+const excReduce = (self: any, state: any): any => tuple(state === null ? [typeOf(self), self.$f_args] : [typeOf(self), self.$f_args, state]);
+const stateWith = (self: any, extra: [string, any][]): PyDict => {
+  const d = new PyDict();
+  const own = excDict(self);
+  if (own !== null) for (const [k, v] of own.$m) dictSet(d, dictKeyOf(own, k), v);
+  for (const [k, v] of extra) dictSet(d, k, v);
+  return d;
+};
+const excDict = (self: any): PyDict | null => (hasInstanceDict(self) && instanceDict(self).$m.size > 0 ? instanceDict(self) : null);
+method(BaseException, "__reduce__", (self: any) => excReduce(self, excDict(self)));
+// (the state: each entry set as an attribute, so "value" or "name" reaches its field through its descriptor; None
+// nothing; anything else refused)
+method(BaseException, "__setstate__", (self: any, state: any) => {
+  if (state === null) return null;
+  if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+  for (const [k, v] of [...state.$m]) {
+    // (the key as an exact str, as PyObject_SetAttr takes a str subclass's value; any other is its TypeError)
+    const key = dictKeyOf(state, k);
+    const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+    // (a class's own __setattr__ given the key itself, a str subclass's instance too, as PyObject_SetAttr passes it;
+    // the built-in store by its exact str)
+    const own = lookupType(typeOf(self), "__setattr__");
+    if (own !== undefined && own !== lookupType(T.BaseException, "__setattr__") && own !== lookupType(object, "__setattr__")) O.lookupSpecial(self, "__setattr__")(self, key, v);
+    else setattr(self, name, v);
+  }
+  return null;
+});
 
 function exc(name: string, base: PyType, extra?: (cls: PyType) => void): PyType {
   const cls = objectType(name, [base], new Map(), "builtins");
@@ -1619,30 +1672,6 @@ exc("StopIteration", Exception, (c) => {
   });
   // (deleting it sets it to None, as CPython's T_OBJECT member does)
   getset(c, "value", (o: any) => o.$value ?? null, (o: any, v: any) => void (o.$value = v), (o: any) => void (o.$value = null));
-  // (reduced as BaseException.__reduce__ reduces it: its type and args, then its instance dict when it has entries
-  // other than args; a copy or an unpickled one rebuilt by __init__, which sets its value from args, as CPython's)
-  method(c, "__reduce__", (self: any) => {
-    const state = new PyDict();
-    for (const [k, v] of instanceDict(self).$m) if (dictKeyOf(instanceDict(self), k) !== "args") dictSet(state, dictKeyOf(instanceDict(self), k), v);
-    return state.$m.size === 0 ? tuple([typeOf(self), self.args]) : tuple([typeOf(self), self.args, state]);
-  });
-  // (the state restored as BaseException.__setstate__ restores it: each entry set as an attribute, so a "value" entry
-  // reaches the value field through its descriptor, as CPython's; None nothing; anything else refused)
-  method(c, "__setstate__", (self: any, state: any) => {
-    if (state === null) return null;
-    if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
-    for (const [k, v] of [...state.$m]) {
-      // (the key as an exact str, as PyObject_SetAttr takes a str subclass's value; any other is its TypeError)
-      const key = dictKeyOf(state, k);
-      const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
-      // (a class's own __setattr__ given the key itself, a str subclass's instance too, as PyObject_SetAttr passes it;
-      // the built-in store by its exact str)
-      const own = lookupType(typeOf(self), "__setattr__");
-      if (own !== undefined && own !== lookupType(T.BaseException, "__setattr__") && own !== lookupType(object, "__setattr__")) O.lookupSpecial(self, "__setattr__")(self, key, v);
-      else setattr(self, name, v);
-    }
-    return null;
-  });
 });
 exc("StopAsyncIteration", Exception);
 const ArithmeticError = exc("ArithmeticError", Exception);
@@ -1652,7 +1681,7 @@ exc("FloatingPointError", ArithmeticError);
 const LookupError = exc("LookupError", Exception);
 exc("IndexError", LookupError);
 exc("KeyError", LookupError, (c) => {
-  method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
+  method(c, "__str__", (self: any) => (self.$f_args.length === 1 ? repr(self.$f_args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
 const AttributeError = exc("AttributeError", Exception);
@@ -1674,18 +1703,10 @@ for (const k of ["name", "obj"]) {
 function setAttrSlot(o: any, slot: string, v: any): void {
   Object.defineProperty(o, slot, { value: v, writable: true, enumerable: false, configurable: true });
 }
-method(AttributeError, "__getstate__", (self: any) => {
-  const state = object.$dict.get("__getstate__")(self);
-  const extra: [string, any][] = [];
-  if (self.$attr_name !== undefined) extra.push(["name", self.$attr_name]);
-  if (extra.length === 0) return state;
-  const slotted = Array.isArray(state) && !(state instanceof PyDict);
-  const base = slotted ? state[0] : state;
-  const d = new PyDict();
-  if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
-  for (const [k, v] of extra) dictSet(d, k, v);
-  return slotted ? tuple([d, state[1]]) : d;
-});
+// (its name and args beside the instance dict's entries, never obj, as CPython's AttributeError_getstate)
+const attrState = method(AttributeError, "__getstate__", (self: any) =>
+  stateWith(self, [...((self.$attr_name ?? null) === null ? [] : [["name", self.$attr_name]]), ["args", self.$f_args]] as [string, any][]));
+method(AttributeError, "__reduce__", (self: any) => excReduce(self, attrState(self)));
 // The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
 // have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint
 // of its hook, $hint (where to search for what Sagebrush has), made only when it is shown: a miss that hasattr()
@@ -1704,7 +1725,7 @@ method(NotYetError, "__repr__", (self: any) => `AttributeError(${repr(notYetStr(
 // miss does; the hint's hook, kept outside the dict, not pickled)
 method(NotYetError, "__reduce__", (self: any) => {
   const state = new PyDict();
-  for (const k of attrNames(self)) if (k !== "args") dictSet(state, k, self[k]);
+  for (const k of attrNames(self)) dictSet(state, k, self[k]);
   if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
   return tuple([AttributeError, tuple([notYetStr(self)]), state]);
 });
@@ -1740,7 +1761,7 @@ exc("EOFError", Exception);
 // msg, the message when there is exactly one argument; str() is msg when it
 // is a str. The runtime's own import errors set name the same way)
 const ImportError = exc("ImportError", Exception, (c) => {
-  for (const k of ["msg", "name", "path", "name_from"]) c.$dict.set(k, null);
+  excFields(c, ["msg", "name", "path", "name_from"]);
   const init = method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
     self.msg = args.length === 1 ? args[0] : null;
@@ -1758,6 +1779,12 @@ const ImportError = exc("ImportError", Exception, (c) => {
     names.forEach((k, i) => (self[k] = values[i]));
     return null;
   };
+  // (name, path and name_from, where set, beside the instance dict's entries, as CPython's ImportError_getstate)
+  const state = (self: any): any => {
+    const extra = ["name", "path", "name_from"].filter((k) => (self[k] ?? null) !== null);
+    return extra.length === 0 ? excDict(self) : stateWith(self, extra.map((k) => [k, self[k]]));
+  };
+  method(c, "__reduce__", (self: any) => excReduce(self, state(self)));
   method(c, "__str__", (self: any) => (typeof self.msg === "string" ? self.msg : BaseException.$dict.get("__str__")(self)));
 });
 exc("ModuleNotFoundError", ImportError);
@@ -1767,7 +1794,7 @@ const NameError = exc("NameError", Exception);
 getset(NameError, "name", (o: any) => (o.$name_ !== undefined ? o.$name_ : null), (o: any, v: any) => void setAttrSlot(o, "$name_", v), (o: any) => void delete o.$name_);
 keywordMembers(NameError, "NameError", [["name", "$name_"]]);
 exc("UnboundLocalError", NameError);
-const OSError = exc("OSError", Exception);
+const OSError = exc("OSError", Exception, (c) => excFields(c, ["errno", "strerror", "filename", "filename2"]));
 T.IOError = T.EnvironmentError = OSError;
 exc("FileNotFoundError", OSError);
 exc("FileExistsError", OSError);
@@ -1810,6 +1837,7 @@ exc("PythonFinalizationError", RuntimeError);
 // end_lineno, end_offset])) sets those attributes, and str() adds the
 // file's base name and the line when they are known)
 const SyntaxError = exc("SyntaxError", Exception, (c) => {
+  excFields(c, ["msg", "filename", "lineno", "offset", "text", "end_lineno", "end_offset", "print_file_and_line"]);
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
     self.msg = args.length >= 1 ? args[0] : null;
@@ -1859,6 +1887,7 @@ const UnicodeError = exc("UnicodeError", ValueError);
   const kinds: [string, boolean, boolean][] = [["UnicodeEncodeError", true, false], ["UnicodeDecodeError", true, true], ["UnicodeTranslateError", false, false]];
   for (const [name, hasEnc, bytesObj] of kinds) {
     exc(name, UnicodeError, (c) => {
+      excFields(c, [...(hasEnc ? ["encoding"] : []), "object", "reason"]);
       const n = hasEnc ? 5 : 4;
       const strArg = (i: number, v: any): any => (typeof unbox(v) === "string" ? v : raise(T.TypeError, `argument ${i} must be str, not ${typeName(v)}`));
       method(c, "__init__", (self: any, ...args: any[]) => {
@@ -5377,8 +5406,8 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
   };
   method(T.OSError, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.errno = self.strerror = self.filename = null;
-    delete self.$filenameGiven;
+    // (each unset again, CPython's NULL: read as None, but not None to __str__ and __reduce__)
+    self.errno = self.strerror = self.filename = self.filename2 = undefined;
     if (args.length >= 2 && args.length <= 5) {
       self.errno = args[0];
       self.strerror = args[1];
@@ -5388,31 +5417,24 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
           Object.defineProperty(self, "$written", { value: writtenOf(f), writable: true, configurable: true });
         } else {
           self.filename = f;
-          // (CPython's filename member is then set: None assigned to it later
-          // stays set, unlike a filename never given)
-          Object.defineProperty(self, "$filenameGiven", { value: true, writable: true, configurable: true });
-          if (args.length >= 5 && args[4] !== null) Object.defineProperty(self, "$filename2", { value: args[4], writable: true, configurable: true });
+          if (args.length >= 5 && args[4] !== null) self.filename2 = args[4];
           self.args = tuple([args[0], args[1]]);
         }
       }
     }
     return null;
   });
-  getset(T.OSError, "filename2", (self: any) => self.$filename2 ?? null, (self: any, v: any) => void Object.defineProperty(self, "$filename2", { value: v, writable: true, configurable: true }));
   method(T.OSError, "__reduce__", (self: any) => {
     let args = self.args;
     // (as CPython's OSError_reduce: a set filename, even None, is passed on,
     // and a set filename2, even None, after it with winerror None)
-    if (args.length === 2 && self.filename !== undefined && (self.$filenameGiven === true || self.filename !== null)) {
-      args = self.$filename2 === undefined
+    if (args.length === 2 && self.filename !== undefined) {
+      args = self.filename2 === undefined
         ? tuple([...args, self.filename])
-        : tuple([...args, self.filename, null, self.$filename2]);
+        : tuple([...args, self.filename, null, self.filename2]);
     }
-    const state = new PyDict();
-    for (const name of attrNames(self)) {
-      if (name !== "args" && name !== "errno" && name !== "strerror" && name !== "filename") dictSet(state, name, self[name]);
-    }
-    return tuple(state.$m.size ? [typeOf(self), args, state] : [typeOf(self), args]);
+    const state = excDict(self);
+    return tuple(state !== null ? [typeOf(self), args, state] : [typeOf(self), args]);
   });
   // (a C Py_ssize_t there: -1 is unset, as on reading, CORR-D77-5)
   getset(
@@ -5422,9 +5444,10 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
     (self: any, v: any) => void Object.defineProperty(self, "$written", { value: writtenOf(v), writable: true, configurable: true }),
   );
   method(T.OSError, "__str__", (self: any) => {
-    if (self.errno === null || self.errno === undefined) return T.BaseException.$dict.get("__str__")(self);
-    const f = self.filename !== null && self.filename !== undefined ? `: ${repr(self.filename)}${self.$filename2 !== undefined && self.$filename2 !== null ? ` -> ${repr(self.$filename2)}` : ""}` : "";
-    return `[Errno ${str(self.errno)}] ${str(self.strerror)}${f}`;
+    const { errno, strerror, filename, filename2 } = self;
+    if (filename === undefined && (errno === undefined || strerror === undefined)) return T.BaseException.$dict.get("__str__")(self);
+    const files = filename === undefined ? "" : `: ${repr(filename)}${filename2 === undefined ? "" : ` -> ${repr(filename2)}`}`;
+    return `[Errno ${str(errno ?? null)}] ${str(strerror ?? null)}${files}`;
   });
 }
 

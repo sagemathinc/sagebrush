@@ -159,8 +159,11 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     Ctor = class extends layout {};
     Object.defineProperty(Ctor.prototype, "$cls", { value: cls, writable: true, configurable: true });
   } else {
-    const proto = Object.create(null);
-    proto.$cls = cls;
+    // (an exception's class: over its base's prototype, which has the accessors of the C fields, types.ts excFields)
+    const up = bases.find((b: any) => b.$excFields === true) as any;
+    const proto = Object.create(up === undefined ? null : up.$ctor.prototype);
+    if (up !== undefined) (cls as any).$excFields = true;
+    Object.defineProperty(proto, "$cls", { value: cls, writable: true, enumerable: true, configurable: true });
     Ctor = function () {} as any;
     Ctor.prototype = proto;
     // V8 keeps a new prototype in slow dictionary mode until a named store

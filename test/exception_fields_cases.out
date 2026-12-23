@@ -1,0 +1,146 @@
+Exception {} (1,)
+KeyError {} ('k',)
+FileNotFoundError {} (2, 'x')
+FileNotFoundError {} (2, 'x')
+FileNotFoundError {} (2, 'n')
+ImportError {} ('m',)
+ModuleNotFoundError {} ('m',)
+StopIteration {} (3,)
+SystemExit {} (4,)
+SyntaxError {} ('m', ('f', 1, 2, 't'))
+UnicodeDecodeError {} ('utf-8', b'\xff', 0, 1, 'r')
+UnicodeEncodeError {} ('ascii', 'ÿ', 0, 1, 'r')
+NameError {} ('n',)
+AttributeError {} ('a',)
+ExceptionGroup {} ('g', [ValueError(1)])
+JSONDecodeError {'msg': 'm', 'doc': 'doc', 'pos': 1, 'lineno': 1, 'colno': 2} ('m: line 1 column 2 (char 1)',)
+StopAsyncIteration {} (5,)
+KeyboardInterrupt {} ()
+Warning {} ('w',)
+AssertionError {} ('x',)
+BlockingIOError {} (11, 'x', 4)
+UnicodeError {} ('z',)
+IndentationError {} ('i', ('f', 1, 2, 't'))
+Exception (1,) {'extra': 1} 1
+Exception (1,) {'extra': 1} 1
+tuple 3 ({'extra': 1},)
+KeyError ('k',) {'extra': 1} 'k'
+KeyError ('k',) {'extra': 1} 'k'
+tuple 3 ({'extra': 1},)
+FileNotFoundError (2, 'x') {'extra': 1} [Errno 2] x: 'f'
+FileNotFoundError (2, 'x') {'extra': 1} [Errno 2] x: 'f'
+tuple 3 ({'extra': 1},)
+FileNotFoundError (2, 'x') {'extra': 1} [Errno 2] x
+FileNotFoundError (2, 'x') {'extra': 1} [Errno 2] x
+tuple 3 ({'extra': 1},)
+FileNotFoundError (2, 'n') {'extra': 1} [Errno 2] n: 'a' -> 'b'
+FileNotFoundError (2, 'n') {'extra': 1} [Errno 2] n: 'a' -> 'b'
+tuple 3 ({'extra': 1},)
+ImportError ('m',) {'extra': 1} m
+ImportError ('m',) {'extra': 1} m
+tuple 3 ({'extra': 1, 'name': 'n', 'path': 'p'},)
+ModuleNotFoundError ('m',) {'extra': 1} m
+ModuleNotFoundError ('m',) {'extra': 1} m
+tuple 3 ({'extra': 1, 'name': 'q'},)
+StopIteration (3,) {'extra': 1} 3
+StopIteration (3,) {'extra': 1} 3
+tuple 3 ({'extra': 1},)
+SystemExit (4,) {'extra': 1} 4
+SystemExit (4,) {'extra': 1} 4
+tuple 3 ({'extra': 1},)
+SyntaxError ('m', ('f', 1, 2, 't')) {'extra': 1} m (f, line 1)
+SyntaxError ('m', ('f', 1, 2, 't')) {'extra': 1} m (f, line 1)
+tuple 3 ({'extra': 1},)
+UnicodeDecodeError ('utf-8', b'\xff', 0, 1, 'r') {'extra': 1} 'utf-8' codec can't decode byte 0xff in position 0: r
+UnicodeDecodeError ('utf-8', b'\xff', 0, 1, 'r') {'extra': 1} 'utf-8' codec can't decode byte 0xff in position 0: r
+tuple 3 ({'extra': 1},)
+UnicodeEncodeError ('ascii', 'ÿ', 0, 1, 'r') {'extra': 1} 'ascii' codec can't encode character '\xff' in position 0: r
+UnicodeEncodeError ('ascii', 'ÿ', 0, 1, 'r') {'extra': 1} 'ascii' codec can't encode character '\xff' in position 0: r
+tuple 3 ({'extra': 1},)
+NameError ('n',) {'extra': 1} n
+NameError ('n',) {'extra': 1} n
+tuple 3 ({'extra': 1},)
+AttributeError ('a',) {'extra': 1} a
+AttributeError ('a',) {'extra': 1} a
+tuple 3 ({'extra': 1, 'name': 'z', 'args': ('a',)},)
+JSONDecodeError ('m: line 1 column 2 (char 1)',) {'msg': 'm', 'doc': 'doc', 'pos': 1, 'lineno': 1, 'colno': 2} m: line 1 column 2 (char 1)
+JSONDecodeError ('m: line 1 column 2 (char 1)',) {'msg': 'm', 'doc': 'doc', 'pos': 1, 'lineno': 1, 'colno': 2} m: line 1 column 2 (char 1)
+tuple 2 ()
+StopAsyncIteration (5,) {'extra': 1} 5
+StopAsyncIteration (5,) {'extra': 1} 5
+tuple 3 ({'extra': 1},)
+KeyboardInterrupt () {'extra': 1} 
+KeyboardInterrupt () {'extra': 1} 
+tuple 3 ({'extra': 1},)
+Warning ('w',) {'extra': 1} w
+Warning ('w',) {'extra': 1} w
+tuple 3 ({'extra': 1},)
+AssertionError ('x',) {'extra': 1} x
+AssertionError ('x',) {'extra': 1} x
+tuple 3 ({'extra': 1},)
+BlockingIOError (11, 'x', 4) {'extra': 1} [Errno 11] x
+BlockingIOError (11, 'x', 4) {'extra': 1} [Errno 11] x
+tuple 3 ({'extra': 1},)
+UnicodeError ('z',) {'extra': 1} z
+UnicodeError ('z',) {'extra': 1} z
+tuple 3 ({'extra': 1},)
+IndentationError ('i', ('f', 1, 2, 't')) {'extra': 1} i (f, line 1)
+IndentationError ('i', ('f', 1, 2, 't')) {'extra': 1} i (f, line 1)
+tuple 3 ({'extra': 1},)
+FileNotFoundError {} (2, 'No such file or directory')
+ZeroDivisionError {} ('division by zero',)
+KeyError {} ('a',)
+ValueError {} ("invalid literal for int() with base 10: 'x'",)
+NameError {} ("name 'nope' is not defined",)
+AttributeError {} ("'int' object has no attribute 'foo'",)
+ModuleNotFoundError {} ("No module named 'nonex'",)
+StopIteration {} ()
+UnicodeDecodeError {} ('utf-8', b'\xff', 0, 1, 'invalid start byte')
+SyntaxError {} ("'(' was never closed", ('f', 1, 1, '(\n', 1, 0))
+JSONDecodeError {'msg': 'Expecting property name enclosed in double quotes', 'doc': '{', 'pos': 1, 'lineno': 1, 'colno': 2} ('Expecting property name enclosed in double quotes: line 1 column 2 (char 1)',)
+{'b': 2} (1,) E(1)
+5 {} 1 F(1)
+(7,) {}
+{} 'y' True
+{'__notes__': ['n']} True True
+'S' object has no attribute 'args'
+1 S(1)
+{} 2 f
+3 [Errno 3] m: 'f' {}
+["KeyError: 'k'\n"] False
+OSError [('errno', 'member_descriptor', True), ('strerror', 'member_descriptor', True), ('filename', 'member_descriptor', True), ('filename2', 'member_descriptor', True)]
+ImportError [('msg', 'member_descriptor', True), ('name', 'member_descriptor', True), ('path', 'member_descriptor', True), ('name_from', 'member_descriptor', True)]
+SyntaxError [('msg', 'member_descriptor', True), ('filename', 'member_descriptor', True), ('lineno', 'member_descriptor', True), ('offset', 'member_descriptor', True), ('text', 'member_descriptor', True), ('end_lineno', 'member_descriptor', True), ('end_offset', 'member_descriptor', True), ('print_file_and_line', 'member_descriptor', True)]
+UnicodeDecodeError [('encoding', 'member_descriptor', True), ('object', 'member_descriptor', True), ('reason', 'member_descriptor', True)]
+None None {} [Errno None] None: 'f'
+descriptor 'errno' for 'OSError' objects doesn't apply to a 'ValueError' object
+3 None m {} (<class 'ImportError'>, ('m',), {'name': 3}) None
+mine {}
+set {'name': 'set'}
+(7, 8) {'w': 1} None
+state is not a dictionary
+attribute name must be string, not 'int'
+(7, 8) {'args': 1, 'q': 2} 2
+{} 5 (5, 's') {} None ('k',) 'k'
+3 {} [Errno 3] t 1
+{'name': 'k', 'msg': 2, 'filename': 3} (1,) k {'name': 'k', 'msg': 2, 'filename': 3}
+('p',) 4 P(4) {}
+{} KeyError(1) False ['add_note', 'args', 'with_traceback']
+{} {} ('g', [ValueError(1)]) ('g', [KeyError()]) ('g', [ValueError(1), FileNotFoundError(2, 'a')]) {'t': 1}
+{} 0 False True
+(1,) 1 {'args': 5} 
+['colno', 'doc', 'lineno', 'msg', 'pos'] 3
+{} 1 f ('f', 1)
+1 x = (
+ '(' was never closed
+ None None None None (<class 'OSError'>, ())
+1 None None None None (<class 'OSError'>, (1,))
+[Errno None] x None x None None (<class 'OSError'>, (None, 'x'))
+[Errno 1] a 1 a None None (<class 'PermissionError'>, (1, 'a', None))
+[Errno 1] None 1 None None None (<class 'PermissionError'>, (1, None))
+[Errno 1] a: 'f' -> 'g' 1 a f g (<class 'PermissionError'>, (1, 'a', 'f', None, 'g'))
+[Errno 1] a: None (<class 'PermissionError'>, (1, 'a', None))
+[Errno 1] a: None -> None (<class 'PermissionError'>, (1, 'a', None, None, None))
+[Errno 1] a: None -> None None (1, 'a')
+__traceback__ must be a traceback or None
+getset_descriptor True
