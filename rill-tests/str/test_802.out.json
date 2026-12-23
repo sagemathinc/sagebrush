@@ -389,6 +389,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"-\"    \"-c\"   \"-xab\"\n[1] \"-\"     \"-c-\"   \"-x-c-\"\n[[1]]\n[1] \"c\" \"\"  \"c\"\n\n[[2]]\ncharacter(0)\n\n[1] \"-xAB\"\n"
+  },
+  {
+   "id": "regex-odd-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"c a\"\n"
+  },
+  {
+   "id": "regex-deep-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x-\" \"-\" \n"
+  },
+  {
+   "id": "regex-lazy-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-\"  \"-c\"\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",

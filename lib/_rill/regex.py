@@ -21,9 +21,10 @@ BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one ca
 CALL = 10               # a call of the engine, in such steps: 0.3 microseconds
 MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
 # What it keeps for a turn, and again for each choice in it, with each group whose text is kept, and for a choice of
-# more than one character: at most 78, 20 and 190 bytes measured, over 27 patterns, 0 to 60 groups and 16 text sizes
+# more than one character: at most 79.1, 20.4 and 187.6 bytes measured (what Python allocates in one match, CPython
+# 3.14 on x86-64), over 19 patterns with up to 60 groups more, each at 16 text sizes
 TURN_BYTES, GROUP_BYTES, REPEAT_BYTES = 80, 21, 200
-MAX_NODES = 400         # positions of the automaton, enough for {m,n} with n up to 255 and some more beside it
+MAX_NODES = 400         # positions of the automaton: a{0,n} takes 2n + 1 of them, so sub() takes it up to n = 199
 MAX_PLACES = 3000       # the same, to decide whether a pattern has two ways to match
 MAX_PAIRS = 100000      # pairs of places looked at to decide whether a pattern has two ways to match
 MAX_STATES = 1500       # states looked at to decide the longest match
@@ -551,7 +552,8 @@ def _empty(node):
 
 def _odd_empty(tree):
     """Whether the default dialect repeats an assertion, or chooses between ways to match nothing that hang on one:
-    there R's answers are its engine's own (R 4.5.3: "\\>|[^ ]|$" isn't found in ""), so the pattern is refused."""
+    there R's answers are its engine's own (R 4.5.3: "\\>|[^ ]|$" isn't found in "",
+    test_802.R#regex-odd-empty), so the pattern is refused."""
     for n in _walk(tree):
         if n[0] == "alt":
             nothing = [b for b in n[1] if _empty(b)]
@@ -564,8 +566,8 @@ def _odd_empty(tree):
 
 
 def _deep_braces(node, inside=0):
-    """Whether the default dialect has {} inside two more repeats: R 4.5.3 finds only "xy" of "xyz" for
-    "((x{2}y)?z)+"."""
+    """Whether the default dialect has {} inside two more repeats: R 4.5.3 finds "yz", not "z", in "xyz" for
+    "((x{2}y)?z)+" (test_802.R#regex-deep-braces)."""
     kind = node[0]
     if kind in ("cat", "alt"):
         return any(_deep_braces(n, inside) for n in node[1])
@@ -577,7 +579,7 @@ def _deep_braces(node, inside=0):
 def _plain_lazy(tree, lazy):
     """Whether the default dialect surely takes as little as it can in `lazy`, the one part of tree that varies: a
     character under *? or +?, in no group, with no group to capture after it. (R 4.5.3 often finds a longer match
-    otherwise: "(.*?)." takes two characters where "." is there twice.)"""
+    otherwise: "(.*?)." takes two characters where "." is there twice, test_802.R#regex-lazy-group.)"""
     if lazy[2] > 1 or lazy[3] is not None or lazy[1][0] != "set":
         return False
     parts = tree[1] if tree[0] == "cat" else [tree]
@@ -829,7 +831,9 @@ class _Cost:
 
 
 def _simple(node):
-    """Whether node is one character, in no group whose text is kept: the engine repeats that without a turn."""
+    """Whether node is one character, in no group whose text is kept: the engine repeats that without a turn
+    (measured: a match of 15 such patterns took the same 1.2 kB for 1,000 characters and for 1,000,000, while seven
+    other bodies took 32 to 99 bytes a character)."""
     while node[0] == "group" and node[2] is None:
         node = node[1]
     return node[0] == "set"
@@ -1184,9 +1188,10 @@ class _Guarded:
     """A compiled pattern whose matches are refused where R might take another.
 
     R 4.5.3's default dialect sometimes passes over the first place a match can start, for one that starts inside that
-    match and ends later: rill-tests/str/test_802.R#regex-skips-first and the -skips- cases after it.  In 15,000 random
-    patterns over all short texts it did so only for patterns that can match one text in two ways (_two_ways), and never
-    for one whose matches all have the same length.  All 879 matches it passed over were for one inside; for one right
+    match and ends later: rill-tests/str/test_802.R#regex-skips-first (sub()) and the -skips- cases after it.  That it
+    does so only for patterns that can match one text in two ways (_two_ways), and never for one whose matches all have
+    the same length, is observed, not proved: in 15,000 random patterns over all short texts, and in no match of 6,000
+    more of those two kinds on 427 texts each.  All 879 matches it passed over were for one inside; for one right
     after the match it did so in none of 512,000 texts that had one (#regex-two-ways-next).  So each start inside is
     tried.  (rx gives the longest match from a start: _always_longest.)"""
 

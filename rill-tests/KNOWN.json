@@ -850,6 +850,21 @@
    "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
    "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
   },
+  "rill-tests/str/test_802.R#regex-deep-braces": {
+   "class": "not-implemented",
+   "reason": "{} inside repeats of repeats in the default dialect, where R's answers are its engine's own; refused",
+   "sha256": "6ace032b6acb3a6411b867b9d101f597ab72a2ee5cfe69adfd58503c1daf98fb"
+  },
+  "rill-tests/str/test_802.R#regex-lazy-group": {
+   "class": "not-implemented",
+   "reason": "a lazy repeat in a group in the default dialect, where R's answers are its engine's own; refused",
+   "sha256": "8ce31532c79130f09ac26833d17006f7e3cb3bcb387707150b6f451784abd69a"
+  },
+  "rill-tests/str/test_802.R#regex-odd-empty": {
+   "class": "not-implemented",
+   "reason": "a choice between assertions in the default dialect, where R's answers are its engine's own; refused",
+   "sha256": "85205e54263e0acab579468aed32091616202af08e690c09da3307b44e839d3b"
+  },
   "rill-tests/str/test_802.R#regex-skips-first": {
    "class": "not-implemented",
    "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
