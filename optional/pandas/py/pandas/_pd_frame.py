@@ -576,6 +576,13 @@ class DataFrame(object):
         index_listed = index is not None and not isinstance(index, Index)
         if index is not None:
             idx = ensure_index(index)
+        elif dicts and len(dicts) == len(series):
+            # (dicts alone: their keys as they come, not sorted as Series' labels are)
+            if any(not isinstance(v, Series) and not _is_scalar(v) for k, v in vals.items() if k in keys):
+                raise ValueError("Mixing dicts with non-Series may lead to ambiguous ordering.")
+            from ._pd_series import _keys_index
+            seen = dict((lab, True) for k in keys if isinstance(data.get(k), dict) for lab in data[k])
+            idx = _keys_index(list(seen)) if seen else default_index(0)
         elif series:
             first = series[0].index
             idx = first.copy() if all(s.index.equals(first) for s in series) else _union([s.index for s in series])
@@ -612,7 +619,7 @@ class DataFrame(object):
             elif _is_scalar(v):
                 if not want:
                     pending.append([v])
-                cols.append(column_from([v] * n, want))
+                cols.append(column_from([v] * n, want) if n or want else column_from([v]).take([]))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
                 col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
@@ -1387,7 +1394,10 @@ class DataFrame(object):
     # --- selection ---------------------------------------------------------
 
     def _pd_column_series(self, j):
-        return Series._pd_new(self._pd_cols[j].copy(), self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
+        src = self._pd_cols[j]
+        col = src.copy()
+        col._pd_source = (src, src._pd_writes)
+        return Series._pd_new(col, self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
 
     def _pd_take_rows(self, positions):
         out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
@@ -1483,18 +1493,23 @@ class DataFrame(object):
         return out
 
     def _pd_row_series(self, i, cols=None, d=None):
+        # (d given: a row as apply passes it, taken from the whole frame's values: Python's scalars in a mixed one, but
+        # NumPy's in one of a single kind, an object row here only for an integer or bool category's missing value)
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
+        ds = [c._pd_dtype.categories._pd_column().dtype if _is_cat_column(c) else c.dtype for c in sel]
+        python = d is not None and not (all(t in INTS for t in ds) or all(t == "bool" for t in ds))
         if d is None:
             d = _common_dtype(sel, i)
-        return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
+        return Series._pd_new(_column_of(_row_values(sel, i, d, python), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
-    def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False):
+    def _pd_select(self, rows, rscalar, cols, cscalar, rows_slice=False, mask=False):
         if rscalar and cscalar:
             return self._pd_cols[cols[0]].value(rows[0])
         if cscalar:
             s = self._pd_column_series(cols[0])
-            return s._pd_take(rows)
+            # (every row by a slice or a mask: the frame's own column, which groupby then leaves out)
+            return s if (rows_slice or mask) and rows == list(range(len(self))) else s._pd_take(rows)
         if rscalar:
             return self._pd_row_series(rows[0], cols)
         out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
@@ -1522,7 +1537,8 @@ class DataFrame(object):
             return X.loc_positions(self._pd_columns, key)
         if isinstance(key, tuple):
             raise _unsupported("DataFrame[tuple]")
-        p = self._pd_columns._pd_positions(key)
+        # (a string names the columns of a period, a month's, as in .loc)
+        p = self._pd_columns._pd_scalar_positions(key)
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
@@ -1540,16 +1556,16 @@ class DataFrame(object):
 
     # --- time series (design-pandas-xlsx-timeseries PR A) --------------------
 
-    def dropna(self, *, axis=0, how=None, thresh=None, subset=None, inplace=_INPLACE, ignore_index=False):
+    def dropna(self, *, axis=0, how=RS.NO_VALUE, thresh=RS.NO_VALUE, subset=None, inplace=_INPLACE, ignore_index=False):
         """The rows without a missing value (how='any'), with at least one
         value (how='all'), or with at least `thresh` values, counting the
         `subset` columns only if given."""
         inplace = inplace_given(inplace, "DataFrame.dropna")
         if axis not in (0, "index", "rows") or ignore_index:
             raise _unsupported("DataFrame.dropna(axis=, ignore_index=)")
-        if how is not None and thresh is not None:
+        if how is not RS.NO_VALUE and thresh is not RS.NO_VALUE:
             raise TypeError("You cannot set both the how and thresh arguments at the same time.")
-        if how is None:
+        if how is RS.NO_VALUE:
             how = "any"
         if how not in ("any", "all"):
             raise ValueError("invalid how option: %s" % (how,))
@@ -1571,8 +1587,9 @@ class DataFrame(object):
         present = np.zeros(len(self), dtype=np.int64)
         for j in js:
             present = present + (~self._pd_cols[j].isna()).astype(np.int64)
-        need = len(js) if thresh is None and how == "any" else 1 if thresh is None else int(thresh)
-        keep = [i for i, k in enumerate(present.tolist()) if k >= need]
+        need = thresh if thresh is not RS.NO_VALUE else len(js) if how == "any" else 1
+        # (thresh=None: no count is >= None)
+        keep = [i for i, k in enumerate(present.tolist()) if need is not None and k >= need]
         out = self._pd_take_rows(keep)
         if inplace:
             self._pd_init(out._pd_cols, out._pd_columns, out._pd_index)
@@ -1682,20 +1699,25 @@ class DataFrame(object):
         aren't columns, left alone)."""
         if value is RS.NO_VALUE:
             raise TypeError("NDFrame.fillna() missing 1 required positional argument: 'value'")
-        inplace = inplace_given(inplace, "DataFrame.fillna")
+        inplace = RS.fill_inplace(inplace)
         if axis not in (None, 0, "index", "rows") or limit is not None:
             raise _unsupported("DataFrame.fillna(axis=, limit=)")
         labels = self._pd_columns.tolist()
         if isinstance(value, dict):
-            cols = [RS.fill_column(c, value[lab]) if RS.hashable(lab) and lab in value else c.copy()
-                    for c, lab in zip(self._pd_cols, labels)]
+            if any(isinstance(v, (Series, DataFrame)) for v in value.values()):
+                raise _unsupported("DataFrame.fillna(a dict holding a Series)")
+            cols = [c.copy() if not RS.hashable(lab) or lab not in value else
+                    RS.fill_mapped(c, self._pd_index, value[lab]) if isinstance(value[lab], dict) else
+                    RS.fill_column(c, value[lab]) for c, lab in zip(self._pd_cols, labels)]
         elif value is not None and not _is_scalar(value):
             raise _unsupported("DataFrame.fillna(a %s)" % type(value).__name__)
         else:
-            cols = [RS.fill_column(c, value) for c in self._pd_cols]
+            cols = [RS.fill_column(c, value, inplace) for c in self._pd_cols]
+            if inplace:
+                RS.check_filled(self._pd_cols, cols, value)
         if inplace:
             self._pd_cols = cols
-            return None
+            return self
         return self._pd_keep_split(DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy()))
 
     def rename(self, mapper=None, *, index=None, columns=None, axis=None, copy=None, inplace=_INPLACE, level=None,
@@ -2324,7 +2346,7 @@ class DataFrame(object):
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
         try:
-            p = self._pd_columns._pd_positions(label)
+            p = X.label_position(self._pd_columns, label)
         except KeyError:
             p = None
         if isinstance(p, list):
@@ -2671,7 +2693,7 @@ class DataFrame(object):
     def to_string(self, *args, **kwargs):
         if args or kwargs:
             raise _unsupported("DataFrame.to_string arguments")
-        return _pd_repr.frame_repr(self)
+        return _pd_repr.frame_text(self)
 
     __hash__ = None
 
@@ -2724,7 +2746,7 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0, in_tuple=in_tuple)
-        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice), X.is_bool_key(rk))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None
@@ -2757,9 +2779,11 @@ class _FrameLoc(object):
     def __getitem__(self, key):
         f = self._pd_obj
         rk, ck = _split(key)
-        rows, rs = X.loc_positions(f._pd_index, rk)
-        cols, cs = X.loc_positions(f._pd_columns, ck)
-        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
+        # (one cell, df.loc[row, column], is looked up as it is)
+        loc = not (isinstance(key, tuple) and (isinstance(rk, bool) or isinstance(ck, bool)) and X.is_scalar_key(rk) and X.is_scalar_key(ck))
+        rows, rs = X.loc_positions(f._pd_index, rk, loc)
+        cols, cs = X.loc_positions(f._pd_columns, ck, loc)
+        out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice), X.is_bool_key(rk))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
             f._pd_shared = None
@@ -2768,6 +2792,8 @@ class _FrameLoc(object):
     def __setitem__(self, key, value):
         f = self._pd_obj
         rk, ck = _split(key)
+        X.refuse_bool_setter(f._pd_index, rk)
+        X.refuse_bool_setter(f._pd_columns, ck)
         # (a new column label with all rows: added, as df[label] = value)
         if X.is_scalar_key(ck) and ck not in f._pd_columns:
             if _is_all(rk):
