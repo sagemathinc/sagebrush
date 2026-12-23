@@ -5,7 +5,7 @@ work is a generator of the methods to run (methcall._Method)."""
 from . import fmt, lists, mem
 from .base import _list_tag, _list_tag_width, _print, _print_need, _printable_list_leaf, print_value
 from .eval import NESTED_TOO_DEEPLY, Callback, NotSupported, RError, _DefaultCall
-from .values import NULL, PLAIN_ATTRS, RClosure, RList, RVector, user_marked
+from .values import MATCH_ATTRS, NULL, PLAIN_ATTRS, RClosure, RList, RVector, user_marked
 
 
 def run(sess, steps):
@@ -68,7 +68,8 @@ def steps(sess, v, digits, width, max_print, args):
     if not isinstance(v, (RVector, RList)):
         return None
     if not user_marked(v) and (
-            "class" in v.attrs or "dim" in v.attrs or isinstance(v, RVector) and v.attrs.get("origin") is not None):
+            "class" in v.attrs or "dim" in v.attrs or "capture.start" in v.attrs and MATCH_ATTRS.issuperset(v.attrs) or
+            isinstance(v, RVector) and v.attrs.get("origin") is not None):
         return None
     return _attrs_steps(sess, v, digits, width, max_print, args is None, _given(args))
 
@@ -82,6 +83,16 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
         if method is not None:
             yield method
             return
+    if list(getattr(v.attrs.get("class"), "data", ())) == ["noquote"] and isinstance(v, RVector):
+        from .noquote import show
+        show(sess, v, digits, width, max_print, given)
+        return
+    if "rle" in getattr(v.attrs.get("class"), "data", ()):
+        if not isinstance(v, RList):
+            raise NotSupported('printing a vector of class "rle"')
+        from .runs import show
+        show(sess, v, digits)
+        return
     if max_print is not None:
         raise NotSupported("print(max =) of a value with attributes")
     extra = [k for k in v.attrs if k not in PLAIN_ATTRS]

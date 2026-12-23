@@ -108,6 +108,12 @@ def index(sess, call, args):
     from .frames import index_df, is_df
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
+    if len(args) == 2 and args[1][0] == "drop":
+        # (x[drop =] has no subscript: a matrix is itself, whatever drop is, R 4.5.3)
+        if is_df(args[0][1]):
+            raise NotSupported("`[` of a data frame with drop = alone")
+        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or ()) and "levels" not in args[0][1].attrs:
+            return args[0][1]
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
     from .mat import dims
@@ -149,6 +155,17 @@ def index(sess, call, args):
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
         return x
+    if x.attrs and "dim" in x.attrs and x.attrs.keys() <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1:
+        # (one subscript of a matrix or an array: its elements in column order, without names, R 4.5.3)
+        extents = x.attrs["dim"].data
+        x = RVector(x.type, x.data)
+        shape = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
+        if shape is not None and len(shape.data) == 2 and shape.data[1] == len(extents):
+            if i.type == "character":
+                raise NotSupported("indexing a matrix by a matrix of its dimnames")
+            if i.type in ("integer", "double"):
+                with mem.reserve(shape.data[0], "integer"):
+                    return index(sess, call, [(None, x), (None, _cells(i, extents, call))])
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
@@ -192,7 +209,7 @@ def index(sess, call, args):
 
 def _index_factor(sess, call, args):
     from .eval import _condition
-    from .factors import make
+    from .factors import make, used_levels
     from .values import Lang, sym
     x = args[0][1]
     rest = args[1:]
@@ -256,10 +273,10 @@ def _index_factor(sess, call, args):
             err = RError("malformed factor", PLAIN)
             err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
             raise err
-        # (only the levels the elements use, in level order; NA stays NA)
-        used = sorted({c for c in codes if c is not None})
+        # (only the levels the elements use)
+        used, na = used_levels(codes, levels)
         remap = {c: j + 1 for j, c in enumerate(used)}
-        return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
+        return make([remap.get(na if c is None else c) for c in codes], [levels[c - 1] for c in used], ordered,
                     picked_names)
 
 
@@ -322,6 +339,35 @@ def _matrix_index(x, subscripts, call):
             attrs["dimnames"] = RList([NULL if part_r is None else part_r, NULL if part_c is None else part_c],
                                       dict(dn.attrs) if dn.attrs else None)
         return RVector(x.type, data, attrs)
+
+
+def _cells(i, extents, call):
+    """The positions, from 1, that the rows of matrix i name, a subscript for each of the extents in each row.  A row's
+    subscripts are read in turn: the first that is NA makes it an NA, a zero makes it name none, a negative one or one
+    past its extent is the error, whatever the ones after it are (R 4.5.3).  A number past the integers, which R takes
+    as NA with a warning, is refused, wherever it stands."""
+    if any(e is not None and e == e and (math.isinf(e) or abs(int(e)) > _INT_MAX) for e in i.data):
+        raise NotSupported("a matrix subscript past the integer range")
+    n, out = len(i.data) // len(extents), []
+    for r in range(n):
+        at, step = 1, 1
+        for k, m in enumerate(extents):
+            e = i.data[r + k * n]
+            if e is None or e != e:
+                out.append(None)
+                break
+            e = int(e)
+            if not e:
+                break
+            if e < 0:
+                raise RError("negative values are not allowed in a matrix subscript", call)
+            if e > m:
+                raise RError("subscript out of bounds", call)
+            at += (e - 1) * step
+            step *= m
+        else:
+            out.append(at)
+    return RVector("integer", out)
 
 
 def _dim_bound(sub, extent):

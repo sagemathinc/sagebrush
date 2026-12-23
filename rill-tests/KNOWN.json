@@ -375,16 +375,6 @@
    "reason": "max() of an ordered factor whose codes arithmetic left non-integer: refused, never a level picked from them (A3)",
    "sha256": "cb753c4b6f93d682375366901bec48bc7b11ddee7cd9e36ae4ef6f2b8b0cb109"
   },
-  "rill-tests/fac/test_6.R#fac-exclude-keeps-na": {
-   "class": "not-implemented",
-   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
-   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
-  },
-  "rill-tests/fac/test_6.R#fac-exclude-keeps-na-print": {
-   "class": "not-implemented",
-   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
-   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
-  },
   "rill-tests/formula/test_2.R#mf-as-formula-from-with-refused": {
    "class": "not-implemented",
    "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
@@ -1065,11 +1055,6 @@
    "reason": "rlang's injection operator !! is refused, never read as two negations (A2)",
    "sha256": "986468436bd7f888da781f72ca94317a873b52ccdf2d23d03de44234cf06c997"
   },
-  "rill-tests/dplyr/test_6.R#embrace-refused": {
-   "class": "not-implemented",
-   "reason": "rlang's {{ }} is refused, never read as a block in a block (A2)",
-   "sha256": "f0f76484d1c41a2301308cef2c5b119159f0b978ae1b4fb46a3bcd7892de9f9e"
-  },
   "rill-tests/graphics/test_3.R#barplot-overflow-span": {
    "class": "not-implemented",
    "reason": "A5 graphics cannot draw barplot() when subtracting the finite value limits overflows.",
@@ -1364,6 +1349,146 @@
    "class": "not-implemented",
    "reason": "head() without an argument: refused (A3: table methods)",
    "sha256": "0cf1d5754253a67d7662a9e24cd49eb1248627b6685449c24531ef887677004b"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-many-digits-refused": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary, where rounding to more than 22 decimals would show in the last digits (A3: statistics)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-format-strings-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-table-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-table-frame-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-date-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-date-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/str/test_802.R#regex-deep-braces": {
+   "class": "not-implemented",
+   "reason": "{} inside repeats of repeats in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "6ace032b6acb3a6411b867b9d101f597ab72a2ee5cfe69adfd58503c1daf98fb"
+  },
+  "rill-tests/str/test_802.R#regex-lazy-group": {
+   "class": "not-implemented",
+   "reason": "a lazy repeat in a group in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "8ce31532c79130f09ac26833d17006f7e3cb3bcb387707150b6f451784abd69a"
+  },
+  "rill-tests/str/test_802.R#regex-odd-empty": {
+   "class": "not-implemented",
+   "reason": "a choice between assertions in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "85205e54263e0acab579468aed32091616202af08e690c09da3307b44e839d3b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-gsub": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "ad1a8902db30c37d32962400623077ca80666b35d71b61db40ea92875cafa597"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-ignore-case": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-middle": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-strsplit": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2e5e38e24ed6dd891e725826403cc04741293cb7d3373402a42cdee8795194fa"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-builtin-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-builtin-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-function-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-function-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-list-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "fa0030b0f2b05ef2650bfec2848e8e09ede847e62e7b967840cc46de3d5088af"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-list-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "fa0030b0f2b05ef2650bfec2848e8e09ede847e62e7b967840cc46de3d5088af"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-formula-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-formula-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-an-environment-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-an-environment-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-name-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-name-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   }
  },
  "format": 1

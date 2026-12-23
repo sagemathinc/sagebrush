@@ -986,12 +986,19 @@ def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     # (quote and right are None where they aren't given: a data frame's defaults are FALSE and TRUE, a vector's TRUE and
     # FALSE, R 4.5.3)
+    if len(args) > 1 and any(name == "x" and isinstance(a, RList) and a.attrs and "class" in a.attrs
+                             and "rle" in a.attrs["class"].data for name, a in args):
+        from .runs import print_rle
+        return print_rle(sess, args)
     v, digits, width, max_print, quote, right, na, gap = NULL, None, None, None, None, None, None, 1
     method = Lang(sym("print.default"), written_args(call))
     # (print(df) alone has nothing to check, and loads nothing)
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
+    if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
+        from .noquote import print_args
+        args = print_args(call, args)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     if date:
         from .dates import print_args
@@ -1193,6 +1200,9 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
     limit = sess.options["max.print"] if max_print is None else max_print
+    if has_class(v, "summaryDefault"):
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "print", ["summaryDefault"])
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
         from .dates import print_time
         print_time(sess, v, opts, limit, digits, quote is not False)
@@ -1404,7 +1414,8 @@ def _print_factor(sess, v, opts, right=False):
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
         err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
-    if "dim" in v.attrs:
+    if "dim" in v.attrs and v.data:
+        # (one without elements prints as an empty factor)
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
         # levels, R 4.5.3)
         from .mat import dims, print_matrix
@@ -1892,6 +1903,7 @@ PREFLIGHT["sub"] = _preflight_pattern
 PREFLIGHT["gsub"] = _preflight_pattern
 PREFLIGHT["regexpr"] = _preflight_pattern
 PREFLIGHT["gregexpr"] = _preflight_pattern
+PREFLIGHT["regexec"] = _preflight_pattern
 PREFLIGHT["strsplit"] = _preflight_pattern
 
 # ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
@@ -1923,6 +1935,8 @@ def _lazy(module, name):
             from .apply import ENTRIES
         elif module == "graphics":
             from .graphics import ENTRIES
+        elif module == "plots":
+            from .plots import ENTRIES
         elif module == "pretty":
             from .pretty import ENTRIES
         elif module == "models":
@@ -1951,6 +1965,18 @@ def _lazy(module, name):
             from .lengths import ENTRIES
         elif module == "setnames":
             from .setnames import ENTRIES
+        elif module == "noquote":
+            from .noquote import ENTRIES
+        elif module == "tri":
+            from .tri import ENTRIES
+        elif module == "combn":
+            from .combn import ENTRIES
+        elif module == "everyday":
+            from .everyday import ENTRIES
+        elif module == "runs":
+            from .runs import ENTRIES
+        elif module == "setops":
+            from .setops import ENTRIES
         elif module == "subset":
             from .subset import ENTRIES
         elif module == "rowcol":
@@ -2056,6 +2082,15 @@ curve_g = _lazy("graphics", "curve")
 hist_g = _lazy("graphics", "hist")
 barplot_g = _lazy("graphics", "barplot")
 boxplot_g = _lazy("graphics", "boxplot")
+legend_g = _lazy("plots", "legend")
+layout_g = _lazy("graphics", "layout")
+matplot_g = _lazy("plots", "matplot")
+matlines_g = _lazy("plots", "matlines")
+matpoints_g = _lazy("plots", "matpoints")
+ppoints_g = _lazy("plots", "ppoints")
+qqnorm_g = _lazy("plots", "qqnorm")
+qqline_g = _lazy("plots", "qqline")
+qqplot_g = _lazy("plots", "qqplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -2071,6 +2106,27 @@ message_ = _lazy("messages", "message")
 try_ = _lazy("tries", "try")
 # (setNames(): setnames.py, loaded at the first call)
 set_names_ = _lazy("setnames", "setNames")
+# (noquote(): noquote.py, loaded at the first call)
+noquote_ = _lazy("noquote", "noquote")
+# (tri.py, loaded at the first call)
+row_ = _lazy("tri", "row")
+col_ = _lazy("tri", "col")
+upper_tri_ = _lazy("tri", "upper.tri")
+lower_tri_ = _lazy("tri", "lower.tri")
+# (combn.py, loaded at the first call)
+combn_ = _lazy("combn", "combn")
+# (everyday.py, loaded at the first call)
+make_names_ = _lazy("everyday", "make.names")
+file_path_ = _lazy("everyday", "file.path")
+modify_list_ = _lazy("everyday", "modifyList")
+# (runs.py, loaded at the first call)
+rle_ = _lazy("runs", "rle")
+inverse_rle_ = _lazy("runs", "inverse.rle")
+# (setops.py, loaded at the first call: the set functions)
+union_ = _lazy("setops", "union")
+setdiff_ = _lazy("setops", "setdiff")
+intersect_ = _lazy("setops", "intersect")
+is_element_ = _lazy("setops", "is.element")
 # (subset(): subset.py, loaded at the first call)
 subset_ = _lazy("subset", "subset")
 # (assertions.py, loaded at the first call: stopifnot)
@@ -2343,11 +2399,22 @@ FORMALS = {
     # (plot is R's generic: only x is evaluated before dispatch (eval.LAZY_DOTS), the rest reaching graphics.plot
     # unevaluated; plot.default's formals (PLOT_DEFAULT) are matched once x is known not to be an object another
     # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
-    "plot": Closure("x", DOTS, required=("x",)),
+    # (x's absence is plot()'s to report: plot(formula = y ~ x) has none)
+    "plot": Closure("x", DOTS),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
     # (Q7: the graphics functions' formals, as their help pages give them)
+    "layout": Closure("mat", "widths", "heights", "respect", required=("mat",)),
+    "legend": Closure("x", "y", "legend", "fill", "col", "border", "lty", "lwd", "pch", "angle", "density",
+                      "bty", "bg", "box.lwd", "box.lty", "box.col", "pt.bg", "cex", "pt.cex", "pt.lwd", "xjust",
+                      "yjust", "x.intersp", "y.intersp", "adj", "text.width", "text.col", "text.font", "merge",
+                      "trace", "plot", "ncol", "horiz", "title", "inset", "xpd", "title.col", "title.adj",
+                      "title.cex", "title.font", "seg.len"),
+    "matplot": Closure("x", "y", "type", "lty", "lwd", "lend", "pch", "col", "cex", "bg", "xlab", "ylab",
+                       "xlim", "ylim", "log", DOTS, "add", "verbose"),
+    "matpoints": Closure("x", "y", "type", "lty", "lwd", "pch", "col", DOTS),
+    "matlines": Closure("x", "y", "type", "lty", "lwd", "pch", "col", DOTS),
     "par": Closure(DOTS, "no.readonly"),
     "dev.off": Closure("which"),
     "graphics.off": Closure(),
@@ -2375,6 +2442,10 @@ FORMALS = {
                        "args.legend", DOTS, required=("height",)),
     "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
                        "log", "pars", "ann", "horizontal", "add", "at", "data"),
+    "ppoints": Closure("n", "a", required=("n",)),
+    "qqnorm": Closure("y", "ylim", "main", "xlab", "ylab", "plot.it", "datax", DOTS, required=("y",)),
+    "qqline": Closure("y", "datax", "distribution", "probs", "qtype", DOTS, required=("y",)),
+    "qqplot": Closure("x", "y", "plot.it", "xlab", "ylab", DOTS, "conf.level", "conf.args", required=("x", "y")),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2537,6 +2608,22 @@ FORMALS = {
     "transform": Closure("_data", DOTS, required=("_data",)),
     "lengths": Closure("x", "use.names", required=("x",)),
     "setNames": Closure("object", "nm", required=("nm",)),
+    "file.path": Closure(DOTS, "fsep"),
+    "rle": Closure("x", required=("x",)),
+    "inverse.rle": Closure("x", DOTS, required=("x",)),
+    # (a missing one is an error only where it is read, after those before it: onneed.py)
+    "row": Closure("x", "as.factor"),
+    "col": Closure("x", "as.factor"),
+    "upper.tri": Closure("x", "diag"),
+    "lower.tri": Closure("x", "diag"),
+    "combn": Closure("x", "m", "FUN", "simplify", DOTS),
+    "make.names": Closure("names", "unique", "allow_"),
+    "modifyList": Closure("x", "val", "keep.null"),
+    "noquote": Closure("obj", "right"),
+    "union": Closure("x", "y"),
+    "setdiff": Closure("x", "y"),
+    "intersect": Closure("x", "y"),
+    "is.element": Closure("el", "set"),
     "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
@@ -2855,6 +2942,21 @@ BUILTINS["lengths"] = lengths_
 BUILTINS["message"] = message_
 BUILTINS["try"] = try_
 BUILTINS["setNames"] = set_names_
+BUILTINS["noquote"] = noquote_
+BUILTINS["row"] = row_
+BUILTINS["col"] = col_
+BUILTINS["upper.tri"] = upper_tri_
+BUILTINS["lower.tri"] = lower_tri_
+BUILTINS["combn"] = combn_
+BUILTINS["make.names"] = make_names_
+BUILTINS["file.path"] = file_path_
+BUILTINS["modifyList"] = modify_list_
+BUILTINS["rle"] = rle_
+BUILTINS["inverse.rle"] = inverse_rle_
+BUILTINS["union"] = union_
+BUILTINS["setdiff"] = setdiff_
+BUILTINS["intersect"] = intersect_
+BUILTINS["is.element"] = is_element_
 BUILTINS["subset"] = subset_
 BUILTINS["stopifnot"] = stopifnot_
 BUILTINS["colSums"] = col_sums_
@@ -2995,6 +3097,11 @@ BUILTINS["plot"] = plot_
 BUILTINS["points"] = points_
 BUILTINS["lines"] = lines_
 BUILTINS["abline"] = abline_
+BUILTINS["legend"] = legend_g
+BUILTINS["layout"] = layout_g
+BUILTINS["matplot"] = matplot_g
+BUILTINS["matlines"] = matlines_g
+BUILTINS["matpoints"] = matpoints_g
 BUILTINS["par"] = par_g
 BUILTINS["dev.off"] = dev_off_g
 BUILTINS["graphics.off"] = graphics_off_g
@@ -3011,6 +3118,10 @@ BUILTINS["curve"] = curve_g
 BUILTINS["hist"] = hist_g
 BUILTINS["barplot"] = barplot_g
 BUILTINS["boxplot"] = boxplot_g
+BUILTINS["ppoints"] = ppoints_g
+BUILTINS["qqnorm"] = qqnorm_g
+BUILTINS["qqline"] = qqline_g
+BUILTINS["qqplot"] = qqplot_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -3049,7 +3160,9 @@ sub_ = _lazy("textfns", "sub")
 gsub_ = _lazy("textfns", "gsub")
 regexpr_ = _lazy("textfns", "regexpr")
 gregexpr_ = _lazy("textfns", "gregexpr")
+regexec_ = _lazy("textfns", "regexec")
 regmatches_ = _lazy("textfns", "regmatches")
+regmatches_assign_ = _lazy("textfns", "regmatches<-")
 strsplit_ = _lazy("textfns", "strsplit")
 BUILTINS["strrep"] = strrep_
 BUILTINS["chartr"] = chartr_
@@ -3060,7 +3173,9 @@ BUILTINS["sub"] = sub_
 BUILTINS["gsub"] = gsub_
 BUILTINS["regexpr"] = regexpr_
 BUILTINS["gregexpr"] = gregexpr_
+BUILTINS["regexec"] = regexec_
 BUILTINS["regmatches"] = regmatches_
+BUILTINS["regmatches<-"] = regmatches_assign_
 BUILTINS["strsplit"] = strsplit_
 FORMALS["strrep"] = Closure("x", "times", required=("x", "times"))
 FORMALS["chartr"] = Closure("old", "new", "x", required=("x", "old", "new"))
@@ -3074,6 +3189,8 @@ FORMALS["gsub"] = Closure("pattern", "replacement", "x", "ignore.case", "perl", 
                           required=("x", "pattern", "replacement"))
 FORMALS["regexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
 FORMALS["gregexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regexec"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regmatches<-"] = Closure("x", "m", "invert", "value", required=("x", "m", "value"))
 FORMALS["regmatches"] = Closure("x", "m", "invert", required=("x", "m"))
 FORMALS["strsplit"] = Closure("x", "split", "fixed", "perl", "useBytes", required=("x", "split"))
 # A3 calendar values (dates.py, rill-more)
@@ -3361,11 +3478,12 @@ TABLE_BUILTINS = frozenset((
     "pretty", ".pretty", "nclass.Sturges",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
+    "union", "setdiff", "intersect", "is.element", "row", "col", "upper.tri", "lower.tri",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
     "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
-    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
-    "barplot"))
+    # (bars for counts, the midpoints R 4.5.3 returns, or plot.table for a one-way table)
+    "barplot", "plot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; arrays.check_builtin refuses the rest)
@@ -3375,7 +3493,8 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector", "str", "identity"))
+    "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
+    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
