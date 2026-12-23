@@ -1389,6 +1389,12 @@ export function richCompare(a: any, b: any, op: string): any {
     return f === undefined ? NotImplemented : f(a, b);
   };
   const right = () => {
+    // (Sage's symbolic expressions keep a relation's sides as typed, 2 == x and 1/2 < x: the class gets the
+    // comparison itself, not its mirror image, and answers NotImplemented to have the usual one)
+    if (tb.$mro.length > 1 && lookupType(tb, "_sage_rel_from_left_") !== undefined) {
+      const v = typeDunder(tb, "_sage_rel_from_left_")(b, a, op);
+      if (v !== NotImplemented) return v;
+    }
     const f = typeDunder(tb, rop);
     return f === undefined ? NotImplemented : f(b, a);
   };
@@ -3139,6 +3145,12 @@ export const bufferHooks: ((x: any) => Uint8Array | undefined)[] = [];
 // memoryview), not bytes-like for this reader, never copied (CPython's
 // int() refuses it too, the hardening review PR134-MEM-1).
 export const bufferViewHooks: ((x: any) => Uint8Array | null | undefined)[] = [];
+// The raw bytes of an ndarray in C order, a copy, for bytes(), bytearray()
+// and bytearray.extend (numpy.ts; null until it is loaded): undefined, x is
+// not an ndarray.  An ndarray is not bytes-like elsewhere in the runtime, so
+// it is not in bufferHooks.  `simple`: only a C-contiguous one has them, as
+// NumPy exports a simple buffer.
+export const ndarrayBytes: { of: ((x: any, simple: boolean) => Uint8Array | null | undefined) | null } = { of: null };
 export function bufferViewOf(x: any): Uint8Array | undefined {
   for (const h of bufferViewHooks) {
     const r = h(x);
