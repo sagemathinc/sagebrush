@@ -143,6 +143,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn scan(..., what = \"\", quiet = TRUE) : EOF within quoted string\n",
    "stdout": "2 <a\\\\> <b> \n3 <C:\\dir\\\\> <x\"y> <z> \n2 <a\\\\\" b> <c> \n2 <a\\\\> < b\n> \n3 <a\\\\> <b\\'> <c> \n1 <a> \n1 <a\\\\> \n0 <> \n1 <a b> \n1 <a\n> \n1 <a\"> \n2 <b> <> \n1 <a\\> \n[[1]]\ncharacter(0)\n\n[[2]]\ncharacter(0)\n\n"
+  },
+  {
+   "id": "cat-after-read-keeps-the-file",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"keep\" \"me\"  \nERR cannot write to this connection \n[ keep me ]\nERR cannot write to this connection \n[ keep me ]\n[1] \"keep\"\n[ w ]\n[ c ]\n[1] \"c\"\nERR cannot write to this connection \n[ c ]\ncharacter(0)\nERR cannot write to this connection \n[ keep me ]\nERR too few lines read in readLines \nERR cannot write to this connection \n[ keep me ]\nERR scan() expected 'a real', got 'keep' \nERR cannot write to this connection \n[ keep me ]\n"
+  },
+  {
+   "id": "cat-after-failed-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR cannot open the connection \n[ c ]\n[1] \"c\"\nERR cannot open the connection \nERR cannot write to this connection \n[ none ]\n[ w ]\nERR cannot open the connection \n[ d ]\nERR vector size cannot be NA/NaN \n[ c ]\nERR invalid 'ok' argument \n[1] TRUE\nERR vector size cannot be NA/NaN \nERR vector size cannot be NA/NaN \nERR invalid 'ok' argument \nERR cannot read from this connection \nERR invalid connection \n"
   }
  ],
  "file": "rill-tests/files/test_6.R",
