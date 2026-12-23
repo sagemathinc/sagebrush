@@ -1,0 +1,44 @@
+10000121 True [0] True
+10000121 True [0] True
+10000121 True [0] True
+10000121 False - -
+10000121 True [0] True
+10000121 True [0] True
+1000003 True [0] True
+1000003 True [0] True
+1000003 True [0] True
+1000003 True [0] True
+1000003 True [0] True
+1000003 True [0] True
+57 True [0, 0] True
+57 True [0, 0] True
+57 True [0, 0] True
+57 True [0, 0] True
+57 False - -
+57 True [0, 0] True
+5 True [0] True
+5 True [0] True
+5 True [0] True
+5 False - -
+5 True [0] True
+5 True [0] True
+23 True [0] True
+23 True [0] True
+23 True [0] True
+23 False - -
+23 True [0] True
+23 True [0] True
+14 True [0] True
+14 True [0] True
+14 True [0] True
+14 False - -
+14 True [0] True
+14 True [0] True
+True True
+[0] True
+3 True
+(2, 2) True False True
+(2, 2) True False True
+(2, 2) True False True
+error
+[15, 30, 5, 3, 1, 2, +Infinity, +Infinity, 15, +Infinity, +Infinity]

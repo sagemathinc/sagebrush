@@ -835,6 +835,10 @@ class NumberFieldIdeal:
         """
         if len(self._gens) == 1 and not isinstance(self, PrimeIdeal):
             return True
+        if self._K.degree() == 2 and self._K.discriminant() < 0:
+            # Exact, by the reduced form: no class group needed.
+            from _sage_nf_classgroup import _imaginary_key
+            return _imaginary_key(self)[0] == 1
         if self._K.class_number(proof=proof, unconditional=unconditional) == 1:
             return True
         C = self._K.class_group(proof=proof, unconditional=unconditional)
@@ -845,8 +849,6 @@ class NumberFieldIdeal:
                 pass
         if self._generator() is not None:
             return True
-        if self._K.degree() == 2 and self._K.discriminant() < 0:
-            return False
         return self._K.class_group(proof=proof, unconditional=unconditional)(self).is_one()
 
     def ideal_class_log(self, proof=None):
@@ -859,6 +861,8 @@ class NumberFieldIdeal:
             sage: K.ideal(2,a+1).ideal_class_log()
             [1]
         """
+        if not self.norm():
+            raise ValueError("the zero ideal has no class")
         group = self._K.class_group(proof=proof)
         if group._by_relations():
             return list(group(self).exponents())
