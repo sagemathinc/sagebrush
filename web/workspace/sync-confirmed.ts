@@ -447,12 +447,13 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
       const id = o.kind === "file" || o.kind === "folder" ? o.fid : o.ref;
       if (typeof id === "string") ownPlaced.set(id, o.path);
     }
-    // (this device's own writes in a page: each one's identity recomputed too (its record was decided when its echo
+    // (this device's own ops in a page: each one's identity recomputed too (its record was decided when its echo
     // came, before the view runs).  A write that lost to another device's is a conflict copy, and the page deciding
     // it changes only the copy; the other's write, come down while this one was undecided, left this device's own
     // bytes under the name: recomputed now, it takes the confirmed state, the other's bytes queued for their fetch,
-    // as on every device)
-    const own = (taken: SyncOp[] = []) => taken.filter((o) => o.device === w.device && o.op === "write" && typeof o.fid === "string").map((o) => o.fid as string);
+    // as on every device.  So with any other op: a rename the other device made too changes nothing in the index, and
+    // the other's write, held back while this device's rename was undecided, would never be shown (#22836))
+    const own = (taken: SyncOp[] = []) => taken.filter((o) => o.device === w.device).map((o) => o.fid ?? o.ref).filter((id): id is string => typeof id === "string");
     let r: Applied;
     try {
       r = await applyOps(w, ns, ops, {

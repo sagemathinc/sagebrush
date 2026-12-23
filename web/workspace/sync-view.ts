@@ -50,7 +50,8 @@ const LISTED_MAX = 100;
 
 /** An adoption (or reissue) journal record (C3, D6): an identity's state by its parent's identity.  `bases` (#22836): the
  * versions a data file's bytes here were made from, oldest first; empty, they weren't edited here (only the server's
- * version counts); absent, not known (a first sync's), so bytes other than the server's are kept beside them. */
+ * version counts); absent, not known (a first sync's, or an earlier build's), so bytes other than the server's are kept
+ * beside them. */
 export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[] };
 /** Versions a journal record names, at most: the first and the newest (one left out only makes a copy). */
 const BASES_MAX = 64;

@@ -8,6 +8,7 @@ import type { Entry, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf, fenceCheck } from "./sync-rewrite";
 import { TRASH, parentOf } from "./paths";
+import { pendingOf, stateOf, putPending } from "./sync-pins";
 import { noteToken, chainOf, historyActive, indexGeneration, HIST_STORES } from "../history/tokens";
 
 /** A queue item: what to fetch, for which revision; a signed URL once asked for, kept with its expiry, so a retry or a
@@ -89,7 +90,7 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
   if (bytes.byteLength !== it.size) throw new Error("sync: install given bytes of another length than the item's");
   return w.locked(async () => {
     const was = await w.replacedVersion(it.fid), keep = was && was.v.sha256 !== it.sha256 ? was : null;
-    const put = (keep: typeof was) => inTx(w.ws, ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable"], "readwrite", async (tx) => {
+    const put = (keep: typeof was) => inTx(w.ws, ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable", "pending"], "readwrite", async (tx) => {
       const v = await fenceCheck(tx, []);
       const st = tx.objectStore("entries");
       const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
@@ -97,6 +98,9 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
       if (!e || e.kind !== "file" || e.fid !== it.fid || !e.remote || e.sha256 !== it.sha256 || (e.rev ?? 0) !== it.rev) return "stale";
       if (keep) await w.keepReplaced(tx, keep);
       tx.objectStore("fileBytes").put(bytes, it.fid);
+      // (a write that never went up (`unsent`) is no longer what is here: what is written next isn't made from it)
+      const p = await pendingOf(tx, it.fid), { unsent, ...state } = stateOf(p, ns);
+      if (unsent) putPending(tx, p, ns, state, (await req(tx.objectStore("meta").get(`sync:${ns}:scanned`))) as number | undefined);
       const n: Entry = { ...e };
       delete n.remote;
       delete n.fetch;
@@ -111,8 +115,8 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
       }
       return "installed" as const;
     });
-    // (no room for both: the server's version still comes; it isn't held back for a version's sake)
-    const out = await put(keep).catch((e) => { if (keep && (e as Error)?.name === "QuotaExceededError") return put(null); throw e; });
+    // (the version can't be kept (no room for both): the server's still comes; it isn't held back for a version's sake)
+    const out = await put(keep).catch((e) => { if (keep) return put(null); throw e; });
     if (keep) w.versionsLeft();
     return out;
   });

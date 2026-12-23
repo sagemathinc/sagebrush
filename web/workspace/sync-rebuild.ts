@@ -324,12 +324,16 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       const j = tx.objectStore("adoptJournal");
       // (a file's bases, read once a page, then each op's own added: #22836)
       const known = new Map<string, string[] | undefined>();
+      let stopped = false;
       for (const o of ops) {
+        if ((stopped = n.requests > REBUILD.requests - 40)) break;
         at.seq = o.seq;
         // (own intents only: what the server applied, dropVersions, and ops without an identity yet pass (D6 r4))
         if (wireOf(o, 0) === null) continue;
         const id = (o.after?.id ?? o.fid ?? o.ref)!;
+        n.requests++;
         if (o.after === null) {
+          known.set(id, []);
           j.put({ ns: jp, id, parent: "~gone", name: "", kind: o.kind, trashed: false, gone: true } satisfies JournalRecord);
           continue;
         }
@@ -338,6 +342,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
         if (a.trashed) from = (await (await entriesOf(tx)).byIdent(id))?.trashed?.from;
         if (a.kind === "file") {
           if (!known.has(id)) {
+            n.requests++;
             const had = (await req(j.get([jp, id]))) as JournalRecord | undefined;
             known.set(id, had && !had.gone ? had.bases : await basesOf(tx, ns, active, id, n));
           }
@@ -346,7 +351,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
         const bases = known.get(id);
         j.put({ ns: jp, id, parent: a.parent ?? "", name: a.name, kind: a.kind, ...(a.kind === "file" ? { sha256: a.sha256, size: a.size } : {}), trashed: a.trashed, ...(bases ? { bases } : {}), ...(from ? { from } : {}) } satisfies JournalRecord);
       }
-      if (ops.length < REBUILD.replayPage || at.seq === p.W1) {
+      if ((ops.length < REBUILD.replayPage && !stopped) || at.seq === p.W1) {
         meta.put({ ...p, phase: "done", at: undefined }, passKey(ns));
         cut("capture");
         return true;

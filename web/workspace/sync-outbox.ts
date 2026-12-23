@@ -316,7 +316,9 @@ export class Outbox {
             const covered = o.seq! <= (st.collapsed ?? -1) || o.seq! <= (st.cutoff ?? -1);
             // (its base: the version it was made from (#22836), whatever has come down since: this device's own last
             // write, sent or not, or the server's version it was made on)
-            const base = baseOf(st, o), unsent = { sha256: o.sha256, ...(base !== undefined ? { base } : {}) };
+            const base = baseOf(st, o);
+            // (one held by an earlier build has no `unsent`: none is begun here, and its successor goes on its record's answer)
+            const unsent = (st.held || st.successor) && !st.unsent ? undefined : { sha256: o.sha256, ...(base !== undefined ? { base } : {}) };
             // (collapsed or already represented: not sent, its pin let go; while a successor waits or an unpinned
             // record awaits its decision: held, not sent, its pin let go: its state goes as the current one)
             if (covered || waiting) {
@@ -324,13 +326,13 @@ export class Outbox {
               if (covered) {
                 await lg.scanned(o.seq!, "superseded", { reason: "local" });
                 // (one already in a successor's snapshot did go up, with it)
-                if (o.seq! > (st.cutoff ?? -1)) putPending(tx, p, this.ns, { ...st, unsent }, o.seq!);
+                if (o.seq! > (st.cutoff ?? -1)) putPending(tx, p, this.ns, { ...st, ...(unsent ? { unsent } : {}) }, o.seq!);
               } else {
                 // (held: the identity's newest held write, whose row the successor will own; an earlier held one is
                 // superseded by it, its content going with the same successor)
                 if (st.heldSeq !== undefined) await lg.supersede(st.heldSeq, "local", o.seq!);
                 await lg.scanned(o.seq!, "local");
-                putPending(tx, p, this.ns, { ...st, ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq!, unsent }, o.seq!);
+                putPending(tx, p, this.ns, { ...st, ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq!, ...(unsent ? { unsent } : {}) }, o.seq!);
               }
               at = o.seq!;
               continue;
@@ -454,7 +456,7 @@ export class Outbox {
    * - present in both, another folder or name: `rename`, its `parent` the folder's identity;
    * - another hash: `write`, its `base` the index's hash if this device's bytes were made from that version (`bases`,
    *   #22836), else the last version they were made from (the server then keeps both); nothing if they weren't edited
-   *   here (the index's version is shown);
+   *   here (the index's version is shown).  With an earlier write of it still in the outbox, its `base` is that one's;
    * - in Trash here, not there: `remove`; out of Trash here, in it there: `restore`;
    * - gone here, present there (`forget`), after every present record has gone.
    * Each record is marked sent with its outbox records made, its pin handed to them.  When nothing is left the
@@ -516,7 +518,13 @@ export class Outbox {
           const parent = jr.parent ? { parent: jr.parent } : {};
           const content = jr.kind === "file" ? { ...(jr.sha256 ? { sha256: jr.sha256 } : {}), ...(jr.size !== undefined ? { size: jr.size } : {}) } : {};
           const trashTo = TRASH + "/" + jr.name;
-          if (!live) {
+          // (a file whose earlier write is still in the outbox (the server hadn't decided it when the rebuild began): that
+          // write goes up first, so this one is made on it, not on the index's version: #22836)
+          const before = jr.kind === "file" ? ((await req(out.index("byIdent").getAll([this.ns, jr.id]))) as OutboxRecord[]).filter((r) => r.op.sha256).sort((a, b) => b.dseq - a.dseq)[0]?.op : undefined;
+          if (!live && before && !jr.trashed) {
+            if (before.path !== placed) ops.push(mk("rename", before.path, { to: placed, ...parent }));
+            if (jr.sha256 !== before.sha256) ops.push(mk("write", placed, { ...parent, ...content, base: before.sha256 }));
+          } else if (!live) {
             const at = jr.trashed ? (jr.from ?? "/" + jr.name) : placed;
             ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
@@ -525,8 +533,8 @@ export class Outbox {
             if (jr.trashed && !inTrash) ops.push(mk("remove", live.path!, { to: trashTo }));
             else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
             else if (!jr.trashed && live.path!.normalize("NFC") !== placed.normalize("NFC")) ops.push(mk("rename", live.path!, { to: placed, ...parent }));
-            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== live.sha256 && jr.bases?.length !== 0) {
-              const base = live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.at(-1);
+            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0) {
+              const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.at(-1));
               ops.push(mk("write", jr.trashed ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
             }
           }

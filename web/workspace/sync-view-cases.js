@@ -523,6 +523,7 @@ async function writeBases() {
     await t.ob.scan();
     await t.up();
     check(J(await t.files()) === J({ "/g.txt": await H("Y") }), `#22836: renamed here, written there: the other's Y under the new name (${J(await t.files())})`);
+    await W.installFetched(t.w, t.ns, (await W.fetchQueue(t.w, t.ns, 9))[0], new TextEncoder().encode("Y"));
     await t.w.write("/g.txt", "Z");
     await t.apply([t.op({ op: "remove", path: "/g.txt", kind: "file", fid: t.fid })]);
     await t.ob.scan();
@@ -572,6 +573,131 @@ async function writeBases() {
     check(files["/f.txt"] === (await H(want[0])) && J(copies) === J(await Promise.all(want[1].map(H))), `#22836: a first sync, ${here} here${edit ? ` then ${edit}` : ""}, ${there} there: ${J(want)} (${J(files)})`);
     t.w.close();
   }
+}
+
+/** #22836's surroundings (its review): saves before a listed version's bytes are down, refusals, renames made on both,
+ * a record left in the outbox by a rebuild, and pending rows of an earlier build. */
+async function writeBasesMore() {
+  const H = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const sh = {};
+  for (const s of ["X", "Y", "Z", "Z1", "Z2", "W"]) sh[await H(s)] = s;
+  const start = async () => {
+    const t = await setup(), { w, ns, ob } = t;
+    t.fid = (await w.create("/f.txt", { content: "X" })).fid;
+    t.up = async () => {
+      await ob.scan();
+      const recs = await ob.records(), ops = recs.map((r) => t.echo(r));
+      await ob.confirmed(recs.map((r) => r.dseq));
+      await t.apply(ops);
+      return recs;
+    };
+    await t.up();
+    t.other = async (s, base, more = {}) => t.apply([t.op({ op: "write", path: "/f.txt", kind: "file", fid: t.fid, sha256: await H(s), size: s.length, base: await H(base), ...more })]);
+    t.fetch = async (s) => { const it = (await W.fetchQueue(w, ns, 9)).find((x) => x.fid === t.fid); return W.installFetched(w, ns, it, new TextEncoder().encode(s)); };
+    t.rebuild = async (next) => {
+      await obligateNow(w, ns);
+      await pass(w, ns, next ?? (await ob.status()).nextDseq, t.log.slice());
+    };
+    t.drain = async () => { for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++); };
+    t.files = async () => (await w.list("/")).filter((e) => e.kind === "file").map((e) => `${e.path.replace(/\(conflict, .*?\)/, "(conflict)")}=${sh[e.sha256]}`).sort().join(" ");
+    t.kept = async (p = "/f.txt") => (await w.history(p)).map((v) => sh[v.sha256]);
+    return t;
+  };
+  const is = async (t, want, what, more = true) => { const got = await t.files(); check(got === want && more, `#22836: ${what} (${got}; ${J(more)})`); t.w.close(); };
+  const change = (w, store, f) => new Promise((ok, no) => { const tx = w.ws.transaction(store, "readwrite"), c = tx.objectStore(store).openCursor(); c.onsuccess = () => { if (c.result) { c.result.update(f(c.result.value)); c.result.continue(); } }; tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  let t;
+
+  t = await start();
+  await t.other("Y", "X");
+  await t.w.write("/f.txt", "X");
+  await t.up();
+  check((await t.fetch("Y")) === "installed", "#22836: saved unchanged while the other's Y is listed but not down: Y still comes");
+  await is(t, "/f.txt=Y", "…and is what is there");
+
+  t = await start();
+  await t.other("Y", "X");
+  await t.w.write("/f.txt", "Z");
+  const xKept = (await t.kept()).includes("X");
+  await t.up();
+  await is(t, "/f (conflict).txt=Z /f.txt=Y", "Z saved while Y is listed but not down: both kept, and X in the history", xKept);
+
+  t = await start();
+  await t.other("Y", "X");
+  await t.w.write("/f.txt", "Y");
+  const noRecs = (await t.up()).length === 0;
+  await is(t, "/f.txt=Y", "Y's own bytes saved while it is listed but not down: Y, nothing sent", noRecs && (await t.w.stat("/f.txt")).remote === undefined);
+
+  t = await start();
+  {
+    const fid = hex(16);
+    await t.apply([t.op({ op: "create", path: "/n.txt", kind: "file", fid, sha256: await H("Y"), size: 1 })]);
+    await t.w.write("/n.txt", "Z");
+    await t.up();
+    await is(t, "/f.txt=X /n (conflict).txt=Z /n.txt=Y", "a file listed whose bytes were never here, written: both kept");
+  }
+
+  t = await start();
+  await t.w.write("/f.txt", "Z");
+  await t.ob.scan();
+  await t.ob.acked([{ dseq: (await t.ob.records())[0].dseq, code: "missing" }]);
+  await t.rebuild();
+  await t.fetch("X");
+  const settled = (await all(t.w.ws, "pending")).length === 0, zKept = (await t.kept()).includes("Z");
+  await t.other("Z", "X");
+  await t.fetch("Z");
+  await t.w.write("/f.txt", "W");
+  await t.up();
+  await is(t, "/f.txt=W", "Z refused and X shown again (Z in the history); Z made elsewhere, then W here from it: no copy", settled && zKept);
+
+  t = await start();
+  await t.w.write("/f.txt", "Z");
+  await t.ob.scan();
+  await t.ob.acked([{ dseq: (await t.ob.records())[0].dseq, code: "missing" }]);
+  await t.rebuild();
+  await t.w.write("/f.txt", "W");
+  await t.up();
+  await is(t, "/f.txt=W", "Z refused, W written before X is down again: W on X, Z in the history", (await t.kept()).includes("Z"));
+
+  t = await start();
+  await t.w.rename("/f.txt", "/g.txt");
+  await t.ob.scan();
+  await t.apply([t.op({ op: "rename", path: "/f.txt", to: "/g.txt", kind: "file", fid: t.fid })]);
+  await t.other("Y", "X", { path: "/g.txt" });
+  await t.up();
+  await is(t, "/g.txt=Y", "renamed alike on both, then written there: Y shown here");
+
+  // (a rebuild that leaves an undecided write in the outbox: what was made from it goes up on it)
+  for (const [first, last] of [["write", "Z2"], ["write", "X"], ["create", "Z2"]]) {
+    t = await start();
+    await t.w.mkdir("/d");
+    if (first === "create") await t.w.create("/n.txt", { content: "Z1" });
+    else await t.w.write("/f.txt", "Z1");
+    await t.ob.scan();
+    const [d, z] = await t.ob.records();
+    const e = t.echo(d);
+    await t.ob.acked([{ dseq: d.dseq, seq: e.seq }]);
+    await t.w.write(first === "create" ? "/n.txt" : "/f.txt", last);
+    await t.rebuild(z.dseq);
+    await t.drain();
+    await t.up();
+    await is(t, first === "create" ? `/f.txt=X /n.txt=${last}` : `/f.txt=${last}`, `a ${first} of Z1 undecided through a rebuild, ${last} made from it: no copy`);
+  }
+
+  // (rows an earlier build left: a write held without `unsent`)
+  const cap = W.PINS.capBytes;
+  try {
+    t = await start();
+    W.PINS.capBytes = 0;
+    await t.w.write("/f.txt", "Z");
+    await t.ob.scan();
+    await t.w.write("/f.txt", "Z1");
+    await t.ob.scan();
+    await change(t.w, "pending", (p) => { for (const s of Object.values(p.byNs ?? {})) delete s.unsent; return p; });
+    await t.w.write("/f.txt", "Z2");
+    await t.up();
+    await t.up();
+    await is(t, "/f.txt=Z2", "a write held by an earlier build, then one made from it: no copy");
+  } finally { W.PINS.capBytes = cap; }
 }
 
 /** #22836, a rebuild: what it sends again keeps the versions this device's content was made from (its journal's `bases`). */
@@ -631,7 +757,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, rebuildBases, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;

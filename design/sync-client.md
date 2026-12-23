@@ -272,8 +272,9 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
 - **Decisions.** An echo before the ack counts as acceptance. `acceptedTip` goes by dseq, so a late answer for an older record never moves it back.
 - **The base** (#22836).
   - Each write's is its op's own `base`, unless the bytes that names never went up. `unsent` {sha256, base} keeps the newest such write of the identity, with the version it was made from; a write made from it goes up on `unsent.base`.
-  - `unsent` is set when a write is collapsed, held or refused, and dropped once a later write is sent or confirmed.
+  - `unsent` is set when a write is collapsed, held or refused, and dropped once a later write is sent or confirmed, or the server's bytes replace it here.
   - A successor's base is `unsent.base`: what the held writes were made from.
+  - A write made while another device's version is listed but its bytes aren't down is made from the bytes still here, not from that version. With none here its base isn't known, and both are kept.
   - So with Z confirmed, A accepted but not echoed, B (made from A) unpinned and refused `missing`, and C held, C's base is A, never Z.
   - A write of the bytes the file already had is no edit. It is skipped by the scan, and isn't noted as a local intent, so another device's version that comes down meanwhile is shown.
 - **Held successors as durable intents** (the correctness review's schedules 1, 2 and 5; P2).
@@ -595,7 +596,7 @@ The coordinator accepted these before the code (Oct 23). They come from what ste
 - (a) top-down through `byParent` (parents before children):
   - present locally and absent from the index: `mkdir` for a folder; `adopt` for a data file or document, which syncs as a create. Data files go with their bytes, uploaded first.
   - present in both, but another parent or name: `rename`, its `parent` the folder's identity.
-  - another hash: `write`. The record's `bases` are the versions this device's bytes were made from (#22836). If the index's hash is one of them, it is the write's `base`; if not, the newest of them is, and the server keeps both. With `bases` empty the bytes weren't edited here (a rename, a move): nothing is written, and the index's version is shown. Without `bases` (a first sync) nothing is known, so both are kept.
+  - another hash: `write`. The record's `bases` are the versions this device's bytes were made from (#22836). If the index's hash is one of them, it is the write's `base`; if not, the newest of them is, and the server keeps both. With `bases` empty the bytes weren't edited here (a rename, a move): nothing is written, and the index's version is shown. Without `bases` (a first sync, or a journal of an earlier build) nothing is known, so both are kept. If an earlier write of the file is still in the outbox, that one goes first and is the `base`.
   - trashed locally, not in the index's Trash: `remove`;
 - (b) then, deepest first, identities gone locally but present in the index: `forget`, person-only, as emptying Trash already sends.
 Each journal record goes once, retired by its echo or its refusal (C1). A refusal sets the flag again (D7), and the next rebuild starts from the same rules.

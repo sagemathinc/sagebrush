@@ -2069,6 +2069,10 @@ export class Workspace {
     if (e.unmoved) throw new WorkspaceError("limit", tooLarge(e));
     let old = await this.contents(e);
     if (opts.base !== undefined && (e.rev ?? 0) !== opts.base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, old);
+    // (sync, #22836: another device's version listed here, its bytes not down yet: this write is made from the bytes still
+    // here, not from that version.  The same bytes again are no edit: that version still comes)
+    if (e.remote && e.migrated && e.fid) old = await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(e.fid!)));
+    if (e.remote && old !== undefined && sameBytes(old, b)) return { entry: e, rev: e.rev ?? 0 };
     // (the bytes it had, kept as a version: a write that can't keep them doesn't happen)
     // (nothing to lose, nothing kept: the same bytes again, or, asked for (Python's writes: open("w") empties a file first), empty bytes; CORR-12C-4)
     const fid = e.fid ?? hex(8);
@@ -2081,7 +2085,8 @@ export class Workspace {
     // as kept, else as just computed for its version or its old copy's mark; the bytes hashed only when no
     // hash of them is at hand: design/sync-client.md §3)
     const sha256 = await bytesHash(b);
-    const base = e.sha256 ?? version?.sha256 ?? oldMark?.sha256 ?? (old === undefined ? undefined : sameBytes(old, b) ? sha256 : await bytesHash(old));
+    // (listed but not here: the bytes still here, or none known (sync then keeps both); that very version written: itself)
+    const base = e.remote ? (sha256 === e.sha256 ? sha256 : old === undefined ? undefined : (version?.sha256 ?? (await bytesHash(old)))) : e.sha256 ?? version?.sha256 ?? oldMark?.sha256 ?? (old === undefined ? undefined : sameBytes(old, b) ? sha256 : await bytesHash(old));
     // (sync on: bytes it replaces that are pinned (committed here, not yet decided) are kept as a version even where
     // they otherwise wouldn't be (empty, keepEmpty false), within the cap (read now: it can't be awaited in the
     // transaction); new bytes are pinned, the same bytes again not (one pin per storage): design/sync-client.md C2)
