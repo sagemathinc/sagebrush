@@ -104,7 +104,9 @@ def match(call, sig, name, multiline=False):
     if unused:
         word = "argument" if len(unused) == 1 else "arguments"
         from .callfns import deparse_args
-        raise RError("unused %s %s" % (word, deparse_args(call, unused, multiline)), call)
+        err = RError("unused %s %s" % (word, deparse_args(call, unused, multiline)), call)
+        err.unused = unused
+        raise err
     return plan
 
 
@@ -136,7 +138,7 @@ MISSING_FRAMES = {"quantile": (("quantile", "quantile.default", "is.factor"), "q
 # (the text functions, textfns.py, list themselves; the ones that test their text for a factor first list that too, R
 # 4.5.3: f <- function() grepl("a"); f() is "Calls: f -> grepl -> is.factor", with the pattern missing "f -> grepl")
 TEXT_FORMAL = {"grepl": "x", "grep": "x", "sub": "x", "gsub": "x", "regexpr": "text", "gregexpr": "text", "regexec": "text", "strrep": None,
-               "chartr": None, "strtoi": None, "regmatches": None, "strsplit": None}
+               "chartr": None, "strtoi": None, "regmatches": None, "regmatches<-": None, "strsplit": None}
 
 
 def check_required(call, sig, plan):

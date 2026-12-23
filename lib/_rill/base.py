@@ -27,7 +27,7 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .eval import NotSupported, RError, Shortened, condition_message, stop
+from .eval import Callback, LazyArg, NotSupported, RError, Shortened, condition_message, stop
 from .values import GLOBAL_ENV, MATCH_ATTRS, MISSING, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
@@ -120,7 +120,9 @@ def _recycled_attrs(recycle1, n, x, y, rtype=None, call=None):
         return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
     if recycle1:
         return None
-    if any(v.attrs and "names" in v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1 for v in (x, y)):
+    if any(v.attrs and "names" in v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1
+           and (v.type != "integer" or rtype != "double") for v in (x, y)):
+        # (an integer one's are dropped where the result is double: rill-tests/table/test_5.R tab5-unary-named)
         # (R 4.5.3 keeps such an array's names attribute here, though not in a comparison: (!a) * 2)
         raise NotSupported("arithmetic with an array of one dimension that has names of its own")
     return _result_attrs(n, x, y)
@@ -477,6 +479,9 @@ def _table_arith(sess, call, args):
     if not t.data:
         raise NotSupported("arithmetic on an empty table")
     if len(vs) == 1:
+        if t.type == "logical":
+            # (R drops the class where the values change type: rill-tests/table/test_5.R tab5-unary-logical)
+            return unary(sess, call, call.fn.name, RVector(t.type, t.data, {k: t.attrs[k] for k in ("dim", "dimnames")}))
         r = unary(sess, call, call.fn.name, RVector(t.type, t.data))
         r.attrs = dict(t.attrs)
         return r
@@ -598,9 +603,6 @@ def unary(sess, call, op, x):
         return _match_op(sess, call, [(None, x)], arith)
     if x.type == "character":
         raise RError("invalid argument to unary operator", call)
-    if x.type == "logical" and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1:
-        # (R 4.5.3 gives it names beside its dimnames, a value Rill has no form for)
-        raise NotSupported("the sign of a logical array of one dimension")
     rtype = "complex" if x.type == "complex" else ("integer" if x.type in ("logical", "integer") else "double")
     with mem.reserve(len(x.data), rtype, (len(x.data), rtype)):
         data = coerce(x, rtype)
@@ -608,11 +610,18 @@ def unary(sess, call, op, x):
             neg = lambda p: None if p is None else -p
             # (a complex part that is NA stays NA: -complex(real = NA, imaginary = 2) is NA-2i)
             data = [None if e is None else cplx_of(*map(neg, cplx_parts(e))) if cplx_na(e) else -e for e in data]
-        return RVector(rtype, list(data), _result_attrs(len(x.data), x))
+        attrs = _result_attrs(len(x.data), x)
+        if x.type == "logical" and attrs and "dimnames" in attrs and len(attrs["dim"].data) == 1 and x.data:
+            # (names as an attribute too, printed after it, as `!` of a number's: rill-tests/table/test_5.R tab5-unary-named)
+            if attrs["dimnames"].data[0] is not NULL:
+                attrs = {"names": attrs["dimnames"].data[0], **attrs}
+        return RVector(rtype, list(data), attrs)
 
 
 def absolute(sess, call, args):
     x = args[0][1]
+    if isinstance(x, RList) and x.attrs and "class" in x.attrs:
+        raise NotSupported("abs() of this kind of value")
     if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex"):
         raise RError("non-numeric argument to mathematical function", call)
     if _factor_kind(x):
@@ -962,7 +971,7 @@ def _c_names(tag, v):
 # ---------------------------------------------------------------- printing
 
 def _print_control_order(args):
-    for formal in ("x", "digits", "quote", "print.gap", "right", "max", "width"):
+    for formal in ("x", "digits", "quote", "na.print", "print.gap", "right", "max", "width"):
         for name, value in args:
             if name == formal:
                 yield name, value
@@ -978,7 +987,7 @@ def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     # (quote and right are None where they aren't given: a data frame's defaults are FALSE and TRUE, a vector's TRUE and
     # FALSE, R 4.5.3)
-    v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
+    v, digits, width, max_print, quote, right, na, gap = NULL, None, None, None, None, None, None, 1
     method = Lang(sym("print.default"), written_args(call))
     # (print(df) alone has nothing to check, and loads nothing)
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
@@ -1027,6 +1036,8 @@ def print_(sess, call, args):
             right = _trim_value(a)
             if right is None:
                 raise _print_error("invalid 'right' argument", method)
+        elif name == "na.print":
+            na = a
         elif name == "print.gap" and a is not NULL and not (_is_table_class(v) and not v.data):
             gap, warning = _digits_integer(a)
             if warning:
@@ -1040,7 +1051,7 @@ def print_(sess, call, args):
     if quote is not None or right is not None:
         from .tables import check_print_args
         check_print_args(v, quote, right, date, table)
-    steps = _print(sess, v, digits, width, max_print, gap, quote, args, right)
+    steps = _print(sess, v, digits, width, max_print, gap, quote, args, right, na)
     if steps is not None:
         from .printing import called
         return called(sess, call, v, steps)
@@ -1105,15 +1116,15 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, right=None):
+def print_value(sess, v, digits=None, width=None, right=None, quote=None):
     """Print v, by the user's own print method for its class, if there is one."""
-    steps = _print(sess, v, digits, width, right=right)
+    steps = _print(sess, v, digits, width, quote=quote, right=right)
     if steps is not None:
         from .printing import run
         run(sess, steps)
 
 
-def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, args=None, right=None):
+def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, args=None, right=None, na=None):
     """Print v as print.default() does; or, unless it prints as Rill's own values do, printing.py's generator that
     does.  args: print()'s own, None for a value whose print method is looked for."""
     from .eval import is_language
@@ -1182,18 +1193,16 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         from .stats import print_summary_default
         print_summary_default(sess, v, digits, limit)
         return
-    if isinstance(v, RVector) and v.type == "character" and v.attrs and "class" in v.attrs and \
-            "table" in v.attrs["class"].data and "dim" in v.attrs and \
-            ("dimnames" in v.attrs or not all(v.attrs["dim"].data)):
-        # (summary.data.frame's character table)
-        if len(v.data) > limit:
-            raise NotSupported("printing a summary table longer than max.print")
-        from .stats import print_table
-        print_table(sess, v)
-        return
     if _is_table_class(v):
-        from .tables import print_table
-        print_table(sess, v, opts, limit, gap, right is False)
+        from .dispatch import refuse_own_method
+        # (the generics R's print.table() was seen to call, as tables.CONSULTED's)
+        for g in ("print", "dim", "is.na", "is.numeric"):
+            refuse_own_method(sess, g, v.attrs["class"].data, g != "print")
+        if v.type == "character":
+            from .stats import print_table
+        else:
+            from .tables import print_table
+        print_table(sess, v, opts, limit, gap, right, na)
         return
     if type(v) is not RList and isinstance(v, RList):
         from .framecol import shown
@@ -1210,7 +1219,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts, omitted, bool(quote), right is not False)
         return
-    quote = quote is not False
+    quote_given, quote = quote, quote is not False
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
         from .warnings import print_warnings
         print_warnings(sess, v)
@@ -1228,7 +1237,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        if _print_list(sess, v, opts, limit, bool(right)) is not None:
+        if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right)) is not None:
             if right or max_print is not None:
                 raise NotSupported("print() of a list holding this value with these arguments")
             from .printing import list_steps
@@ -1399,13 +1408,28 @@ def _print_factor(sess, v, opts, right=False):
         fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts, right)
 
 
-def _print_list(sess, v, opts, limit, right=False):
+def _own_print(e):
+    """Whether e, a list's element, prints by the print method of its class, or as code: print(e)'s output."""
+    from .eval import is_language
+    return bool(getattr(e, "attrs", None)) and "class" in e.attrs or is_language(e)
+
+
+def _print_element(sess, e, given):
+    """Print e, a list's element with a class or code, as print() does with the arguments the list's print was given."""
+    digits, width, max_print, quote, right = given
+    if max_print is not None or right is not None or quote is not None and not (quote and frames.is_df(e)):
+        raise NotSupported("print() of a list holding this value with these arguments")
+    print_value(sess, e, digits, width, quote=quote)
+
+
+def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
     with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks
-    (nesting is as deep as the evaluator allows).
+    (nesting is as deep as the evaluator allows).  An element with a class prints as print() prints it, given the
+    arguments the list's print got; it is printed once to nowhere first, so what Rill refuses comes before any output.
     A list holding a value with a class or an attribute of the user's own isn't printed: that value is returned."""
     write = sess.write_out
     cls = v.attrs.get("class") if v.attrs else None
@@ -1425,7 +1449,13 @@ def _print_list(sess, v, opts, limit, right=False):
             tag_chars = max(tag_chars, t)
             if getattr(e, "attrs", None) and user_marked(e):
                 return e
-            if isinstance(e, RList):
+            if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
+                sess.write_out = _nowhere
+                try:
+                    _print_element(sess, e, given)
+                finally:
+                    sess.write_out = write
+            elif isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
                 pass
@@ -1441,7 +1471,11 @@ def _print_list(sess, v, opts, limit, right=False):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(sess, v, opts, limit, right)
+        _write_list(sess, v, opts, limit, right, given)
+
+
+def _nowhere(text):
+    pass
 
 
 def _shown_elements(x, limit):
@@ -1489,25 +1523,29 @@ def _list_tag(nm, i):
     return "$" + (nm if fmt.syntactic(nm) else "`" + fmt.escape_string(nm, "") + "`")
 
 
-def _write_list(sess, v, opts, limit, right=False):
+def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
     write = sess.write_out
-    frames = [(v, "", 0)]
-    while frames:
-        x, prefix, i = frames.pop()
+    levels = [(v, "", 0)]
+    while levels:
+        x, prefix, i = levels.pop()
         shown = _shown_elements(x, limit)
         if i >= shown:
             if shown < len(x.data):
                 write(("" if shown else "\n") + OMITTED % (len(x.data) - shown))
-            if frames:
+            if levels:
                 write("\n")
             continue
-        frames.append((x, prefix, i + 1))
+        levels.append((x, prefix, i + 1))
         names = lists.names_of(x)
         tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
         write(tag + "\n")
         e = x.data[i]
+        if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
+            _print_element(sess, e, given)
+            write("\n")
+            continue
         if isinstance(e, RList) and e.data:
-            frames.append((e, tag, 0))
+            levels.append((e, tag, 0))
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
@@ -1571,6 +1609,18 @@ def _print_need(v):
 
 # the most characters print() writes for one character of a string: \\U{01fffe} (fmt.escape_string)
 ESCAPE_BOUND = 10
+
+
+def identity(sess, call, args):
+    """identity(x): x, evaluated last as R's own does, so what x's evaluation leaves visible or hidden stays so:
+    identity(print(1)) prints once, identity(cat("a\\n")) shows no NULL (R 4.5.3)."""
+    x = args[0][1]
+    if not isinstance(x, LazyArg):
+        return x
+
+    def steps():
+        return (yield x.expr)
+    return Callback(steps(), preserve_visibility=True, frame_call=call, frame_names=("identity",))
 
 
 def invisible(sess, call, args):
@@ -1845,6 +1895,12 @@ def _lazy(module, name):
             from .vecops import ENTRIES
         elif module == "gl":
             from .gl import ENTRIES
+        elif module == "dfbind":
+            from .dfbind import ENTRIES
+        elif module == "dfops":
+            from .dfops import ENTRIES
+        elif module == "dfassign":
+            from .dfassign import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -1931,10 +1987,10 @@ def _lazy(module, name):
             from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
-        elif module == "group":
-            from .group import ENTRIES
         elif module == "textfns":
             from .textfns import ENTRIES
+        elif module == "group":
+            from .group import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -2008,6 +2064,8 @@ colnames_ = _lazy("rowcol", "colnames")
 rownames_ = _lazy("rowcol", "rownames")
 colnames_assign_ = _lazy("rowcol", "colnames<-")
 rownames_assign_ = _lazy("rowcol", "rownames<-")
+row_names_ = _lazy("rowcol", "row.names")
+row_names_assign_ = _lazy("rowcol", "row.names<-")
 # (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
 array_ = _lazy("arrays", "array")
 dim_assign_ = _lazy("arrays", "dim<-")
@@ -2023,6 +2081,24 @@ crossprod_ = _lazy("mat", "crossprod")
 tcrossprod_ = _lazy("mat", "tcrossprod")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
+# (the functions about data frames' rows: dfops.py)
+_FRAME_FUNCTIONS = (
+    ("as.matrix", Closure("x", DOTS, "rownames.force", required=("x",))),
+    ("data.matrix", Closure("frame", "rownames.force", required=("frame",))),
+    ("anyNA", Primitive("x", "recursive", least=1)),
+    ("complete.cases", Closure(DOTS)),
+    ("na.omit", Closure("object", DOTS, required=("object",))),
+    ("anyDuplicated", Closure("x", "incomparables", DOTS, "fromLast", required=("x",))),
+    ("as.data.frame", Closure("x", "row.names", "optional", DOTS, "stringsAsFactors", "nm", "responseName", required=("x",))),
+    ("expand.grid", Closure(DOTS, "KEEP.OUT.ATTRS", "stringsAsFactors")),
+    ("stack", Closure("x", DOTS, required=("x",))),
+    ("unstack", Closure("x", DOTS, required=("x",))),
+    ("is.data.frame", Closure("x", required=("x",))),
+    ("NROW", Closure("x", required=("x",))),
+    ("NCOL", Closure("x", required=("x",))),
+)
+cbind_data_frame_ = _lazy("dfbind", "cbind.data.frame")
+rbind_data_frame_ = _lazy("dfbind", "rbind.data.frame")
 solve_ = _lazy("mat", "solve")
 det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
@@ -2114,6 +2190,9 @@ str_ = _lazy("strs", "str")
 table_ = _lazy("tables", "table")
 lm_ = _lazy("lm", "lm")
 prop_table_ = _lazy("tables", "prop.table")
+as_table_ = _lazy("tables", "as.table")
+is_table_ = _lazy("tables", "is.table")
+dimnames_assign_ = _lazy("rowcol", "dimnames<-")
 # (merge(), in rill-more)
 merge_ = _lazy("merge", "merge")
 Re_ = _lazy("cplx", "Re")
@@ -2381,6 +2460,8 @@ FORMALS = {
     "str": Closure("object", DOTS),
     "table": Closure(DOTS, "exclude", "useNA", "dnn", "deparse.level"),
     "prop.table": Closure("x", "margin", required=("x",)),
+    "as.table": Closure("x", DOTS),
+    "is.table": Closure("x", required=("x",)),
     # (R's generic: its method's arguments reach it unevaluated, eval.LAZY_DOTS)
     "aggregate": Closure("x", DOTS),
     "proportions": Closure("x", "margin", required=("x",)),
@@ -2393,12 +2474,16 @@ FORMALS = {
     "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
     "rowMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "row.names": Closure("x", required=("x",)),
+    "identity": Closure("x", required=("x",)),
     "colnames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "rownames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
+    "cbind.data.frame": Closure(DOTS, "deparse.level"),
+    "rbind.data.frame": Closure(DOTS, "deparse.level", "make.row.names", "stringsAsFactors", "factor.exclude"),
     "solve": Closure("a", "b", DOTS, required=("a",)),
     "det": Closure("x", DOTS, required=("x",)),
     "chol": Closure("x", DOTS, required=("x",)),
@@ -2661,6 +2746,39 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
+for _f, _formals in _FRAME_FUNCTIONS:
+    FORMALS[_f] = _formals
+_of_as_matrix = _lazy("dfops", "as.matrix")
+BUILTINS["as.matrix"] = _of_as_matrix
+_of_data_matrix = _lazy("dfops", "data.matrix")
+BUILTINS["data.matrix"] = _of_data_matrix
+_of_anyNA = _lazy("dfops", "anyNA")
+BUILTINS["anyNA"] = _of_anyNA
+_of_complete_cases = _lazy("dfops", "complete.cases")
+BUILTINS["complete.cases"] = _of_complete_cases
+_of_na_omit = _lazy("dfops", "na.omit")
+BUILTINS["na.omit"] = _of_na_omit
+_of_anyDuplicated = _lazy("dfops", "anyDuplicated")
+BUILTINS["anyDuplicated"] = _of_anyDuplicated
+_of_as_data_frame = _lazy("dfops", "as.data.frame")
+BUILTINS["as.data.frame"] = _of_as_data_frame
+_of_expand_grid = _lazy("dfops", "expand.grid")
+BUILTINS["expand.grid"] = _of_expand_grid
+_of_stack = _lazy("dfops", "stack")
+BUILTINS["stack"] = _of_stack
+_of_unstack = _lazy("dfops", "unstack")
+BUILTINS["unstack"] = _of_unstack
+_of_is_data_frame = _lazy("dfops", "is.data.frame")
+BUILTINS["is.data.frame"] = _of_is_data_frame
+_of_NROW = _lazy("dfops", "NROW")
+BUILTINS["NROW"] = _of_NROW
+_of_NCOL = _lazy("dfops", "NCOL")
+BUILTINS["NCOL"] = _of_NCOL
+_of_within = _lazy("dfassign", "within")
+BUILTINS["within"] = _of_within
+FORMALS["within"] = Closure("data", DOTS, required=("data",))
+BUILTINS["cbind.data.frame"] = cbind_data_frame_
+BUILTINS["rbind.data.frame"] = rbind_data_frame_
 BUILTINS["solve"] = solve_
 BUILTINS["det"] = det_
 BUILTINS["chol"] = chol_
@@ -2686,6 +2804,9 @@ BUILTINS["colnames"] = colnames_
 BUILTINS["rownames"] = rownames_
 BUILTINS["colnames<-"] = colnames_assign_
 BUILTINS["rownames<-"] = rownames_assign_
+BUILTINS["row.names"] = row_names_
+BUILTINS["identity"] = identity
+BUILTINS["row.names<-"] = row_names_assign_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
@@ -2833,6 +2954,9 @@ BUILTINS["boxplot"] = boxplot_g
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
 BUILTINS["prop.table"] = prop_table_
+BUILTINS["as.table"] = as_table_
+BUILTINS["is.table"] = is_table_
+BUILTINS["dimnames<-"] = dimnames_assign_
 BUILTINS["aggregate"] = aggregate_
 BUILTINS["proportions"] = prop_table_
 BUILTINS["raw"] = refuse_raw
@@ -3166,15 +3290,16 @@ BUILTINS["rank"] = rank_
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
-# eval._table_checked refuses the rest)
+# tables.check_builtin refuses the rest)
 TABLE_BUILTINS = frozenset((
-    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
+    "as.table", "is.table", "dimnames<-", "outer", "%o%",
+    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions", "as.data.frame", "as.vector", "data.frame",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
     "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
     "invisible", "is.array", "is.character", "is.complex", "is.double", "is.factor", "is.integer", "is.list", "is.logical",
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
-    "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "outer", "paste", "paste0", "pbinom",
+    "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "paste", "paste0", "pbinom",
     "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
     # (pretty.py: a table counts by its values, pretty(table(c("a", "b", "a"))) as pretty(c(2, 1)), and by its
     # length in nclass.Sturges)
@@ -3183,24 +3308,25 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
     # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
     "barplot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
-# rill-tests/arr/; eval._array_checked refuses the rest)
+# rill-tests/arr/; arrays.check_builtin refuses the rest)
 ARRAY_BUILTINS = frozenset((
+    "as.table", "is.table", "dimnames<-", "dimnames",
     "+", "-", "*", "/", "^", "dim", "dim<-", "is.array", "length", "typeof", "class", "print", "sum", "prod",
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector"))
+    "toupper", "order", "median", "names<-", "rev", "as.vector", "str", "identity"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "as.table": ("as.table", "as.table.default"), "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
            "pretty": ("pretty", "pretty.default"),
            "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),

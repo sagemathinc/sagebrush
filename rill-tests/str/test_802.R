@@ -129,3 +129,35 @@ e("\\1"); e("(a)\\2"); e("\\2(a)"); e("(\\2)"); e("\\1["); e("\\1("); e("\\2(a)[
 n <- function(k, open, x) grepl(paste0(strrep(open, k), "b", strrep(")", k)), x, perl = TRUE); n(22, "a(?=", "a"); n(45, "(?=a", c("a", "b")); n(40, "(?!a", c("a", "b")); n(3, "a(?=", "aaab"); grepl("a.c", "abc", perl = T)
 #-- regex-long-patterns
 k <- function(u, n) strrep(u, n); a <- k("a", 1390); nchar(sub(a, "", k("a", 1392))); grepl(paste0("(", a, ")b"), "ab"); w <- paste(paste0(rep(letters, 20), rep(letters[1:20], each = 26)), collapse = "|"); sub(w, "-", "xzaby", perl = TRUE); grepl(w, c("zz", "xzay")); grepl(k("a", 3000), "a", fixed = TRUE); grepl(k("a", 1400), c("a", k("a", 1401)))
+#-- regex-skips-first
+# (R passes over the match that starts first, "bc", for "ccc", which starts inside it and ends later, here at the end)
+sub("(b|c|cc)(b|c|cc)", "-", "bccc")
+#-- regex-skips-first-gsub
+gsub("(aab?|aca)b?", "-", c("aaab aca aaabb", "aaabaaab"))
+#-- regex-skips-first-strsplit
+strsplit("xaaabx", "(aab?|aca)b?")
+#-- regex-skips-first-ignore-case
+sub("(a{1,2}|b)a((b|A)a|a)", "-", c("Baaaa", "baaaa"), ignore.case = TRUE)
+#-- regex-skips-first-middle
+sub("ab+(a|b)a?", "-", "ababbac")
+#-- regex-two-ways-next
+# (a longer match right after the first one: R takes the first)
+sub("(aab?|aca)b?", "-", "aabaabb"); gsub("(aab?|aca)b?", "-", "aabaabb"); strsplit("xaabaabbx", "(aab?|aca)b?"); sub("(aab?|aca)b?", "-", "AABaabb", ignore.case = TRUE)
+#-- regex-two-ways-first
+gsub("^\\s+|\\s+$", "", c("  a b  ", "", "   ", "a")); sub("a+b?a*", "-", c("xaab", "aa", "b")); gsub("a+b?a*", "-", "aba c aab"); strsplit(c(" a b ", "ab"), "^ +| +$"); gsub("^A+|a+$", "", c("aabAa", "AAA"), ignore.case = TRUE)
+#-- regex-two-ways-empty
+# (an empty first match)
+sub("a*b?a*", "-", c("", "c", "xab")); gsub("a*b?a*", "-", c("", "ca", "xabcb")); strsplit(c("cac", ""), "a*b?a*"); sub("a*b?a*", "-", "xAB", ignore.case = TRUE)
+#-- regex-odd-empty
+# (R's own answers, which no rule for the longest match gives: these three are refused)
+sub("\\>|[^ ]|$", "-", ""); sub("\\<(\\B-*)??\\w", "-", "c a")
+#-- regex-deep-braces
+sub("((x{2}y)?z)+", "-", c("xyz", "xxyz"))
+#-- regex-lazy-group
+sub("(.*?).", "-", c("..", "abc"))
+#-- plain-pattern-long
+a <- function(n, u = "a") strrep(u, n); grepl(a(2559), a(2559)); grep(a(2559), c("a", a(3000))); c(regexpr(a(1463), a(1500)))[1]; sub(a(1463), "b", a(1464)); lengths(strsplit(a(1463), a(1463)))
+p <- a(32764); c(regexpr(p, p, perl = TRUE))[1]; grepl(p, p, perl = TRUE); gsub(p, "b", p, perl = TRUE); u <- a(21843, "\u00e9"); grepl(u, u, perl = TRUE)
+#-- flag-in-a-variable-named-t
+f <- function(T) regexpr("a", "a", useBytes = T)[1]; f(FALSE); g <- function(T, F) grepl("a.", c("a.", "ab"), fixed = T, perl = F); g(FALSE, TRUE); g(TRUE, FALSE)
+T <- FALSE; grepl("A", "a", ignore.case = T); sub("a", "b", "a", useBytes = T); strsplit("a.b", ".", fixed = F)

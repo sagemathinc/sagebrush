@@ -9,14 +9,15 @@ ways are kept in that order, and those after one that has matched are dropped.
 It says where a match is, not what its groups hold.  sure() says whether R's default dialect takes that match: R 4.5.3
 sometimes passes over the first place a match can start, for one that starts inside that match, or right after it, and
 ends later (sub("(b|c|cc)(b|c|cc)", "-", "bccc") is "b-").  In 15,000 random patterns over all short texts it did so only
-for patterns that can match one text in two ways (regex.py, _two_ways), and never for one whose matches all have the
+for patterns that can match one text in two ways (rxsame.py, two_ways), and never for one whose matches all have the
 same length.
 """
 
 from .eval import NotSupported
-from .regex import MAX_PLACES, _Automaton, _CLASS, _has
+from .regex import _CLASS, _Costly
 
 # Rill's own limits, measured as regex.py's are
+MAX_PLACES = 3000       # positions of the automaton
 MAX_WORK = 2000000      # steps to build the states of one call's patterns, each its share: under 1 s
 MAX_READ = 2 * 10 ** 7  # characters one call reads, going back over the text included: 2.4 s at 8 million a second
 EACH = 15               # what one search costs, in characters: its call and set-up, about 1.5 microseconds
@@ -24,6 +25,54 @@ HELD_BYTES = 5 << 23    # what those states can hold, reserved by the caller: up
 
 # (what stands beside a place in the text: its edge, a word character, another one, perl's "\n" that ends the text)
 _EDGE, _WORD, _OTHER, _LAST = range(4)
+
+
+def _has(ivs, c):
+    return any(lo <= c <= hi for lo, hi in ivs)
+
+
+class _Automaton:
+    """The tree as an automaton of numbered nodes, for the states below."""
+
+    def __init__(self, tree, most=MAX_PLACES):
+        self.most = most
+        self.nodes = []  # ("set", intervals, next) | ("split", nexts in order) | ("at", kind, next) | ("match",)
+        self.start = self.build(tree, self.add(("match",)))
+
+    def add(self, node):
+        if len(self.nodes) >= self.most:
+            raise _Costly()
+        self.nodes.append(node)
+        return len(self.nodes) - 1
+
+    def build(self, t, then):
+        kind = t[0]
+        if kind == "set":
+            return self.add(("set", t[1], then))
+        if kind == "at":
+            return self.add(("at", t[1], then))
+        if kind == "group":
+            return self.build(t[1], then)
+        if kind == "cat":
+            for n in reversed(t[1]):
+                then = self.build(n, then)
+            return then
+        if kind == "alt":
+            return self.add(("split", [self.build(n, then) for n in t[1]]))
+        _, body, lo, hi, lazy, _ = t
+        if hi is None:
+            loop = self.add(("split", None))
+            inner = self.build(body, loop)
+            self.nodes[loop] = ("split", [then, inner] if lazy else [inner, then])
+            then = loop
+        else:
+            out = then
+            for _ in range(hi - lo):
+                inner = self.build(body, then)
+                then = self.add(("split", [out, inner] if lazy else [inner, out]))
+        for _ in range(lo):
+            then = self.build(body, then)
+        return then
 
 
 def _backwards(t):
@@ -49,7 +98,7 @@ class _States:
     that come before one that has matched; more: a match may also begin at every place read, going forwards."""
 
     def __init__(self, tree, perl, back, first, work, what, more=False):
-        a = _Automaton(_backwards(tree) if back else tree, MAX_PLACES)
+        a = _Automaton(_backwards(tree) if back else tree)
         self.nodes, self.start, self.perl, self.back, self.first = a.nodes, a.start, perl, back, first
         self.more = back or more
         self.ats = any(n[0] == "at" for n in a.nodes)
@@ -146,6 +195,7 @@ class Follower:
         self.ends, self.begins = _States(tree, perl, False, perl, work, what), _States(tree, perl, True, False, work, what)
         self.more = None if perl else _States(tree, perl, False, False, work, what, True)
         self.text, self.marks, self.left = None, None, MAX_READ // share
+        self.guarded = False  # (whether sure() is asked about each match)
 
     def count(self, n):
         self.left -= n
@@ -242,4 +292,9 @@ class Follower:
         if s is not self.text:
             self.mark(s)
         b = self.marks.find(1, at)
-        return None if b < 0 else Span(s, b, self.end(s, b))
+        if b < 0:
+            return None
+        e = self.end(s, b)
+        if self.guarded:
+            self.sure(s, b, e)
+        return Span(s, b, e)

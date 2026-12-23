@@ -7,7 +7,7 @@ engine backtracks, takes the first way that matches, and can't be interrupted. S
 
 - its work is bounded for the texts at hand (_Cost, BUDGET), and
 - in the default dialect, which takes the longest match, the first way is always as long as the longest: decided
-  on the pattern's automaton (_always_longest), not guessed.
+  for all texts (rxsame.py), not guessed.
 
 Where one of the two fails, Rill's own matcher runs (rxfollow.py) if only the place of the match is asked for, not what
 its groups hold (_follows).  Everything else is refused.
@@ -17,17 +17,15 @@ from .eval import NotSupported, RError
 
 TOP = 0x10FFFF
 # Rill's own limits, not R's: a pattern past one is refused. The times are measured (CPython 3.14, one core of the
-# development host): within them, building a pattern took at most 0.45 s over 19,000 random ones.
+# development host). Within them, preparing a pattern, slowest found: about 0.5 s in CPython, 2.2 s in Sagebrush's own
+# runtime; where a call has 25 of them, the most strsplit() takes, 0.03 s each in CPython.
 BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one call: 6 s at its 32 million a second
+CALL = 10               # a call of the engine, in such steps: 0.3 microseconds
 MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
 # What it keeps for a turn, and again for each choice in it, with each group whose text is kept, and for a choice of
-# more than one character: at most 78, 20 and 190 bytes measured, over 27 patterns, 0 to 60 groups and 16 text sizes
+# more than one character: at most 79.1, 20.4 and 187.6 bytes measured (what Python allocates in one match, CPython
+# 3.14 on x86-64), over 19 patterns with up to 60 groups more, each at 16 text sizes
 TURN_BYTES, GROUP_BYTES, REPEAT_BYTES = 80, 21, 200
-MAX_NODES = 400         # positions of the automaton, enough for {m,n} with n up to 255 and some more beside it
-MAX_PLACES = 3000       # the same, for Rill's own matcher
-MAX_PAIRS = 100000      # pairs of places looked at to decide whether a pattern has two ways to match
-MAX_STATES = 1500       # states looked at to decide the longest match
-MAX_STEPS = 600000      # steps of that decision, shared by the patterns of one call
 MAX_ALPHABET = 256      # different characters that aren't ASCII, in the texts of a pattern with classes
 # PCRE2's own limits, where R 4.5.3 (PCRE2 10.47) calls a pattern an error: 65,535 units for a compiled pattern
 # (pcre2limits(3)) and 65,535 characters for a lookbehind (measured: 65,535 are taken, 65,536 aren't).  _compiled() is
@@ -85,10 +83,6 @@ def _meets(a, b):
         else:
             return True
     return False
-
-
-def _has(ivs, c):
-    return any(lo <= c <= hi for lo, hi in ivs)
 
 
 def _others(ivs):
@@ -551,7 +545,8 @@ def _empty(node):
 
 def _odd_empty(tree):
     """Whether the default dialect repeats an assertion, or chooses between ways to match nothing that hang on one:
-    there R's answers are its engine's own (R 4.5.3: "\\>|[^ ]|$" isn't found in ""), so the pattern is refused."""
+    there R's answers are its engine's own (R 4.5.3: "\\>|[^ ]|$" isn't found in "",
+    test_802.R#regex-odd-empty), so the pattern is refused."""
     for n in _walk(tree):
         if n[0] == "alt":
             nothing = [b for b in n[1] if _empty(b)]
@@ -564,8 +559,8 @@ def _odd_empty(tree):
 
 
 def _deep_braces(node, inside=0):
-    """Whether the default dialect has {} inside two more repeats: R 4.5.3 finds only "xy" of "xyz" for
-    "((x{2}y)?z)+"."""
+    """Whether the default dialect has {} inside two more repeats: R 4.5.3 finds "yz", not "z", in "xyz" for
+    "((x{2}y)?z)+" (test_802.R#regex-deep-braces)."""
     kind = node[0]
     if kind in ("cat", "alt"):
         return any(_deep_braces(n, inside) for n in node[1])
@@ -577,7 +572,7 @@ def _deep_braces(node, inside=0):
 def _plain_lazy(tree, lazy):
     """Whether the default dialect surely takes as little as it can in `lazy`, the one part of tree that varies: a
     character under *? or +?, in no group, with no group to capture after it. (R 4.5.3 often finds a longer match
-    otherwise: "(.*?)." takes two characters where "." is there twice.)"""
+    otherwise: "(.*?)." takes two characters where "." is there twice, test_802.R#regex-lazy-group.)"""
     if lazy[2] > 1 or lazy[3] is not None or lazy[1][0] != "set":
         return False
     parts = tree[1] if tree[0] == "cat" else [tree]
@@ -779,8 +774,9 @@ class _Cost:
         turns = turns if hi is None else min(turns, hi)
         return most if self.times is None else min(most, turns * self.times)
 
-    def bound(self, texts, anchored):
-        """The steps to search these texts once, at worst; anchored: from their start only."""
+    def bound(self, texts, anchored, inside=False):
+        """The steps to search these texts once, at worst; anchored: from their start only; inside: not counting on a
+        match to end what is searched from the places in it.  self.each: the steps from one place, at worst."""
         import re
         sizes = {}  # (for texts of about one size: how many there are, their characters, the longest's)
         for s in texts:
@@ -788,14 +784,14 @@ class _Cost:
                 n = len(s)
                 k, chars, most = sizes.get(n.bit_length(), (0, 0, 0))
                 sizes[n.bit_length()] = k + 1, chars + n, n if n > most else most
-        self.turns = total = stack = 0
+        self.turns = self.each = total = stack = 0
         runs = {}
         for size, (count, chars, n) in sizes.items():
             starts = count if anchored else chars + count
             self.run = self.all = lambda ivs: n
             self.tried.clear()
             turns, self.stack = self.turns, 0
-            work = starts * self.visit(self.tree, (), True)[1]
+            work = starts * self.visit(self.tree, (), not inside)[1]
             if work > BUDGET // 8 or self.turns > MAX_TURNS or self.stack > 2 ** 25:
                 # (the longest run of each repeat's own characters and how many there are, not the whole text)
                 def runs_of(ivs):
@@ -819,15 +815,18 @@ class _Cost:
                 self.run, self.all = lambda ivs: runs_of(ivs)[0], lambda ivs: runs_of(ivs)[1]
                 self.tried.clear()
                 self.turns, self.stack = turns, 0
-                work = starts * self.visit(self.tree, (), True)[1]
+                work = starts * self.visit(self.tree, (), not inside)[1]
             total += work
+            self.each = max(self.each, work // starts)
             stack = max(stack, self.stack)
         self.stack = stack
         return total
 
 
 def _simple(node):
-    """Whether node is one character, in no group whose text is kept: the engine repeats that without a turn."""
+    """Whether node is one character, in no group whose text is kept: the engine repeats that without a turn
+    (measured: a match of 15 such patterns took the same 1.2 kB for 1,000 characters and for 1,000,000, while seven
+    other bodies took 32 to 99 bytes a character)."""
     while node[0] == "group" and node[2] is None:
         node = node[1]
     return node[0] == "set"
@@ -877,193 +876,7 @@ def _least(node):
 
 # ---------------------------------------------------------------- first match against longest match
 
-class _Automaton:
-    """The tree as an automaton of numbered nodes, for _always_longest."""
-
-    def __init__(self, tree, most=MAX_NODES):
-        self.most = most
-        self.nodes = []  # ("set", intervals, next) | ("split", nexts in order) | ("at", kind, next) | ("match",)
-        self.start = self.build(tree, self.add(("match",)))
-
-    def add(self, node):
-        if len(self.nodes) >= self.most:
-            raise _Costly()
-        self.nodes.append(node)
-        return len(self.nodes) - 1
-
-    def build(self, t, then):
-        kind = t[0]
-        if kind == "set":
-            return self.add(("set", t[1], then))
-        if kind == "at":
-            return self.add(("at", t[1], then))
-        if kind == "group":
-            return self.build(t[1], then)
-        if kind == "cat":
-            for n in reversed(t[1]):
-                then = self.build(n, then)
-            return then
-        if kind == "alt":
-            return self.add(("split", [self.build(n, then) for n in t[1]]))
-        _, body, lo, hi, lazy, _ = t
-        if hi is None:
-            loop = self.add(("split", None))
-            inner = self.build(body, loop)
-            self.nodes[loop] = ("split", [then, inner] if lazy else [inner, then])
-            then = loop
-        else:
-            out = then
-            for _ in range(hi - lo):
-                inner = self.build(body, then)
-                then = self.add(("split", [out, inner] if lazy else [inner, out]))
-        for _ in range(lo):
-            then = self.build(body, then)
-        return then
-
-
-def _always_longest(tree, share=1):
-    """Whether the first match, in the order a backtracking engine tries, always ends where the longest one does.
-
-    Both are followed at once, over every text: the threads in order of priority, cut after one that has matched
-    (what the first match can still be), and all of them (what the longest can be).  They part exactly where the
-    full set has matched and the ordered one hasn't.  share: how many patterns the call has, for MAX_STEPS."""
-    a = _Automaton(tree)
-    left = MAX_STEPS // share
-    words = any(n[0] == "at" and n[1] in _WORDS for n in a.nodes)
-    cuts = {0, TOP + 1}
-    for ivs in [n[1] for n in a.nodes if n[0] == "set"] + ([_CLASS["word"]] if words else []):
-        for lo, hi in ivs:
-            cuts.update((lo, hi + 1))
-    # (one character for each way the sets divide them all)
-    letters, seen = [], set()
-    sets = list({n[1] for n in a.nodes if n[0] == "set"})
-    for c in sorted(cuts)[:-1]:
-        key = tuple(_has(ivs, c) for ivs in sets) + ((_has(_CLASS["word"], c),) if words else ())
-        if key not in seen:
-            seen.add(key)
-            letters.append(c)
-    if len(letters) > 64:
-        return False
-    # (the letters each set holds)
-    held = {ivs: frozenset(c for c in letters if _has(ivs, c)) for ivs in sets}
-    nexts = {k: (held[n[1]], n[2]) for k, n in enumerate(a.nodes) if n[0] == "set"}
-    word = frozenset(c for c in [65, 32] + letters if _has(_CLASS["word"], c))
-
-    def holds(kind, prev, nxt):
-        # (prev: None at the start of the text, "" at a restart, where ^ doesn't hold)
-        if kind == "start":
-            return prev is None
-        if kind == "end":
-            return nxt is None
-        edge = prev is None or prev == "" or nxt is None
-        w1, w2 = prev in word, nxt in word
-        return {"word": edge or w1 != w2, "inside": not edge and w1 == w2, "opens": w2 and not w1,
-                "closes": w1 and not w2}[kind]
-
-    def close(kernel, prev, nxt, cut):
-        """The set nodes reached from kernel, in order, and whether a match is; cut: nothing after the match."""
-        nonlocal left
-        out, done, matched = [], set(), False
-        stack = list(reversed(kernel))
-        while stack:
-            k = stack.pop()
-            if k in done:
-                continue
-            done.add(k)
-            n = a.nodes[k]
-            if n[0] == "set":
-                out.append(k)
-            elif n[0] == "split":
-                stack.extend(reversed(n[1]))
-            elif n[0] == "at":
-                if holds(n[1], prev, nxt):
-                    stack.append(n[2])
-            else:
-                matched = True
-                if cut:
-                    break
-        left -= len(done) + 5
-        return out, matched
-
-    # (a search starts at the start of the text, after a match, or after any character)
-    todo = [((a.start,), (a.start,), prev) for prev in (None, "") + ((65, 32) if words else (0,))]
-    known = set(todo)
-    while todo:
-        first, every, prev = todo.pop()
-        for c in letters + [None]:
-            r, r_match = close(first, prev, c, True)
-            f, f_match = close(every, prev, c, False)
-            if f_match and not r_match:
-                return False
-            if c is None:
-                continue
-            if left < 0:
-                return False
-            step = lambda ks: tuple(dict.fromkeys(nexts[k][1] for k in ks if c in nexts[k][0]))
-            nf = tuple(sorted(step(f)))
-            if not nf:
-                continue
-            state = (step(r), nf, (65 if c in word else 32) if words else 0)
-            if state not in known:
-                if len(known) >= MAX_STATES:
-                    return False
-                known.add(state)
-                todo.append(state)
-    return True
-
-
-def _two_ways(tree, share=1):
-    """Whether some text can lead to one place in the pattern by two ways ("a*(ab|b)": "ab" by a*, or by ab); True
-    where that takes too long to say.  R's default dialect doesn't always take the first match of such a pattern
-    (rxfollow.py)."""
-    a = _Automaton(tree, MAX_PLACES)
-    nodes, reached = a.nodes, {}
-
-    def reach(k):
-        """(the set nodes and the match reached from k, all nodes on the way), None if one is come to twice."""
-        if k not in reached:
-            out, seen, stack = [], set(), [k]
-            while stack:
-                j = stack.pop()
-                if j in seen:
-                    reached[k] = None
-                    return None
-                seen.add(j)
-                n = nodes[j]
-                if n[0] == "split":
-                    stack.extend(n[1])
-                elif n[0] == "at":
-                    stack.append(n[2])
-                else:
-                    out.append(j)
-            reached[k] = out, seen
-        return reached[k]
-
-    known, todo, left = set(), [], MAX_PAIRS // share
-
-    def pair(x, y):
-        for u in x:
-            for v in y:
-                e = (u, v) if u < v else (v, u)
-                if u != v and e not in known:
-                    known.add(e)
-                    todo.append(e)
-    for k in [a.start] + [n[2] for n in nodes if n[0] == "set"]:
-        got = reach(k)
-        if got is None or len(known) > left or len(got[0]) ** 2 > 4 * left:
-            return True
-        pair(got[0], got[0])
-    while todo:
-        p, q = nodes[todo[-1][0]], nodes[todo.pop()[1]]
-        left -= 1
-        if left < 0 or len(known) > MAX_PAIRS:
-            return True
-        if p[0] == q[0] == "set" and _meets(p[1], q[1]):
-            x, y = reach(p[2]), reach(q[2])
-            if x is None or y is None or not x[1].isdisjoint(y[1]):
-                return True
-            pair(x[0], y[0])
-    return False
+from .rxsame import always_longest, two_ways  # (it uses this module's _CLASS, TOP and _Costly when called)
 
 
 # ---------------------------------------------------------------- the pattern for Sagebrush's re
@@ -1124,11 +937,11 @@ class Regex:
         self.fresh = self.cut or bool(ats & _WORDS) or "start" in ats or any(n[0] == "look" for n in _walk(tree))
         self.rest = re.compile(_emit(tree, perl, False)) if "start" in ats or self.cut else self.first
 
-    def guard(self, follower):
-        """Have follower look at each match before it is used."""
-        same = self.rest is self.first
-        self.first = _Guarded(self.first, follower)
-        self.rest = self.first if same else _Guarded(self.rest, follower)
+    def guard(self, what, each, left):
+        """Have each match looked at before it is used, at the cost of each a place in it, left for all of them."""
+        same, left = self.rest is self.first, [left]
+        self.first = _Guarded(self.first, what, each, left)
+        self.rest = self.first if same else _Guarded(self.rest, what, each, left)
 
     def search(self, s):
         return self.first.search(s)
@@ -1199,15 +1012,30 @@ class Regex:
 
 
 class _Guarded:
-    """A compiled pattern whose matches are refused where R might take another."""
+    """A compiled pattern whose matches are refused where R might take another.
 
-    def __init__(self, rx, follower):
-        self.rx, self.follower = rx, follower
+    R 4.5.3's default dialect sometimes passes over the first place a match can start, for one that starts inside that
+    match and ends later: rill-tests/str/test_802.R#regex-skips-first (sub()) and the -skips- cases after it.  That it
+    does so only for patterns that can match one text in two ways (two_ways), and never for one whose matches all have
+    the same length, is observed, not proved: on 427 texts each, in none of 3,600 random patterns with one way to match
+    and none of 2,400 with matches of one length.  In 1,200 of the kind this class is for, it passed over 147 matches,
+    every time for one inside, never for one that starts at the match's end (a text with one: #regex-two-ways-next).
+    So each start inside is tried.  (rx gives the longest match from a start: always_longest.)"""
+
+    def __init__(self, rx, what, each, left):
+        self.rx, self.what, self.each, self.left = rx, what, each, left
 
     def search(self, s, at=0):
         m = self.rx.search(s, at)
         if m is not None:
-            self.follower.sure(s, m.start(), m.end())
+            e, match = m.end(), self.rx.match
+            self.left[0] -= self.each * (e - m.start())
+            if self.left[0] < 0:
+                raise NotSupported("%s with this regular expression on text this long" % self.what)
+            for b in range(m.start() + 1, e):
+                later = match(s, b)
+                if later is not None and later.end() > e:
+                    raise NotSupported("%s with a pattern that matches in two ways, on text where R may not take the first match" % self.what)
         return m
 
 
@@ -1220,6 +1048,9 @@ class Followed(Regex):
         self.groups, self.perl, self.wide, self.stack = 0, perl, wide, stack
         self.cut = self.fresh = False
         self.first = self.rest = follower
+
+    def guard(self):
+        self.first.guarded = True
 
 
 def _follower(tree, perl, texts, share, what):
@@ -1237,8 +1068,9 @@ def _follows(tree, fn, perl):
     for n in _walk(tree):
         if n[0] == "look" or n[0] == "rep" and (n[4] and not perl or n[3] != 1 and perl and _empty(n[1])):
             return False  # (a turn that takes nothing ends perl's repeat, which the automaton doesn't show)
+    from .rxfollow import _Automaton  # (loaded only where it is needed)
     try:
-        _Automaton(tree, MAX_PLACES)
+        _Automaton(tree)
     except _Costly:
         return False
     return True
@@ -1274,23 +1106,22 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
     if _compiled(tree) > COMPILED_MAX if perl else _long(tree) > LONGEST:
         raise NotSupported("%s with a regular expression this large" % what)
     hard = "%s with a regular expression that could take too long, or match in more than one way" % what
-    whole, follows = _uncaptured(tree), False
+    whole = _uncaptured(tree)
     placed = not perl and fn not in ("grepl", "grep")  # (those ask only whether there is a match, not which)
     try:
         if not perl and _odd_empty(tree):
             raise NotSupported("%s with this choice between assertions" % what)
         if not perl and _deep_braces(tree):
             raise NotSupported("%s with {} inside repeats of repeats" % what)
-        follows = not (groups and parser.groups) and _follows(whole, fn, perl)
         if placed:
             varies = [n for n in _walk(tree) if n[0] == "alt" or n[0] == "rep" and (n[2] != n[3] or n[4])]
             if any(n[0] == "rep" and n[4] for n in varies):
                 if len(varies) > 1 or not _plain_lazy(tree, varies[0]):
                     raise NotSupported(hard)
-            elif varies and not _always_longest(tree, share):
+            elif varies and not always_longest(tree, share):
                 # (the longer branch first, where their lengths are fixed: Mr|Mrs as Mrs|Mr)
                 tree = _longer_first(tree if groups else _uncaptured(tree))
-                if not _always_longest(tree, share):
+                if not always_longest(tree, share):
                     raise _Costly()
             if groups and parser.groups and _ambiguous(tree):
                 raise NotSupported(hard)
@@ -1302,11 +1133,11 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
             raise NotSupported("%s with a group that a repeat around it can pass over" % what)
         _Cost(tree)
     except _Costly:
-        if not follows:
+        if groups and parser.groups or not _follows(whole, fn, perl):
             raise NotSupported(hard) from None
         tree, parser.followed = whole, True
     try:
-        if placed and _width(tree) is None and _two_ways(tree, share):
+        if placed and _width(tree) is None and two_ways(tree, share):
             if any(n[0] == "rep" and n[4] for n in _walk(tree)):
                 raise NotSupported(hard)
             parser.guarded = True
@@ -1386,15 +1217,27 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
         follower, stack = _follower(tree, perl, texts, share, what)
         rx = Followed(perl, wide, follower, stack)
         if parser.guarded:
-            rx.guard(follower)
+            rx.guard()
         return rx
     if parser.followed:
         return followed()
     rx = Regex(tree, parser.groups if groups else 0, perl, wide)
     cost = _Cost(tree)
+    # (from a place other than the start of the text no other match of an anchored pattern starts)
+    guarded = parser.guarded and not anchored
     try:
-        if passes * cost.bound(texts, anchored) > BUDGET or cost.turns > MAX_TURNS:
+        # (guarded: each match is searched for once more from the places in it, by a call of its own at each)
+        work = passes * cost.bound(texts, anchored)
+        if work > BUDGET or cost.turns > MAX_TURNS:
             raise _Costly()
+        stack = cost.stack
+        if guarded:
+            # (what is left of the limit is for the places in the matches, counted as they are found)
+            cost.bound(texts, False, True)
+            if cost.turns > MAX_TURNS:
+                raise _Costly()
+            stack = max(stack, cost.stack)
+            rx.guard(what, cost.each + CALL, BUDGET - work)
     except _Costly:
         if not (groups and parser.groups) and _follows(_uncaptured(tree), fn, perl):
             return followed()
@@ -1404,12 +1247,8 @@ def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=F
     copies = rx.fresh if fn == "strsplit" else rx.cut and fn in ("gsub", "gregexpr")
     if copies and sum(len(s) ** 2 for s in texts if s) > 4 * 10 ** 9:
         raise NotSupported("%s with this regular expression on text this long" % what)
-    rx.stack = cost.stack
+    rx.stack = stack
     if rx.fresh or rx.cut:
         # (the copy searched last and the one made next, up to 4 bytes a character)
         rx.stack += 8 * max((len(s) for s in texts if s), default=0)
-    if parser.guarded:
-        follower, stack = _follower(tree, perl, texts, share, what)
-        rx.guard(follower)
-        rx.keeps, rx.stack = True, rx.stack + stack
     return rx

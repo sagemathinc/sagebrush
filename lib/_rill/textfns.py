@@ -25,6 +25,10 @@ SPECIAL = frozenset("\\.|()[]{}^$*+?")
 # (a longer pattern is an error in R 4.5.3's default dialect, "Out of memory": measured, more than 1,463 characters in
 # sub() and strsplit(), 2,559 in grepl(); a few less with groups around them)
 LONGEST = 1400
+# the same limits for plain text, exactly: characters for the default dialect, in ASCII and beyond; for perl = TRUE
+# characters + UTF-8 bytes (measured, 32,764 of one byte, 21,843 of two, 16,382 of three and 13,105 of four pass and
+# one more is an error)
+PLAIN_LONGEST, PLAIN_LONGEST_ASKED, PLAIN_LONGEST_PERL = 1463, 2559, 65529
 _INT_MAX = 2147483647
 # the host's bytes for one vector of a list result beyond its elements (its object and its list), and for one with
 # gregexpr()'s attributes (their dict and the match.length vector): 129 and 430 measured
@@ -33,6 +37,8 @@ MATCH_BYTES = 768
 # what an integer of its own can take beyond mem's allowance for one: 40 bytes with its place in a list, which holds
 # up to an eighth more places than it needs when it grows
 INT_EXTRA = 10
+# what regmatches<- takes beside its strings, in frames: 9 kB measured
+SPLICE_BYTES = 16384
 
 
 # ---------------------------------------------------------------- arguments
@@ -132,16 +138,21 @@ def _options(sess, call, a, fn):
     return fixed, perl, fold and not fixed
 
 
-def _check_long(p, fn):
-    if len(p) > LONGEST and SPECIAL.isdisjoint(p):
-        raise NotSupported("%s() with a pattern of more than %d characters" % (fn, LONGEST))
+def _check_long(p, fn, perl):
+    """Refuse a plain pattern that R has no answer for."""
+    if len(p) > PLAIN_LONGEST and SPECIAL.isdisjoint(p):
+        most = PLAIN_LONGEST_ASKED if fn in ("grepl", "grep") else PLAIN_LONGEST
+        if len(p) + len(p.encode("utf-8", "surrogatepass")) > PLAIN_LONGEST_PERL if perl else len(p) > most:
+            raise NotSupported("%s() with a pattern this long" % fn)
 
 
 def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False, share=1):
     """Pattern p as a regular expression for texts, None where plain text search does."""
     if fixed or p is None or not fold and SPECIAL.isdisjoint(p):
         if not fixed and p is not None:
-            _check_long(p, fn)
+            _check_long(p, fn, perl)
+        elif p is not None and fn == "regexec" and len(p) > PLAIN_LONGEST:
+            raise NotSupported("regexec() with a pattern this long")  # (R 4.5.3's limit here, fixed = TRUE or not)
         return None
     if not p:
         return None
@@ -166,12 +177,10 @@ def _first(sess, call, a, name, fn, na_error=False):
 
 def _constant(call, plan, name):
     """The argument that matched `name`, if the call has it as a constant: MISSING where there is none, None where
-    it is an expression."""
+    it is an expression (T and F too: they are variables, and may have another value)."""
     if name not in plan:
         return MISSING
     v = call.args[plan.index(name)][1]
-    if isinstance(v, Sym) and v.name in ("T", "F"):
-        return lgl([v.name == "T"])  # (as good as constants: a call that gives them another value may be refused early)
     return v if isinstance(v, RVector) or v is NULL else None
 
 
@@ -200,8 +209,8 @@ def preflight(call, plan):
         ps = _text(p, "%s(%s =)" % (fn, key))[:None if fn == "strsplit" else 1]
         wide = _wide(ps) or isinstance(r, RVector) and r.type == "character" and _wide(r.data[:1])
         for s in ps:
-            if s:
-                _check_long(s, fn)
+            if s and perl is not None:
+                _check_long(s, fn, perl)
             if s and None not in (perl, fold) and (fold or not SPECIAL.isdisjoint(s)):
                 from . import regex
                 regex.check(s, fn, perl, fold, bool(groups), min(25, len(set(ps))), wide)
@@ -649,7 +658,8 @@ def _all_matches(rx, x, perl, ascii_only):
             most = max(most, k)
         g = rx.groups
         with mem.reserve(len(x), "list", (2 * total * (1 + g), "integer"),
-                         extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + (MATCH_BYTES * most + 16 * total * g if g else 0)):
+                         extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + 2 * INT_EXTRA * total
+                         + (MATCH_BYTES * most + 16 * total * g if g else 0)):
             out = []
             for s in x:
                 if s is None:
@@ -766,18 +776,105 @@ def _pieces(s, at, lengths, invert):
         yield None if s is None else _cut(s, after, len(s))
 
 
+def target_order(sess, args, written, x, value, called):
+    """The places in args, regmatches(x, ...)'s in an assignment's target, in the order R 4.5.3 evaluates them (m, then
+    invert, however they are written); written: args with the `...` they were given; value: what `regmatches<-` stores,
+    None for regmatches itself; called: the function's name in the target, which may be another.  R matches the
+    arguments first, and reads nothing more where the x of `regmatches<-` is empty."""
+    from .args import match
+    from .callfns import deparse_args
+    from .eval import _Literal, _LoopJump, _Promise
+    from .methcall import values_call
+    from .values import sym
+    name = "regmatches" if value is None else "regmatches<-"
+    shown = [(None, sym("*tmp*"))] + args[1:] + ([("value", _Literal(value))] if value is not None else [])
+    try:
+        plan = match(values_call(name, shown), sess.formals[name], name)
+    except RError as err:
+        unused = getattr(err, "unused", ())
+        if any(isinstance(shown[j][1], _Promise) for j in unused):
+            # (the ones that came through `...` are evaluated for the message, which shows their values: R 4.5.3)
+            for j in unused:
+                tag, v = shown[j]
+                if isinstance(v, _Promise):
+                    try:
+                        shown[j] = tag, _Literal(_bare(sess.evaluate(v)))
+                    except _LoopJump:
+                        raise NotSupported("break or next in an unused argument") from None
+            c = values_call(name, shown)
+            args_ = deparse_args(getattr(c, "shown", None) or c, unused, False)
+            if len(args_) > 58:  # (more could be the first line of several, which are 60 wide)
+                raise NotSupported("the error for unused arguments this long")
+            err.message = "unused argument%s %s" % ("s" if len(unused) > 1 else "", args_)
+        end = shown[len(args):]
+        err.call = values_call(called if value is None else called + "<-", [(None, sym("*tmp*"))] + written[1:] + end)
+        raise
+    if plan[0] != "x" or any(k not in (None, "m", "invert") for k, _ in args[1:]):
+        raise NotSupported("regmatches() <- with these argument names")
+    if value is not None and _empty(x):
+        return []
+    return sorted(range(1, len(args)), key=lambda j: ("m", "invert").index(plan[j]))
+
+
+def next_arguments(sess, name, plan, order, done):
+    """order, regmatches()'s or `regmatches<-`'s, once the arguments in done are evaluated: cut short where R 4.5.3
+    returns or raises its error before it evaluates the others."""
+    if plan[order[len(done) - 1]] == "x":
+        # (R 4.5.3 returns an empty x before it reads the match data)
+        stop = name == "regmatches<-" and _empty(done[0][1])
+    else:
+        # (x and m of different lengths: `regmatches<-` evaluates invert before that error where m isn't a list, but not
+        # value)
+        given = [plan[j] for j in order]
+        stop = given[:2] == ["x", "m"] and other_lengths(done[0][1], done[1][1]) and (
+            name == "regmatches" or isinstance(done[1][1], RList) or given[len(done):] == ["value"])
+    return order[:len(done)] if stop else order
+
+
+def _empty(x):
+    return x is NULL or isinstance(x, (RVector, RList)) and not len(x.data)
+
+
+def _bare(v):
+    """An unused argument's value as R 4.5.3's message shows it: no names or attributes, whole numbers without L (but
+    1:3 as that), an NA of any type as NA."""
+    if v is NULL:
+        return v
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double", "character"):
+        d = v.data
+        if v.type == "integer":
+            run = None not in d and any(all(b - a == by for a, b in zip(d, d[1:])) for by in (1, -1))
+            if not d or run and len(d) > 1:
+                return RVector("integer", d)
+            if all(e is None or abs(e) < 100000 for e in d):  # (100000L is shown as 100000, the double as 1e+05)
+                return RVector("logical" if set(d) == {None} else "double", d)
+        if None not in d or v.type == "logical":
+            return RVector(v.type, d)
+    raise NotSupported("the error for an unused argument of this kind")
+
+
+def other_lengths(x, m):
+    """Whether x and the match data m are of different lengths, where Rill knows them."""
+    known = lambda v: v is NULL or isinstance(v, (RVector, RList))
+    return known(x) and known(m) and (0 if x is NULL else len(x.data)) != (0 if m is NULL else len(m.data))
+
+
 def _placed(fn):
     """A builtin whose arguments can come as written, by name or by place: regmatches where an element of it is
     replaced (regmatches(x, m)[[1]] <- value), and regmatches<-, x first and value last."""
     def wrap(f):
         def run(sess, call, args):
             a, rest = {k: v for k, v in args if k is not None}, [v for k, v in args if k is None]
+            if len(a) + len(rest) < len(args):
+                raise NotSupported("%s with an argument given twice" % fn)  # (an error in R)
             if not set(a) <= {"x", "m", "invert", "value"}:
                 raise NotSupported("%s with these argument names" % fn)
             free = [k for k in ("x", "m", "invert") if k not in a]
             if len(rest) > len(free):
                 raise NotSupported("%s with these arguments" % fn)
             a.update(zip(free, rest))
+            if fn == "regmatches<-" and _empty(a["x"]):
+                return a["x"]
             if "m" not in a:
                 raise NotSupported("%s without match data" % fn)
             return f(sess, call, list(a.items()))
@@ -838,7 +935,13 @@ def regmatches(sess, call, a):
 @_held("value")
 def regmatches_assign(sess, call, a):
     """regmatches(x, m) <- value: the matches replaced, value's strings recycled."""
-    v, m, value = a["x"], a["m"], a["value"]
+    v, m, value = a["x"], a["m"], a.get("value", MISSING)
+    differ = None
+    if other_lengths(v, m):
+        differ = RError("\u2018x\u2019 and \u2018m\u2019 must have the same length", None)
+        differ.callless = True  # (R 4.5.3 shows it without a call)
+        if isinstance(m, RList):
+            raise differ  # (before it evaluates invert: next_arguments)
     invert = a.get("invert", MISSING)
     if isinstance(invert, RVector) and invert.type != "logical":
         raise NotSupported("regmatches(invert =) other than TRUE, FALSE or NA")
@@ -846,11 +949,11 @@ def regmatches_assign(sess, call, a):
         raise NotSupported("regmatches(invert = TRUE) <-")
     if not isinstance(v, RVector) or v.type != "character":
         raise NotSupported("regmatches(x, m) <- on anything but strings")
+    if differ:
+        raise differ
     if not isinstance(m, (RVector, RList)):
         raise NotSupported("regmatches() with match data of this kind")
     x, n, listed = v.data, len(v.data), isinstance(m, RList)
-    if n != len(m.data):
-        raise NotSupported("regmatches(x, m) <- with match data of another length")
     if value is not NULL and not isinstance(value, (RVector, RList)):
         raise NotSupported("regmatches(x, m) <- with this value")
     if listed and (value is NULL or not value.data):
@@ -869,26 +972,32 @@ def regmatches_assign(sess, call, a):
     if listed:
         return _assign_each(v, m, len(texts), lambda j: texts[j:j + 1])
     at, lengths = _match_data(m)
-    with mem.reserve(0, "character", (n, "integer")):
-        if any(i is not None and i < -1 for i in at):
+    k, found, size, longest = len(texts), 0, 0, 0
+    for s, p in zip(x, at):
+        size += len(s) if s is not None else 0
+        if p is None or p == -1:
+            continue
+        if p < -1:
             # (R 4.5.3 leaves out only -1, and takes any other place as one)
             raise NotSupported("regmatches(x, m) <- with a match before the text's start")
-        keep = [i for i in range(n) if at[i] is not None and at[i] > -1]
-        if not keep:
-            return v
         if not texts:
             raise NotSupported("regmatches(x, m) <- with no value")
-        if any(x[i] is None for i in keep):
+        if s is None:
             raise NotSupported("regmatches(x, m) <- with a match in NA")
-        k = len(texts)
-        size = sum(len(s) for s in x if s is not None) + sum(len(texts[j % k]) for j in range(len(keep)))
-        size += max(len(x[i]) for i in keep)  # (the pieces of one text beside the new one)
-        with mem.reserve(n, "character", extra_bytes=CHAR_BYTES * size):
-            out = list(x)
-            for j, i in enumerate(keep):
-                b, e = _cut(x[i], at[i], at[i] + lengths[i] - 1)
-                out[i] = "".join((x[i][:b], texts[j % k], x[i][e:]))
-            return chr_(out, _kept(v))
+        size += len(texts[found % k])
+        longest = max(longest, len(s))
+        found += 1
+    if not found:
+        return v
+    # (longest: the pieces of one text beside the new one)
+    with mem.reserve(n, "character", extra_bytes=CHAR_BYTES * (size + longest) + SPLICE_BYTES):
+        out, j = list(x), 0
+        for i, (s, p) in enumerate(zip(x, at)):
+            if p is not None and p != -1:
+                b, e = _cut(s, p, p + lengths[i] - 1)
+                out[i] = "".join((s[:b], texts[j % k], s[e:]))
+                j += 1
+        return chr_(out, _kept(v))
 
 
 def _assign_each(v, m, k, texts):
@@ -896,30 +1005,30 @@ def _assign_each(v, m, k, texts):
     string of v, recycled within the string."""
     x, n = v.data, len(v.data)
     added = count = 0
-    matches = [_match_data(e) for e in m.data]
-    found = [not _unmatched(*e) for e in matches].__getitem__
-    for i in range(n):
-        if found(i):
+    for i, e in enumerate(m.data):
+        at, lengths = _match_data(e)
+        if not _unmatched(at, lengths):
             with_ = texts(i % k)
             if not with_:
                 raise NotSupported("regmatches(x, m) <- with no replacement for a match")
             if x[i] is None:
                 raise NotSupported("regmatches(x, m) <- with a match in NA")
-            c = len(matches[i][0])
+            c = len(at)
             count = max(count, c)
             added += sum(2 if with_[j % len(with_)] is None else len(with_[j % len(with_)]) for j in range(c))
     size = sum(len(s) for s in x if s is not None)
-    with mem.reserve(n, "character", (2 * count + 1, "character"), extra_bytes=2 * CHAR_BYTES * (size + added)):
+    with mem.reserve(n, "character", (2 * count + 1, "character"), extra_bytes=2 * CHAR_BYTES * (size + added) + SPLICE_BYTES):
         out = []
         for i, s in enumerate(x):
-            if not found(i):
+            at, lengths = _match_data(m.data[i])
+            if _unmatched(at, lengths):
                 # (R 4.5.3 pastes an NA's one piece: "NA", a string)
-                out.append("NA" if s is None or matches[i][0][0] is None else s)
+                out.append("NA" if s is None or at[0] is None else s)
                 continue
             with_, pieces, j = texts(i % k), [], 0
-            for c in _pieces(s, *matches[i], True):
+            for c in _pieces(s, at, lengths, True):
                 pieces.append(s[c[0]:c[1]])
-                if j < len(matches[i][0]):
+                if j < len(at):
                     t = with_[j % len(with_)]
                     pieces.append("NA" if t is None else t)
                 j += 1
@@ -970,6 +1079,7 @@ def _split(sess, call, x, split, options, share):
         # (R 4.5.3 reads every pattern, one with no text of its own too)
         if p not in rxs:
             rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", *options, wide=wide, share=share)
+            # (raising this needs regex.py's and rxsame.py's times for a call measured anew: design/rill-regex.md)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
     # (a matcher that keeps its states keeps them to the end)
@@ -1031,7 +1141,10 @@ def _framed(name, f):
         given = {k for k, _ in args}
         try:
             # (arguments without names come from an assignment's target, which checks its own)
-            for formal in () if None in given else sess.formals[name].required:
+            # (and `regmatches<-` returns an empty x without them, and has its error for x and m before value's)
+            x, m = (dict(args).get(k, MISSING) for k in ("x", "m"))
+            skip = None in given or name == "regmatches<-" and (_empty(x) or other_lengths(x, m))
+            for formal in () if skip else sess.formals[name].required:
                 if formal not in given:
                     err = RError('argument "%s" is missing, with no default' % formal, call)
                     if formal == TEXT_FORMAL[name]:

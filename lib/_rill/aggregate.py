@@ -40,7 +40,7 @@ _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 _LANGUAGE = {"rm", "with", "outer", "%o%", "aggregate"}
 # operators R calls with the group's values alone, where each needs another operand (R: an argument error): refused
 _OPERANDS = {"!=", "$", "$<-", "%%", "%*%", "%/%", "%in%", "&", "*", "/", ":", "<", "<=", "==", ">", ">=", "[<-",
-             "[[", "[[<-", "^", "names<-", "dim<-", "|"}
+             "[[", "[[<-", "^", "names<-", "dim<-", "dimnames<-", "|"}
 _NA_ACTIONS = ("na.omit", "na.exclude", "na.pass")
 # FUNs that give a factor R's result: any other is refused on a factor column for now
 _FACTOR_FUNS = {"length", "paste", "paste0"}
@@ -422,7 +422,7 @@ def _groups(keys, n, held=0):
 
 def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, held=0):
     """held: the bytes of the caller's copies of the variables, kept until the result is made."""
-    from .frames import _auto_rows, make_df
+    from .frames import _auto_rows, class_last, make_df
     for col in xcols:
         _check_column(col, "a column")
     for _, v in keys:
@@ -444,7 +444,7 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, held=0):
             out.append(RVector(v.type, [v.data[rows[starts[j]]] for j in range(g)], attrs))
         results = _apply_fun(sess, path, name, xcols, rows, starts, extra)
         sess.visible = True
-        return make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g))
+        return class_last(make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g)))
 
 
 def _apply_fun(sess, path, name, xcols, rows, starts, extra):

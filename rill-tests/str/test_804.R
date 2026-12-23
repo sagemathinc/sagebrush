@@ -48,3 +48,65 @@ x <- c("ab", "b", "cb")
 regmatches(x, regexec("(a)?(b)", x))
 #-- match-data-empty-headings
 regexpr("(a)", character(0), perl = TRUE); regexpr("(a)(b)?", NULL, perl = TRUE); g <- function(v, nm) matrix(v, 0, length(nm), dimnames = list(NULL, nm)); for (nm in list("", c("a", ""), c("", "a"), c("", NA))) { print(g(integer(0), nm)); print(g(double(0), nm)); print(g(character(0), nm)); print(g(logical(0), nm)) }
+#-- regexec-argument-order
+L <- function(n, v) { cat(n, ""); v }
+p <- "a"; as.vector(regexec(p, "a", perl = {p <- "b"; FALSE})[[1]])
+r <- regexec(useBytes = L("useBytes", FALSE), fixed = L("fixed", FALSE), ignore.case = L("ignore.case", FALSE), perl = L("perl", FALSE), text = L("text", "ab"), pattern = L("pattern", "a")); cat("\n")
+#-- regmatches-assign-argument-order
+L <- function(n, v) { cat(n, ""); v }
+x <- "abc"; m <- regexpr("a", x); regmatches(x, invert = {m <- regexpr("b", x); FALSE}, m = m) <- "X"; x
+x <- "abc"; m <- regexpr("a", x); `regmatches<-`(value = {x <- "def"; "x"}, x = x, m = m)
+x <- "abc"; regmatches(x, invert = L("invert", FALSE), L("m", gregexpr("[ab]", x))) <- L("value", "Z"); x
+x <- "abc"; regmatches(x, invert = L("invert", FALSE), m = L("m", regexpr("a", x)))[L("i", 1)] <- L("value", "Z"); x
+f <- function(y, ...) { regmatches(y, ...) <- L("value", "Z"); y }; f("abc", invert = L("invert", FALSE), m = L("m", regexpr("b", "abc")))
+#-- regmatches-assign-empty-x
+L <- function(n, v) { cat(n, ""); v }
+x <- character(0); regmatches(x, L("m", stop("not read"))) <- L("value", "Z"); x
+`regmatches<-`(L("x", c(a = "b")[0]), L("m", 3), value = L("value", "Z"))
+`regmatches<-`(L("x", NULL)); y <- factor(x); regmatches(y, L("m", 1)) <- L("value", 5); y
+#-- regmatches-assign-twice
+x <- "abc"; regmatches(x, m = regexpr("a", x), m = regexpr("b", x)) <- "X"; x
+#-- match-lengths-over-256
+s <- strrep(paste0(strrep("a", 300), "b"), 2000); t <- gregexpr("a+", s); length(t[[1]]); t[[1]][2000]; attr(t[[1]], "match.length")[2000]
+x <- strrep("\U1F600", 5000); regmatches(x, regexpr("^.", x)) <- "z"; c(nchar(x), substr(x, 1, 2))
+#-- regmatches-assign-unused-argument
+x <- "abc"; regmatches(x, regexpr("a", x), FALSE, 3) <- "X"
+#-- regmatches-assign-twice-in-function
+f <- function(y) { regmatches(y, m = regexpr("a", y), m = 2) <- c("X", "Y"); y }; f("abc")
+#-- regmatches-element-assign-twice
+x <- "abc"; regmatches(x, m = regexpr("a", x), m = 2)[1] <- "X"
+#-- regmatches-lengths-differ-order
+L <- function(n, v) { cat(n, ""); v }; q <- function(e) tryCatch({ e; cat("done\n") }, error = function(e) cat("|", conditionMessage(e), "\n"))
+two <- regexpr("a", c("a", "a")); all <- gregexpr("a", c("a", "a")); x <- "a"
+q(regmatches(L("x", x), invert = L("invert", FALSE), m = L("m", two))); q(regmatches(L("x", x), L("m", NULL), L("invert", FALSE)))
+q(regmatches(x, L("m", two), L("invert", FALSE)) <- L("value", "Z")); q(regmatches(x, invert = L("invert", FALSE), m = L("m", all)) <- L("value", "Z"))
+q(regmatches(x, L("m", two), L("invert", FALSE))[1] <- L("value", "Z")); q(regmatches(x, L("m", all), L("invert", FALSE))[[1]] <- L("value", "Z"))
+q(`regmatches<-`(value = L("value", "Z"), x = L("x", x), m = L("m", two))); q(`regmatches<-`(value = L("value", "Z"), invert = L("invert", FALSE), x = L("x", x), m = L("m", two)))
+q(`regmatches<-`(value = L("value", "Z"), invert = L("invert", FALSE), x = L("x", x), m = L("m", all))); q(`regmatches<-`(L("x", x), L("m", two)))
+f <- function(x, ...) { regmatches(x, ...) <- L("value", "Z"); x }; q(f(x, invert = L("invert", FALSE), m = L("m", two))); q(f(x, L("m", all), L("invert", FALSE)))
+#-- regmatches-assign-lengths-differ
+x <- "a"; regmatches(x, regexpr("a", c("a", "a"))) <- "Z"
+#-- regmatches-assign-lengths-differ-in-function
+f <- function(x, ...) regmatches(x, ...) <- "Z"; f("a", gregexpr("a", c("a", "a")))
+#-- regmatches-element-assign-lengths-differ
+f <- function(x, ...) regmatches(x, ...)[1] <- "Z"; f("a", regexpr("a", c("a", "a")))
+#-- regmatches-assign-twice-through-dots
+q <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); f <- function(x, ...) regmatches(x, ...) <- "Z"; g <- function(x, ...) regmatches(x, ...)[1] <- "Z"
+q(f("a", invert = 1, invert = 2)); q(f("a", 1, value = 2)); q(g("a", m = 1, m = 2)); q(g("a", 1, value = 2)); f("a", m = 1, m = 2)
+#-- regmatches-element-assign-twice-through-dots
+f <- function(x, ...) regmatches(x, ...)[1] <- "Z"; f("a", m = 1, m = 2)
+#-- regmatches-assign-unused-through-dots
+q <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); f <- function(x, ...) regmatches(x, ...) <- "Z"
+q(f("a", 1, FALSE, 2L)); q(f("a", 1, FALSE, 1:3, k = c(b = 1.5))); q(f("a", 1, FALSE, c(1L, 3L), NA_integer_)); q(f("a", 1, FALSE, NULL, "s")); q(f("a", 1, FALSE, stop("inner")))
+f("a", m = {cat("not read"); 1}, FALSE, {cat("read "); c("j", "k")})
+#-- regmatches-element-assign-unused-through-dots
+f <- function(x, ...) regmatches(x, ...)[1] <- "Z"; m <- regexpr("a", "a"); f("a", m, m = 1, invert = FALSE, k = 1 + 1)
+#-- regmatches-assign-under-another-name
+L <- function(n, v) { cat(n, ""); v }; q <- function(e) tryCatch({ v <- e; print(v) }, error = function(e) cat("|", conditionMessage(e), "\n"))
+x <- "abc"; h <- regmatches; `h<-` <- `regmatches<-`; two <- c("b", "b"); q({h(x, L("m", gregexpr("b", two)), L("invert", FALSE)) <- L("value", "1"); x}); q({h(x, L("m", regexpr("b", two)), L("invert", FALSE))[1] <- L("value", "1"); x})
+q({h(x, invert = L("invert", FALSE), m = L("m", regexpr("b", x)))[1] <- L("value", "1"); x}); f <- function(x, ...) { h(x, ...)[1] <- "Z"; x }; f("abc", regexpr("b", "abc")); h(x, m = 1, m = 2) <- "Z"
+#-- regmatches-assign-unused-whole-numbers
+q <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); f <- function(x, ...) regmatches(x, ...) <- "Z"
+q(f("a", 1, FALSE, 3:1, k = 5:4)); q(f("a", 1, FALSE, integer(0))); q(f("a", 1, FALSE, 99999L, c(2L, 4L)))
+#-- regexec-fixed-longest
+p <- strrep("a", 1463); length(regexec(p, p, fixed = TRUE)[[1]])

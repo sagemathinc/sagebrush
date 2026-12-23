@@ -125,6 +125,120 @@
    "status": 0,
    "stderr": "",
    "stdout": "integer(0)\nattr(,\"match.length\")\ninteger(0)\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\nattr(,\"capture.start\")\n      \nattr(,\"capture.length\")\n      \nattr(,\"capture.names\")\n[1] \"\"\ninteger(0)\nattr(,\"match.length\")\ninteger(0)\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\nattr(,\"capture.start\")\n        \nattr(,\"capture.length\")\n        \nattr(,\"capture.names\")\n[1] \"\" \"\"\n      \n     \n     \n      \n     a  \n     a \n     a \n     a  \n       a\n      a\n      a\n       a\n       <NA>\n      <NA>\n      <NA>\n       <NA>\n"
+  },
+  {
+   "id": "regexec-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1\ntext perl pattern ignore.case fixed useBytes \n"
+  },
+  {
+   "id": "regmatches-assign-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Xbc\"\n[1] \"xbc\"\nvalue m invert [1] \"ZZc\"\nvalue m invert i m invert [1] \"Zbc\"\nvalue m invert [1] \"aZc\"\n"
+  },
+  {
+   "id": "regmatches-assign-empty-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "value character(0)\nx named character(0)\nx NULL\nvalue factor()\nLevels: \n"
+  },
+  {
+   "id": "regmatches-assign-twice",
+   "status": 1,
+   "stderr": "Error in `regmatches<-`(`*tmp*`, m = regexpr(\"a\", x), m = regexpr(\"b\",  : \n  formal argument \"m\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "match-lengths-over-256",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2000\n[1] 601700\n[1] 300\n[1] \"5000\" \"z😀\" \n"
+  },
+  {
+   "id": "regmatches-assign-unused-argument",
+   "status": 1,
+   "stderr": "Error in `regmatches<-`(`*tmp*`, regexpr(\"a\", x), FALSE, 3, value = \"X\") : \n  unused argument (3)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-twice-in-function",
+   "status": 1,
+   "stderr": "Error in `regmatches<-`(`*tmp*`, m = regexpr(\"a\", y), m = 2, value = c(\"X\",  : \n  formal argument \"m\" matched by multiple actual arguments\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-element-assign-twice",
+   "status": 1,
+   "stderr": "Error in regmatches(`*tmp*`, m = regexpr(\"a\", x), m = 2) : \n  formal argument \"m\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-lengths-differ-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x m | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nvalue m invert | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nx m invert | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nvalue m invert | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \n"
+  },
+  {
+   "id": "regmatches-assign-lengths-differ",
+   "status": 1,
+   "stderr": "Error: ‘x’ and ‘m’ must have the same length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-lengths-differ-in-function",
+   "status": 1,
+   "stderr": "Error: ‘x’ and ‘m’ must have the same length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-element-assign-lengths-differ",
+   "status": 1,
+   "stderr": "Error in regmatches(`*tmp*`, ...) : ‘x’ and ‘m’ must have the same length\nCalls: f -> regmatches\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-twice-through-dots",
+   "status": 1,
+   "stderr": "Error in `regmatches<-`(`*tmp*`, ..., value = \"Z\") : \n  formal argument \"m\" matched by multiple actual arguments\nCalls: f\nExecution halted\n",
+   "stdout": "formal argument \"invert\" matched by multiple actual arguments \nformal argument \"value\" matched by multiple actual arguments \nformal argument \"m\" matched by multiple actual arguments \nunused argument (value = 2) \n"
+  },
+  {
+   "id": "regmatches-element-assign-twice-through-dots",
+   "status": 1,
+   "stderr": "Error in regmatches(`*tmp*`, ...) : \n  formal argument \"m\" matched by multiple actual arguments\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-unused-through-dots",
+   "status": 1,
+   "stderr": "Error in `regmatches<-`(`*tmp*`, ..., value = \"Z\") : \n  unused argument (c(\"j\", \"k\"))\nCalls: f\nExecution halted\n",
+   "stdout": "unused argument (2) \nunused arguments (1:3, k = 1.5) \nunused arguments (c(1, 3), NA) \nunused arguments (NULL, \"s\") \ninner \nread "
+  },
+  {
+   "id": "regmatches-element-assign-unused-through-dots",
+   "status": 1,
+   "stderr": "Error in regmatches(`*tmp*`, ...) : unused arguments (1, k = 2)\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-under-another-name",
+   "status": 1,
+   "stderr": "Error in `h<-`(`*tmp*`, m = 1, m = 2, value = \"Z\") : \n  formal argument \"m\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": "value m | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nvalue m invert m invert [1] \"a1c\"\n[1] \"aZc\"\n"
+  },
+  {
+   "id": "regmatches-assign-unused-whole-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused arguments (3:1, k = 5:4) \nunused argument (integer(0)) \nunused arguments (99999, c(2, 4)) \n"
+  },
+  {
+   "id": "regexec-fixed-longest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
   }
  ],
  "file": "rill-tests/str/test_804.R",

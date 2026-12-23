@@ -52,8 +52,9 @@ FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
               "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
-              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
-for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr", "regexec"):
+              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert"),
+              "regmatches<-": ("x", "m", "invert", "value"), "regexec": ("text", "perl", "pattern", "ignore.case", "fixed", "useBytes")}
+for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
 # (the file functions' orders, R 4.5.3, None for `...`; what a value changes in them is conns.next_arguments's)
 FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "ok", "warn", "encoding"),
@@ -76,7 +77,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  "pretty", ".pretty",
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
+             "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
@@ -90,7 +92,7 @@ PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 # (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
@@ -800,7 +802,10 @@ class Session:
                                 mode, expr, val = "eval", method, None
                                 continue
                         if type(order) is _FileOrder:
-                            from .conns import next_arguments
+                            if e.fn.name in ("regmatches", "regmatches<-"):
+                                from .textfns import next_arguments
+                            else:
+                                from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
@@ -1516,7 +1521,7 @@ class Session:
                 # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
                 st["new"], st["cur"] = st["objs"][k], None
                 continue
-            st["pending"] = list(range(1, len(st["levels"][k].args)))
+            st["pending"] = _pending(self, st)
             st["args"] = []
 
     def _setters(self, levels):
@@ -1575,6 +1580,12 @@ class Session:
         if st["cur"] is None:
             return None
         k = st["cur"][1]
+        if st["pending"] and st["args"] and _regmatches(self, st):
+            from .textfns import other_lengths
+            m = st["args"][0][1]  # (it comes first)
+            if (st["cur"][0] == "get" or isinstance(m, RList)) and other_lengths(st["objs"][k], m):
+                # (the error comes before invert is evaluated: R 4.5.3)
+                st["pending"] = []
         while st["pending"]:
             j = st["pending"].pop(0)
             a = st["levels"][k].args[j][1]
@@ -1708,7 +1719,7 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "transform", "subset") and self.frame is not None:
+        if name in ("with", "within", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
         args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
@@ -1956,12 +1967,16 @@ class Session:
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e, v)
+                if name != "print":
+                    # (print() takes every table; a summary of a data frame prints without tables.py)
+                    from .tables import check_builtin
+                    check_builtin(self, f, e, args, v)
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
-                if _array_checked(self, f, e, v):
+                from .arrays import check_builtin
+                if check_builtin(self, f, e, v):
                     from .group import one_extent_call
                     f, args = one_extent_call(self, f, e, args)
                     break
@@ -2210,8 +2225,30 @@ def _as_method(e, err):
     err.frames = frames
 
 
+def _regmatches(sess, st):
+    """Whether a replacement's current step calls regmatches or `regmatches<-`, under whatever name (replace.py's _enter
+    has looked it up; Session._replace takes only functions under their own)."""
+    what, k = st["cur"]
+    if "written" not in st:
+        return st["levels"][k].fn.name == "regmatches"
+    return st["getter"] == "regmatches" if what == "get" else st["setter"] is sess.builtins["regmatches<-"]
+
+
+def _pending(sess, st):
+    """The arguments of a replacement's current step (Session._replace, replace.py) in the order they are evaluated."""
+    what, k = st["cur"]
+    lv = st["levels"][k]
+    if _regmatches(sess, st):
+        from .textfns import target_order
+        written = st["written"][k] if "written" in st else lv.args
+        return target_order(sess, lv.args, written, st["objs"][k], st["new"] if what == "set" else None,
+                            lv.fn.name)
+    return list(range(1, len(lv.args)))
+
+
 class _FileOrder(list):
-    """The order of a file function's arguments, looked at again after each (conns.next_arguments)."""
+    """The order of the arguments of a file function, regmatches or `regmatches<-`, looked at again after each
+    (next_arguments in conns.py and textfns.py)."""
     __slots__ = ()
 
 
@@ -2253,6 +2290,8 @@ def _argument_order(name, sig, plan, count):
                     # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
                     at = TEXT_ORDER[name].index(formal)
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
+            if name in ("regmatches", "regmatches<-"):
+                order = _FileOrder(order)
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)
@@ -2300,20 +2339,6 @@ def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
 
 
-def _table_checked(sess, f, e, v):
-    """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
-    (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
-    class)."""
-    from .base import TABLE_BUILTINS
-    name = e.fn.name if isinstance(e.fn, Sym) else None
-    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
-    # cells reversed, R 4.5.3)
-    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
-        return
-    if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
-        raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
-
-
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
 _ARRAY_GUARDED = _ARRAY_OPS
 
@@ -2322,18 +2347,6 @@ def _is_plain_array(v):
     """An array of one dimension or of three and more without a class."""
     return (type(v) is RVector and bool(v.attrs) and "dim" in v.attrs and len(v.attrs["dim"].data) != 2
             and "class" not in v.attrs)
-
-
-def _array_checked(sess, f, e, v):
-    """An array of one dimension or of three and more reaches only the builtins whose results on one have been
-    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
-    from .base import ARRAY_BUILTINS
-    name = e.fn.name if isinstance(e.fn, Sym) else None
-    # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
-    if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
-        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
-            return True
-        raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 
 def _dollar_name(a):

@@ -1,7 +1,8 @@
 """f(x, ...) <- value with functions of the user's own: area(x) <- 16 for `area<-` <- function(x, value) ..., a method
 for a class of the user's ("[<-.foo"), and the targets Session._replace leaves to it (x$a[2] <- v, x[...] <- v)."""
 
-from .eval import SYNTAX_CALLS, Callback, NotSupported, RError, _dollar_name, _later, _Literal, _Promise
+from .eval import (SYNTAX_CALLS, Callback, NotSupported, RError, _dollar_name, _later, _Literal, _missing_error, _pending,
+                   _Promise)
 from .methcall import _Method, values_call
 from .values import (MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, has_class, sym,
                      user_marked)
@@ -91,7 +92,7 @@ def replace(sess, e, st, val, konts):
             # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
             st["new"], st["cur"] = st["objs"][k], None
             continue
-        st["pending"] = list(range(1, len(st["levels"][k].args)))
+        st["pending"] = _pending(sess, st)
         st["args"] = []
 
 
@@ -147,6 +148,9 @@ def user_function(sess, name):
     frame = sess.frame
     while f is None:
         f, owner = sess._binding(name, frame)
+        if f is MISSING:
+            # (f <- function(x, `names<-`) names(x) <- "a"; f(1), R 4.5.3: rill-tests/table/test_6.R tab6-own-missing)
+            raise _missing_error(name)
         if isinstance(f, _Promise):
             f = sess.evaluate(f)
         if isinstance(f, (RClosure, RBuiltin)):
