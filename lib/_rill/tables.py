@@ -496,6 +496,8 @@ def check_factor_width(a):
 
 def check_print_args(v, quote, right, date, table):
     """Refuse the values Rill doesn't print with this quote or right yet (None where it isn't given)."""
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and list(v.attrs["class"].data) == ["noquote"]:
+        return
     factor = factors.is_factor(v)
     summary_lm = _list_class(v, "summary.lm")
     if quote and (table and v.data or factor and (v.data or factors.levels_of(v)) or summary_lm):

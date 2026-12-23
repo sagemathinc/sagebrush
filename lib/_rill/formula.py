@@ -141,9 +141,12 @@ def class_of(v):
 
 
 def class_(sess, call, args):
-    cls = class_of(args[0][1])
+    x = args[0][1]
+    cls = class_of(x)
     with mem.reserve(len(cls), "character"):
-        return RVector("character", cls)
+        own = x.attrs.get("class") if getattr(x, "attrs", None) else None
+        # (the class attribute's names are its value's too: class(noquote("a", right = TRUE)), R 4.5.3)
+        return RVector("character", cls, {"names": own.attrs["names"]} if own is not None and own.attrs else None)
 
 
 def inherits(sess, call, args):

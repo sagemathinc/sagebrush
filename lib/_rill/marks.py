@@ -16,7 +16,7 @@ INTERNAL_ATTRS = frozenset((
 # the classes Rill's own code makes or treats as its own, and the implicit ones
 INTERNAL_CLASSES = frozenset((
     "Date", "POSIXct", "POSIXlt", "POSIXt", "data.frame", "exclude", "omit", "fail", "factor", "ordered", "formula",
-    "terms", "lm", "glm", "summary.lm", "summaryDefault", "table", "AsIs", "difftime", "noquote", "htest", "integer",
+    "terms", "lm", "glm", "summary.lm", "summaryDefault", "table", "AsIs", "difftime", "htest", "integer",
     "numeric", "double", "character", "logical", "complex", "list", "function", "matrix", "array", "NULL",
     "environment", "call", "name", "raw", "simple.list", "tbl_df", "tbl", "grouped_df", "rlang_data_pronoun",
     "ts", "mts", "dist", "hclust", "density", "ecdf", "stepfun", "anova", "aov", "nls", "qr", "rle", "by",
@@ -55,7 +55,7 @@ R_METHOD_CLASSES = frozenset((
     "function", "getAnywhere", "glm", "hashtab", "hclust", "help_files_with_topic", "hexmode", "HoltWinters",
     "hsearch", "hsearch_db", "htest", "infl", "info", "integrate", "isoreg", "kmeans", "Latex", "LaTeX", "libraryIQR",
     "listof", "lm", "loadings", "loess", "logLik", "ls_str", "manova", "matrix", "medpolish", "MethodsFunction",
-    "mlm", "mtable", "NativeRoutineList", "news_db", "news_db_from_md", "nls", "noquote", "numeric_version",
+    "mlm", "mtable", "NativeRoutineList", "news_db", "news_db_from_md", "nls", "numeric_version",
     "object_size", "octmode", "package_version", "packageDescription", "packageInfo", "packageIQR", "packageStatus",
     "pairwise.htest", "person", "POSIXct", "POSIXlt", "POSIXt", "power.htest", "ppr", "prcomp", "princomp",
     "proc_time", "pval", "raster", "Rconcordance", "Rd", "recordedplot", "restart", "RGBcolorConverter", "RGlyphFont",

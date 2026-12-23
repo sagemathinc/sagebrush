@@ -104,6 +104,8 @@ def _set_class(sess, call, x, value):
         return _set_class(sess, call, x, NULL)
     if any(c is None or _rs_class(c) for c in value.data):
         raise NotSupported("setting the class %s this way" % ", ".join('"%s"' % c for c in value.data if c is not None))
+    if "noquote" in value.data and (len(value.data) > 1 or isinstance(x, RList) or value.attrs):
+        raise NotSupported('the class "noquote" with another one, named or on a list')
     if any(_rs_class(c) for c in _classes(x)):
         raise NotSupported("changing the class of a %s" % _classes(x)[0])
     attrs = dict(x.attrs) if x.attrs else {}
