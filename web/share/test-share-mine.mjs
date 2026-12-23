@@ -73,7 +73,11 @@ const makeShare = (title, versions = 1) => ev(`(async () => {
   for (let v = 1; v < ${versions}; v++) await new Promise((r) => setTimeout(r, 1100)), await fetch("/api/share/collections/" + id + "/versions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: ${J(title)}, files }) });
   return id;
 })()`);
-const today = new Date().toISOString().slice(0, 10);
+// (the date the dialog should show: the server's own time of the share, `created` or `updated`, in UTC.  Never the date now:
+// the run may cross midnight.  The time itself is checked against the clock read just before and just after the upload)
+const timeOf = async (id, field) => { const { collections } = await ev("fetch('/api/share/mine').then((r) => r.json())"); return collections.find((c) => c.id === id)[field]; };
+const dayOf = async (id, field) => new Date((await timeOf(id, field)) * 1000).toISOString().slice(0, 10);
+const timed = async (f) => { const before = Math.floor(Date.now() / 1000), made = await f(), after = Math.floor(Date.now() / 1000); return [made, (t) => Number.isInteger(t) && before <= t && t <= after]; };
 
 try {
   await send("Page.navigate", { url: dev.site + "/" });
@@ -90,9 +94,11 @@ try {
   ok((await status()) === MINE.empty && (await rows()).length === 0, "no shares: board's empty line");
 
   // ---- 3. two shares, newest first; the Share dialog's footer opens it too
-  const alpha = await makeShare("Alpha");
+  const [alpha, alphaMade] = await timed(() => makeShare("Alpha"));
   await sleep(1100);
-  const beta = await makeShare("Beta", 2);
+  const [beta, betaMade] = await timed(() => makeShare("Beta", 2));
+  const at = { alpha: await timeOf(alpha, "created"), beta: await timeOf(beta, "created"), beta2: await timeOf(beta, "updated") };
+  ok(alphaMade(at.alpha) && betaMade(at.beta) && betaMade(at.beta2) && at.beta < at.beta2, "the server's times are seconds, each from its own upload (" + J(at) + ")");
   await ev("(() => { document.querySelector('#sbminedlg')?.close(); document.querySelector('#sharemenu').click(); return 1; })()");
   await until("document.querySelector('#sharedlg').open && !!document.querySelector('#sharemine')");
   ok((await ev("document.querySelector('#sharemine').textContent")) === "Your shares", "the Share dialog's footer has Your shares");
@@ -102,7 +108,7 @@ try {
   ok(!(await ev("document.querySelector('#sharedlg').open")), "…which opens Your shares in place of the Share dialog");
   const r3 = await rows();
   ok(J(r3.map((r) => r.id)) === J([beta, alpha]), "the shares, newest first (" + J(r3.map((r) => r.id)) + ")");
-  ok(r3[0].text.includes("Beta") && r3[0].text.includes(`updated ${today}`) && r3[1].text.includes("Alpha") && r3[1].text.includes(`published ${today}`), "each with its title, \"published\" or \"updated\", and its date (" + J(r3.map((r) => r.text)) + ")");
+  ok(r3[0].text.includes("Beta") && r3[0].text.includes(`updated ${await dayOf(beta, "updated")}`) && r3[1].text.includes("Alpha") && r3[1].text.includes(`published ${await dayOf(alpha, "created")}`), "each with its title, \"published\" or \"updated\", and its date (" + J(r3.map((r) => r.text)) + ")");
   ok(J(r3[0].buttons) === J(["Versions", "Copy link", "Open", "Delete"]) && (await ev(`[...document.querySelector('#sbminedlg .row[data-id="${beta}"]').querySelectorAll('button')].find((b) => b.textContent === 'Open').title`)) === "Open in a new tab", "…and Copy link, Open (in a new tab), Delete");
 
   // ---- 4. Copy link, Open
@@ -184,8 +190,9 @@ try {
   const blobs = [];
   route = async (p) => (/\/api\/share\/blob\//.test(p.request.url) ? blobs.push(p) : send("Fetch.continueRequest", { requestId: p.requestId }));
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/blob/*", requestStage: "Request" }] });
-  await ev("(() => { const d = document.querySelector('#sharedlg'); if (d.open) d.close(); document.querySelector('#sharemenu').click(); return 1; })()");
-  await until("!document.querySelector('#shareform').hidden && !document.querySelector('#shareupload').disabled && !/^Finding|^Checking/.test(document.querySelector('#sharestatus').textContent)", 60000);
+  const g = await ev("(() => { const g = window.sagebrush.share?.generation ?? 0, d = document.querySelector('#sharedlg'); if (d.open) d.close(); document.querySelector('#sharemenu').click(); return g; })()");
+  // (this opening's own list loaded: until then the status is empty or the last opening's, and Publish does nothing)
+  await until(`window.sagebrush.share?.generation > ${g} && window.sagebrush.share.selection?.gen === window.sagebrush.share.generation && !document.querySelector('#shareform').hidden && !document.querySelector('#shareupload').disabled && !/^Finding|^Checking/.test(document.querySelector('#sharestatus').textContent)`, 60000);
   await ev("(document.querySelector('#shareupload').click(), true)");
   for (let i = 0; i < 300 && !blobs.length; i++) await sleep(100);
   ok(blobs.length >= 1 && (await ev("document.querySelector('#shareupload').classList.contains('busy')")), "(an upload under way, its file held)");

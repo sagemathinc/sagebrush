@@ -6,6 +6,7 @@ import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
+import { codecOf } from "./unicodecs";
 import { badArgument, strArg } from "./argconv";
 import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
@@ -745,7 +746,19 @@ newBuiltinModule("sys", (m) => {
   fn(m, "getrecursionlimit", () => limit);
   fn(m, "setrecursionlimit", (n: any) => ((limit = Number(n)), null));
   fn(m, "exit", (code: any = undefined) => {
-    throw markRaised(code === undefined ? T.SystemExit() : T.SystemExit(code));
+    // (as CPython's PyErr_SetObject(SystemExit, code), by code's own type and not a __class__ it claims: a SystemExit
+    // instance, or a subclass's, is raised as it is; None is no argument; a tuple, or a tuple subclass's instance, is
+    // itself the exception's args; anything else, another exception too, is its one argument. Raised as `raise`
+    // raises: its context the exception being handled, its traceback from here)
+    const mro = code === undefined || code === null ? [] : typeOf(code).$mro;
+    if (mro.includes(T.SystemExit)) throw raiseExc(code);
+    const e = code === undefined || code === null || mro.includes(T.tuple) ? T.SystemExit() : T.SystemExit(code);
+    if (mro.includes(T.tuple)) {
+      // (set, not spread into a call: a long tuple is past the JavaScript engine's argument limit)
+      e.args = code;
+      e.code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
+    }
+    throw raiseExc(e);
   });
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);
@@ -1131,6 +1144,21 @@ newBuiltinModule("_time", (m) => {
 
 // ------------------------------------------------------------------ math
 
+// Installed by engine.ts, which itself imports this module: the engine's gcd,
+// or null where Euclid is to do it.
+export const mathHooks: { gcd?: (a: bigint, b: bigint) => bigint | null } = {};
+// Warm Node 24.21 / wasm, median of five batches over 32 seeded random pairs
+// per size, including hex and JSON: Euclid and the engine tie from 256 to 288
+// bits (18/17 us at 288); take the clear win at 320 (20/13 us), requiring
+// both operands to be at least that wide.
+// (After one remainder, and more while they differ much in length: most
+// large gcds are settled there, and the engine's time and memory follow
+// the longer operand.)
+// (An engine not loaded yet is worth loading only later: engine.ts.)
+const GCD_MIN = 1n << 319n;
+// (below this, no difference in length is worth measuring)
+const GCD_NEAR = 1n << 1024n;
+
 newBuiltinModule("math", (m) => {
   // (PyFloat_AsDouble, Ty.asDouble: an int subclass's __float__ too)
   const F = (x: any): number => {
@@ -1489,8 +1517,21 @@ newBuiltinModule("math", (m) => {
   const gcd2 = (a: bigint, b: bigint): bigint => {
     a = a < 0n ? -a : a;
     b = b < 0n ? -b : b;
-    while (b) [a, b] = [b, a % b];
+    for (let k = 1; b; k++) {
+      if ((k & 255) === 0) O.pollInterrupt();
+      [a, b] = [b, a % b];
+    }
     return a;
+  };
+  const gcdLarge = (a: bigint, b: bigint): bigint => {
+    if (a < b) [a, b] = [b, a];
+    for (;;) {
+      [a, b] = [b, a % b];
+      if (b < GCD_MIN) return gcd2(a, b);
+      // (as close as 3 to 2)
+      if (a < GCD_NEAR || 3 * O.bitLength(b) >= 2 * O.bitLength(a)) break;
+    }
+    return mathHooks.gcd?.(a, b) ?? gcd2(a, b);
   };
   // (each also as an array of its arguments, for gcd(*xs) of any length: BIG_CALL)
   // (streamed, no mapped copy, and Stop polled over a long list)
@@ -1498,7 +1539,9 @@ newBuiltinModule("math", (m) => {
     let g = 0n;
     for (let i = 0; i < xs.length; i++) {
       if ((i & 1023) === 1023) O.pollInterrupt();
-      g = gcd2(g, bigOf(xs[i]));
+      const x = bigOf(xs[i]);
+      const b = x < 0n ? -x : x;
+      g = g >= GCD_MIN && b >= GCD_MIN && g !== b ? gcdLarge(g, b) : gcd2(g, b);
     }
     return O.normBig(g);
   };
@@ -2077,6 +2120,13 @@ newBuiltinModule("_not_yet", (m) => {
     }
     return null;
   }, "install");
+});
+
+// The runtime's Unicode codecs as lib/_codecs.py needs them: the canonical name an encoding names (the codec
+// str.encode and bytes.decode use), a LookupError for an unknown one, as CPython's codec lookup.
+newBuiltinModule("_unicodecs", (m) => {
+  // (what: the function whose argument it is, for the TypeError on a non-str encoding)
+  m.codec_name = builtin((encoding: any, what: any = "lookup") => codecOf(encoding, String(what)).name, "codec_name");
 });
 
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
