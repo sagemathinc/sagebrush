@@ -123,19 +123,24 @@ def is_ordered(sess, call, args):
 
 
 def droplevels(sess, call, args):
-    """droplevels(x): a factor without the levels no element has, the rest in their order."""
+    """droplevels(x, exclude =): a factor without the levels no element has, the rest in their order; an element whose
+    level is one of the strings exclude is missing."""
     x = _arg(args, "x")
     if not is_factor(x):
         raise NotSupported("droplevels() of this kind of value")
-    if len(args) > 1:
-        raise NotSupported("droplevels() with more arguments")
+    exclude = next((v for k, v in args[1:] if k == "exclude"), None)
+    if len(args) > (1 if exclude is None else 2) or exclude is not None and not (
+            isinstance(exclude, RVector) and exclude.type == "character" and not exclude.attrs and None not in exclude.data):
+        raise NotSupported("droplevels() with these arguments")
     n = len(x.data)
     with mem.reserve(n, "integer", (len(levels_of(x)), "character")):
         used = sorted({c for c in x.data if c is not None})
+        if exclude is not None:
+            used = [c for c in used if levels_of(x)[c - 1] not in exclude.data]
         new = {c: k + 1 for k, c in enumerate(used)}
         lev = levels_of(x)
         names = x.attrs.get("names")
-        return make([None if c is None else new[c] for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),
+        return make([new.get(c) for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),
                     names)
 
 
@@ -180,6 +185,9 @@ def as_vector(sess, call, args):
     if x.attrs and "class" in x.attrs and not is_factor(x):
         from .dates import numbers
         x = numbers(x)
+    if x.attrs and set(x.attrs) == {"dim", "dimnames", "class"} and list(x.attrs["class"].data) == ["table"]:
+        # (a table's counts alone, R 4.5.3)
+        x = RVector(x.type, x.data)
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):

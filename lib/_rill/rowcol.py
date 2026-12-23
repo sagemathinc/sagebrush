@@ -9,8 +9,8 @@ it (base._lazy).
 - A data frame is taken as as.matrix() takes it: every column logical, integer or double, else "'x' must be
   numeric or complex". Arrays of other than two dimensions, complex values and dims other than 1 are refused."""
 from . import mem
-from .eval import PLAIN, NotSupported, RError
-from .values import NULL, RList, RVector
+from .eval import PLAIN, NotSupported, RError, plain_error
+from .values import NULL, Lang, RList, RVector, Sym, sym
 from .summary import _LD
 
 
@@ -172,17 +172,142 @@ def colnames(sess, call, args):
     a = dict(args)
     if any(k in a for k in ("do.NULL", "prefix")):
         raise NotSupported("colnames(do.NULL =, prefix =)")
-    return _names_of(a.get("x"), 1)
+    return _names_of(a["x"] if "x" in a else a.get(None), 1)
 
 
 def rownames(sess, call, args):
     a = dict(args)
     if any(k in a for k in ("do.NULL", "prefix")):
         raise NotSupported("rownames(do.NULL =, prefix =)")
-    return _names_of(a.get("x"), 0)
+    return _names_of(a["x"] if "x" in a else a.get(None), 0)
 
 
-def _set_names(x, value, which, call):
+def _is_label(v):
+    """Whether v is a factor, or numbers or logicals without a class: what names are made of by as.character()."""
+    from .factors import is_factor
+    return is_factor(v) or v.type in ("logical", "integer", "double") and not (v.attrs and set(v.attrs) - {"names"})
+
+
+def _labels(v):
+    """as.character(v) of such a value or of strings."""
+    from .base import coerce
+    from .factors import is_factor, labels_of
+    if v.type == "character":
+        return list(v.data)
+    return list(labels_of(v) if is_factor(v) else coerce(RVector(v.type, v.data), "character"))
+
+
+def _written(v):
+    """v as a call shows it, a vector, NULL or a list of them; None for anything else."""
+    from .apply import vector_expr
+    if v is NULL:
+        return NULL
+    if type(v) is RList and not v.attrs:
+        parts = [_written(e) for e in v.data]
+        return None if None in parts else Lang(sym("list"), [(None, e) for e in parts])
+    return vector_expr(v) if isinstance(v, RVector) and not v.attrs else None
+
+
+def _tmp_error(message, call, name, value, *frames):
+    """The error R names by the replacement's own call, `rownames<-`(`*tmp*`, value = ...) for rownames(x) <- ... (R
+    Language Definition 3.4.4), or by its method's."""
+    direct = isinstance(call.fn, Sym) and call.fn.name.endswith("<-") and call.fn.name not in ("<-", "<<-")
+    args = call.args if direct else [(None, sym("*tmp*")), ("value", _written(value))]
+    if args[-1][1] is None:
+        return plain_error(message)
+    err = RError(message, Lang(sym(name), args))
+    err.frames = frames
+    return err
+
+
+def _set_row_names(sess, x, value):
+    """`row.names<-.data.frame`(x, value), value not NULL: integers stay integers, anything else is as.character()'s;
+    a wrong length, then repeated names (with a warning naming them, in their order), then NA are errors
+    (R 4.5.3, rill-tests/df/)."""
+    from .frames import nrow_of
+    if "tbl_df" in x.attrs["class"].data:
+        # (tibble warns that it is deprecated)
+        raise NotSupported("row names of a tibble")
+    if not isinstance(value, RVector) or not (_is_label(value) or value.type == "character" and
+                                              not (value.attrs and set(value.attrs) - {"names"})):
+        raise NotSupported("row names of this kind")
+    n = nrow_of(x)
+    with mem.reserve(max(n, len(value.data)), "character", (len(value.data), "integer")):
+        # (an integer factor's codes aren't its labels)
+        if value.type == "integer" and not (value.attrs and "levels" in value.attrs):
+            names = RVector("integer", list(value.data))
+        else:
+            names = RVector("character", _labels(value))
+        if len(names.data) != n:
+            raise plain_error("invalid 'row.names' length")
+        if len(set(names.data)) != n:
+            seen, again = set(), {}
+            for s in names.data:
+                if s in seen and s is not None:
+                    again[s] = None
+                seen.add(s)
+            if not again:
+                raise NotSupported("row names missing more than once")
+            sess.warn("non-unique value%s when setting 'row.names': %s" % (
+                "" if len(again) == 1 else "s", ", ".join("\u2018%s\u2019" % s for s in again)), None, caller=False)
+            raise plain_error("duplicate 'row.names' are not allowed")
+        if None in names.data:
+            raise plain_error("missing values in 'row.names' are not allowed")
+        out = RList(list(x.data), dict(x.attrs))
+        out.attrs["row.names"] = names
+        return out
+
+
+def dimnames_assign(sess, call, args):
+    """dimnames(x) <- value: a data frame's row and column names; a matrix's or an array's, NULL for none."""
+    from .frames import is_df, nrow_of
+    x, value = _assign_args(args, "dimnames<-")
+    if is_df(x):
+        parts = value.data if type(value) is RList else ()
+        if len(parts) != 2 or any(p is NULL or not isinstance(p, RVector) for p in parts) or \
+                len(parts[0].data) != nrow_of(x) or len(parts[1].data) != len(x.data):
+            raise _tmp_error("invalid 'dimnames' given for data frame", call, "dimnames<-.data.frame", value,
+                             "dimnames<-", "dimnames<-.data.frame")
+        if not all(p.type == "character" and not p.attrs or _is_label(p) for p in parts):
+            raise NotSupported("dimnames<- with a value of this kind")
+        rows, cols = (RVector("character", _labels(p)) for p in parts)
+        return _set_names(sess, _set_row_names(sess, x, rows), cols, 1, call)
+    if not isinstance(x, RVector) or x.attrs and "class" in x.attrs:
+        raise NotSupported("dimnames<- of this kind of value")
+    if not x.attrs or "dim" not in x.attrs:
+        if value is NULL:
+            return x
+        raise RError("'dimnames' applied to non-array", call)
+    from .attrs import _set_dimnames
+    if isinstance(value, RList):
+        extents = x.attrs["dim"].data
+        if len(value.data) > len(extents):
+            raise NotSupported("dimnames<- with a list longer than the dim")
+        parts = []
+        for k, p in enumerate(list(value.data) + [NULL] * (len(extents) - len(value.data))):
+            if p is NULL or isinstance(p, RVector) and not p.data:
+                parts.append(NULL)
+                continue
+            if not isinstance(p, RVector) or not (p.type == "character" and not p.attrs or _is_label(p)):
+                raise NotSupported("dimnames<- with a value of this kind")
+            if len(p.data) != extents[k]:
+                raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
+            labels = _labels(p)
+            if None in labels:
+                raise NotSupported("dimnames<- with a missing name")
+            parts.append(RVector("character", labels))
+        if not value.data:
+            value = NULL
+        elif value.attrs and len(value.data) < len(extents):
+            raise NotSupported("dimnames<- with a named list shorter than the dim")
+        else:
+            value = RList(parts, value.attrs)
+    elif value is not NULL:
+        raise RError("'dimnames' must be a list", call)
+    return _set_dimnames(sess, call, x, value)
+
+
+def _set_names(sess, x, value, which, call, own=None):
     from . import frames
     if not frames.is_df(x) and isinstance(value, RVector) and not value.data and not value.attrs:
         # (no names at all, on a matrix: as NULL, R 4.5.3; a data frame's is a length error there)
@@ -190,6 +315,10 @@ def _set_names(x, value, which, call):
     from .frames import _auto_rows, is_df, nrow_of
     from .mat import dimnames, dims
     what = "colnames<-" if which == 1 else "rownames<-"
+    if which == 0 and is_df(x) and value is not NULL and "groups" not in x.attrs:
+        return _set_row_names(sess, x, value)
+    if isinstance(value, RVector) and value.type != "character" and _is_label(value):
+        value = RVector("character", _labels(value))
     if value is not NULL and not (isinstance(value, RVector) and value.type == "character" and not value.attrs
                                   and all(v is not None for v in value.data)):
         raise NotSupported("%s with a value other than strings or NULL" % what)
@@ -203,16 +332,14 @@ def _set_names(x, value, which, call):
                 raise NotSupported("%s of a data frame with a value of another length" % what)
             out.attrs["names"] = RVector("character", list(value.data))
             return out
-        n = nrow_of(x)
-        if value is NULL:
-            out.attrs["row.names"] = _auto_rows(n)
-            return out
-        if len(value.data) != n or len(set(value.data)) != n:
-            raise NotSupported("%s of a data frame with a value of another length, or repeated" % what)
-        out.attrs["row.names"] = RVector("character", list(value.data))
+        out.attrs["row.names"] = _auto_rows(nrow_of(x))
         return out
     d = dims(x) if isinstance(x, RVector) else None
     if d is None:
+        if value is not NULL and isinstance(x, RVector) and not (x.attrs and "dim" in x.attrs):
+            message = "attempt to set '%s' on an object with %s" % (
+                what[:-2], "less than two dimensions" if which else "no dimensions")
+            raise plain_error(message) if own is None else _tmp_error(message, call, what, own)
         raise NotSupported("%s of this kind of value" % what)
     if value is not NULL and len(value.data) != d[which]:
         err = RError("length of 'dimnames' [%d] not equal to array extent" % (which + 1), PLAIN)
@@ -240,13 +367,31 @@ def _assign_args(args, what):
 
 def colnames_assign(sess, call, args):
     x, value = _assign_args(args, "colnames<-")
-    return _set_names(x, value, 1, call)
+    return _set_names(sess, x, value, 1, call, value)
 
 
 def rownames_assign(sess, call, args):
     x, value = _assign_args(args, "rownames<-")
-    return _set_names(x, value, 0, call)
+    return _set_names(sess, x, value, 0, call, value)
+
+
+def row_names(sess, call, args):
+    """row.names(x): as rownames(x); of a value without a dim, NULL and not shown (R 4.5.3)."""
+    from .frames import is_df
+    x = args[0][1]
+    if not isinstance(x, (RVector, RList)) and x is not NULL:
+        raise NotSupported("row.names() of this kind of value")
+    if x is NULL or not is_df(x) and not (x.attrs and "dim" in x.attrs):
+        sess.visible = False
+        return NULL
+    return _names_of(x, 0)
+
+
+def row_names_assign(sess, call, args):
+    x, value = _assign_args(args, "row.names<-")
+    return _set_names(sess, x, value, 0, call)
 
 
 ENTRIES = {"colSums": col_sums, "colMeans": col_means, "rowSums": row_sums, "rowMeans": row_means,
-           "colnames": colnames, "rownames": rownames, "colnames<-": colnames_assign, "rownames<-": rownames_assign}
+           "colnames": colnames, "rownames": rownames, "colnames<-": colnames_assign, "rownames<-": rownames_assign,
+           "row.names<-": row_names_assign, "row.names": row_names, "dimnames<-": dimnames_assign}

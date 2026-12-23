@@ -828,6 +828,13 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
     const big = rill("x <- 1:1e10", dir);
     assert.equal(big.status, 1);
     assert.match(big.stderr, /^Error: cannot allocate vector of size 74\.5 Gb\n(Not enough memory for this computation\.|This computation is larger than Sagebrush allows\.)\nA vector of 10000000000 numbers needs about /);
+    // (rows far past a data frame's last: R 4.5.3's message for d[2e9, "a"] <- 1L, recorded under ulimit -v 8000000)
+    for (const at of ['2e9, "a"', "2e9, "]) {
+      const far = rill(`d <- data.frame(a = 1:2); d[${at}] <- 1L`, dir);
+      assert.equal(far.status, 1);
+      assert.match(far.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
+      assert.doesNotMatch(far.stderr, /Traceback/);
+    }
     // (a size past any host's limits is computed in Python integers, never an overflow or a host error)
     const huge = rill("1:4e15", dir);
     assert.equal(huge.status, 1);
@@ -6875,18 +6882,18 @@ print(json.dumps(r))
 // cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
 // compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
 // with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
-test("cor() and cov() of a data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
+test("cor() and cov() of a data frame alone are its matrix's, a vector alone R's error, and missing observations R's errors", () => {
   const got = py(`
 import json
 from _rill.eval import Session, NotSupported, RError
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 out = []
-# (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
+# (a data frame with no rows is R's matrix of NAs, whatever its columns' types; the values: rill-tests/df/test_79.R)
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
             "cor(data.frame(x = numeric(0), y = character(0)))",
-            # (R's errors for missing observations come first and stay catchable; some complete rows are refused)
+            # (R's errors for missing observations come first and stay catchable; some complete rows are used)
             "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
             "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
     try:
@@ -6898,13 +6905,13 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
         out.append(str(e.message) if hasattr(e, "message") else "error")
 print(json.dumps(out))
 `);
-  assert.deepEqual(got, ["refused", "refused", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+  assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
 });
 
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
-// 70,000-column input, all NA or all complete, allocates nothing per row or per column; measured with tracemalloc
-// around cor's and cov's check alone)
+// 70,000-column input, all NA or all complete, allocates nothing per row or per column, and 70,000 complete columns'
+// matrix is refused before it is made; measured with tracemalloc around cor's and cov's check alone)
 test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows or columns", () => {
   const src = `
 import json, sys, tracemalloc
@@ -6916,7 +6923,7 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 N = 70000
 # (a complete numeric matrix is computed by _matrix, under its own reservation: only the error cases are matrices here)
-for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 4)):
+for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d))" % (N, N)):
     s.evaluate(e)
 # (and the wide shapes: one row of N columns, as a matrix and as a data frame, all NA or all complete; and no rows)
 from _rill.values import RList, RVector
@@ -6947,7 +6954,6 @@ def measuring(real):
 S._two, S._matrix = measuring(S._two), measuring(S._matrix)
 out = []
 for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
-             'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
              'cor(w, use = "all.obs")', 'cov(w, use = "complete.obs")', 'cor(wd, use = "all.obs")', 'cov(wd, use = "complete.obs")',
              'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
              'cor(z, use = "all.obs")', 'cov(z, use = "complete.obs")'):
@@ -6960,6 +6966,8 @@ for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, 
         got = "refused"
     except RError as e:
         got = e.message
+    except MemoryError:
+        got = "too large"
     out.append([code, got, peak[0]])
 print(json.dumps(out))
 `;
@@ -6967,11 +6975,13 @@ print(json.dumps(out))
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
-    "missing observations in cov/cor", "no complete element pairs", "refused", "refused",
+    "missing observations in cov/cor", "no complete element pairs",
     "missing observations in cov/cor", "no complete element pairs", "missing observations in cov/cor", "no complete element pairs",
-    "refused", "refused", "'x' is empty", "no complete element pairs"]);
-  for (const [code, , peak] of got) {
-    assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+    "too large", "too large", "'x' is empty", "no complete element pairs"]);
+  for (const [code, result, peak] of got) {
+    // (raising "too large" takes some 140 to 370 kB whatever the size; one copy of 70,000 doubles is 560,000 bytes)
+    const limit = result === "too large" ? 512 * 1024 : 64 * 1024;
+    assert.ok(peak > 0 && peak < limit, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
   }
 });
 

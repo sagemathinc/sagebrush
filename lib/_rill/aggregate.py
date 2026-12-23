@@ -422,7 +422,7 @@ def _groups(keys, n, held=0):
 
 def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, held=0):
     """held: the bytes of the caller's copies of the variables, kept until the result is made."""
-    from .frames import _auto_rows, make_df
+    from .frames import _auto_rows, class_last, make_df
     for col in xcols:
         _check_column(col, "a column")
     for _, v in keys:
@@ -444,7 +444,7 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, held=0):
             out.append(RVector(v.type, [v.data[rows[starts[j]]] for j in range(g)], attrs))
         results = _apply_fun(sess, path, name, xcols, rows, starts, extra)
         sess.visible = True
-        return make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g))
+        return class_last(make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g)))
 
 
 def _apply_fun(sess, path, name, xcols, rows, starts, extra):

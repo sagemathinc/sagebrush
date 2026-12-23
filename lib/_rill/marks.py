@@ -9,6 +9,8 @@ INTERNAL_ATTRS = frozenset((
     "srcref", "contrasts.arg", "xlevels", "scaled:center", "scaled:scale",
     # (the datasets' own: Puromycin's reference, ...; datasets.py)
     "reference", "automatic",
+    # (expand.grid()'s, dfops.py)
+    "out.attrs",
     # (regexpr()'s and gregexpr()'s, values.MATCH_ATTRS; textfns.py)
     "match.length", "index.type", "useBytes",
     # (try()'s value's condition, tries.py; warnings()'s dots, warnings.py)

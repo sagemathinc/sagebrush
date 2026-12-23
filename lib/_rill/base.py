@@ -613,6 +613,8 @@ def unary(sess, call, op, x):
 
 def absolute(sess, call, args):
     x = args[0][1]
+    if isinstance(x, RList) and x.attrs and "class" in x.attrs:
+        raise NotSupported("abs() of this kind of value")
     if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex"):
         raise RError("non-numeric argument to mathematical function", call)
     if _factor_kind(x):
@@ -1105,9 +1107,9 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, right=None):
+def print_value(sess, v, digits=None, width=None, right=None, quote=None):
     """Print v, by the user's own print method for its class, if there is one."""
-    steps = _print(sess, v, digits, width, right=right)
+    steps = _print(sess, v, digits, width, quote=quote, right=right)
     if steps is not None:
         from .printing import run
         run(sess, steps)
@@ -1210,7 +1212,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts, omitted, bool(quote), right is not False)
         return
-    quote = quote is not False
+    quote_given, quote = quote, quote is not False
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
         from .warnings import print_warnings
         print_warnings(sess, v)
@@ -1228,7 +1230,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        if _print_list(sess, v, opts, limit, bool(right)) is not None:
+        if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right)) is not None:
             if right or max_print is not None:
                 raise NotSupported("print() of a list holding this value with these arguments")
             from .printing import list_steps
@@ -1399,13 +1401,28 @@ def _print_factor(sess, v, opts, right=False):
         fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts, right)
 
 
-def _print_list(sess, v, opts, limit, right=False):
+def _own_print(e):
+    """Whether e, a list's element, prints by the print method of its class, or as code: print(e)'s output."""
+    from .eval import is_language
+    return bool(getattr(e, "attrs", None)) and "class" in e.attrs or is_language(e)
+
+
+def _print_element(sess, e, given):
+    """Print e, a list's element with a class or code, as print() does with the arguments the list's print was given."""
+    digits, width, max_print, quote, right = given
+    if max_print is not None or right is not None or quote is not None and not (quote and frames.is_df(e)):
+        raise NotSupported("print() of a list holding this value with these arguments")
+    print_value(sess, e, digits, width, quote=quote)
+
+
+def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
     with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks
-    (nesting is as deep as the evaluator allows).
+    (nesting is as deep as the evaluator allows).  An element with a class prints as print() prints it, given the
+    arguments the list's print got; it is printed once to nowhere first, so what Rill refuses comes before any output.
     A list holding a value with a class or an attribute of the user's own isn't printed: that value is returned."""
     write = sess.write_out
     cls = v.attrs.get("class") if v.attrs else None
@@ -1425,7 +1442,13 @@ def _print_list(sess, v, opts, limit, right=False):
             tag_chars = max(tag_chars, t)
             if getattr(e, "attrs", None) and user_marked(e):
                 return e
-            if isinstance(e, RList):
+            if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
+                sess.write_out = _nowhere
+                try:
+                    _print_element(sess, e, given)
+                finally:
+                    sess.write_out = write
+            elif isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
                 pass
@@ -1441,7 +1464,11 @@ def _print_list(sess, v, opts, limit, right=False):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(sess, v, opts, limit, right)
+        _write_list(sess, v, opts, limit, right, given)
+
+
+def _nowhere(text):
+    pass
 
 
 def _shown_elements(x, limit):
@@ -1489,25 +1516,29 @@ def _list_tag(nm, i):
     return "$" + (nm if fmt.syntactic(nm) else "`" + fmt.escape_string(nm, "") + "`")
 
 
-def _write_list(sess, v, opts, limit, right=False):
+def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
     write = sess.write_out
-    frames = [(v, "", 0)]
-    while frames:
-        x, prefix, i = frames.pop()
+    levels = [(v, "", 0)]
+    while levels:
+        x, prefix, i = levels.pop()
         shown = _shown_elements(x, limit)
         if i >= shown:
             if shown < len(x.data):
                 write(("" if shown else "\n") + OMITTED % (len(x.data) - shown))
-            if frames:
+            if levels:
                 write("\n")
             continue
-        frames.append((x, prefix, i + 1))
+        levels.append((x, prefix, i + 1))
         names = lists.names_of(x)
         tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
         write(tag + "\n")
         e = x.data[i]
+        if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
+            _print_element(sess, e, given)
+            write("\n")
+            continue
         if isinstance(e, RList) and e.data:
-            frames.append((e, tag, 0))
+            levels.append((e, tag, 0))
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
@@ -1571,6 +1602,18 @@ def _print_need(v):
 
 # the most characters print() writes for one character of a string: \\U{01fffe} (fmt.escape_string)
 ESCAPE_BOUND = 10
+
+
+def identity(sess, call, args):
+    """identity(x): x, shown unless x is a call that hides its value (R's own evaluates it last: identity(invisible(5))
+    prints nothing, R 4.5.3)."""
+    e = call.args[0][1] if len(call.args) == 1 else None
+    if isinstance(e, Lang) and isinstance(e.fn, Sym):
+        if e.fn.name == "invisible":
+            sess.visible = False
+        elif e.fn.name not in sess.builtins and e.fn.name != "(" and sess.frame is None:
+            raise NotSupported("identity() of a call of a function that may hide its value")
+    return args[0][1]
 
 
 def invisible(sess, call, args):
@@ -1831,6 +1874,12 @@ def _lazy(module, name):
             from .vecops import ENTRIES
         elif module == "gl":
             from .gl import ENTRIES
+        elif module == "dfbind":
+            from .dfbind import ENTRIES
+        elif module == "dfops":
+            from .dfops import ENTRIES
+        elif module == "dfassign":
+            from .dfassign import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -1917,10 +1966,10 @@ def _lazy(module, name):
             from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
-        elif module == "group":
-            from .group import ENTRIES
         elif module == "textfns":
             from .textfns import ENTRIES
+        elif module == "group":
+            from .group import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1994,6 +2043,9 @@ colnames_ = _lazy("rowcol", "colnames")
 rownames_ = _lazy("rowcol", "rownames")
 colnames_assign_ = _lazy("rowcol", "colnames<-")
 rownames_assign_ = _lazy("rowcol", "rownames<-")
+row_names_ = _lazy("rowcol", "row.names")
+row_names_assign_ = _lazy("rowcol", "row.names<-")
+dimnames_assign_ = _lazy("rowcol", "dimnames<-")
 # (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
 array_ = _lazy("arrays", "array")
 dim_assign_ = _lazy("arrays", "dim<-")
@@ -2009,6 +2061,24 @@ crossprod_ = _lazy("mat", "crossprod")
 tcrossprod_ = _lazy("mat", "tcrossprod")
 cbind_ = _lazy("mat", "cbind")
 rbind_ = _lazy("mat", "rbind")
+# (the functions about data frames' rows: dfops.py)
+_FRAME_FUNCTIONS = (
+    ("as.matrix", Closure("x", DOTS, "rownames.force", required=("x",))),
+    ("data.matrix", Closure("frame", "rownames.force", required=("frame",))),
+    ("anyNA", Primitive("x", "recursive", least=1)),
+    ("complete.cases", Closure(DOTS)),
+    ("na.omit", Closure("object", DOTS, required=("object",))),
+    ("anyDuplicated", Closure("x", "incomparables", DOTS, "fromLast", required=("x",))),
+    ("as.data.frame", Closure("x", "row.names", "optional", DOTS, "stringsAsFactors", "nm", "responseName", required=("x",))),
+    ("expand.grid", Closure(DOTS, "KEEP.OUT.ATTRS", "stringsAsFactors")),
+    ("stack", Closure("x", DOTS, required=("x",))),
+    ("unstack", Closure("x", DOTS, required=("x",))),
+    ("is.data.frame", Closure("x", required=("x",))),
+    ("NROW", Closure("x", required=("x",))),
+    ("NCOL", Closure("x", required=("x",))),
+)
+cbind_data_frame_ = _lazy("dfbind", "cbind.data.frame")
+rbind_data_frame_ = _lazy("dfbind", "rbind.data.frame")
 solve_ = _lazy("mat", "solve")
 det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
@@ -2377,12 +2447,16 @@ FORMALS = {
     "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
     "rowMeans": Closure("x", "na.rm", "dims", required=("x",)),
+    "row.names": Closure("x", required=("x",)),
+    "identity": Closure("x", required=("x",)),
     "colnames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "rownames": Closure("x", "do.NULL", "prefix", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
+    "cbind.data.frame": Closure(DOTS, "deparse.level"),
+    "rbind.data.frame": Closure(DOTS, "deparse.level", "make.row.names", "stringsAsFactors", "factor.exclude"),
     "solve": Closure("a", "b", DOTS, required=("a",)),
     "det": Closure("x", DOTS, required=("x",)),
     "chol": Closure("x", DOTS, required=("x",)),
@@ -2645,6 +2719,39 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
+for _f, _formals in _FRAME_FUNCTIONS:
+    FORMALS[_f] = _formals
+_of_as_matrix = _lazy("dfops", "as.matrix")
+BUILTINS["as.matrix"] = _of_as_matrix
+_of_data_matrix = _lazy("dfops", "data.matrix")
+BUILTINS["data.matrix"] = _of_data_matrix
+_of_anyNA = _lazy("dfops", "anyNA")
+BUILTINS["anyNA"] = _of_anyNA
+_of_complete_cases = _lazy("dfops", "complete.cases")
+BUILTINS["complete.cases"] = _of_complete_cases
+_of_na_omit = _lazy("dfops", "na.omit")
+BUILTINS["na.omit"] = _of_na_omit
+_of_anyDuplicated = _lazy("dfops", "anyDuplicated")
+BUILTINS["anyDuplicated"] = _of_anyDuplicated
+_of_as_data_frame = _lazy("dfops", "as.data.frame")
+BUILTINS["as.data.frame"] = _of_as_data_frame
+_of_expand_grid = _lazy("dfops", "expand.grid")
+BUILTINS["expand.grid"] = _of_expand_grid
+_of_stack = _lazy("dfops", "stack")
+BUILTINS["stack"] = _of_stack
+_of_unstack = _lazy("dfops", "unstack")
+BUILTINS["unstack"] = _of_unstack
+_of_is_data_frame = _lazy("dfops", "is.data.frame")
+BUILTINS["is.data.frame"] = _of_is_data_frame
+_of_NROW = _lazy("dfops", "NROW")
+BUILTINS["NROW"] = _of_NROW
+_of_NCOL = _lazy("dfops", "NCOL")
+BUILTINS["NCOL"] = _of_NCOL
+_of_within = _lazy("dfassign", "within")
+BUILTINS["within"] = _of_within
+FORMALS["within"] = Closure("data", DOTS, required=("data",))
+BUILTINS["cbind.data.frame"] = cbind_data_frame_
+BUILTINS["rbind.data.frame"] = rbind_data_frame_
 BUILTINS["solve"] = solve_
 BUILTINS["det"] = det_
 BUILTINS["chol"] = chol_
@@ -2670,6 +2777,10 @@ BUILTINS["colnames"] = colnames_
 BUILTINS["rownames"] = rownames_
 BUILTINS["colnames<-"] = colnames_assign_
 BUILTINS["rownames<-"] = rownames_assign_
+BUILTINS["row.names"] = row_names_
+BUILTINS["identity"] = identity
+BUILTINS["row.names<-"] = row_names_assign_
+BUILTINS["dimnames<-"] = dimnames_assign_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
@@ -3134,7 +3245,7 @@ BUILTINS["rank"] = rank_
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
 # eval._table_checked refuses the rest)
 TABLE_BUILTINS = frozenset((
-    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
+    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions", "as.data.frame", "as.vector", "data.frame",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
     "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
@@ -3149,7 +3260,7 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
     # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
     "barplot"))
 
@@ -3160,7 +3271,7 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector"))
+    "toupper", "order", "median", "names<-", "rev", "as.vector", "str", "identity"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),

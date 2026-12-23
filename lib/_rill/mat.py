@@ -338,6 +338,10 @@ def bind(sess, call, args, cols):
     is copied (§8.5)."""
     from .base import coerce
     from .eval import argument_expr
+    if any(isinstance(v, RList) for _, v in args):
+        from . import dfbind
+        if dfbind.has_frame(args):
+            return (dfbind.cbind if cols else dfbind.rbind)(sess, call, args)
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":
