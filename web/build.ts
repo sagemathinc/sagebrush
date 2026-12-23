@@ -101,12 +101,17 @@ const STARTS: Record<string, string[]> = {
   // (Sprig's start, last: design/sprig-mvp.md §6.1)
   sprig: ["--sprig", "-c", "1"],
 };
+// (groups no start fetches that are compiled ahead all the same: each with a program whose run imports its modules.
+// rill-vectors: without it the first sort() of a session took 90 ms longer, most of it compiling vecops.py)
+const LATER: Record<string, string[]> = {
+  "rill-vectors": ["--rill", "-c", "sort(1); gl(1, 1)"],
+};
 // (the library modules recorded without their docstrings, by path prefix: front ends whose functions' __doc__
 // nothing reads, each opting in apart; shared modules keep theirs, as the docs index reads them; src/compile.ts)
 const NO_DOCSTRINGS = ["_rill/"];
 const recDir = mkdtempSync(join(tmpdir(), "sagebrush-precompile-"));
 const recordings: Record<string, any> = {};
-await Promise.all(Object.entries(STARTS).map(async ([mode, args]) => {
+await Promise.all(Object.entries({ ...STARTS, ...LATER }).map(async ([mode, args]) => {
   const out = join(recDir, mode + ".json");
   const p = Bun.spawn(["node", join(here, "..", "build", "cli", "pyjs.cjs"), ...args], { env: { ...process.env, SAGEBRUSH_PRECOMPILE_OUT: out, SAGEBRUSH_NO_COMPILE_CACHE: "1", SAGEBRUSH_PRECOMPILE_NODOC: NO_DOCSTRINGS.join(",") }, stdout: "ignore", stderr: "pipe" });
   if ((await p.exited) !== 0) throw new Error(`precompiling the library (${mode}): ${(await new Response(p.stderr).text()).slice(0, 500)}`);
@@ -117,6 +122,8 @@ rmSync(recDir, { recursive: true, force: true });
 const { libChunks } = await import("./lib-chunks.mts");
 const { libFiles } = await import("../scripts/build-id.mjs");
 const { readPackages } = await import("../scripts/packages.mjs");
+const later = Object.fromEntries(Object.keys(LATER).map((g) => [g, recordings[g]]));
+for (const g of Object.keys(LATER)) delete recordings[g];
 // (the pinned zone data, for the browser's time: web/tzdata-chunks.mts)
 const { tzdataChunks } = await import("./tzdata-chunks.mts");
 const tz = tzdataChunks(join(here, ".."));
@@ -153,7 +160,7 @@ let outputShellScriptHashes: string[] = [];
 ${await mat.outputs[0].text()}
 return exports.deflate;
 })({})`;
-  library = libChunks(lib, recordings, buildId, readPackages(join(here, "..")));
+  library = libChunks(lib, recordings, buildId, readPackages(join(here, "..")), later);
   const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, library.chunks.keys(), tz.ref);
   writeFileSync(join(here, "dist", "runner-fetch.json"), JSON.stringify(list) + "\n");
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its

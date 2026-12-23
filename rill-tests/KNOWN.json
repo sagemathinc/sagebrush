@@ -1024,6 +1024,306 @@
    "class": "not-implemented",
    "reason": "attr<- called with a later argument named x: R takes the first one as x and this one's value; refused (A1.1's evaluator)",
    "sha256": "97c2448023360570b8375707b660372715ee9ca2e7b13cc4be03fa071a9151f4"
+  },
+  "rill-tests/apply/test_22276.R#map-simplify-error": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "bcf166f322ba2488af0419fb840661ee6c39e487b5b32541f8635a076f6ec1eb"
+  },
+  "rill-tests/apply/test_22276.R#map-moreargs-vector": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "58f55af80df0ba44d08f5256b9dfe85dc50c0fcb8b88d7cbbc64c2e58d357336"
+  },
+  "rill-tests/apply/test_22276.R#map-moreargs-vector-named": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "58f55af80df0ba44d08f5256b9dfe85dc50c0fcb8b88d7cbbc64c2e58d357336"
+  },
+  "rill-tests/apply/test_22276.R#map-fun-named": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "2e6b96e5dd699a7d4c46ae4c084acd6505a28cf6ebd51520ed7dba75f0703348"
+  },
+  "rill-tests/apply/test_22276.R#map-use-names-na": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "62b58f08586ae88c7062452ecc36022ec5941a76d0b187a0bd4af465b95f30b8"
+  },
+  "rill-tests/apply/test_22276.R#map-moreargs-twice": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "d6c7d1668583229ab81244aded6172baec818a3153a5485b0e1358c8f10013c7"
+  },
+  "rill-tests/apply/test_22276.R#map-stop-moreargs": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "da65f572f996300c0aff99c4cc20298d0035b690f111f74ae5757fe0f6828f3b"
+  },
+  "rill-tests/apply/test_22276.R#map-stop-usenames": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "da65f572f996300c0aff99c4cc20298d0035b690f111f74ae5757fe0f6828f3b"
+  },
+  "rill-tests/apply/test_22276.R#mapply-use-names-na": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "62b58f08586ae88c7062452ecc36022ec5941a76d0b187a0bd4af465b95f30b8"
+  },
+  "rill-tests/apply/test_22276.R#map-recycle-warn": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "82d6d0aac01c07ae029f1b5dac54017128918e255d3b46a47b1689eb85031775"
+  },
+  "rill-tests/apply/test_22276.R#map-alias": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "b93e8ca14162b476b22ce26174ae43b9e4daa7612b5c5659197947da9066e4ff"
+  },
+  "rill-tests/apply/test_22276.R#map-fun-and-simplify": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "2e6b96e5dd699a7d4c46ae4c084acd6505a28cf6ebd51520ed7dba75f0703348"
+  },
+  "rill-tests/apply/test_22276.R#map-bad-f-first": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "25b4b14a2117bf2c4d0a99de9589a2abcc21e79dc9444f3a5fe4497a10fcda82"
+  },
+  "rill-tests/apply/test_22276.R#map-usenames-string": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "e87d6b88c1b449154fdc19e89e778efef67774d50678e3ee894d221ad159c452"
+  },
+  "rill-tests/apply/test_22276.R#map-usenames-len2": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "62e730768b5e9eac37c24eb806504b0a2214dc07ddc91e63d88c2417e5219e78"
+  },
+  "rill-tests/apply/test_22276.R#map-alias-moreargs": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "58f55af80df0ba44d08f5256b9dfe85dc50c0fcb8b88d7cbbc64c2e58d357336"
+  },
+  "rill-tests/apply/test_22276.R#map-use-names-factor": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "e87d6b88c1b449154fdc19e89e778efef67774d50678e3ee894d221ad159c452"
+  },
+  "rill-tests/apply/test_22276.R#mapply-use-names-factor": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "e87d6b88c1b449154fdc19e89e778efef67774d50678e3ee894d221ad159c452"
+  },
+  "rill-tests/apply/test_22276.R#map-use-names-empty": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "62b58f08586ae88c7062452ecc36022ec5941a76d0b187a0bd4af465b95f30b8"
+  },
+  "rill-tests/apply/test_22276.R#map-use-names-null": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "e87d6b88c1b449154fdc19e89e778efef67774d50678e3ee894d221ad159c452"
+  },
+  "rill-tests/apply/test_22276.R#map-coercion-warning": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "86d57b5a28ee6d7add6f2832db776d7dbce26703d62c12ac9a76ea2c8cd7c0a4"
+  },
+  "rill-tests/apply/test_22276.R#map-base-warning": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "dbdf5054d0ccef5fe69a272fd4e148efd5b8aec1bef78fd8a6bb376b4febd41f"
+  },
+  "rill-tests/apply/test_22276.R#map-moreargs-function": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "58f55af80df0ba44d08f5256b9dfe85dc50c0fcb8b88d7cbbc64c2e58d357336"
+  },
+  "rill-tests/apply/test_16661.R#lapply-name-not-found": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "4429bd4acd1aa0063326df16628e3fe92c5b13c34401d11cb6c0a5c43664aad1"
+  },
+  "rill-tests/apply/test_16661.R#lapply-number": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "25b4b14a2117bf2c4d0a99de9589a2abcc21e79dc9444f3a5fe4497a10fcda82"
+  },
+  "rill-tests/apply/test_16661.R#sapply-null": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "c7868c91c756f5389238cb3075aab39a72039808024f04143c0b0d70e2dc9135"
+  },
+  "rill-tests/apply/test_16661.R#vapply-list": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "ed996fd4c70a711d6ec4e64bc1edac7051e358923c5651bcffbb8683f4531904"
+  },
+  "rill-tests/apply/test_16661.R#map-number": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "25b4b14a2117bf2c4d0a99de9589a2abcc21e79dc9444f3a5fe4497a10fcda82"
+  },
+  "rill-tests/apply/test_16661.R#map-name-not-found": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "4429bd4acd1aa0063326df16628e3fe92c5b13c34401d11cb6c0a5c43664aad1"
+  },
+  "rill-tests/apply/test_16661.R#mapply-na": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "457ee00b56c161f45951902c7dae62083019292f27da072620d598233b66d3d3"
+  },
+  "rill-tests/apply/test_16661.R#reduce-call": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "0afce3c4090ed91e5c868c7a2f07bfe06bf0d8eaa3289c73d4a1589bd2d72c4a"
+  },
+  "rill-tests/apply/test_16661.R#filter-symbol-not-a-function": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "827a0a5feb5476283179146e71be1169f2930c5b1d0bc8bfe4989174d2c43e46"
+  },
+  "rill-tests/apply/test_16661.R#apply-empty-name": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "0975f611828eb036d163ebbca4682c43c3e22455ddb6bfde2ec28afb64380c90"
+  },
+  "rill-tests/apply/test_16661.R#eapply-name-not-found": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "4429bd4acd1aa0063326df16628e3fe92c5b13c34401d11cb6c0a5c43664aad1"
+  },
+  "rill-tests/apply/test_16661.R#aliased-sapply": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "4429bd4acd1aa0063326df16628e3fe92c5b13c34401d11cb6c0a5c43664aad1"
+  },
+  "rill-tests/apply/test_16661.R#inside-closure": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "a21abe90d25cdb588a0fa4baa1dcaa27cfbc2fe5c98f6141ca8f39d01a387c97"
+  },
+  "rill-tests/apply/test_16661.R#through-do-call": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "25b4b14a2117bf2c4d0a99de9589a2abcc21e79dc9444f3a5fe4497a10fcda82"
+  },
+  "rill-tests/apply/test_16661.R#symbol-callback-not-found": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "4429bd4acd1aa0063326df16628e3fe92c5b13c34401d11cb6c0a5c43664aad1"
+  },
+  "rill-tests/apply/test_16661.R#callback-before-arguments-map": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "40fa529139cde6d87efa798433af056dd113304c682efad35055d8495eef109f"
+  },
+  "rill-tests/apply/test_16661.R#callback-before-arguments-filter": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "40fa529139cde6d87efa798433af056dd113304c682efad35055d8495eef109f"
+  },
+  "rill-tests/apply/test_16661.R#callback-before-arguments-reduce": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "40fa529139cde6d87efa798433af056dd113304c682efad35055d8495eef109f"
+  },
+  "rill-tests/apply/test_16661.R#callback-before-env-eapply": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "40fa529139cde6d87efa798433af056dd113304c682efad35055d8495eef109f"
+  },
+  "rill-tests/apply/test_16661.R#argument-error-map": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "da65f572f996300c0aff99c4cc20298d0035b690f111f74ae5757fe0f6828f3b"
+  },
+  "rill-tests/apply/test_16661.R#argument-error-filter": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "da65f572f996300c0aff99c4cc20298d0035b690f111f74ae5757fe0f6828f3b"
+  },
+  "rill-tests/apply/test_22464.R#reduce-warning-w-sum-1-2-24": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "d03b395b0185523d8c4c4a2e958bad20e81a20af14dbcb22100d5e4282e8b5f0"
+  },
+  "rill-tests/apply/test_22464.R#aggregate-c-1-5-9-list-g-c-1-1-2-p-68": {
+   "class": "not-implemented",
+   "reason": "phase B: more than one value from aggregate()'s FUN",
+   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
+  },
+  "rill-tests/apply/test_22464.R#mapply-function-x-y-y-1-2-moreargs-72": {
+   "class": "not-implemented",
+   "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
+   "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/apply/test_22464.R#mapply-function-x-sum-1-2-moreargs-78": {
+   "class": "not-implemented",
+   "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
+   "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/apply/test_22464.R#mapply-sum-1-2-moreargs-list-quote-79": {
+   "class": "not-implemented",
+   "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
+   "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/apply/test_22464.R#map-warning-w-sum-1-120": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "52af6e7682e900ae67924a49f7feeaa957d37b3073ef3399ad178a8e679c53a8"
+  },
+  "rill-tests/apply/test_22464.R#filter-warning-w-is-numeric-1-121": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "496d9248ce1baebd9ad95436eef499d3636e2c2f5b1721bd58b20e9978c0f020"
+  },
+  "rill-tests/apply/test_22464.R#map-sum-1-3-1-2-1-2-133": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "70d44e55145f6b02147cb3eafa27def419b226b3de89e6c051602f6356bc3eb8"
+  },
+  "rill-tests/apply/test_22464.R#mapply-sum-1-moreargs-list-quote-a-142": {
+   "class": "not-implemented",
+   "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
+   "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/apply/test_22464.R#mapply-function-x-length-list-1-2-145": {
+   "class": "not-implemented",
+   "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
+   "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/apply/test_22464.R#map-sum-1-3-1-2-177": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "3895a1f2f5916c77611daf99e833213dea1629466b5809d009ba68c8caa10fb0"
+  },
+  "rill-tests/apply/test_22464.R#map-as-integer-a-191": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "d23dbceebc2a01ff941a7d2e280cddf3fc2453c2ac87ec384cad4798dd5b270b"
+  },
+  "rill-tests/apply/test_22464.R#filter-as-integer-a-192": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "93cdc52958d921ea2e5476818b645393cee4902e88f5b0f2d645c74754384fc8"
+  },
+  "rill-tests/apply/test_22464.R#filter-is-numeric-as-integer-a-193": {
+   "class": "internal-call",
+   "reason": "the message is R's; the call R names is one its own code makes, which Rill doesn't show (design/rill.md §14, Condition calls)",
+   "sha256": "74a5fe68f42a0879ec15ba6dec594afbe29bceb886c8a2970bd12a073498ca88"
+  },
+  "rill-tests/apply/test_22464.R#mapply-median-list-1-3-moreargs-215": {
+   "class": "not-implemented",
+   "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
+   "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
+  },
+  "rill-tests/apply/test_22464.R#mapply-median-list-3-1-moreargs-216": {
+   "class": "not-implemented",
+   "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
+   "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
   }
  },
  "format": 1

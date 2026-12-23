@@ -241,6 +241,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | `_rill/dplyr/**`, `_rill/tibble.py` | `rill-dplyr` |
   | the dataset payload, `_rill/data/**` | `rill-data` |
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
+  | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | any other `_rill/**` | `rill-more` |
 
@@ -251,7 +252,8 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
 - **New bundles.** A genuinely new measured bundle is authorized by its new `budgets.json` row. Only rows that are actually measured are added:
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-s3`).
+  - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-s3`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -597,7 +599,7 @@ In the `gamma` row, R is exact at the integers up to 28 and at 9 above, and Rill
 
 In the `formatC` row, R pads a left-justified number with zeros on its right, in formats `g`, `f`, `e`, `E`, `G` and `fg` (integers formatted with one of these too), which changes the number (5 becomes 50000000), its exponent (`5.0000e+0000`) or its stated precision (`5.000000`). C's `printf` says that `-` overrides `0`, and R does the same for format `d`, for a flag of `"-0"` and in `sprintf`. Rill pads with spaces throughout.
 
-**Condition calls.** An R error or warning names the call it arose in, and for some builtins that is an expression of the function's own code. Rill doesn't carry such expressions for `factor` and `formatC` (§2): it names the user's call, with R's message. `KNOWN.json` lists those cases under the class `internal-call`.
+**Condition calls.** An R error or warning names the call it arose in, and for some builtins that is an expression of the function's own code. Rill doesn't carry such expressions (§2). For `factor` and `formatC` it names the user's call, with R's message. For `Map()`, `mapply()`, `Reduce()`, `Filter()` and `outer()`'s argument errors it gives R's message without a call (`Error: '3' is not a function, character or symbol`), and for a warning `warnings()[[1]]` is then `NULL`; the exception is `Map(warning, …)`, whose warnings keep R's call, `mapply(FUN = f, ..., SIMPLIFY = FALSE)`, as `test/rill-warning.test.ts` records it. Tests that read `conditionMessage()` match exactly. `KNOWN.json` lists those cases under the class `internal-call`.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 
