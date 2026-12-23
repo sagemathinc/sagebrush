@@ -87,6 +87,9 @@ def _compare_values(values, n, broadcast):
         raise ValueError("Lengths must match to compare", (n,), (m,))
     if isinstance(values, Index):
         values = values.tolist()
+    if isinstance(values, np.ndarray) and values.dtype.kind in "OU":
+        # (an array of strings or objects: its Python values)
+        return Column("object", values.tolist())
     return column_from(values.copy() if isinstance(values, np.ndarray) else list(values))
 
 
@@ -787,15 +790,18 @@ class Series(object):
         from ._pd_frame import DataFrame
         if isinstance(other, DataFrame):
             return NotImplemented
-        if not warned:
+        if not warned and not (self._pd_col.dtype == "object" and isinstance(other, (tuple, range))):
             other = A.operand(A.zerodim(other), "Series.%s" % op, False)
         if isinstance(other, Series):
             if not self._pd_index.equals(other._pd_index):
                 raise ValueError("Can only compare identically-labeled Series objects")
             right = other._pd_col
+            return Series._pd_new(R.compare(self._pd_col, right, op, R.array_name_of(right)), self._pd_index.copy(),
+                                  self._pd_name)
         elif isinstance(other, (range, tuple)):
-            # (pandas passes a range or a tuple to the array's own comparison, without its length check)
-            right = _array_op_values(self._pd_col, list(other), len(self))
+            # (pandas passes a range or a tuple to the array's own comparison, without its length check; to an object
+            # column's as one value)
+            right = other if self._pd_col.dtype == "object" else _array_op_values(self._pd_col, list(other), len(self))
             return Series._pd_new(R.compare(self._pd_col, right, op, type(other).__name__), self._pd_index.copy(),
                                   self._pd_name)
         elif isinstance(other, Index):
@@ -803,8 +809,8 @@ class Series(object):
             # error with times; an empty numeric one does, as an empty list does)
             _compare_values(other.tolist(), len(self), False)
             right = other._pd_column().copy()
-            name = "ndarray" if right.dtype in INTS or right.dtype in FLOATS or right.dtype == "bool" else None
-            return Series._pd_new(R.compare(self._pd_col, right, op, name), self._pd_index.copy(), self._pd_name)
+            return Series._pd_new(R.compare(self._pd_col, right, op, R.array_name_of(right)), self._pd_index.copy(),
+                                  self._pd_name)
         elif isinstance(other, (list, np.ndarray)):
             right = _compare_values(other, len(self), False)
         elif _is_scalar(other):

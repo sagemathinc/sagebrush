@@ -1,0 +1,1312 @@
+== times
+Timestamp: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FTF | ndarray bool TTT
+Timestamp, left: ndarray bool TFT | ndarray bool FTF | ndarray bool FTF | ndarray bool TTT | ndarray bool FFF | ndarray bool TFT
+NaT: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+NaT, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+datetime: ndarray bool FTF | ndarray bool TFT | ndarray bool TFT | ndarray bool TTT | ndarray bool FFF | ndarray bool FTF
+datetime, left: ndarray bool FTF | ndarray bool TFT | ndarray bool FFF | ndarray bool FTF | ndarray bool TFT | ndarray bool TTT
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FTF | ndarray bool TTT
+'2024-01-01', left: ndarray bool TFT | ndarray bool FTF | ndarray bool FTF | ndarray bool TTT | ndarray bool FFF | ndarray bool TFT
+'2024-01-02 00:00': ndarray bool FTF | ndarray bool TFT | ndarray bool TFT | ndarray bool TTT | ndarray bool FFF | ndarray bool FTF
+'2024-01-02 00:00', left: ndarray bool FTF | ndarray bool TFT | ndarray bool FFF | ndarray bool FTF | ndarray bool TFT | ndarray bool TTT
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'NaT', left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'', left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'a': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+nan, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFF | ndarray bool TTF
+list-times, left: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFF | ndarray bool TTF
+list-dates: ndarray bool TTF | ndarray bool FFT | ndarray bool FFT | ndarray bool TTT | ndarray bool FFF | ndarray bool TTF
+list-dates, left: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFT | ndarray bool TTT
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Series: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times: Series bool TTF | Series bool FFT | Series bool FFT | Series bool TTT | Series bool FFF | Series bool TTF
+Series-times, left: Series bool TTF | Series bool FFT | Series bool FFF | Series bool TTF | Series bool FFT | Series bool TTT
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+Index-times-nat: ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FFF | ndarray bool TFF
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-bool: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool TTF | ndarray bool FFT | ndarray bool FFT | ndarray bool TTT | ndarray bool FFF | ndarray bool TTF
+Index-range: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== times-nat
+Timestamp: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFT | ndarray bool TFT
+Timestamp, left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FFF | ndarray bool TFF
+NaT: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+NaT, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+datetime: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FFT | ndarray bool FFT
+datetime, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TFF | ndarray bool TFF
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFT | ndarray bool TFT
+'2024-01-01', left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FFF | ndarray bool TFF
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FFT | ndarray bool FFT
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TFF | ndarray bool TFF
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'NaT', left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'', left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+'a': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+nan, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFF | ndarray bool TFF
+list-times, left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFF | ndarray bool TFF
+list-dates: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+list-dates, left: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Series: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times: Series bool TFF | Series bool FTT | Series bool FFT | Series bool TFT | Series bool FFF | Series bool TFF
+Series-times, left: Series bool TFF | Series bool FTT | Series bool FFF | Series bool TFF | Series bool FFT | Series bool TFT
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFT | ndarray bool TFT
+Index-times-nat: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-bool: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+Index-range: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== no-times
+Timestamp: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Timestamp, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+NaT: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+NaT, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+datetime: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+datetime, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+date: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'2024-01-01', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'2024-01-02 00:00': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'2024-01-02 00:00', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'x': ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'NaT', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'a': ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+None, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+nan: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+nan, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+2: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+list: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-times, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-dates, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-str, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-mixed: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-mixed, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+list-0, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+array: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-float, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-str, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-object, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool  | ndarray bool  | TypeError | TypeError | TypeError | TypeError
+Series: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series-times, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times-nat: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-no-times: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-bool: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-str-nan: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-range: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-empty: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+== one-time
+Timestamp: ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool T
+Timestamp, left: ndarray bool F | ndarray bool T | ndarray bool T | ndarray bool T | ndarray bool F | ndarray bool F
+NaT: ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool F | ndarray bool F
+NaT, left: ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool F | ndarray bool F
+datetime: ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool T
+datetime, left: ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool T
+date: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool T
+'2024-01-01', left: ndarray bool F | ndarray bool T | ndarray bool T | ndarray bool T | ndarray bool F | ndarray bool F
+'2024-01-02 00:00': ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool T
+'2024-01-02 00:00', left: ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool T
+'x': ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool F | ndarray bool F
+'NaT', left: ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool F | ndarray bool F
+'': ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool F | ndarray bool F
+'', left: ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool F | ndarray bool F
+'a': ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+None, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+nan: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+nan, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+2: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+list: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-times, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-dates, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-str, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-mixed: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-mixed, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-float, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-str, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-object, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+array-1, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+array-0d: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool F | ndarray bool T | TypeError | TypeError | TypeError | TypeError
+Series: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series-times, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame: DataFrame ['F', 'F', 'F'] | DataFrame ['T', 'T', 'T'] | TypeError | TypeError | TypeError | TypeError
+frame, left: DataFrame ['F', 'F', 'F'] | DataFrame ['T', 'T', 'T'] | TypeError | TypeError | TypeError | TypeError
+Index-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times-nat: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ndarray bool T | ndarray bool F | ndarray bool F | ndarray bool T | ndarray bool F | ndarray bool T
+Index-int: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-bool: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-str-nan: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-range: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== int
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FTF | ndarray bool TFT | ndarray bool TFF | ndarray bool TTF | ndarray bool FFT | ndarray bool FTT
+2, left: ndarray bool FTF | ndarray bool TFT | ndarray bool FFT | ndarray bool FTT | ndarray bool TFF | ndarray bool TTF
+1.5: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FTT | ndarray bool FTT
+1.5, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FTT | ndarray bool FTT | ndarray bool TFF | ndarray bool TFF
+True: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FTT | ndarray bool TTT
+True, left: ndarray bool TFF | ndarray bool FTT | ndarray bool FTT | ndarray bool TTT | ndarray bool FFF | ndarray bool TFF
+int64: ndarray bool FTF | ndarray bool TFT | ndarray bool TFF | ndarray bool TTF | ndarray bool FFT | ndarray bool FTT
+int64, left: ndarray bool FTF | ndarray bool TFT | ndarray bool FFT | ndarray bool FTT | ndarray bool TFF | ndarray bool TTF
+float32: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FTT | ndarray bool FTT
+float32, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FTT | ndarray bool FTT | ndarray bool TFF | ndarray bool TFF
+list: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+list, left: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+list-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+array, left: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+array-float: ndarray bool FTT | ndarray bool TFF | ndarray bool TFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FTT
+array-float, left: ndarray bool FTT | ndarray bool TFF | ndarray bool FFF | ndarray bool FTT | ndarray bool TFF | ndarray bool TTT
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FTF | ndarray bool TFT | ndarray bool TFF | ndarray bool TTF | ndarray bool FFT | ndarray bool FTT
+array-0d, left: ndarray bool FTF | ndarray bool TFT | ndarray bool FFT | ndarray bool FTT | ndarray bool TFF | ndarray bool TTF
+Series: Series bool TTT | Series bool FFF | Series bool FFF | Series bool TTT | Series bool FFF | Series bool TTT
+Series, left: Series bool TTT | Series bool FFF | Series bool FFF | Series bool TTT | Series bool FFF | Series bool TTT
+Series-times: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-times-nat: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+Index-float: ndarray bool FFT | ndarray bool TTF | ndarray bool TFF | ndarray bool TFT | ndarray bool FFF | ndarray bool FFT
+Index-bool: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FTT | ndarray bool TTT
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-range: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== float
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FFT | ndarray bool FFT
+2, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TFF | ndarray bool TFF
+1.5: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFT | ndarray bool TFT
+1.5, left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FFF | ndarray bool TFF
+True: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+True, left: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+int64: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FFT | ndarray bool FFT
+int64, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TFF | ndarray bool TFF
+float32: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFT | ndarray bool TFT
+float32, left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FFF | ndarray bool TFF
+list: ndarray bool FFT | ndarray bool TTF | ndarray bool FFF | ndarray bool FFT | ndarray bool TFF | ndarray bool TFT
+list, left: ndarray bool FFT | ndarray bool TTF | ndarray bool TFF | ndarray bool TFT | ndarray bool FFF | ndarray bool FFT
+list-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool FFT | ndarray bool TTF | ndarray bool FFF | ndarray bool FFT | ndarray bool TFF | ndarray bool TFT
+array, left: ndarray bool FFT | ndarray bool TTF | ndarray bool TFF | ndarray bool TFT | ndarray bool FFF | ndarray bool FFT
+array-float: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+array-float, left: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FFT | ndarray bool FFT
+array-0d, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TFF | ndarray bool TFF
+Series: Series bool FFT | Series bool TTF | Series bool FFF | Series bool FFT | Series bool TFF | Series bool TFT
+Series, left: Series bool FFT | Series bool TTF | Series bool TFF | Series bool TFT | Series bool FFF | Series bool FFT
+Series-times: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-times-nat: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool FFT | ndarray bool TTF | ndarray bool FFF | ndarray bool FFT | ndarray bool TFF | ndarray bool TFT
+Index-float: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+Index-bool: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-range: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== bool
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+2, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+1.5: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+1.5, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+True: ndarray bool TFT | ndarray bool FTF | ndarray bool FTF | ndarray bool TTT | ndarray bool FFF | ndarray bool TFT
+True, left: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FTF | ndarray bool TTT
+int64: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+int64, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+float32: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+float32, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+list: ndarray bool TFF | ndarray bool FTT | ndarray bool FTT | ndarray bool TTT | ndarray bool FFF | ndarray bool TFF
+list, left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FTT | ndarray bool TTT
+list-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool TFF | ndarray bool FTT | ndarray bool FTT | ndarray bool TTT | ndarray bool FFF | ndarray bool TFF
+array, left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FTT | ndarray bool TTT
+array-float: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+array-float, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+array-0d, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+Series: Series bool TFF | Series bool FTT | Series bool FTT | Series bool TTT | Series bool FFF | Series bool TFF
+Series, left: Series bool TFF | Series bool FTT | Series bool FFF | Series bool TFF | Series bool FTT | Series bool TTT
+Series-times: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-times-nat: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool TFF | ndarray bool FTT | ndarray bool FTT | ndarray bool TTT | ndarray bool FFF | ndarray bool TFF
+Index-float: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+Index-bool: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-range: ndarray bool FFF | ndarray bool TTT | ndarray bool FTT | ndarray bool FTT | ndarray bool TFF | ndarray bool TFF
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== str
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+NaT, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool FFT | ndarray bool TTF | ndarray bool FFF | ndarray bool FFT | ndarray bool TTF | ndarray bool TTT
+'2024-01-01', left: ndarray bool FFT | ndarray bool TTF | ndarray bool TTF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFT
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TTF | ndarray bool TTF
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | ndarray bool TTF | ndarray bool TTF | ndarray bool FFT | ndarray bool FFT
+'x': ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+'x', left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+'NaT': ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TTF | ndarray bool TTF
+'NaT', left: ndarray bool FFF | ndarray bool TTT | ndarray bool TTF | ndarray bool TTF | ndarray bool FFT | ndarray bool FFT
+'': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+'', left: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+'a': ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FTF | ndarray bool TTF
+'a', left: ndarray bool TFF | ndarray bool FTT | ndarray bool FTF | ndarray bool TTF | ndarray bool FFT | ndarray bool TFT
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TTF | ndarray bool TTF
+list-dates, left: ndarray bool FFF | ndarray bool TTT | ndarray bool TTF | ndarray bool TTF | ndarray bool FFT | ndarray bool FFT
+list-str: ndarray bool TTF | ndarray bool FFT | ndarray bool FFT | ndarray bool TTT | ndarray bool FFF | ndarray bool TTF
+list-str, left: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFT | ndarray bool TTT
+list-mixed: ndarray bool FFT | ndarray bool TTF | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FFT | ndarray bool TTF | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str: ndarray bool TTF | ndarray bool FFT | ndarray bool FFT | ndarray bool TTT | ndarray bool FFF | ndarray bool TTF
+array-str, left: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFT | ndarray bool TTT
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Series: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-times-nat: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-bool: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+Index-str-nan: ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FFF | ndarray bool TFF
+Index-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-range: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== str-nan
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+NaT, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+'2024-01-01', left: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+'x': ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+'x', left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+'NaT': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+'NaT', left: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+'': ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+'', left: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+'a': ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFT | ndarray bool TFT
+'a', left: ndarray bool TFF | ndarray bool FTT | ndarray bool FFT | ndarray bool TFT | ndarray bool FFF | ndarray bool TFF
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
+list-dates, left: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+list-str: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+list-str, left: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+list-mixed: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+array-str, left: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Series: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-times-nat: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-bool: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str: ndarray bool TFF | ndarray bool FTT | ndarray bool FFF | ndarray bool TFF | ndarray bool FFT | ndarray bool TFT
+Index-str-nan: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+Index-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-range: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== object
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+NaT, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a': ndarray bool FTF | ndarray bool TFT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FTF | ndarray bool TFT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+list, left: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+list-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+array, left: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+array-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Series: Series bool TFF | Series bool FTT | TypeError | TypeError | TypeError | TypeError
+Series, left: Series bool TFF | Series bool FTT | TypeError | TypeError | TypeError | TypeError
+Series-times: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-times-nat: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+Index-float: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FFF | ndarray bool FFF
+Index-bool: ndarray bool TFF | ndarray bool FTT | TypeError | TypeError | TypeError | TypeError
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFF | ndarray bool TTF
+Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-range: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== dates
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+NaT, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FTF | ndarray bool TFT | ndarray bool TFF | ndarray bool TTF | ndarray bool FFT | ndarray bool FTT
+date, left: ndarray bool FTF | ndarray bool TFT | ndarray bool FFT | ndarray bool FTT | ndarray bool TFF | ndarray bool TTF
+'2024-01-01': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+2, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+1.5, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+True, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+int64, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+float32, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFF | ndarray bool TTF
+list-times, left: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFF | ndarray bool TTF
+list-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-float, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-0d, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Series: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times: Series bool TTF | Series bool FFT | Series bool FFT | Series bool TTT | Series bool FFF | Series bool TTF
+Series-times, left: Series bool TTF | Series bool FFT | Series bool FFF | Series bool TTF | Series bool FFT | Series bool TTT
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool TTF | ndarray bool FFT | ndarray bool FFF | ndarray bool TTF | ndarray bool FFT | ndarray bool TTT
+Index-times-nat: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bool TFT | ndarray bool FFF | ndarray bool TFT
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-float: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-bool: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+Index-range: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== range
+Timestamp: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Timestamp, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+NaT, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+datetime, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+date, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-01', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'2024-01-02 00:00', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'x', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'NaT', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a': ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+'a', left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+None: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+None, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+nan, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF
+2: ndarray bool FFT | ndarray bool TTF | ndarray bool TTF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFT
+2, left: ndarray bool FFT | ndarray bool TTF | ndarray bool FFF | ndarray bool FFT | ndarray bool TTF | ndarray bool TTT
+1.5: ndarray bool FFF | ndarray bool TTT | ndarray bool TTF | ndarray bool TTF | ndarray bool FFT | ndarray bool FFT
+1.5, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TTF | ndarray bool TTF
+True: ndarray bool FTF | ndarray bool TFT | ndarray bool TFF | ndarray bool TTF | ndarray bool FFT | ndarray bool FTT
+True, left: ndarray bool FTF | ndarray bool TFT | ndarray bool FFT | ndarray bool FTT | ndarray bool TFF | ndarray bool TTF
+int64: ndarray bool FFT | ndarray bool TTF | ndarray bool TTF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFT
+int64, left: ndarray bool FFT | ndarray bool TTF | ndarray bool FFF | ndarray bool FFT | ndarray bool TTF | ndarray bool TTT
+float32: ndarray bool FFF | ndarray bool TTT | ndarray bool TTF | ndarray bool TTF | ndarray bool FFT | ndarray bool FFT
+float32, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFT | ndarray bool FFT | ndarray bool TTF | ndarray bool TTF
+list: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+list, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+list-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-times, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-dates, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+list-mixed: ndarray bool FTF | ndarray bool TFT | TypeError | TypeError | TypeError | TypeError
+list-mixed, left: ndarray bool FTF | ndarray bool TFT | TypeError | TypeError | TypeError | TypeError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+array, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+array-float: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+array-float, left: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool TTT
+array-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-str, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-object, left: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool FFT | ndarray bool TTF | ndarray bool TTF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFT
+array-0d, left: ndarray bool FFT | ndarray bool TTF | ndarray bool FFF | ndarray bool FFT | ndarray bool TTF | ndarray bool TTT
+Series: Series bool FFF | Series bool TTT | Series bool TTT | Series bool TTT | Series bool FFF | Series bool FFF
+Series, left: Series bool FFF | Series bool TTT | Series bool FFF | Series bool FFF | Series bool TTT | Series bool TTT
+Series-times: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+Series-times, left: Series bool FFF | Series bool TTT | TypeError | TypeError | TypeError | TypeError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-times-nat: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-no-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ndarray bool FFF | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF
+Index-float: ndarray bool FFF | ndarray bool TTT | ndarray bool TFT | ndarray bool TFT | ndarray bool FFF | ndarray bool FFF
+Index-bool: ndarray bool FFF | ndarray bool TTT | ndarray bool TFF | ndarray bool TFF | ndarray bool FTT | ndarray bool FTT
+Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-range: ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool TTT
+Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+== empty
+Timestamp: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Timestamp, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+NaT: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+NaT, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+datetime: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+datetime, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+date: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+date, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'2024-01-01': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'2024-01-01', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'2024-01-02 00:00': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'2024-01-02 00:00', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'x': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'x', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'NaT': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'NaT', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'a': ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+'a', left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+None: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+None, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+nan: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+nan, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+2: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+2, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+1.5: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+1.5, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+True: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+True, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+int64: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+int64, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+float32: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+float32, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+list: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-times, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-dates, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-str, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-mixed: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-mixed, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-2, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+list-0: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+list-0, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+array: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-float, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-str, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-object, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-1, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+array-0d: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+array-0d, left: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Series: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Series-times, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+frame, left: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-times-nat: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-no-times: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+Index-one-time: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-int: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-float: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-bool: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-str: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-str-nan: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-object: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-dates: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-range: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError
+Index-empty: ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool  | ndarray bool 
+== tuples
+object (1, 2, 3) ndarray bool FFF ndarray bool TTT Series bool FFF
+object range(1, 4) ndarray bool FFF ndarray bool TTT Series bool FFF
+object (1, 2) ndarray bool FFF ndarray bool TTT Series bool FFF
+tuple (1, 2, 3) ndarray bool FTF ndarray bool TFT Series bool FTF
+tuple range(1, 4) ndarray bool FFF ndarray bool TTT Series bool FFF
+tuple (1, 2) ndarray bool FFF ndarray bool TTT Series bool FFF
+dates (1, 2, 3) ndarray bool FFF ndarray bool TTT Series bool FFF
+dates range(1, 4) ndarray bool FFF ndarray bool TTT Series bool FFF
+dates (1, 2) ndarray bool FFF ndarray bool TTT Series bool FFF
+== a time and an array
+ndarray bool FF ndarray bool TT (2,)
+ndarray bool F ndarray bool T (1, 1)
+ndarray bool TFF ndarray bool FTT (3,)
+False True False 1 True
+ndarray bool FF ndarray bool TT (2,)
+ndarray bool F ndarray bool T (1, 1)
+ndarray bool FFF ndarray bool TTT (3,)
+False True False 1 True
+== a Series of times
+Series bool FFF Series bool TTT Series bool FFF Series bool FFF
+Series bool TFF Series bool FTT Series bool TFF Series bool TFT
+Series bool FFF Series bool TTT Series bool FFF Series bool FFF
+Series bool FFF Series bool TTT Series bool FFF Series bool FFF
+== times against object and str values
+dates eq Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates ne Series bool FFT | Series bool FFT | ndarray bool FFT | ndarray bool FFT | ndarray bool FFT | DataFrame ['F', 'F', 'T'] | Series bool FFT
+dates lt Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+dates ge Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates-None eq Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates-None ne Series bool FFT | Series bool FFT | ndarray bool FFT | ndarray bool FFT | ndarray bool FFT | DataFrame ['F', 'F', 'T'] | Series bool FFT
+dates-None lt Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+dates-None ge Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates-nan eq Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates-nan ne Series bool FFT | Series bool FFT | ndarray bool FFT | ndarray bool FFT | ndarray bool FFT | DataFrame ['F', 'F', 'T'] | Series bool FFT
+dates-nan lt Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+dates-nan ge Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates-NaT eq Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates-NaT ne Series bool FFT | Series bool FFT | ndarray bool FFT | ndarray bool FFT | ndarray bool FFT | DataFrame ['F', 'F', 'T'] | Series bool FFT
+dates-NaT lt Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+dates-NaT ge Series bool TTF | Series bool TTF | ndarray bool TTF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'T', 'F'] | Series bool TTF
+dates-times eq Series bool TFF | Series bool TFF | ndarray bool TFF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'F', 'F'] | Series bool TFF
+dates-times ne Series bool FTT | Series bool FTT | ndarray bool FTT | ndarray bool FTT | ndarray bool FTT | DataFrame ['F', 'T', 'T'] | Series bool FTT
+dates-times lt Series bool FTF | Series bool FFF | ndarray bool FTF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'T', 'F'] | Series bool FFF
+dates-times ge Series bool TFF | Series bool TTF | ndarray bool TFF | ndarray bool TTF | ndarray bool TTF | DataFrame ['T', 'F', 'F'] | Series bool TTF
+times-None eq Series bool TFF | Series bool TFF | ndarray bool TFF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'F', 'F'] | Series bool TFF
+times-None ne Series bool FTT | Series bool FTT | ndarray bool FTT | ndarray bool FTT | ndarray bool FTT | DataFrame ['F', 'T', 'T'] | Series bool FTT
+times-None lt Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+times-None ge Series bool TFF | Series bool TFF | ndarray bool TFF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'F', 'F'] | Series bool TFF
+date-str eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+date-str ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
+date-str lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+date-str ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+time-str eq Series bool TFF | Series bool TFF | ndarray bool TFF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'F', 'F'] | Series bool TFF
+time-str ne Series bool FTT | Series bool FTT | ndarray bool FTT | ndarray bool FTT | ndarray bool FTT | DataFrame ['F', 'T', 'T'] | Series bool FTT
+time-str lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+time-str ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+date-int eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+date-int ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
+date-int lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+date-int ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+missing eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+missing ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
+missing lt Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+missing ge Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+strs eq Series bool TFF | Series bool TFF | ndarray bool TFF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'F', 'F'] | Series bool TFF
+strs ne Series bool FTT | Series bool FTT | ndarray bool FTT | ndarray bool FTT | ndarray bool FTT | DataFrame ['F', 'T', 'T'] | Series bool FTT
+strs lt Series bool FFF | Series bool FTF | ndarray bool FFF | ndarray bool FTF | ndarray bool FTF | DataFrame ['F', 'F', 'F'] | Series bool FTF
+strs ge Series bool TTF | Series bool TFF | ndarray bool TTF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'T', 'F'] | Series bool TFF
+strs eq Series bool TFF | Series bool TFF | ndarray bool TFF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'F', 'F'] | Series bool TFF
+strs ne Series bool FTT | Series bool FTT | ndarray bool FTT | ndarray bool FTT | ndarray bool FTT | DataFrame ['F', 'T', 'T'] | Series bool FTT
+strs lt Series bool FFF | Series bool FTF | ndarray bool FFF | ndarray bool FTF | ndarray bool FTF | DataFrame ['F', 'F', 'F'] | Series bool FTF
+strs ge Series bool TTF | Series bool TFF | ndarray bool TTF | ndarray bool TFF | ndarray bool TFF | DataFrame ['T', 'T', 'F'] | Series bool TFF
+strs-x eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+strs-x ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
+strs-x lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+strs-x ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+strs-x eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+strs-x ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
+strs-x lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+strs-x ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+strs-x-nat eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+strs-x-nat ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
+strs-x-nat lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+strs-x-nat ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+strs-x-nat eq Series bool TFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['T', 'F', 'F'] | Series bool FFF
+strs-x-nat ne Series bool FTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['F', 'T', 'T'] | Series bool TTT
+strs-x-nat lt Series bool FFF | TypeError | TypeError | TypeError | TypeError | DataFrame ['F', 'F', 'F'] | TypeError
+strs-x-nat ge Series bool TFF | TypeError | TypeError | TypeError | TypeError | DataFrame ['T', 'F', 'F'] | TypeError
+strs-NaT eq Series bool FFF | Series bool FFF | ndarray bool FFF | ndarray bool FFF | ndarray bool FFF | DataFrame ['F', 'F', 'F'] | Series bool FFF
+strs-NaT ne Series bool TTT | Series bool TTT | ndarray bool TTT | ndarray bool TTT | ndarray bool TTT | DataFrame ['T', 'T', 'T'] | Series bool TTT
+strs-NaT lt TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+strs-NaT ge TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+Series bool  Series bool  Series bool  Series bool  TypeError
+Series bool  Series bool  Series bool  Series bool  TypeError
+TypeError TypeError TypeError TypeError TypeError
+== lengths
+times list ('Lengths must match to compare', (3,), (2,))
+times ndarray Lengths must match to compare
+times Index Lengths must match to compare
+str list ('Lengths must match to compare', (3,), (2,))
+str ndarray Lengths must match to compare
+str Index Lengths must match to compare
+int list ('Lengths must match to compare', (3,), (2,))
+int ndarray Lengths must match to compare
+int Index Lengths must match to compare
+== an index of a mask or of positions
+times DatetimeIndex [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00')]
+times DatetimeIndex [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00')]
+times DatetimeIndex []
+times DatetimeIndex [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00')]
+times DatetimeIndex [Timestamp('2024-01-01 00:00:00')]
+times DatetimeIndex []
+times DatetimeIndex [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')]
+times DatetimeIndex [Timestamp('2024-01-01 00:00:00')]
+times DatetimeIndex [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-01 00:00:00')]
+times Timestamp 2024-01-02 00:00:00
+times Timestamp 2024-01-01 00:00:00
+times IndexError
+times IndexError
+times IndexError
+times-nat DatetimeIndex [Timestamp('2024-01-01 00:00:00')]
+times-nat DatetimeIndex [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-03 00:00:00')]
+times-nat DatetimeIndex []
+times-nat DatetimeIndex [Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-01 00:00:00')]
+times-nat DatetimeIndex [Timestamp('2024-01-03 00:00:00')]
+times-nat DatetimeIndex []
+times-nat DatetimeIndex [Timestamp('2024-01-01 00:00:00'), NaT]
+times-nat DatetimeIndex [Timestamp('2024-01-01 00:00:00')]
+times-nat DatetimeIndex [NaT, Timestamp('2024-01-03 00:00:00')]
+times-nat NaTType NaT
+times-nat Timestamp 2024-01-03 00:00:00
+times-nat IndexError
+times-nat IndexError
+times-nat IndexError
+int Index [1]
+int Index [1, 3]
+int Index []
+int Index [3, 1]
+int Index [3]
+int Index []
+int Index [1, 2]
+int Index [1]
+int Index [2, 3]
+int int64 2
+int int64 3
+int IndexError
+int IndexError
+int IndexError
+float Index [1.5]
+float Index [1.5, 3.0]
+float Index []
+float Index [3.0, 1.5]
+float Index [3.0]
+float Index []
+float Index [1.5, nan]
+float Index [1.5]
+float Index [nan, 3.0]
+float float64 nan
+float float64 3.0
+float IndexError
+float IndexError
+float IndexError
+bool Index [True, True]
+bool Index [True, True]
+bool Index []
+bool Index [True, True]
+bool Index [True]
+bool Index []
+bool Index [True, False]
+bool Index [True]
+bool Index [False, True]
+bool bool False
+bool bool True
+bool IndexError
+bool IndexError
+bool IndexError
+str Index ['a']
+str Index ['a', '2024-01-01']
+str Index []
+str Index ['2024-01-01', 'a']
+str Index ['2024-01-01']
+str Index []
+str Index ['a', 'b']
+str Index ['a']
+str Index ['b', '2024-01-01']
+str str b
+str str 2024-01-01
+str IndexError
+str IndexError
+str IndexError
+str-nan Index ['a']
+str-nan Index ['a', 'c']
+str-nan Index []
+str-nan Index ['c', 'a']
+str-nan Index ['c']
+str-nan Index []
+str-nan Index ['a', nan]
+str-nan Index ['a']
+str-nan Index [nan, 'c']
+str-nan float nan
+str-nan str c
+str-nan IndexError
+str-nan IndexError
+str-nan IndexError
+object Index [1]
+object Index [1, None]
+object Index []
+object Index [None, 1]
+object Index [None]
+object Index []
+object Index [1, 'a']
+object Index [1]
+object Index ['a', None]
+object str a
+object NoneType None
+object IndexError
+object IndexError
+object IndexError
+dates Index [datetime.date(2024, 1, 1)]
+dates Index [datetime.date(2024, 1, 1), datetime.date(2024, 1, 3)]
+dates Index []
+dates Index [datetime.date(2024, 1, 3), datetime.date(2024, 1, 1)]
+dates Index [datetime.date(2024, 1, 3)]
+dates Index []
+dates Index [datetime.date(2024, 1, 1), datetime.date(2024, 1, 2)]
+dates Index [datetime.date(2024, 1, 1)]
+dates Index [datetime.date(2024, 1, 2), datetime.date(2024, 1, 3)]
+dates date 2024-01-02
+dates date 2024-01-03
+dates IndexError
+dates IndexError
+dates IndexError
+range RangeIndex [0]
+range RangeIndex [0, 2]
+range RangeIndex []
+range RangeIndex [2, 0]
+range RangeIndex [2]
+range RangeIndex []
+range RangeIndex [0, 1]
+range RangeIndex [0]
+range RangeIndex [1, 2]
+range int 1
+range int 2
+range IndexError
+range IndexError
+== a range index of a slice or of one position
+RangeIndex(start=2, stop=4, step=2, name='q')
+RangeIndex(start=6, stop=-2, step=-2, name='q')
+RangeIndex(start=6, stop=2, step=2, name='q')
+RangeIndex(start=2, stop=8, step=2, name='q')
+RangeIndex(start=2, stop=4, step=2, name='q')
+RangeIndex(start=4, stop=8, step=2, name='q')
+RangeIndex(start=2, stop=4, step=2, name='q')
+RangeIndex(start=2, stop=4, step=2, name='q')
+RangeIndex(start=0, stop=2, step=2, name='q')
+RangeIndex(start=2, stop=4, step=2, name='q')
+== uses
+DatetimeIndex(['2024-01-01', '2024-01-01'], dtype='datetime64[us]', freq=None)
+2 True
+            a  b
+2024-01-02  2  5
+            b
+2024-01-01  4
+2024-01-02  5
+2024-01-01  6
+            a  b
+2024-01-02  2  5
+2024-01-01  3  6
+2024-01-01    1
+2024-01-01    3
+Name: a, dtype: int64
+True True True

@@ -428,7 +428,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
         if not method or same:
             if not same:
                 raise ValueError("Can only compare identically-labeled (both index and columns) DataFrame objects")
-            return _frame([R.compare(a, b, op) for a, b in zip(f._pd_cols, other._pd_cols)], f._pd_columns.copy(),
+            return _frame([R.compare(a, b, op, R.array_name_of(b)) for a, b in zip(f._pd_cols, other._pd_cols)], f._pd_columns.copy(),
                           f._pd_index.copy())
         _unique_columns(f, owner)
         _unique_columns(other, owner)

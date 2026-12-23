@@ -74,10 +74,11 @@ class NaTType(object):
     __str__ = __repr__
 
     def __eq__(self, other):
-        return False
+        return _other_equal(other)
 
     def __ne__(self, other):
-        return True
+        r = _other_equal(other)
+        return r if r is NotImplemented else r == False
 
     # (NaT's arithmetic and ordering as pandas 3.1's: NaT, or nan for a ratio of durations, with what it is
     # defined for; NotImplemented otherwise, so that Python raises its own TypeError)
@@ -133,6 +134,19 @@ class NaTType(object):
 
 
 NaT = NaTType()
+
+
+def _other_equal(other):
+    """time == other for a value that isn't a time: False; NotImplemented for a Series, an index or a frame, which
+    compare each of their values; an array of False for an array of numbers (an object one compares each value)."""
+    if other is None or isinstance(other, (str, int, float, date, np.generic)):
+        return False
+    if isinstance(other, np.ndarray):
+        return NotImplemented if other.dtype == object else np.zeros(other.shape, dtype=bool)
+    from ._pd_frame import DataFrame
+    from ._pd_index import Index
+    from ._pd_series import Series
+    return NotImplemented if isinstance(other, (Series, Index, DataFrame)) else False
 
 
 def _is_int(v):
@@ -251,10 +265,13 @@ class Timestamp(object):
 
     def __eq__(self, other):
         o = self._pd_other(other)
-        return o is not None and self._pd_dt == o
+        if o is None:
+            return _other_equal(other)
+        return self._pd_dt == o
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else r == False
 
     def __lt__(self, other):
         o = self._pd_other(other)

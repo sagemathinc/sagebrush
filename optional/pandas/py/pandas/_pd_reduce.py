@@ -233,6 +233,12 @@ _OPS = {
 }
 
 
+def array_name_of(col):
+    """compare()'s array_name for a Series', an index's or a frame's column: an empty object or str one has an order
+    with times (None); an empty one of numbers, or an empty list ("ndarray"), has none."""
+    return None if col.dtype == "object" or col.dtype is STR else "ndarray"
+
+
 def compare(col, right, op, array_name="ndarray"):
     """A bool Column: col <op> right (a scalar or a Column of the same
     length).  A missing value compares False (True for ne), as pandas."""
@@ -242,9 +248,28 @@ def compare(col, right, op, array_name="ndarray"):
     if isinstance(right, CT.CatColumn):
         right = right.decoded()
     f = _OPS[op]
-    from ._pd_datetime import DT
+    from ._pd_datetime import DT, NAT_INT
     if col.dtype is DT:
         return _compare_times(col, right, op, f, array_name)
+    if isinstance(right, Column) and right.dtype is DT:
+        # (pandas hands the comparison to the times' side)
+        mirror = {"lt": "gt", "le": "ge", "gt": "lt", "ge": "le"}.get(op, op)
+        if col.dtype is STR:
+            # (a str column's strings opposite a NaT aren't read)
+            nat = (right._pd_values == NAT_INT).tolist()
+            col = Column(STR, [float("nan") if m else v for m, v in zip(nat, col.tolist())])
+        return _compare_times(right, col, mirror, _OPS[mirror], array_name_of(col))
+    if isinstance(right, (tuple, range)):
+        # (an object column's labels each compared with the whole value: a tuple label can equal it)
+        out = []
+        for a in col.tolist():
+            try:
+                out.append(op == "ne" if is_missing(a) else bool(f(a, right)))
+            except TypeError:
+                raise TypeError("'%s' not supported between instances of '%s' and '%s'"
+                                % ({"lt": "<", "le": "<=", "gt": ">", "ge": ">="}[op],
+                                   type(a).__name__, type(right).__name__)) from None
+        return Column("bool", np.array(out, dtype=bool))
     if isinstance(right, str) and op not in ("eq", "ne") and not col.is_list and (col.dtype in INTS or col.dtype in FLOATS
                                                                                or col.dtype == "bool"):
         # (pandas' message for ordering numbers against a string)
@@ -290,7 +315,8 @@ def compare(col, right, op, array_name="ndarray"):
 def _compare_times(col, right, op, f, array_name="ndarray"):
     # (a datetime64[us] column: microseconds compared, NaT on either side comparing False, True for ne; a
     # string is parsed as pandas parses it; another value is equal to none, and ordering by it raises)
-    from ._pd_datetime import DT, NAT_INT, Timestamp, as_us, is_time
+    from ._pd_datetime import DT, NAT_INT, Timestamp, as_us, is_time, to_us
+    from ._pd_index import inferred_times
     import datetime as _datetime
     v = col._pd_values
     n = len(v)
@@ -315,7 +341,7 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
         r = None
         if d is STR:
             try:
-                r = np.array([NAT_INT if is_missing(x) else as_us(Timestamp(x)) for x in rv], dtype=np.int64)
+                r = np.array([NAT_INT if is_missing(x) else to_us(Timestamp(x)) for x in rv], dtype=np.int64)
             except ValueError:
                 if op in ("eq", "ne"):
                     return Column("bool", np.full(n, op == "ne", dtype=bool))
@@ -324,9 +350,12 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
             # (object values that are all strings (None or NaN missing; NaT makes them mixed, as pandas infers):
             # parsed when every one parses, else compared one by one)
             try:
-                r = np.array([NAT_INT if is_missing(x) else as_us(Timestamp(x)) for x in rv], dtype=np.int64)
+                r = np.array([NAT_INT if is_missing(x) else to_us(Timestamp(x)) for x in rv], dtype=np.int64)
             except ValueError:
                 r = None
+        elif inferred_times([x for x in rv if not is_missing(x)]):
+            # (object values that are all times or dates, or missing, are read as times: a date as its midnight)
+            r = np.array([NAT_INT if is_missing(x) else to_us(Timestamp(x)) for x in rv], dtype=np.int64)
         if r is not None:
             miss = (v == NAT_INT) | (r == NAT_INT)
         else:
@@ -347,7 +376,7 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
             raise TypeError("Invalid comparison between dtype=datetime64[us] and %s" % type(right).__name__)
         if isinstance(right, str):
             try:
-                r = as_us(Timestamp(right))
+                r = to_us(Timestamp(right))
             except ValueError:
                 r = None
         elif is_time(right) and not (isinstance(right, _datetime.date) and not isinstance(right, _datetime.datetime)):
@@ -356,7 +385,7 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
             if op in ("eq", "ne"):
                 return Column("bool", np.full(n, op == "ne", dtype=bool))
             raise TypeError("Invalid comparison between dtype=datetime64[us] and %s" % type(right).__name__)
-        miss = v == NAT_INT
+        miss = (v == NAT_INT) | (r == NAT_INT)
     out = np.asarray(f(v, r), dtype=bool)
     out[miss] = op == "ne"
     return Column("bool", out)

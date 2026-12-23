@@ -135,6 +135,9 @@ class Index(object):
         return iter(self.tolist())
 
     def __getitem__(self, i):
+        if isinstance(i, slice) and isinstance(self, RangeIndex):
+            r = range(self._pd_start, self._pd_stop, self._pd_step)[i]
+            return RangeIndex(r.start, r.stop, r.step, name=self._pd_name)
         if isinstance(i, slice):
             # (the positions the slice selects, as range() gives them from
             # indices: then a plain slice from the first to just past the
@@ -150,11 +153,15 @@ class Index(object):
                 if stop < 0:
                     stop = None
             return Index(self._pd_column().slice(start, stop, step), name=self._pd_name)
-        if isinstance(i, int):
-            n = len(self)
+        if isinstance(i, (int, np.integer)) and not isinstance(i, bool):
+            i, n = int(i), len(self)
             if i < -n or i >= n:
                 raise IndexError("index %d is out of bounds for axis 0 with size %d" % (i, n))
-            return self._pd_column().value(i % n if i < 0 else i)
+            v = self._pd_column().value(i % n if i < 0 else i)
+            return int(v) if isinstance(self, RangeIndex) else v
+        from ._pd_series import Series
+        if isinstance(i, (list, range, np.ndarray, Index, Series)):
+            return self._pd_take(_mask_positions(i, len(self), not isinstance(self, RangeIndex)))
         raise NotImplementedError("pandas: Index[%s] is not in Sagebrush's pandas 0.x subset" % type(i).__name__)
 
     def _pd_positions(self, label):
@@ -291,7 +298,71 @@ class Index(object):
     def __setitem__(self, key, value):
         raise TypeError("Index does not support mutable operations")
 
+    # (label by label, a bool array, as a Series of the labels compares)
+    def __eq__(self, other):
+        return _compare(self, other, "eq")
+
+    def __ne__(self, other):
+        return _compare(self, other, "ne")
+
+    def __lt__(self, other):
+        return _compare(self, other, "lt")
+
+    def __le__(self, other):
+        return _compare(self, other, "le")
+
+    def __gt__(self, other):
+        return _compare(self, other, "gt")
+
+    def __ge__(self, other):
+        return _compare(self, other, "ge")
+
+    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        """NumPy's override (NEP 13): a comparison with an array or a NumPy scalar on the left is the operator's; any
+        other ufunc call is the ufunc of the labels' array."""
+        op = _MIRROR.get(ufunc.__name__) if method == "__call__" and not kwargs and len(inputs) == 2 else None
+        if op is not None:
+            return _compare(inputs[0], inputs[1], op[0]) if isinstance(inputs[0], Index) else _compare(inputs[1], inputs[0], op[1])
+        run = {"__call__": ufunc, "reduce": ufunc.reduce, "accumulate": ufunc.accumulate, "outer": ufunc.outer,
+               "at": ufunc.at}.get(method)
+        return NotImplemented if run is None else run(*[np.asarray(x) if isinstance(x, Index) else x for x in inputs], **kwargs)
+
     __hash__ = None
+
+
+def _mask_positions(key, n, whole):
+    """The positions index[key] takes, for a list, array, Series or Index of positions, or of one bool a label; whole:
+    a float key is an error (a RangeIndex takes one, not here yet)."""
+    a = key if isinstance(key, np.ndarray) else np.asarray(key)
+    if a.shape == (0,) and not isinstance(key, np.ndarray):
+        a = a.astype(np.int64)
+    if a.ndim != 1 or a.dtype.kind not in "iub":
+        if whole and a.ndim == 1 and a.dtype.kind in "fcU":
+            raise IndexError("arrays used as indices must be of integer or boolean type")
+        raise NotImplementedError("pandas: Index[%s of %s] is not in Sagebrush's pandas 0.x subset" % (type(key).__name__, a.dtype))
+    if a.dtype.kind == "b" and len(a) != n:
+        raise IndexError("Boolean index has wrong length: %d instead of %d" % (len(a), n))
+    return np.arange(n)[a].tolist()
+
+
+# (a comparison ufunc's operator, and the one with its operands swapped)
+_MIRROR = {"equal": ("eq", "eq"), "not_equal": ("ne", "ne"), "less": ("lt", "gt"), "less_equal": ("le", "ge"),
+           "greater": ("gt", "lt"), "greater_equal": ("ge", "le")}
+
+
+def _compare(index, other, op):
+    from ._pd_frame import DataFrame
+    from ._pd_series import Series
+    if isinstance(other, (Series, DataFrame)):
+        return NotImplemented
+    n = len(index)
+    col = index._pd_column()
+    if col.dtype is STR and isinstance(other, DatetimeIndex):
+        return _compare(other, index, {"lt": "gt", "le": "ge", "gt": "lt", "ge": "le"}.get(op, op))
+    if isinstance(other, (np.ndarray, Index)) and (isinstance(other, Index) or other.ndim) and len(other) != n:
+        raise ValueError("Lengths must match to compare")
+    r = Series._pd_new(col, default_index(n), None)._pd_compare(other, op)
+    return r._pd_col._pd_values
 
 
 def _same_label(x, y):
@@ -1017,7 +1088,7 @@ class RangeIndex(Index):
         if not labels:
             return RangeIndex(0, 0, name=self._pd_name)
         if len(labels) == 1:
-            return RangeIndex(labels[0], labels[0] + 1, name=self._pd_name)
+            return RangeIndex(labels[0], labels[0] + self._pd_step, self._pd_step, name=self._pd_name)
         step = labels[1] - labels[0]
         if step != 0 and all(labels[i + 1] - labels[i] == step for i in range(len(labels) - 1)):
             return RangeIndex(labels[0], labels[-1] + step, step, name=self._pd_name)
