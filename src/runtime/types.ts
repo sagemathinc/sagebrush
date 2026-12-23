@@ -5,7 +5,7 @@ import { CASEFOLD } from "./casefold-data";
 import * as SU from "./str-unicode";
 import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
-  checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
+  type Hash, checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
@@ -3472,7 +3472,7 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
       return got !== undefined && O.eqBool(got, x[1]);
     };
     // (a set's lookup of x, x hashed once, an unhashable one's own TypeError, as set_intersection's PyObject_Hash)
-    const hashOf = (x: any): number | undefined => (typeof x === "object" && x !== null ? O.hashAny(x) : undefined);
+    const hashOf = (x: any): Hash | undefined => (typeof x === "object" && x !== null ? O.hashKey(x) : undefined);
     // CPython's _PyDictView_Intersect: an exact set at least as large walks the view, keeping the view's elements the
     // set has (set.intersection); another view larger than this one is walked against it instead; else the other
     // operand is walked, each element kept that the view contains
@@ -3728,7 +3728,7 @@ function setIntersect1(so: O.PySet, other: any): O.PySet {
     if ((i & 1023) === 0) O.pollInterrupt();
     // (an unhashable item raises as its hash does, without the "as a set element" context: CPython's
     // set_intersection hashes it with PyObject_Hash)
-    let kh: number | undefined;
+    let kh: Hash | undefined;
     try {
       kh = dictKeyHash(so.$d, v);
     } catch (e) {

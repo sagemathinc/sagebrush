@@ -457,7 +457,8 @@ def _scalar_key(value):
     # certified quotients can otherwise leave the linear fragment.
     if isinstance(value, qb.AlgebraicNumber) and value._is_rational():
         value = value._q()
-    return hash(value), value
+    from _sage_poly import hash_key
+    return hash(hash_key(value)), value
 
 
 def _complex_value(v):

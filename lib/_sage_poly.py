@@ -1205,6 +1205,23 @@ def polygen(base=None, name="x"):
     return PolynomialRing(base or ZZ, name).gen()
 
 
+def hash_key(x):
+    """x, or for a plain Fraction (an element of QQ inside the library) a key
+    that hashes as the Rational equal to it: Sage's elements that contain
+    rationals hash them through it.
+
+    EXAMPLES::
+
+        sage: from _sage_poly import hash_key  # sagebrush only
+        sage: from fractions import Fraction
+        sage: hash(hash_key(Fraction(int(1), int(2)))) == hash(1/2), hash(1/2) == hash(0.5), hash(2/1) == hash(2.0)  # sagebrush only
+        (True, False, True)
+    """
+    if type(x) is _F and x._denominator != 1:
+        return (x._numerator, x._denominator)
+    return x
+
+
 def poly_hash(terms):
     """The hash of the polynomial sum c * prod(v^e) over terms {monomial: c},
     a monomial a sorted tuple of (variable name, exponent > 0): a constant
@@ -1215,8 +1232,8 @@ def poly_hash(terms):
     if not t:
         return hash(0)
     if list(t) == [()]:
-        return hash(t[()])
-    return hash(frozenset((m, hash(c)) for m, c in t.items()))
+        return hash(hash_key(t[()]))
+    return hash(frozenset((m, hash(hash_key(c))) for m, c in t.items()))
 
 
 def _polynomial_slice_stop(f, s):

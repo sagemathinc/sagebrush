@@ -6,6 +6,7 @@ import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  type Hash,
 } from "./object";
 import { glibcPow } from "./libm";
 import { takeCtrlC } from "./interrupt";
@@ -1711,12 +1712,13 @@ export function hashExact(x: any): any {
     }
   }
   if (Array.isArray(x) && (x as any).$cls === undefined && (x as any).$t === true) return normBig(hashTupleExact(x));
-  return hashAny(x);
+  return x !== null && typeof x === "object" && !Array.isArray(x) ? hashObject(x) : hashAny(x);
 }
 
 // CPython's _Py_HashDouble.
 function hashFloat(v: number): number {
-  if (!Number.isFinite(v)) return Number.isNaN(v) ? 0 : v > 0 ? 314159 : -314159;
+  // (a NaN's: CPython's is the object's identity, so never 0's; here one constant)
+  if (!Number.isFinite(v)) return Number.isNaN(v) ? 0x7ff80000 : v > 0 ? 314159 : -314159;
   if (isInt(v)) return hashInt(isSafe(v) ? v : BigInt(v));
   return Number(hashFloatExact(v));
 }
@@ -1788,6 +1790,10 @@ export function hashAny(x: any): number {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);
   }
+  return Number(hashObject(x));
+}
+// (the hash of an object with a type's __hash__, exact)
+function hashObject(x: any): Hash {
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
@@ -1796,7 +1802,7 @@ export function hashAny(x: any): number {
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
     if (typeof r === "number" && isInt(r)) return r === -1 ? -2 : r;
     if (typeof r === "boolean") return +r;
-    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : Number(r)) : hashInt(r);
+    if (typeof r === "bigint") return normBig(inHash64(r) ? (r === -1n ? -2n : r) : hashIntExact(r));
     raise(T.TypeError, "__hash__ method should return an integer");
   }
   return id(x) / 32;
@@ -1942,7 +1948,15 @@ export const objectNe = markPy(function __ne__(self: any, other: any) {
   return r === NotImplemented ? r : !truth(r);
 }, "__ne__");
 
-hooks.hash = hashAny;
+// A dict key's hash (a set element's): hash()'s own value, a number where it is a safe integer, so that two keys meet
+// only if their hashes are the same
+export function hashKey(x: any): Hash {
+  if (typeof x === "string") return hashStr(x);
+  if (typeof x === "number" && x >= -1073741824 && x < 1073741824 && isInt(x)) return x === -1 ? -2 : x;
+  if (Array.isArray(x) && (x as any).$cls === undefined && (x as any).$t !== true) return hashAny(x); // (its TypeError)
+  return hashExact(x);
+}
+hooks.hash = hashKey;
 hooks.special = special;
 hooks.eq = eqBool;
 
@@ -2692,7 +2706,7 @@ export function setAdd(s: PySet, v: any) {
 // Containment, discard, and remove retry an unhashable mutable set as a frozenset, as CPython's set_contains and
 // set_discard_key. Insertion still requires a hashable element.
 export function setLookup(s: PySet, key: any, remove = false): boolean {
-  let h: number | undefined;
+  let h: Hash | undefined;
   if (key instanceof PySet && !key.$frozen) {
     try {
       h = dictKeyHash(s.$d, key);
@@ -2735,8 +2749,8 @@ export function setCopy(s: PySet, frozen = s.$frozen): PySet {
   return r;
 }
 // (the stored members of s, each with its stored hash where it has one: [key, hash | undefined])
-export function setEntries(s: PySet): [any, number | undefined][] {
-  const out: [any, number | undefined][] = [];
+export function setEntries(s: PySet): [any, Hash | undefined][] {
+  const out: [any, Hash | undefined][] = [];
   for (const mk of s.$d.$m.keys()) out.push(mk !== null && typeof mk === "object" ? [mk.k, mk.h] : [dictKeyOf(s.$d, mk), undefined]);
   return out;
 }
@@ -2871,8 +2885,9 @@ export function dictCopy(d: PyDict): PyDict {
       // buckets stay apart)
       const e = { k: k.k, h: k.h };
       buckets ??= new Map();
-      const list = buckets.get(e.h);
-      if (list === undefined) buckets.set(e.h, [e]);
+      const b = Number(e.h);
+      const list = buckets.get(b);
+      if (list === undefined) buckets.set(b, [e]);
       else list.push(e);
       m.set(e, v);
     } else m.set(k, v);

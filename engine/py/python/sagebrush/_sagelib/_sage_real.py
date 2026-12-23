@@ -1461,6 +1461,12 @@ def _lit_of(x):
     return getattr(x, "_lit", None)
 
 
+def _sage_exact(x):
+    """Whether x is an integer or an element of QQ, which a comparison with a
+    real or complex number converts to its field."""
+    return isinstance(x, int) or isinstance(x, _F) and isinstance(x, _sa().Rational)
+
+
 def _from_mpf(R, raw):
     sign, mantissa, exponent, bits = raw
     if not mantissa:
@@ -2012,6 +2018,12 @@ class RealNumberMP:
     n = N = numerical_approx
 
     def __hash__(self):
+        # (its double's, as Sage's: RealField(100)(2^60 + 1) and the RR(2^60) it equals are one key of a dictionary)
+        return hash(float(self))
+
+    def _value_hash(self):
+        """The hash of the exact value, an element of QQ, as a float of that
+        value has it."""
         if self._special:
             return hash(self._special)
         if _huge(self._m, self._e):
@@ -2333,10 +2345,12 @@ class RealNumberMP:
             return None
         if self._special:
             return _cmp_special(self._special, None)
-        if not isinstance(o, float):
-            # (an integer or a rational rounds to self's field first, as Sage's: RR(1/3) == 1/3)
-            c = _to_real(self._R, b if b.denominator > 1 else b.numerator)
-            return _cmp_dyadic(self._m, self._e, c._m, c._e, 1)
+        if _sage_exact(o):
+            # (an integer or an element of QQ rounds to self's field first, as Sage's: RR(1/3) == 1/3; the rounding
+            # itself, with no limit on their size. Any other object _F reads, a Fraction, a Decimal or a string, is
+            # compared by its exact value)
+            m, e = _round_q(b.numerator, b.denominator, self._R._prec, self._R._rnd)
+            return _cmp_dyadic(self._m, self._e, m, e, 1)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
     def __eq__(self, o):
@@ -4858,7 +4872,10 @@ class ComplexNumberMP:
         # differ across parents; a known difference, B1320)
         if self._im == 0:
             return hash(self._re)
-        return hash((self._re, self._im))
+        return hash(complex(self))
+
+    def _value_hash(self):
+        return self._re._value_hash() if self._im == 0 else hash((self._re, self._im))
 
     def _c(self, o):
         if isinstance(o, ComplexNumberMP):
@@ -5055,6 +5072,8 @@ class ComplexNumberMP:
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
             return False
+        if isinstance(o, (int, _F)):
+            return self._im == 0 and self._re == o
         if type(o).__name__ == "Expression" and isinstance(o, _sage_expr_type()):
             equal = o._mp_log_equal(self)
             if equal is not None:

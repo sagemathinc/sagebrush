@@ -1160,7 +1160,7 @@ class AlgebraicNumber:
             # (only where the other side hashes as that exact value, so == always agrees with hash: RR(2)^1024 hashes
             # as a float's overflow, not as 2^1024, so it is compared as before, B1931)
             try:
-                same_hash = hash(o) == hash(x)
+                same_hash = _value_hash(o) == hash(_F(x._q()))
             except TypeError:
                 same_hash = False
             if same_hash:
@@ -1185,11 +1185,11 @@ class AlgebraicNumber:
         return r if r is NotImplemented else not r
 
     def __hash__(self):
-        if self._gen is None:
-            return hash(self._q())
         # the minimal polynomial alone: equal numbers hash equal (rounded
-        # approximations need not, and overflow at 10^400); conjugates collide
-        return hash(tuple(self._minpoly_coeffs()))
+        # approximations need not, and overflow at 10^400); conjugates
+        # collide.  A rational number's too, not the rational's own hash: 1
+        # and AA(1) are equal, and two keys of a dictionary, as in Sage.
+        return hash(("QQbar", tuple(self._minpoly_coeffs())))
 
     def _cmp(self, o):
         """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar)."""
@@ -1891,6 +1891,12 @@ _INEXACT_REAL = ("RealNumberMP", "RealNumber", "_RealLiteral", "_RealLiteralMP",
 _INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber")
 
 
+def _value_hash(o):
+    """hash(o), for a number of RealField(p) or ComplexField(p) the hash of
+    its exact value (its own hash is its double's)."""
+    return o._value_hash() if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP") else hash(o)
+
+
 def _exact_of_inexact(o):
     """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
     exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
@@ -1923,7 +1929,7 @@ def _exact_of_inexact(o):
             return None
         # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
         try:
-            return re if not im and hash(o) == hash(re) else None
+            return re if not im and _value_hash(o) == hash(_F(re._q())) else None
         except TypeError:
             return None
     return None

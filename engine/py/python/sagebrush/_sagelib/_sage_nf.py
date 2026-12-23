@@ -19,6 +19,7 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 from fractions import Fraction as _F
 import functools as _ft
 from _erh import unproven as _unproven
+from _sage_poly import hash_key
 import sys as _sys
 
 
@@ -1362,8 +1363,8 @@ class NumberFieldElement:
 
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
-            return hash(self._c[0])
-        return hash(tuple(self._c))
+            return hash(hash_key(self._c[0]))
+        return hash(tuple([hash_key(a) for a in self._c]))
 
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):

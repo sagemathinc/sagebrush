@@ -1167,7 +1167,8 @@ class _RealBig(RealNumber):
 
     def _cmp(op):
         def g(self, o):
-            m = _rr_operand(o)
+            # (an integer or a rational: RealNumberMP rounds it, with no limit on its size)
+            m = o if isinstance(o, (int, _Fraction)) else _rr_operand(o)
             if m is None:
                 if isinstance(o, complex) and op in ("__eq__", "__ne__"):
                     if type(o) is complex:

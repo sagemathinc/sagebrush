@@ -645,12 +645,12 @@ def _rational_cmp(name):
                 return not r if negate else r
             return cmp(q, b if t is float else float.__float__(b))
         if issubclass(t, complex):
-            if t.__name__ == "ComplexNumber" and _past_doubles(_q_double(a), a):
-                if not negate and cmp is not _operator.eq:
-                    return NotImplemented
-                re, im = complex.real.__get__(b), complex.imag.__get__(b)
-                return (im == 0 and _round53(a) == re) != negate
-            return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
+            q = _q_double(a)
+            if t.__name__ == "ComplexNumber" and (q in (float("inf"), float("-inf")) or q == 0 and a != 0):
+                # (CC has no such bounds: a is neither an infinity nor 0 there. A subnormal double is a's value in
+                # CC here, whose elements are two doubles, so a == CC(a))
+                return negate if negate or cmp is _operator.eq else NotImplemented
+            return cmp(complex(q), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
             return not r if negate else r
@@ -927,7 +927,12 @@ class Rational(_Fraction):
     __le__ = _rational_cmp("__le__")
     __gt__ = _rational_cmp("__gt__")
     __ge__ = _rational_cmp("__ge__")
-    __hash__ = _Fraction.__hash__
+
+    def __hash__(self):
+        # (as Sage, only an integral rational hashes as the float it equals: 1/2 and 0.5 are equal, and two keys of a
+        # dictionary. _sage_poly.hash_key gives a plain Fraction the same hash)
+        d = self._denominator
+        return hash(self._numerator) if d == 1 else hash((self._numerator, d))
 
     _pow = _lift("__pow__")
     _rpow = _lift("__rpow__")

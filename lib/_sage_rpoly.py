@@ -1267,21 +1267,27 @@ def _known(t, table):
 
 _REAL_COMPLEX = _LIFT_NUMBERS + (("_sage_real", ("RealIntervalElement",)),
                                  ("_sage_qqbar", ("AlgebraicNumber", "AlgebraicReal")))
+_DOUBLES = (("_sage_rdf", ("RealDoubleElement", "ComplexDoubleElement")),)
 _FINITE = (("_sage_ff", ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")),)
 
 
-def equals_number(coeffs, other, op=_operator.eq):
+def equals_number(coeffs, other, op=_operator.eq, univariate=True):
     """Whether the polynomial over ZZ or QQ with these coefficients (an
     iterator, the constant term first) equals other, a number of another
-    parent (op _operator.ne: differs from it); None where other isn't one. They compare in the polynomials over
-    other's parent, as in Sage: a constant as the number it is, over RR
-    rounded to its precision; ZZ[t] by its residues with GF(p).
+    parent (op _operator.ne: differs from it); None where other isn't one.
+    They compare in the polynomials over other's parent, as in Sage, each
+    coefficient converted first: over RDF and CDF (a Python float or complex
+    too) one that underflows is 0 and drops out, and ZZ[t] meets GF(p) by its
+    residues.  A NaN imaginary part is no difference, and a NaN is 0 as a
+    coefficient over CDF, as in Sage.
 
     EXAMPLES::
 
         sage: R.<t> = QQ[]
         sage: R(1/2) == 0.5, R(1/3) == RR(1/3), CC(1) == R(1), t == 0.0
         (True, True, True, False)
+        sage: 1 + t/10^400 == RDF(1), 1 + t/10^400 == RR(1)
+        (True, False)
         sage: S.<x,y> = ZZ[]
         sage: S(6) == GF(5)(1), 5*x + 1 == GF(5)(1), S(1) == QQbar(1)
         (True, True, True)
@@ -1296,8 +1302,26 @@ def equals_number(coeffs, other, op=_operator.eq):
     if finite:
         P = other.parent()
         return (bool(P(sa.Integer(c)) == other) and all(P(sa.Integer(a)) == 0 for a in coeffs)) != ne
+    if t is float or t is complex or _known(t, _DOUBLES):
+        double = sa._q_double
+        if any(double(a) != 0 for a in coeffs):
+            return ne
+        c = double(c)
+        if t is float or t.__name__ == "RealDoubleElement":
+            return (c == float(other)) != ne
+        z = complex(other)
+        x, y = z.real, z.imag
+        real = y == 0 or y != y
+        if c == 0 or real and (x == 0 or x != x):
+            return (c == 0 and real and (x == 0 or x != x)) != ne
+        return (real and x == c) != ne
     if any(a != 0 for a in coeffs):
         return ne
+    if t.__name__ in ("ComplexNumber", "ComplexNumberMP") and other.imag() != other.imag():
+        if c == 0 and not univariate:
+            # (no term of a multivariate polynomial, against one with a nonzero coefficient)
+            return ne
+        other = other.parent()(other.real())
     # (a rational, not an integer: it rounds to other's field)
     return bool(op(sa.QQ(c), other))
 
