@@ -350,6 +350,22 @@
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own Axes3D.scatter signature (inspect.signature): xs, ys, zs, zdir, s, c, depthshade, *args, keyword-only depthshade_minalpha and axlim_clip (its data= is taken in **kwargs here). The 3-D Axes inherited the 2-D signature, whose third positional argument is s where Matplotlib's is zs. Calling scatter on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
    "pr": 15224
+  },
+  {
+   "name": "tempfile.NamedTemporaryFile",
+   "kind": true,
+   "old": "(class)",
+   "new": "(function)",
+   "reason": "CPython 3.14.10's NamedTemporaryFile is a function that returns a _TemporaryFileWrapper; tempfile is now CPython's own module. The same calls work, with the same parameters; the class was Sagebrush's stand-in, and isinstance(f, tempfile.NamedTemporaryFile) is a TypeError in CPython.",
+   "pr": 9699
+  },
+  {
+   "name": "tempfile.NamedTemporaryFile.close",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "CPython 3.14.10",
+   "reason": "Never there upstream: NamedTemporaryFile is a function in CPython. The object it returns has close(), as before.",
+   "pr": 9699
   }
  ]
 }

@@ -2745,8 +2745,8 @@ newBuiltinModule("_fs", (m) => {
     try {
       const up = mode.includes("+"), k = mode.includes("r") ? "r" : mode.includes("w") ? "w" : mode.includes("a") ? "a" : "x";
       // (the browser's takes Linux's numbers)
-      const c = shim ? { O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
-      const flags = (up ? c.O_RDWR : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
+      const c = shim ? { O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
+      const flags = (up ? c.O_RDWR : k === "r" ? c.O_RDONLY : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
       const p = at(lent ? Number(O.index(file)) : file), B = (globalThis as any).Buffer;
       // (the path as the program wrote it, from the current folder: "link/../f" is the system's to follow, and "f/" to
       // refuse. A browser's has no links)
@@ -2754,7 +2754,7 @@ newBuiltinModule("_fs", (m) => {
       if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
       // (opening to append or to update changes nothing yet, so a browser's file the document may not change is refused
       // here, as CPython's open is, not at a write that a dropped file never makes)
-      if (shim && !lent && (k === "a" || k === "r") && fs.existsSync(path)) fs.accessSync(path, 2);
+      if (shim && !lent && (k === "a" || (k === "r" && up)) && fs.existsSync(path)) fs.accessSync(path, 2);
       const fd: number = lent ? p : openHeld(path, flags);
       if (shim && !lent) fs.holdFd(fd);
       let st: any = null;
@@ -2786,6 +2786,23 @@ newBuiltinModule("_fs", (m) => {
   fn(m, "unhold", (h: any, close: any) => {
     try {
       return letGo(Number(h), O.truth(close));
+    } catch (e: any) {
+      return fderr(e);
+    }
+  });
+  // (its descriptor's number, asked for: the program's to use from now on, so it is never put away, and os's calls on it
+  // share this file's position; as a descriptor the program gave, it is not closed again once the program has closed it)
+  fn(m, "hfileno", (h: any) => {
+    try {
+      const f = heldFile(h);
+      heldOpen.delete(Number(h));
+      f.lent = true;
+      heldLent.add(f);
+      if (!shim) {
+        checkedFds.add(f.fd);
+        if (f.at !== null && !f.seq) cliPos.set(f.fd, f.at);
+      }
+      return f.fd;
     } catch (e: any) {
       return fderr(e);
     }
@@ -3348,6 +3365,48 @@ newBuiltinModule("os", (m) => {
     if (Number.isNaN(base) || !Number.isSafeInteger(off) || base + off < 0 || !Number.isSafeInteger(base + off)) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
     c.pos = base + off;
     return c.pos;
+  }));
+  // (CPython's os.fdopen, Lib/os.py: open() of a descriptor)
+  m.fdopen = builtin((fd: any, ...rest: any[]) => m.fdopen.$kw([fd, ...rest], [], []), "fdopen");
+  m.fdopen.$kw = (pos: any[], names: string[], values: any[]): any => {
+    if (pos.length === 0 && names.includes("fd")) {
+      const i = names.indexOf("fd");
+      pos = [values[i]];
+      names = names.filter((_, k) => k !== i);
+      values = values.filter((_, k) => k !== i);
+    }
+    if (pos.length === 0 || pos[0] === undefined) raise(T.TypeError, "fdopen() missing 1 required positional argument: 'fd'");
+    if (!isinstance(pos[0], T.int)) raise(T.TypeError, `invalid fd type (${callObj(T.str, [typeOf(pos[0])])}, expected integer)`);
+    return callKw(getattr(importModule("_pyjs_open"), "open"), pos, names, values);
+  };
+  wrap("truncate", (p: any, length: any) => {
+    if (typeof p === "number" || (isinstance(p, T.int) && !isinstance(p, T.str))) return callObj(m.ftruncate, [p, length]);
+    const q = pathStr(p), n = Number(cWide(length, "long"));
+    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    const fd = fs.openSync(at(q), shimFs ? 1 : fs.constants.O_WRONLY);
+    try { fs.ftruncateSync(fd, n); } finally { fs.closeSync(fd); }
+    return null;
+  });
+  m.truncate.$sig = { args: ["path", "length"], posonly: 0, vararg: null, kwonly: [], kwarg: null, defaults: [], kwdefaults: {} };
+  // (written to the disk itself: a browser's file is written when its write returns)
+  for (const name of ["fsync", "fdatasync"] as const) {
+    m[name] = checkArity(builtin((fd: any) => fdCall(() => {
+      if (!isinstance(fd, T.int)) {
+        const fileno = getattr(fd, "fileno", null);
+        if (fileno === null) raise(T.TypeError, "argument must be an int, or have a fileno() method.");
+        fd = callObj(fileno, []);
+      }
+      const f = fdOpen(cInt(fd));
+      if (shimFs) fs.fstatSync(f);
+      else fs[`${name}Sync`](f);
+      return null;
+    }), name), name, false);
+  }
+  fn(m, "ftruncate", (fd: any, length: any) => fdCall(() => {
+    const f = cInt(fd), n = Number(cWide(length, "long"));
+    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    fs.ftruncateSync(fdOpen(f), n);
+    return null;
   }));
   fn(m, "fstat", (fd: any) => fdCall(() => statResult(fs.fstatSync(fdOpen(cInt(fd))))));
   wrap("chmod", (p: any, mode: any, dir_fd: any = null, _follow_symlinks: any = true) => {

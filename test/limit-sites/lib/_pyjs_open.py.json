@@ -29,6 +29,16 @@
   "owner": "python",
   "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
  },
+ "lib/_pyjs_open.py :: FileIO.truncate :: raise io.UnsupportedOperation(\"File not open for writing\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: FileIO.write :: raise io.UnsupportedOperation(\"File not open for writing\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10 tempfile.py, copied: its own name tries and spool size; and FileIO refusing a write to a file opened to read: behaviour as CPython, not a Sagebrush limit"
+ },
  "lib/_pyjs_open.py :: TextFile.seek :: raise io.UnsupportedOperation(\"can't do nonzero cur-relative seeks\") #0": {
   "class": "none",
   "owner": "python",
