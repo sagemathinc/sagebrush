@@ -233,7 +233,7 @@ def _refuse_number_field(coefficients):
     """Refuse a curve over a number field, given by its elements only: rational ones were read as
     rationals, and the curve was over QQ (torsion of order 6 instead of 12 for y^2 = x^3 + 1 over QQ(sqrt(-3)))."""
     for t in coefficients:
-        if type(t).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        if type(t).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             import _sage_ec_ff
             _sage_ec_ff.elliptic_curve(t.parent(), [0, 1])  # (its refusal, in its words)
 # (Sage's classes of complex values, in its TypeError for ZZ: CDF's, else

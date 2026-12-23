@@ -1442,6 +1442,13 @@ export function richCompare(a: any, b: any, op: string): any {
     return op === "__eq__" ? same : !same;
   }
   const ta = typeOf(a), tb = typeOf(b);
+  // Sage Integer is represented by int. As for Rational in sage_all,
+  // coerce a left integer before ordering number field elements: in an
+  // unordered field x > y need not be equivalent to y < x.
+  if (ta === T.int && (tb.$module === "_sage_nf" || tb.$module === "_sage_nf_ideal") && op !== "__eq__" && op !== "__ne__") {
+    const cmp = typeDunder(tb, "_cmp_scalar_left");
+    if (cmp !== undefined) return cmpResult(cmp(b, a), op);
+  }
   const ni = npIntCompare(a, b, ta, tb, op);
   if (ni !== undefined) return ni;
   // (a bytearray, or a subclass's instance that keeps its comparison)
