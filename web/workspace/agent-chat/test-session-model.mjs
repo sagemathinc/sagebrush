@@ -9,7 +9,7 @@
 // In some sequences the tabs keep their chats in the store they share (thread-store.ts, over a database in memory), each
 // merging what the others wrote into its own while its turn runs, a log is awaited or a part of one is in.
 // After every step: no text lost, doubled or in another turn, no artifact back to an older write, no message sent twice for
-// one choice or while a turn runs, none kept as sent that didn't go, nothing kept back past its time; with nothing running
+// one choice or while a turn runs, each turn the answer to the message its agent says, none kept as sent that didn't go, nothing kept back past its time; with nothing running
 // on either side, the chat isn't running and its queue moves; and at the end everything is resolved.
 //   bun web/workspace/agent-chat/test-session-model.mjs [sequences] [first seed]
 const { ChatSession, HELD_MS } = await import("./session.ts");
@@ -78,7 +78,9 @@ async function sequence(seed, trace) {
     if (live) toPage({ method, params: { ...e.params, seq: e.seq } });
     return e.seq;
   };
-  const event = (turn_id, event) => write("turn.event", { turn_id, event });
+  // (each event says the message its turn answers; some agents' say none)
+  const silent = chance(0.1);
+  const event = (turn_id, event) => write("turn.event", { turn_id, ...(silent || turns.get(turn_id).forId === undefined ? {} : { in_reply_to: turns.get(turn_id).forId }), event });
   let made = 0;
   const startTurn = (forId) => {
     const id = (side.mark === "0" ? "T" : "U") + ++made;
@@ -374,6 +376,10 @@ async function sequence(seed, trace) {
         continue;
       }
       const o = own.get(e.turn_id);
+      const answers = o || silent ? undefined : (turns.get(e.turn_id)?.forId ?? "");
+      if (answers !== undefined && e.answers !== answers) fail("a turn answers another message than its agent says", { turn: e.turn_id, answers: e.answers, says: answers });
+      // (what a turn shown here answers isn't waiting any more)
+      if (answers && t.entries.some((x) => x.kind === "user" && x.id === answers && x.mode === "queued")) fail("a message its agent runs a turn for waits", { turn: e.turn_id, id: answers });
       if (o) {
         if (e.away) fail("a turn of the page's own is away", { turn: e.turn_id });
         // (another tab's: as it was kept when this one opened)

@@ -174,10 +174,13 @@ function furtherTurn(m: Turn, t: Turn, when: (id: string) => number): Turn {
   put("v", Math.max(m.v ?? 0, t.v ?? 0) || undefined);
   put("seq", m.seq === undefined ? t.seq : t.seq === undefined ? m.seq : Math.max(m.seq, t.seq));
   put("started", minOf(m.started, t.started));
-  // (tried again, whose it is, or the message it answers, known in one copy: so it is)
+  // (tried again, or whose it is, known in one copy: so it is)
   put("retried", m.retried || t.retried);
   put("here", m.here || t.here);
-  for (const k of ["answers", "agent"] as const) put(k, m[k] === undefined ? t[k] : t[k] === undefined ? m[k] : m[k]! < t[k]! ? m[k] : t[k]);
+  put("agent", m.agent === undefined ? t.agent : t.agent === undefined ? m.agent : m.agent < t.agent ? m.agent : t.agent);
+  // (the message it answers, as its agent said last: one that an earlier page guessed is put right by the agent's word)
+  const says = (x: Turn) => [x.seq ?? -1, x.answers === undefined ? 0 : 1, x.answers ?? ""];
+  put("answers", (cmp(says(m), says(t)) > 0 ? m : t).answers);
   out.parts = withSteers(words.parts, m, t, when);
   out.tools = both(m.tools ?? {}, t.tools ?? {}, toolRank);
   // (a card settled in one copy is never open again)
@@ -297,6 +300,40 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
 const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
 
+// (an open model's working folder (web/agents/om/folder.ts): its name, the clear it was named at, the folders before it
+//  say one thing together, so they come from one copy; the files of older folders opened again (omBack) are both copies')
+const FOLDER = ["omFolder", "omFolderAt", "omOld"];
+/** When a clear ("Context cleared") was, by its own time, the same in every copy (its place among the entries may not be);
+ *  -1: before any. */
+const clearAt = (entries: Entry[], id: unknown) => (id ? (entries.find((e): e is UserEntry => e.kind === "user" && e.id === id)?.time ?? -1) : -1);
+
+/** The copy whose working folder a merged chat has: the only one that changed it since the base; of two that did, or
+ *  without a base, the one named at the later clear, then one that has a name, then the same one for both tabs (a tab that
+ *  took its own would write over the other's, and that one over it, for ever). `old`: theirs, if it has one. */
+function folderSide(M: Record<string, unknown>, T: Record<string, unknown>, B: Record<string, unknown> | undefined, entries: Entry[], old: boolean): Record<string, unknown> {
+  const has = (x: Record<string, unknown>) => FOLDER.some((k) => x[k] !== undefined);
+  const changed = (x: Record<string, unknown>) => FOLDER.some((k) => !same(x[k], B?.[k]));
+  if (!changed(M)) return T;
+  if (!changed(T)) return M;
+  if (old) return B ? M : has(T) ? T : M;
+  const rank = (x: Record<string, unknown>) => [clearAt(entries, x.omFolderAt), String(x.omFolderAt ?? ""), x.omFolder ? 1 : 0, canon(FOLDER.map((k) => x[k] ?? null))];
+  return cmp(rank(M), rank(T)) > 0 ? M : T;
+}
+type Back = { at: string; paths: string[] };
+/** The files of older folders the person opened again since a clear: of the later one, in either copy (a file is only ever
+ *  added there). All of them, in an order that is the same for both tabs (a limit here would drop what the other tab then
+ *  puts back; the page keeps its own to 200). */
+function backOf(m: unknown, t: unknown, entries: Entry[]): Back | undefined {
+  const of = (x: unknown) => { const b = x as Back | undefined; return b && typeof b.at === "string" && Array.isArray(b.paths) ? b : undefined; };
+  const a = of(t), b = of(m);
+  if (!a || !b) return a ?? b;
+  if (a.at !== b.at) return cmp([clearAt(entries, b.at), b.at], [clearAt(entries, a.at), a.at]) > 0 ? b : a;
+  const at = a.at, all = new Set([...a.paths, ...b.paths]), whole = [a, b].filter((x) => new Set(x.paths).size === all.size);
+  if (whole.length) return whole.length === 2 ? either(b, a) : whole[0];
+  const by = (x: string) => JSON.stringify(x);
+  return { at, paths: [...all].sort((x, y) => (by(x) < by(y) ? -1 : 1)) };
+}
+
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
  *  parts. `old`: `mine` is a copy from elsewhere (a page before this one, a tab gone): of a field nothing ranks, theirs. */
@@ -304,15 +341,28 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   const out: Record<string, unknown> = { id: mine.id };
   const M = mine as unknown as Record<string, unknown>, T = theirs as unknown as Record<string, unknown>, B = base as unknown as Record<string, unknown> | undefined;
   const keys = [...new Set([...Object.keys(T), ...Object.keys(M), ...(B ? Object.keys(B) : [])])];
-  for (const k of keys) {
-    if (OWN.has(k)) continue;
-    const m = !B || !same(M[k], B[k]), t = !B || !same(T[k], B[k]);
-    const v = m && t ? (old ? (B ? M[k] : T[k] !== undefined ? T[k] : M[k]) : either(M[k], T[k])) : m ? M[k] : T[k];
-    if (v !== undefined) out[k] = v;
-  }
   // (a message the person removed before it went is gone from both, unless one copy says it went)
   const removed = new Set([...(theirs.removed ?? []), ...(mine.removed ?? [])]);
   const entries = mergeEntries(mine.entries, theirs.entries, removed.size ? (e) => e.kind === "user" && e.mode === "queued" && removed.has(e.id) : undefined);
+  const cleared = entries.findLast((e) => e.kind === "user" && e.marker === "context-cleared") as UserEntry | undefined;
+  // (a clone's summary (openModel.preamble) goes when the context is cleared: never brought back by the copy that hadn't
+  //  been, nor its going taken for a change of model over the other copy's)
+  const field = (x: Record<string, unknown> | undefined, k: string) => {
+    const v = x?.[k];
+    if (k !== "openModel" || !cleared || !v || (v as { preamble?: string }).preamble === undefined) return v;
+    const { preamble: _gone, ...rest } = v as { preamble?: string };
+    return rest;
+  };
+  for (const k of keys) {
+    if (OWN.has(k) || FOLDER.includes(k) || k === "omBack") continue;
+    const m = field(M, k), t = field(T, k), b = field(B, k), mc = !B || !same(m, b), tc = !B || !same(t, b);
+    const v = mc && tc ? (old ? (B ? m : t !== undefined ? t : m) : either(m, t)) : mc ? m : t;
+    if (v !== undefined) out[k] = v;
+  }
+  const folder = folderSide(M, T, B, entries, old);
+  for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
+  const back = backOf(M.omBack, T.omBack, entries);
+  if (back) out.omBack = back;
   if (removed.size) out.removed = removed.size === theirs.removed?.length ? theirs.removed : [...removed].sort();
   out.entries = entries;
   const runs = runsOf(theirs);

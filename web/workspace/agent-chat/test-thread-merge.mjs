@@ -1,6 +1,6 @@
 // ci: web-runner order=374 runner=bun
 // The merge of two copies of a chat (web/workspace/agent-chat/thread-merge.ts) as a join: copies that several tabs changed
-// at random, connected to one agent or to two, merged in any order and grouping, give one chat; a copy merged with what it is
+// at random, connected to one agent or to two, or with an open model and its working folder, merged in any order and grouping, give one chat; a copy merged with what it is
 // already part of changes nothing, to the byte, so no tab writes it again; and tabs that merge and write in any order
 // come to one copy and stop writing.
 //   bun web/workspace/agent-chat/test-thread-merge.mjs [sequences] [first seed]
@@ -17,10 +17,10 @@ function sequence(seed) {
   let time = 1000, n = 0;
   const at = () => (time += int(3)); // (often the same millisecond)
   // ---- the agents: each its own log, one run after another
-  const agents = ["Claude", "Other"].map((name, i) => ({ name, run: `${i}-1`, runs: 1, since: 1, log: [], turn: null }));
+  const agents = ["Claude", "Other"].map((name, i) => ({ name, run: `${i}-1`, runs: 1, since: 1, log: [], turn: null, answers: {} }));
   const speak = (a) => {
     const seq = a.log.length + 1;
-    if (!a.turn) { a.turn = "T" + ++n; a.log.push({ seq, turn: a.turn, type: "start", time: at() }); return; }
+    if (!a.turn) { a.turn = "T" + ++n; a.answers[a.turn] = chance(0.2) ? "" : "u" + String(int(n)).padStart(4, "0"); a.log.push({ seq, turn: a.turn, type: "start", time: at() }); return; }
     const type = pick(["text", "text", "text", "tool", "card", "revise", "art", "end"]);
     a.log.push({ seq, turn: a.turn, type, time: at(), text: "w" + seq + " " });
     if (type === "end") a.turn = null;
@@ -39,6 +39,7 @@ function sequence(seed) {
       if (turn.left) { if (e.type !== "end") { turn.v = (turn.v ?? 0) + 1; return; } delete turn.left; }
       if (turn.away) { delete turn.away; turn.v = (turn.v ?? 0) + 1; }
       turn.seq = e.seq;
+      turn.answers = a.answers[e.turn];
       const m = turn.parts.findLast((p) => p.kind === "message");
       if (e.type === "text") { if (m) m.text += e.text; else turn.parts.push({ kind: "message", id: "m", revision: 1, text: e.text }); }
       if (e.type === "revise" && m) { m.revision++; m.text = ""; }
@@ -55,8 +56,16 @@ function sequence(seed) {
     steer: (t) => { const turn = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (!turn) return; const id = "s" + String(++n).padStart(4, "0"); t.entries.push({ kind: "user", id, text: id, mode: "steer", time: at(), receipt: "delivered" }); turn.parts.push({ kind: "steer", id }); },
     away: (t) => { const x = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (x) { x.away = true; x.v = (x.v ?? 0) + 1; } },
     leave: (t) => { const x = t.entries.findLast((x) => x.kind === "turn" && !x.outcome); if (x) { delete x.away; Object.assign(x, { left: true, state: "interrupted", outcome: "interrupted", finished: at(), v: (x.v ?? 0) + 1 }); } },
+    // (an open model's chat: its context cleared, its working folder named, a file of an older folder opened again; and a
+    //  turn whose message an earlier page guessed)
+    clear: (t) => { t.entries.push({ kind: "user", id: "c" + String(++n).padStart(4, "0"), text: "Context cleared", mode: "note", marker: "context-cleared", time: at() }); if (t.openModel) delete t.openModel.preamble; },
+    folder: (t) => { const line = cleared(t); if (t.omFolder && (t.omFolderAt ?? "") === line) return; if (t.omFolder) t.omOld = [...(t.omOld ?? []), t.omFolder]; t.omFolder = "/A/" + ++n; t.omFolderAt = line; },
+    back: (t) => { if (!t.omFolder) return; const line = cleared(t), paths = t.omBack?.at === line ? t.omBack.paths : [], p = "/A/file" + int(5); if (!paths.includes(p)) t.omBack = { at: line, paths: [...paths, p].slice(-3) }; },
+    model: (t) => { t.openModel = { ...t.openModel, id: "model " + ++n }; },
+    guess: (t) => { const x = t.entries.find((x) => x.kind === "turn" && x.seq === undefined && x.answers === undefined); if (x) x.answers = "guessed"; },
     move: (t) => { if (t.entries.length < 3) return; const i = int(t.entries.length - 1), [e] = t.entries.splice(i, 1); delete e.pos; t.entries.splice(i + 1, 0, e); },
   };
+  const cleared = (t) => t.entries.findLast((e) => e.marker === "context-cleared")?.id ?? "";
   const dequeue = (t, id) => { t.queue = (t.queue ?? []).filter((x) => x !== id); if (!t.queue.length) delete t.queue; };
   // (the fields a person changes, merged three ways against a base: only where there is one)
   const fields = { title: (t) => { t.title = "title " + ++n; }, pin: (t) => { if (t.pinned) delete t.pinned; else t.pinned = true; }, close: (t) => { t.closed = chance(0.5) || !t.closed?.length ? [...(t.closed ?? []), "f" + int(4)].filter((x, i, xs) => xs.indexOf(x) === i) : t.closed.slice(1); } };
@@ -70,7 +79,7 @@ function sequence(seed) {
     }
   };
   const fail = (what, ...x) => { throw Object.assign(new Error(what), { more: x }); };
-  const first = { id: "c", title: "Chat", entries: [], artifacts: [], applied_seq: 0 };
+  const first = { id: "c", title: "Chat", entries: [], artifacts: [], applied_seq: 0, ...(chance(0.4) ? { openModel: { id: "model", preamble: "summary" } } : {}) };
   live(first, 2);
   // ---- as a join, without a base
   const [a, b, c] = [0, 1, 2].map((k) => { const t = clone(first); live(t, k); return t; });

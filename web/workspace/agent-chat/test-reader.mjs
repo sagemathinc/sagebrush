@@ -39,10 +39,10 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   // (while C runs, B still waits: C's turn isn't B's. And without the turn's word, one still queued here hasn't gone out)
   const mid = [user("b", "B", { mode: "queued" }), user("c", "C")];
   check(JSON.stringify(shape(M.readerItems(thread([...mid, turn("tC", ["to C"], { answers: "c" })])))) === JSON.stringify(["b", "c+tC"]) && JSON.stringify(shape(M.readerItems(thread([...mid, turn("tC", ["to C"])])))) === JSON.stringify(["b", "c+tC"]), "…the queued one waits meanwhile", shape(M.readerItems(thread([...mid, turn("tC", ["to C"])]))));
-  // (an unmarked turn never takes a message another turn answers; one answered twice (tried again) is one item; a mark
-  //  naming a message not in this chat is as none)
-  const odd = thread([user("a", "A"), done("t0", ["on my own"], 101), done("t1", ["failed"], 102, { answers: "a" }), done("t2", ["to A"], 103, { answers: "a" }), user("b", "B"), done("t3", ["to B"], 110, { answers: "gone" })]);
-  check(JSON.stringify(shape(M.readerItems(odd))) === JSON.stringify(["a+t1+t2", "t0", "b+t3"]), "…a message is only its own turns'", shape(M.readerItems(odd)));
+  // (an unmarked turn never takes a message another turn answers; one answered twice (tried again) is one item; one
+  //  that names a message not in this chat, or says none (""), is by itself: never a guess)
+  const odd = thread([user("a", "A"), done("t0", ["on my own"], 101), done("t1", ["failed"], 102, { answers: "a" }), done("t2", ["to A"], 103, { answers: "a" }), user("b", "B"), done("t3", ["to another"], 110, { answers: "gone" }), done("t4", ["on my own"], 120, { answers: "" })]);
+  check(JSON.stringify(shape(M.readerItems(odd))) === JSON.stringify(["a+t1+t2", "t0", "b", "t3", "t4"]), "…a message is only its own turns'", shape(M.readerItems(odd)));
 }
 {
   // (a steer: inside the turn it went into; one still on its way: with the running turn)

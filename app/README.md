@@ -12,6 +12,10 @@ The Rust shell (`src-tauri/src/lib.rs` and the modules beside it) adds what a we
 - **The computer's files.** File → *Open file…* and *Save as…* use the
   system's dialogs. A notebook opened from disk is its `.ipynb` file and is
   saved there as you work.
+  A save that failed is sent again only if the file still holds what the app
+  last read or wrote there, and is kept as a copy otherwise. Another program
+  that writes the file between that check and the write can't be excluded: the
+  systems' file calls have no conditional write.
 - **The notebook's folder.** The files next to the notebook (up to 64 MB
   each, 256 MB in all) are Python's files, so `loadmat('data.mat')` works.
   What Python writes in its folder goes back next to the notebook.

@@ -67,8 +67,8 @@ const agent = (name, instance) => {
   let seq = 0;
   const write = (method, params) => { const e = { seq: ++seq, method, params }; A.log.push(e); return e; };
   const down = (method, params) => { const p = A.pair; setTimeout(() => p && p.tab.pairing === p && !p.tab.gone && p.tab.s.onAgent(method, structuredClone(params), p), 5); };
-  A.say = (event) => { const e = write("turn.event", { conversation: A.turn.C, turn_id: A.turn.id, event }); down("turn.event", { ...e.params, seq: e.seq }); };
-  const start = (m) => { A.turn = { id: `${name}-T${++A.n}`, C: m.conversation }; A.say({ type: "turn_started" }); A.say({ type: "message_revised", message: "m", revision: 1 }); A.say({ type: "text_delta", message: "m", revision: 1, text: "answer to " + m.text }); };
+  A.say = (event) => { const e = write("turn.event", { conversation: A.turn.C, turn_id: A.turn.id, ...(A.turn.of ? { in_reply_to: A.turn.of } : {}), event }); down("turn.event", { ...e.params, seq: e.seq }); };
+  const start = (m) => { A.turn = { id: `${name}-T${++A.n}`, C: m.conversation, of: m.id }; A.say({ type: "turn_started" }); A.say({ type: "message_revised", message: "m", revision: 1 }); A.say({ type: "text_delta", message: "m", revision: 1, text: "answer to " + m.text }); };
   A.finish = () => { A.say({ type: "turn_finished", outcome: "completed" }); A.turn = null; if (A.inbox.length) start(A.inbox.shift()); };
   const hears = (m, p) => {
     if (m === "chat.message") { A.got.push(p.text); write("chat.message", p); if (A.turn) A.inbox.push(p); else setTimeout(() => start(p), A.delay); }

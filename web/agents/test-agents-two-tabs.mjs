@@ -21,11 +21,12 @@ const site = `http://127.0.0.1:${await startServe(() => (server = spawn("python3
 /** An agent that keeps its log: a message begins a turn, which goes on until the test ends it (end). */
 const agent = (name, run) => {
   const A = fakeAgent({ name, features: ["chat.resume"], log: run }), log = [];
+  const of = new Map(); // (each turn's message)
   let seq = 0, n = 0, out = () => {};
   A.got = [];
   A.turns = new Map(); // (by conversation)
   const put = (method, params) => { const e = { seq: ++seq, method, params }; log.push(e); return e; };
-  const say = (conversation, turn_id, event) => { const e = put("turn.event", { conversation, turn_id, event }); try { out("turn.event", { ...e.params, seq: e.seq }); } catch {} };
+  const say = (conversation, turn_id, event) => { const e = put("turn.event", { conversation, turn_id, ...(of.has(turn_id) ? { in_reply_to: of.get(turn_id) } : {}), event }); try { out("turn.event", { ...e.params, seq: e.seq }); } catch {} };
   A.end = (text) => { const C = A.got.find((m) => m.text === text).conversation, id = A.turns.get(C); A.turns.delete(C); say(C, id, { type: "turn_finished", outcome: "completed" }); };
   A.texts = () => A.got.map((m) => m.text);
   A.script = (m, send) => {
@@ -40,6 +41,7 @@ const agent = (name, run) => {
       put("chat.message", p);
       const id = `${run[0]}-T${++n}`;
       A.turns.set(p.conversation, id);
+      of.set(id, p.id);
       say(p.conversation, id, { type: "turn_started" });
       say(p.conversation, id, { type: "text_delta", message: "m", revision: 0, text: "answer to " + p.text });
     }
