@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "qualified-base",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.581139\n[1] \"a 1\"\n[1] 1 2\n[1] 3\n[1] 3\n[1] 1\n[1] 21 21\n[1] 3.141593\n[1] 1\n[1] 2 5\n[1] 1\n[[1]]\n[1] 3\n\n[[2]]\n[1] 4\n\n[1] 1\n[1] 3\n[1] 2\n[1] 9\n[1] 1\n[1] 1\n[1] 1\n[1] TRUE\n[1] FALSE\n[[1]]\n[1] 1\n\n$b\n[1] 2\n\n[1] 1\n[1] 5\na + b\n[1] NA\n[1] 3\n  a\n1 1\n[1] 3\n[1] 6\n  0%  25%  50%  75% 100% \n   1    2    3    4    5 \ndplyr::mutate(d)\n"
+  },
+  {
+   "id": "qualified-dplyr-not-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y k\n1 u 1 2.5 2\n2 v 2 1.0 4\n3 u 3 4.0 6\n  g x y\n1 v 2 1\n2 u 3 4\n# A tibble: 2 × 2\n  g         m\n  <chr> <dbl>\n1 u         2\n2 v         2\n  g m\n1 u 2\n2 v 1\n  g x   y\n1 u 3 4.0\n2 v 2 1.0\n3 u 1 2.5\n  g x   y\n1 u 3 4.0\n2 v 2 1.0\n3 u 1 2.5\n  x\n1 1\n2 2\n3 3\n  x   y\n1 1 2.5\n2 2 1.0\n3 3 4.0\n  x   y\n1 1 2.5\n2 2 1.0\n3 3 4.0\n  g x   y\n1 u 2 2.5\n2 v 3 1.0\n3 u 4 4.0\n  g x y\n1 u 3 4\n  g x   y   k\n1 u 1 2.5 3.5\n2 v 2 1.0 3.0\n3 u 3 4.0 7.0\n# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         1   2.5\n2 v         2   1  \n3 u         3   4  \n  g x   y k\n1 u 1 2.5 1\n2 v 2 1.0 2\n3 u 3 4.0 3\n# A tibble: 2 × 5\n  g       x_m   x_s   y_m   y_s\n  <chr> <dbl> <dbl> <dbl> <dbl>\n1 u         2  1.41  3.25  1.06\n2 v         2 NA     1    NA   \n  dplyr::n() stats::sd(x)\n1          3            1\n# A tibble: 2 × 1\n      a\n  <int>\n1     1\n2     2\n# A tibble: 2 × 1\n      a\n  <int>\n1     1\n2     2\n[1] \"package:stats\"\n[1] FALSE\n  g x y\n1 u 3 4\n  g x y\n1 u 3 4\n"
+  },
+  {
+   "id": "qualified-dplyr-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `k = n()`.\nCaused by error in `n()`:\n! could not find function \"n\" \nℹ In argument: `k = row_number()`.\nCaused by error in `row_number()`:\n! could not find function \"row_number\" \nℹ In argument: `k = across(x, ~.x + 1)`.\nCaused by error in `across()`:\n! could not find function \"across\" \nℹ In argument: `..1 = across(x)`.\nCaused by error in `across()`:\n! could not find function \"across\" \nℹ In argument: `if_all(c(x, y), ~.x > 1) & x > 2`.\nCaused by error in `if_all()`:\n! could not find function \"if_all\" \nℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = dplyr::if_else(x > 1, 1, \"b\")`.\nCaused by error in `dplyr::if_else()`:\n! Can't combine `true` <double> and `false` <character>. \nℹ In argument: `k = dplyr::nth(x, \"a\")`.\nCaused by error in `dplyr::nth()`:\n! Can't convert `n` <character> to <integer>. \nℹ In argument: `k = stats::sd(nosuch)`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = base::stop(\"boom\")`.\nCaused by error:\n! boom \n'mean' is not an exported object from 'namespace:stats' \n'sd' is not an exported object from 'namespace:utils' \nobject 'sd' not found \nobject 'nosuch' not found \n'nosuch' is not an exported object from 'namespace:stats' \nthere is no package called ‘nosuchpkg’ \nthere is no package called ‘nosuchpkg’ \n"
+  },
+  {
+   "id": "qualified-names-shown",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `dplyr::mutate()`.\nℹ In argument: `k = base::log(-1)`.\nCaused by warning in `base::log()`:\n! NaNs produced \nWarning message:\nThere was 1 warning in `dplyr::mutate()`.\nℹ In argument: `k = stats::median(as.numeric(g))`.\nCaused by warning in `stats::median()`:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `k = base::round(as.numeric(g))`.\nCaused by warning:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `mutate()`.\nℹ In argument: `k = f(-1)`.\nCaused by warning in `base::log()`:\n! NaNs produced \nWarning message:\nThere was 1 warning in `m()`.\nℹ In argument: `k = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \nWarning message:\nThere was 1 warning in `arrange()`.\nℹ In argument: `..1 = as.numeric(g)`.\nCaused by warning:\n! NAs introduced by coercion \n",
+   "stdout": "ℹ In argument: `k = i(x > 1, 1, \"a\")`.\nCaused by error in `i()`:\n! Can't combine `true` <double> and `false` <character>. \n  g x   y\n1 u 1 2.5\n2 v 2 1.0\n3 u 3 4.0\n"
+  },
+  {
+   "id": "qualified-stop",
+   "status": 1,
+   "stderr": "Error: boom\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/dplyr/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

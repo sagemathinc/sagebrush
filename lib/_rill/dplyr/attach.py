@@ -282,7 +282,7 @@ def _arranged(sess, call, data, dots, n):
         if name is not None:
             raise NotSupported("arrange(%s =)" % name)
         key = e.expr if isinstance(e, Forwarded) else e
-        descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
+        descending = across._calls(key, "desc") and len(key.args) == 1
         if descending:
             e = Forwarded(key.args[0][1], e.env) if isinstance(e, Forwarded) else key.args[0][1]
         v = evaluate(sess, mask, e, "arrange", call, "..%d" % (i + 1))

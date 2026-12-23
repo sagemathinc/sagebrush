@@ -16,7 +16,7 @@ from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from .mask import MASKS, ColumnFrame, _call_text, column_frame, jumps
 from .frame import classed, columns, take, tibble_of
-from .rlang import OUTSIDE, RlangError
+from .rlang import OUTSIDE, RlangError, qualified_by
 from .tidyselect import Names, SelectError, select_columns
 
 # (the column each running function of across()'s was given, innermost last: cur_column()'s answer)
@@ -87,7 +87,9 @@ def _current(call, fn):
 
 
 def _calls(e, name):
-    return isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == name
+    """Whether e calls the function name, or dplyr::name."""
+    return isinstance(e, Lang) and (isinstance(e.fn, Sym) and e.fn.name == name or
+                                    qualified_by(e.fn, ("dplyr",)) and e.fn.args[1][1].name == name)
 
 
 def _assigned(e, inner=False):

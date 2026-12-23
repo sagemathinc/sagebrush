@@ -3,7 +3,9 @@
 them (rill-more), so Rill's start carries only the registry."""
 import collections
 
-from .eval import Callback, LazyArg, NotSupported, RError, _Literal, _Promise
+from .eval import (DATA_LOCAL_CALLS, DATASETS, PLAIN, SYNTAX_CALLS, Callback, LazyArg, NotSupported, RError, _AliasCall,
+                   _Literal, _Promise)
+from .fmt import deparse
 from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
 from .values import MISSING, Lang, RBuiltin, RVector, Sym, lgl, sym
 
@@ -28,7 +30,94 @@ def namespace(sess, name):
         sess.namespaces[name] = ns
         for key, f in ns.methods.items():
             sess.s3_methods[key] = f
+        # (its functions are the session's builtins once it is loaded, attached or not: pkg::name)
+        key = {n: name + "::" + n for n in ns.entries}
+        sess.builtins = _push(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
+        sess.formals = _push(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
+        sess.preflight = _push(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
     return ns
+
+
+# (the functions of Rill's that aren't base's, by R's package: catalog/rill/upstream.txt, test/rill-names.test.ts)
+HOMES = {n: package for package, names in {
+    "stats": """IQR aggregate as.formula cor cov dbinom dexp df dnorm dpois dt dunif fivenum formula lm mad median
+        model.frame model.matrix nextn pbinom pexp pf pnorm ppois printCoefmat pt punif qbinom qexp qf qnorm qpois qt
+        quantile qunif rnorm runif sd setNames terms var""",
+    "utils": "? data demo example head help help.search help.start read.csv str tail",
+    "graphics": """abline arrows axis barplot box boxplot curve hist lines mtext par points polygon rect segments text
+        title""",
+    "grDevices": "dev.off graphics.off nclass.Sturges"}.items() for n in names.split()}
+_SPECIAL = ("missing", "on.exit", "Recall", "ifelse", "tryCatch", "match.arg", "match.call")
+
+
+def _named(e, i):
+    a = e.args[i][1]
+    if isinstance(a, Sym):
+        return a.name
+    if isinstance(a, RVector) and a.type == "character" and len(a.data) == 1 and a.data[0]:
+        return a.data[0]
+    raise NotSupported("%s with something other than names" % e.fn.name)
+
+
+def qualified(sess, e, called=False):
+    """The value of pkg::name, which neither attaches the package nor prints its startup text.  In R 4.5.3 a name the
+    package doesn't export is an error, worded for base as a missing variable.  A name R has
+    and Rill doesn't is refused, and so is one of a package's own (pkg:::name) that isn't exported."""
+    from .r_names import NAMES
+    if len(e.args) != 2:
+        raise NotSupported("%s with these arguments" % e.fn.name)
+    package, name = _named(e, 0), _named(e, 1)
+    if package in OTHER_BASE:
+        raise NotSupported("package '%s'" % package)
+    if package in PACKAGES:
+        ns = namespace(sess, package)
+        if name in ns.values:
+            return ns.values[name]
+        if name not in ns.entries:
+            raise NotSupported("%s::%s" % (package, name))
+        return RBuiltin(package + "::" + name)
+    if package not in DEFAULT:
+        raise RError("there is no package called %s" % _quote(sess, package), PLAIN)
+    # (base's own tables, under any attached package's)
+    values = sess.values.maps[-1] if isinstance(sess.values, collections.ChainMap) else sess.values
+    known = name in values or name in sess.builtins or name in SYNTAX_CALLS or name in _SPECIAL
+    home = HOMES.get(name, "base") if known else "datasets" if name in DATASETS else None
+    if home == package or name == "plot" and package == "graphics":
+        if home == "datasets":
+            from . import datasets
+            v = datasets.value(name)
+            if v is None:
+                raise NotSupported("dataset '%s'" % name)
+            return v
+        if name in values:
+            return values[name]
+        if not called and (name in SYNTAX_CALLS or name in _SPECIAL and name != "ifelse"):
+            raise NotSupported("%s as a value" % deparse(e))
+        return RBuiltin(name)
+    if e.fn.name == ":::" or home is None and name in NAMES:
+        raise NotSupported(deparse(e))
+    if package == "base":
+        raise RError("object '%s' not found" % name)
+    raise RError("'%s' is not an exported object from 'namespace:%s'" % (name, package), PLAIN)
+
+
+def qualified_call(sess, e, konts):
+    """Start evaluating a call of pkg::name (Session._enter's way): base's syntax runs as itself."""
+    f = qualified(sess, e.fn, True)
+    if not isinstance(f, RBuiltin):
+        return sess._invoke(f, e, konts)
+    name = f.name
+    if sess.data_columns is not None and name in DATA_LOCAL_CALLS:
+        raise NotSupported("a model formula's variable that calls %s" % name)
+    if name == "function":
+        raise NotSupported("base::`function`")
+    if name in SYNTAX_CALLS:
+        sess.depth -= 1
+        return sess._enter(Lang(Sym(name), e.args), konts, True)
+    call = _AliasCall(name, e.args, "<Anonymous>", e)
+    if name in _SPECIAL:
+        return sess._closure_special(name, call, konts)
+    return sess._enter_builtin(name, call, konts)
 
 
 def s3_method(sess, generic, classes):
@@ -73,22 +162,18 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
         if not (quietly or quiet):
             text.append("Loading required package: %s\n" % d)
         text.append(attach(sess, d, quietly))
-    saved = (list(sess.attached), sess.builtins, sess.values, sess.formals, sess.preflight)
+    saved = (list(sess.attached), sess.values)
     done = False
     try:
         ns = namespace(sess, name)
         sess.attached.insert(0, name)
-        key = {n: name + "::" + n for n in ns.entries}
-        sess.builtins = _push(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
-        sess.formals = _push(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
-        sess.preflight = _push(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
-        sess.values = _push(sess.values, dict({n: RBuiltin(key[n]) for n in ns.entries}, **ns.values))
+        sess.values = _push(sess.values, dict({n: RBuiltin(name + "::" + n) for n in ns.entries}, **ns.values))
         startup = _text(sess, pkg.startup)
         conflicts = _text(sess, pkg.conflicts) if warn_conflicts else ""
         done = True
     finally:
         if not done:
-            sess.attached[:], sess.builtins, sess.values, sess.formals, sess.preflight = saved
+            sess.attached[:], sess.values = saved
     if not quiet:
         text.append(startup + conflicts)
     return "".join(text)

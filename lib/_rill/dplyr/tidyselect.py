@@ -13,6 +13,7 @@ The first argument being an exclusion starts from every column, as tidyselect do
 import math
 import re
 
+from .rlang import qualified_by
 from ..eval import NotSupported, RError
 from ..fmt import deparse
 from ..rregex import translate
@@ -40,6 +41,9 @@ def _missing_column(name):
 
 
 def _fn_name(e):
+    """The function a call names, dplyr's and tidyselect's own by their own name (dplyr::where(...))."""
+    if isinstance(e, Lang) and qualified_by(e.fn, ("dplyr", "tidyselect")):
+        return e.fn.args[1][1].name
     return e.fn.name if isinstance(e, Lang) and isinstance(e.fn, Sym) else None
 
 

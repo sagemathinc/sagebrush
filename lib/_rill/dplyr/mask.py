@@ -19,7 +19,7 @@ from ..eval import (UNFORCED, EnvFrame, NotSupported, RError, _dot_index, _Liter
 from ..fmt import deparse, deparse_lines, deparse_symbol, syntactic, width
 from ..values import NULL, Lang, RClosure, RList, RVector, Sym
 from ..withdata import EVAL_CALL
-from .rlang import OUTSIDE, RlangError
+from .rlang import OUTSIDE, RlangError, called_as
 
 
 class Mask:
@@ -254,10 +254,19 @@ def _injected(sess, expr):
     return _walk(expr, f)
 
 
+def _written(call):
+    """A builtin's call as the program wrote it, if that names the function: g("a") for g <- mean, base::log(-1)."""
+    shown = getattr(call, "shown", None)
+    return shown if shown is not None and (isinstance(shown.fn, Sym) or _package_function(shown.fn)) else call
+
+
 def _call_text(call):
     """A failing call as rlang names it after "Caused by error in" (dplyr 1.2.1): f() for a function's, whatever its
     arguments, if (x) ... for an if, an operator's or an index's whole."""
+    call = _written(call)
     fn = call.fn.name if isinstance(call.fn, Sym) else None
+    if _package_function(call.fn):
+        return deparse(call.fn) + "()"
     if fn == "if":
         return "if (%s) ..." % deparse(call.args[0][1])
     if fn is not None and syntactic(fn):
@@ -363,7 +372,8 @@ class Columns(dict):
                 name = getattr(c.fn, "name", "").split("::")[-1]
                 if name in _NAMED:
                     # (a copy, which the renaming of a method's own warnings doesn't reach)
-                    return Lang(Sym(name), c.args)
+                    c = _written(c)
+                    return Lang(c.fn if _package_function(c.fn) else Sym(c.fn.name.split("::")[-1]), c.args)
                 if name not in _UNNAMED and name not in PRIMITIVES:
                     return EVAL_CALL
         return EVAL_CALL
@@ -391,7 +401,7 @@ def _filled(sess, text, less=0):
     return "\n".join(lines)
 
 
-def _hold(sess, seen, verb, name, expr, group):
+def _hold(sess, seen, verb, name, expr, group, call):
     """The warnings raised since `seen` by the argument just evaluated, taken for one_warning().  One raised by no
     function of the argument's own has no call: R names dplyr's internals there."""
     outside = sess._context_call()
@@ -402,7 +412,7 @@ def _hold(sess, seen, verb, name, expr, group):
         return
     del sess.warnings[seen:]
     arg = argument_text(name, expr)
-    warned += [(verb, arg, group, "" if c is None else _shown_call(c), m) for c, m in raised]
+    warned += [(called_as(call, verb), arg, group, "" if c is None else _shown_call(c), m) for c, m in raised]
 
 
 def _shown_call(call):
@@ -451,6 +461,21 @@ def _in_mask(sess, mask, expr, verb):
         sess.scopes.pop()
 
 
+def _unattached(expr, name, verb):
+    """expr where dplyr isn't attached, dplyr::mutate(d, across(x, f)): the verbs know an unnamed argument's own
+    across(), if_any() and if_all(), and pick() anywhere, without it; filter() and arrange() don't know across()
+    (dplyr 1.2.1)."""
+    def f(e):
+        return Lang(DPLYR_PICK, e.args) if isinstance(e.fn, Sym) and e.fn.name == "pick" else None
+    if name is None and isinstance(expr, Lang) and isinstance(expr.fn, Sym) and (
+            expr.fn.name in ("if_any", "if_all") or expr.fn.name == "across" and verb not in ("filter", "arrange")):
+        return Lang(Lang(Sym("::"), [(None, Sym("dplyr")), (None, expr.fn)]), expr.args)
+    return _walk(expr, f)
+
+
+DPLYR_PICK = Lang(Sym("::"), [(None, Sym("dplyr")), (None, Sym("pick"))])
+
+
 def jumps(sess, expr, known=True):
     """expr's value, where a break, next or return that would leave the verb's argument is R's error (refused where
     R's call in it isn't known)."""
@@ -476,6 +501,8 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
             sess.frame = frame
     # (what across() reads: dplyr takes an unnamed one apart, and calls the functions of any other)
     mask.expr, mask.verb = expr if argname is None else None, verb
+    if verb is not None and "dplyr" not in sess.attached:
+        expr = _unattached(expr, argname, verb)
     try:
         # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
@@ -492,7 +519,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
             SIZES.pop()
             MASKS.pop()
         if len(sess.warnings) > seen:
-            _hold(sess, seen, verb, argname, expr, group)
+            _hold(sess, seen, verb, argname, expr, group, call)
         return v
     except RlangError as err:
         if verb is None or err.message == OUTSIDE:
