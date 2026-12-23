@@ -1888,6 +1888,7 @@ PREFLIGHT["sub"] = _preflight_pattern
 PREFLIGHT["gsub"] = _preflight_pattern
 PREFLIGHT["regexpr"] = _preflight_pattern
 PREFLIGHT["gregexpr"] = _preflight_pattern
+PREFLIGHT["regexec"] = _preflight_pattern
 PREFLIGHT["strsplit"] = _preflight_pattern
 
 # ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
@@ -1919,6 +1920,8 @@ def _lazy(module, name):
             from .apply import ENTRIES
         elif module == "graphics":
             from .graphics import ENTRIES
+        elif module == "plots":
+            from .plots import ENTRIES
         elif module == "pretty":
             from .pretty import ENTRIES
         elif module == "models":
@@ -2058,6 +2061,15 @@ curve_g = _lazy("graphics", "curve")
 hist_g = _lazy("graphics", "hist")
 barplot_g = _lazy("graphics", "barplot")
 boxplot_g = _lazy("graphics", "boxplot")
+legend_g = _lazy("plots", "legend")
+layout_g = _lazy("graphics", "layout")
+matplot_g = _lazy("plots", "matplot")
+matlines_g = _lazy("plots", "matlines")
+matpoints_g = _lazy("plots", "matpoints")
+ppoints_g = _lazy("plots", "ppoints")
+qqnorm_g = _lazy("plots", "qqnorm")
+qqline_g = _lazy("plots", "qqline")
+qqplot_g = _lazy("plots", "qqplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -2349,11 +2361,22 @@ FORMALS = {
     # (plot is R's generic: only x is evaluated before dispatch (eval.LAZY_DOTS), the rest reaching graphics.plot
     # unevaluated; plot.default's formals (PLOT_DEFAULT) are matched once x is known not to be an object another
     # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
-    "plot": Closure("x", DOTS, required=("x",)),
+    # (x's absence is plot()'s to report: plot(formula = y ~ x) has none)
+    "plot": Closure("x", DOTS),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
     # (Q7: the graphics functions' formals, as their help pages give them)
+    "layout": Closure("mat", "widths", "heights", "respect", required=("mat",)),
+    "legend": Closure("x", "y", "legend", "fill", "col", "border", "lty", "lwd", "pch", "angle", "density",
+                      "bty", "bg", "box.lwd", "box.lty", "box.col", "pt.bg", "cex", "pt.cex", "pt.lwd", "xjust",
+                      "yjust", "x.intersp", "y.intersp", "adj", "text.width", "text.col", "text.font", "merge",
+                      "trace", "plot", "ncol", "horiz", "title", "inset", "xpd", "title.col", "title.adj",
+                      "title.cex", "title.font", "seg.len"),
+    "matplot": Closure("x", "y", "type", "lty", "lwd", "lend", "pch", "col", "cex", "bg", "xlab", "ylab",
+                       "xlim", "ylim", "log", DOTS, "add", "verbose"),
+    "matpoints": Closure("x", "y", "type", "lty", "lwd", "pch", "col", DOTS),
+    "matlines": Closure("x", "y", "type", "lty", "lwd", "pch", "col", DOTS),
     "par": Closure(DOTS, "no.readonly"),
     "dev.off": Closure("which"),
     "graphics.off": Closure(),
@@ -2381,6 +2404,10 @@ FORMALS = {
                        "args.legend", DOTS, required=("height",)),
     "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
                        "log", "pars", "ann", "horizontal", "add", "at", "data"),
+    "ppoints": Closure("n", "a", required=("n",)),
+    "qqnorm": Closure("y", "ylim", "main", "xlab", "ylab", "plot.it", "datax", DOTS, required=("y",)),
+    "qqline": Closure("y", "datax", "distribution", "probs", "qtype", DOTS, required=("y",)),
+    "qqplot": Closure("x", "y", "plot.it", "xlab", "ylab", DOTS, "conf.level", "conf.args", required=("x", "y")),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -3008,6 +3035,11 @@ BUILTINS["plot"] = plot_
 BUILTINS["points"] = points_
 BUILTINS["lines"] = lines_
 BUILTINS["abline"] = abline_
+BUILTINS["legend"] = legend_g
+BUILTINS["layout"] = layout_g
+BUILTINS["matplot"] = matplot_g
+BUILTINS["matlines"] = matlines_g
+BUILTINS["matpoints"] = matpoints_g
 BUILTINS["par"] = par_g
 BUILTINS["dev.off"] = dev_off_g
 BUILTINS["graphics.off"] = graphics_off_g
@@ -3024,6 +3056,10 @@ BUILTINS["curve"] = curve_g
 BUILTINS["hist"] = hist_g
 BUILTINS["barplot"] = barplot_g
 BUILTINS["boxplot"] = boxplot_g
+BUILTINS["ppoints"] = ppoints_g
+BUILTINS["qqnorm"] = qqnorm_g
+BUILTINS["qqline"] = qqline_g
+BUILTINS["qqplot"] = qqplot_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -3062,7 +3098,9 @@ sub_ = _lazy("textfns", "sub")
 gsub_ = _lazy("textfns", "gsub")
 regexpr_ = _lazy("textfns", "regexpr")
 gregexpr_ = _lazy("textfns", "gregexpr")
+regexec_ = _lazy("textfns", "regexec")
 regmatches_ = _lazy("textfns", "regmatches")
+regmatches_assign_ = _lazy("textfns", "regmatches<-")
 strsplit_ = _lazy("textfns", "strsplit")
 BUILTINS["strrep"] = strrep_
 BUILTINS["chartr"] = chartr_
@@ -3073,7 +3111,9 @@ BUILTINS["sub"] = sub_
 BUILTINS["gsub"] = gsub_
 BUILTINS["regexpr"] = regexpr_
 BUILTINS["gregexpr"] = gregexpr_
+BUILTINS["regexec"] = regexec_
 BUILTINS["regmatches"] = regmatches_
+BUILTINS["regmatches<-"] = regmatches_assign_
 BUILTINS["strsplit"] = strsplit_
 FORMALS["strrep"] = Closure("x", "times", required=("x", "times"))
 FORMALS["chartr"] = Closure("old", "new", "x", required=("x", "old", "new"))
@@ -3087,6 +3127,8 @@ FORMALS["gsub"] = Closure("pattern", "replacement", "x", "ignore.case", "perl", 
                           required=("x", "pattern", "replacement"))
 FORMALS["regexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
 FORMALS["gregexpr"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regexec"] = Closure("pattern", "text", "ignore.case", "perl", "fixed", "useBytes", required=("text", "pattern"))
+FORMALS["regmatches<-"] = Closure("x", "m", "invert", "value", required=("x", "m", "value"))
 FORMALS["regmatches"] = Closure("x", "m", "invert", required=("x", "m"))
 FORMALS["strsplit"] = Closure("x", "split", "fixed", "perl", "useBytes", required=("x", "split"))
 # A3 calendar values (dates.py, rill-more)
@@ -3378,8 +3420,8 @@ TABLE_BUILTINS = frozenset((
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
     "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
-    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
-    "barplot"))
+    # (bars for counts, the midpoints R 4.5.3 returns, or plot.table for a one-way table)
+    "barplot", "plot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; arrays.check_builtin refuses the rest)

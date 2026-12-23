@@ -100,6 +100,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
+    if (path === "_rill/plots.py") return "rill-plots";
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     if (/^_rill\/(textfns|regex|rxsame)\.py$/.test(path)) return "rill-text"; // grepl, sub, gsub, strsplit, strtoi, ...: regular expressions
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
