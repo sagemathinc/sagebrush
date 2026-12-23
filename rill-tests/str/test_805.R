@@ -34,3 +34,14 @@ gsub("^(a|ab)|b(c|cd)", "-", "abbcdab", perl = TRUE); gsub("(?:^a|\\bb+)+c?", "-
 sub("(b|c|cc)(b|c|cc)", "-", "bccc"); regexpr("(b|c|cc)(b|c|cc)", "bccc")
 #-- follow-first-start-kept
 sub("(b|c|cc)(b|c|cc)", "-", "bccc", perl = TRUE); sub("(b|c|cc)(b|c|cc)", "-", "bc"); sub("(b|c)(b|c)", "-", "bccc")
+#-- follow-wide-repeat
+# (each of 200 repeats can be empty: many ways open at once, on a long text)
+x <- paste(rep(letters, 2000), collapse = "")
+grepl("([a-z]?){200}x", x)
+grepl("([a-z]?){200}X", x)
+#-- follow-many-kinds
+# (many different characters, none in a set of its own)
+x <- "一丁丂七丄丅丆万丈三上下丌不与丏丐丑丒专且丕世丗丘丙业丛东丝丞丟丠両丢丣两严並丧丨丩个丫丬中丮丯丰丱串丳临丵丶丷丸丹为主"
+sub("(.|..)*x", "-", paste0(x, "x!"), perl = TRUE)
+grepl("(.|..)*y", x)
+regexpr("(.|..)*x", paste0(x, "x!", x), perl = TRUE)[1]

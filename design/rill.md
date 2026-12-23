@@ -261,7 +261,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | base graphics, `_rill/graphics.py` | `rill-graphics` |
   | legends, matrix, factor, table, formula and quantile plots, `_rill/plots.py` | `rill-plots` |
   | vector operations (sort, order, which, range, cumsum, `%in%`, any, all, gl): `_rill/vecops.py`, `_rill/gl.py` | `rill-vectors` |
-  | text functions and regular expressions (grepl, sub, gsub, strsplit, strtoi, chartr): `_rill/textfns.py`, `_rill/regex.py`, `_rill/rxfollow.py`, `_rill/rxsame.py` | `rill-text` |
+  | text functions and regular expressions (grepl, sub, gsub, strsplit, strtoi, chartr): `_rill/textfns.py`, `_rill/regex.py`, `_rill/rxfollow.py`, `_rill/rxread.py`, `_rill/rxsame.py` | `rill-text` |
   | `seq` and `rep` in full, and the rare forms of `stop`, `[[`, `complex` and lengths: `_rill/seqs.py`, `_rill/rare.py` | `rill-seqs` |
   | grouping (split, tapply, by, ave, rowsum, interaction), `_rill/group.py` | `rill-group` |
   | what works on data frames (cbind, rbind, merge, stack, expand.grid, `[<-`, within, all.equal): `_rill/dfbind.py`, `dfops.py`, `dfassign.py`, `merge.py`, `alleq.py` | `rill-df` |

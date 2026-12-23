@@ -1055,9 +1055,9 @@ class Followed(Regex):
 
 def _follower(tree, perl, texts, share, what):
     """Rill's own matcher for tree, and what it keeps, in bytes."""
-    from .rxfollow import HELD_BYTES, Follower
+    from .rxfollow import HELD_BYTES, Follower, text_bytes
     return (Follower(_uncaptured(tree), perl, share, what),
-            HELD_BYTES // share + max((len(s) for s in texts if s), default=0) + 100)
+            HELD_BYTES // share + max((text_bytes(s) for s in texts if s), default=100))
 
 
 def _follows(tree, fn, perl):
@@ -1067,10 +1067,10 @@ def _follows(tree, fn, perl):
         return False  # (each search is of the rest of the text as a text of its own: Follower.search has the whole one)
     for n in _walk(tree):
         if n[0] == "look" or n[0] == "rep" and (n[4] and not perl or n[3] != 1 and perl and _empty(n[1])):
-            return False  # (a turn that takes nothing ends perl's repeat, which the automaton doesn't show)
-    from .rxfollow import _Automaton  # (loaded only where it is needed)
+            return False  # (perl's repeats of what can match nothing are left out here)
+    from .rxread import readable  # (loaded only where it is needed)
     try:
-        _Automaton(tree)
+        readable(tree)
     except _Costly:
         return False
     return True
