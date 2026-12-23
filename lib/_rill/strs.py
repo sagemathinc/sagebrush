@@ -489,8 +489,8 @@ def _factor_bound(f, depth):
     for l in lev:
         if chars > LINE_WORDS and used >= LEVEL_BUDGET:
             break
-        chars += 3 + ESCAPED * len(l)
-        used += fmt.width(l) + 3
+        chars += 3 + ESCAPED * len(l or "NA")
+        used += fmt.width(l) + 3 if l is not None else 3
     extra = _names_bound(f, depth)
     return (2 if extra else 1), chars + 10 * (VALUE_WIDTH + 1) + extra
 

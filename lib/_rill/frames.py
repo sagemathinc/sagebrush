@@ -447,7 +447,7 @@ def print_need(df, quote=False):
             # (each cell one of the levels, or <NA>)
             cw = 4
             for l in f.levels_of(col):
-                cw = max(cw, ESCAPE_BOUND * len(l))
+                cw = max(cw, ESCAPE_BOUND * len(l or ""))
             chars += cw * n
         elif col.type == "character":
             cw = 0
