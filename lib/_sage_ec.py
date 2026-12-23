@@ -639,31 +639,27 @@ def _periods(a):
     return w1, w2, (e1,)
 
 
-def _gauss_legendre(f, lo, hi, n=20):
-    # nodes and weights for n = 20 (computed once)
-    global _GL
-    try:
-        nodes = _GL
-    except NameError:
-        nodes = None
-    if nodes is None:
-        xs = []
-        for i in range(1, n + 1):
-            x = _m.cos(_m.pi * (i - 0.25) / (n + 0.5))
-            for _ in range(100):
-                p0, p1 = 1.0, x
-                for k in range(2, n + 1):
-                    p0, p1 = p1, ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
-                dp = n * (x * p1 - p0) / (x * x - 1)
-                dx = p1 / dp
-                x -= dx
-                if abs(dx) < 1e-16:
-                    break
-            xs.append((x, 2 / ((1 - x * x) * dp * dp)))
-        _GL = xs
-        nodes = xs
+# The 20-point Gauss-Legendre rule: each positive node with its weight; the
+# negative ones have the same weights (scripts/gen-gauss-legendre.py computes
+# them from the definition).
+_GAUSS20 = (
+    (0.9931285991850949, 0.017614007139152118),
+    (0.9639719272779138, 0.04060142980038694),
+    (0.912234428251326, 0.06267204833410907),
+    (0.8391169718222188, 0.08327674157670475),
+    (0.7463319064601508, 0.10193011981724044),
+    (0.636053680726515, 0.11819453196151841),
+    (0.5108670019508271, 0.13168863844917664),
+    (0.37370608871541955, 0.14209610931838204),
+    (0.22778585114164507, 0.14917298647260374),
+    (0.07652652113349734, 0.15275338713072584),
+)
+
+
+def _gauss_legendre(f, lo, hi):
+    """The integral of f from lo to hi by the 20-point Gauss-Legendre rule."""
     m, h = (lo + hi) / 2, (hi - lo) / 2
-    return h * sum(w * f(m + h * x) for x, w in nodes)
+    return h * (sum(w * f(m + h * x) for x, w in _GAUSS20) + sum(w * f(m - h * x) for x, w in reversed(_GAUSS20)))
 
 
 def _integrate(f, lo, hi, tol=None, depth=0, whole=None):
