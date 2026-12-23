@@ -147,6 +147,14 @@ try {
   await go(`${origin}/agents/?speed=20&chat=${id}`);
   ok("HC-reload", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 5000), "a reload on it: the chat is there", { log: await ev(log), who: await ev(who) });
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  // (while a turn runs, Enter steers it where its agent takes that: into that turn, not after it)
+  const before0 = await ev(`document.querySelectorAll("#log .turn").length`);
+  await say("slow to be steered");
+  const steers = await seen(`document.querySelector("#send").textContent === "Steer"`, 5000);
+  await say("this way");
+  await seen(`${turns(before0 + 1)} && /this way/.test(${log})`, 15000);
+  const steered = (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "this way").map((e) => e.params);
+  ok("HC-steer", steers && steered.length === 1 && steered[0].steer === true && await ev(turns(before0 + 1)), "sent while a turn runs: steered into that turn, as Send says, no turn of its own", { steers, steered, log: await ev(log) });
   await say("slow one");
   ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
   await click("#stop");
@@ -169,7 +177,7 @@ try {
   ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
   H = startHost({ ...hostOpts, port: hostPort });
   await box(); await enter();
-  ok("HC-again", await seen(`${turns(4)} && /while away/.test(${log})`, 25000), "started again: the same text goes, once", await ev(log));
+  ok("HC-again", await seen(`${turns(5)} && /while away/.test(${log})`, 25000), "started again: the same text goes, once", await ev(log));
   ok("HC-once", (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "while away").length === 1, "…and the host has it once");
 
   // ---- the classic UI: none of it, with the host still paired

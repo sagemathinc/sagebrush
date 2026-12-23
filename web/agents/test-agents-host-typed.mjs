@@ -181,9 +181,12 @@ try {
   await say("made once");
   await seen(`/Not sent/.test(document.body.innerText) && /made once/.test(${inBox})`, 8000);
   ok("HT-create-back", /made once/.test(await ev(inBox)), "a new chat the host didn't answer for: its words back in the box", await ev(inBox));
+  const firstId = await ev(`[...Object.values(sessionStorage)].flatMap((v) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } }).find((x) => x?.sent?.text === "made once")?.sent.id`);
   await box(); await enter();
   const C = await made();
   ok("HT-create-once", chatsThere() === n0 + 1 && said(C).join("|") === "made once", "…sent again: the one chat, its message once", { n0, now: chatsThere(), said: said(C) });
+  const sentC = (H.chats.get(C)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message").map((e) => e.params);
+  ok("HT-create-id", !!firstId && sentC[0]?.id === firstId, "…as the message it was the first time, by its id: a host that had it then would know it", { firstId, sent: sentC });
 
   // ---- a new chat with words in its box: kept as another is opened, and over a reload
   await newThere();

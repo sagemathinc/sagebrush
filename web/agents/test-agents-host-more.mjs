@@ -342,6 +342,24 @@ try {
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(1500);
   ok("HM-own-file", opened && said2 && back && clicked && await seen(local, 5000), "a file of this browser beside a host's chat: it's shown, after another message, another chat and a reload too", { opened, said: said2, back, clicked, pane: await ev(pane) });
 
+  // ---- a file the agent there made, of the same name as this browser's, the page loaded before the host has said which
+  //      folder its agents work in: never this browser's file
+  await newThere();
+  await say("tool example.txt");
+  const theirs = `/written by the stub: example\\.txt/.test(${pane})`;
+  await until(theirs, 15000); await sleep(1500);
+  const F1 = await shownId();
+  let tell; const told = new Promise((r) => (tell = r)); let asked = 0;
+  at["chat.list"] = async () => { asked++; await told; };
+  // (nor does this browser have the chat kept, with its files where they are: only that it's in the host's list)
+  await ev(`new Promise((done) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const names = [...q.result.objectStoreNames], t = q.result.transaction(names, "readwrite"); for (const n of names) t.objectStore(n).clear(); t.oncomplete = () => { q.result.close(); done(true); }; }; })`);
+  await go(`${origin}/agents/?speed=20&chat=${F1}`);
+  await until(`/tool example\\.txt/.test(${log})`, 15000);
+  await until(`!!document.querySelector("#log [data-artifact]")`, 8000); await click("#log [data-artifact]");
+  let wrong = false; for (let i = 0; i < 20; i++) { wrong ||= await ev(`/LOCAL CONTENT/.test(${pane})`); await sleep(100); }
+  const early2 = await ev(pane); tell(); delete at["chat.list"];
+  ok("HM-same-name", asked > 0 && !wrong && await seen(theirs, 10000) && !(await ev(`/LOCAL CONTENT/.test(${pane})`)), "a file the agent on the host made, of a name this browser has too, before the host has said its folder: never this browser's, and the host's once it has", { asked, wrong, early: early2, pane: await ev(pane) });
+
   // ---- a file beside a chat there, typed in while the host is away, and the host forgotten
   writeFileSync(join(home, "notes.txt"), "first line\n");
   await go(`${origin}/agents/?speed=20&chat=${A}`);
