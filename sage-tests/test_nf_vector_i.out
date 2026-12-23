@@ -213,3 +213,6 @@ I [(True, True, False, False, False, False), (True, True, False, False, False, F
 1 [(False, True, False, True, False, True), (False, True, False, True, False, True)]
 1 [(False, True, False, True, False, True), (False, True, False, True, False, True)]
 -3 [(True, True, False, False, False, True), (True, True, False, False, False, True)]
+True False [a, -a] [a, a + 1, 0, -a] -a True
+True False [a, -a] [a, a + 1, 0, -a] -a True
+False True [-a, a] [-a, 0, a, a + 1] a False

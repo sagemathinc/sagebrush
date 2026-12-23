@@ -74,3 +74,8 @@ for f, e in ((x^2 - x - 1, (1 - sqrt(5))/2), (2*x^2 + 2*x - 1, (-1 - sqrt(3))/2)
     print(len({a, -a, a + 1}), hash(a) == hash(a + 0), len({a, a.parent()(1), 1}))
 for z in (QQbar(I), QQbar(1), AA(1), AA(-3)):
     print(z, [(bool(z < o), bool(z <= o), bool(z > o), bool(z >= o), bool(o < z), bool(o >= z)) for o in (1^I, 1^(I/2))])
+
+# the order follows the embedding (for the symbolic root -sqrt(2), test/sage-deviations.test.ts)
+for e in (AA(-sqrt(2)), RR(-1.4), sqrt(2)):
+    a = QuadraticField(2, 'a', embedding=e).gen()
+    print(a < 0, a > 0, sorted([a, -a]), sorted([-a, a, 0*a, a + 1]), max(a, -a), 3*a < -4)

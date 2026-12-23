@@ -88,10 +88,12 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "show(lambda: GF(65536, 'a')(['1', SR(QQ(1)/3)]))",
     "z = var('z'); assume(0 < z)",
     "show(lambda: z.is_real())",
+    "a = QuadraticField(2, 'a', embedding=-sqrt(2)).gen()",
+    "show(lambda: (a < 0, sorted([a, -a])))",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False"]; // Sage 10.10's lines
-  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True"];
+  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False", "(False, [-a, a])"]; // Sage 10.10's lines
+  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True", "(True, [a, -a])"];
   assert.deepEqual(out.trim().split("\n"), sagebrush);
   // (every line differs from Sage's but the cardinality, which shows that the set is empty in both)
   assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);

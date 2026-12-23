@@ -503,6 +503,7 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `GF(7)['x']({1: 2^63})` and `Zmod(8)['x']({1: 10^30})` | `OverflowError` | `x` and `0` | $2^{63} = 8^{21} \equiv 1 \pmod 7$, and $8$ divides $10^{30}$ |
 | `GF(65536, 'a')(['1', SR(QQ(1)/3)])` | `TypeError` | `a + 1` | $1/3 = 1$ in characteristic 2 |
 | `x = var('x'); assume(0 < x); x.is_real()` | `False` | `True` | Only a real number is greater than 0; Sage gives `True` for `assume(x > 0)` |
+| `a = QuadraticField(2, 'a', embedding=-sqrt(2)).gen(); a < 0, sorted([a, -a])` | `(False, [-a, a])` | `(True, [a, -a])` | The order follows the number: $a = -\sqrt 2 < 0$; Sage gives this too for `embedding=AA(-sqrt(2))` |
 
 In one case both answers are right. The Jordan form of `[[u, 1], [0, -u]]` with $u^2 = 2$, over a relative extension of
 $\mathbb{Q}(u)$, is diagonal; Sage lists the block of $-u$ first and Sagebrush that of $u$. The order of the blocks
