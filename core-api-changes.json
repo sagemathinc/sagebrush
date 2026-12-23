@@ -445,6 +445,356 @@
    "upstream": "SciPy 1.18.1",
    "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
    "pr": 22474
+  },
+  {
+   "name": "numpy.ufunc.accumulate",
+   "old": "(self, a, axis=, dtype=, out=)",
+   "new": "(self, a, axis=, dtype=, *args=, **kw=)",
+   "reason": "NumPy 2.5.1 accepts Ellipsis and output tuples only by keyword. Capture the positional tail before binding out to distinguish these calls. Valid positional and keyword arguments still bind as before.",
+   "pr": 20760
+  },
+  {
+   "name": "numpy.ufunc.reduce",
+   "old": "(self, a, axis=, dtype=, out=, keepdims=, initial=, where=)",
+   "new": "(self, a, axis=, dtype=, *args=, **kw=)",
+   "reason": "NumPy 2.5.1 accepts Ellipsis and output tuples only by keyword. Capture the positional tail before binding out, keepdims, initial and where. Valid positional and keyword arguments still bind as before.",
+   "pr": 20760
+  },
+  {
+   "name": "numpy.empty_like",
+   "old": "(a, dtype=, order=, subok=, shape=)",
+   "new": "(prototype, dtype=, order=, subok=, shape=, *, device=)",
+   "reason": "The signature matches NumPy 2.5.1's empty_like(prototype, dtype=None, order='K', subok=True, shape=None, *, device=None), and since a= was never a NumPy keyword for empty_like, no NumPy-valid call changes meaning.",
+   "pr": 20917
+  },
+  {
+   "name": "numpy.bool.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.bool_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.byte.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.cdouble.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.character.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complex128.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complex64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complex_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complexfloating.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.csingle.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.double.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.flexible.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float16.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float32.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.floating.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.generic.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.half.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.inexact.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int16.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int32.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int8.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.intc.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.integer.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.intp.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.long.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.longlong.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.number.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.object_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.short.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.signedinteger.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.single.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.str_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.ubyte.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint16.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint32.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint8.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uintc.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uintp.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.ulonglong.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.unsignedinteger.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.ushort.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
   }
  ]
 }
