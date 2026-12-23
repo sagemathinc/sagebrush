@@ -27,8 +27,8 @@ export type OpenModelOptions = {
   dir(chat: string): string;
   /** the conversation's tools for a model (strict or not; the reaches the person allowed it), and what it's told of them */
   tools(chat: string, strict: boolean, m: ModelEntry): { tools: Tools; specs: ToolSpec[] };
-  /** the host's standing instructions to its agents */
-  standing: string;
+  /** the host's standing instructions to its agents, or what makes them for a model with these tools */
+  standing: string | ((tools: ReadonlySet<string>) => string);
   hostName: string;
   /** whether this model is strict now (its own choice, and the host's) */
   strict(m: ModelEntry): boolean;
@@ -100,6 +100,8 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
 }
 
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
+/** a message sent into a running turn; read: told once the model has it (turn.ts) */
+type Steer = { text: string; read?: () => void };
 type TurnState = { ended: boolean; dropped: boolean; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
@@ -143,9 +145,9 @@ export class OpenModelDriver {
     for (const t of [...this.live]) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
   }
 
-  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string): Turn {
     const ac = new AbortController();
-    const steers: string[] = [];
+    const steers: Steer[] = [];
     let finish!: (o: string) => void, began = false;
     const done = new Promise<string>((r) => (finish = r));
     let freeSlot!: () => void;
@@ -184,13 +186,17 @@ export class OpenModelDriver {
       get ended() { return t.ended; },
       limited: false,
       canSteer: () => !(t.ended || !began),
-      steer: (text: string) => { if (t.ended || !began) return false; steers.push(text); return true; },
+      steer: (text: string, read?: () => void) => { if (t.ended || !began) return false; steers.push({ text, read }); return true; },
       interrupt: () => { if (t.ended) return; ac.abort(); t.end("interrupted"); },
       done,
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: string[], modelId?: string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string): Promise<void> {
+    // (steers taken into the next request: the model has them once it answers that one)
+    let went: Steer[] = [];
+    const take = () => { const l = steers.splice(0); went.push(...l); return l.map((x) => x.text); };
+    const heard = () => { if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
@@ -210,7 +216,7 @@ export class OpenModelDriver {
     const given = this.o.tools(chat, strict, m), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
-    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: this.o.standing, small: isSmall(m), strict });
+    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
     let runs = 0, tin = 0, tout = 0, cost = 0, prefillMs = 0, decodeMs = 0, inSp = 0, outSp = 0;
     const msgId = (turn: number) => `om${runs}-${turn}-${turnId.slice(-6)}`;
@@ -246,12 +252,13 @@ export class OpenModelDriver {
         const r = await runAgentPi(spec, tools, text, {
           maxSteps: this.o.maxSteps ?? 50, maxTokens: 2048, temperature: 0, signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
-          steer: () => steers.splice(0),
-          onText: (turn, delta) => say(msgId(turn), delta),
+          steer: take,
+          onText: (turn, delta) => { heard(); say(msgId(turn), delta); },
           onRetract: (turn) => { const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
           onSpeed: (s) => { inSp += s.input; outSp += s.output; prefillMs += s.prefillMs; decodeMs += s.decodeMs; },
           onCall: (s) => {
             if (!s.tool) return;
+            heard();
             flush();
             const id = `oc${randomBytes(4).toString("hex")}`;
             calls.set(s, { id, at: Date.now() });
@@ -268,8 +275,8 @@ export class OpenModelDriver {
         tin += r.tokensIn; tout += r.tokensOut; cost += r.cost;
         session = r.session;
         // (the person's words after the model's last step: answered in this turn too, the session going on; also after
-        //  a step cap, so a message said "delivered" is never dropped)
-        if ((r.stop === "final" || r.stop === "cap") && steers.length && !t.ac.signal.aborted) { text = steers.splice(0).join("\n\n"); continue; }
+        //  a step cap, or the guard that stops a model going in circles, so a message said "delivered" is never dropped)
+        if ((r.stop === "final" || r.stop === "cap" || r.stop === "stuck") && steers.length && !t.ac.signal.aborted) { text = take().join("\n\n"); continue; }
         emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}) }, ...(decodeMs > 0 || prefillMs > 0 ? { speed: { input_tps: prefillMs > 0 ? inSp / (prefillMs / 1000) : null, output_tps: decodeMs > 0 ? outSp / (decodeMs / 1000) : null } } : {}) });
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)

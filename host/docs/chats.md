@@ -35,7 +35,9 @@ conversations open as usual.
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran.
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran. Then,
+  of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
+  note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own.
 
@@ -57,8 +59,8 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
   like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
   fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
   finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
-- or else is queued (`queued`). Queued messages run together as the next turn when this one ends, before anything
-  sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
+- or else is queued (`queued`). Queued messages run together as the next turn when this one ends (one of Claude
+  Code's own commands, `/compact`, in a turn of its own: its line has `command`), before anything sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
