@@ -13,5 +13,10 @@
   "class": "coverage",
   "owner": "Sage interval and ball arithmetic",
   "reason": "The symbolic engine cannot serialize an enclosure as an exact coefficient unless it is a finite point."
+ },
+ "lib/_sage_expr_enclosure.py :: _around :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "a symbolic constant that is not real has no value in a real interval or ball field: it is converted to the complex field of the same precision instead; a second refusal is passed on"
  }
 }

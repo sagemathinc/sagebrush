@@ -34,8 +34,8 @@ class _EnclosureConstant(_EnclosureAtom):
     EXAMPLES::
 
         sage: v = RIF(3, 4) + pi; w = sqrt(2)*RIF(3, 4)
-        sage: 6 < RIF(v).lower(), 4 < w, bool(v > 6), hash(w) == hash(w)
-        (True, 4 < 5.?, True, True)
+        sage: 6 < RIF(v).lower(), bool(4 < w), bool(v > 6), hash(w) == hash(w)
+        (True, True, True, True)
         sage: RIF(sin(SR(RIF(1, 1.5)))).lower() > 0.84
         True
     """
