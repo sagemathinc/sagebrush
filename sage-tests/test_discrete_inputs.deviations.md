@@ -30,3 +30,6 @@ Rows left out of test_discrete_inputs.sage, with the reason.
   prints `Partitions of the integer -1`.
 - `SymmetricGroup(n).orbit(i)` lists the orbit in increasing order; Sage lists it as it was found, from i on. The orbit
   is the same set.
+- A count that would need more than a quarter of the memory (`Partitions(10^12, length=5).cardinality()`,
+  `stirling_number1(10^9, 5*10^8)`) is refused with a MemoryError before it is begun; Sage computes on.
+- `Mod(1, 9) < GF(9, 'a').gen()` and comparing a vector over GF(4) with one over GF(8) are TypeErrors; Sage compares them.

@@ -2556,6 +2556,8 @@ class LinearRankMetricCode(AbstractLinearCode):
         self._dimension = r
         p = int(F.characteristic())
         self._sub = sub_field or _sa().GF(p)
+        if not self._sub.is_finite():
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         q = int(self._sub.order())
         Q = int(F.order())
         m = 0

@@ -461,3 +461,44 @@
 454 [962594487, 602288361, 945652460, 702608248, 596728287, 306700577, 335696542]
 455 True
 456 [0, 124389226, 156648059, 55718819, 504981796, 941988121, 743800141, 774746124, 694425261, 950531896, 180956792, 367847612, 226128823, 539518086, 11925375]
+457 [[False, True, False, True], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, True, False, True], [False, False, True, True], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, True, False, True], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+458 [[False, True, False, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [True, True, False, False], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, True, False, True], [True, True, False, False], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, True, False, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [True, True, False, False]]
+459 ['TypeError', 'TypeError', 'TypeError', 'TypeError']
+460 ['TypeError', 'TypeError', 'TypeError', 'TypeError']
+461 [True, True, False, False]
+462 [1, 2, a, a + 1]
+463 [True, True, False, False]
+464 [True, True, False, False]
+465 [False, False, True, True]
+466 [False, True, False, True]
+467 [True, True, False, False]
+468 [False, False, True, True]
+469 [False, True, False, True]
+470 ['TypeError', 'TypeError', 'TypeError', 'TypeError']
+471 ['TypeError', 'TypeError', 'TypeError', 'TypeError']
+472 ['TypeError', 'TypeError', 'TypeError', 'TypeError']
+473 [True, True, False, False]
+474 [False, False, True, True]
+475 [True, True, False, False]
+476 [(1, 1), (1, 2), (a, 1)]
+477 [[2, 1], [1, 10, 3, 4, 5, 6, 7, 8, 9, 2], [2, 1], 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError']
+478 ['ValueError', 'ValueError', [1, 1] linear rank metric code over GF(8)/GF(2)]
+479 [1089885138287326800292987586, 187610712451520497198306973, 78886924651994814]
+480 [608168443, 318088831]
+481 [651003024, 863146165]
+482 624748477619370179475169176526172040868676631541156088557319107233592458655068693596197197036539240046478541880130367251305801992731793116433134463929399319082714196961652168013602803041772182448739785880587721883539643696750170168607678730423675712080858884633763266376601388
+483 Partitions of 2 having length 1
+484 Partitions of 1
+485 Partitions of 1
+486 Partitions of 1
+487 Partitions of 2 having parts equal to 2
+488 Partitions of 2 having length 2
+489 Partitions of 4
+490 Partitions of 5
+491 Partitions of 5 having length 1
+492 Partitions of 5 having length 5
+493 Partitions of 5 having length 5 and having parts equal to 1
+494 Partitions of 5 having parts equal to 5
+495 Partitions of 5 having parts equal to 1
+496 Partitions of 4 having length 3
+497 Partitions of 4 whose parts are at most 2

@@ -49,3 +49,18 @@ T(22, lambda: Partitions(10^4,length=5000).cardinality() == number_of_partitions
 T(23, lambda: all(Partitions(n,max_length=k,max_part=b).cardinality() == Partitions(n,max_length=b,max_part=k).cardinality() for n in (17,40) for k in range(1,12) for b in range(1,12)))
 # One field made twice: a value is converted by its coefficients (no coercion, as in Sage, whose conversion is a TypeError).
 T(24, lambda: GF(9,'a',impl='pari_ffelt')(GF(9,'a').gen()))
+# Counts whose list of partial counts would take more than a quarter of the memory are refused before it is made (Sage
+# computes on, for minutes or longer).
+T(25, lambda: Partitions(10^12,length=5).cardinality())
+T(26, lambda: Partitions(10^12,max_part=10).cardinality())
+T(27, lambda: Partitions(10^12,min_part=3,max_part=9).cardinality())
+T(28, lambda: Partitions(10^12,min_length=5,max_length=9).cardinality())
+T(29, lambda: stirling_number1(10^9,5*10^8))
+T(30, lambda: stirling_number2(10^11,10^11-10^8))
+T(31, lambda: bell_number(10^7))
+# The partitions of n into parts from a on: those without a part a, and those with one (a partition of n - a). The counts
+# take different ways for a small and a large a.
+T(32, lambda: [Partitions(5000,min_part=a).cardinality() == Partitions(5000,min_part=a+1).cardinality() + Partitions(5000-a,min_part=a).cardinality() for a in (2,12,14,16,18,20,99,100)])
+# The unsigned c(n, 1) is (n - 1)!, and S(n, n - 2) is C(n, 3) + 3 C(n, 4) (one block of 3, or two of 2).
+T(33, lambda: stirling_number1(5000,1) == factorial(4999))
+T(34, lambda: stirling_number2(10^5,10^5-2) == binomial(10^5,3) + 3*binomial(10^5,4))

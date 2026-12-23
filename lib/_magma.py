@@ -11733,12 +11733,28 @@ def Truncate(x):
     return int(f)
 
 
+def _has_unordered(x):
+    """Whether x is an element of a finite field that is not a prime field, a
+    vector over one, or a sequence or tuple holding one."""
+    if isinstance(x, (_sff.FiniteFieldElement,) + _FFLINALL):
+        return True
+    return isinstance(x, (list, tuple)) and any(_has_unordered(y) for y in x)
+
+
+def _require_order(items, name):
+    """Refuse to sort elements of extension fields, as lt does: Python's
+    order of them is the one of Sage's fields."""
+    if len(items) > 1 and any(_has_unordered(x) for x in items):
+        raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % name)
+
+
 def _extreme(s, f, name):
     """The largest (f = max) or least element of s, with its position for a
     sequence, as Magma's Max and Maximum return them."""
     items = list(_iter(s))
     if not items:
         raise _arg_error(name, "Argument 1 is not non-empty")
+    _require_order(items, name)
     m = f(items)
     return _multi([m, items.index(m) + 1]) if isinstance(s, (MSeq, MRange)) else m
 
@@ -11746,23 +11762,27 @@ def _extreme(s, f, name):
 def Max(*args):
     if len(args) == 1:
         return _extreme(args[0], max, "Max")
+    _require_order(args, "Max")
     return max(args)
 
 
 def Min(*args):
     if len(args) == 1:
         return _extreme(args[0], min, "Min")
+    _require_order(args, "Min")
     return min(args)
 
 
 def Maximum(s, *rest):
     if rest:
+        _require_order((s,) + rest, "Maximum")
         return max((s,) + rest)
     return _extreme(s, max, "Maximum")
 
 
 def Minimum(s, *rest):
     if rest:
+        _require_order((s,) + rest, "Minimum")
         return min((s,) + rest)
     return _extreme(s, min, "Minimum")
 
@@ -12711,6 +12731,7 @@ class Perm(tuple):
 def Sort(s, f=None):
     items = list(s)
     if f is None:
+        _require_order(items, "Sort")
         return _carry(MSeq(sorted(items), _declared(s)), s)
     import functools
     order = sorted(range(len(items)), key=functools.cmp_to_key(lambda i, j: f(items[i], items[j])))

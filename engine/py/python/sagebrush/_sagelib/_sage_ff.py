@@ -1152,6 +1152,11 @@ class IntegerMod:
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
+    def _extends(self, b):
+        """Whether b is of an extension field of this prime field, where the
+        two are compared (FiniteFieldElement._order)."""
+        return isinstance(b, FiniteFieldElement) and b._parent._p == self._parent._n
+
     def _cmp_value(self, b):
         v = self._other(b, "<")
         if v is None:
@@ -1159,15 +1164,23 @@ class IntegerMod:
         return v
 
     def __lt__(self, b):
+        if self._extends(b):
+            return NotImplemented
         return self._v < self._cmp_value(b)
 
     def __le__(self, b):
+        if self._extends(b):
+            return NotImplemented
         return self._v <= self._cmp_value(b)
 
     def __gt__(self, b):
+        if self._extends(b):
+            return NotImplemented
         return self._v > self._cmp_value(b)
 
     def __ge__(self, b):
+        if self._extends(b):
+            return NotImplemented
         return self._v >= self._cmp_value(b)
 
     # ---- arithmetic functions

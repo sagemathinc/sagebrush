@@ -1146,10 +1146,10 @@ class CycleTypeSample(dict):
         return "CycleTypeSample(%d random elements: %s)" % (self.samples, dict.__repr__(self))
 
 
-def _named(name, n, cls, text):
+def _named(name, n, cls, text, gens=None):
     r = _call("perm_group_named", name=name, n=int(n))
     G = object.__new__(cls)
-    PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, r["n"] + 1))
+    PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in gens or r["gens"]], domain=range(1, r["n"] + 1))
     G._text = text
     return G
 
@@ -1177,11 +1177,11 @@ class _ParentCache:
 _standard_groups = _ParentCache()
 
 
-def _standard(name, n, cls, text):
+def _standard(name, n, cls, text, gens=None):
     key = (cls, int(n))
     group = _standard_groups.get(key)
     if group is None:
-        group = _named(name, n, cls, text)
+        group = _named(name, n, cls, text, gens)
         _standard_groups[key] = group
     return group
 
@@ -1320,14 +1320,9 @@ class DihedralGroup(_Named):
         n = _named_degree(n)
         if n < 1:
             raise ValueError("n must be positive")
-        new = _standard_groups.get((cls, int(n))) is None
-        G = _standard("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
-        n = int(n)
-        if new and n >= 3:
-            # (the reflection that reverses 1, ..., n, as Sage documents it)
-            gens = [PermutationGroupElement._make(g) for g in (list(range(1, n)) + [0], list(range(n - 1, -1, -1)))]
-            PermutationGroup.__init__(G, gens, domain=range(1, n + 1))
-        return G
+        # (the rotation, and the reflection that reverses 1, ..., n, as Sage documents them)
+        gens = [list(range(1, n)) + [0], list(range(n - 1, -1, -1))] if n >= 3 else None
+        return _standard("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * n), gens)
 
     def __init__(self, n):
         pass

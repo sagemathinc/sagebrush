@@ -1371,12 +1371,16 @@ class FFVector:
     def _first_difference(self, o, sign):
         """The entries of self and o that decide their order, or None if they
         are equal. The first that differ, except over GF(2): there the last,
-        as in Sage, whose vectors over GF(2) are bits with the last on top."""
-        if not isinstance(o, FFVector) or len(self._e) != len(o._e) or self._base != o._base:
+        as in Sage, whose vectors over GF(2) are bits with the last on top.
+        Vectors over two rings are compared over the one where they meet."""
+        R, S = self._base, _vec_base(o)
+        P = R if R is S else None if S is None or len(self) != len(o) else _vector_pushout(R, S)
+        if P is None or P is _sa().SR or len(self) != len(o):
             raise TypeError("unsupported operand parent(s) for %s: %r and %r" % (sign, _sa().parent(self), _sa().parent(o)))
-        pairs = zip(self._e, o._e)
-        if self._base.order() == 2:
-            pairs = zip(reversed(self._e), reversed(o._e))
+        a, b = _in_ring(P, self, R), _in_ring(P, o, S)
+        pairs = zip(a, b)
+        if P.order() == 2:
+            pairs = zip(reversed(a), reversed(b))
         return next(((a, b) for a, b in pairs if a != b), None)
 
     def __lt__(self, o):

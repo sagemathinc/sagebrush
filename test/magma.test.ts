@@ -1326,6 +1326,13 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
   // what Sagebrush doesn't do yet: refused in words, never computed wrongly
   const own = [
     ["x lt x^2;", "ordering of polynomials and matrices is not supported yet"],
+    // (Magma sorts GF(9) as 0, 1, a, a^2, a^3, 2, ..., not in the order Sage has for its elements)
+    ["F9<a> := GF(9); Sort([a, F9!2]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Sort([[a], [F9!1]]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Max(a, F9!1);", "ordering of polynomials and matrices is not supported yet"],
+    ["Maximum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Min({a, F9!1});", "ordering of polynomials and matrices is not supported yet"],
+    ["Minimum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
     ["x/(x+1);", "dividing polynomials over a finite field (rational functions) is not supported yet"],
     ["x + z;", "arithmetic of a polynomial over a finite field and a RngUPolElt is not supported yet"],
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],

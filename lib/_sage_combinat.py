@@ -383,11 +383,7 @@ def number_of_partitions(n):
         v = _partitions_engine(n)
         if v is not None:
             return _Z(v)
-    p = [1] + [0] * n
-    for k in range(1, n + 1):
-        for m in range(k, n + 1):
-            p[m] += p[m - k]
-    return _Z(p[n])
+    return _Z(_passes(n, range(1, n + 1))[n])
 
 
 def stirling_number2(n, k):
@@ -411,20 +407,34 @@ def stirling_number2(n, k):
     # recurrence on numbers of at most the size of the result, or k powers of
     # n log2(k) bits)
     size = n * k.bit_length()
-    if (n - k) * (8000 + min(size, 2 * (n - k) * n.bit_length())) > 8 * (size // 1000 + 1) ** 2 * 1000:
+    kbits = size // 1000 + 1
+    if (n - k) * (8000 + min(size, 2 * (n - k) * n.bit_length())) > 8000 * kbits * min(kbits, 80):
         # (the surjections onto k blocks, by inclusion and exclusion, over k!)
+        if k > 1:
+            _admit_numbers(4, size, "stirling_number2(%d, %d)" % (n, k))
         total, binomial, factorial = 0, 1, 1
         for j in range(k):
             total += (-binomial if j & 1 else binomial) * (k - j) ** n
             binomial = binomial * (k - j) // (j + 1)
             factorial *= j + 1
         return _Z(total // factorial)
-    return _Z(_stirling_band(n, k, lambda i, j: j))
+    return _Z(_stirling_band(n, k, lambda i, j: j, "stirling_number2(%d, %d)" % (n, k)))
 
 
-def _stirling_band(n, k, factor):
+def _stirling_band(n, k, factor, what):
     """The triangle t(i, j) = factor(i, j) t(i - 1, j) + t(i - 1, j - 1) at
-    (n, k): only its diagonals 0 to n - k are read."""
+    (n, k), k >= 1: only its diagonals 0 to n - k are read, column by column
+    or diagonal by diagonal, whichever keeps the fewer numbers."""
+    # (t(n, k) <= n^(2 (n - k)), and <= n^n)
+    _admit_numbers(min(k, n - k) + 1, min(2 * (n - k), n) * n.bit_length(), what)
+    if k < n - k:
+        # (row[j] is t(j + d, j), d from 0 to n - k; t(d, 0) = 0 for d > 0)
+        row = [1] * (k + 1)
+        for d in range(1, n - k + 1):
+            row[0] = 0
+            for j in range(1, k + 1):
+                row[j] = factor(j + d, j) * row[j] + row[j - 1]
+        return row[k]
     # (diag[d] is t(j + d, j), j from 0 to k)
     diag = [1] + [0] * (n - k)
     for j in range(1, k + 1):
@@ -450,7 +460,7 @@ def stirling_number1(n, k):
         return _Z(0)
     if k == 0:
         return _Z(int(n == 0))
-    return _Z(_stirling_band(n, k, lambda i, j: i - 1))
+    return _Z(_stirling_band(n, k, lambda i, j: i - 1, "stirling_number1(%d, %d)" % (n, k)))
 
 
 def bell_number(n):
@@ -464,6 +474,7 @@ def bell_number(n):
     n = _int(n)
     if n < 0:
         raise ArithmeticError("Bell numbers not defined for negative indices")
+    _admit_numbers(n + 1, n * n.bit_length(), "bell_number(%d)" % n)
     row = [1]
     for _ in range(n):
         new = [row[-1]]
@@ -560,6 +571,30 @@ def _admit_depth(depth, what):
         if need > limit:
             import _memguard
             raise _memguard.memory_guard(what, need, limit, "one enumeration")
+
+
+# (bytes of one number of a list of counts, besides its digits: its place in
+# the list and its header in pyjs, 8 and 16 to 24, rounded up)
+_COUNT_BYTES = 40
+
+
+def _admit_numbers(count, bits, what):
+    """Refuse, before it is made, a list of count numbers of up to the bits
+    given, past a quarter of the memory figure."""
+    import _capacity
+    need = count * (_COUNT_BYTES + bits // 8)
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard(what, need, limit, "one count")
+
+
+def _admit_counts(n, passes):
+    """_admit_numbers for the numbers of partitions of 0, ..., n into parts
+    of `passes` sizes: each at most (n + 1)^passes, and at most p(n) <
+    e^(pi sqrt(2 n / 3)) < 2^(4 sqrt(n))."""
+    from math import isqrt
+    _admit_numbers(n + 1, min(passes * (n + 1).bit_length(), 4 * (isqrt(n) + 1)), "Counting partitions of %d" % n)
 
 
 def _power_of_two(bits):
@@ -681,6 +716,7 @@ def _few_bounded_parts(n, k, c):
 
 def _passes(n, sizes):
     """The numbers of partitions of 0, ..., n into parts of the sizes given."""
+    _admit_counts(n, len(sizes))
     ways = [1] + [0] * n
     for size in sizes:
         for m in range(size, n + 1):
@@ -705,6 +741,7 @@ def _box_partitions(n, k, c):
         return int(number_of_partitions(n)) - sum(_passes(n - k - 1, range(1, n - k)))
     if c == n:
         return _passes(n, range(1, k + 1))[n]
+    _admit_counts(n, k)
     ways = [1] + [0] * n
     for i in range(1, k + 1):
         for m in range(n, i + c - 1, -1):
@@ -724,6 +761,7 @@ def _bounded_partitions(n, a, b, lo, hi):
     (1 - x^(k + c)) / (1 - x^k), so each k costs two passes over n + 1
     coefficients.
     """
+    from math import isqrt
     if n == 0:
         return int(lo <= 0 <= hi)
     if b < a:
@@ -741,17 +779,22 @@ def _bounded_partitions(n, a, b, lo, hi):
         return sum(_box_partitions(n - k * a, k, b - a) for k in range(lo, hi + 1))
     if lo == -(-n // b) and hi == n // a:
         # any number of parts
-        if b == n and a * (a - 1) // 2 <= n >= 1000:
-            # (all partitions, times the 1 - x^i, i < a)
+        if b == n >= 1000 and a * (a - 1) * 50 * isqrt(n) <= n * (n // a):
+            # (all partitions, times the 1 - x^i, i < a: a (a - 1) / 2 values
+            # of p, each as long as 200 sqrt(n) steps below, as measured, and
+            # there are n^2 / a steps)
             top = [1]
             for i in range(1, a):
                 top = [u - v for u, v in zip(top + [0] * i, [0] * i + top)]
             return sum(v * int(number_of_partitions(n - i)) for i, v in enumerate(top) if v)
         if b - a < hi:
             return _passes(n, range(a, b + 1))[n]
-    c, top = b - a, n - a  # (the sums still of use: n - k a, k >= 1)
-    ways, total = [1] + [0] * top, 0
+    c, total = b - a, 0
+    top = n - max(1, lo) * a
+    _admit_counts(top, hi)
+    ways = [1] + [0] * top
     for k in range(1, hi + 1):
+        top = n - max(k, lo) * a  # (the largest sum still of use)
         for m in range(top, k + c - 1, -1):
             ways[m] -= ways[m - k - c]
         for m in range(k, top + 1):
@@ -807,7 +850,10 @@ class Partitions(_FiniteFamily):
         r = "Partitions of the integer %d" % self._n
         if self._slope_bounds:
             return r + " satisfying constraints " + _constraints(self._bounds)
-        n, a, b, lo, hi = self._n, self._min, self._max, self._lo, self._hi
+        n, a = self._n, self._min
+        # (the bounds as the partitions of n meet them: parts and lengths from 1 to n)
+        lo = max(self._lo, min(n, 1))
+        b, hi = min(self._max, max(n, a)), min(self._hi, max(n, lo))
         given = set(k for k, v in self._bounds.items() if (k, v) != ("min_part", 1))
         if not given or (n == 0 and lo == 0 and given != {"length"}):
             return r
@@ -815,7 +861,7 @@ class Partitions(_FiniteFamily):
             return r + " of length %d" % self._length
         # (a bound that every partition of n meets is not named)
         conds = []
-        if lo == hi:
+        if lo == hi and n != 1:
             conds.append("having length %d" % lo)
         elif lo > 1 and hi < n:
             conds.append("having length between %d and %d" % (lo, hi))
@@ -1792,7 +1838,12 @@ def _from_cycle_string(s):
 def _numerals(text, whole):
     values = [v.strip() for v in text.split(",")]
     for v in values:
-        if not (v.isascii() and v.isdigit()):
+        # (as int reads a numeral: +1 and 1_0 too)
+        try:
+            positive = int(v) > 0
+        except ValueError:
+            positive = False
+        if not positive:
             raise ValueError("%r is not a permutation: %r is not a positive integer" % (whole, v))
     return [int(v) for v in values]
 
