@@ -1671,7 +1671,9 @@ class FFVector:
 
 
     def __copy__(self):
-        return FFVector(self._base, self._e)
+        v = FFVector(self._base, self._e)
+        v._space = self._space
+        return v
 
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
@@ -4326,6 +4328,97 @@ class FFSubspace(FFVectorSpace):
         """
         return FFMatrix(self._base, self._basis, self._n)
 
+    def __call__(self, x=0):
+        """The element of the subspace with the entries x; a TypeError for a
+        vector outside it.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 3); W = V.subspace([V([1, 1, 0])]); W([2, 2, 0])
+            (2, 2, 0)
+            sage: W([1, 0, 0])
+            Traceback (most recent call last):
+            ...
+            TypeError: element [1, 0, 0] is not in free module
+        """
+        v = FFVectorSpace.__call__(self, x)
+        if any(v) and not self._spans([v]):
+            raise TypeError("element %r is not in free module" % (list(v),))
+        v._space = self
+        return v
+
+    def _combinations(self, css):
+        """The entries of the combinations of the basis with the rows css of
+        coefficients, as lists."""
+        F, n, basis = self._base, self._n, self._basis
+        B = _mul_bin(F, len(css), len(basis), n)
+        p = B._mul_bin_route(F, len(css), len(basis), n) if B else None
+        rows = B._mul_bin_call(css, basis, F, len(css), len(basis), n, p) if p else None
+        if rows is not None:
+            return [list(r) for r in rows]
+        out = []
+        for cs in css:
+            v = [F.zero()] * n
+            for c, r in zip(cs, basis):
+                if c:
+                    v = [a + c * b if b else a for a, b in zip(v, r)]
+            out.append(v)
+        return out
+
+    def _spans(self, vs):
+        """Whether the vectors vs (entries in the field, a basis of their
+        span) all lie here. Over an inexact field nothing is refused: the
+        basis is rounded, so a rank says nothing about membership."""
+        F, k = self._base, len(self._basis)
+        if getattr(F, "_numeric", False):
+            return True
+        if len(vs) > k:
+            return False
+        if len(vs) <= 8 and isinstance(F, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
+            # (the basis is echelonized, except a user's: a vector of the
+            # space is the combination with its own entries at the pivots.
+            # Only a vector that isn't needs the elimination)
+            piv = [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
+            vs = [[x for x in v] for v in vs]
+            vs = [v for v, w in zip(vs, self._combinations([[v[j] for j in piv] for v in vs])) if v != w]
+        return not vs or len(_echelon(self._basis + [list(v) for v in vs], F, self._n, want_rows=False)[1]) == k
+
+    def subspace(self, gens):
+        """The subspace spanned by gens, which must lie in this one.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 3); W = V.subspace([V([1, 1, 0]), V([0, 0, 1])])
+            sage: W.subspace([V([1, 1, 2])])
+            Vector space of degree 3 and dimension 1 over Finite Field of size 5
+            Basis matrix:
+            [1 1 2]
+            sage: W.subspace([V([1, 0, 0])])
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: argument gens (= [(1, 0, 0)]) does not generate a submodule of self
+        """
+        if not isinstance(gens, (list, tuple)):
+            gens = _admitted_rows(self._base, gens, loose=True, structural=False)
+        S = self.span(gens)
+        if not self._spans(S._basis):
+            raise ArithmeticError("argument gens (= %r) does not generate a submodule of self" % (list(gens),))
+        return S
+
+    def random_element(self):
+        """A random vector of the subspace, each one equally likely.
+
+        EXAMPLES::
+
+            sage: K = matrix(GF(5), [[1, 1, 1, 0], [0, 1, 1, 1]]).right_kernel()
+            sage: all(K.random_element() in K for _ in range(20))
+            True
+        """
+        _admit_vector(self._base, self._n)
+        w = FFVector(self._base, self._combinations([[self._base.random_element() for _ in self._basis]])[0])
+        w._space = self
+        return w
+
     def ambient_vector_space(self):
         """F^n.
 
@@ -4339,6 +4432,9 @@ class FFSubspace(FFVectorSpace):
     def __contains__(self, v):
         if not isinstance(v, (FFVector, list, tuple)) or len(v) != self._n:
             return False
+        if isinstance(v, FFVector) and v._space is not None and getattr(self._base, "_numeric", False) and (v._space is self or v._space == self):
+            # (the basis is rounded, so the rank below may refuse the space's own elements)
+            return True
         rows = self._basis + [[self._base(x) for x in v]]
         return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
 
