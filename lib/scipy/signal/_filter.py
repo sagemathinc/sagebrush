@@ -12,7 +12,7 @@ from scipy import linalg
 
 from ._arraytools import axis_reverse, axis_slice, const_ext, even_ext, odd_ext
 from ._design import _validate_sos, cheby1, firwin, zpk2sos
-from ._support import _atleast, _check_backend, _fast_len, _fft, _isdtype, _scalar, _unsupported, xp_promote
+from ._support import _atleast, _check_backend, _fast_len, _fft, _isdtype, _unsupported, xp_promote
 from .windows import get_window
 
 _modedict = {"valid": 0, "same": 1, "full": 2}
@@ -57,7 +57,7 @@ def correlate(in1, in2, mode="full", method="auto"):
     in2 = np.asarray(in2)
     if in1.ndim == in2.ndim == 0:
         in2_conj = np.conj(in2) if _isdtype(in2.dtype, "complex floating") else in2
-        return _scalar(in1 * in2_conj)
+        return in1 * in2_conj
     elif in1.ndim != in2.ndim:
         raise ValueError("in1 and in2 should have the same dimensionality")
     try:
@@ -70,8 +70,6 @@ def correlate(in1, in2, mode="full", method="auto"):
         if _np_conv_ok(in1, in2, mode):
             a_in1 = np.asarray(in1)
             a_in2 = np.asarray(in2)
-            _nonempty(a_in1, "first array argument")
-            _nonempty(a_in2, "second array argument")
             out = np.correlate(a_in1, a_in2, mode)
             return np.asarray(out)
         swapped_inputs = (
@@ -194,7 +192,7 @@ def fftconvolve(in1, in2, mode="full", axes=None):
     in1 = np.asarray(in1)
     in2 = np.asarray(in2)
     if in1.ndim == in2.ndim == 0:
-        return _scalar(in1 * in2)
+        return in1 * in2
     elif in1.ndim != in2.ndim:
         raise ValueError("in1 and in2 should have the same dimensionality")
     elif np.size(in1) == 0 or np.size(in2) == 0:
@@ -258,7 +256,7 @@ def oaconvolve(in1, in2, mode="full", axes=None):
     in1 = np.asarray(in1)
     in2 = np.asarray(in2)
     if in1.ndim == in2.ndim == 0:
-        return _scalar(in1 * in2)
+        return in1 * in2
     elif in1.ndim != in2.ndim:
         raise ValueError("in1 and in2 should have the same dimensionality")
     elif in1.size == 0 or in2.size == 0:
@@ -412,11 +410,6 @@ def _reverse_and_conj(x):
         return x_rev
 
 
-def _nonempty(x, name):
-    if not x.size:
-        raise ValueError(name + " cannot be empty")
-
-
 def _np_conv_ok(volume, kernel, mode):
     if volume.ndim == kernel.ndim == 1:
         if mode in ("full", "valid"):
@@ -451,7 +444,7 @@ def convolve(in1, in2, mode="full", method="auto"):
     volume = np.asarray(in1)
     kernel = np.asarray(in2)
     if volume.ndim == kernel.ndim == 0:
-        return _scalar(volume * kernel)
+        return volume * kernel
     elif volume.ndim != kernel.ndim:
         raise ValueError("volume and kernel should have the same dimensionality")
     if _inputs_swap_needed(mode, volume.shape, kernel.shape):
@@ -474,8 +467,6 @@ def convolve(in1, in2, mode="full", method="auto"):
         if _np_conv_ok(volume, kernel, mode):
             a_volume = np.asarray(volume)
             a_kernel = np.asarray(kernel)
-            _nonempty(a_volume, "a")
-            _nonempty(a_kernel, "v")
             out = np.convolve(a_volume, a_kernel, mode)
             return np.asarray(out)
         return correlate(volume, _reverse_and_conj(kernel), mode, "direct")
@@ -667,10 +658,8 @@ def lfilter(b, a, x, axis=-1, zi=None):
     state = np.zeros(shape, dtype) if zi is None else zi.astype(dtype).copy()
     state = np.moveaxis(state, axis, -1)
     x = np.moveaxis(x.astype(dtype), axis, -1)
-    if fir and not x.size:
-        if 0 in x.shape[:-1]:
-            raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
-        _nonempty(x, "v")
+    if fir and 0 in x.shape[:-1]:
+        raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
     y = np.empty_like(x)
     for index in _indices(x.shape[:-1]):
         z = state[index]

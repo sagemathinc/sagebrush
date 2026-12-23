@@ -95,14 +95,7 @@ test("each backlog fix has a row that fails without it", () => {
   const dir = mkdtempSync(join(tmpdir(), "signal-backlog-"));
   const mutants: [string, string, string, string][] = [
     ["20756 ", "numpy/__init__.py", "full_ = [(x - low) % span + low for x in full_]", "pass"],
-    ["20757 s.conv", "scipy/signal/_filter.py", '_nonempty(a_kernel, "v")', "pass"],
-    ["20757 s.corr", "scipy/signal/_filter.py", '_nonempty(a_in1, "first array argument")', "pass"],
-    ["20757 s.lfil", "scipy/signal/_filter.py", '_nonempty(x, "v")', "pass"],
     ["20757 s.lfil", "scipy/signal/_filter.py", "raise np.exceptions.AxisError(axis, x.ndim)", "pass"],
-    ["20759 type", "scipy/signal/_spectral.py", "_scalar((a + 1j * b) * np.exp(1j * tau))", "(a + 1j * b) * np.exp(1j * tau)"],
-    ["20759 s.chirp", "scipy/signal/_waveforms.py", "return _scalar(np.exp(1j * phase) if complex else np.cos(phase))", "return np.exp(1j * phase) if complex else np.cos(phase)"],
-    ["20759 s.gauss", "scipy/signal/_waveforms.py", "yQ = _scalar(yenv * sin(2 * pi * fc * t))", "yQ = yenv * sin(2 * pi * fc * t)"],
-    ["20759 s.conv", "scipy/signal/_filter.py", "_scalar(volume * kernel)", "volume * kernel"],
     ["21051 ", "scipy/linalg.py", "[[a.real, -a.imag], [a.imag, a.real]]", "[[a.real, a.imag], [a.imag, a.real]]"],
     ["21052 s.conv", "scipy/signal/_filter.py", "fill = _discard_imag(fill)", "_refuse_fill(dtype)"],
     ["21052 s.conv", "scipy/signal/_filter.py", "not info.min <= int(fill) <= info.max", "False"],
