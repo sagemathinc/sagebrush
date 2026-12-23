@@ -12,7 +12,7 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError, argument_expr
+from .eval import PLAIN, NotSupported, RError, argument_expr, plain_error
 from .values import MISSING, NULL, REnv, RList, RVector, Sym
 
 
@@ -474,17 +474,38 @@ def dollar_assign(sess, call, args):
 
 
 def _subset2_error(message):
-    """An error of df[[i]]: R 4.5.3 raises it in [[.data.frame's .subset2(x, i, exact = exact), with that call and
-    the frames [[, [[.data.frame and <Anonymous>."""
-    from .parse import parse
-    err = RError(message, parse(".subset2(x, i, exact = exact)")[0])
+    """An error of df[[i]]: R 4.5.3's message, without the call of its own code that it names."""
+    err = RError(message, PLAIN)
     err.frames = ("[[", "[[.data.frame", "<Anonymous>")
     return err
+
+
+def _cell(df, i, call):
+    """df[[i]], i a matrix of one number: that cell of the frame as a matrix, counted down its columns (R 4.5.3:
+    data.frame(a = 1:2, b = 3:4)[[matrix(3)]] is 3); a string picks nothing."""
+    from .rare import element
+    kinds = ("logical", "integer", "double", "character")
+    cols = df.data
+    if not cols or any(type(c) is not RVector or c.type not in kinds or c.attrs and set(c.attrs) != {"names"} for c in cols):
+        raise NotSupported("[[ with a matrix subscript on a data frame with these columns")
+    widest = max((c.type for c in cols), key=kinds.index)
+    if widest == "character" and any(c.type != "character" for c in cols):
+        # (the numbers are formatted by column first)
+        raise NotSupported("[[ with a matrix subscript on a data frame of strings and numbers")
+    convert = {"logical": bool, "integer": int, "double": float, "character": str}[widest]
+    with mem.reserve(sum(len(c.data) for c in cols), widest):
+        cells = RVector(widest, [None if e is None else convert(e) for c in cols for e in c.data])
+        try:
+            return element(cells, RVector(i.type, i.data), call, True)
+        except RError as err:
+            raise plain_error(err.message)
 
 
 def double_bracket_df(df, i, call, exact=True):
     """df[[name]] (partially matched with exact = FALSE) and df[[k]]: a column, NULL for a name it lacks, an empty
     name, NaN or Inf (R 4.5.3)."""
+    if i.attrs and "dim" in i.attrs and len(i.attrs["dim"].data) == 2:
+        return _cell(df, i, call)
     if not (isinstance(i, RVector) and len(i.data) == 1 and i.data[0] is not None):
         raise NotSupported("[[ on a data frame with this subscript")
     names = df.attrs["names"].data

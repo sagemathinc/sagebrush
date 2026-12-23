@@ -4,8 +4,8 @@ import math
 
 from . import fmt, mat, mem
 from .access import _arg
-from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import MISSING, NULL, RVector
 
 DOUBLE_EPS = 2.0 ** -52
 NUMERIC = ("integer", "double")
@@ -66,12 +66,7 @@ def _numeric_strings(values, digits, scipen, decimal, nsmall=0, width=0, kind="d
 
 
 def _format_error(digits, outer):
-    # The Rscript error names format.default's formatting call.
-    args = [(None, sym(v)) for v in ("x", "trim", "digits", "nsmall", "width", "na.encode", "scientific", "decimal.mark")]
-    args.insert(5, (None, RVector("integer", [3])))
-    internal = Lang(sym(".Internal"), [(None, Lang(sym("format"), args))])
-    call = Lang(sym("prettyNum"), [(None, internal)])
-    error = RError("invalid value %d for 'digits' argument" % digits, call)
+    error = RError("invalid value %d for 'digits' argument" % digits, PLAIN)
     error.frames = (*outer, "format", "format.default", "prettyNum")
     return error
 
@@ -203,10 +198,7 @@ def _star_codes(p):
         if _missing(value):
             codes.append("")
         elif not 0 <= value <= 1:
-            sc = Lang(sym("symnum"), [(None, sym("pv")), ("corr", RVector("logical", [False])),
-                                    ("na", RVector("logical", [False])),
-                                    ("cutpoints", Lang(sym("c"), [(None, RVector("double", [v]))
-                                                                  for v in (0, *CUTPOINTS)]))])
+            sc = PLAIN
             error = RError("'x' must be between 0 and 1", sc)
             error.frames = ("printCoefmat", "symnum")
             raise error
@@ -232,9 +224,7 @@ def _cell(value, quote):
 
 
 def _coefficient_index_error(message):
-    call = Lang(sym("["), [(None, sym("xm")), (None, MISSING), (None, sym("cs.ind")),
-                           ("drop", RVector("logical", [False]))])
-    error = RError(message, call)
+    error = RError(message, PLAIN)
     error.frames = ("printCoefmat",)
     return error
 

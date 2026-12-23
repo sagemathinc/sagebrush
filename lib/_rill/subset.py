@@ -24,7 +24,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise
+from .eval import PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise
 from .values import MISSING, Lang, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -35,14 +35,13 @@ _ATOMIC = ("logical", "integer", "double", "complex", "character")
 
 
 class SubsetScope(dict):
-    """subset()'s environment for its condition: a warning inside names eval(e, x, parent.frame()), R 4.5.3."""
-    eval_call = Lang(sym("eval"), [(None, sym("e")), (None, sym("x")), (None, Lang(sym("parent.frame"), []))])
+    """subset()'s environment for its condition: a warning inside has no call shown (R names one of its own code's)."""
+    eval_call = PLAIN
 
 
 class SelectScope(dict):
-    """subset()'s environment for select: a warning inside names eval(substitute(select), nl, parent.frame())."""
-    eval_call = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, sym("select"))])), (None, sym("nl")),
-                                   (None, Lang(sym("parent.frame"), []))])
+    """subset()'s environment for select: a warning inside has no call shown either."""
+    eval_call = PLAIN
 
 
 def _match(rest, formals):
@@ -162,7 +161,7 @@ def _frame(sess, call, x, got):
         rows = RVector("logical", [True])
     if cols is MISSING and ncol:
         cols = RVector("logical", [True])
-    call_ = Lang(sym("["), [(None, sym("x")), (None, sym("r")), (None, sym("vars")), ("drop", sym("drop"))])
+    call_ = PLAIN
     sess.visible = True
     # (the rows' mask, subset & !is.na(subset), is held while the rows are picked: reserved over both)
     with mem.reserve(0 if rows is MISSING else len(rows.data), "logical"):

@@ -14,8 +14,8 @@ import math
 
 from . import factors, fmt, frames, mem
 from .base import _digits_integer, _is_table_class
-from .eval import NotSupported, RError, argument_expr
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, sym
+from .eval import PLAIN, NotSupported, RError, argument_expr
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class
 
 USE_NA = ("no", "ifany", "always")
 # (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
@@ -231,8 +231,7 @@ def prop_table(sess, call, args):
             and not margin.attrs and len(margin.data) == 1 and (margin.data[0] is None or margin.data[0] != margin.data[0]
                                                                or margin.data[0] > len(extents)):
         # (one margin that is NA, NaN or past the dims: R's error from the apply() inside, R 4.5.3)
-        err = RError("'MARGIN' does not match dim(X)", Lang(sym("apply"), [(None, sym("x")), (None, sym("margin")),
-                                                                           (None, sym("sum"))]))
+        err = RError("'MARGIN' does not match dim(X)", PLAIN)
         err.frames = ("prop.table", "sweep", "aperm", "array", "marginSums", "apply")
         raise err
     elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \

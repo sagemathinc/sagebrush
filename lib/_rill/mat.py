@@ -11,7 +11,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, settled
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, plain_call, settled
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -1061,8 +1061,7 @@ def preflight_det(call, plan):
     evaluated (R 4.5.3: det({ cat("forced"); matrix(1) }, logarithm = FALSE) prints nothing)."""
     if any(formal is None and name == "logarithm" for (name, _), formal in zip(call.args, plan or [])):
         err = RError('formal argument "logarithm" matched by multiple actual arguments',
-                     Lang(sym("determinant"), [(None, sym("x")), ("logarithm", RVector("logical", [True])),
-                                               (None, sym("..."))]))
+                     PLAIN)
         err.frames = ["det"]
         raise err
 
@@ -1074,12 +1073,11 @@ def det(sess, call, args):
     # (det(x, ...) passes its dots to determinant(x, logarithm = TRUE, ...), which ignores them, never forced; a
     # second logarithm is preflight_det's error)
     x = dict(args)["x"]
-    head = Lang(sym("determinant.matrix"), [(None, sym("x")), ("logarithm", RVector("logical", [True])), (None, sym("..."))])
     if isinstance(x, RVector) and dims(x) is not None and dims(x)[0] != dims(x)[1]:
-        raise RError("'x' must be a square matrix", head)
+        raise RError("'x' must be a square matrix", PLAIN)
     if dims(x) is None:
         raise NotSupported("det() of a vector")
-    n, data = _square(x, head, "determinant.matrix")
+    n, data = _square(x, PLAIN, "determinant.matrix")
     if n == 0:
         return RVector("double", [1.0])
     # (x as an array, and the factorization's own copy of it)
@@ -1352,7 +1350,7 @@ def _in_outer(err):
 
 
 def outer(sess, call, args):
-    """outer(X, Y, FUN = "*", ...), as R's closure computes it: "*" as tcrossprod(as.vector(X), as.vector(Y));
+    """outer(X, Y, FUN = "*", ...), as ?outer describes it: "*" as as.vector(X) %*% t(as.vector(Y));
     any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
     the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names."""
     x = y = fun = None
@@ -1367,20 +1365,16 @@ def outer(sess, call, args):
         else:
             extra.append((name, v))
     if isinstance(fun, RBuiltin) and fun.name == "eigen":
-        # (R's dim(robj) <- c(dX, dY) on eigen's list dispatches to any dim<- method, which Rill doesn't. Before the
+        # (R's dim<- on eigen's list dispatches to any dim<- method, which Rill doesn't. Before the
         # operands are checked, FUN runs or anything is forced, outer() behaves as on track/r, where the missing
         # eigen was an error tryCatch() catches; #3593)
         raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet", call))
     if fun is None or fun is MISSING:
         fun = RVector("character", ["*"])
     if isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == [None]):
-        # (R's own test of FUN, if (is.character(FUN) && FUN == "*") { ... }, meets the NA)
-        test = Lang(sym("&&"), [(None, Lang(sym("is.character"), [(None, sym("FUN"))])),
-                                (None, Lang(sym("=="), [(None, sym("FUN")), (None, RVector("character", ["*"]))]))])
-        raise _in_outer(RError("missing value where TRUE/FALSE needed",
-                               Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, sym("..."))]))])))
+        raise _in_outer(RError("missing value where TRUE/FALSE needed", PLAIN))
     if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) != 1:
-        # (the same test of a character FUN: sum <- c("a", "b"); outer(1, 2, sum) is an error, R 4.5.3)
+        # (a character FUN of another length: sum <- c("a", "b"); outer(1, 2, sum) is an error, R 4.5.3)
         raise RError("'length = %d' in coercion to 'logical(1)'" % len(fun.data) if fun.data
                      else "missing value where TRUE/FALSE needed", PLAIN)
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
@@ -1416,13 +1410,18 @@ def outer(sess, call, args):
 PRIMITIVE_SUMMARIES = frozenset(("sum", "prod", "min", "max", "range"))
 
 
+# (outer()'s ... in the call it applies FUN under)
+DOTS = Sym("...")
+
+
 def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
-    """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now,
+    """FUN on the extended operands, as R calls it: the extra arguments, unevaluated until now,
     evaluated first (a nested outer forces them as R does), then a function's arguments matched and an
-    operator's count checked; errors and warnings under FUN(X, Y, ...), "Calls: outer -> FUN" from
-    inside a closure; the result's own attributes kept under its new dim."""
+    operator's count checked; errors and warnings under no call, R's being one of its own
+    code; the result's own attributes kept under its new dim."""
     from .args import Closure
-    fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
+    fun_call = plain_call("FUN")
+    own = lambda c: PLAIN if c is None or any(e is DOTS for _, e in c.args) else c
     if x is NULL:
         xr = NULL if not nx * ny else xr
     if y is NULL:
@@ -1432,7 +1431,7 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
     if name in ("rm", "with"):
-        # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
+        # (they read their arguments as language, which R hands them under names of its own: refused)
         raise NotSupported("outer(FUN = %s)" % name)
     # Nested outer, warning and pretty need their own argument order.
     lazy = name in ("outer", "warning", "pretty")
@@ -1466,16 +1465,21 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
             n, v = actual[j]
             actual[j] = (n, force_arg(sess, v))
     actual = _named(actual, plan)
-    # (applied as the function itself, which may read its own name, but reported under FUN(X, Y, ...), the call
-    # R makes, its warnings without a call at top level included)
-    as_call = Lang(sym(name), fun_call.args)
+    # (applied as the function itself, which may read its own name, but reported under no call: DOTS marks every call made
+    # from this one, a method's too)
+    as_call = Lang(sym(name), [(None, sym("X")), (None, sym("Y")), (None, DOTS)])
     seen = len(sess.warnings)
     try:
         r = warning(sess, as_call, actual, parent=call) if name == "warning" else settled(
             sess._apply(f, as_call, actual))
     except RError as err:
-        if err.call is as_call or err.call is None:
-            err.call = fun_call
+        if name == "stop":
+            # (its error is under outer's own call, or none: R 4.5.3)
+            if not err.callless:
+                err.call, err.frames = call, ["FUN"]
+                raise _in_outer(err)
+            raise
+        err.call = own(err.call)
         # (a builtin may set its frames as a tuple)
         frames = list(err.frames or [])
         if frames[:1] == [name]:
@@ -1487,16 +1491,14 @@ def _outer_apply(sess, f, name, call, x, y, xr, yr, extra, nx, ny, xn, yn):
         raise _in_outer(err)
     finally:
         if name != "warning":  # call.=FALSE deliberately leaves the call empty
-            sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
-    dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
-                                (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
+            sess.warnings[seen:] = [(own(c), m) for c, m in sess.warnings[seen:]]
     if r is NULL:
-        raise _in_outer(RError("attempt to set an attribute on NULL", dim_call))
+        raise _in_outer(RError("attempt to set an attribute on NULL", PLAIN))
     if not isinstance(r, RVector):
         raise NotSupported("outer() whose FUN returns this kind of value")
     if len(r.data) != nx * ny:
         raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r.data)),
-                               dim_call))
+                               PLAIN))
     out = _outer_result(r.type, r.data, nx, ny, xn, yn)
     if r.attrs:
         # (the result's other attributes stay, R 4.5.3: outer(1, 1:2, "factor") is a factor; its names don't)
@@ -1611,38 +1613,33 @@ def _match_fun(sess, fun, written=None):
         from .eval import _later
         if _later(name):
             raise NotSupported("outer(FUN = \"%s\")" % name)
-        get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
-                                ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
-        err = RError("object '%s' of mode 'function' was not found" % name, get)
+        err = RError("object '%s' of mode 'function' was not found" % name, PLAIN)
         err.frames = ["outer", "match.fun", "get"]
         raise err
     from .apply import deparsed
     text = None if isinstance(fun, RClosure) else deparsed(fun if written is None or isinstance(written, Sym) else written)
     if text is None:
         raise NotSupported("outer(FUN =) of this kind of value")
-    err = RError("'%s' is not a function, character or symbol" % text, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+    err = RError("'%s' is not a function, character or symbol" % text, PLAIN)
     err.frames = ["outer", "match.fun"]
     raise err
 
 
 def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
-    """FUN = "*": tcrossprod(as.vector(X), as.vector(Y)), so a product is summed onto 0 (outer(0, -1) is 0, not
+    """FUN = "*": the matrix product as.vector(X) %*% t(as.vector(Y)) (?outer), so a product is summed onto 0 (outer(0, -1) is 0, not
     -0), integers and logicals as doubles, complex as complex."""
     from .base import _cplx_op
     for v in (x, y) if x is NULL or y is not NULL else (x,):
         cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
         if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None:
-            av = lambda n: Lang(sym("as.vector"), [(None, sym(n))])
             err = RError("requires numeric/complex matrix/vector arguments",
-                         Lang(sym("tcrossprod"), [(None, av("X")), (None, av("Y"))]))
+                         PLAIN)
             err.frames = ["outer"]
             raise err
     if y is NULL:
         # (tcrossprod(x, NULL) is tcrossprod(x), x's own products: R's dim<- then wants length(X) * 0 of them)
         if nx:
-            dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
-                                        (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
-            raise _in_outer(RError("dims [product 0] do not match the length of object [%d]" % (nx * nx), dim_call))
+                    raise _in_outer(RError("dims [product 0] do not match the length of object [%d]" % (nx * nx), PLAIN))
         return _outer_result("complex" if xs.type == "complex" else "double", [], 0, 0, xn, None)
     cplx = "complex" in (xs.type, ys.type)
     t = "complex" if cplx else "double"

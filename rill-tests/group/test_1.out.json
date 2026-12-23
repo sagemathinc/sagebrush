@@ -153,7 +153,7 @@
   {
    "id": "tapply-error-no-function",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: tapply -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -369,13 +369,13 @@
   {
    "id": "interaction-drop-before-sep",
    "status": 1,
-   "stderr": "Error in NextMethod(\"[\") : d\nCalls: interaction -> [ -> [.factor -> NextMethod\nExecution halted\n",
+   "stderr": "Error: d\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "unsplit-drop-error",
    "status": 1,
-   "stderr": "Error in NextMethod(\"[\") : d\nCalls: unsplit ... split.default -> interaction -> [ -> [.factor -> NextMethod\nExecution halted\n",
+   "stderr": "Error: d\nExecution halted\n",
    "stdout": ""
   }
  ],

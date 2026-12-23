@@ -4,23 +4,20 @@ import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition
+from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
 from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
 FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])), (None, sym("..."))])
-# (Reduce's call of f, by its `right`: "Error in f(init, x[[i]]) : x", "Calls: Reduce -> f"; from the right
-# f(x[[i]], init))
-REDUCE_CALL = {right: Lang(sym("f"), [(None, sym("init")), (None, Lang(sym("[["), [(None, sym("x")), (None, sym("i"))]))]
+# (what Reduce() passes f, by its `right`, for the labels cbind(), rbind() and data.frame() make of it)
+REDUCE_ARGS = {right: Lang(sym("f"), [(None, sym("init")), (None, Lang(sym("[["), [(None, sym("x")), (None, sym("i"))]))]
                            [::-1 if right else 1]) for right in (False, True)}
-# (the arguments these and apply's FUN(newX[, i], ...) write, which cbind(), rbind() and data.frame() label by; mapply
+# (the arguments these and apply() write, which cbind(), rbind() and data.frame() label by; mapply
 # writes dots[[1L]][[2L]] for the second element of its first vector, R 4.5.3)
 FUN_ARGS = (FUN_CALL.args[0][1],)
 APPLY_ARGS = (Lang(sym("["), [(None, sym("newX")), (None, MISSING), (None, sym("i"))]),)
-# (and apply's call, in a header: "Error in FUN(newX[, i], ...) : x", "Calls: apply -> FUN", R 4.5.3)
-APPLY_CALL = Lang(sym("FUN"), [(None, APPLY_ARGS[0]), (None, sym("..."))])
 # (the frames each of these closures of R's adds on the "Calls:" line, outermost first, R 4.5.3: "sapply -> lapply
 # -> FUN", "vapply -> FUN", "Map -> mapply -> <Anonymous>", "do.call -> f")
 FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vapply",), "Map": ("Map", "mapply"),
@@ -85,7 +82,7 @@ def _in_isfalse(callback, value, arg):
     returned: under its own frame and isFALSE's (R 4.5.3: sapply(1, function(i) i, simplify = stop("x")) is
     "Error in isFALSE(simplify) : x", "Calls: sapply -> isFALSE"; s <- sapply is "Calls: s -> isFALSE")."""
     call, names = callback.frame_call, callback.frame_names
-    callback.frame_call = Lang(sym("isFALSE"), [(None, sym(arg))])
+    callback.frame_call = PLAIN
     callback.frame_names = (*_aliased(call, names), "isFALSE")
     try:
         return (yield from _force(value, call))
@@ -192,7 +189,7 @@ def _not_found(name):
     """match.fun's error for a name no function is bound to."""
     from .eval import _later
     if name and _later(name):
-        raise RError('could not find function "%s"' % name + _later(name), Lang(sym("match.fun"), [(None, sym("FUN"))]))
+        raise RError('could not find function "%s"' % name + _later(name), PLAIN)
     raise RError("object '%s' of mode 'function' was not found" % ("NA" if name is None else name) if name != ""
                  else "invalid first argument", PLAIN)
 
@@ -360,7 +357,7 @@ def _iterate(sess, call, args, name, callback=None):
     with mem.reserve(n, "list"):
         data = []
         if name == "sapply" and isinstance(target, RBuiltin) and target.name == "warning":
-            callback.frame_call = Lang(sym("lapply"), [("X", sym("X")), ("FUN", sym("FUN")), (None, sym("..."))])
+            callback.frame_call = PLAIN
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)))
         if name == "sapply":
@@ -560,9 +557,6 @@ def _multi(sess, call, args, map_only, callback=None):
         data = []
         if map_only and isinstance(target, RBuiltin):
             callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "mapply")
-            if target.name == "warning":
-                # (warnings() gives this call: a value the program can read, so kept)
-                callback.frame_call = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
         dots = [Lang(sym("[["), [(None, sym("dots")), (None, RVector("integer", [k + 1]))]) for k in range(len(vectors))]
         more_args = [v for _, v in extra]
         for i in range(n):
@@ -738,7 +732,7 @@ def _reduce(sess, call, vals, callback):
     init = "init" in vals
     n = len(x) + init
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
-    written = [e for _, e in REDUCE_CALL[right].args]
+    written = [e for _, e in REDUCE_ARGS[right].args]
     total = (yield from _force(vals["init"], call)) if init else _element(x, next(positions))
     with mem.reserve(n if accumulate else 0, "list"):
         totals = [NULL] * n if accumulate else None
@@ -747,7 +741,7 @@ def _reduce(sess, call, vals, callback):
         for i in positions:
             part = _element(x, i)
             values = (part, total) if right else (total, part)
-            total = yield _invoke(target, [(None, v) for v in values], (), REDUCE_CALL[right], written)
+            total = yield _invoke(target, [(None, v) for v in values], (), plain_call("f"), written)
             if totals is not None:
                 _put(totals, i if right else i + init, total)
         if totals is None:
@@ -790,6 +784,9 @@ def _filter(sess, call, vals, callback):
         return NULL
     names = names_of(values)
     kind = values.type
+    if isinstance(target, RBuiltin) and target.name == "stop":
+        # (its error is under the call Filter's lapply() makes, R 4.5.3)
+        callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "unlist", "lapply")
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         selected, kept_names = [], []
         for i in range(len(values)):
@@ -845,7 +842,7 @@ def _apply(sess, call, vals, extra):
             else:
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
-            out.append((yield _invoke(target, [(None, part)], extra, APPLY_CALL, APPLY_ARGS)))
+            out.append((yield _invoke(target, [(None, part)], extra, plain_call("FUN"), APPLY_ARGS)))
         setting = vals.get("simplify")
         simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
         result = RList(out, _names(names))
@@ -892,9 +889,9 @@ def ifelse(sess, call):
         raise NotSupported("ifelse with this kind of test")
     if has_class(test, "Date"):
         # (ifelse negates the test, and Ops.Date has no unary !: R 4.5.3)
-        from .dates import _method
-        raise _method(Lang(sym("Ops.Date"), [(None, sym("test"))]), "Ops.Date",
-                      'unary ! not defined for "Date" objects', "ifelse", "which", "Ops.Date")
+        err = RError('unary ! not defined for "Date" objects', PLAIN)
+        err.frames = ["ifelse", "which", "Ops.Date"]
+        raise err
     if has_class(test, "difftime"):
         # (R 4.5.3: Ops.difftime has no unary ! either)
         raise NotSupported("ifelse with a difftime test")

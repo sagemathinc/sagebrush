@@ -93,7 +93,7 @@
   {
    "id": "eigen-forcing-inner-warnings",
    "status": 0,
-   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn mean.default(\"a\") : argument is not numeric or logical: returning NA\nWarning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn eigen(diag(2), only.values = { : NAs introduced by coercion\n",
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nIn mean.default(\"a\") : argument is not numeric or logical: returning NA\nWarning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nIn eigen(diag(2), only.values = { : NAs introduced by coercion\n",
    "stdout": "[1] 1\n[1] 1 1\n[1] 1\n[1] 1 1\n"
   },
   {
@@ -105,13 +105,13 @@
   {
    "id": "eigen-forcing-error-with",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'absent' not found\nCalls: with -> with.default -> eval -> eval -> eigen\nExecution halted\n",
+   "stderr": "Error: object 'absent' not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "eigen-forcing-error-with-only-values",
    "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'absent' not found\nCalls: with -> with.default -> eval -> eval -> eigen\nExecution halted\n",
+   "stderr": "Error: object 'absent' not found\nExecution halted\n",
    "stdout": ""
   },
   {

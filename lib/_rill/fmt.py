@@ -484,8 +484,8 @@ INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
 def warning_call(e):
     """Reject internal fallback tokens, never user strings (which deparse with quotes)."""
-    from .eval import PLAIN
-    if e is PLAIN or e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
+    from .eval import is_plain
+    if is_plain(e) or e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
         return None
     return e
 
@@ -575,6 +575,9 @@ def _expand(e, scipen=None, closure_block=False):
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
+            if isinstance(args[0][1], RVector) and args[0][1].type == "complex" and args[0][1].data[:1] != [None]:
+                # (a complex constant is bracketed before a subscript, R 4.5.3: (0+1i)[[2]])
+                return ["(", args[0][1], ")", f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
             return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
         if f == "{":
             # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")

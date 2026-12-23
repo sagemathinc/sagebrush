@@ -1,9 +1,9 @@
 """setNames(object = nm, nm) (R-80 family #10), as R 4.5.3 gives it (rill-tests/vec/test_10.R, R as a black
-box): object with its names set to nm, as names(object) <- nm sets them (assign.names_assign: shorter names are
+box): object with its names set to nm, as names(x) <- value sets them (assign.names_assign: shorter names are
 padded with NA, NULL removes them), and returned visibly.  object left out, setNames(, x) or setNames(nm = x), is
 nm itself, which then names its own elements.
 
-An error of names<- is R's in the call names(object) <- nm, with setNames as its frame ("'names' attribute [3]
+An error of names<- has R's message, without a call ("'names' attribute [3]
 must be the same length as the vector [2]").  Refused: arrays and matrices as object (R gives a matrix a names
 attribute beside its dim), and whatever names<- refuses.
 
@@ -11,11 +11,8 @@ Memory (design §8.5): names<- reserves the names it builds; object's elements a
 """
 
 from .assign import names_assign
-from .eval import NotSupported, RError
-from .parse import parse
+from .eval import PLAIN, NotSupported, RError
 from .values import MISSING
-
-_CALL = "names(object) <- nm"
 
 
 def set_names(sess, call, args):
@@ -32,7 +29,7 @@ def set_names(sess, call, args):
         out = names_assign(sess, call, [(None, obj), ("value", nm)])
     except RError as err:
         if err.frames is None:
-            err.call = parse(_CALL)[0]
+            err.call = PLAIN
             err.frames = ("setNames",)
         raise
     sess.visible = True

@@ -14,7 +14,7 @@ These are closures in R, which ask for their arguments one by one: each argument
 
 from . import mem
 from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target, vector_expr, written_name
-from .eval import Callback, NotSupported, RError, _aliased, _later, _method_call, argument_expr
+from .eval import PLAIN, Callback, NotSupported, RError, _aliased, _later, argument_expr, is_plain, method_call, plain_call
 from .factors import droplevels, is_factor, labels_of, levels_of, make
 from .frames import is_df, make_df, nrow_of
 from .lists import RANK, names_of
@@ -25,32 +25,11 @@ from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 GROUP_BYTES = 96
 # the most characters' bytes (UCS-4) of a string built from others
 CHAR_BYTES = 4
-
-
-def _lang(name, *args):
-    """A call written as R's own code has it: arguments are expressions, or (name, expression)."""
-    return Lang(sym(name), [a if isinstance(a, tuple) else (None, a) for a in args])
-
-
-_DOTS = sym("...")
-_X, _F, _G, _I = sym("x"), sym("f"), sym("g"), sym("i")
-# the calls R's own code makes, as its errors and warnings name them (R 4.5.3, a black box)
-SPLIT_FRAME_CALL = _lang("split.default", ("x", _lang("seq_len", _lang("nrow", _X))), ("f", _F), ("drop", sym("drop")),
-                         _DOTS)
-SPLIT_ROWS_CALL = _lang("split.default", _lang("seq_along", _X), _F, ("drop", sym("drop")), _DOTS)
-SPLIT_AVE_CALL = _lang("split.default", _X, _G)
-SPLIT_INTERACTION = _lang("interaction", _F, ("drop", sym("drop")), ("sep", sym("sep")),
-                          ("lex.order", sym("lex.order")))
-PASTE_CALL = _lang("paste", _lang("rep", sym("lx"), sym("ny")), _lang("rep", sym("ly"), ("each", sym("nx"))),
-                   ("sep", sym("sep")))
-INTERACTION_CALL = _lang("interaction", _DOTS, ("drop", lgl([True])))
-TAPPLY_LAPPLY = _lang("lapply", ("X", _lang("[", sym("ans"), sym("index"))), ("FUN", sym("FUN")), _DOTS)
-AVE_LAPPLY = _lang("lapply", _lang("split", _X, _G), sym("FUN"))
-MATCH_FUN = _lang("match.fun", sym("FUN"))
-BY_FRAME_FUN = _lang("FUN", _lang("[", sym("data"), _X, MISSING, ("drop", lgl([False]))), _DOTS)
-BY_VECTOR_FUN = _lang("FUN", _lang("[", sym("dd"), _X, MISSING), _DOTS)
-AVE_FUN = _lang("FUN", _X)
-ASSIGN_GROUP = _lang("<-", _lang("[", _X, _I), _lang("[[", sym("value"), sym("j")))
+# (the call ave() and by() make of FUN: only its name is read, on a "Calls:" line)
+CALL_OF_FUN = plain_call("FUN")
+# (what by() passes FUN, for a data frame and for a vector, for the labels cbind(), rbind() and data.frame() make of it)
+BY_ARGS = {True: Lang(sym("["), [(None, sym("data")), (None, sym("x")), (None, MISSING), ("drop", lgl([False]))]),
+           False: Lang(sym("["), [(None, sym("dd")), (None, sym("x")), (None, MISSING)])}
 
 
 class _Run:
@@ -67,7 +46,7 @@ class _Run:
 
     def method(self, name):
         """The call of the method R dispatches this one to, named in its errors."""
-        return _method_call(self.call, name)
+        return method_call(self.call, name)
 
     def under(self, call, *inner):
         return _Under(self, call, inner)
@@ -83,6 +62,8 @@ class _Run:
 
 def _values_shown(call):
     """call with the vectors do.call() passed written out, as R deparses them: split.default(1:3, integer(0))."""
+    if is_plain(call):
+        return call
 
     def shown(a):
         e = argument_expr(a)
@@ -91,7 +72,7 @@ def _values_shown(call):
         if not isinstance(e, RVector) or len(e.data) == 1 and not e.attrs or e is a:
             return a
         if not e.data and not e.attrs:
-            return _lang("numeric" if e.type == "double" else e.type, RVector("double", [0.0]))
+            return Lang(sym("numeric" if e.type == "double" else e.type), [(None, RVector("double", [0.0]))])
         nm = names_of(e)
         if e.attrs and (nm is None or len(e.attrs) > 1) or nm is not None and not all(nm.data):
             raise NotSupported("an error of a call holding this value")
@@ -344,13 +325,13 @@ def _interaction_options(run, vals, count, call, inner):
     only for more than one factor.  call, inner: interaction()'s own frame."""
     drop, sep, lex = False, ".", False
     if "drop" in vals:
-        with run.under(_lang("NextMethod", chr_(["["])), *inner, "[", "[.factor", "NextMethod"):
+        with run.under(PLAIN, *inner, "[", "[.factor", "NextMethod"):
             drop = _truth((yield from _force(vals["drop"], run.call)), "drop =")
     if count > 1 and "lex.order" in vals:
         with run.under(call, *inner):
             lex = _truth((yield from _force(vals["lex.order"], run.call)), "lex.order =")
     if count > 1 and "sep" in vals:
-        with run.under(PASTE_CALL, *inner, "paste"):
+        with run.under(PLAIN, *inner, "paste"):
             sep = _separator((yield from _force(vals["sep"], run.call)))
     return drop, sep, lex
 
@@ -372,12 +353,12 @@ def _split(run, args):
     with run.under(head, method):
         f = yield from _force(vals["f"], run.call)
     inner = (method, "lapply", "split", "split.default") if frame else (method,)
-    at = SPLIT_FRAME_CALL if frame else head
+    at = PLAIN if frame else head
     if not isinstance(x, (RVector, RList)):
         raise run.error("first argument must be a vector", at, *inner)
     n, take = _taker(x, "split()")
     if _is_list(f):
-        drop, sep, lex = yield from _interaction_options(run, vals, len(f.data), SPLIT_INTERACTION,
+        drop, sep, lex = yield from _interaction_options(run, vals, len(f.data), PLAIN,
                                                          (*inner, "interaction"))
         g = _interact(run.sess, list(f.data), drop, sep, lex)
     else:
@@ -421,11 +402,11 @@ class _Filled:
             raise NotSupported("%s() with this kind of result" % self.run.name)
         k = 0 if v is NULL else len(v.data)
         if rows and not k:
-            raise self.run.error("replacement has length zero", ASSIGN_GROUP, *self.inner)
+            raise self.run.error("replacement has length zero", PLAIN, *self.inner)
         if v is NULL:
             return
         if rows and len(rows) % k:
-            self.run.sess.warn("number of items to replace is not a multiple of replacement length", ASSIGN_GROUP)
+            self.run.sess.warn("number of items to replace is not a multiple of replacement length", PLAIN)
         if RANK[v.type] > RANK[self.type]:
             self.data = list(coerce(RVector(self.type, self.data), v.type))
             self.type = v.type
@@ -439,14 +420,14 @@ def _unsplit(run, args):
     if rest or "value" not in vals or "f" not in vals:
         raise NotSupported("unsplit() with these arguments")
     f = yield from _force(vals["f"], run.call)
-    with run.under(_lang("is.data.frame", _lang("[[", sym("value"), int_([1]))), "is.data.frame"):
+    with run.under(PLAIN, "is.data.frame"):
         value = yield from _force(vals["value"], run.call)
     drop = False
     if "drop" in vals and _is_list(f):
-        drop, _, _ = yield from _interaction_options(run, {"drop": vals["drop"]}, 1, SPLIT_INTERACTION, (
+        drop, _, _ = yield from _interaction_options(run, {"drop": vals["drop"]}, 1, PLAIN, (
             "split<-", "split<-.default", "split", "split.default", "interaction"))
     elif "drop" in vals and is_factor(f):
-        with run.under(SPLIT_ROWS_CALL, "split<-", "split<-.default", "split", "split.default"):
+        with run.under(PLAIN, "split<-", "split<-.default", "split", "split.default"):
             drop = _truth((yield from _force(vals["drop"], run.call)), "unsplit(drop =)")
     if value is NULL:
         return NULL
@@ -624,9 +605,7 @@ def _tapply(run, args):
             if err.contextualized or "could not find function" not in err.message:
                 raise
             name = (yield from _force(vals["FUN"], call)).data[0]
-            get = _lang("get", _lang("as.character", sym("FUN")), ("mode", chr_(["function"])), ("envir", sym("envir")))
-            raise run.error("object '%s' of mode 'function' was not found%s" % (name, _later(name)), get, "match.fun",
-                            "get")
+            raise run.error("object '%s' of mode 'function' was not found%s" % (name, _later(name)), PLAIN)
     if "INDEX" not in vals:
         raise run.error('argument "INDEX" is missing, with no default', call)
     index = yield from _force(vals["INDEX"], call)
@@ -655,7 +634,7 @@ def _tapply(run, args):
             return int_([None if c is None else c + 1 for c in _combined(fs, n)])
     # (a data frame's empty groups are data frames of no rows, and FUN is called on them too)
     every = is_df(x)
-    with run.under(TAPPLY_LAPPLY, "lapply"):
+    with run.under(PLAIN, "lapply"):
         with mem.reserve(0, "list", *_take_need(x)):
             return (yield from _cells(run, fs, titles, n, every, lambda rows: _call_fun(target, take(rows), extra), vals))
 
@@ -703,8 +682,7 @@ def _by(run, args):
     if any(len(f.data) != n for f in fs):
         # (R's error names a call that holds its own function's text)
         raise NotSupported("by() with groups of another length than the data")
-    shown = BY_FRAME_FUN if frame else BY_VECTOR_FUN
-    written = [shown.args[0][1]]
+    written = [BY_ARGS[frame]]
     target = []
 
     def each(rows):
@@ -713,7 +691,7 @@ def _by(run, args):
             if not isinstance(f, (RClosure, RBuiltin)):
                 raise NotSupported("by(FUN =) other than a function")
             target.append(f)
-        v = yield _invoke(target[0], [(None, take(rows))], extra, shown, written)
+        v = yield _invoke(target[0], [(None, take(rows))], extra, CALL_OF_FUN, written)
         if len(target) == 1:
             target.append(v)
         return v
@@ -890,24 +868,24 @@ def _ave(run, args):
     if "x" not in vals:
         raise NotSupported("ave() without x")
     given = []
-    with run.under(INTERACTION_CALL, "interaction"):
+    with run.under(PLAIN, "interaction"):
         for _, v in rest:
             given.append((yield from _force(v, run.call)))
     target = RBuiltin("mean")
     if "FUN" in vals:
-        with run.under(MATCH_FUN if rest else AVE_FUN, *(("lapply", "match.fun") if rest else ("FUN",))):
+        with run.under(PLAIN if rest else CALL_OF_FUN, *(("lapply", "match.fun") if rest else ("FUN",))):
             f = yield from _force(vals["FUN"], run.call)
         if not isinstance(f, (RClosure, RBuiltin)):
             raise NotSupported("ave(FUN =) other than a function")
         target = f
-    with run.under(_lang("split", _X, _G) if rest else AVE_FUN, *(("lapply", "split") if rest else ("FUN",))):
+    with run.under(PLAIN if rest else CALL_OF_FUN, *(("lapply", "split") if rest else ("FUN",))):
         x = yield from _force(vals["x"], run.call)
     if not isinstance(x, RVector) or (x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}):
         raise NotSupported("ave() of this kind of value")
     n = len(x.data)
     if not rest:
         with run.under(run.call), mem.reserve(n, "character", (n, x.type)):
-            v = yield _invoke(target, [(None, x)], (), AVE_FUN, (_X,))
+            v = yield _invoke(target, [(None, x)], (), CALL_OF_FUN, (sym("x"),))
             if not isinstance(v, RVector) or not v.data or n % len(v.data):
                 raise NotSupported("ave() without groups and with this result")
             out = _Filled(run, x.type, list(x.data))
@@ -922,13 +900,13 @@ def _ave(run, args):
     temporaries, extra = _deal_need(n, k)
     _, take = _taker(RVector(x.type, x.data, {"names": names_of(x)} if names_of(x) is not None else None), "ave()")
     with mem.reserve(n, "character", *_take_need(x), *temporaries, (k, "list"), extra_bytes=extra):
-        _check_lengths(run, n, g, SPLIT_AVE_CALL, ("lapply", "split", "split.default"))
+        _check_lengths(run, n, g, PLAIN, ("lapply", "split", "split.default"))
         groups = _deal(g, n)
         values = []
-        with run.under(AVE_LAPPLY, "lapply"):
+        with run.under(PLAIN, "lapply"):
             for rows in groups:
                 values.append((yield _invoke(target, [(None, take(rows))], (), FUN_CALL, FUN_ARGS)))
-        _check_lengths(run, n, g, SPLIT_ROWS_CALL, ("split<-", "split<-.default", "split", "split.default"))
+        _check_lengths(run, n, g, PLAIN, ("split<-", "split<-.default", "split", "split.default"))
         out = _Filled(run, x.type, list(x.data))
         for rows, v in zip(groups, values):
             out.put(rows, v)
@@ -1089,7 +1067,7 @@ def _add_na(run, args):
     vals, rest = _args(args, ("x", "ifany"))
     if rest or "x" not in vals:
         raise NotSupported("addNA() with these arguments")
-    with run.under(_lang("is.factor", _X), "is.factor"):
+    with run.under(PLAIN, "is.factor"):
         x = yield from _force(vals["x"], run.call)
     if not is_factor(x):
         if not isinstance(x, RVector) or x.attrs and set(x.attrs) != {"names"}:
@@ -1138,7 +1116,8 @@ def levels_assign(sess, call, args):
             if direct or shown is None or not (isinstance(target, Lang) and isinstance(target.fn, Sym)
                                                and target.fn.name == "levels" and isinstance(target.args[0][1], Sym)):
                 raise NotSupported("levels<- with fewer levels than the factor has, in this form")
-            err = RError("number of levels differs", _lang("levels<-.factor", sym("*tmp*"), ("value", shown)))
+            # (levels(f) <- v is `levels<-`(`*tmp*`, value = v): R Language Definition 3.4.4)
+            err = RError("number of levels differs", Lang(sym("levels<-.factor"), [(None, sym("*tmp*")), ("value", shown)]))
             err.frames = ["levels<-", "levels<-.factor"]
             raise err
         names = _strings(value, "levels<-") if value is not NULL else []
@@ -1259,7 +1238,7 @@ def compare_factors(sess, call, args):
 
 
 def _levels_differ(method, call, frames):
-    err = RError("level sets of factors are different", _method_call(call, method))
+    err = RError("level sets of factors are different", method_call(call, method))
     err.frames = frames
     return err
 
