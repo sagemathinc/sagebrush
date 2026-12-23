@@ -227,7 +227,15 @@ try {
 
   // both in another language, waiting for approval: neither shows the old interpreter's output
   await approved(2);
-  await ev(`${B}.edit((d) => { for (const n of d.nodes) n.mode = "sage"; }).then(() => 1)`);
+  // (first, two items waiting while one is written: the board is still, its items not built again and again)
+  await ev(`${B}.edit((d) => { d.seed = "1".repeat(64); }).then(() => 1)`);
+  check(await waits(), "(another seed: the board of two items waits for approval)");
+  await sleep(1000);
+  const built = await ev("new Promise((r) => { let n = 0; const o = new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) if (x.nodeType === 1 && x.matches('.board-item')) n++; }); o.observe(document.querySelector('.board-world'), { childList: true, subtree: true }); setTimeout(() => { o.disconnect(); r(n); }, 1500); })");
+  check(built === 0, "written in place, the board waiting: no item built again in 1.5 s: " + built);
+  [ok, got] = await same("a", { ...stays, code: "print(6)", out: ["6"], stale: true, dim: ["0.55"], others: ["0.55"] });
+  check(ok, "...and both outputs greyed: " + got);
+  await ev(`${B}.edit((d) => { delete d.seed; for (const n of d.nodes) n.mode = "sage"; }).then(() => 1)`);
   check(await waits(), "(both in Sage: the board waits for approval)");
   [ok, got] = await same("a", { ...stays, code: "print(6)", out: [], others: [], badge: ["Sage"], says: "Sage" });
   check(ok, "written in place, both items changed to Sage and waiting: the old Python output is gone: " + got);

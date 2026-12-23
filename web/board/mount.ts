@@ -573,7 +573,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         // when its last item goes, even if there's no Run button left.
         if (code) {
           code.hold(sameBoard && !stoppedHere ? order : [], d.seed);
-          board.setCode(board.code);
+          // (states and outputs only: the items built again here, at every layout, changed their outputs' sizes, which
+          // laid the board out again, about 15 times a second while an item was being written)
+          board.codeStates();
         }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);
       }
