@@ -797,6 +797,52 @@ def _vector_pushout(R, S):
     return qb.QQbar  # (AA and QQbar)
 
 
+def _joined(A, B, how):
+    """A.augment(B) or A.stack(B) (how the method's name) for matrices A and
+    B, over the ring where their base rings meet (_vector_pushout), Sage's
+    TypeError where there is none.
+
+    TESTS::
+
+        sage: A = matrix(QQ, [[1/2, 1]]); A.augment(matrix(RR, [[2]]))
+        [0.500000000000000  1.00000000000000  2.00000000000000]
+        sage: A.stack(matrix(QQbar, [[I, 0]]))
+        [1/2   1]
+        [  I   0]
+        sage: A.augment(matrix(SR, [[pi]])).base_ring(), matrix(SR, [[1, 2]]).stack(A).base_ring()
+        (Symbolic Ring, Symbolic Ring)
+        sage: A = matrix(AA, [[1]]); A.stack(matrix(QQbar, [[I]])).base_ring()
+        Algebraic Field
+        sage: matrix(GF(5), [[1]]).stack(matrix(QQ, [[1]]))
+        Traceback (most recent call last):
+        ...
+        TypeError: no common canonical parent for objects with parents: 'Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5' and 'Full MatrixSpace of 1 by 1 dense matrices over Rational Field'
+
+    Sage's integer matrices convert the other matrix's entries to ZZ in
+    augment, and refuse 1/2; here they meet as in stack::
+
+        sage: matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))  # sagebrush only
+        [  1 1/2]
+    """
+    a, b = A.dimensions(), B.dimensions()
+    k = 0 if how == "augment" else 1
+    if a[k] != b[k]:
+        raise TypeError("number of %s must be the same, %d != %d" % (("rows", "columns")[k], a[k], b[k]))
+    R, S = A.base_ring(), B.base_ring()
+    P = R if R is S or R == S else _vector_pushout(R, S)
+    if P is None:
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (A.parent(), B.parent()))
+    m, n = (a[0], a[1] + b[1]) if k == 0 else (a[0] + b[0], a[1])
+    if not _is_ff(P):
+        from _sage_matrix import Matrix, _shape
+        _shape(m, n)
+    else:
+        _admit_size(P, m, n)
+    rows = [[list(r) if T is P else [P(x) for x in r] for r in M._rows] for M, T in ((A, R), (B, S))]
+    rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
+    return FFMatrix(P, rows, n) if _is_ff(P) else Matrix(P, rows, n)
+
+
 def _matrix_divide(A, B):
     """A / B for a matrix B (A a matrix or a vector): X with X*B = A, as
     Sage's B.solve_left(A), over the ring where A and B meet (Sage's
@@ -2251,17 +2297,6 @@ class FFMatrix:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), o.parent()))
         return (self if self._base is F else FFMatrix(F, self._rows, self._ncols)), (o if o._base is F else FFMatrix(F, o._rows, o._ncols))
 
-    def _join_field(self, other, what):
-        """For augment and stack: nothing when other is over this field;
-        Sage's TypeError when the two fields have no common field (astra's
-        24 cases after CORR-ABC-1); NotImplementedError for a widening
-        sagebrush does not do here (AA with QQbar on the right)."""
-        F = _common_field(self._base, other._base)
-        if F is None:
-            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
-        if F is not self._base:
-            raise NotImplementedError("%s a matrix over %r with one over %r is not available in sagebrush yet" % (what, self._base, other._base))
-
     def _from_qq(self, o, op=None, left=False):
         """A QQ or ZZ matrix o as a matrix over this (QQbar) field; a ZZ
         matrix as one over this finite field, as Sage coerces ZZ into every
@@ -3204,19 +3239,8 @@ class FFMatrix:
         """
         if isinstance(other, FFVector):
             # (one column, also of no rows: a vector of length 0 adds one)
-            other = FFMatrix(self._base, [[x] for x in other], 1)
-        if other.nrows() != self.nrows():
-            raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), other.nrows()))
-        if isinstance(other, FFMatrix):
-            if _numerical_pair(self._base, other._base):
-                # (two numerical fields: over this matrix's field, as Sage's
-                # augment; the right one's entries converted into it)
-                _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
-                other = FFMatrix(self._base, [[self._base(x) for x in r] for r in other._rows], other.ncols())
-            else:
-                self._join_field(other, "augmenting")
-        _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
-        return FFMatrix(self._base, [r + s for r, s in zip(self._rows, other._rows)], self._ncols + other.ncols())
+            other = FFMatrix(other._base, [[x] for x in other], 1)
+        return _joined(self, other, "augment")
 
     def stack(self, other):
         """self on top of other.
@@ -3228,19 +3252,8 @@ class FFMatrix:
             [0 1]
         """
         if isinstance(other, FFVector):
-            other = FFMatrix(self._base, [other._e])
-        if other.ncols() != self._ncols:
-            raise TypeError("number of columns must be the same, %d != %d" % (self._ncols, other.ncols()))
-        if isinstance(other, FFMatrix):
-            if _numerical_pair(self._base, other._base):
-                # (two numerical fields: over their pushout, as Sage's stack)
-                F = _num_pushout(self._base, other._base)
-                _admit_size(F, self.nrows() + other.nrows(), self._ncols)
-                rows = [[F(x) for x in r] for M in (self, other) for r in M._rows]
-                return FFMatrix(F, rows, self._ncols)
-            self._join_field(other, "stacking")
-        _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
-        return FFMatrix(self._base, self._rows + other._rows, self._ncols)
+            other = FFMatrix(other._base, [other._e])
+        return _joined(self, other, "stack")
 
     def change_ring(self, R):
         """The matrix over R.

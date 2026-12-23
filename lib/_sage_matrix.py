@@ -1082,6 +1082,14 @@ def _set_column(M, j, values):
                             % (parent(values[i]), M.base_ring())) from None
 
 
+def _joins(A, B):
+    """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
+    over a field or Z/nZ of its own, or one of A and B, not both, over SR."""
+    if getattr(B, "_is_ffmatrix", False):
+        return True
+    return isinstance(B, Matrix) and A._base is not B._base and _sa().SR in (A._base, B._base)
+
+
 class Matrix:
     """A dense matrix over ZZ or QQ.
 
@@ -1649,6 +1657,13 @@ class Matrix:
             [0 1 7]
             [1 0 8]
         """
+        if _is_ffvector(right):
+            right = _ffmat().FFMatrix(right._base, [[x] for x in right], 1)
+        if _joins(self, right):
+            m = _ffmat()._joined(self, right, "augment")
+            if subdivide:
+                m._subdiv = ([], [self.ncols()])
+            return m
         if not isinstance(right, Matrix):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
@@ -1674,6 +1689,13 @@ class Matrix:
             [1 0]
             [3 1]
         """
+        if _is_ffvector(bottom):
+            bottom = _ffmat().FFMatrix(bottom._base, [list(bottom)])
+        if _joins(self, bottom):
+            m = _ffmat()._joined(self, bottom, "stack")
+            if subdivide:
+                m._subdiv = ([self.nrows()], [])
+            return m
         if not isinstance(bottom, Matrix):
             try:
                 bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
