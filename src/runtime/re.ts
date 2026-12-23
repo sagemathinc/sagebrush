@@ -447,7 +447,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
           if ((g = at(/\(\?P<([^>]+)>/y))) {
             ngroups++;
             // (JS allows a name again in another alternative; CPython never does)
-            if (byName.has(g[1])) perr(`redefinition of group name '${g[1]}' as group ${ngroups}; was group ${byName.get(g[1])}`, i + 4);
+            if (byName.has(g[1])) perr(`redefinition of group name ${repr(g[1])} as group ${ngroups}; was group ${byName.get(g[1])}`, i + 4);
             byName.set(g[1], ngroups);
             open.add(ngroups);
             groups.push({ g: ngroups, behind: false, at: i });
@@ -461,7 +461,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
             // (CPython's checks: a name not yet defined, an open group, one
             // in the same look-behind)
             const k = byName.get(g[1]);
-            if (k === undefined) perr(`unknown group name '${g[1]}'`, i + 4);
+            if (k === undefined) perr(`unknown group name ${repr(g[1])}`, i + 4);
             if (open.has(k!)) perr("cannot refer to an open group", i + 4);
             if (behind >= 0 && k! > behind) perr("cannot refer to group defined in the same lookbehind subpattern", i + g[0].length);
             if (asc() && cur & I) raise(T.NotImplementedError, "IGNORECASE backreferences in ASCII or bytes patterns are not supported");
@@ -826,7 +826,8 @@ function templatePieces(p: PyPattern, tmpl: string, source: any): Piece[] {
       }
       if (n === 0) terr("missing group name", 1);
       if (/^[0-9]+$/.test(name)) {
-        const k = Number(name);
+        // (int()'s value, and its refusal of more digits than sys.set_int_max_str_digits allows)
+        const k = name.length < 16 ? Number(name) : Number(callObj(T.int, [name]));
         if (k >= MAXGROUPS) terr(`invalid group reference ${BigInt(name)}`, n + 1);
         group(k, n + 1);
       } else {
@@ -902,38 +903,55 @@ function replOf(p: PyPattern, repl: any): Repl {
   const b = tb;
   if (text === undefined && b === undefined) noTemplate(repl);
   const own = b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!;
-  if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own, repl) };
+  // (without a backslash the template is itself the replacement, and is not looked up in the cache)
+  const literal = !own.includes("\\") && (b === undefined || O.bufferViewOf(repl) !== undefined);
+  if (!literal) hashTemplate(repl);
+  const source = templateSource(repl, b);
+  if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own, source) };
   // (the other kind: parsed as a template all the same; without groups it
   // is one literal piece, of its own kind)
-  const pieces = templatePieces(p, own, repl);
-  if (!pieces.some((x) => "group" in x)) return { literal: repl };
-  const lits = pieces.map((x) => ("lit" in x ? x.lit : "")).join("");
-  return { other: pieces, lits: p.isBytes ? lits : new PyBytes(new Uint8Array(Buffer.from(lits, "latin1"))) };
+  const pieces = templatePieces(p, own, source);
+  const joined = pieces.map((x) => ("lit" in x ? x.lit : "")).join("");
+  const lits = p.isBytes ? joined : new PyBytes(new Uint8Array(Buffer.from(joined, "latin1")));
+  if (!pieces.some((x) => "group" in x)) return { literal: literal ? repl : lits };
+  return { other: pieces, lits };
 }
 
 // (a str subclass's template: its str value, as CPython's _sre reads it to find a backslash; one with a backslash
 // whose class has its own __getitem__ refused, the documented deviation: CPython's template tokenizer reads such a
-// template by indexing it, lazily, and caches templates by equality, which Sagebrush doesn't emulate)
-function subclassText(repl: any): string {
+// template by indexing it, lazily, and caches templates by equality, which Sagebrush doesn't emulate; whole: Match.expand's,
+// read that way without a backslash too)
+function subclassText(repl: any, whole = false): string {
   const v = repl.$v as string;
-  if (v.includes("\\") && ownGetitem(typeOf(repl)))
+  if ((whole || v.includes("\\")) && ownGetitem(typeOf(repl)))
     raise(T.NotImplementedError, `a template of ${typeName(repl)}, a str subclass with its own __getitem__, is not supported by re in Sagebrush: use str(template)`);
   return v;
 }
-// (a bytearray subclass with its own __buffer__, read through it as CPython reads it; a bytes subclass is read from
-// its own storage, whatever its __buffer__)
-const ownBuffer = (repl: any): boolean => {
-  if (!(repl instanceof PyByteArray)) return false;
-  const f = lookupType(typeOf(repl), "__buffer__");
-  return f !== undefined && f !== lookupType(T.bytearray, "__buffer__");
-};
+// (an object whose class has its own __buffer__, read through it as CPython reads it. A bytes subclass's template with a
+// backslash is read from its own storage all the same, as str(template, 'latin1') does)
+const ownBuffer = Ty.pyExporter;
+// (CPython looks a template up in its cache before reading it, so its __hash__ runs: a TypeError, unhashable, means only
+// that the template is not kept, any other error is raised, a writable memoryview's ValueError with it)
+function hashTemplate(t: any): void {
+  if (typeof t === "string") return;
+  try {
+    O.hashAny(t);
+  } catch (e) {
+    if (!isinstance(e, T.TypeError)) throw e;
+  }
+}
+// (what a template's error names as its pattern: the template, or a buffer's bytes)
+const templateSource = (t: any, b: Uint8Array | undefined): any => (b === undefined || (t instanceof PyBytes && !(t instanceof PyByteArray)) ? t : new PyBytes(b.slice()));
+// (a template's bytes when it is read whole, as Match.expand reads one)
+const wholeBuffer = (t: any): Uint8Array | undefined => (ownBuffer(t) && (!(t instanceof PyBytes) || t instanceof PyByteArray) ? exportBytes(t, 284) : O.bufferOf(t));
 // Match.expand: the template read as re.sub's, of either kind, but never called; one of the other kind than the pattern
 // gives its own kind, and is refused only where a group of the pattern's kind matched
 function expandTemplate(p: PyPattern, t: any, m: PyMatch): any {
-  const text = typeof t === "string" ? t : t instanceof StrLayout ? subclassText(t) : undefined;
-  const b = text === undefined ? O.bufferOf(t) : undefined;
+  hashTemplate(t);
+  const text = typeof t === "string" ? t : t instanceof StrLayout ? subclassText(t, true) : undefined;
+  const b = text === undefined ? wholeBuffer(t) : undefined;
   if (text === undefined && b === undefined) noTemplate(t);
-  const pieces = templatePieces(p, b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!, t);
+  const pieces = templatePieces(p, b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!, templateSource(t, b));
   if (p.isBytes === (b !== undefined)) return p.out(expandPieces(pieces, m));
   expandOtherKind(p, pieces, m);
   const lits = pieces.map((x) => ("lit" in x ? x.lit : "")).join("");
@@ -980,7 +998,7 @@ function templateBuffer(repl: any): Uint8Array | "literal" | undefined {
     if (!isinstance(e, T.Exception)) throw e;
   }
   if (first !== undefined && !first.includes(0x5c)) return "literal";
-  return exportBytes(repl, 284);
+  return repl instanceof PyBytes && !(repl instanceof PyByteArray) ? O.bufferOf(repl) : exportBytes(repl, 284);
 }
 
 function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number] {
@@ -994,12 +1012,12 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
   let piece = 0, bad: { at: number; v: any } | null = null;
   // (a bytearray subclass with its own __buffer__ exported at the join, as bytes.join's simple export: after every
   // match and replacement callback, each export kept until all are read; its place in the output kept meanwhile)
-  const deferred: { at: number; v: any }[] = [];
+  const deferred: { at: number; v: any; piece: number }[] = [];
   const add = (v: any) => {
     if (bad === null) {
       const text = p.isBytes ? undefined : typeof v === "string" ? v : v instanceof StrLayout ? (v.$v as string) : undefined;
       const own = p.isBytes && ownBuffer(v);
-      if (own) deferred.push({ at: out.length, v });
+      if (own) deferred.push({ at: out.length, v, piece });
       const b = !own && p.isBytes && typeof v !== "string" && !(v instanceof StrLayout) ? O.bufferOf(v) : undefined;
       if (own) {
         // (filled in at the join)
@@ -1311,10 +1329,18 @@ function releaseExport(exporter: any, view: any): void {
 
 // (the deferred exports joined as bytes.join joins them: each acquired in order and kept, then all read, then all
 // released in order; any error releases those acquired so far)
-function joinExports(out: string, deferred: { at: number; v: any }[]): string {
+// (an export that fails, however: the join's own TypeError, as bytes.join's)
+function joinExports(out: string, deferred: { at: number; v: any; piece: number }[]): string {
   const held: { read: () => Uint8Array; release: () => void }[] = [];
   try {
-    for (const d of deferred) held.push(acquireExport(d.v, 0));
+    for (const d of deferred) {
+      try {
+        held.push(acquireExport(d.v, 0));
+      } catch (e) {
+        if (!isinstance(e, T.Exception)) throw e;
+        raise(T.TypeError, `sequence item ${d.piece}: expected a bytes-like object, ${typeName(d.v)} found`);
+      }
+    }
     let r = "", from = 0;
     for (let i = 0; i < deferred.length; i++) {
       const b = held[i].read();

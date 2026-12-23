@@ -4,6 +4,7 @@
 // naming UTF-8 changes nothing (null: the caller's own UTF-8 reading stands); one naming another codec decodes the
 // file with it, strictly.  An unknown codec, a non-UTF-8 declaration after a UTF-8 BOM, and bytes the codec can't
 // decode are SyntaxErrors, as CPython's.  Source with a NUL byte is left to the compiler, which reports the NUL.
+import { str } from "./format";
 import { T, raise } from "./object";
 import { codecOf, decodeBytes } from "./unicodecs";
 
@@ -59,7 +60,7 @@ export function decodeSource(bytes: Uint8Array, codec: string): string {
   try {
     return decodeBytes(bytes, codec, "strict");
   } catch (e: any) {
-    return raise(T.SyntaxError, String(e?.args?.[0] ?? e?.message ?? `'${codec}' codec can't decode the source`));
+    return raise(T.SyntaxError, String((e?.args?.length > 1 ? str(e) : e?.args?.[0]) ?? e?.message ?? `'${codec}' codec can't decode the source`));
   }
 }
 

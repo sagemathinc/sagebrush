@@ -413,17 +413,18 @@ def _decode(data, filename):
         except LookupError:
             raise SyntaxError(f"unknown encoding: {name}", (filename, 0, -1, None, None, None)) from None
         try:
-            return data.decode(enc)
+            if enc != "utf-8":
+                return data.decode(enc)
         except UnicodeDecodeError as e:
             raise SyntaxError(str(e), (filename, 0, -1, None, None, None)) from None
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError as e:
-        lineno = data.count(b"\n", 0, e.start) + 1
-        line_start = data.rfind(b"\n", 0, e.start) + 1
-        line_end = data.find(b"\n", e.start)
-        line = data[line_start:] if line_end < 0 else data[line_start:line_end]
-        col = e.start - line_start + 1
+        # (a line ends at \n, \r\n or a lone \r)
+        before = data[:e.start].replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")
+        lineno = len(before)
+        line = before[-1] + data[e.start:].replace(b"\r", b"\n").split(b"\n", 1)[0]
+        col = len(before[-1].decode("utf-8")) + 1
         raise SyntaxError(f"Non-UTF-8 code starting with '\\x{data[e.start]:02x}' on line {lineno}, but no encoding "
                           "declared; see https://peps.python.org/pep-0263/ for details",
                           (filename, lineno, col, line.decode("utf-8", "replace"), lineno, col)) from None
@@ -505,7 +506,7 @@ def parse(source, filename='<unknown>', mode='exec', *,
         if "\0" in source:
             raise SyntaxError("source code string cannot contain null bytes")
     if source.startswith("﻿"):
-        raise SyntaxError("invalid non-printable character U+FEFF", (filename, 1, 1, _line(source, 1), 1, 1))
+        raise SyntaxError("invalid non-printable character U+FEFF", (filename, 1, 1, _line(source, 1).rstrip("\r\n"), 1, 1))
     # (exec mode's tokenizer ends the last line with a newline, as CPython's and Sagebrush's compile do: a SyntaxError's
     # text on it ends with one too)
     if mode == "exec" and not source.endswith("\n"):

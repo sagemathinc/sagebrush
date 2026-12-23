@@ -207,7 +207,7 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
     return share(m, new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly));
   }
   if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
-  let i = Number(O.index(k));
+  let i = O.seqIndexRaw(k, "memoryview");
   if (i < 0) i += m.n;
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   return m.get(i);
@@ -233,7 +233,7 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
     for (let i = 0, j = start; i < n; i++, j += step) m.set(j, items[i]);
     return null;
   }
-  let i = Number(O.index(k));
+  let i = O.seqIndexRaw(k, "memoryview");
   if (i < 0) i += m.n;
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   m.set(i, v);

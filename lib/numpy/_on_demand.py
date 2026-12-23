@@ -86,21 +86,114 @@ def block(arrays):
     return out
 
 
-def einsum(subscripts, *operands, optimize=False):
-    ops = [np.asarray(o) for o in operands]
-    if not optimize and isinstance(subscripts, str):
-        subscripts.encode("ascii")  # (its UnicodeEncodeError, as NumPy's C reader's)
-    subscripts = subscripts.replace(" ", "")
-    for c in subscripts:
-        if c not in ".,->" and not (c.isascii() and c.isalpha()):
-            raise ValueError("Character %s is not a valid symbol." % c if optimize else
-                             "invalid subscript '%s' in einstein sum subscripts string, subscripts must be letters" % c)
-    if "->" in subscripts:
-        ins, out = subscripts.split("->")
-    else:
-        ins = subscripts
-        letters = "".join(ins.split(","))
+def _einsum_plain(subscripts, ops):
+    # (NumPy's C reader, PyArray_EinsteinSum: the operands' subscripts one after the other, for each the operand count,
+    # then its characters in order against its dimensions; then the output's. The string ends at a NUL, as a C string)
+    text = subscripts.partition("\0")[0]
+    counts, terms, pos, dots = set(), [], 0, {}
+    for k, op in enumerate(ops):
+        end = pos
+        while end < len(text) and text[end] not in ",-":
+            end += 1
+        if k == len(ops) - 1 and text[end:end + 1] == ",":
+            raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
+        if k < len(ops) - 1 and text[end:end + 1] != ",":
+            raise ValueError("fewer operands provided to einstein sum function than specified in the subscripts string")
+        spec, dotted = _einsum_labels(text[pos:end], "operand %d" % k, op.ndim, k)
+        if len(spec) != op.ndim:
+            if not dotted:
+                raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
+                                 "ellipsis provided to broadcast the extra dimensions.")
+            dots[k] = True
+        counts.update(spec)
+        terms.append(spec)
+        pos = end + 1 if k < len(ops) - 1 else end
+    rest = text[pos:]
+    if rest == "":
+        letters = "".join(terms)
         out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    else:
+        if rest[:2] != "->":
+            raise ValueError("einstein sum subscript string does not contain proper '->' output specified")
+        out = _einsum_labels(rest[2:], "the output", None, counts)[0]
+    if dots:
+        raise NotImplementedError("einsum with '...' standing for axes is not supported yet")
+    return ",".join(terms), out
+
+
+def _einsum_labels(text, where, ndim, info):
+    # (one operand's or the output's letters, its spaces dropped, and whether it has an ellipsis)
+    spec, dotted, i = "", False, 0
+    while i < len(text):
+        c = text[i]
+        if c.isascii() and c.isalpha():
+            if ndim is None:
+                if c in text[i + 1:]:
+                    raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
+                if c not in info:
+                    raise ValueError("einstein sum subscripts string included output subscript '%s' which never "
+                                     "appeared in an input" % c)
+            elif len(spec) >= ndim:
+                raise ValueError("einstein sum subscripts string contains too many subscripts for operand %d" % info)
+            spec += c
+        elif c == ".":
+            if dotted or text[i:i + 3] != "...":
+                raise ValueError("einstein sum subscripts string contains a '.' that is not part of an ellipsis "
+                                 "('...') in %s" % where)
+            dotted = True
+            i += 2
+        elif c != " ":
+            if not c.isascii():  # (a byte past ASCII: CPython's own error for the message's character)
+                raise OverflowError("character argument not in range(0x110000)")
+            raise ValueError("invalid subscript '%s' in einstein sum subscripts string, subscripts must be letters" % c)
+        i += 1
+    return spec, dotted
+
+
+def einsum(subscripts, *operands, optimize=False):
+    if optimize:
+        if not isinstance(subscripts, str):
+            raise TypeError("For this input type lists must contain either int or Ellipsis")
+        subscripts = subscripts.replace(" ", "")
+        ops = [np.asarray(o) for o in operands]
+        for c in subscripts:
+            if c not in ".,->" and not (c.isascii() and c.isalpha()):
+                raise ValueError("Character %s is not a valid symbol." % c)
+        if ("-" in subscripts or ">" in subscripts) and not (
+                subscripts.count("-") == subscripts.count(">") == subscripts.count("->") == 1):
+            raise ValueError("Subscripts can only contain one '->'.")
+        ins, arrow, out = subscripts.partition("->")
+        if "." in ins:
+            terms = ins.split(",")
+            for k, spec in enumerate(terms):
+                if "." in spec:
+                    if spec.count(".") != 3 or "..." not in spec:
+                        raise ValueError("Invalid Ellipses.")
+                    extra = ops[k].ndim - (len(spec) - 3) if ops[k].ndim else 0
+                    if extra < 0:
+                        raise ValueError("Ellipses lengths do not match.")
+                    if extra:
+                        raise NotImplementedError("einsum with '...' standing for axes is not supported yet")
+                    terms[k] = spec.replace("...", "")
+            ins = ",".join(terms)
+        if "." in subscripts:
+            out = out.replace("...", "")
+        if not arrow:
+            letters = ins.replace(",", "")
+            out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    else:
+        # (a str's own characters, whatever its class's methods say, or bytes)
+        if isinstance(subscripts, str):
+            text = str.encode(subscripts, "ascii").decode("ascii")
+        elif isinstance(subscripts, bytes):
+            text = bytes.decode(subscripts, "latin-1")
+        else:
+            raise TypeError("einsum's subscripts must be a str or bytes: its form with lists of axes is not supported "
+                            "yet")
+        ops = [np.asarray(o) for o in operands]
+        if not ops:
+            raise ValueError("must specify the einstein sum subscripts string and at least one operand")
+        ins, out = _einsum_plain(text, ops)
     if optimize:
         # (the optimizing path's checks, einsum_path's, in its order and words: the output's letters, the operand
         # count, each operand's subscripts against its dimensions (naming the subscripts string's character at the
@@ -151,24 +244,6 @@ def einsum(subscripts, *operands, optimize=False):
             # (as NumPy's: the last step's result as it is, a 0-d matmul product left a 0-d array)
             return pending[0]
     ins = ins.split(",")
-    # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
-    # operand's subscripts against its dimensions, then the output's letters)
-    if len(ops) < len(ins):
-        raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
-    if len(ops) > len(ins):
-        raise ValueError("fewer operands provided to einstein sum function than specified in the subscripts string")
-    for k, (spec, op) in enumerate(zip(ins, ops)):
-        if len(spec) > op.ndim:
-            raise ValueError("einstein sum subscripts string contains too many subscripts for operand %d" % k)
-        if len(spec) < op.ndim:
-            raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
-                             "ellipsis provided to broadcast the extra dimensions.")
-    for i, c in enumerate(out):
-        if c in out[i + 1:]:
-            raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
-        if not np._builtins.any(c in spec for spec in ins):
-            raise ValueError("einstein sum subscripts string included output subscript '%s' which never appeared in "
-                             "an input" % c)
     # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
     # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
     # message: the optimizing path's wording, or the plain one's, which names a lone operand that is only viewed)

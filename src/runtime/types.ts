@@ -2222,7 +2222,7 @@ method(int, "bit_length", (x: any) => {
   return (h.length - 1) * 4 + (32 - Math.clz32(parseInt(h[0], 16)));
 });
 method(int, "bit_count", (x: any) => [...absBig(x).toString(2)].filter((c) => c === "1").length);
-method(int, "conjugate", (x: any) => +x);
+method(int, "conjugate", (x: any) => (typeof x === "bigint" ? x : +x));
 // (an exact int, for a bool or an int subclass instance too, as CPython's)
 const exactInt = (x: any) => {
   const v = unbox(x);
@@ -2683,7 +2683,7 @@ method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
   }
   out.push(s.slice(i));
   return SP.joinChecked(out, "");
-});
+}, sig(["self", "old", "new", "count"], { posonly: 3 }));
 // (sub a str, "find() argument 1 must be str, not int", as CPython's clinic)
 function findImpl(s: string, sub: any, start: any, end: any, rev: boolean, name: string): number {
   sub = AC.strArg(name, "argument 1", sub);
@@ -3000,13 +3000,15 @@ method(S, "expandtabs", (s: string, ts: any = 8) => {
     }
   }
   return SP.checkSeams(out, seams);
-});
-method(S, "format", (s: string, ...args: any[]) => strFormat(s, args, new Map()));
-S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(pos[0], pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
-method(S, "format_map", (s: string, m: any) => strFormat(s, null, m));
+}, sig(["self", "tabsize"]));
+// (the arguments as they are, a str subclass's instance formatted by its own methods: $keepArgs)
+method(S, "format", (s: any, ...args: any[]) => strFormat(unbox(s), args, new Map())).$keepArgs = true;
+S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(unbox(pos[0]), pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
+method(S, "format_map", (s: any, m: any) => strFormat(unbox(s), null, m)).$keepArgs = true;
 method(S, "__len__", (s: string) => SP.cpLen(s));
 method(S, "__contains__", (s: string, x: any) => O.contains(s, x));
-method(S, "__getitem__", (s: string, k: any) => O.getitem(s, k));
+// (the index as it is, a TypeError or IndexError naming its own class: $keepArgs)
+method(S, "__getitem__", (s: any, k: any) => O.getitem(unbox(s), k)).$keepArgs = true;
 method(S, "__add__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? SP.glue(s, x) : NotImplemented));
 // (a builtin sequence's own repeat takes an index, else a TypeError, never
 // NotImplemented, as CPython's wrapper of its sq_repeat)
@@ -3146,7 +3148,8 @@ export function strFormat(s: string, args: any[] | null, kw: any): string | StrL
         spec = t.slice(from, pos - 1);
       } else if (c !== "}") raise(T.ValueError, "expected '}' before end of string");
       let v = lookup(field);
-      if (conv !== null) {
+      // (a NUL is no conversion, as CPython's, which marks a field without one by it)
+      if (conv !== null && conv !== "\0") {
         if (conv !== "r" && conv !== "s" && conv !== "a") {
           const k = conv.codePointAt(0)!;
           raise(T.ValueError, `Unknown conversion specifier ${k > 32 && k < 127 ? conv : "\\x" + k.toString(16)}`);
@@ -3320,7 +3323,7 @@ method(list, "extend", (a: any[], x: any) => {
   return null;
 });
 method(list, "insert", (a: any[], i: any, x: any) => {
-  let j = Number(O.index(i));
+  let j = Number(AC.ssizeArg(i));
   if (j < 0) j = Math.max(0, j + a.length);
   a.splice(Math.min(j, a.length), 0, x);
   return null;
@@ -5485,6 +5488,10 @@ function unboxing(f: any): any {
     return keep ? f(self, ...args) : f(unbox(self), ...args.map(unbox));
   };
   pyfn(w, f.__name__, f.$sig ?? null);
+  // (keywords: the base method's own way with them, or its refusal of them)
+  if (f.$kw !== undefined) (w as any).$kw = (pos: any[], names: string[], values: any[]) => (keep ? f.$kw(pos, names, values) : f.$kw(pos.map(unbox), names, values.map(unbox)));
+  // (arguments already bound by the signature: past the positional count's check, as the base method's own)
+  if (f.$raw !== undefined) (w as any).$raw = (self: any, ...args: any[]) => (keep ? f.$raw(self, ...args) : f.$raw(unbox(self), ...args.map(unbox)));
   (w as any).$builtinMethod = true;
   (w as any).$owner = f.$owner; // (the base type's: a str subclass's upper is str's, checked as str's)
   (w as any).__qualname__ = f.__qualname__;

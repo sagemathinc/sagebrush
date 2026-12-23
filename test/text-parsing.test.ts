@@ -1,5 +1,5 @@
 // str.format's fields, re's replacement templates, a U+FEFF at the start of a source, and errors for non-ASCII text, as
-// CPython 3.14 has them: test/text_parsing_cases.py against test/text_parsing_cases.out.  Then files with a byte order
+// CPython 3.14 has them: test/text_parsing_cases.py and text_parsing_more.py against their recorded .out files.  Then files with a byte order
 // mark, read by each way of running one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,6 +14,10 @@ const run = (args: string[], cwd?: string) => execFileSync(process.execPath, [CL
 
 test("text parsing as CPython 3.14", () => {
   assert.equal(run([join(ROOT, "test/text_parsing_cases.py")]), readFileSync(join(ROOT, "test/text_parsing_cases.out"), "utf8"));
+});
+
+test("templates, indices, sources, struct formats and einsum subscripts as CPython 3.14 and NumPy 2.5.1", () => {
+  assert.equal(run([join(ROOT, "test/text_parsing_more.py")]), readFileSync(join(ROOT, "test/text_parsing_more.out"), "utf8"));
 });
 
 test("einsum's labels are ASCII letters, as in NumPy 2.5.1", () => {
