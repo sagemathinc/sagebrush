@@ -7,15 +7,17 @@
 // everything in memory, and a tab that goes away leaves its last changes in a journal the next page merges. The Turns
 // view's read marks (a chat's `reader`) are merged by their own rules: none made in either tab is lost.
 //   bun web/workspace/agent-chat/test-thread-store.mjs
-const { mergeThread, mergeEntries } = await import("./thread-merge.ts");
+const { mergeThread, mergeEntries, putRuns, runsOf } = await import("./thread-merge.ts");
 const { ChatStore, broadcastChannel, memoryBackend, LEGACY_KEY, JOURNAL_PREFIX, INDEX_KEY, LIVE_PREFIX, MAX_WAIT_MS } = await import("./thread-store.ts");
 const { mergeSeq } = await import("./thread-merge.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 700)); };
 
-const user = (id, text, extra = {}) => ({ kind: "user", id, text, mode: "sent", time: 1, ...extra });
-const turn = (turn_id, texts, extra = {}) => ({ kind: "turn", turn_id, state: extra.outcome ?? "running", parts: texts.map((t, i) => ({ kind: "message", id: `${turn_id}-m${i}`, revision: 0, text: t, truncated: false })), tools: {}, attention: {}, started: 1, ...extra });
+// (each made a little after the one before it, as a person and an agent do)
+let at = 1;
+const user = (id, text, extra = {}) => ({ kind: "user", id, text, mode: "sent", time: at++, ...extra });
+const turn = (turn_id, texts, extra = {}) => ({ kind: "turn", turn_id, state: extra.outcome ?? "running", parts: texts.map((t, i) => ({ kind: "message", id: `${turn_id}-m${i}`, revision: 0, text: t, truncated: false })), tools: {}, attention: {}, started: at++, ...extra });
 const thread = (id, entries, extra = {}) => ({ id, title: "Chat", entries, artifacts: [], applied_seq: 0, ...extra });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const shape = (t) => t.entries.map((e) => (e.kind === "user" ? "u:" + e.text : "t:" + e.turn_id + "(" + e.parts.length + (e.outcome ? "," + e.outcome : "") + ")"));
@@ -32,23 +34,24 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   check(m1.agent_seq === 9 && m2.agent_seq === 9 && m1.agent_instance === "I", "…the agent's log cursor the further one", [m1.agent_seq, m2.agent_seq]);
   {
     // (an open model's working folder: its name, the clear it was named at, the folders before it and the files opened
-    //  again are one copy's, never some of each)
+    //  again are one copy's, never some of each. Changed in both at one clear: the same one, whichever tab asks)
     const line = (id) => user(id, "Context cleared", { mode: "note", marker: "context-cleared" }), es = [user("u1", "one"), line("c1"), line("c2")];
     const F = (omFolder, omFolderAt, omOld, omBack) => ({ ...(omFolder ? { omFolder } : {}), ...(omFolderAt === undefined ? {} : { omFolderAt }), ...(omOld ? { omOld } : {}), ...(omBack ? { omBack } : {}) });
     const f0 = F("/A/one", "", []), f1 = F("/A/two", "c1", ["/A/one"]), f2 = F("/A/three", "c2", ["/A/one", "/A/two"]), f1b = F("/A/two", "c1", ["/A/one"], { at: "c1", paths: ["/A/one/x"] }), other = F("/A/four", "c1", ["/A/one", "/A/0"]);
     const folderOf = (t) => F(t.omFolder, t.omFolderAt, t.omOld, t.omBack), T = (f) => thread("x", es, f), fm = (b, m, t) => folderOf(mergeThread(b && T(b), T(m), T(t)));
-    const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1b, f2], ["both: the later clear's, theirs", f0, f1b, f2, f2], ["both at one clear: mine", f0, other, f1b, other], ["no base: the later clear's", null, f2, f1b, f2], ["no base, one clear: theirs", null, other, f1b, f1b], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, {}]];
+    const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1, f2], ["both: the later clear's, theirs", f0, f1, f2, f2], ["both at one clear, mine", f0, other, f1, f1], ["both at one clear, theirs", f0, f1, other, f1], ["no base: the later clear's", null, f2, f1, f2], ["no base, one clear, mine", null, other, f1, f1], ["no base, one clear, theirs", null, f1, other, f1], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, {}]];
     const off = want.filter(([, b, m, t, w]) => JSON.stringify(fm(b, m, t)) !== JSON.stringify(w)).map(([n, b, m, t]) => [n, fm(b, m, t)]);
     check(off.length === 0, "an open model's working folder and what goes with it: from one copy", off);
     // (but the files opened again since the last clear: both copies', whichever's folder it is, each once)
     const b = (at, ...paths) => ({ at, paths }), g = F("/A/three", "c2", ["/A/one", "/A/two"], b("c2", "/A/one/x")), h = F("/A/two", "c1", ["/A/one"], b("c2", "/A/two/y", "/A/one/x")), k = F("/A/two", "c1", ["/A/one"]);
-    const backs = [[k, g, h, ["/A/two/y", "/A/one/x"]], [k, h, g, ["/A/one/x", "/A/two/y"]], [k, f2, h, h.omBack.paths], [k, h, f2, h.omBack.paths], [null, f2, h, h.omBack.paths], [k, F("/A/three", "c2", ["/A/one"], b("c1", "/A/one/z")), h, h.omBack.paths]];
+    const backs = [[k, g, h, ["/A/two/y", "/A/one/x"]], [k, h, g, ["/A/two/y", "/A/one/x"]], [k, f2, h, h.omBack.paths], [k, h, f2, h.omBack.paths], [null, f2, h, h.omBack.paths], [k, F("/A/three", "c2", ["/A/one"], b("c1", "/A/one/z")), h, h.omBack.paths]];
     const bad = backs.map(([o, m, t, w]) => [fm(o, m, t), w]).filter(([r, w]) => r.omFolder !== "/A/three" && r.omFolderAt !== "c1" || JSON.stringify(r.omBack) !== JSON.stringify(b("c2", ...w)));
     check(bad.length === 0, "…the files opened again since the last clear: both copies'", bad);
   }
   // (each copy has messages the other lacks: all of them, each after what it followed)
-  const a = thread("x", [user("u1", "one"), user("a2", "from A"), turn("t1", ["x"])]);
-  const b = thread("x", [user("u1", "one"), turn("t1", ["x", "y"]), user("b3", "from B")]);
+  const u1 = user("u1", "one"), a2 = user("a2", "from A"), started = at++;
+  const a = thread("x", [u1, a2, turn("t1", ["x"], { started })]);
+  const b = thread("x", [u1, turn("t1", ["x", "y"], { started }), user("b3", "from B")]);
   const m = mergeThread(undefined, a, b);
   check(JSON.stringify(shape(m)) === JSON.stringify(["u:one", "u:from A", "t:t1(2)", "u:from B"]), "each copy's own messages kept, each where it was", shape(m));
   check(m.entries.filter((e) => e.kind === "turn").length === 1, "…a turn both have, once");
@@ -76,6 +79,41 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   const f3 = mergeThread(b3, { ...clone(b3), artifacts: [art("k")] }, { ...clone(b3), artifacts: [art("k"), art("gone"), art("new")] });
   check(f3.artifacts.map((a) => a.id).join() === "k,new", "a tab closed here stays closed, one opened there is kept", f3.artifacts.map((a) => a.id));
   check(mergeThread(undefined, thread("x", [], { persons: 1 }), thread("x", [], { agent: true })).persons === 1 && mergeThread(undefined, thread("x", []), thread("x", [], { agent: true })).agent === true, "complete if either copy is; a real agent's if either says so");
+}
+
+// ---- what the session keeps with a chat: its place in the agent's log, what it lacks of it, its queue, messages not sent
+{
+  const run = (n, extra = {}) => ({ agent: true, agent_instance: "I", agent_since: 5, agent_seq: n, ...extra });
+  const running = (texts, extra) => turn("t1", texts, extra);
+  // (a turn still running: by the agent's own numbers)
+  const long = thread("x", [user("u1", "one"), running(["a", "b", "c"], { seq: 4 })], run(4)), short = thread("x", [user("u1", "one"), running(["a"], { seq: 7 })], run(7));
+  const count = (t) => t.entries.find((e) => e.kind === "turn").parts.length;
+  check(count(mergeThread(undefined, long, short)) === 1 && count(mergeThread(undefined, short, long)) === 1, "a turn still running: the copy further on in the agent's log, not the longer", [count(mergeThread(undefined, long, short)), count(mergeThread(undefined, short, long))]);
+  const lost = (v) => thread("x", [user("u1", "one"), running(["a"], { outcome: "interrupted", left: true, seq: 3, v })], run(3)), on = thread("x", [user("u1", "one"), running(["a", "b", "c"], { seq: 4, v: 2 })], run(4));
+  const m = mergeThread(undefined, on, lost(1)).entries[1], n = mergeThread(undefined, on, lost(3)).entries[1];
+  check(!m.outcome && m.parts.length === 3, "a turn said to run since a tab found it left does", m);
+  check(n.outcome === "interrupted" && n.left && n.parts.length === 3, "…one found left since is, with the text of the copy that has more", n);
+  const ended = mergeThread(undefined, lost(9), thread("x", [user("u1", "one"), running(["a", "b"], { outcome: "completed", seq: 5 })], run(5))).entries[1];
+  check(ended.outcome === "completed" && !ended.left && ended.parts.length === 2, "…and the agent's own end is its end, whatever a tab found", ended);
+  // (what is lacking of the log)
+  const gap = { after: 2, turns: [{ id: "t1", last: 6 }] };
+  const holed = thread("x", [user("u1", "one"), running(["a", "z"])], run(6, { agent_gap: gap })), full = thread("x", [user("u1", "one"), running(["a", "b", "c", "z"])], run(6));
+  check(mergeThread(undefined, holed, full).agent_gap === undefined && count(mergeThread(undefined, holed, full)) === 4, "a gap is closed by a copy without it, with that copy's turn", mergeThread(undefined, holed, full));
+  const behind = mergeThread(undefined, holed, thread("x", [user("u1", "one"), running(["a"])], run(3)));
+  check(behind.agent_gap?.after === 3 && behind.agent_seq === 6 && behind.agent_gap.turns[0]?.last === 6 && count(behind) === 2, "…and is as short as either copy has it", behind.agent_gap);
+  // (two runs of the agent: the one begun later, whichever side; the one this tab is connected to)
+  const old = thread("x", [user("u1", "one")], run(9)), later = thread("x", [user("u1", "one")], run(2, { agent_instance: "J", agent_since: 8 }));
+  check([mergeThread(undefined, old, later), mergeThread(undefined, later, old)].every((t) => t.agent_instance === "J" && t.agent_seq === 2 && t.agent_since === 8), "of two runs of the agent, the later, with its own place in its log");
+  check([mergeThread(undefined, old, later), mergeThread(undefined, later, old)].every((t) => t.agent_runs?.I.agent_seq === 9), "…and the earlier one's place in its own, for a tab connected to that");
+  // (the queue: a message waits only while neither copy has sent it or left it to the person)
+  const q = (id, extra) => user(id, id, { mode: "queued", ...extra });
+  const base = thread("x", [q("a"), q("b"), q("c")], { queue: ["a", "b", "c"] });
+  const sent = mergeThread(base, clone(base), thread("x", [user("a", "a"), q("b", { unsent: true }), q("c"), q("d")], { queue: ["c", "d"] }));
+  check(sent.queue?.join() === "c,d" && sent.entries[0].mode === "sent" && sent.entries[1].unsent, "a message sent, or marked not sent, in one copy waits in neither; the rest wait, once", sent);
+  const again = mergeThread(thread("x", [q("a", { unsent: true })]), thread("x", [q("a", { v: 1 })], { queue: ["a"] }), thread("x", [q("a", { unsent: true })]));
+  check(!again.entries[0].unsent && again.queue?.join() === "a", "one the person sent again since the base waits", again);
+  // (tried again in one copy: in both)
+  check(mergeThread(undefined, thread("x", [turn("t1", ["a"], { outcome: "error", retried: true })]), thread("x", [turn("t1", ["a"], { outcome: "error" })])).entries[0].retried === true, "a turn tried again in one copy is so in the merge");
 }
 
 // ---- tabs sharing one store
@@ -464,7 +502,9 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   const B = await tab(env);
   check(B.store.liveElsewhere().has("T1") && !A.store.liveElsewhere().has("T1"), "a turn another tab runs is live elsewhere (not to the tab running it)");
   A.store.setLive([]);
-  check(!B.store.liveElsewhere().has("T1"), "…and not once it ends");
+  check(B.store.liveElsewhere().has("T1"), "…said till its end is written, as another tab's copy still has it running");
+  A.store.save(A.state); await A.store.flush();
+  check(!B.store.liveElsewhere().has("T1"), "…and no longer");
   env.local.setItem(LIVE_PREFIX + "old", JSON.stringify({ at: Date.now() - 10 * 60_000, turns: ["T9"] }));
   check(!B.store.liveElsewhere().has("T9") && env.local.getItem(LIVE_PREFIX + "old") === null, "a tab that stopped saying it (gone): its turns aren't live, its word removed");
 }
@@ -1135,6 +1175,62 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     const g = { p: null, full: false }, T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (g.p) await g.p; if (g.full) throw new Error("full"); return env.backend.update(ids, fn); } } });
     return Object.assign(T, { g });
   };
+  /** What the session keeps with a chat, changed as it does: messages that wait, are sent, taken back, left to the person or
+   *  sent again; an agent's log, each event put in once by its number (its turn's words, the artifact it writes: read again
+   *  by a tab that is behind); a second agent's; the working folder and the clears it is named at. `wrong`: what of it isn't
+   *  so in these copies. */
+  const kept1 = (rnd) => {
+    const q = new Map(), log = { I: 0, J: 0 }, last = { I: 0, J: 0 }, folders = [];
+    const inQueue = (c) => c.entries.filter((e) => e.kind === "user" && e.mode === "queued" && !e.unsent).map((e) => e.id);
+    const line = (c) => c.entries.filter((e) => e.marker === "context-cleared").sort((a, b) => a.time - b.time).at(-1);
+    return {
+      act(c, n) {
+        const op = rnd(9), ws = c.entries.filter((e) => e.kind === "user" && e.mode === "queued"), e = ws[rnd(ws.length || 1)];
+        const put = () => { const l = inQueue(c); if (l.length) c.queue = l; else delete c.queue; };
+        if (op < 2 || (op < 5 && !e)) { const id = "q" + n; c.entries.push(user(id, id, { mode: "queued" })); q.set(id, {}); put(); return id + " waits"; }
+        if (op < 5) {
+          const how = e.unsent ? ["again", "removed"][rnd(2)] : ["sent", "removed", "unsent"][rnd(3)];
+          if (how === "sent") { e.mode = "sent"; q.get(e.id).sent = true; }
+          else if (how === "removed") { c.entries = c.entries.filter((x) => x !== e); c.removed = [...(c.removed ?? []), e.id].sort(); q.get(e.id).removed = true; }
+          else { if (how === "unsent") e.unsent = true; else delete e.unsent; e.v = (e.v ?? 0) + 1; }
+          put(); return `${e.id} ${how}`;
+        }
+        if (op < 7) {
+          const name = rnd(3) ? "I" : "J", runs = runsOf(c), at = runs.get(name) ?? { agent_seq: 0, agent_since: name === "I" ? 5 : 8 };
+          if (at.agent_seq >= log[name]) log[name]++;
+          const seq = at.agent_seq + 1; last[name] = Math.max(last[name], seq);
+          runs.set(name, { ...at, agent_seq: seq }); putRuns(c, runs);
+          let t = c.entries.find((x) => x.turn_id === "T" + name);
+          if (!t) c.entries.push(t = turn("T" + name, [""], { started: name === "I" ? 0.5 : 0.6 }));
+          t.parts[0].text = "words " + seq; t.seq = seq;
+          const a = { ...art("made" + name, "body " + seq, "T" + name), seq };
+          c.artifacts = c.artifacts.some((x) => x.id === a.id) ? c.artifacts.map((x) => (x.id === a.id ? a : x)) : [...c.artifacts, a];
+          return `${name} ${seq}`;
+        }
+        if (op < 8) { const k = "k" + n; c.entries.push(user(k, "Context cleared", { mode: "note", marker: "context-cleared" })); return k; }
+        const k = line(c); Object.assign(c, { omFolder: "/f" + n, omFolderAt: k?.id ?? "", omOld: ["/old" + n] }); folders.push([k?.time ?? -1, folders.length, "/f" + n]);
+        return `folder /f${n} at ${k?.id ?? "the start"}`;
+      },
+      wrong(all) {
+        const why = [], want = folders.sort((a, b) => b[0] - a[0] || b[1] - a[1])[0]?.[2], word = new Map();
+        for (const c of all) {
+          for (const [id, x] of q) {
+            const es = c.entries.filter((e) => e.id === id), e = es[0];
+            if (es.length > 1) why.push(`${id} is there twice`);
+            else if (x.sent ? !e || e.mode !== "sent" : x.removed ? e : !e || e.mode !== "queued") why.push(`${id}, ${x.sent ? "sent" : x.removed ? "removed" : "waiting"}, is ${e ? e.mode : "not there"}`);
+            const w = `${e?.mode} ${!!e?.unsent}`; if (word.has(id) && word.get(id) !== w) why.push(`${id} differs`); word.set(id, w);
+          }
+          if (JSON.stringify([...(c.queue ?? [])].sort()) !== JSON.stringify(inQueue(c).sort())) why.push(`the queue is ${c.queue}, waiting are ${inQueue(c)}`);
+          for (const name of ["I", "J"]) if (last[name]) {
+            const n = last[name], got = [runsOf(c).get(name)?.agent_seq, c.entries.find((e) => e.turn_id === "T" + name)?.parts[0].text, c.artifacts.find((a) => a.id === "made" + name)?.body];
+            if (got.join() !== `${n},words ${n},body ${n}`) why.push(`${name}'s log is in to ${n}: ${got}`);
+          }
+          if (c.omFolder !== want || (want && c.omOld[0] !== want.replace("/f", "/old"))) why.push(`the folder is ${c.omFolder} ${c.omOld}, not ${want}`);
+        }
+        return [...new Set(why)];
+      },
+    };
+  };
   const chatC = () => thread("C", [user("c0", "zero")], { title: "0", mark: "0", artifacts: [art("report", "0"), art("other", "o")] });
   // ---- three tabs, a clock that jumps both ways, writes refused, pages left (their write lost, or late) and loaded again
   {
@@ -1144,7 +1240,7 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
       const S = await open();
       S.state.threads.push(chatC(), thread("D", [user("d0", "zero")]));
       S.state.current = "C"; S.store.save(S.state); await S.store.flush();
-      const tabs = [S, await open(), await open()], late = [], said = ["c0"];
+      const tabs = [S, await open(), await open()], late = [], said = ["c0"], more = kept1(rnd);
       let n = 0, deleted = false;
       const lastly = Object.fromEntries(NAMES.map((f) => [f, FIELDS[f][0](S.x("C"))])), given = { title: ["0"], mark: ["0"], art: ["0"] };
       const edit = (T, f, v) => {
@@ -1152,8 +1248,8 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
         if (was === v) return;
         set(c, v); lastly[f] = get(c); given[f]?.push(v); log.push(`${tabs.indexOf(T)} ${f} ${was}->${get(c)} @${clock.t - 1e12}`);
       };
-      for (let step = 0; step < 40; step++) {
-        const i = rnd(3), T = tabs[i], op = rnd(20);
+      for (let step = 0; step < 60; step++) {
+        const i = rnd(3), T = tabs[i], op = rnd(28);
         clock.t += rnd(50);
         if (op < 7) { const f = NAMES[rnd(NAMES.length)]; edit(T, f, rnd(4) || !given[f] ? "v" + ++n : given[f][rnd(given[f].length)]); T.store.save(T.state); }
         else if (op < 9) { const id = "m" + ++n; T.x("C").entries.push(user(id, id)); said.push(id); T.store.save(T.state); }
@@ -1162,6 +1258,7 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
         else if (op < 16) { clock.t += (rnd(2) ? 1 : -1) * rnd(3 * HOUR); log.push("clock " + (clock.t - 1e12)); }
         else if (op < 17) { await T.store.takeRemote(); log.push(`${i} hears`); }
         else if (op < 18) { if (T.x("D")) { if (rnd(3)) T.x("D").entries.push(user("d" + ++n, "x")); else { T.state.threads = T.state.threads.filter((t) => t.id !== "D"); deleted = true; log.push(`${i} deletes D`); } T.store.save(T.state); } }
+        else if (op >= 20) { log.push(`${i} ${more.act(T.x("C"), ++n)}`); T.store.save(T.state); }
         else {
           // (left: its write made, lost, or late; and a new page in its place)
           const how = rnd(3); let go;
@@ -1180,11 +1277,12 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
       const rec = await storedThread(env, "C"), all = [rec, ...[F, ...tabs].map((T) => T.x("C"))], why = [];
       for (const f of NAMES) { const vs = all.map(FIELDS[f][0]); if (vs.some((v) => v !== lastly[f])) why.push(`${f} is ${[...new Set(vs)]}, last changed to ${lastly[f]}`); }
       if (all.some((t) => said.some((id) => !t.entries.some((e) => e.id === id)))) why.push("a message is missing");
+      why.push(...more.wrong(all));
       if (deleted && ((await stored(env, "D")).deleted === undefined || [F, ...tabs].some((T) => T.x("D")))) why.push("a deleted chat is back");
-      if (why.length) bad.push({ seed: seed0 + run, why, log: log.slice(-30) });
+      if (why.length) bad.push({ seed: seed0 + run, why, log: log.slice(-60) });
     }
     if (process.env.FUZZ_LOG) for (const b of bad) console.log(b.seed, b.why, b.log.join("\n  "));
-    check(!bad.length, `${runs} runs of three tabs changing, leaving and loading, the clock jumping both ways, writes refused: each field as it was changed last, nothing said is lost, all copies the same`, bad.map((b) => [b.seed, b.why]));
+    check(!bad.length, `${runs} runs of three tabs changing, leaving and loading, the clock jumping both ways, writes refused: each field as it was changed last, nothing said is lost, sent and removed messages wait nowhere, all copies the same`, bad.map((b) => [b.seed, b.why]));
   }
   // ---- journals merged in every order, all by one page or each by a page of its own: always the same chat, each field as it
   // was changed last. (Two to four tabs that change it and leave, their writes made or not; a clock set back once)
@@ -1196,16 +1294,17 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
       const rnd = random(7919 * (seed0 + run)), env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 }, log = [];
       const S = await gated(env, clock); S.state.threads.push(chatC()); S.state.current = "C"; S.store.save(S.state); await S.store.flush();
       const tabs = []; for (let i = 2 + rnd(3); i > 0; i--) tabs.push(await gated(env, clock));
-      const steps = 10 + rnd(20), back = rnd(steps), said = ["c0"], lastly = Object.fromEntries(NAMES.map((f) => [f, FIELDS[f][0](S.x("C"))]));
+      const more = kept1(rnd), steps = 10 + rnd(30), back = rnd(steps), said = ["c0"], lastly = Object.fromEntries(NAMES.map((f) => [f, FIELDS[f][0](S.x("C"))]));
       if (!rnd(3)) { const { times: _t, ...rec } = env.backend.recs.get("C"); env.backend.recs.set("C", rec); } // (a record of a page that keeps no times)
       clock.t += HOUR;
       for (let i = 0; i < steps; i++) {
-        const w = rnd(tabs.length), T = tabs[w], op = rnd(12);
+        const w = rnd(tabs.length), T = tabs[w], op = rnd(18);
         clock.t += 1 + rnd(5000); if (i === back) { clock.t -= HOUR; log.push("clock back"); }
         if (op < 7) { const f = NAMES[rnd(NAMES.length)]; FIELDS[f][1](T.x("C"), "v" + i); lastly[f] = FIELDS[f][0](T.x("C")); T.store.save(T.state); log.push(`${w} ${f}=${lastly[f]}`); }
         else if (op < 8) { T.x("C").entries.push(user("m" + i, "m" + i)); said.push("m" + i); T.store.save(T.state); }
         else if (op < 10) { await T.store.flush(); log.push(`${w} flush`); }
-        else { await T.store.takeRemote(); log.push(`${w} hears`); }
+        else if (op < 12) { await T.store.takeRemote(); log.push(`${w} hears`); }
+        else { log.push(`${w} ${more.act(T.x("C"), i)}`); T.store.save(T.state); }
       }
       for (const T of tabs) { T.g.p = new Promise(() => {}); T.store.cached(); }
       await sleep(0);
@@ -1218,11 +1317,12 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
         if (each) for (const [k, v] of [...o, o[0]].filter(Boolean)) { e2.local.m.set(k, v); await load(); } // (the first once more: nothing new)
         else { for (const [k, v] of o) e2.local.m.set(k, v); await load(); }
         const c = await storedThread(e2, "C");
-        seen.add(JSON.stringify([NAMES.map((f) => FIELDS[f][0](c)), c.entries.map((x) => x.id).sort(), c.artifacts.map((a) => a.id + "=" + a.body).sort()]));
+        seen.add(JSON.stringify([NAMES.map((f) => FIELDS[f][0](c)), c.entries.map((x) => x.id).sort(), c.artifacts.map((a) => a.id + "=" + a.body).sort(), c.queue, c.removed, c.entries.map((x) => [x.id ?? x.turn_id, x.mode, x.unsent, x.v, x.parts]).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)), [...runsOf(c)].sort(), c.omFolder, c.omOld]));
         for (const f of NAMES) if (FIELDS[f][0](c) !== lastly[f]) why.push(`${f} is ${FIELDS[f][0](c)}, last changed to ${lastly[f]}`);
         if (said.some((id) => !c.entries.some((x) => x.id === id))) why.push("a message is missing");
+        why.push(...more.wrong([c]));
       }
-      if (seen.size > 1) why.push(`${seen.size} different chats`);
+      if (seen.size > 1) why.push(`${seen.size} different chats`, ...(process.env.FUZZ_LOG ? seen : []));
       if (why.length) bad.push({ seed: seed0 + run, why: [...new Set(why)], log });
     }
     if (process.env.FUZZ_LOG) for (const b of bad) console.log(b.seed, b.why, b.log.join("\n  "));

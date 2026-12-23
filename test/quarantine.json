@@ -118,26 +118,6 @@
   },
   {
     "suite": "web",
-    "name": "web/page/test-focus-takeover.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48652474240
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/project/test-project-port.mjs",
-    "issue": 17140,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49078034617
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/space/test-ground.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -268,18 +248,6 @@
     "expires": "2026-12-28",
     "evidence": [
       47961056903
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/workspace/test-workspace-upload.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49214832568,
-      48810438703,
-      48518863372
     ]
   },
   {

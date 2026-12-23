@@ -137,7 +137,18 @@ ok(box[0] > 500 && box[1] > 600, "the frame fills the pane", box);
 // ---- the person selects an object: the agent reads it in the file
 const pick = space.nodes.find((x) => x.kind === "code");
 await ev(`(${W}).select(${JSON.stringify(pick.id)})`);
-await sleep(1500);
+// (and the camera's flight to it over, 0.9 s: it stands still from frame to frame, however slow the machine)
+await ev(`new Promise((r) => {
+  const t = performance.now();
+  let last = "", still = 0;
+  const step = () => {
+    const at = (${W}).camera.position.toArray().join();
+    still = at === last && performance.now() - t > 1500 ? still + 1 : 0;
+    last = at;
+    if (still >= 5) r(true); else requestAnimationFrame(step);
+  };
+  step();
+})`);
 const read1 = await call("workspace.read", { path });
 ok(JSON.parse(textOf(read1)).selected === pick.id, `the selection is in the file: "selected": ${JSON.stringify(pick.id)}`, JSON.parse(textOf(read1)).selected);
 const camBefore = await ev(`(${W}).camera.position.toArray().map((x) => +x.toFixed(2))`);

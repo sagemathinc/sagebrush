@@ -59,7 +59,7 @@ import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
 import { boardFromText, toMermaid, toMermaidMarkdown } from "./mermaid";
 import { canvasLeftOut, toCanvas } from "./canvas";
-import { render as markdown } from "../markdown";
+import { render, type Options } from "../markdown";
 import { IMAGE_TYPES, prepare, type ImageStore } from "./images";
 import { COLORS } from "./colors";
 import type { Version } from "./history";
@@ -67,6 +67,9 @@ import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
 import css from "./board.css" with { type: "text" };
+
+// (a board's text: \(...\) is math in it, as in CoCalc's)
+const markdown = (s: string, o: Options = {}) => render(s, { texParens: true, ...o });
 
 /** Where a board's document comes from, and where its edits go. */
 export interface BoardStore {

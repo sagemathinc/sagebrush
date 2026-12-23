@@ -25,7 +25,7 @@
 // A small index (the chats' ids, titles and pins, in order, and the chat shown last) is kept in localStorage, for the
 // order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
 // localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
-import { entryKey, FOLDER, mergeSeq, mergeThread, OWN } from "./thread-merge";
+import { entryKey, FOLDER, mergeSeq, mergeThread, OWN, writtenLast } from "./thread-merge";
 import type { Thread, Turn, UserEntry } from "./events";
 import type { Saved } from "./session";
 
@@ -351,7 +351,7 @@ const GROUP = "omFolder";
 function eachPiece(t: Partial<Thread>, f: (k: string, v: unknown) => void) {
   const x = t as Record<string, unknown>, r = t.reader as Record<string, unknown> | null | undefined;
   for (const k in x) if (!OWN.has(k) && !FOLDER.includes(k) && x[k] !== undefined) f(k, k === "openModel" && x[k] ? { ...(x[k] as object), preamble: undefined } : x[k]);
-  if (FOLDER.some((k) => k !== "omBack" && (x[k] ?? null) !== null)) f(GROUP, FOLDER.filter((k) => k !== "omBack").map((k) => x[k] ?? null));
+  if (FOLDER.some((k) => (x[k] ?? null) !== null)) f(GROUP, FOLDER.map((k) => x[k] ?? null));
   for (const a of t.artifacts ?? []) f("a:" + a.id, a);
   for (const id of idsIn(t.closed)) f("c:" + id, true);
   if (!r || typeof r !== "object") return;
@@ -403,22 +403,24 @@ const timeOf = (t: Times, k: string): number => saidOf(t, k) ?? t.all;
 function byTime(base: Thread | undefined, mine: Thread, theirs: Thread, mt: Times, tt: Times, told = true): { thread: Thread; by: Record<string, number>; mine: Set<string> } {
   const by = { ...tt.by }, last = new Set<string>();
   // (a copy with neither a base nor any time of its own: nothing to tell by)
-  if (!base && !told) return { thread: mergeThread(base, mine, theirs), by, mine: last };
+  if (!base && !told) return { thread: mergeThread(base, mine, theirs, true), by, mine: last };
   const B = base ? piecesOf(base) : new Map<string, string>(), M = piecesOf(mine), T = piecesOf(theirs), to = new Map<string, "mine" | "theirs">();
+  const art = (t: Thread, k: string) => (k.startsWith("a:") ? t.artifacts?.find((a) => a.id === k.slice(2)) : undefined), wrote = writtenLast([...mine.entries, ...theirs.entries]);
   const other = (k: string) => saidOf(tt, k) ?? (T.get(k) === B.get(k) ? -Infinity : tt.all);
   for (const k of new Set([...B.keys(), ...M.keys(), ...T.keys(), ...Object.keys(mt.by)])) {
     const m = M.get(k), t = T.get(k), said = saidOf(mt, k);
     if (said === undefined && told) { if (m !== t) to.set(k, "theirs"); continue; }
     // (without the base's artifacts (an older page's journal), theirs of each both have)
     if (said === undefined && (m === B.get(k) || (base && !base.artifacts && k.startsWith("a:")))) continue;
-    const at = said ?? mt.all, o = other(k), wins = at > o || (at === o && (m ?? "") > (t ?? ""));
+    // (an artifact an agent wrote in both: the one it wrote last; with the later time, as what comes next is later than both)
+    const at = said ?? mt.all, o = other(k), w = m === t ? 0 : wrote(art(mine, k), art(theirs, k));
+    const wins = w ? w > 0 : at > o || (at === o && (m ?? "") > (t ?? ""));
     if (m !== t) to.set(k, wins ? "mine" : "theirs");
-    if (wins) { last.add(k); by[k] = at; }
+    if (wins) last.add(k);
+    if (wins || w) by[k] = Math.max(at, w ? o : at);
   }
-  // (mine only opened a file again: the folder is theirs)
-  if (!to.has(GROUP) && M.get(GROUP) === B.get(GROUP) && T.get(GROUP) !== B.get(GROUP)) to.set(GROUP, "theirs");
   const out = agreed(base, mine, theirs, to), g = to.get(GROUP);
-  const thread = mergeThread(out.base, out.mine, out.theirs, g);
+  const thread = mergeThread(out.base, out.mine, out.theirs, !told, g);
   // (the folder named at the later clear is kept, named last or not)
   if (g) {
     const own = piecesOf(folderOf(thread)).get(GROUP) === M.get(GROUP), said = saidOf(mt, GROUP) ?? (told ? undefined : mt.all);
@@ -535,8 +537,9 @@ export class ChatStore {
 
   static async open(env: StoreEnv): Promise<ChatStore> {
     const s = new ChatStore(env);
-    await s.load();
+    // (heard from the start: what another tab writes while the chats are read is taken once they are attached)
     env.channel?.listen((m) => s.heard(m));
+    await s.load();
     return s;
   }
 
@@ -569,7 +572,7 @@ export class ChatStore {
       this.base.set(r.id, { rev: r.rev, json: r.json!, times: timesOf(r) });
       this.born.set(r.id, now);
     }
-    const revs = new Map(recs.map((r) => [r.id, r.rev])), stored = new Map(threads);
+    const revs = new Map(recs.map((r) => [r.id, r.rev])), stored = new Map(threads); // (as read: what each journal's changes are over, whatever another journal brought in before it)
     const times = new Map(recs.map((r) => { const t = timesOf(r); this.knows(t); return [r.id, { all: t.all, by: { ...t.by } }]; }));
     // (a copy from elsewhere: merged into the stored one, unless a tombstone after `born` says it was deleted. Where
     //  the two differ and can't be ranked, the stored one's; but a journal's copy of a chat no other tab wrote since
@@ -597,7 +600,7 @@ export class ChatStore {
       try {
         if (had && !seen && mt) ({ thread: out, by, mine: last } = byTime(base, t, had, mt, tt, told));
         else if (!had && mt) by = { ...mt.by };
-        else if (had) out = mergeThread(base, seen ? { ...t, artifacts: legacyArtifacts(t, had) } : t, had);
+        else if (had) out = mergeThread(base, seen ? { ...t, artifacts: legacyArtifacts(t, had) } : t, had, true);
       } catch { return; }
       threads.set(t.id, out);
       // (and when: for the next journal, and for the record this is written in)
@@ -699,6 +702,7 @@ export class ChatStore {
     this.state = state;
     // (one that is only in a journal too: a change to it here is later than what the journal says)
     for (const t of state.threads) if (!this.looks.has(t.id)) this.look(t);
+    if (this.remote.size) void this.takeRemote();
     if (this.extras.legacy !== null || this.extras.keys.length || [...this.present].some((id) => !state.threads.some((t) => t.id === id))) this.later(0);
   }
 
@@ -794,7 +798,9 @@ export class ChatStore {
 
   private async write() {
     this.writing++;
-    try { await this.writeNow(); } finally { this.writing--; this.flying = null; }
+    // (what runs as this write is taken: what ended by then is in it)
+    const live = this.liveNow;
+    try { await this.writeNow(); } finally { this.writing--; this.flying = null; if (live === this.liveNow && this.liveSaid.length > live.length) this.sayLive(live); }
   }
   private writing = 0;
 
@@ -835,7 +841,7 @@ export class ChatStore {
         if (valid(theirs)) {
           const r = byTime(b ? (JSON.parse(b.json) as Thread) : undefined, JSON.parse(j) as Thread, theirs, mt, tt);
           json = JSON.stringify(r.thread); by = r.by;
-        } else for (const [k, at] of Object.entries(mt.by)) by[k] = Math.max(at, saidOf(tt, k) ?? at);
+        } else Object.assign(by, mt.by); // (over the stored copy, each time as it is: a folder kept for its later clear may be named earlier)
         // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
         if (live && json === live.json && !Object.entries(by).some(([k, at]) => at > timeOf(tt, k))) { res.set(id, { rec: live }); continue; }
         const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json, times: { at: now, all: tt.all, by } };
@@ -904,7 +910,11 @@ export class ChatStore {
       this.base.set(id, { rev: rec.rev, json: rec.json!, times: timesOf(rec), ...(rec.json === snap ? { pieces: changes.get(id)!.pieces } : {}) });
       // (the merge brought something from another tab: into memory too; not for a chat deleted here while it was
       //  written, whose tombstone is written next)
-      if (rec.json !== snap && this.state!.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread, timesOf(rec))) changed.push(id);
+      if (rec.json !== snap && this.state!.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread, timesOf(rec))) {
+        changed.push(id);
+        // (changed here since the write was taken: written next)
+        if (JSON.stringify(this.state!.threads.find((t) => t.id === id)) !== rec.json) this.later(this.env.hidden?.() ? 2000 : 300);
+      }
     }
     this.present = present;
     if (out.size) this.env.channel?.post({ chats: [...out.keys()], from: this.tab });
@@ -944,7 +954,7 @@ export class ChatStore {
       merged = r.thread;
       for (const k of [...notes.keys()]) if (!r.mine.has(k)) notes.delete(k);
       for (const k of r.mine) if (notes.get(k)?.at !== r.by[k]) notes.set(k, { at: r.by[k] });
-    } else merged = older ? mergeThread(undefined, theirs, t) : mergeThread(b, t, theirs);
+    } else merged = older ? mergeThread(undefined, theirs, t, true) : mergeThread(b, t, theirs);
     // (in place: the page holds this object; every key again, in the merge's order, so its JSON is the merge's. Its
     //  messages and turns too: the session holds them (a queued message it marks sent, a running turn), so each keeps
     //  its object, given the merged copy's content)
@@ -1096,7 +1106,9 @@ export class ChatStore {
    *  merges the journal in, if the write didn't finish. */
   pagehide() {
     if (this.over) return;
+    this.left = true;
     this.setLive([]);
+    this.left = false;
     if (!this.state || (!this.timer && !this.writing && !this.failures)) return;
     this.journal();
     void this.flush();
@@ -1109,7 +1121,9 @@ export class ChatStore {
    *  change. Not one whose journal another page has merged and written: that page has all of it. */
   cached() {
     if (this.over) return;
+    this.left = true;
     this.setLive([]);
+    this.left = false;
     const s = this.state, waited = !!s && (!!this.timer || !!this.writing || !!this.failures);
     const p = waited ? this.pending(s!) : null;
     if (waited) this.writeIndex(s!);
@@ -1158,9 +1172,20 @@ export class ChatStore {
     return !this.journal();
   }
 
-  /** This tab's turns running now (its agents' turns, in it): said to the other tabs (localStorage), so one that opens
-   *  meanwhile doesn't end them as interrupted (see liveElsewhere). Said again at each change while any runs. */
+  /** This tab's turns running now (its agents' turns, in it; and their chats' ids): said to the other tabs (localStorage),
+   *  so one that opens meanwhile doesn't end them as interrupted (see liveElsewhere). Said again at each change while any
+   *  runs. One that ended is said until the copy that says how it did is written: till then another tab, whose copy still
+   *  has it running, would take it for one left by a tab that is gone. */
   setLive(turns: string[]) {
+    const ends = this.liveSaid.filter((x) => !turns.includes(x));
+    this.liveNow = turns;
+    this.sayLive(ends.length && !this.left ? [...turns, ...ends] : turns);
+  }
+  private liveSaid: string[] = [];
+  private liveNow: string[] = [];
+  private left = false;
+  private sayLive(turns: string[]) {
+    this.liveSaid = turns;
     const local = this.env.local;
     if (!local || this.over) return;
     const k = LIVE_PREFIX + this.tab;
