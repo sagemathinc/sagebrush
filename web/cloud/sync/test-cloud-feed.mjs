@@ -141,14 +141,80 @@ try {
   const short = await direct(vid, Date.now() + 1500, gen);
   await short.quiet();
   ok(short.closed() === null, "a socket whose token is about to lapse is open");
-  await new Promise((r) => setTimeout(r, 1600));
+  ok((await short.closes()) === 4411 && short.heads().length === 0, "at its token's end, with nothing committed: closed 4411 to connect again: " + J([short.closed(), short.heads()]));
   await commit(c1, t1);
-  ok((await short.closes()) === 4411 && short.heads().length === 0 && (await s1.hears(gen)), "past its token's end: told nothing, closed 4411 to connect again: " + J([short.closed(), short.heads()]));
+  ok(short.heads().length === 0 && (await s1.hears(gen)), "and hears nothing after");
   {
-    const full = await newVolume(c1, t1), later = Date.now() + 600_000, first = await direct(full, later, 0), rest = await Promise.all(Array.from({ length: 63 }, () => direct(full, later + 1000, 0)));
+    const full = await newVolume(c1, t1), later = Date.now() + 600_000, first = await direct(full, later + 5000, 0), rest = await Promise.all(Array.from({ length: 63 }, () => direct(full, later + 1000, 0)));
     ok(rest.every((s) => s.status === 101) && first.closed() === null, "64 sockets on a volume");
     const over = await direct(full, later + 1000, 0);
-    ok(over.status === 101 && (await first.closes()) === 4408 && rest.every((s) => s.closed() === null), "one more: the oldest is closed 4408, the others stay");
+    ok(over.status === 101 && (await first.closes()) === 4408 && rest.every((s) => s.closed() === null), "one more: the oldest, whose token lasts longest, is closed 4408, the others stay");
+    // (several at once; and the sockets just closed are not counted, though their clients may not have answered yet)
+    const more = await Promise.all(Array.from({ length: 4 }, () => direct(full, later, 0)));
+    await Promise.all(rest.map((s) => s.quiet()));
+    ok(more.every((s) => s.status === 101 && s.closed() === null) && rest.filter((s) => s.closed() === 4408).length === 4 && over.closed() === null, "four more at once: four closed: " + rest.filter((s) => s.closed() === 4408).length);
+    for (const s of [...rest, ...more, over]) if (s.closed() === null) s.ws.close(1000);
+  }
+
+  // ---- slow answers: nothing is told late, out of order or to a socket whose token lapsed meanwhile
+  {
+    // (a volume of its own, HEAD moved here by committing to it)
+    const v = await newVolume(c1, t1), W = volume(v);
+    let g = 0;
+    const move = async (lose) => {
+      const tag = ` ${v} ${++g}`, [snap, index, pack] = ["snap" + tag, "index" + tag, "pack" + tag];
+      const { push_id } = await cloud(c1, t1, "POST", `volumes/${v}/pushes`, { json: { base_generation: g - 1 } });
+      await Promise.all([snap, index, pack].map((x) => cloud(c1, t1, "PUT", `volumes/${v}/pushes/${push_id}/objects/${sha(x)}`, { body: x })));
+      if (lose) await W.testLosePut({ suffix: "/HEAD" });
+      return cloud(c1, t1, "POST", `volumes/${v}/commit`, { json: { push_id, base_generation: g - 1, snapshot: sha(snap), index: [sha(index)], packs: [sha(pack)], locator: null, declared_bytes: 1 } });
+    };
+    const later = () => Date.now() + 600_000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // (commit 1's question is answered only after commit 2)
+    const a = await direct(v, later(), 0);
+    await a.quiet();
+    await wait(100);
+    await account.testHoldFeed();
+    await move();
+    await move();
+    await a.quiet();
+    ok(a.heads().length === 0, "(nothing is told while the account hasn't answered)");
+    await account.testOpenFeed();
+    ok((await a.hears(2)) && J(a.heads()) === "[1,2]", "two commits, the first one's answer late: both told, in order: " + J(a.heads()));
+    // (a client ahead of HEAD: HEAD is read for it, then a commit makes the very generation it named)
+    await W.testHoldHead();
+    const b = await direct(v, later(), 3);
+    await W.testHeadRead();
+    const c = await direct(v, later(), 2);
+    await move();
+    await W.testOpenHead();
+    ok((await b.hears(3)) && J(b.heads()) === "[2,3]", "a commit while a new socket's HEAD is read: it ends on the new one: " + J(b.heads()));
+    // (a token that lapses while its socket's HEAD is read, and one while the account is asked; the alarm late both times)
+    await W.testLateAlarm({ late: true });
+    await W.testHoldHead();
+    const e1 = await direct(v, Date.now() + 700, 0);
+    await W.testHeadRead();
+    await wait(900);
+    await W.testOpenHead();
+    ok((await e1.closes()) === 4411 && e1.heads().length === 0, "lapsed while HEAD was read: told nothing, closed 4411: " + J([e1.closed(), e1.heads()]));
+    // (the only socket there, so the question held is its own)
+    for (const x of [a, b, c]) { x.ws.close(1000); await x.closes(); }
+    const e2 = await direct(v, Date.now() + 900, 3);
+    await wait(150);
+    await account.testHoldFeed();
+    await move();
+    await wait(1000);
+    await account.testOpenFeed();
+    ok((await e2.closes()) === 4411 && e2.heads().length === 0, "lapsed while the account was asked: the same: " + J([e2.closed(), e2.heads()]));
+    ok((await direct(v, Date.now() - 1, 4)).status === 401, "a token lapsed already: no socket");
+    await W.testLateAlarm({ late: false });
+    // (HEAD moved, and the volume never got R2's answer)
+    const l = await direct(v, later(), 4);
+    await l.quiet();
+    const lost = await move(true);
+    ok(lost.status >= 500 && (await l.closes()) === 4411, "a HEAD whose write's answer was lost: the client is made to connect again: " + J([lost.status, l.closed()]));
+    const back = await direct(v, later(), 4);
+    ok(await back.hears(5), "and is told the new one then");
+    back.ws.close(1000);
   }
 
   // ---- the account can't say: nothing is told; the client connects again

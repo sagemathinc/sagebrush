@@ -10,6 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
 import { R2_AUTH, r2Config } from "./r2-auth.mjs";
 import { pastEnd, sessionEnd, SESSION_CHECK_DUE } from "./session-end.ts";
+import { wireText } from "./wire.ts";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
 /** The account object's methods called here (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
@@ -63,9 +64,10 @@ export const FEED_CLOSED = {
   /** the volume was deleted */
   deleted: 4410,
 };
-/** What a feed socket carries across hibernation: whose it is, when its token lapses, and the generation it was last
- *  told (`told`: by this socket, not the one the client connected with) */
-type Feed = { account: string; owner: string; device: string; session: string; until: number; generation: number; told: boolean };
+/** What a feed socket carries across hibernation: whose it is, when its token lapses, the generation it was last told
+ *  (`told`: by this socket, not the one the client connected with), its place in the order they connected in, and
+ *  whether the server closed it (the runtime still lists one whose client hasn't answered the close) */
+type Feed = { account: string; owner: string; device: string; session: string; until: number; generation: number; told: boolean; n: number; ended?: true };
 type FeedHead = Pick<Head, "generation" | "snapshot" | "device" | "time_ms">;
 export const HEX64 = /^[0-9a-f]{64}$/;
 /** a volume id: 26 lowercase base32 characters, random, never derived from a name (§1) */
@@ -462,14 +464,14 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     // (the lease again, at the swap: a commit slower than its lease publishes nothing)
     if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease ended during the commit: nothing was committed");
     const next: Head = { v: 1, snapshot: a.snapshot, generation: a.base_generation + 1, device: a.device, time_ms: Date.now(), declared_bytes: a.declared_bytes, index: a.index, locator, sealed_meta: cur.head.sealed_meta };
-    const put = await b.put(keys.head(vid), JSON.stringify(next), { onlyIf: { etagMatches: cur.etag } });
+    const put = await b.put(keys.head(vid), JSON.stringify(next), { onlyIf: { etagMatches: cur.etag } }).catch((e) => { this.feedLost(); throw e; });
     if (!put) {
       const again = await this.readHead(vid);
       return err(409, "conflict", "HEAD has moved", again ? now(again.head) : undefined);
     }
     this.sql.exec("DELETE FROM pushes WHERE push_id = ?", a.push_id);
     this.set("declared_bytes", String(a.declared_bytes));
-    this.ctx.waitUntil(this.feedTell(next));
+    this.feedTell(next);
     // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
     try {
       const ns = this.accounts();
@@ -487,15 +489,18 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   // (`since`); if HEAD is another, HEAD is the first thing it is told. HEAD alone, not the generations between: each is
   // the whole volume, so the newest is all there is to pull (and its snapshot's parents say what came before).
   //
+  // What a socket is told, it is told in turn (feedTurn), in the order the commits made it: its first HEAD, read after it
+  // was open, and each commit since. So a slow answer to one delays that socket's next, and never overtakes or loses one.
+  //
   // Nothing is sent before asking that the device is still the account's and its session still live. Both are also asked
-  // when the account says either may have ended (feedCheck), and a socket lasts no longer than the token it came with
-  // (15 minutes). A client pings when it connects, and to find a connection that died. No alarm ends it then: a quiet one past its end is told nothing, and is closed when next looked at.
+  // when the account says either may have ended (feedCheck). A socket ends with the token it came with (15 minutes): the
+  // alarm closes a quiet one. A client pings when it connects, and to find a connection that died.
 
   /** The feed's upgrade, from the Worker, which checked the origin, the session, the token and the device. */
   async fetch(req: Request): Promise<Response> {
     const h = (k: string) => req.headers.get("x-cloud-" + k) ?? "";
     const no = (status: number, code: string) => Response.json({ error: { code, message: code } }, { status });
-    const att: Feed = { account: h("account"), owner: h("owner"), device: h("device"), session: h("session"), until: Number(h("until")), generation: Number(h("since")), told: false };
+    const att: Feed = { account: h("account"), owner: h("owner"), device: h("device"), session: h("session"), until: Number(h("until")), generation: Number(h("since")), told: false, n: 0 };
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") return no(426, "invalid");
     const o = this.own(att.owner);
     if ("error" in o) return no(o.error.status, o.error.code);
@@ -507,75 +512,99 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const again = this.own(att.owner);
     if ("error" in again) return no(again.error.status, again.error.code);
     // ---- from here to acceptWebSocket, nothing awaits
-    const open = this.ctx.getWebSockets();
-    if (open.length >= VOLUME.feedSockets) open.reduce((a, b) => ((a.deserializeAttachment() as Feed).until <= (b.deserializeAttachment() as Feed).until ? a : b)).close(FEED_CLOSED.many, "too many sockets on this volume");
+    if (pastEnd(att.until)) return no(401, "forbidden");
+    const open = this.feedOpen();
+    if (open.length >= VOLUME.feedSockets) this.feedEnd(open[0], FEED_CLOSED.many, "too many sockets on this volume");
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
-    server.serializeAttachment(att);
+    server.serializeAttachment({ ...att, n: open.length ? this.feedOf(open.at(-1)!).n + 1 : 1 } satisfies Feed);
+    this.feedAlarm();
     // (asked again now that the socket is among those feedCheck looks at: an end told before that is not missed)
-    this.ctx.waitUntil(this.feedCatchUp(server, o.ok));
+    this.ctx.waitUntil(this.feedTurn(server, () => this.readHead(o.ok).then((x) => x?.head ?? null)));
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": FEED_PROTOCOL } });
   }
   async webSocketMessage(ws: WebSocket) {
-    ws.close(FEED_CLOSED.bad, "the feed takes only ping");
+    this.feedEnd(ws, FEED_CLOSED.bad, "the feed takes only ping");
   }
   async webSocketClose(ws: WebSocket) {
     try { ws.close(); } catch {}
   }
-
-  /** The sockets among `list` that may be told something now; the others are closed. */
-  private async feedLive(list: WebSocket[]): Promise<WebSocket[]> {
-    const asked = new Map<string, Promise<"live" | "ended" | "unknown">>();
-    const ask = async (f: Feed): Promise<"live" | "ended" | "unknown"> => {
-      const ns = this.accounts();
-      if (!ns) return "unknown";
-      try {
-        const [device, session] = await Promise.all([ns.get(ns.idFromName("acct:" + f.owner)).cloudFeed({ device: f.device, session: f.session }), sessionEnd(this.env, f.session, f.account, false)]);
-        return !device || session === "gone" ? "ended" : session === "unknown" ? "unknown" : "live";
-      } catch {
-        return "unknown";
-      }
-    };
-    const out = await Promise.all(list.map(async (ws) => {
-      const f = ws.deserializeAttachment() as Feed;
-      if (pastEnd(f.until)) { ws.close(SESSION_CHECK_DUE, "connect again"); return null; }
-      const k = f.device + " " + f.session;
-      if (!asked.has(k)) asked.set(k, ask(f));
-      const is = await asked.get(k)!;
-      if (is === "live" && !pastEnd(f.until)) return ws;
-      // (one that can't be asked about is told nothing: it connects again, and is asked about afresh)
-      if (is === "ended") ws.close(FEED_CLOSED.ended, "this device or its session ended");
-      else ws.close(SESSION_CHECK_DUE, "connect again");
-      return null;
-    }));
-    return out.filter((ws) => ws !== null);
+  /** The first socket to end has: it and any other past its token's end are closed. */
+  async alarm(): Promise<void> {
+    for (const ws of this.feedOpen()) if (pastEnd(this.feedOf(ws).until)) this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
+    this.feedAlarm();
   }
-  private feedSend(ws: WebSocket, h: FeedHead) {
-    const f = ws.deserializeAttachment() as Feed;
-    // (told already, by a commit that came while this one was asking. A client's own `since` is only what it says: one
-    // ahead of HEAD is told HEAD as well)
-    if (f.told ? h.generation <= f.generation : h.generation === f.generation) return;
+  private feedAlarm() {
+    const ends = this.feedOpen().map((ws) => this.feedOf(ws).until);
+    if (ends.length) void this.ctx.storage.setAlarm(Math.min(...ends));
+  }
+
+  private feedOf(ws: WebSocket): Feed {
+    return ws.deserializeAttachment() as Feed;
+  }
+  /** The sockets the server hasn't closed, the oldest first. */
+  private feedOpen(): WebSocket[] {
+    return this.ctx.getWebSockets().filter((ws) => ws.readyState === 1 && !this.feedOf(ws).ended).sort((a, b) => this.feedOf(a).n - this.feedOf(b).n);
+  }
+  private feedEnd(ws: WebSocket, code: number, why: string) {
     try {
-      ws.send(JSON.stringify({ type: "head", generation: h.generation, snapshot: h.snapshot, device: h.device, time_ms: h.time_ms }));
-      ws.serializeAttachment({ ...f, generation: h.generation, told: true } satisfies Feed);
+      ws.serializeAttachment({ ...this.feedOf(ws), ended: true } satisfies Feed);
+      ws.close(code, why);
     } catch {
       // (closed meanwhile)
     }
   }
-  private async feedTell(h: FeedHead) {
-    for (const ws of await this.feedLive(this.ctx.getWebSockets())) this.feedSend(ws, h);
+  /** Whether a socket may be told something now; if not, it is closed. */
+  private async feedLive(ws: WebSocket): Promise<boolean> {
+    const f = this.feedOf(ws), ns = this.accounts();
+    let is: "live" | "ended" | "unknown" = "unknown";
+    if (!pastEnd(f.until) && ns)
+      try {
+        const [device, session] = await Promise.all([ns.get(ns.idFromName("acct:" + f.owner)).cloudFeed({ device: f.device, session: f.session }), sessionEnd(this.env, f.session, f.account, false)]);
+        is = !device || session === "gone" ? "ended" : session === "unknown" ? "unknown" : "live";
+      } catch {}
+    if (is === "live" && !pastEnd(f.until)) return true;
+    // (one that can't be asked about is told nothing: it connects again, and is asked about afresh)
+    if (is === "ended") this.feedEnd(ws, FEED_CLOSED.ended, "this device or its session ended");
+    else this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
+    return false;
   }
-  private async feedCatchUp(ws: WebSocket, vid: string) {
-    if (!(await this.feedLive([ws])).length) return;
-    const h = await this.readHead(vid).catch(() => null);
-    if (h) this.feedSend(ws, h.head);
-    // (HEAD couldn't be read: the client connects again rather than wait for the next commit to learn of this one)
-    else ws.close(SESSION_CHECK_DUE, "connect again");
+  private turns = new WeakMap<WebSocket, Promise<void>>();
+  /** One thing told to one socket, after everything it is being told already.  `head`: what, read in its turn. */
+  private feedTurn(ws: WebSocket, head: () => FeedHead | Promise<FeedHead | null>): Promise<void> {
+    const turn = (this.turns.get(ws) ?? Promise.resolve()).then(async () => {
+      if (this.feedOf(ws).ended || !(await this.feedLive(ws))) return;
+      const h = await Promise.resolve().then(head).catch(() => null);
+      const f = this.feedOf(ws);
+      if (f.ended) return;
+      // (HEAD couldn't be read, so the client connects again rather than wait for the next commit to learn of this one;
+      // or the token lapsed during the read)
+      if (!h || pastEnd(f.until)) return this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
+      // (told already: HEAD, read in an earlier turn, had it. A client's own `since` is only what it says: one ahead of
+      // HEAD is told HEAD as well)
+      if (f.told ? h.generation <= f.generation : h.generation === f.generation) return;
+      try {
+        wireText(ws, JSON.stringify({ type: "head", generation: h.generation, snapshot: h.snapshot, device: h.device, time_ms: h.time_ms }));
+        ws.serializeAttachment({ ...f, generation: h.generation, told: true } satisfies Feed);
+      } catch {
+        // (closed meanwhile)
+      }
+    });
+    this.turns.set(ws, turn);
+    return turn;
+  }
+  /** Every socket is told of a new HEAD, in its turn. */
+  private feedTell(h: FeedHead) {
+    for (const ws of this.feedOpen()) this.ctx.waitUntil(this.feedTurn(ws, () => h));
+  }
+  /** What HEAD is now isn't known (its write's answer was lost): each client connects again and is told what it finds. */
+  private feedLost() {
+    for (const ws of this.feedOpen()) this.feedEnd(ws, SESSION_CHECK_DUE, "connect again");
   }
   /** A device or a session of the account may have ended: the sockets it had here are closed. */
   async feedCheck(): Promise<void> {
-    await this.feedLive(this.ctx.getWebSockets());
+    await Promise.all(this.feedOpen().map((ws) => this.feedLive(ws)));
   }
 
   /** Null if `device` is still one of account `owner`'s; else the refusal (also when its account can't say). */
@@ -697,7 +726,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   /** The delete itself, decided already ("deleting" holds the time before which it isn't called done, see settleMs). */
   private async deleteNow(vid: string): Promise<VolResult<Deleted>> {
-    for (const ws of this.ctx.getWebSockets()) ws.close(FEED_CLOSED.deleted, "this volume was deleted");
+    for (const ws of this.feedOpen()) this.feedEnd(ws, FEED_CLOSED.deleted, "this volume was deleted");
     const c = r2Config(this.env);
     if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
     const quiet = Date.now() + this.ahead >= Number(this.get("deleting"));
