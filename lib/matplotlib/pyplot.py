@@ -1031,6 +1031,17 @@ class Line2D:
         self._prim.options["thickness"] = w * PT
         self._spec()["linewidth"] = w
 
+    def get_drawstyle(self):
+        """'default', or 'steps-pre', 'steps-mid' or 'steps-post' ('steps' as given), as matplotlib's"""
+        where = getattr(self._prim, "_step_where", None)
+        return "default" if where is None else self._spec().get("drawstyle", "steps-" + where)
+
+    def set_drawstyle(self, drawstyle):
+        from matplotlib._steps import set_drawstyle
+        set_drawstyle(self, drawstyle)
+
+    get_ds, set_ds = get_drawstyle, set_drawstyle
+
     def __repr__(self):
         return "<matplotlib.lines.Line2D object at 0x%x>" % (id(self) & 0xffffffffffff)
 
@@ -1235,6 +1246,7 @@ class _LineCollection:
 
 # (matplotlib's class name, which pyplot itself does not export)
 _LineCollection.__name__ = _LineCollection.__qualname__ = "LineCollection"
+_LS_NAMES = {"-", "--", "-.", ":", "None", "none", " ", "", "solid", "dashed", "dashdot", "dotted"}
 _LS_LONG = {"--": "dashed", ":": "dotted", "-.": "dashdot"}
 # LineCollection's properties (matplotlib's Collection.set): those that change nothing drawn here, and the rest, which
 # are not supported unless a setter above takes them
@@ -4297,8 +4309,18 @@ class Axes:
         # (an alias given with its name is matplotlib's TypeError, before anything is made)
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        style = None
+        if "drawstyle" in kw or "ds" in kw:
+            from matplotlib._steps import drawstyle
+            style = drawstyle(kw)
         groups, none_x = _plot_groups(args)
         self._check_plot_groups(groups, none_x, kw)
+        for k in ("linestyle", "ls"):
+            if groups and isinstance(kw.get(k), str) and kw[k] not in _LS_NAMES:
+                raise ValueError("%r is not a valid value for ls." % kw[k])
+        if style is not None:
+            from matplotlib._steps import plot
+            return plot(self, groups, style, kw)
         if any(isinstance(v, bytes) for x, y, _ in groups for v in (x, y)):
             # (one category to matplotlib, b"34" itself; refused, never read as its byte values)
             raise NotImplementedError("plot: bytes as x or y (matplotlib's categories) is not supported by Sagebrush's "
@@ -4347,7 +4369,9 @@ class Axes:
             color = given = self._color(kw.get("color", kw.get("c", fc)))
             if kw.get("alpha") is not None:
                 color = _opaque(color)
-            ls = kw.get("linestyle", kw.get("ls", fl or rcParams["lines.linestyle"]))
+            ls = kw.get("linestyle", kw.get("ls", fl))
+            if ls is None:
+                ls = rcParams["lines.linestyle"]
             marker = kw.get("marker", _fmt_marker(fmt))
             if marker is None:
                 # (rcParams' marker the default, as matplotlib's)
@@ -5122,6 +5146,8 @@ class Axes:
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
             edgecolor=None, tick_label=None, alpha=None, **kw):
         kw, lw_iter = _lw_once(kw)
+        if kw.pop("log", False):
+            self.set_yscale("log")
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
         bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
@@ -5178,6 +5204,8 @@ class Axes:
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
         kw, lw_iter = _lw_once(kw)
+        if kw.pop("log", False):
+            self.set_xscale("log")
         ys = list(y) if not isinstance(y, (int, float, str)) else [y]
         ws = _list(width) if not isinstance(width, (int, float)) else [width] * len(ys)
         if ys and isinstance(ys[0], str):
@@ -6153,6 +6181,10 @@ class Axes:
         # passes them all to plot; more groups each stepped, an x not given the indices)
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
+        # (where is the draw style, one given ignored, as matplotlib's)
+        if "ds" in kw:
+            raise TypeError("Got both 'ds' and 'drawstyle', which are aliases of one another")
+        kw.pop("drawstyle", None)
         # (step's x and y are always data, a string y too; its format and any more groups follow)
         has_fmt = bool(args) and isinstance(args[0], str)
         fmt0 = args[0] if has_fmt else None
@@ -7042,6 +7074,8 @@ class Axes:
                 levels = args[1]
         Zin = np.asarray(Z)
         Z = np.asarray(Z, dtype=float)
+        from matplotlib._live import contour_grid
+        X, Y = contour_grid(X, Y, Z.shape, kw.pop("origin", None), kw.pop("extent", None))
         ny, nx = Z.shape
         norm, locator = kw.pop("norm", None), kw.pop("locator", None)
         from matplotlib.colors import LogNorm, Normalize
@@ -7116,11 +7150,9 @@ class Axes:
             if cs._stale:
                 prim.href, cs._stale = url(), False
         prim._refresh = prim._on_draw = recolored
-        self._opts.setdefault("xmin", x0)
-        self._opts.setdefault("xmax", x1)
-        self._opts.setdefault("ymin", y0)
-        self._opts.setdefault("ymax", y1)
-        self._opts["margins"] = 0
+        # (the grid's edges sticky, the limits those of all the data, as matplotlib's)
+        self._opts.setdefault("_xsticky", []).extend((x0, x1))
+        self._opts.setdefault("_ysticky", []).extend((y0, y1))
         cs._ax = self
         return cs
 
@@ -7871,11 +7903,8 @@ class Axes:
     axis.__qualname__ = "_AxesBase.axis"
 
     def set(self, **kw):
-        for k, v in kw.items():
-            f = getattr(self, "set_" + k, None)
-            if f is None:
-                raise AttributeError("Axes.set() got an unexpected keyword argument %r" % k)
-            f(v)
+        from matplotlib._axes_props import set_props
+        set_props(self, kw)
 
     def cla(self):
         # (the views of the log Axes sharing an axis with this one, if it is the one the others joined, as they are
@@ -8656,6 +8685,20 @@ class Figure:
         self._suptitle = self._suptitle_text = None
         self._grid = (1, 1)
         self.legends = []  # (the figure's legends, legend(): drawn in this order, over its Axes)
+        self._label = ""
+
+    @property
+    def number(self):
+        """pyplot's number of the figure"""
+        if self.__dict__.get("_number") is None:
+            raise AttributeError("'Figure' object has no attribute 'number'")
+        return self._number
+
+    def get_label(self):
+        return self._label
+
+    def set_label(self, s):
+        self._label = None if s is None else str(s)
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -8667,14 +8710,14 @@ class Figure:
         ax = cls(self, _Cell((l, 1 - b - h, w, h)))
         ax._bounds = (l, b, w, h)
         ax._opts["exact"] = True
+        return self._made(ax, kw)
+
+    def _made(self, ax, kw):
+        # (a new Axes with the properties it is made with; one refused leaves the figure without it, as matplotlib's)
+        if kw:
+            from matplotlib._axes_props import make
+            make(ax, kw)
         self.axes.append(ax)
-        if cls is not Axes:
-            _options3d(ax, kw)
-        # (sharex=/sharey=: the new Axes joins that one's axis, as add_subplot's)
-        if kw.get("sharex") is not None:
-            ax.sharex(kw["sharex"])
-        if kw.get("sharey") is not None:
-            ax.sharey(kw["sharey"])
         return ax
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
@@ -8690,37 +8733,27 @@ class Figure:
         reuse = kw.pop("_reuse", False)
         given = kw.get("projection") is not None or bool(kw.get("polar"))
         cls = _projection_class(kw, "add_subplot")
-        ax = self._add_subplot(nrows, ncols, index, cls if given else None, reuse)
-        # (sharex=/sharey=: the new Axes joins that one's axis)
-        if kw.get("sharex") is not None:
-            ax.sharex(kw["sharex"])
-        if kw.get("sharey") is not None:
-            ax.sharey(kw["sharey"])
-        if cls is not Axes:
-            if kw.get("sharez") is not None:
-                ax.sharez(kw["sharez"])
-            _options3d(ax, kw)
-        return ax
-
-    def _add_subplot(self, nrows, ncols, index, cls=None, reuse=False):
         # (cls None: no projection asked for, so the Axes already at that place, of either kind, as before)
-        given, cls = cls, cls or Axes
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
             ax = cls(self, _Cell(nrows.get_position(self)))
             ax._opts["exact"] = True
-            self.axes.append(ax)
-            return ax
+            return self._made(ax, kw)
         if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
             nrows, ncols, index = nrows // 100, (nrows // 10) % 10, nrows % 10
         r, c = (index - 1) // ncols, (index - 1) % ncols
         rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
         for a in self.axes:
-            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
+            # (with properties: a new Axes over the one there, as matplotlib's; plt.subplot's own when it was made
+            # with the same)
+            if a._rect == rect and (not kw or reuse and a.__dict__.get("_made_with") == kw) \
+                    and (not given or (type(a) is cls and (cls is Axes or reuse))):
                 return a
         # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
         ax = cls(self, _Cell(rect))
         ax._grid = (nrows, ncols)
-        self.axes.append(ax)
+        self._made(ax, kw)
+        if kw:
+            ax._made_with = kw
         return ax
 
     def gca(self):
@@ -9929,21 +9962,54 @@ def _bisect(edges, v):
 
 # ---------------------------------------------------------------- the state machine
 
-_figs = []
-_cur = [None]
+_figs = []  # (pyplot's figures, the current one last, as matplotlib's Gcf.figs)
+
+
+def _activate(f, num=None):
+    """f made pyplot's current figure; one it hasn't (made elsewhere, or closed) numbered num, or the largest + 1"""
+    if f in _figs:
+        _figs.remove(f)
+    else:
+        f._number = max(get_fignums(), default=0) + 1 if num is None else num
+    _figs.append(f)
 
 
 def figure(num=None, figsize=None, dpi=None, facecolor=None, **kw):
+    """A new figure, or with num= the one of that number or label, made current (as matplotlib's); clear=True empties
+    it."""
+    clear, label = kw.pop("clear", False), ""
+    if num is not None:
+        from matplotlib._figures import find
+        num, label, f = find(num, any(v is not None for v in (figsize, dpi, facecolor, kw.get("edgecolor")))
+                             or not kw.get("frameon", True) or bool({*kw} - {"edgecolor", "frameon", "FigureClass"}))
+        if f is not None:
+            _activate(f)
+            if clear:
+                f.clear()
+            return f
     f = Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
-    _figs.append(f)
-    _cur[0] = f
+    f._label = label
+    _activate(f, num)
     return f
 
 
+def get_fignums():
+    """The numbers of pyplot's figures, sorted, as matplotlib's."""
+    return sorted(f._number for f in _figs)
+
+
+def get_figlabels():
+    """The labels of pyplot's figures, by their numbers, as matplotlib's."""
+    return [f.get_label() for f in sorted(_figs, key=lambda f: f._number)]
+
+
+def fignum_exists(num):
+    """Whether pyplot has a figure of that number, or label."""
+    return num in (get_fignums() if isinstance(num, int) else get_figlabels())
+
+
 def gcf():
-    if _cur[0] is None:
-        figure()
-    return _cur[0]
+    return _figs[-1] if _figs else figure()
 
 
 def gca():
@@ -9961,11 +10027,15 @@ def _share_mode(v, name):
 
 
 def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze=True, dpi=None, facecolor=None, **kw):
+    num = kw.get("num")
+    if num is not None and not kw.get("clear"):
+        from matplotlib._figures import refuse_existing
+        refuse_existing(num, "subplots")
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
-    fig = figure(figsize=figsize, dpi=dpi, facecolor=facecolor,
-                 **({"edgecolor": kw.pop("edgecolor")} if kw.get("edgecolor") is not None else {}))
-    # (subplot_kw: each Axes a 3-D one for projection='3d', with that Axes' other options)
-    proj = dict(kw.get("subplot_kw") or {})
+    fig = figure(num, figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "clear") if kw.get(k) is not None})
+    # (subplot_kw: the properties each Axes is made with, projection='3d' for a 3-D one; its sharex and sharey are
+    # subplots' own)
+    proj = {k: v for k, v in (kw.get("subplot_kw") or {}).items() if k not in ("sharex", "sharey")}
     rows = [[fig.add_subplot(nrows, ncols, r * ncols + c + 1, **proj) for c in builtin_range(ncols)] for r in builtin_range(nrows)]
     # (shared as matplotlib's: each Axes joins the first of its row, column
     # or grid; and the tick labels a shared axis repeats are left to the
@@ -9980,8 +10050,12 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
                 ax.sharey(lead[sharey](r, c))
             if sharex in ("all", "col") and r < nrows - 1:
                 ax._opts["xtick_labels"] = False
+                if ax.get_xlabel():
+                    ax.set_xlabel("")  # (the axis labels too)
             if sharey in ("all", "row") and c > 0:
                 ax._opts["ytick_labels"] = False
+                if ax.get_ylabel():
+                    ax.set_ylabel("")
     if squeeze and nrows == 1 and ncols == 1:
         return fig, rows[0][0]
     if squeeze and (nrows == 1 or ncols == 1):
@@ -9995,18 +10069,6 @@ def subplot(nrows=1, ncols=1, index=1, **kw):
     ax = fig.add_subplot(nrows, ncols, index, _reuse=True, **kw)
     fig._ca = (ax, len(fig.axes))
     return ax
-
-
-def _options3d(ax, kw):
-    """A 3-D Axes' constructor options, as matplotlib's: elev, azim and roll its view (the one view_init() goes back
-    to), the others Axes properties set through Axes.set (title=, zlim=, xlabel=, ...)."""
-    view = [kw.get(k) for k in ("elev", "azim", "roll")]
-    if any(v is not None for v in view):
-        ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
-        ax.view_init()
-    rest = {k: v for k, v in kw.items() if k not in ("elev", "azim", "roll", "sharex", "sharey", "sharez", "label")}
-    if rest:
-        ax.set(**rest)
 
 
 def _projection_class(kw, where):
@@ -10042,27 +10104,22 @@ def axes(arg=None, **kw):
     cls = _projection_class(kw, "plt.axes")
     if isinstance(arg, Axes):
         fig = arg.figure
-        if fig not in _figs:
-            _figs.append(fig)
-        _cur[0] = fig
+        _activate(fig)
         if arg not in fig.axes:
             fig.axes.append(arg)
         fig._ca = (arg, len(fig.axes))
-        ax = arg
-    elif arg is None:
+        arg.set(**kw)
+        return arg
+    position = kw.pop("position", None)  # (beside a rectangle not used, as matplotlib's)
+    arg = position if arg is None else arg
+    if arg is None:
         fig = gcf()
         ax = cls(fig, _Cell((0.0, 0.0, 1.0, 1.0)))
         ax._grid = (1, 1)
-        fig.axes.append(ax)
-    else:
-        if isinstance(arg, str) or len(arg) != 4:
-            raise TypeError("plt.axes(rect): rect is [left, bottom, width, height], not %r" % (arg,))
-        ax = gcf().add_axes(arg, projection="3d" if cls is not Axes else None)
-    if cls is not Axes and not isinstance(arg, Axes):
-        _options3d(ax, kw)
-    else:
-        ax.set(**kw)
-    return ax
+        return fig._made(ax, kw)
+    if isinstance(arg, str) or len(arg) != 4:
+        raise TypeError("plt.axes(rect): rect is [left, bottom, width, height], not %r" % (arg,))
+    return gcf().add_axes(arg, projection="3d" if cls is not Axes else None, **kw)
 
 
 def sca(ax):
@@ -10070,24 +10127,20 @@ def sca(ax):
     fig = ax.figure
     if ax not in fig.axes:
         raise ValueError("Axes has not been added yet")
-    if fig not in _figs:
-        _figs.append(fig)
-    _cur[0] = fig
+    _activate(fig)
     fig._ca = (ax, len(fig.axes))
 
 
 def close(fig=None):
-    if fig is None or fig == "all":
-        if fig == "all":
-            _figs.clear()
-        elif _cur[0] in _figs:
-            _figs.remove(_cur[0])
-        _cur[0] = _figs[-1] if _figs else None
-        return
-    if fig in _figs:
-        _figs.remove(fig)
-    if _cur[0] is fig:
-        _cur[0] = _figs[-1] if _figs else None
+    """The current figure closed, or fig: a Figure, a number, a label, or 'all' (as matplotlib's); the one current
+    before it is then current."""
+    if fig is None:
+        del _figs[-1:]
+    elif isinstance(fig, Figure):
+        _figs[:] = [f for f in _figs if f is not fig]
+    else:
+        from matplotlib._figures import close as close_
+        close_(fig)
 
 
 def clf():
@@ -10102,7 +10155,6 @@ def show(*args, **kw):
     """Show every open figure (and close them)."""
     figs = list(_figs)
     _figs.clear()
-    _cur[0] = None
     for f in figs:
         f.show()
 
@@ -10127,7 +10179,6 @@ def _flush_figures():
     """The notebook calls this after a cell: show figures it left open, as Jupyter does."""
     figs = [f for f in _figs if f.axes and not getattr(getattr(f, "_animation", None), "_displayed", False)]
     _figs.clear()
-    _cur[0] = None
     for f in figs:
         f.show()
 
@@ -10177,9 +10228,15 @@ def _scale_lims_kind(scale):
     return scale if scale in ("log", "logit") else "linear"
 
 
+_SCALES = {"linear", "log", "symlog", "asinh", "logit", "function", "functionlog"}
+
+
 def _log_base(scale, kw, axis):
     # (a log axis here is base 10: its ticks are powers of 10; another base
     # would label them wrongly, so it is refused)
+    if not isinstance(scale, str) or scale not in _SCALES:
+        raise ValueError("%r is not a valid value for scale.%s" % (scale, "" if isinstance(scale, str) else
+                         " Supported values are 'linear', 'log', 'symlog', 'asinh', 'logit', 'function', 'functionlog'"))
     b = kw.get("base", kw.get("base" + axis, 10))
     if scale == "log" and b != 10:
         raise NotImplementedError("a log %s axis of base %r is not supported by sagebrush's matplotlib (base 10 is)" % (axis, b))

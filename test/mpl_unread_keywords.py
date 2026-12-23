@@ -48,7 +48,7 @@ NO_PICTURE = frozenset("gid url urls picker pickradius mouseover rasterized anim
                        "navigate_mode forward_navigation_events".split())
 
 # Keywords not read, rightly: what they choose doesn't exist here, or can't change what the function does.
-_AXES_LABEL = "label"  # (an Axes' or a Figure's label is a name for the program: it is in no legend)
+_AXES_LABEL = "label"  # (a Figure's label is a name for the program: it is in no legend)
 _NO_HUE = "hue_order hue_norm legend"  # (these say how hue= is drawn, and hue= is refused there)
 EXEMPT = {
     "matplotlib.use": "backend force",           # one backend, whatever is asked for
@@ -70,8 +70,7 @@ EXEMPT = {
     "NoNorm.inverse": "clip",                    # it maps every value to itself, as matplotlib's
     "AxLine2D.get_xdata": "orig",                # its coordinates are kept as given
     "AxLine2D.get_ydata": "orig",
-    "Figure": _AXES_LABEL, "Figure.add_axes": _AXES_LABEL, "Figure.add_subplot": _AXES_LABEL,
-    "pyplot.figure": _AXES_LABEL, "pyplot.subplots": _AXES_LABEL, "pyplot.subplot": _AXES_LABEL,
+    "Figure": _AXES_LABEL, "pyplot.figure": _AXES_LABEL, "pyplot.subplots": _AXES_LABEL,
     "seaborn.load_dataset": "data_home",         # nothing is kept on disk (its docstring says so)
     # (one variable, one color: hue=, y= of the densities, and lineplot's repeated x are refused with a message, and
     # these only say how those would be drawn; c, align, width and label are Python's "got multiple values" error)

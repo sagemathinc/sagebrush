@@ -322,6 +322,48 @@ class NoNorm(Normalize):
     inverse = __call__
 
 
+def contour_grid(X, Y, shape, origin, extent):
+    """X and Y of a contour plot of Z (its shape given): those given, checked; or as origin= and extent= place Z's
+    values: at the points of a grid of the extent, or with an origin at the middles of an image's pixels, 'upper' its
+    first row at the top; (None, None) the indices. Ported from Matplotlib 3.11.1's QuadContourSet (matplotlib
+    License; NOTICE.md)."""
+    import numpy as np
+    if origin not in (None, "lower", "upper", "image"):
+        raise ValueError("%r is not a valid value for origin. Supported values are None, 'lower', 'upper', 'image'"
+                         % (origin,))
+    if extent is not None and len(extent) != 4:
+        raise ValueError("If given, 'extent' must be None or (x0, x1, y0, y1)")
+    if len(shape) != 2:
+        raise TypeError("Input z must be 2D, not %dD" % len(shape))
+    ny, nx = shape
+    if ny < 2 or nx < 2:
+        raise TypeError("Input z must be at least a (2, 2) shaped array, but has shape %r" % (tuple(shape),))
+    if X is not None:
+        X, Y = np.asarray(X, dtype=float), np.asarray(Y, dtype=float)
+        if X.ndim != Y.ndim:
+            raise TypeError("Number of dimensions of x (%d) and y (%d) do not match" % (X.ndim, Y.ndim))
+        if X.ndim == 1:
+            for name, v, n, what in (("x", X, nx, "columns"), ("y", Y, ny, "rows")):
+                if len(v) != n:
+                    raise TypeError("Length of %s (%d) must match number of %s in z (%d)" % (name, len(v), what, n))
+        elif X.ndim != 2:
+            raise TypeError("Inputs x and y must be 1D or 2D, not %dD" % X.ndim)
+        for name, v in (("x", X), ("y", Y)):
+            if v.ndim == 2 and v.shape != tuple(shape):
+                raise TypeError("Shapes of %s %r and z %r do not match" % (name, v.shape, tuple(shape)))
+        return X, Y
+    if origin == "image":
+        origin = rcParams["image.origin"]
+    if origin is None:
+        if extent is None:
+            return None, None
+        return np.linspace(extent[0], extent[1], nx), np.linspace(extent[2], extent[3], ny)
+    x0, x1, y0, y1 = (0, nx, 0, ny) if extent is None else extent
+    X = x0 + (np.arange(nx) + 0.5) * ((x1 - x0) / nx)
+    Y = y0 + (np.arange(ny) + 0.5) * ((y1 - y0) / ny)
+    return X, Y[::-1] if origin == "upper" else Y
+
+
 class ContourSet(_Mappable):
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
