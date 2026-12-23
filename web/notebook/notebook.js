@@ -3335,7 +3335,12 @@ export function createNotebook(root, opts = {}) {
         return await saveResult(writer, opts);
       } finally {
         if (result.pending) release();
-        if (reopen) await writer.release();
+        // (a save queued behind this one meanwhile (one that failed before, sent again by saved()) is waited for by the
+        // release, and waits for this: it lets go after that one)
+        if (reopen) {
+          const gone = writer.release();
+          if (writer.saving) gone.catch(() => {}); else await gone;
+        }
       }
     } };
     function liveTarget() {

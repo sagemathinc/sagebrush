@@ -177,9 +177,50 @@ window.run = async () => {
   late.blankOpen = await leftDuringRunAll(w, journal, "blankOpen");
   for (const action of ["blankRestore", "blankNumber", "blankCRLF", ...pendingEdits])
     late[action + "Journal"] = await leftDuringRunAll(w, journal, action);
+  late.resent = await resentBehindLate(journal);
   return out;
 };
 window.ready = true;
+
+// A result that comes once its notebook was left, whose last save had failed: the result's save opens the store again,
+// and saved() sends the failed one behind it. Both end, both are stored, and the store lets go of its lock.
+async function resentBehindLate(make) {
+  const root = document.body.appendChild(document.createElement("div")), started = Promise.withResolvers();
+  const k = { on() {}, execute(code, opts, sink) { if (!opts.cell) return sink.done(0, {}); sink.start(); started.resolve(sink); } };
+  const nb = createNotebook(root, { kernel: k, reactive: false });
+  const a = make(crypto.randomUUID(), { name: "A", mode: "r", cells: [{ id: "a", code: "1" }, { id: "b", code: "2" }] });
+  const b = make(crypto.randomUUID(), { name: "B", mode: "python", cells: [{ id: "a", code: "0" }] });
+  const out = {}, opened = Promise.withResolvers(), go = Promise.withResolvers(), save = a.save, load = a.load;
+  nb.onDetachedConflict(async (doc) => { out.copy = doc.cells.map((c) => c.code); });
+  await nb.attach(a);
+  await nb.saved();
+  void nb.run(nb.cells()[0]);
+  const sink = await started.promise;
+  a.save = async () => "not saved: the test's refusal";
+  nb.setInput(nb.cells()[1], "3");
+  nb.detach();
+  nb.setKernel({ on() {} }, { stale: false });
+  await nb.attach(b);
+  await a.release();
+  a.save = save;
+  a.load = async function (...args) { const doc = await load.apply(this, args); opened.resolve(true); await go.promise; return doc; };
+  sink.out("[1] 1\n");
+  sink.done(1, {});
+  out.opened = await Promise.race([opened.promise, sleep(5000)]);
+  const saved = nb.saved().then(() => "saved", (e) => String(e?.message ?? e));
+  await sleep(50);
+  go.resolve();
+  out.end = await Promise.race([saved, sleep(5000).then(() => "waits")]);
+  for (let i = 0; i < 100 && a.writer; i++) await sleep(20);
+  out.letGo = a.released && !a.writer;
+  const record = await a.loadRecord();
+  out.record = record.cells.map((c) => c.code);
+  out.output = record.cells[0].outputs;
+  nb.destroy();
+  await b.release();
+  root.remove();
+  return out;
+}
 
 // Hold the first R completion. Use the real notebook, workspace, locks and save queue, including the
 // fresh store whose first load returns a document without the revision written to IndexedDB.
