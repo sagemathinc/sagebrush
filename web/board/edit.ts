@@ -137,6 +137,8 @@ export class Editor {
   // (edits are to the page shown: pg(d) is it, within the whole document d)
   constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: "person" | "elsewhere") => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
+    // (a change is drawn, then kept: keepWriting waits for those under way)
+    this.change = (d, by) => { const p = change(d, by); this.changing = Promise.allSettled([this.changing, p]); return p; };
     board.onItemDown = (it, e) => this.down(it, e);
     board.onDoubleClick = (it, x, y) => this.dblclick(it, x, y);
     board.onEdgeDown = (ed) => {
@@ -261,10 +263,13 @@ export class Editor {
     return stepped;
   }
   /** What is being written where it is, kept in the document (writing it
-   * ends): before the board is downloaded. */
+   * ends), and every change made until now given to the host to keep: before
+   * the board is downloaded, or left. */
   async keepWriting() {
     await this.inplace?.end();
+    await this.changing;
   }
+  private changing: Promise<unknown> = Promise.resolve();
   /** Whether something is being written where it is. */
   get writing() {
     return !!this.inplace;

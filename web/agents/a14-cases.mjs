@@ -1494,7 +1494,8 @@ export async function runA14({ site, ok, want = () => true }) {
     const saved = async () => JSON.stringify((await does(A, "workspace.read", { path })).content);
     await shown();
     await markDoc(P);
-    await P.ev(`(${edit("typed last")}, ${HIDE}, ${SHOW}, true)`);
+    // (with math in it, so it is drawn only once KaTeX is there, and kept after that)
+    await P.ev(`(${edit("typed last $x^2$")}, ${HIDE}, ${SHOW}, true)`);
     await freshDoc(P);
     await connectedNow(P);
     ok(asked === 0 && (await saved()).includes("typed last"), "A14-11s: a board's edit still to be saved is saved before the page loads afresh, with no leave prompt", { asked, saved: await saved() });
