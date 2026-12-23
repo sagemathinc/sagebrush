@@ -71,11 +71,14 @@ for df, v in ((1e-3, 1004.454699616561), (0.5, 3.6667274161038543), (1.0, 2.5310
               (19.999, 1.469544574676921), (20.0, 1.4695420153045369), (33.0, 1.4494663966003087), (100.0, 1.4289633653182439),
               (1e5, 1.4189485332296725), (1e10, 1.4189385333046727), (1.1e-308, 1 / 1.1e-308), (inf, 1.4189385332046727)):
     close("t.entropy(%r)" % df, stats.t.entropy(df), v, 12)
-try:
-    stats.chi2.entropy(3)
-except NotImplementedError as e:
-    print("chi2.entropy is not in Sagebrush yet" in str(e))
-`), "True\ndone\n");
+# (every distribution refuses what is not real, truncnorm's bounds too, whose imaginary parts SciPy drops)
+for f in (lambda: stats.chi2.entropy(3 + 1j), lambda: stats.gamma.entropy("2"), lambda: stats.expon.entropy(scale=2 + 1j),
+          lambda: stats.binom.entropy(5, 0.3 + 0j), lambda: stats.truncnorm.entropy(-1, 2 + 1j)):
+    try:
+        print("not refused:", f())
+    except TypeError:
+        pass
+`), "done\n");
 });
 
 test("scipy.special.jv: large orders at small x, and half-integer orders (SciPy: 0.0, and 4e-15 off)", () => {
