@@ -157,6 +157,109 @@ try {
   const beside = await ev(`window.__phone.files.get("/phone/nb/out.txt")`);
   check(ran && beside === "from A", "a browser notebook's Python files don't go to the folder of the disk notebook shown before: " + JSON.stringify({ ran, beside }));
 
+  // a cell still running when another disk notebook is opened: what it writes goes to its own notebook's folder (#22845)
+  const openFile = async (path, name) => { await ev(`(window.__TAURI__.dialog.open = async () => ${JSON.stringify(path)}, 1)`); await menu("openfile"); return until(`${title}.value === "${name}" && !${title}.readOnly`, 15000); };
+  await openFile("/phone/nb/doc.ipynb", "doc");
+  await typeIn("import time\nprint('begun')\ntime.sleep(3)\nopen('late.txt', 'w').write('from A')");
+  await ev(`(window.__phone.files.set("/phone/other/late.txt", "keep"), window.__phone.files.delete("/phone/nb/late.txt"), 1)`);
+  await allowFiles(send, ev);
+  await ev(`(document.querySelector(".cell [data-a=run]").click(), 1)`);
+  const begun = await until(`document.querySelector(".cell .out")?.textContent.includes("begun")`, 60000);
+  const left = await openFile("/phone/other/c.ipynb", "c");
+  const stillKeep = await ev(`window.__phone.files.get("/phone/other/late.txt")`);
+  await until(`window.__phone.files.has("/phone/nb/late.txt") || window.__phone.files.get("/phone/other/late.txt") !== "keep"`, 15000);
+  const late = await ev(`["/phone/nb/late.txt", "/phone/other/late.txt"].map((p) => window.__phone.files.get(p) ?? null)`);
+  check(begun && left && stillKeep === "keep" && late.join() === "from A,keep", "a file written by a cell still running after another notebook is opened goes to its own notebook's folder: " + JSON.stringify({ begun, left, late }));
+
+  // a save that failed, the notebook left, the file then written anew by Save As: the old text is never sent over it
+  // (#22846), and is kept as a notebook of its own
+  await openFile("/phone/nb/doc.ipynb", "doc");
+  await ev(`(() => { const fs = window.__TAURI__.fs; window.__write = fs.writeTextFile; fs.writeTextFile = async () => { throw new Error("disk full"); }; return 1; })()`);
+  await typeIn("old text");
+  await until(`/not saved/.test(document.querySelector("#saved")?.textContent ?? "")`, 5000);
+  await ev(`(async () => { document.querySelector('[data-f="new"]').click(); return 1; })()`);
+  const gone = await until(`${title}.value !== "doc" && !${title}.readOnly && !${NBOPEN}.some((t) => t.includes("old text"))`, 15000);
+  await ev(`(window.__TAURI__.fs.writeTextFile = window.__write, 1)`);
+  await typeIn("new text");
+  await menu("saveas");
+  const over = await until(`${title}.value === "doc" && !${title}.readOnly && ${NBOPEN}.includes("new text")`, 15000);
+  await typeIn("new text, and more");
+  const said2 = await ev(`sagebrush.notebook.saved().then(() => "saved", (e) => String(e?.message ?? e))`);
+  await ev(`sagebrush.notebook.saved().then(() => 1, () => 1)`);
+  const now = await ev(`JSON.parse(window.__phone.files.get("/phone/nb/doc.ipynb")).cells.map((c) => [c.source].flat().join(""))`);
+  const copies = await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").getAll(); g.onsuccess = () => { ok(g.result.filter((n) => n.cells?.some((c) => c.code === "old text")).map((n) => n.name)); r.result.close(); }; }; })`);
+  check(gone && over && now.join() === "new text, and more" && copies.length === 1, "an old save that failed is never sent over a newer Save As, and is kept as a copy: " + JSON.stringify({ gone, over, said2, now, copies }));
+
+  // …nor under the file opened again meanwhile, which shows what the file holds
+  await ev(`(() => { window.__TAURI__.fs.writeTextFile = async () => { throw new Error("disk full"); }; return 1; })()`);
+  await typeIn("lost?");
+  await until(`/not saved/.test(document.querySelector("#saved")?.textContent ?? "")`, 5000);
+  await menu("new");
+  await until(`${title}.value !== "doc" && !${title}.readOnly && !${NBOPEN}.includes("lost?")`, 15000);
+  await ev(`(window.__TAURI__.fs.writeTextFile = window.__write, 1)`);
+  await openFile("/phone/nb/doc.ipynb", "doc");
+  const reread = await ev(NBOPEN);
+  await ev(`sagebrush.notebook.saved().then(() => 1, () => 1)`);
+  const under = await ev(`JSON.parse(window.__phone.files.get("/phone/nb/doc.ipynb")).cells.map((c) => [c.source].flat().join(""))`);
+  const kept2 = await ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").getAll(); g.onsuccess = () => { ok(g.result.filter((n) => n.cells?.some((c) => c.code === "lost?")).map((n) => n.name)); r.result.close(); }; }; })`);
+  check(reread.join() === under.join() && kept2.length === 1, "…nor under the file opened again: the page shows what the file holds, the unsaved text is a copy: " + JSON.stringify({ reread, under, kept2 }));
+
+  // two texts of one file that both failed: the later one is what the file gets, the earlier one a copy; and a file with
+  // one failed save, not written since, still gets it
+  const failing = async (text) => {
+    await ev(`(() => { window.__TAURI__.fs.writeTextFile = async () => { throw new Error("disk full"); }; return 1; })()`);
+    await openFile("/phone/nb/doc.ipynb", "doc");
+    await typeIn(text);
+    await until(`/not saved/.test(document.querySelector("#saved")?.textContent ?? "")`, 5000);
+    await menu("new");
+    await until(`${title}.value !== "doc" && !${title}.readOnly && !${NBOPEN}.includes(${JSON.stringify(text)})`, 15000);
+  };
+  const settle = async () => { await ev(`(window.__TAURI__.fs.writeTextFile = window.__write, 1)`); await ev(`sagebrush.notebook.saved().then(() => 1, () => 1)`); return ev(`new Promise((ok) => { const file = JSON.parse(window.__phone.files.get("/phone/nb/doc.ipynb")).cells.map((c) => [c.source].flat().join("")).join(); const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").getAll(); g.onsuccess = () => { ok({ file, copies: g.result.flatMap((n) => (n.cells ?? []).map((c) => c.code)).filter((c) => /^(one|two|three)$/.test(c)) }); r.result.close(); }; }; })`); };
+  await failing("one"); await failing("two");
+  const both = await settle();
+  check(both.file === "two" && both.copies.join() === "one", "two failed texts of one file: the later one is written, the earlier one kept as a copy by the time saved() resolves: " + JSON.stringify(both));
+  await failing("three");
+  const once = await settle();
+  check(once.file === "three" && !once.copies.includes("three"), "a file with one failed save, not written since, still gets it: " + JSON.stringify(once));
+
+  // a failed save of the file shown, then Save As onto that same file: written, and no copy left behind; and one failed,
+  // retried while the file is being opened again: a copy, never written under the page reading it
+  const allCopies = () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").getAll(); g.onsuccess = () => { ok(g.result.flatMap((n) => (n.cells ?? []).map((c) => c.code)).filter((c) => /^(four|five)$/.test(c)).join()); r.result.close(); }; }; })`);
+  await ev(`(() => { window.__TAURI__.fs.writeTextFile = async () => { throw new Error("disk full"); }; return 1; })()`);
+  await openFile("/phone/nb/doc.ipynb", "doc");
+  await typeIn("four");
+  await until(`/not saved/.test(document.querySelector("#saved")?.textContent ?? "")`, 5000);
+  await ev(`(window.__TAURI__.fs.writeTextFile = window.__write, 1)`);
+  await menu("saveas");
+  await until(`window.__phone.files.get("/phone/nb/doc.ipynb").includes("four") && !${title}.readOnly`, 15000);
+  await menu("new");
+  await until(`${title}.value !== "doc" && !${title}.readOnly`, 15000);
+  await settle();
+  const same = { file: (await settle()).file, copies: await allCopies() };
+  check(same.file === "four" && same.copies === "", "a failed save of the file shown, then Save As onto it: written, no copy of it: " + JSON.stringify(same));
+  await failing("five");
+  await ev(`(() => { const fs = window.__TAURI__.fs; fs.writeTextFile = window.__write; const read = fs.readTextFile; fs.readTextFile = async (p) => { const t = await read(p); window.__reading = true; await new Promise((ok) => (window.__letRead = ok)); fs.readTextFile = read; return t; }; return 1; })()`);
+  await ev(`(window.__TAURI__.dialog.open = async () => "/phone/nb/doc.ipynb", 1)`);
+  await menu("openfile");
+  await until(`window.__reading === true`, 15000);
+  await ev(`(window.__resend = sagebrush.notebook.saved().then(() => 1, () => 1), 1)`);
+  await new Promise((r) => setTimeout(r, 300));
+  await ev(`(window.__letRead(), window.__resend)`);
+  await until(`${title}.value === "doc" && !${title}.readOnly`, 15000);
+  const reading = { file: (await settle()).file, copies: await allCopies() };
+  check(reading.file === "four" && reading.copies === "five", "a failed save retried while its file is being opened again: kept as a copy, the file as the page read it: " + JSON.stringify(reading));
+
+  // a notebook kept in the browser, saved as a file while its cell runs: what the cell then writes goes beside that file
+  await menu("new");
+  await until(`${title}.value !== "doc" && !${title}.readOnly`, 15000);
+  await typeIn("import time\nprint('begun')\ntime.sleep(3)\nopen('mid.txt', 'w').write('mid')");
+  await allowFiles(send, ev);
+  await ev(`(document.querySelector(".cell [data-a=run]").click(), 1)`);
+  await until(`document.querySelector(".cell .out")?.textContent.includes("begun")`, 60000);
+  await menu("saveas");
+  const mid = await until(`window.__phone.files.get("/phone/nb/mid.txt") === "mid"`, 15000);
+  check(mid, "a browser notebook saved as a file while its cell runs: the cell's file goes beside it");
+
 
   // Android's picker: a content: address, which doesn't say the file's name (#7745)
   const pickFile = async (uri, name, text) => {

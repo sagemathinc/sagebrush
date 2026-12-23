@@ -1405,7 +1405,8 @@ function makeKernel(owner) {
         const out = all.find((p) => !admit(sender, p));
         if (out) { refusedAt(out); return true; }
         const may = () => all.every((p) => admit(sender, p));
-        if (diskFile) for (const [p, d] of ch) if (d && /^\/[^/]+$/.test(p)) writeDisk(p.slice(1), d, may);
+        const at = folderOf(owner);
+        if (at) for (const [p, d] of ch) if (d && /^\/[^/]+$/.test(p)) writeDisk(at, p.slice(1), d, may);
         fileBatch(ch, owner, may, k);
         return true;
       }
@@ -1413,7 +1414,8 @@ function makeKernel(owner) {
       if (owner !== null && !admit(sender, m.fsChanged)) { refusedAt(m.fsChanged); return true; }
       // in the app, a file Python wrote in its top folder goes to the notebook's folder
       const may = () => admit(sender, m.fsChanged);
-      if (diskFile && m.data && /^\/[^/]+$/.test(m.fsChanged)) writeDisk(m.fsChanged.slice(1), m.data, may);
+      const at = folderOf(owner);
+      if (at && m.data && /^\/[^/]+$/.test(m.fsChanged)) writeDisk(at, m.fsChanged.slice(1), m.data, may);
       // (the other interpreters see it once it is kept: the queue's drain, after its final admission)
       fileChanged(m.fsChanged, m.data, owner, may, k);
       return true;
@@ -1582,11 +1584,12 @@ const diskWrites = new Map();
 // (`may`: the change's authority, asked again as the write starts: a write queued behind others isn't made once its
 // document can't change files, or its interpreter isn't the document's now)
 // (`name`: a file beside the notebook opened from the computer, in its folder, the one it was opened as when queued)
-function writeDisk(name, data, may = () => true) {
+// (`f`: the notebook's file)
+function writeDisk(f, name, data, may = () => true) {
   // (a content: address, a notebook saved from a phone's dialog, has no folder to write into)
-  if (isContent(diskFile)) { if (may()) statusEl.textContent = `${name} is kept in this notebook only: there is no folder beside ${diskFile.name} to write it to`; return; }
-  const io = hostFile(diskFile), key = diskFile.path + "\n" + name;
-  const next = (diskWrites.get(key) ?? Promise.resolve()).then(() => (may() ? io.write(name, data) : undefined)).catch((e) => console.warn(e));
+  if (isContent(f)) { if (may()) statusEl.textContent = `${name} is kept in this notebook only: there is no folder beside ${f.name} to write it to`; return; }
+  const io = hostFile(f), key = f.path + "\n" + name;
+  const next = (diskWrites.get(key) ?? Promise.resolve()).then(() => (may() ? io.write(name, data) : undefined)).catch((e) => { console.warn(e); statusEl.textContent = `${name} couldn't be written beside ${f.name}: ${e?.message ?? e}`; });
   diskWrites.set(key, next);
 }
 // The notebook is reactive (design/reactive-notebook.md).  ?reactive=0 in
@@ -3341,9 +3344,14 @@ window.__sagebrushMystBook = () => bookAcc.mystBook();
 // files in its folder are Python's files (read when it opens; what Python
 // writes goes back there)
 let diskFile = null, diskFiles = [];
+// (each disk notebook's own file, by its document: a cell still running once another notebook is shown writes into its own
+// notebook's folder)
+const diskFileOf = new Map();
+// (one kept in the browser and saved as a file while its cell runs: that file's, until it is itself shown again)
+const folderOf = (owner) => (owner === null ? diskFile : diskFileOf.get(owner) ?? null);
 // (the file of the notebook shown, set as it is shown, null for one kept in the browser: never that of another opened
 // while this one waited for its saves or its read)
-nb.on("attached", (s) => { diskFile = s?.disk ?? null; });
+nb.on("attached", (s) => { diskFile = s?.disk ?? null; if (!diskFile && s?.id !== undefined) diskFileOf.delete(s.id); });
 const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); return { dir: p.slice(0, i), sep: p[i] || "/", name: p.slice(i + 1) }; };
 // The computer's files, the notebook's own and the ones beside it in its folder.  The desktop app: through its own
 // commands, by a grant it made for a file the person picked in its Open or Save dialog (or the system handed it), the
@@ -3387,6 +3395,7 @@ async function bindDiskFile(o, doc = null) {
     // (what is written there is a notebook, whatever the file is called: read again as one)
     const store = new TextFileStore(/\.ipynb$/i.test(name) ? name : name + ".ipynb", () => io.readText(), (text) => io.writeText(text), name);
     store.disk = f;
+    diskFileOf.set("file:" + path, f);
     store.saveKey = "file:" + path; // (a new store each time the file is opened: its saves still in one order)
     if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave();
       // (the notebook shown keeps its own store until the file is written and opened: a write refused loses nothing)
@@ -3394,7 +3403,9 @@ async function bindDiskFile(o, doc = null) {
       // read-only until the file is open: nothing typed meanwhile would be in it)
       const shown = { ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") };
       nb.lockEdits(held = true);
+      const from = current.id;
       await nb.replaceStored(store, () => store.save(shown));
+      if (from !== null && !diskFileOf.has(from)) diskFileOf.set(from, f);
     }
     await open(store, "file:" + path, "file");
     try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}

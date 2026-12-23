@@ -3046,10 +3046,11 @@ export function createNotebook(root, opts = {}) {
   const failed = new Map();
   // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
   const discarded = new WeakSet();
+  let failures = 0; // (each failure numbered: the later of two)
   function saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, error) {
     if (discarded.has(mine)) return;
     if ((failed.get(mine)?.seq ?? 0) > seq) return;
-    failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error });
+    failed.set(mine, { st, sent, json, seq, afterMerge, autosaveId, error, landed: landed.get(saveKey(st)) ?? 0, n: ++failures });
     outstanding.add(mine);
   }
   function saveSucceeded(mine, seq) {
@@ -3336,6 +3337,10 @@ export function createNotebook(root, opts = {}) {
   // (each stored notebook's latest save not yet answered, whichever showing of it asked: its next save runs after it,
   // and attach() reads after it; never another notebook's, whose save may be waiting for a connection)
   const unsettled = new Map();
+  // (how many saves of each file have succeeded: a file has no revision to check, so one that failed before another
+  // succeeded, a Save As over it or a later showing's, is never sent again over that one)
+  const landed = new Map();
+  const landedNow = (st) => { if (st.id === undefined && st.saveKey !== undefined) landed.set(st.saveKey, (landed.get(st.saveKey) ?? 0) + 1); };
   // (the page has let go the notebook shown while the next waits for its own save: nothing typed into it until the next
   // one is shown would be kept, so it is held read-only; a detach, or another opening, ends that)
   let endHold = null;
@@ -3439,6 +3444,7 @@ export function createNotebook(root, opts = {}) {
           applyRemote({ ...kept, rev: r }, true, true);
         } else if (newer) mine.synced = syncedOf(r, kept);
         saveSucceeded(mine, seq);
+        landedNow(st);
         if (mine !== shown || store !== st) return;
         emit("saved", (t && typeof t === "object" ? t.saved : t) ?? "saved");
       }, (e) => {
@@ -3468,8 +3474,24 @@ export function createNotebook(root, opts = {}) {
       // Keep the busy retries first, in lock refusal order. A busy save is also in failed:
       // queue it just once, even though queueSave clears its busy flag.
       for (const m of new Set([...busy.keys(), ...failed.keys()])) {
-        const f = failed.get(m);
+        let f = failed.get(m);
         if (!f || m === shown) continue;
+        // (a file has no revision to check. Its saves still under way first; then, if it was written since, is shown again
+        // (or being read to be) from what it holds, or a later text of it failed too, this one is kept as a copy, never written over that)
+        if (f.st.id === undefined && f.st.saveKey !== undefined) {
+          const key = f.st.saveKey;
+          while (unsettled.has(key)) await unsettled.get(key);
+          f = failed.get(m);
+          if (!f || m === shown) continue;
+          if ((landed.get(key) ?? 0) > f.landed || [store, attaching?.store].some((s) => s && saveKey(s) === key) || [...failed.values()].some((x) => x.n > f.n && saveKey(x.st) === key)) {
+            failed.delete(m);
+            busy.delete(m);
+            // (counted as a save, in their chain: another saved() waits for the copy too)
+            savesPending++;
+            saveChain = Promise.all([saveChain, keepDetached(m, f.sent, null, { refused: !!f.error?.refused, message: String(f.error?.message ?? f.error ?? "not saved") }).finally(() => { savesPending--; guard(); })]);
+            continue;
+          }
+        }
         resent.set(m, f.seq);
         // A fresh load may omit its revision. Guard the whole-document retry even
         // when a reopen saved the late result instead of the detached writer.
@@ -4268,7 +4290,14 @@ export function createNotebook(root, opts = {}) {
     /** Replace what `st` holds with `write()`, in its turn: after the saves of that notebook still under way (else one
      *  of them, older, would land over it), and before any later save or opening of it. Resolves as `write` does. */
     replaceStored(st, write) {
-      const key = saveKey(st), before = unsettled.get(key), done = before ? before.then(write) : Promise.resolve().then(write);
+      const key = saveKey(st), before = unsettled.get(key);
+      // (the shown file written again by Save As: a save of it that failed before this is answered)
+      const mine = store && saveKey(store) === key ? shown : null, seq = mine?.saveSeq ?? 0;
+      const done = (before ? before.then(write) : Promise.resolve().then(write)).then((r) => {
+        landedNow(st);
+        if (mine) { saveSucceeded(mine, seq); if ((busy.get(mine) ?? Infinity) <= seq) busy.delete(mine); }
+        return r;
+      });
       settles(key, done);
       return done;
     },
