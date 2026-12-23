@@ -19,6 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
+    "AbelianGroup", "GL", "MatrixGroup", "Sp",
     "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
     "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
