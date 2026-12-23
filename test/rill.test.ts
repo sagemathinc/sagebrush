@@ -947,7 +947,7 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   const short = rill(base + "print(m, max = 3)", ROOT);
   assert.equal(short.status, 1);
   assert.equal(short.stdout, "");
-  assert.match(short.stderr, /print\(max =\) of this kind of value/);
+  assert.match(short.stderr, /printing a matrix with element names longer than max\.print/);
 });
 
 test("matrix() and array() keep dimnames of only NULL or empty parts, so they take precedence in arithmetic (#5039)", () => {
@@ -1143,6 +1143,76 @@ print(json.dumps(out))
   for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
+// (#22751's review) Filter()'s answers and the elements as.list() makes are counted before they are built, as are a
+// list's keys in duplicated() and its elements' text: the measured peak stays within the reservation, and under a
+// small allowance each is refused before much is built
+test("§8.5: Filter(), as.list(), duplicated() and a list's text stay within their reservations (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+allowance, small = mem._allowance, mem.SMALL_BYTES
+out = {}
+for before, code in [
+        ('flags <- rep(TRUE, 1000)', 'x <- Filter(function(i) flags, 1:100)'),
+        ('flags <- rep("TRUE", 1000)', 'x <- Filter(function(i) flags, 1:100)'),
+        ('flags <- factor(rep("TRUE", 1000))', 'x <- Filter(function(i) if (i == 1) 1 else flags, 1:100)'),
+        ('d <- as.Date(1:4000)', 'x <- as.list(d)'),
+        ('d <- as.Date(setNames(1:4000, paste0("n", 1:4000)))', 'x <- as.list(d)'),
+        ('d <- 1:40000', 'x <- as.list(d)'),
+        ('d <- list(1:40000, 1:40000)', 'x <- duplicated(d)'),
+        ('d <- list(1:40000 + 0.5)', 'x <- as.character(d)')]:
+    # (run once unmeasured: a module's first use is no part of it)
+    run(before)
+    run(code)
+    run("x <- NULL")
+    reserved[0] = 0
+    tracemalloc.start()
+    run(code)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    held = reserved[0]
+    run("x <- NULL")
+    mem._allowance, mem.SMALL_BYTES = (lambda: (100000 - mem.open_bytes(), None)), 0
+    tracemalloc.start()
+    try:
+        run(code)
+        refused = False
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    built = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem._allowance, mem.SMALL_BYTES = allowance, small
+    out[before + "; " + code] = [peak, held, refused, built, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 8);
+  for (const [code, [peak, reserved, refused, built, open]] of got) {
+    assert.ok(peak > 400000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.ok(refused, `${code}: refused under a 100,000-byte allowance`);
+    assert.ok(built < peak / 2, `${code}: refused before it was built (${built} of ${peak} bytes)`);
+    assert.equal(open, 0, code);
   }
 });
 
@@ -1707,7 +1777,7 @@ test("§8.5: numbers turned into strings admit their long text at a large scipen
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
-import _rill
+import _rill, _rill.vecops, _rill.mkfactor  # (loaded before the measure: compiling a module isn't the value's memory)
 from _rill import mem
 from _rill.eval import Session
 reserved = [0]
@@ -3295,7 +3365,7 @@ cases = {
   # (str) its reservation is made before any line is built: a line per value, bounded by its type's budget (64
   # words, then 10 values of 24 characters and a space each), and each tag
   "str(z)": 136 + 2 * (64 + 10 * 25),
-  "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
+  "str(d)": 3 * 136 + 2 * (64 + 2 * (10 * 1) + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
   # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget, here
   # 80 - 5 - len("chr [1:2] ") = 65, and the first value, here 1 character, escaped)
   "str(lo)": 136 + 2 * (64 + 65 + (2 + 10 * 1) + 4),
@@ -7218,4 +7288,97 @@ print(json.dumps(out))
   for (const [code, , peak] of got) {
     assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
   }
+});
+
+test("§8.5: element assignment on a list reserves its peak first, and a refusal leaves the list as it was", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import base, mem
+from _rill.eval import Session
+SETUP = ('l <- as.list(1:20000); l2 <- as.list(1:20000); nm <- paste0("k", 1:20000); m <- setNames(l, nm); '
+         'v <- 1:20000 + 0.5; q <- list(a = m); d <- data.frame(a = 1:20000); i <- 1:20000')
+CASES = ["l[[20001]] <- 1", "l[[40000]] <- 1", "l[[3]] <- NULL", 'l[["new"]] <- 1', 'm[["new"]] <- 1', "m$k7 <- 1", "m$k7 <- NULL",
+         "l[i] <- v", "l[i] <- l2", "l[i] <- NULL", "m[nm] <- l2", "l[nm] <- l2", "l[nm] <- NULL",
+         "q$a$new <- 1", 'q[[c("a", "new")]] <- 1', 'd[["b"]] <- 1:2']
+real_enter, reserved, measured = mem.Reservation.__enter__, [0], []
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+def watched(f):
+    def g(sess, call, args):
+        reserved[0] = 0
+        tracemalloc.start()
+        try:
+            return f(sess, call, args)
+        finally:
+            measured.append((tracemalloc.get_traced_memory()[1], reserved[0]))
+            tracemalloc.stop()
+    return g
+mem.Reservation.__enter__ = spy
+real = mem._allowance
+for name in ("[<-", "[[<-", "$<-"):
+    base.BUILTINS[name] = watched(base.BUILTINS[name])
+mem.SMALL_BYTES = 0
+res = []
+# (the modules these assignments load on first use, loaded before anything is measured)
+_rill._run(Session(res.append, res.append), 'z <- list(); z[[1]] <- 1; z["a"] <- 2; z <- data.frame(a = 1); z[["b"]] <- 1; z$a <- 2', res.append)
+for code in CASES:
+    for tight in (False, True):
+        out = []
+        s = Session(out.append, out.append)
+        _rill._run(s, SETUP, out.append)
+        before = {k: (list(s.globals[k].data), s.globals[k].attrs) for k in "lmqd"}
+        mem._allowance = (lambda: (100000 - mem.open_bytes(), None)) if tight else real
+        del measured[:]
+        st = _rill._run(s, code, out.append)
+        mem._allowance = real
+        same = all(list(s.globals[k].data) == before[k][0] and s.globals[k].attrs == before[k][1] for k in "lmqd")
+        res.append([code, tight, st, max(p for p, _ in measured), max(r for _, r in measured), mem.open_bytes(), same, "".join(out)[:60]])
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res.length, 32);
+  for (const [code, tight, st, peak, reserved, open, same, said] of res) {
+    assert.equal(open, 0, `${code}: nothing left open`);
+    if (tight) {
+      assert.equal(st, 1, `${code}: refused at 100,000 bytes`);
+      assert.match(said, /^Error: cannot allocate/, `${code}: ${said}`);
+      assert.ok(peak < 50000, `${code}: refused having held ${peak} bytes`);
+      assert.equal(same, true, `${code}: the list is as it was`);
+    } else {
+      assert.equal(st, 0, `${code}: ${said}`);
+      assert.ok(peak > 100000, `${code}: the measure saw the copy (${peak})`);
+      // (a few kilobytes beside the copy: the call's own objects)
+      assert.ok(peak <= reserved + 4096, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+  }
+});
+
+test("§8.5: unlist() of a list held many times over is refused before its elements are walked", () => {
+  const src = `
+import json, sys, time
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, "x <- list(1); for (i in 1:34) x <- list(1, x, x); y <- list(1); for (i in 1:9) y <- list(1, y, y)", out.append)
+mem._allowance = lambda: ((1 << 30) - mem.open_bytes(), None)
+t = time.monotonic()
+st = [_rill._run(s, code, out.append) for code in ("length(unlist(y))", "unlist(x)", "range(x)")]
+print(json.dumps([st, time.monotonic() - t, mem.open_bytes(), "".join(out)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [st, seconds, open, out] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(st, [0, 1, 1]);
+  assert.ok(seconds < 20, `refused after ${seconds} s`);
+  assert.equal(open, 0, "nothing left open");
+  assert.match(out, /^\[1\] 1023\nError: cannot allocate vector of size 256\.0 Gb/);
 });

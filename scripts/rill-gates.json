@@ -202,6 +202,46 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:split": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unsplit": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:by": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:ave": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:rowsum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:interaction": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:relevel": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:addNA": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:levels<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:droplevels": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -1202,6 +1242,10 @@
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
+  "builtin:as.difftime": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
   "builtin:difftime": {
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
@@ -1223,6 +1267,10 @@
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
   "builtin:units": {
+   "decision": "internal",
+   "why": "computes Date and difftime values in the pinned locale and UTC"
+  },
+  "builtin:units<-": {
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },

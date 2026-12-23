@@ -1,0 +1,13 @@
+{
+ "cases": [
+  {
+   "id": "complex-nan-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        a         b \n  1+1.25i NaN+NaNi\n               a                b                c      longer.name \n1234.25+1000.25i    1.00+NaNi    0.00+   2.00i               NA\n"
+  }
+ ],
+ "file": "rill-tests/print/test_31.R",
+ "format": "rill-out",
+ "v": 1
+}
