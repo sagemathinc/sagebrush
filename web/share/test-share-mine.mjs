@@ -74,8 +74,10 @@ const makeShare = (title, versions = 1) => ev(`(async () => {
   return id;
 })()`);
 // (the date the dialog should show: the server's own time of the share, `created` or `updated`, in UTC.  Never the date now:
-// the run may cross midnight)
-const dayOf = async (id, field) => { const { collections } = await ev("fetch('/api/share/mine').then((r) => r.json())"); return new Date(collections.find((c) => c.id === id)[field] * 1000).toISOString().slice(0, 10); };
+// the run may cross midnight.  The time itself is checked against the clock read just before and just after the upload)
+const timeOf = async (id, field) => { const { collections } = await ev("fetch('/api/share/mine').then((r) => r.json())"); return collections.find((c) => c.id === id)[field]; };
+const dayOf = async (id, field) => new Date((await timeOf(id, field)) * 1000).toISOString().slice(0, 10);
+const timed = async (f) => { const before = Math.floor(Date.now() / 1000), made = await f(), after = Math.floor(Date.now() / 1000); return [made, (t) => Number.isInteger(t) && before <= t && t <= after]; };
 
 try {
   await send("Page.navigate", { url: dev.site + "/" });
@@ -92,9 +94,11 @@ try {
   ok((await status()) === MINE.empty && (await rows()).length === 0, "no shares: board's empty line");
 
   // ---- 3. two shares, newest first; the Share dialog's footer opens it too
-  const alpha = await makeShare("Alpha");
+  const [alpha, alphaMade] = await timed(() => makeShare("Alpha"));
   await sleep(1100);
-  const beta = await makeShare("Beta", 2);
+  const [beta, betaMade] = await timed(() => makeShare("Beta", 2));
+  const at = { alpha: await timeOf(alpha, "created"), beta: await timeOf(beta, "created"), beta2: await timeOf(beta, "updated") };
+  ok(alphaMade(at.alpha) && betaMade(at.beta) && betaMade(at.beta2) && at.beta < at.beta2, "the server's times are seconds, each from its own upload (" + J(at) + ")");
   await ev("(() => { document.querySelector('#sbminedlg')?.close(); document.querySelector('#sharemenu').click(); return 1; })()");
   await until("document.querySelector('#sharedlg').open && !!document.querySelector('#sharemine')");
   ok((await ev("document.querySelector('#sharemine').textContent")) === "Your shares", "the Share dialog's footer has Your shares");
