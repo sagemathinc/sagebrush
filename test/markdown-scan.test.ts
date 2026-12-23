@@ -247,6 +247,9 @@ test("markdown: an equation is put back before an address, an attribute or HTML 
     };
     walk(parseFragment(render(src, { texParens })));
   }
+  // (an equation in an attribute, where a "<" before it hides from the scan that it's in a tag)
+  assert.match(render("a <a href=\"u<b$x$\" title=\"c<d $y$\">x</a>"), /^<p>a <a href="u&lt;b\$x\$" title="c&lt;d \$y\$"/);
+  assert.doesNotMatch(render("a <a href=\"$java<script:$\">x</a> <a href=\"a<b$:$/x\">y</a>"), /href/);
 });
 
 test("a README's relative link: the percent-encodings read, a lone % kept", () => {
@@ -275,6 +278,7 @@ test("markdown: an attachment's new name is written where the page shows the pic
     ["$$x\n![p](attachment:a.png)$$", "$$x\n![p](attachment:a.png)$$"],
     ["> $$a\n> b$$ ![$p$](attachment:a.png \"$t$\")", "> $$a\n> b$$ ![$p$](attachment:b.png \"$t$\")"],
     ["- \\\\(x\\\\) <img src=\"attachment:a.png\"> $y$", "- \\\\(x\\\\) <img src=\"attachment:b.png\"> $y$"],
+    ["a <img alt=\"b<c $x$\" src=\"attachment:a.png\"> $y$", "a <img alt=\"b<c $x$\" src=\"attachment:b.png\"> $y$"],
     // (raw HTML is shown as written, the picture between two dollars too)
     ["<div>\n$x <img src=\"attachment:a.png\"> y$\n</div>", "<div>\n$x <img src=\"attachment:b.png\"> y$\n</div>"],
     ["$x$\r\n\r\n![p](attachment:a.png)\r\n$y$ ![q](attachment:a.png)", "$x$\r\n\r\n![p](attachment:b.png)\r\n$y$ ![q](attachment:b.png)"],
@@ -308,8 +312,10 @@ test("markdown: code is where Marked has it, and the equations after it are foun
     ["```\na\n    ```\nb $c$\n```\n$d$", ["d"]], ["    ```\n    $a$\n\ntext $b$ and\n\n```\n$c$\n```\n$d$", ["b", "d"]], ["- a\n  ```\n  code\n\n$x$ after\n\n```\nz\n```\n$w$", ["x", "w"]],
     ["    $a\nb$ c $d$", ["d"]], ["```\n$a$", []], ["- ~~~\n  $a$\n- $b$", ["b"]], ["<div>\n$a\n</div>\n\nb$ $c$", ["c"]], ["$$\na\n\n    b\n$$ \n$c$", ["a\n\n    b", "c"]],
     // (a link defined twice, a row that ends in a backslash)
-    ["[r]: u$v$\n[r]: u$v$\n\n```\n$a$\n```\n$b$", ["b"]], ["a|b\n-|-\nc|\\\n\n```\n$a$\n```\n$b$", ["b"]],
+    ["[r]: u$v$\n[r]: u$v$\n\n~~~\n$a\n~~~\nb$ $c$", ["c"]], ["a|b\n-|-\nc|\\\n\n~~~\n$a\n~~~\nb$ $c$", ["c"]],
   ] as [string, string[]][]) assert.deepEqual(texOf(render(src)), tex, src);
+  // (code keeps to itself what would open an equation)
+  assert.match(render("    $$a\nb$$"), /<pre.*\$\$a\s*<\/code><\/pre>\n<p>b\$\$<\/p>/);
   // (against Marked's own lexer: numbered equations in lists, quotes and code of both fences, at every indent, closed or not)
   const lines = ["```", "```", "~~~", "~~~~", "````", "```py", "``` a`b", "", "", "", "text", "- a", "* b", "1. c", "> q", "# h", "---", "<div>", "</div>", "[r]: u"], marks = ["", "", "", "", "> ", "- ", "1. ", "> > ", "  - ", "\t"], indents = [0, 0, 0, 1, 2, 3, 4, 5, 6, 8];
   const rnd = random(5), md = new Marked({ gfm: true });

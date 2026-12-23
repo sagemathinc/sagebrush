@@ -181,7 +181,7 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
         let e = s.indexOf("<", p + 1);
         e = Math.min(e < 0 ? n : e, blockEnd(i));
         const t = TAG.exec(s.slice(p, e));
-        if (t && !(row && t[0].includes("|"))) at = p + t[0].length;
+        if (t) at = p + t[0].length;
       } else at = Math.max(at, c === RIGHT ? addressEnd(p) : urlEnd(p));
     } else if (k === SINGLE_DOLLAR || k === PAIR) {
       // (not one right before a code span on its line: the span is read)
