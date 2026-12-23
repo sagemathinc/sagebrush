@@ -331,7 +331,7 @@ try {
     await h.store.appending;
     const all = h.versions().map((v) => h.metaOf(v.time));
     h.close();
-    return { crlfStored: stored.cells.some((c) => c.code.includes("\\r")), steps: all.map((m) => [m?.step ?? null, m?.author?.label ?? null]) };
+    return { crlfStored: stored.cells.some((c) => /\\r/.test(c.metadata?.sagebrush?.source?.[0])), steps: all.map((m) => [m?.step ?? null, m?.author?.label ?? null]) };
   })()`);
   check(crlf.crlfStored && JSON.stringify(crlf.steps) === JSON.stringify([["before", "Qwen Test"], ["after", "Qwen Test"]]), "a missed result with Windows line endings elsewhere in the notebook: the next open still records it as the agent's: " + JSON.stringify(crlf));
   const escKeys = await A.ev(`(async () => {
