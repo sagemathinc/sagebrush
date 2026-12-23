@@ -54,6 +54,18 @@ let seed = 20261223;
 const pick = (n) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff, (seed >> 8) % n);
 const parts = ["a", "b c", "===", "---", "=", "-", "--- ", "  ===", "    ===", "  - ", "- ", "1. ", "* ", "> ", "# h", "```", "~~~", "$$a", "| a | b |", "|--|--|", "<div>", "</div>", "<!-- x", "[a]: b", "\u2028", "\u2029", "\t", " ", "    ", "***", "*e*", "`c", "[ ] ", "\\"];
 let headings = 0, differ = null;
+const same = (s) => JSON.stringify(newLexer({ gfm: true }).lex(s)) === JSON.stringify(new Lexer({ gfm: true }).lex(s));
+// (a run looked through, then a text that begins like its end and goes on differently, with as much left after it)
+for (const s of ["- aa\n  # hi\n- aab\n  ===\n", "- a\n  ---\u2028b\n- a\n  ---\n  #\n"]) ok(same(s), `Marked's own tokens for ${JSON.stringify(s)}`);
+// (and many short ones of repeated words, where that comes up by chance)
+const few = ["a", "aa", "aab", "ab", "b", "===", "---", "# h", "#", "\u2028", "\r", "```", "| a |", "|--|", "> ", "- "];
+for (let n = 0; n < 30000 && !differ; n++) {
+  let s = "";
+  for (let i = 2 + pick(5); i > 0; i--) s += ["- ", "- ", "  ", "  ", "> ", ""][pick(6)] + few[pick(few.length)] + (pick(3) ? "" : few[pick(few.length)]) + (pick(9) ? "\n" : "\n\n");
+  if (!same(s)) differ = s;
+}
+ok(!differ, `30000 short texts of a few words: Marked's own tokens${differ ? `; not for ${JSON.stringify(differ)}` : ""}`);
+differ = null;
 for (let n = 0; n < 6000 && !differ; n++) {
   let s = ["", "", "- ", "> ", "1. ", "- - "][pick(6)];
   for (let i = 1 + pick(14); i > 0; i--) {

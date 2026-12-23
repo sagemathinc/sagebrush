@@ -6,10 +6,11 @@
 // with Marked alone.)
 import { Lexer, Tokenizer, type MarkedOptions } from "marked";
 
-/** The run of lines looked through last, without an underline in it, and how much of the text was left where it ended. The
- * end of that run, wherever it is read, has none either (what follows it is looked at again). Only the run is compared,
+/** The run of lines looked through last, without an underline in it, the character it stopped at, and how much of the text
+ * was left there. The end of that run, wherever it is read up to such a character, has none either (what follows it is
+ * looked at again). Only the run is compared,
  * not the text after it: a long text of many short runs would take time by the square of its length. */
-class RunLexer extends Lexer { run = ""; rest = 0; }
+class RunLexer extends Lexer { run = ""; stop: string | undefined = ""; rest = 0; }
 
 const UNDERLINE = /\n {0,3}(?:=+|-+) *(?:\n|$)/y;
 const LINE = /.*/y;
@@ -31,7 +32,7 @@ export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lh
   const lexer = this.lexer as unknown as RunLexer, end = lexer instanceof RunLexer ? endOf(this.rules.block.lheading) : null;
   if (end) {
     const left = src.length - lexer.rest;
-    if (left > 0 && left <= lexer.run.length && lexer.run.endsWith(src.slice(0, left)) && (src[left] !== "\n" || at(end, src, left + 1)) && !at(UNDERLINE, src, left)) return undefined;
+    if (left > 0 && left <= lexer.run.length && src[left] === lexer.stop && lexer.run.endsWith(src.slice(0, left)) && (lexer.stop !== "\n" || at(end, src, left + 1)) && !at(UNDERLINE, src, left)) return undefined;
     // (a line ends where the rule's `.` does: at a line feed, or at another of JavaScript's line ends, which it doesn't pass)
     let i = 0;
     for (;; i++) {
@@ -42,6 +43,7 @@ export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lh
     }
     if (!at(UNDERLINE, src, i)) {
       lexer.run = src.slice(0, i);
+      lexer.stop = src[i];
       lexer.rest = src.length - i;
       return undefined;
     }
