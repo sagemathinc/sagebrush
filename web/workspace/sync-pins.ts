@@ -74,7 +74,7 @@ export type NsState = {
   /** a write passed over while an unpinned record waits for its decision */
   held?: boolean;
   /** the current state to send once there is room, based on `base` (a held identity's, once its record was decided) */
-  successor?: { base?: string };
+  successor?: { base?: string; out?: true };
   /** (task #14) the newest held write's seq: its ledger row goes to the successor that carries it */
   heldSeq?: number;
   /** (#22836) the newest write here that the server won't get as a record of its own (collapsed, held or refused): its

@@ -364,7 +364,7 @@ await heldAccount({ SYNC_TEST_SESSION_HOLD_MS: "2600", SYNC_TEST_SESSION_FAIL: "
   await mf.dispose();
 }
 async function heldDoc(extra, what) {
-  const { mf, db, socket, post, hello } = await setup({ SYNC_TEST_NO_SWEEP: "1", ...extra });
+  const { mf, db, socket, post, hello } = await setup({ SYNC_TEST_NO_SWEEP: "1", SYNC_TEST_LEASE_MS: "60000", ...extra });
   const W = crypto.randomUUID();
   const long = await session(db, W, 3600);
   await post(long, "/api/sync/v1/enable", {});
@@ -417,7 +417,9 @@ async function nearEnd(db, account, ends) {
   };
 }
 {
-  const { mf, db, socket, post, hello } = await setup({ SYNC_TEST_RECHECK_MS: "500" });
+  // (a lease that outlasts the waits: the tests' own 1 s one can end before a slow machine sends the message that
+  // renews it, and the socket is then closed for its lease, 4401, not for its session's end)
+  const { mf, db, socket, post, hello } = await setup({ SYNC_TEST_RECHECK_MS: "500", SYNC_TEST_LEASE_MS: "60000" });
   const X = crypto.randomUUID();
   const long = await session(db, X, 3600);
   await post(long, "/api/sync/v1/enable", {});
@@ -464,8 +466,12 @@ async function nearEnd(db, account, ends) {
   const q0 = await rowQ();
   await sleep(700);
   dS.send({ t: "presence", state: { cursor: [5, 5] } });
-  await sleep(600);
-  const s1 = await rowS();
+  // (its renewal is waited for, not slept for: a slow box renews later, never differently)
+  let s1 = await rowS();
+  for (let i = 0; i < 100 && s1.expires < nowS() + 590; i++) {
+    await sleep(100);
+    s1 = await rowS();
+  }
   ok(s1.expires >= nowS() + 590, `a document socket's message renews its session (${s1.expires - nowS()} s left)`);
   await sleep(4000);
   const q1 = await rowQ();
