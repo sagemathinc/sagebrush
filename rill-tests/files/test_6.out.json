@@ -119,6 +119,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "character(0)\n[1] \"\"\n[1] \"yzzx\" \"y\"   \n[1] \"\"    \"2 3\" \"2 3\"\n[1] \"x\"\n[1] \"y\" \"2\"\n[1] \"3\"\n"
+  },
+  {
+   "id": "open-reader-line-joined-then-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"bc\"\n[1] \"d\" \"e\"\n[1] \"2\"\n[1] \"1\"  \"21\"\n[1] \",21\"\n"
+  },
+  {
+   "id": "open-reader-after-separator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"12\" \"\"  \n[1] \"\"\n[1] \"1\"\ncharacter(0)\n[1] \"1\"\n[1] \"2 3\" \"4\"  \n"
+  },
+  {
+   "id": "write-through-the-temporary-directory",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n[1] TRUE TRUE\n"
   }
  ],
  "file": "rill-tests/files/test_6.R",

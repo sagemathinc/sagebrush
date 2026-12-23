@@ -136,3 +136,14 @@ p <- tempfile(); cat("1", file = p); f <- file(p, "r"); cat("\u00e9", file = p, 
 #-- open-reader-changed-twice
 p <- tempfile(); cat("\n\n", file = p); f <- file(p, "r"); scan(f, "", quiet = TRUE, nlines = 1); writeLines("ax y1 x y", p); readLines(f, 1); cat("x yzzx y ", file = p); scan(f, "", quiet = TRUE, nlines = 1); close(f)
 cat("\n2 3\n2 3", file = p); f <- file(p, "r"); readLines(f, warn = FALSE); cat("x y \n2 3\ne", file = p, append = TRUE); scan(f, "", quiet = TRUE, n = 1); cat("\n\n1e", file = p, append = TRUE); scan(f, "", quiet = TRUE, n = 2); scan(f, "", quiet = TRUE, nlines = 1); close(f)
+
+#-- open-reader-line-joined-then-read
+p <- tempfile(); cat("a\nb", file = p); f <- file(p, "r"); readLines(f, 1); cat("c\nd\n", file = p, append = TRUE); readLines(f, 1); cat("e\n", file = p, append = TRUE); readLines(f); close(f)
+cat("2,1", file = p); f <- file(p, "r"); scan(f, "", n = 1, sep = ",", quiet = TRUE); cat(",21\n,21", file = p, append = TRUE); scan(f, "", n = 2, sep = ",", quiet = TRUE); cat(",", file = p); cat("1", file = p, append = TRUE); readLines(f, 1, warn = FALSE); close(f)
+
+#-- open-reader-after-separator
+p <- tempfile(); cat("12\n\n,", file = p); f <- file(p, "r"); readLines(f, 2); cat("\n,,\n\n\n\n", file = p); cat("\n,", file = p, append = TRUE); scan(f, "", n = 1, sep = ",", quiet = TRUE); cat("2\n\n,\n1\n", file = p); readLines(f, warn = FALSE); close(f)
+cat("1 ", file = p); f <- file(p, "r"); readLines(f, 0); cat("2 3\n", file = p, append = TRUE); scan(f, "", n = 1, quiet = TRUE); cat("4\n", file = p, append = TRUE); readLines(f); close(f)
+
+#-- write-through-the-temporary-directory
+d <- tempdir(); p <- paste0(d, "/../", basename(d), "/a"); cat("x\n", file = p); cat("y\n", file = paste0(d, "//./a"), append = TRUE); readLines(paste0(d, "/a")); file.exists(p, paste0(d, "/.//a"))

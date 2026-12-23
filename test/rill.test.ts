@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { recorded, runAlone } from "./rill-corpus-run";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -2225,6 +2225,10 @@ test("§9: the session's temporary directory is made by the first write into it 
     mkdirSync(join(dir, "fixture"));
     writeFileSync(join(dir, "target"), "keep");
     symlinkSync(join(dir, "target"), join(dir, "fixture", "link"));
+    mkdirSync(join(dir, "out"));
+    for (const name of ["dots", "dot", "slashes", "linked", "hard"]) writeFileSync(join(dir, "out", name), "keep\n");
+    symlinkSync(join(dir, "out"), join(dir, "fixture", "folder"), "dir");
+    linkSync(join(dir, "out", "hard"), join(dir, "fixture", "hard"));
     const got = py(String.raw`
 import json, os, shutil, _rill
 from _rill import paths
@@ -2286,9 +2290,47 @@ leave(s)
 res["kept"] = [sorted(x if x in ("sub", "link") else "p" for x in os.listdir(d)), open("target").read()]
 os.unlink(d + "/link")
 shutil.rmtree(d)
+# a file outside is never the session's to remove, whatever its path says: there before or not, and whether that write
+# made the directory (the first one does); a name in the directory is, however it is written
+s, d = session(os.path.abspath("Rtmp"))
+def append(path):
+    return write(s, 'cat("more\\n", file = paste0(tempdir(), "%s"), append = TRUE)' % path)
+status = [append("/../out/dots"), append("/../out/new"), append("/.././/out//dot"), append("//../out/slashes")]
+os.rename("fixture/folder", d + "/folder")
+os.rename("fixture/hard", d + "/hard")
+status += [append("/folder/linked"), append("/folder/new2"), append("/hard")]
+status += [append("/./a"), append("//b"), append("/../Rtmp/c"), append("/folder/../Rtmp/e")]
+# made by another program, then only written to; and the session's own, changed by another program in between
+with open(d + "/theirs", "w") as f:
+    f.write("keep\n")
+status += [append("/theirs"), append("/both")]
+with open(d + "/both", "a") as f:
+    f.write("theirs\n")
+status += [append("/both")]
+leave(s)
+res["outside"] = [status, {x: open("out/" + x).read() for x in sorted(os.listdir("out"))}, sorted(os.listdir(d))]
+os.unlink(d + "/folder")
+shutil.rmtree(d)
+# replaced, then written to: the new directory is another's, the new file in it the session's
+s, d = session(os.path.abspath("Rtmp"))
+assert write(s) == 0
+shutil.rmtree(d)
+os.mkdir(d)
+assert write(s) == 0
+leave(s)
+res["adopted"] = os.path.isdir(d)
+shutil.rmtree(d, ignore_errors=True)
+# before the directory is made, a path that goes through it and out again isn't looked for (R's is there)
+s, d = session()
+res["early"] = [write(s, code % "paste0(tempdir(), '/../x')") for code in
+                ["file.exists(%s)", "readLines(%s)", "file(%s, 'r')", "unlink(%s)", "file.remove(%s)"]]
+res["early"].append(os.path.exists(d))
 print(json.dumps(res))
 `, dir);
-    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: [1, 1, 1, 1], kept: [["link", "p", "sub"], "keep"] });
+    assert.deepEqual(got, { mode: "0o700", removed: true, foreign: [1, []], replaced: [1, 1, 1, 1], kept: [["link", "p", "sub"], "keep"],
+      outside: [Array(14).fill(0), { dot: "keep\nmore\n", dots: "keep\nmore\n", hard: "keep\nmore\n", linked: "keep\nmore\n", new: "more\n", new2: "more\n", slashes: "keep\nmore\n" },
+        ["both", "folder", "hard", "theirs"]],
+      adopted: true, early: [1, 1, 1, 1, 1, false] });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -2489,7 +2531,7 @@ def read(fd, count):
     pos += len(part)
     return part
 def info(_):
-    return SimpleNamespace(st_mode=0o100644, st_size=size)
+    return SimpleNamespace(st_mode=0o100644, st_size=size, st_dev=1, st_ino=1)
 conns.os = SimpleNamespace(open=open_read, read=read, close=fds.remove, stat=info, fstat=info,
                            O_RDONLY=0, O_NONBLOCK=2048)
 reserved = 0

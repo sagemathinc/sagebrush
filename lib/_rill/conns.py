@@ -229,6 +229,7 @@ def next_arguments(sess, name, plan, order, done):
 def _opens(sess, v):
     """Whether the file named v can be opened for reading; one that can't is an error before the other arguments."""
     path = _file_path(sess, v)
+    _through_tempdir(sess, path)
     try:
         # gate: regular file reads gated by the Python file layer
         if stat.S_ISDIR(os.stat(path).st_mode):
@@ -301,11 +302,21 @@ def _check_path(path):
         raise NotSupported("URL or pipe connections")
 
 
-def _exists(home, path, tdir=None):
+def _through_tempdir(sess, path):
+    """Refuses to look for path if it leaves the session's temporary directory by ".." before Rill made it."""
+    from .paths import unmade
+    if ".." in path and unmade(sess, path) and ".." in path.split("/"):
+        # gate: a path out of the temporary directory before it is made refused
+        raise NotSupported("a path that goes through tempdir() and out again before anything is written there")
+
+
+def _exists(sess, home, path, tdir=None):
     if not path:
         return False
+    full = None
     try:
         full = _expand(home, path)
+        _through_tempdir(sess, full)
         # gate: file.exists metadata gated by the Python file layer
         os.stat(full)
         return True
@@ -335,7 +346,7 @@ def file_exists(sess, call, args):
     # The list slots plus growth, and the expanded name, slice and encoded name.
     with mem.reserve(n, "logical", (n, "list"), extra_bytes=12 * (longest + len(home))):
         tdir = getattr(sess, "r_tempdir", None)
-        return RVector("logical", [_exists(home, p, tdir) for _, v in args if v is not NULL for p in v.data])
+        return RVector("logical", [_exists(sess, home, p, tdir) for _, v in args if v is not NULL for p in v.data])
 
 
 def _description(path):
@@ -363,17 +374,21 @@ BUFFER = 4096
 
 class _FileIn:
     """A file read from. Its text is loaded when it opens. inode: the file's, None once it was removed (R's open file
-    keeps the old one); start and size: the bytes loaded, from and to; begun: some of them were read; stale: a write of
-    this session changed the file since; held: after such a change, the lines that were in R's buffer (_refresh)."""
-    __slots__ = ("path", "lines", "pos", "incomplete", "opened", "inode", "start", "size", "begun", "stale", "held")
+    keeps the old one); what was loaded is head (bytes R took from the file before it changed) and then the file's
+    bytes from start to size; begun: some of it was read (1), or the last read met its end (2); peeked: that read
+    looked at the next byte too; returns: whether what was loaded has a "\\r" (1) or ends in one (2); stale: a write
+    of this session changed the file since."""
+    __slots__ = ("path", "lines", "pos", "incomplete", "opened", "inode", "head", "start", "size", "begun", "peeked",
+                 "returns", "stale")
 
     def __init__(self, path):
         self.path = path
         self.opened = False
         self.lines = None
-        self.pos = self.start = self.size = 0
-        self.incomplete = self.begun = self.stale = False
-        self.inode = self.held = None
+        self.pos = self.start = self.size = self.begun = self.returns = 0
+        self.head = b""
+        self.incomplete = self.peeked = self.stale = False
+        self.inode = None
 
 
 def _inline_output(sess):
@@ -414,6 +429,7 @@ def file_(sess, call, args):
 
 def _open(sess, state, where, frames=None):
     """Loads a file connection's lines; on failure R's warning(s) and "cannot open the connection" at where."""
+    _through_tempdir(sess, state.path)
     try:
         _load(state)
         state.opened = True
@@ -429,7 +445,7 @@ def _open(sess, state, where, frames=None):
         raise err
 
 
-def _read_bytes(state, size):
+def _read_bytes(state, start, size):
     # gate: regular file reads gated by the Python file layer
     # Nonblocking even if the path was replaced by a FIFO after stat. Check the open file too.
     fd = os.open(state.path, os.O_RDONLY | os.O_NONBLOCK)
@@ -441,8 +457,8 @@ def _read_bytes(state, size):
         if state.inode not in (None, inode):
             raise NotSupported("reading a file replaced by another program")
         state.inode = inode
-        if state.start:
-            os.lseek(fd, state.start, 0)
+        if start:
+            os.lseek(fd, start, 0)
         data = bytearray()
         while len(data) <= size:
             # A short read need not be EOF. The one extra byte detects growth after stat.
@@ -455,36 +471,42 @@ def _read_bytes(state, size):
         os.close(fd)
 
 
-def _load(state):
+def _load(state, head=b"", start=0):
+    """Loads head and what the file has from byte start on. The state changes only once all of it is read."""
     info = os.stat(state.path)
     if stat.S_ISDIR(info.st_mode):
         raise IsADirectoryError(21, "Is a directory")
     if not stat.S_ISREG(info.st_mode):
         raise NotSupported("non-regular input files")
-    size = max(info.st_size - state.start, 0)
+    size = max(info.st_size - start, 0)
     # Read buffer and copies, UTF-8 decoding and up to four bytes per character. Count line ends before
     # allocating any strings for the lines, keeping the first reservation live throughout the split.
-    with mem.reserve(0, "character", extra_bytes=12 * (size + 1)):
-        data = _read_bytes(state, size)
+    with mem.reserve(0, "character", extra_bytes=12 * (len(head) + size + 1)):
+        data = _read_bytes(state, start, size)
         # (bzip2 only with its block header: a text file may start "BZh", R 4.5.3 reads "BZhello" as text)
-        if not state.start and data.startswith((b"\x1f\x8b", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"PK\x03\x04")) or \
-                not state.start and re.match(rb"BZh[1-9]1AY&SY", bytes(data[:10])):
+        if not start and data.startswith((b"\x1f\x8b", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"PK\x03\x04")) or \
+                not start and re.match(rb"BZh[1-9]1AY&SY", bytes(data[:10])):
             # gate: compressed file data refused
             raise NotSupported("compressed files")
+        end = start + len(data)
+        if head:
+            data = head + data
         if b"\0" in data:
             raise NotSupported("files containing NUL bytes")
         try:
             text = data.decode("utf-8")
         except UnicodeError:
             raise NotSupported("files other than UTF-8 text")
-        with mem.reserve(text.count("\n") + text.count("\r") + 1, "character", extra_bytes=4 * size):
+        with mem.reserve(text.count("\n") + text.count("\r") + 1, "character", extra_bytes=4 * len(data)):
             lines = _split(text)
             if lines[-1] == "":
                 lines.pop()
             state.incomplete = bool(text) and not text.endswith(("\n", "\r"))
-            state.lines = lines
-            state.size = state.start + len(data)
-            state.stale = False
+            state.returns = 2 if text.endswith("\r") else 1 if "\r" in text else 0
+            state.lines, state.pos = lines, 0
+            state.head, state.start, state.size = head, start, end
+            state.stale = state.peeked = False
+            state.begun = 0
 
 
 def _refresh(state):
@@ -492,43 +514,28 @@ def _refresh(state):
     and reading goes on in the file as it is now, from the byte where the buffer ended."""
     if state.inode is None:
         raise NotSupported("reading on in a file that was changed and then removed")
+    lines, pos = state.lines, state.pos
+    if state.returns and state.begun and (pos < len(lines) or state.returns == 2 and state.begun == 1):
+        # gate: a file with a carriage return changed while it is partly read refused
+        raise NotSupported("reading on in a file with a carriage return that was changed while it was read")
+    # (the bytes not read yet: each line's and its line end's)
+    unread = sum(len(lines[i]) if lines[i].isascii() else len(lines[i].encode("utf-8")) for i in range(pos, len(lines)))
+    if pos < len(lines):
+        unread += len(lines) - pos - state.incomplete
+    read = len(state.head) + state.size - state.start - unread
     if not state.begun:
-        _load(state)
-        state.pos = 0
-        return
-    if state.held is None or state.pos > state.held[0]:
-        rest = state.lines[state.pos:]
-        if rest and state.size - state.start > BUFFER:
+        head, start = state.head, state.start
+    elif read < len(state.head) or read == len(state.head) and not state.peeked:
+        # (R hasn't gone back to the file since the last change)
+        head, start = state.head[read:], state.start
+    else:
+        if unread and state.size - state.start > BUFFER:
             # gate: a long file changed while it is partly read refused
             raise NotSupported("reading on in a file of more than %d bytes that was changed while it was read" % BUFFER)
-        joins = bool(rest) and state.incomplete
-        start, state.start = state.start, state.size
-    else:
-        # (what was loaded past the buffer at the last change is not read yet: R hasn't taken it from the file)
-        count, last = state.held
-        rest = state.lines[state.pos:count]
-        joins = bool(rest) and last is not None
-        if joins:
-            if state.lines[count - 1] != last[1]:
-                raise NotSupported("reading on in a line of a file that was changed while it was read")
-            rest[-1] = last[0]
-        start = state.start
-    lines, old = state.lines, state.size
-    try:
-        _load(state)
-    except BaseException:
-        state.start, state.size, state.lines = start, old, lines
-        raise
-    state.pos = 0
-    last = None
-    if joins:
-        whole = rest[-1] + (state.lines.pop(0) if state.lines else "")
-        state.incomplete = state.incomplete or old == state.size
-        last = rest[-1], whole
-        rest[-1] = whole
-    state.lines = rest + state.lines
-    # (the lines still in the buffer, and the last one as it is there if it goes on past it)
-    state.held = len(rest), last
+        head, start = b"", state.size
+        if unread:
+            head = ("\n".join(lines[pos:]) + ("" if state.incomplete else "\n")).encode("utf-8")
+    _load(state, head, start)
 
 
 def _input(sess, con, call):
@@ -616,8 +623,8 @@ def readLines(sess, call, args):
             rest[0] = rest[0][1:]
         if isinstance(state, _FileIn) and state.incomplete and state.pos < end == len(state.lines) and flags["warn"]:
             sess.warn("incomplete final line found on '%s'" % state.path, call)
-        if isinstance(state, _FileIn) and rest:
-            state.begun = True
+        if isinstance(state, _FileIn) and (rest or count):
+            state.begun, state.peeked = 2 if len(rest) != count else 1, False
         state.pos = end
         if not flags["ok"] and (count < 0 or len(rest) < count):
             raise RError("too few lines read in readLines", call)
@@ -682,11 +689,16 @@ def _write(sess, call, state, data):
             flags |= os.O_TRUNC
     if state.append:
         flags |= os.O_APPEND
+    from .paths import inside, make_tempdir, wrote
     try:
-        before = _plain(state.path)
         if first:
-            from .paths import make_tempdir
+            # (before the look at the file: tempdir() may be on the way to one that is there)
             make_tempdir(sess, state.path)
+        before = _plain(state.path)
+        created = inside(sess, state.path) if first and before is None else None
+        if created and created[0]:
+            # (this session's own only if the open makes it, not another program meanwhile: that is an error)
+            flags |= os.O_EXCL
         fd = os.open(state.path, flags, 0o666)
         try:
             info = os.fstat(fd)
@@ -707,8 +719,7 @@ def _write(sess, call, state, data):
                 if not count:
                     raise RError("error writing to connection", call)
             after = _identity(os.fstat(fd))
-            from .paths import wrote
-            wrote(sess, state.path, after)
+            wrote(sess, state.path, before, after, created)
             # (this session's other open connections to the same file see our own write as such, not as a file
             # replaced by another program: R 4.5.3, two append connections to one file write in turn)
             if before is not None and before[:2] == after[:2]:
@@ -766,6 +777,7 @@ def output(sess, call, con, out, append=False):
 
 
 def remove(sess, call, args):
+    from .paths import inside
     unlink = call.fn.name == "unlink"
     if unlink:
         _options("unlink", args)
@@ -793,6 +805,7 @@ def remove(sess, call, args):
                         paths.append(path)
                         continue
                     path = _expand(home, path)
+                    _through_tempdir(sess, path)
                     try:
                         _plain(path)
                     except OSError:
@@ -812,10 +825,11 @@ def remove(sess, call, args):
                 identity = _plain(path)
                 if identity is not None:
                     _catch_up(sess, identity)
+                was = inside(sess, path)
                 os.unlink(path)
                 results.append(True)
                 if identity is not None:
-                    _removed(sess, path, identity)
+                    _removed(sess, identity, was)
             except OSError as exc:
                 if not unlink:
                     sess.warn("cannot remove file '%s', reason '%s'" % (path, exc.strerror), call)
@@ -836,10 +850,10 @@ def _catch_up(sess, identity):
                 pass  # (still stale: refused at the next read)
 
 
-def _removed(sess, path, identity):
+def _removed(sess, identity, was):
     """After this session removed a file: a connection reading it keeps what it had, as R's open file does."""
-    from .paths import wrote
-    wrote(sess, path, identity, gone=True)
+    from .paths import removed
+    removed(sess, identity, was)
     for other in _table(sess).values():
         if isinstance(other, _FileIn) and other.inode == identity[:2]:
             other.inode = None
@@ -987,15 +1001,14 @@ def _fields(lines, row, sep, kinds, c, eof, end):
         c = (c + 1) % len(kinds)
 
 
-def _leave(state, row, rest):
-    """A connection's next read starts at index rest of a line, or at the next line (None)."""
+def _leave(state, row, rest, sep):
+    """A connection's next read starts at index rest of a line, or at the next line (None). R has looked at the
+    character there after blanks, not after a separator (R 4.5.3)."""
     if isinstance(state, _FileIn):
-        state.begun = True
         if state.incomplete and row == len(state.lines) - 1 and rest == len(state.lines[row]):
             # (a last line without a line end that was read to its end leaves no empty line, R 4.5.3)
             rest = None
-        if rest is not None and state.held is not None and row >= state.held[0]:
-            state.held = None  # (part of a line past the buffer was read, so R has taken it in)
+        state.begun, state.peeked = 1, rest is not None and not sep
     if rest is not None:
         state.lines[row] = state.lines[row][rest:]
     state.pos = row if rest is not None else row + 1
@@ -1159,7 +1172,7 @@ def scan(sess, call, args):
                             out[c].append(_convert(field, kinds[c], missing, call))
                         except RError:
                             if state is not None:
-                                _leave(state, row, rest if rest is None or sep else rest + 1)
+                                _leave(state, row, rest if rest is None or sep else rest + 1, sep)
                             raise
                     c += 1
                     if c == len(kinds):
@@ -1169,7 +1182,7 @@ def scan(sess, call, args):
                         full = True
                         break
                 if state is not None:
-                    _leave(state, row, rest)
+                    _leave(state, row, rest, sep)
                 i = row + 1
                 seen += 1
                 # (a list's nmax is looked at only at the end of a line, R 4.5.3)
@@ -1190,7 +1203,7 @@ def scan(sess, call, args):
             if state is not None and not full:
                 state.pos = len(state.lines)
                 if isinstance(state, _FileIn):
-                    state.begun = True
+                    state.begun, state.peeked = 2, False
             if not quiet:
                 sess.write_err("Read %d %s%s\n" % (records, "record" if table else "item", "" if records == 1 else "s"))
             if not table:

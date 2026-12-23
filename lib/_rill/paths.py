@@ -51,13 +51,22 @@ def _session_tempdir(sess):
     return d
 
 
-def make_tempdir(sess, path):
-    """Makes the session's temporary directory if path is in it and it isn't made yet: R makes it when it starts, Rill
-    at the first write into it, through the Python file layer (so the write gate decides). It is private (0700), and a
-    directory already there is not ours: FileExistsError. It is removed when the process exits, as R's is."""
+def unmade(sess, path):
+    """Whether path goes through the session's temporary directory, however it is written ("//", "/./", "/../"), and the
+    directory isn't made yet: the system then finds nothing there, where R's directory is there from the start."""
     d = getattr(sess, "r_tempdir", None)
-    if d is None or getattr(sess, "r_tempdir_made", False) or not path.startswith(d + "/"):
+    if d is None or getattr(sess, "r_tempdir_made", False):
+        return False
+    return ("/" + d.rpartition("/")[2] + "/") in "/" + path
+
+
+def make_tempdir(sess, path):
+    """Makes the session's temporary directory if path goes through it and it isn't made yet: R makes it when it starts,
+    Rill at the first write there, through the Python file layer (so the write gate decides). It is private (0700), and a
+    directory already there is not ours: FileExistsError. It is removed when the process exits, as R's is."""
+    if not unmade(sess, path):
         return
+    d = sess.r_tempdir
     import atexit
     import os
     try:
@@ -67,7 +76,7 @@ def make_tempdir(sess, path):
     # gate: the session's temporary directory made by the first write into it
     os.mkdir(d, 0o700)
     sess.r_tempdir_made = True
-    # (the files this session wrote in it, by device and inode: (path, identity), and the directory's own identity)
+    # (the files this session created in it, by device and inode: (name, identity), and the directory's own identity)
     sess.r_tempfiles = {}
     sess.r_tempdir_at = [_directory(d)]
     atexit.register(_remove_tempdir, d, sess.r_tempdir_at, sess.r_tempfiles)
@@ -75,38 +84,72 @@ def make_tempdir(sess, path):
 
 def _directory(d):
     """What tells the directory from another one that took its place, which may have its inode: the time of its last
-    change too, which wrote() keeps up with."""
+    change too, which wrote() and removed() keep up with."""
     import os
     info = os.lstat(d)
     return info.st_dev, info.st_ino, info.st_ctime_ns
 
 
-def wrote(sess, path, identity, gone=False):
-    """Notes that this session wrote or removed (gone) a file, with its identity then (conns._identity), if the file is
-    in the temporary directory it made."""
-    files = getattr(sess, "r_tempfiles", None)
-    if files is None or not path.startswith(sess.r_tempdir + "/"):
-        return
-    if gone:
-        files.pop(identity[:2], None)
-    else:
-        files[identity[:2]] = (path, identity)
+def inside(sess, path):
+    """Whether the directory path is in, whatever the path says, IS the temporary directory this session made (its
+    device and inode), and whether nobody else changed that directory since."""
+    import os
+    at = getattr(sess, "r_tempdir_at", None)
+    if at is None:
+        return False, False
     try:
-        sess.r_tempdir_at[0] = _directory(sess.r_tempdir)
+        info = os.stat(path[:path.rfind("/") + 1] or ".")
+        return (info.st_dev, info.st_ino) == at[0][:2], _directory(sess.r_tempdir) == at[0]
     except OSError:
-        pass
+        return False, False
+
+
+def _changed(sess, same):
+    """After a change of this session's own in the directory: its new identity, if it was still as we left it."""
+    if same:
+        try:
+            sess.r_tempdir_at[0] = _directory(sess.r_tempdir)
+        except OSError:
+            pass
+
+
+def wrote(sess, path, before, after, created):
+    """Notes a write of this session's: the file's identity before it (None if it wasn't there) and after it
+    (conns._identity); created: inside()'s answer if this write made the file, else None. Only a file this session
+    made in its temporary directory is noted, and one that somebody else changed since is noted no more."""
+    files = getattr(sess, "r_tempfiles", None)
+    if files is None:
+        return
+    name, last = files.pop(after[:2], (None, None))
+    if created:
+        if created[0]:
+            files[after[:2]] = path[path.rfind("/") + 1:], after
+            _changed(sess, created[1])
+    elif name is not None and last == before:
+        files[after[:2]] = name, after
+
+
+def removed(sess, identity, was):
+    """Notes that this session removed a file; was: inside()'s answer before."""
+    files = getattr(sess, "r_tempfiles", None)
+    if files is not None:
+        files.pop(identity[:2], None)
+        if was[0]:
+            _changed(sess, was[1])
 
 
 def _remove_tempdir(d, at, files):
-    """Removes the files this session wrote in its temporary directory, each only if it is still as the session left
-    it, and then the directory, if nobody else changed it. What another program put there or changed is left."""
+    """Removes the files this session made in its temporary directory, each by its name there and only if it is still as
+    the session left it, and then the directory, if nobody else changed it. What another program put there or changed is
+    left, and so is everything outside the directory."""
     import os
     from .conns import _identity
     try:
         ours = _directory(d) == at[0]
     except OSError:
         return
-    for path, identity in files.values():
+    for name, identity in files.values():
+        path = d + "/" + name
         try:
             if _identity(os.lstat(path)) == identity:
                 # gate: the session's own temporary files removed at exit
