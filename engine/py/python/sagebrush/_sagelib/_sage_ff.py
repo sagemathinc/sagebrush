@@ -2313,9 +2313,10 @@ def _conway_charge(budget, cops, p, n):
 # a cold search for one Conway polynomial (GF, conway_polynomial, in Sage and
 # Magma modes alike) does at most this much work, counted by _conway's budget
 # (prime-field coefficient operations).  Measured cold over every p^n <= 10^7
-# that GF admits (all 555 with n >= 2), the most is C_max = 594,117,177, for
-# GF(11^6); the bound is ceil(1.1 C_max) (the hardening review's ruling), so every
-# field admitted before is admitted still.  A common field made inside an
+# (all 555 with n >= 2), the most was C_max = 594,117,177, for GF(11^6) (now
+# 594,100,799: the search for a cubic skips candidates); the bound is
+# ceil(1.1 * 594,117,177) (the hardening review's ruling), so every field
+# admitted before is admitted still.  A common field made inside an
 # embedding (_sage_ffsub) has that operation's budget instead.  It is the
 # session's ff.conway_work (lib/_limits.py): unlimited by default (plan-c0
 # r2; the exhaustive cutoff below excludes cubics), this bound at most when a
