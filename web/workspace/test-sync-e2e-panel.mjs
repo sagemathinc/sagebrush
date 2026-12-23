@@ -236,16 +236,27 @@ try {
       T.reason = undefined; T.sync = { on: false, used: false };
       const d = deps({ chain: async () => { reads++; return deps().chain(); } });
       const second = Panel.e2eSection(box, d);
-      await as("NEW1"); second.update(JSON.stringify(["NEW1"])); await new Promise((r) => setTimeout(r, 400));
-      const first = { buttons: buttons(), reads };
-      second.update(JSON.stringify(["NEW1"])); await new Promise((r) => setTimeout(r, 300));
+      // update starts a refresh without awaiting it. Wait for that account's render, including
+      // the device lookup, before reading the buttons or switching the account on the server.
+      const show = async (account) => {
+        await as(account);
+        const before = box.firstChild;
+        second.update(JSON.stringify([account]));
+        for (const end = performance.now() + 5000; box.firstChild === before && performance.now() < end; )
+          await new Promise((r) => setTimeout(r, 25));
+        return { rendered: box.firstChild !== before, text: text(), buttons: buttons(), reads };
+      };
+      const first = await show("NEW1");
+      second.update(JSON.stringify(["NEW1"]));
+      // An unchanged key must stay quiet. The final count below catches an extra read even later.
+      await new Promise((r) => setTimeout(r, 300));
       const same = reads;
-      await as("ONA"); second.update(JSON.stringify(["ONA"])); await new Promise((r) => setTimeout(r, 600));
-      const switched = { text: text(), buttons: buttons(), reads };
+      const switched = await show("ONA");
       second.clear();
       return { first, same, switched, cleared: box.childNodes.length };
     })()`);
-    ok(J(r.first.buttons) === J(["Turn on encrypted sync…"]) && r.same === r.first.reads && r.switched.reads === r.first.reads + 1 && r.switched.text.includes(C.ON) && J(r.switched.buttons) === J(["Approve a new device…"]) && r.cleared === 0,
+    ok(r.first.rendered && r.first.reads === 1 && J(r.first.buttons) === J(["Turn on encrypted sync…"]) && r.same === r.first.reads &&
+      r.switched.rendered && r.switched.reads === r.first.reads + 1 && r.switched.text.includes(C.ON) && J(r.switched.buttons) === J(["Approve a new device…"]) && r.cleared === 0,
       "the section follows the account: another account's key reads its chain again (here: on, its device), the same key reads nothing, clear() empties it", r);
   }
 

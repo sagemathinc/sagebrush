@@ -23,8 +23,11 @@ export type BoundedJsonStats = { chunks: number; bytes: number };
 
 const HEX = "0123456789abcdef";
 
-/** `value` (plain JSON data, as documents are kept) as JSON.stringify(value, null, 1) + "\n", in UTF-8, or TooLarge past `max` bytes. */
-export function boundedJson(value: unknown, max: number, stats?: BoundedJsonStats): Uint8Array {
+type NumberText = (s: string) => string | undefined;
+/** `value` (plain JSON data, as documents are kept) as JSON.stringify(value, null, 1) + "\n", in UTF-8, or TooLarge past `max` bytes.
+ * `number`: for a string that is a notebook's number JSON doesn't keep (src/exact-json.ts exactNotebook's), its text,
+ * written as it is. */
+export function boundedJson(value: unknown, max: number, stats?: BoundedJsonStats, number?: NumberText): Uint8Array {
   const chunks: Uint8Array[] = [];
   let chunk = new Uint8Array(0), at = 0, n = 0;
   if (stats) Object.assign(stats, { chunks: 0, bytes: 0 });
@@ -40,7 +43,7 @@ export function boundedJson(value: unknown, max: number, stats?: BoundedJsonStat
     n++;
     if (stats) stats.bytes = n;
   };
-  serialize(value, byte);
+  serialize(value, byte, number);
   const out = new Uint8Array(n);
   let left = n;
   for (let i = 0; i < chunks.length; i++) {
@@ -53,7 +56,7 @@ export function boundedJson(value: unknown, max: number, stats?: BoundedJsonStat
 }
 
 // The text's bytes, one at a time, to `byte`: JSON.stringify(value, null, 1) + "\n" as UTF-8 (the walk both forms share)
-function serialize(value: unknown, byte: (b: number) => void): void {
+function serialize(value: unknown, byte: (b: number) => void, number?: NumberText): void {
   // (ASCII only: punctuation, literals, numbers and escapes)
   const ascii = (s: string) => {
     for (let i = 0; i < s.length; i++) byte(s.charCodeAt(i));
@@ -121,7 +124,7 @@ function serialize(value: unknown, byte: (b: number) => void): void {
       case "number":
         return ascii(Number.isFinite(v) ? String(v) : "null");
       case "string":
-        return string(v);
+        return number?.(v) ? ascii(number(v)!) : string(v);
       case "bigint":
         throw new TypeError("a document holds no BigInt");
     }

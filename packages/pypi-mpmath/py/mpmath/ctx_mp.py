@@ -91,6 +91,16 @@ elif BACKEND == 'sagebrush':
             return x._mpf_
         return _upstream(cls, x, prec, rounding)
     _cmp._mpf.mpf_convert_arg = classmethod(_mpf_convert_arg)
+    # (mpf's comparisons and reflected operators: a NumPy complex scalar is
+    # taken as npconvert takes it, an mpc, before the complex test, which
+    # would make mpf(x.real) of Sagebrush's np.float32 and be refused; so
+    # mpf < np.complex64 fails in mpf_lt as CPython's does, as mpf < complex)
+    def _mpf_convert_rhs(cls, x,
+                         _upstream=_cmp._mpf.__dict__['mpf_convert_rhs'].__func__):
+        if _np_number(x) and isinstance(x, complex):
+            return cls.context.npconvert(x)
+        return _upstream(cls, x)
+    _cmp._mpf.mpf_convert_rhs = classmethod(_mpf_convert_rhs)
     def _iv_convert(ctx, x, _upstream=_civ.MPIntervalContext.convert):
         if _np_number(x):
             raise NotImplementedError

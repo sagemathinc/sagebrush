@@ -6,8 +6,8 @@
 - `base[p]`: the base row from the last sync (`Base(sha256, fid, snapshot, revision)`), or no key (always none on
   a first sync, or with a damaged base);
 and returns the actions the run would take and what it only lists. It reads no file and calls nothing: the scan, the
-listing and the base are gathered before it, and every action is checked again when it is applied (§4.1), so this is
-a plan, never an authority.
+listing and the base are gathered before it, each without what the scan skipped (`ScanResult.known`), and every action
+is checked again when it is applied (§4.1), so this is a plan, never an authority.
 
 Paths are relative, `/`-separated, and already normalized (NFC) by the caller; ignored paths are left out by the
 caller. `local` has files only; `names` has everything else the scan saw here (`ScanResult.names`): folders, an empty one
