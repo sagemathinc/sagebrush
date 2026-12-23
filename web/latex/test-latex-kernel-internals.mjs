@@ -269,5 +269,23 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   check(pb.includes("[I]"), "a paragraph break between: still the counter's", pb);
 }
 
+// ---- \today in a title: the one \maketitle finds, in any field, before or after its \title or \date; pdflatex's outputs
+{
+  const TA = "\\title{T}\\author{A}", R = "\\renewcommand{\\today}{March 3, 2020}", now = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  const page1 = (cls, pre, body) => new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  for (const [cls, pre, body, want] of [
+    ["article", TA + R, "\\maketitle Body.", "T A March 3, 2020 Body."],
+    ["article", TA + "\\date{Version of \\today}" + R, "\\maketitle Body.", "T A Version of March 3, 2020 Body."],
+    ["article", "\\title{Notes of \\today}\\author{A}\\date{}" + R, "\\maketitle Body.", "Notes of March 3, 2020 A Body."],
+    ["article", TA, "\\renewcommand{\\today}{\\textbf{BOLD}}\\maketitle Body.", "T A BOLD Body."],
+    ["article", TA, "\\maketitle\\renewcommand{\\today}{LATE} Body \\today.", "T A " + now + " Body LATE."],
+    ["article", TA + "\\date{\\today}", "\\maketitle Body \\today.", "T A " + now + " Body " + now + "."],
+    ["article", TA + "\\renewcommand{\\today}{}", "\\maketitle Body.", "T A Body."],
+    ["article", TA + R + "\\let\\om\\maketitle\\renewcommand{\\maketitle}{\\om}", "\\maketitle Body.", "T A March 3, 2020 Body."],
+    ["amsart", TA + R, "\\maketitle Body.", "T A Body."],
+    ["amsart", TA + "\\date{\\today}" + R, "\\maketitle Body.", "T A Body. Date : March 3, 2020."],
+  ]) { const g = page1(cls, pre, body); check(g === want, "\\today in " + cls + "'s title: " + pre + " " + body, [want, g]); }
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

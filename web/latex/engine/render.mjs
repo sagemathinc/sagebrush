@@ -34,6 +34,7 @@ const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39
 const KATEX_ERROR = 'class="katex-error"';
 // (a KaTeX rendering's visible text: its MathML copy and tags left out)
 // (the marks around a \tag's TeX in a reference's text for math, U+0001: never in a document's text, which drops controls)
+const TODAY = "\u0001TODAY\u0002", todayText = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 const TAG_MARK = "\u0001", TAG_TEX = /\u0001/;
 const htmlPlain = (h) => h.replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").trim();
 export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -1836,7 +1837,7 @@ class Renderer {
     const m = this.meta, bm = this.cls === "beamer", ams = this.ams();
     if (!m.title && !m.author && !m.subtitle) return "";
     // (the AMS classes' date is a note of the first page's, "Date: ...", as amsart prints it: titleNotes)
-    const date = this.noDate() || ams ? "" : m.date !== null ? m.date : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
+    const date = this.noDate() || ams ? "" : m.date !== null ? m.date : TODAY;
     // (the AMS classes' authors joined as amsart joins them: "A and B", "A, B, and C")
     const A = m.authors ?? [], au = /^ams(art|proc)$/.test(this.cls || "") && A.length > 1 ? A.slice(0, -1).join(", ") + (A.length > 2 ? ", and " : " and ") + A[A.length - 1] : m.author;
     return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.subtitle ? '<div class="subtitle">' + m.subtitle + "</div>" : "") + (this.titleRule?.() ?? "") + (au ? '<div class="author">' + au + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
@@ -1911,7 +1912,7 @@ class Renderer {
     // eslint-disable-next-line no-control-regex
     chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001TN\u0002/g, () => (titled ? this.titleNotes() : "")).replace(/\u0001TK(\d+)\u0002/g, (_, k) => this.thanksMark(+k)).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
-      .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
+      .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")).replace(/\u0001TODAY\u0002/g, () => this.today ?? esc(todayText())));
     return chunks;
   }
 }
@@ -1943,7 +1944,9 @@ const CMDS = {
   linebreak: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); flow.html("<br>", ctx.st); return j; },
   noindent: function (nodes, i, ctx, flow) { flow.par(); flow.noindent = true; return i; },
   item: function (nodes, i) { const [, j] = this.opt(nodes, i); return j; },
-  today: function (nodes, i, ctx, flow) { flow.text(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }), ctx.st); return i; },
+  // (in a title field, the \today \maketitle finds: marked, and filled in at the end; the document's own, from the machine)
+  today: function (nodes, i, ctx, flow) { if (this.sageField) flow.html(TODAY); else flow.text(todayText(), ctx.st); return i; },
+  "sb@today": function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); if (!this.titleSeen) this.today = this.inline(a, ctx); return j; },
   LaTeX: function (nodes, i, ctx, flow) { flow.html('<span class="latex">L<span class="a">a</span>T<span class="e">e</span>X</span>', ctx.st); return i; },
   LaTeXe: function (nodes, i, ctx, flow) { flow.html('<span class="latex">L<span class="a">a</span>T<span class="e">e</span>X&thinsp;2<sub>&epsilon;</sub></span>', ctx.st); return i; },
   TeX: function (nodes, i, ctx, flow) { flow.html('<span class="latex">T<span class="e">e</span>X</span>', ctx.st); return i; },

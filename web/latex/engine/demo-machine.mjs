@@ -552,8 +552,16 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
-      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
+      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); this.pushList((h ? h.body : []).concat([this.csTok("sb@settoday")])); }
     });
+    // (the document's own \today, as \maketitle prints it: given to the renderer at \begin{document} (beamer's \titlepage) and
+    //  before \maketitle, for a title field that names \today and for the date of a title without a \date)
+    P.prim("sb@settoday", function () {
+      if (this.getS("m:today") === undefined) return;
+      this.emit(this.csTok("sb@today")); this.pushList([mkChar(CAT.BGROUP, 123), this.csTok("today"), mkChar(CAT.EGROUP, 125)]);
+    });
+    P.prim("sb@maketitle", function () { this.emit(this.csTok("maketitle")); });
+    P.prim("maketitle", function () { this.pushList([this.csTok("sb@settoday"), this.csTok("sb@maketitle")]); });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
