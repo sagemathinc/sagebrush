@@ -1732,6 +1732,21 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(asks === 1 && byId(await storedNext(P), "one").title === "Only in this page", "A14-11v: once there is room, the reload isn't asked about and the change is kept", { asks });
   });
 
+  // (the classic page, whose chats and drafts are in localStorage: a chat's name, then a draft, refused there)
+  for (const [id, what] of [["A14-11v.classic", "name"], ["A14-11v.draft", "draft"]]) await run(id, async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    const c = await chat(P, A);
+    if (what === "name") await naming(P, c);
+    await markDoc(P);
+    await P.ev(`(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, ...a) { if (/^sagebrush-agents-(preview|drafts)/.test(k)) throw new DOMException("full", "QuotaExceededError"); return set.call(this, k, ...a); }; return true; })()`);
+    if (what === "name") await P.ev(`(${NAME("Only in this page")}, true)`); else await P.draft("only in this page");
+    await P.ev(`(${HIDE}, ${SHOW}, true)`);
+    const said = await until2(() => olderCopy(P), 10000);
+    await sleep(3500);
+    ok(said && (await P.ev(`!!window.__a14doc && /a change in a chat isn't saved/.test(document.querySelector("#older-copy").textContent)`)), `${id}: storage full: a chat's ${what} it refused keeps the classic page too, which says so`, { said });
+  });
+
   // A14-11w: into the cache while the page still waits for its chats: shown again it loads afresh, before they came or
   // after, writing nothing, with what another tab changed meanwhile
   for (const [id, late] of [["A14-11w", true], ["A14-11w.early", false]]) await run(id, async (B) => {
@@ -1757,7 +1772,8 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(early && writes.length === 0 && s.length === 3 && byId(s, "two").title === "Named since" && /chat=two/.test(at.q) && !at.home, `${id}: cached before its chats were read, ${late ? "shown after" : "shown before they were"}: loaded afresh on the same chat, nothing of its own written`, { early, writes, s, at });
   });
 
-  // A14-11x: a real Back to a chat, to Home, and to Home with a file open: the same place, the same file, the draft too
+  // A14-11x: a real Back to a chat, to Home, and to Home with a file open: the same place, the same file, the draft too,
+  // and the name given in the step it left
   await run("A14-11x", async (B) => {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
@@ -1765,9 +1781,10 @@ export async function runA14({ site, ok, want = () => true }) {
       if (q !== "file") await openNext(P, q);
       else { await P.ev(`(document.querySelector('#home [data-home="board"]').click(), true)`); await P.until(`!!document.querySelector("#artifacts .board-frame") && /file=/.test(location.search)`, 30000); await sleep(2000); }
       if (q.includes("chat")) await P.draft("a draft for two");
+      const was = await placeOf(P), name = `Named for ${q}`;
+      await naming(P, "one");
       await markDoc(P);
-      const was = await placeOf(P);
-      await P.send("Page.navigate", { url: `${site}/board/` });
+      await P.ev(`(${NAME(name)}, location.assign("/board/"), true)`).catch(() => {});
       await P.until(`location.pathname === "/board/" && document.readyState === "complete"`);
       await sleep(500);
       const how = await goBack(P);
@@ -1775,7 +1792,37 @@ export async function runA14({ site, ok, want = () => true }) {
       await sleep(1500);
       const now = await placeOf(P), draft = q.includes("chat") ? await P.composer() : null;
       console.log(`A14-11x ${q}: ${how.cached ? "from the cache" : "loaded"}, ${how.nav}`);
-      ok(JSON.stringify(now) === JSON.stringify(was) && (await storedNext(P)).length >= 3 && (draft === null || draft === "a draft for two"), `A14-11x: Back to ${q === "file" ? "Home with a file open" : q.includes("home") ? "Home" : "a chat"}: the same place, by a fresh load`, { was, now, draft, how });
+      ok(JSON.stringify(now) === JSON.stringify(was) && byId(await storedNext(P), "one").title === name && (draft === null || draft === "a draft for two"), `A14-11x: Back to ${q === "file" ? "Home with a file open" : q.includes("home") ? "Home" : "a chat"}: the same place, by a fresh load`, { was, now, draft, how });
+    }
+  });
+
+  // A14-11z: left for a board with a save waiting and a draft just typed, another tab going on in the same chat, and the
+  // browser's own Back: whichever way Chrome takes (a cached page may be frozen before its write), all of it is there
+  await run("A14-11z", async (B) => {
+    const P = await B.tab({ retry: true });
+    await seedNext(P, THREE);
+    const Q = await B.tab({ retry: true });
+    await openNext(Q, "ui=next&chat=one&speed=20");
+    await openNext(P, "ui=next&chat=one");
+    await P.send("Page.bringToFront");
+    for (const n of [1, 2, 3]) {
+      const was = await placeOf(P);
+      await naming(P, "one");
+      await markDoc(P);
+      await P.ev(`(${NAME(`Named ${n}`)}, location.assign("/board/"), true)`).catch(() => {});
+      await P.until(`location.pathname === "/board/" && document.readyState === "complete"`);
+      await Q.send("Page.bringToFront");
+      await Q.draft(`from the other tab ${n}`);
+      await Q.ev(`document.querySelector("#send").click()`);
+      await Q.until(`document.querySelectorAll(".turn").length >= ${n} && document.querySelector("#stop").hidden`);
+      await sleep(1500);
+      await P.send("Page.bringToFront");
+      const how = await goBack(P);
+      await P.until(`!!window.__sbChatStore`);
+      await sleep(1500);
+      const one = byId(await storedNext(P), "one"), now = await placeOf(P);
+      console.log(`A14-11z ${n}: ${how.cached ? "from the cache" : "loaded"}, ${how.nav}`);
+      ok(one.title === `Named ${n}` && one.texts.length === 1 + n && one.texts.includes(`from the other tab ${n}`) && (await journalsIn(P)) === 0 && JSON.stringify(now) === JSON.stringify(was), `A14-11z: a real Back (${n} of 3): the name given as it left and the other tab's message are both there, at the same place`, { one, was, now, how });
     }
   });
 

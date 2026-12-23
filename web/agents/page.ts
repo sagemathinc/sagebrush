@@ -71,7 +71,7 @@ import { offerLinuxClaude } from "./page/linux";
 import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
-import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeWaiting } from "./page/session";
+import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { over, setOver, started } from "./page/left";
@@ -102,6 +102,7 @@ declare const __SB_LATEX__: boolean | undefined;
 //  unsaved work may be in them)
 let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
 let back = false, reloading = false;
+let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
 started();
 addEventListener("pagehide", (e) => {
   flushDrafts();
@@ -111,12 +112,13 @@ addEventListener("pagehide", (e) => {
   else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
-    } catch {}
+    } catch { chatsHere = true; }
   }
   // (one that stayed, below, then left or reloaded by the person: the grant's age counted up to now)
   if (over && !reloading) endOverdue();
   if (!e.persisted || over) return;
   setOver();
+  if (storeFailed || draftsPending.size) chatsHere = true;
   agentUi?.cached();
   stopSession();
   leg?.close(); // (one not yet a pairing's: Chat here still connecting)
@@ -152,12 +154,12 @@ async function comeBack() {
   setTimeout(() => { reloading = false; document.body.inert = false; stay(); }, 3000); // (the browser asked, for a notebook, and it was called off)
   location.reload();
 }
-const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved();
+const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved() || chatsHere;
 function stay() {
   const m = $("#older-copy");
   if (!m.hidden) return;
   m.hidden = false;
-  m.textContent = `This is an older copy of the page, kept because a change in ${chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload. Chats and drafts changed here aren't saved.`;
+  m.textContent = `This is an older copy of the page, kept because a change in ${chatsHere || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload. Chats and drafts changed here aren't saved.`;
   addEventListener("beforeunload", (e) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
 }
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)

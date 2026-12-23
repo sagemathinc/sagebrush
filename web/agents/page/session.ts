@@ -19,6 +19,8 @@ import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/age
 let storeFullSaid = 0;
 let saveTimer = 0;
 export let storeWaiting = false;
+/** The classic page's last save was refused (storage full): its chats are as they are in this page alone. */
+export let storeFailed = false;
 /** This document is over (page/left.ts), its chats written: a save waiting here, or one a late change asks for (store,
  * below), would undo a later page's newer ones. And the turns this page runs itself are stopped, no queued one begun: a
  * model's tools would go on changing files, spending from the person's key, in a page nobody sees. */
@@ -75,7 +77,9 @@ export const session = new ChatSession({
       storeWaiting = false;
       try {
         localStorage.setItem(STORE, JSON.stringify(s));
+        storeFailed = false;
       } catch {
+        storeFailed = true;
         // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
         if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
       }
