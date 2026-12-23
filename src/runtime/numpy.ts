@@ -30,6 +30,7 @@ import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
 import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
+import * as SG from "./signal";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -722,6 +723,11 @@ function castNum(dt: DType, v: number): number {
 }
 
 // ------------------------------------------------------------------ strided loops
+
+// Whether a is a whole dense array of dtype dt, for a loop over its data (signal.ts)
+function dense(a: any, dt: DType): a is NDArray {
+  return a instanceof NDArray && a.dt === dt && a.offset === 0 && a.isC() && a.data.length === a.size * (dt.cplx ? 2 : 1);
+}
 
 // Call f(physicalOffset, k) for every element in C order.
 function loop1(shape: number[], st: number[], off: number, f: (p: number, k: number) => void) {
@@ -12416,6 +12422,39 @@ newBuiltinModule("_numpy", (m) => {
     }
     const out = empty(x.shape, x.dt);
     return zetaArray(x.data, q === null ? null : q.data, out.data, x.offset, q === null ? 0 : q.offset) ? out : null;
+  });
+  // The sample loops of np.convolve and scipy.signal (signal.ts), on dense arrays of one dtype from Python.
+  // (null: an empty operand, a dtype without a kernel, or integers past what a double sums exactly)
+  fn("_convolve_full", (a: NDArray, v: NDArray) => {
+    const dt = a.dt, real = dt === D.float64 || dt === D.float32, cplx = dt === D.complex128 || dt === D.complex64;
+    if (!dense(a, dt) || !dense(v, dt) || !v.size || !(real || cplx || dt.kind === "i" || dt.kind === "u")) return null;
+    if (!real && !cplx && !SG.exactProducts(a.data, v.data)) return null;
+    const out = empty([a.size + v.size - 1], dt);
+    (cplx ? SG.convolveComplex : SG.convolve)(a.data, v.data, out.data);
+    return out;
+  });
+  for (const [name, loops] of [
+    ["_lfilter", [SG.lfilter, SG.lfilterSingle, SG.lfilterComplex]],
+    ["_sosfilt", [SG.sosfilt, SG.sosfiltSingle, SG.sosfiltComplex]],
+  ] as [string, ((...xs: any[]) => void)[]][])
+    fn(name, (...xs: NDArray[]) => {
+      const x = xs[xs.length - 2], dt = x.dt, len = x.shape[x.ndim - 1];
+      const i = [D.float64, D.float32, D.complex128, D.complex64].indexOf(dt);
+      if (i < 0 || !xs.every((a) => dense(a, dt))) raise(T.TypeError, `${name} requires dense arrays of one inexact dtype`);
+      loops[Math.min(i, 2)](...xs.map((a) => a.data), len);
+      return null;
+    });
+  fn("_upfirdn", (h: NDArray, x: NDArray, lead: number, n: number, up: number, down: number) => {
+    if (!dense(h, x.dt) || !dense(x, x.dt) || !(x.dt.kind === "f" || x.dt.kind === "c")) raise(T.TypeError, "_upfirdn requires dense arrays of one inexact dtype");
+    const out = empty([...x.shape.slice(0, -1), n], x.dt);
+    if (out.size) SG.upfirdn(h.data, x.data, out.data, x.dt.cplx, x.shape[x.ndim - 1], lead, n, up, down);
+    return out;
+  });
+  fn("_running_median", (x: NDArray, width: number) => {
+    if (!dense(x, x.dt) || x.dt.cplx || width > x.size) raise(T.TypeError, "_running_median requires a dense real array");
+    const out = empty([x.size - width + 1], x.dt);
+    SG.runningMedian(x.data, width, out.data);
+    return out;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);

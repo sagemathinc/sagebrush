@@ -6,6 +6,7 @@ import warnings
 from math import prod as _prod
 
 import numpy as np
+from _numpy import _admit_work, _lfilter, _running_median, _sosfilt, _upfirdn
 from numpy import fft as sp_fft
 
 from scipy import linalg
@@ -474,59 +475,6 @@ def convolve(in1, in2, mode="full", method="auto"):
         raise ValueError("Acceptable method flags are 'auto', 'direct', or 'fft'.")
 
 
-def _running_median(x, width):
-    # Two heaps share the median at index zero. Update the outgoing
-    # sample in place: comparisons with NaNs leave its position intact.
-    half = width // 2
-    heap = list(range(width))
-    pos = list(range(-half, half + 1))
-    for slot, i in enumerate(pos):
-        heap[i] = slot
-    out = np.empty(len(x) - width + 1, dtype=x.dtype)
-    data = [0.] * width
-
-    def swap(i, j):
-        heap[i], heap[j] = heap[j], heap[i]
-        pos[heap[i]], pos[heap[j]] = i, j
-
-    def before(i, j, side):
-        a, b = data[heap[i]], data[heap[j]]
-        return a < b if side > 0 else a > b
-
-    def sift(side, i):
-        while 2 * i <= half:
-            child = max(1, 2 * i)
-            if i and child < half and before(side * (child + 1), side * child, side):
-                child += 1
-            if not before(side * child, side * i, side):
-                break
-            swap(side * child, side * i)
-            i = child
-
-    for j, value in enumerate(x):
-        slot = (j + 1) % width
-        i = pos[slot]
-        old = data[slot]
-        data[slot] = value
-        if i == 0:
-            sift(-1, 0)
-            sift(1, 0)
-        else:
-            side = 1 if i > 0 else -1
-            i = abs(i)
-            if (side > 0 and value > old) or (side < 0 and value < old):
-                sift(side, i)
-            else:
-                while i and before(side * i, side * (i // 2), side):
-                    swap(side * i, side * (i // 2))
-                    i //= 2
-                if i == 0:
-                    sift(-side, 0)
-        if j >= width - 1:
-            out[j - width + 1] = data[heap[0]]
-    return out
-
-
 def medfilt(volume, kernel_size=None):
     """Perform a median filter on an N-dimensional array."""
     volume = np.asarray(volume)
@@ -550,8 +498,8 @@ def medfilt(volume, kernel_size=None):
     if any(k < 0 for k in sizes):
         raise ValueError("negative dimensions are not allowed")
     padded = np.pad(volume, [(k // 2, k // 2) for k in sizes])
-    if volume.ndim == 1 and sizes[0] > 1:
-        return _running_median(padded, sizes[0])
+    if volume.ndim == 1 and volume.size and sizes[0] > 1:
+        return _running_median(padded, sizes[0])  # (padded: a dense copy)
     out = np.empty_like(volume)
     for i in _indices(volume.shape):
         region = tuple(slice(j, j + k) for j, k in zip(i, sizes))
@@ -656,30 +604,23 @@ def lfilter(b, a, x, axis=-1, zi=None):
             raise ValueError(f"Unexpected shape for {name}: expected {tuple(shape)}, found {zi.shape}.")
         zi = np.broadcast_to(zi, tuple(shape))
     state = np.zeros(shape, dtype) if zi is None else zi.astype(dtype).copy()
-    state = np.moveaxis(state, axis, -1)
-    x = np.moveaxis(x.astype(dtype), axis, -1)
+    # (dense copies, filtered in place)
+    _admit_work((2 * x.size + state.size) * dtype.itemsize, "scipy.signal.lfilter")
+    state = np.array(np.moveaxis(state, axis, -1), order="C")
+    x = np.array(np.moveaxis(x, axis, -1), dtype=dtype, order="C")
     if fir and 0 in x.shape[:-1]:
         raise ValueError("Cannot apply_along_axis when any iteration dimensions are 0")
-    y = np.empty_like(x)
-    for index in _indices(x.shape[:-1]):
+    if not fir:
+        _lfilter(b, a, x, state)
+    for index in _indices(x.shape[:-1]) if fir else ():
         z = state[index]
         row = x[index]
-        out = y[index]
-        if fir:
-            full = np.convolve(b, row)
-            if zi is not None:
-                full[:n] += z
-                z[:] = full[len(row) :]
-            out[:] = full[: len(row)]
-            continue
-        # Direct form II transposed. Preserve the order of the state updates.
-        for j in range(len(row)):
-            u = row[j]
-            v = b[0] * u + (z[0] if n else 0)
-            out[j] = v
-            for k in range(n):
-                z[k] = (z[k + 1] if k + 1 < n else 0) + b[k + 1] * u - a[k + 1] * v
-    y = np.moveaxis(y, -1, axis)
+        full = np.convolve(b, row)
+        if zi is not None:
+            full[:n] += z
+            z[:] = full[len(row) :]
+        row[:] = full[: len(row)]
+    y = np.moveaxis(x, -1, axis)
     return y if zi is None else (y, np.moveaxis(state, -1, axis))
 
 
@@ -1021,6 +962,8 @@ def sosfilt(sos, x, axis=-1, zi=None):
     dtype = np.result_type(*inputs)
     if dtype.char not in "fdgFDGO":
         raise NotImplementedError(f"input type '{dtype}' not supported")
+    if dtype.kind == "O":
+        raise TypeError("No matching signature found")
     if zi is not None:
         zi = np.asarray(zi, dtype=dtype)
         zi = np.copy(zi)
@@ -1039,8 +982,7 @@ def sosfilt(sos, x, axis=-1, zi=None):
     x = np.reshape(x, (-1, x.shape[-1]))
     x = np.array(x, dtype, order="C")
     zi = np.ascontiguousarray(np.reshape(zi, (-1, n_sections, 2)))
-    sos = sos.astype(dtype, copy=False)
-    _sosfilt(sos, x, zi)
+    _sosfilt(np.array(sos, dtype, order="C"), x, zi)
     x = x.reshape(x_shape)
     x = np.moveaxis(x, -1, axis)
     if return_zi:
@@ -1387,20 +1329,6 @@ def _direct(x, kernel, mode, flip, boundary=0, fill=0, two_d=False):
     return result
 
 
-def _sosfilt(sos, x, zi):
-    for i in range(len(x)):
-        for j, section in enumerate(sos):
-            b0, b1, b2, _, a1, a2 = section
-            z0, z1 = zi[i, j]
-            for k in range(x.shape[1]):
-                u = x[i, k]
-                v = b0 * u + z0
-                z0 = b1 * u - a1 * v + z1
-                z1 = b2 * u - a2 * v
-                x[i, k] = v
-            zi[i, j] = [z0, z1]
-
-
 _upfirdn_modes = [
     "constant",
     "wrap",
@@ -1458,6 +1386,8 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     if mode not in _upfirdn_modes:
         raise ValueError("Unknown mode: " + mode)
     dtype = np.result_type(h, x, np.float32)
+    if dtype.kind == "O":
+        raise TypeError("No matching signature found")
     if np.ndim(cval):
         if isinstance(cval, np.ndarray):
             raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
@@ -1475,16 +1405,31 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     h = h.astype(dtype)
     x = np.moveaxis(x.astype(dtype), axis, -1)
     n = _output_len(len(h), x.shape[-1], up, down)
-    out = np.empty(x.shape[:-1] + (n,), dtype=dtype)
+    nx = x.shape[-1]
+    if up >= 2**63 or n >= 2**63:
+        raise ValueError("Maximum allowed dimension exceeded")
+    if down >= 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    if n > 1 and nx * up + len(h) > 2**53:
+        raise ValueError("Maximum allowed dimension exceeded")  # (positions stay exact in a double)
+    # Extend each row by the samples the filter reaches past its ends.
+    before = max(0, (len(h) - 1) // up)
+    after = max(0, (n - 1) * down // up + 1 - nx)
+    width = before + nx + after
+    count = math.prod(x.shape[:-1])
+    _admit_work(count * (width + max(n, 0)) * dtype.itemsize, "scipy.signal.upfirdn")
+    ext = np.empty(x.shape[:-1] + (width,), dtype=dtype)
+    ext[..., before : before + nx] = x
     for ij in _indices(x.shape[:-1]):
         row = x[ij]
-        for i in range(n):
-            end = i * down
-            value = 0.0
-            for j in range((end - len(h)) // up + 1, end // up + 1):
-                value += h[end - j * up] * _sample(row, j, mode, cval)
-            out[ij + (i,)] = value
-    return np.moveaxis(out, -1, axis)
+        for j in range(before):
+            ext[ij + (j,)] = _sample(row, j - before, mode, cval)
+        for j in range(nx, nx + after):
+            ext[ij + (before + j,)] = _sample(row, j, mode, cval)
+    # (one output ends at position 0, and one sample is reached by any large step alike)
+    if n < 2:
+        down = 1
+    return np.moveaxis(_upfirdn(h, ext, before, n, min(up, 2**53 - 1), down), -1, axis)
 
 
 def convolve1d(x, coeffs, axis, mode, cval=0):

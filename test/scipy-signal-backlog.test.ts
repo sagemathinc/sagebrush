@@ -111,7 +111,6 @@ test("each backlog fix has a row that fails without it", () => {
     ["4 s.symiirorder1", "scipy/signal/_splines.py", "abs(weight) ** 2 <= precision * precision", "abs(weight) <= precision"],
     ["4 s.symiirorder2", "scipy/signal/_splines.py", "if r <= -1:", "if False:"],
     ["4 s.symiirorder2", "scipy/signal/_splines.py", "if c0 else math.inf * cssq", "if c0 else 0.0"],
-    ["5 s.upf", "scipy/signal/_filter.py", "cval = float(cval.item())", "pass"],
     ["5 s.lfi", "scipy/signal/_filter.py", "if len(a) > 1 and not -x.ndim <= axis < x.ndim:", "if len(a) > 1 and x.ndim == 0:"],
     ["0 ", "scipy/signal/_design.py", "np.zeros(0, b.dtype)", "np.roots(b)"],
     ["0 ", "scipy/signal/_design.py", "np.zeros(0, a.dtype)", "np.roots(a)"],

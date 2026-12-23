@@ -168,7 +168,7 @@ np.abs = unfused`);
       [[8], "_splines", "input = np.ascontiguousarray(input)", "input = np.ascontiguousarray(input, dtype=float)"],
       [[9], "_systems", "ms12 - ms13", "ms12 + ms13"],
       [[10], "_systems", "_block_diag(self.A, other.A)", "_block_diag(self.A, -other.A)"],
-      [[12], "_filter", "if volume.ndim == 1 and sizes[0] > 1:", "if False:"],
+      [[12], "_filter", "if volume.ndim == 1 and volume.size and sizes[0] > 1:", "if False:"],
       [[13], "_filter", "map(operator.index, kernel_size)", "map(int, kernel_size)"],
       [[15], "_filter", "if deriv <= polyorder:", "if True:"],
       [[16], "_filter", 'if dtype.kind == "b":', "if False:"],

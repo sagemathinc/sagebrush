@@ -8152,18 +8152,21 @@ def _convolve(a, v, mode, correlation):
     if swapped:
         a, v = v, a
     n, m = a.size, v.size
-    av, vv = a.tolist(), v.tolist()
-    full_ = [0] * (n + m - 1)
-    for i in range(n):
-        ai = av[i]
-        for j in range(m):
-            full_[i + j] += ai * vv[j]
     dt = result_type(a, v)
-    if dt.kind in "iu":
-        # (integer products and sums wrap in the result's dtype, as C's)
-        low, span = (-1 << 8 * dt.itemsize - 1) if dt.kind == "i" else 0, 1 << 8 * dt.itemsize
-        full_ = [(x - low) % span + low for x in full_]
-    r = array(full_, dtype=dt)
+    r = _np._convolve_full(a.astype(dt), v.astype(dt))
+    if r is None:
+        # (bool, float16, object, or integers whose exact sums pass 2**53)
+        av, vv = a.tolist(), v.tolist()
+        full_ = [0] * (n + m - 1)
+        for i in range(n):
+            ai = av[i]
+            for j in range(m):
+                full_[i + j] += ai * vv[j]
+        if dt.kind in "iu":
+            # (integer products and sums wrap in the result's dtype, as C's)
+            low, span = (-1 << 8 * dt.itemsize - 1) if dt.kind == "i" else 0, 1 << 8 * dt.itemsize
+            full_ = [(x - low) % span + low for x in full_]
+        r = array(full_, dtype=dt)
     if mode == "full":
         return r
     if mode == "same":
