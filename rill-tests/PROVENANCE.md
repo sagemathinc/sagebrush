@@ -20,6 +20,7 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 23, 2026 | A review of an unpublished `shapiro.test` found a constant in a branch no input reaches, so not learned from R's output | Possibly a model's memory of R's own source; nobody opened any source | The whole function was removed before any push, from every commit; its author's other constants are checked; another author who hasn't seen it writes it again from the published paper's formulas |
 | Dec 23, 2026 | A reviewer's error header of `regmatches()` with altered match data | One line of that function's body | Not used; Rill refuses such match data by a check of its own on the values; the reviewer's script removes such headers now |
 | Dec 23, 2026 | The same reviewer's error headers of `Map()`, `mapply()` and `do.call(grepl, ...)` | Argument lists, no body | Not used; the same change to the script |
+| Dec 23, 2026 | An independent review of the statistics code found merged pieces of `lm.py` and `dist.py` (and, with less suspicion, some tolerances there and one constant in `specfn.py`) whose form or unreachable limits the papers and probes don't explain | Possibly a model's memory of R's own source; nobody opened any source | Rewritten by an author who hasn't seen them, from the published papers and recorded probes; every constant left gets its source in a comment; unpublished code with the same problem was removed |
 
 ## Rules for probes
 
