@@ -4,6 +4,9 @@ import { FILES_TAB } from "../../workspace/mode-switch";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
+import type { FileLocation, LocationEntry } from "../../workspace/locations";
+import { openLocationFile } from "./location-file";
+import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
 import { mayLeaveThread, renderArtifacts } from "./pane";
@@ -84,6 +87,8 @@ export function mountSideFiles() {
     // (a click opens the file beside the chat, the .tex too (William, Dec 15: "SHOULD open the tex file as an artifact
     //  next to the chat"), before the LaTeX editor's own hook would take it to its page)
     openFileFirst: true,
+    // (the next UI: a file of another location (Cloud, a machine) beside the chat too, in a tab of the pane)
+    ...(uiNext() ? { openLocation: (loc: FileLocation, e: LocationEntry) => openLocationFile(loc, e) } : {}),
   });
 }
 const TEXT_KINDS: Record<string, string> = { md: "markdown", markdown: "markdown" };
