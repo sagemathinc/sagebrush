@@ -46,6 +46,18 @@ def _exact_entry(base, x):
     return x
 
 
+def _symbolic_entry(x):
+    """x as an entry over SR (a number field's element by its embedding, a
+    polynomial as an expression in its variable). An irrational algebraic
+    number SR doesn't take stays as it is, as Sage prints it."""
+    if type(x).__name__ == "Expression":
+        return x
+    try:
+        return _sa().SR(x)
+    except NotImplementedError:
+        return x
+
+
 def _sr_rational(x):
     """x, or the int or Rational it is when x is an exact rational of SR
     (SR(2), SR(3)/4: the engine's n<p>/<q>; encoding)."""
@@ -1135,10 +1147,11 @@ def _set_column(M, j, values):
 
 def _joins(A, B):
     """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
-    over a field or Z/nZ of its own, or one of A and B, not both, over SR."""
+    over a field or Z/nZ of its own, or either over SR (which stands for
+    a ring that isn't recorded too)."""
     if getattr(B, "_is_ffmatrix", False):
         return True
-    return isinstance(B, Matrix) and A._base is not B._base and _sa().SR in (A._base, B._base)
+    return isinstance(B, Matrix) and _sa().SR in (A._base, B._base)
 
 
 class Matrix:
@@ -4200,6 +4213,8 @@ def vector(*args):
             v = Vector(sa.SR(x) for x in entries)
             v._ring = ring
             return v
+    if ring is sa.SR:
+        entries = [_symbolic_entry(x) for x in entries]
     v = Vector(_norm(x) for x in entries)
     sa = _sa()
     if ring is None and v.base_ring() is sa.QQ:
@@ -4916,7 +4931,7 @@ def matrix(*args, **kwds):
             # (as rows, so that an entry that is a list stays one entry)
             rows = [ent[i * c:(i + 1) * c] for i in range(r)] if c else ent
             if base is sa.SR:
-                return Matrix(base, rows, c)
+                return Matrix(base, [[_symbolic_entry(x) for x in t] for t in rows] if ring else rows, c)
             return matrix(base, r, c, rows, **kwds)
     base = None
     is_graph = lambda a: any(c.__name__ == "GenericGraph" for c in type(a).__mro__)
@@ -5067,6 +5082,8 @@ def matrix(*args, **kwds):
                 return 2
         k = max([kind(x) for r in rows for x in r] or [0])
         base = (sa.ZZ, sa.QQ, sa.SR)[k]
+    elif base is sa.SR:
+        rows = [[_symbolic_entry(x) for x in r] for r in rows]
     return Matrix(base, rows, ncols)
 
 

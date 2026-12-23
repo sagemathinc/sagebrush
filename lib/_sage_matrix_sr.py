@@ -60,6 +60,9 @@ def _sr(x):
     return _sa().SR(x)
 
 
+_sage_sr = _sr
+
+
 # the functions the zero-proof stage can rewrite
 _WAVES = ("sin", "cos", "sinh", "cosh")
 
@@ -212,6 +215,9 @@ def det(a):
         sage: matrix(SR, [[sqrt(2), 1], [1, sqrt(2)]]).det()
         1
     """
+    from _sage_ffmat import _loose
+    # (polynomials and elements of a tower stay what they are)
+    _sr = (lambda t: t) if _loose(a) else _sage_sr
     n = a.nrows()
     if n >= 4:
         raise NotImplementedError("the determinant of a symbolic matrix larger than 3 x 3 is not available in sagebrush yet")
