@@ -8,10 +8,12 @@ argument gives NA if any argument is NA, else NaN; and a NaN computed from argum
 The numerics are published algorithms on Python's math module: the normal tail from erfc near the centre and,
 beyond, from the scaled erfc's continued fraction times exp(-x^2/2) with x^2 split exactly (so x's rounding isn't
 amplified); the normal quantile by Wichura's AS 241 (PPND16), refined by Newton steps on log pnorm in the tail
-beyond its range.  The runtime's special functions
-(lib/_special.py) import NumPy at load, so they are not used here.
+beyond its range; the binomial and Poisson probabilities by Loader's saddle-point formulas, in doubles where a bound of
+a few ulps holds and otherwise in integers (their section says how).  The runtime's special functions (lib/_special.py)
+import NumPy at load, so they are not used here.
 """
 
+import functools
 import itertools
 import math
 
@@ -21,6 +23,7 @@ from . import mem
 
 INF = float("inf")
 NAN = float("nan")
+# (decimal expansions, each checked with mpmath to round to the right double)
 LN_SQRT_2PI = 0.918938533204672741780329736406  # log(sqrt(2 pi))
 INV_SQRT_2PI = 0.398942280401432677939946059934  # 1 / sqrt(2 pi)
 SQRT1_2 = 0.707106781186547524400844362105  # 1 / sqrt(2)
@@ -155,14 +158,17 @@ def _logp(p, lower, log_p):
 
 
 def _log1mexp(lp):
-    """log(1 - exp(lp)) for lp <= 0, accurately at both ends."""
+    """log(1 - exp(lp)) for lp <= 0, accurately at both ends: an error in expm1 is divided by |log(1 - exp(lp))|, one in
+    exp by |log(1 - exp(lp))| (1 - exp(lp)) / exp(lp), and at lp = -log(2) both are log(2): there the switch, each side
+    multiplying a relative error by at most 1 / log(2) = 1.44."""
     return _ln(-math.expm1(lp)) if lp > -LN2 else _ln1p(-math.exp(lp))
 
 
 # ---------------------------------------------------------------- normal
 
 def _erfcx(t):
-    """exp(t^2) erfc(t) for t >= 2, by its continued fraction (DLMF 7.9.2), 60 terms evaluated from the inside."""
+    """exp(t^2) erfc(t) for t >= 2, by its continued fraction (DLMF 7.9.3 at z = it), 60 terms evaluated from the inside: at
+    t = 2, the slowest, they leave a relative 1.8e-17 (mpmath)."""
     f = t
     for k in range(60, 0, -1):
         f = t + (k / 2.0) / f
@@ -170,13 +176,15 @@ def _erfcx(t):
 
 
 def _exp_half_sq(x):
-    """exp(-x^2 / 2) with x^2 split exactly (x's leading part a multiple of 1/16), so x's rounding isn't squared."""
+    """exp(-x^2 / 2) with x^2 split exactly: x's leading part xs is a multiple of 1/16, at most 10 bits for |x| <= 40,
+    so xs^2 is exact, and the rest is below |x| / 8: an error of x^2's rounding isn't multiplied by x^2 / 2."""
     xs = math.trunc(x * 16.0) / 16.0
     return math.exp(-0.5 * xs * xs) * math.exp(-0.5 * (x - xs) * (x + xs))
 
 
 def _lower(x):
-    """The standard normal's lower tail at x <= 0 (0 below -40, where it leaves the doubles)."""
+    """The standard normal's lower tail at x <= 0: 0 below -40, where it is under 3.7e-350, and by _erfcx from
+    t = -x / sqrt(2) = 2 on, x = -sqrt(8)."""
     if x < -40.0:
         return 0.0
     if x < -2.8284271247461903:
@@ -190,7 +198,7 @@ def _log_lower(x):
         return math.log1p(-_lower(-x))
     if x < -2.8284271247461903:
         t = -x * SQRT1_2
-        # (erfcx(t) is 1 / (t sqrt(pi)) to the last bit for t past 1e8, taken as a log so it can't underflow;
+        # (erfcx(t) is 1 / (t sqrt(pi)), 0.5723649... being log(sqrt(pi)), within 1 / (2 t^2) = 5e-17 for t past 1e8, taken as a log so it can't underflow;
         # x^2 / 2 as (x / 2) x, which stays finite to |x| = sqrt(2) * 1.34e154)
         lg = -math.log(t) - 0.5723649429247001 if t > 1e8 else math.log(_erfcx(t))
         return lg - LN2 - (0.5 * x) * x
@@ -236,14 +244,16 @@ def pnorm(x, mu, sigma, lower, log_p):
 
 
 def _as241(q, r):
-    """Wichura's AS 241 (PPND16): the central branch at q = p - 1/2 (r unused), or a tail branch at
+    """Wichura's AS 241 (PPND16, Applied Statistics 37, 1988, 477-484; the constants compared with those in
+    CPython 3.14.10's Lib/statistics.py; against mpmath the result is within 6.1e-16 relatively in the centre and 7.5e-16 in
+    the tails, to r = 27): the central branch at q = p - 1/2 (r unused), or a tail branch at
     r = sqrt(-log(tail)) (q unused, None), the result for the lower tail's side."""
     if r is None:
         s = 0.180625 - q * q
         num = (((((((2509.0809287301226727 * s + 33430.575583588128105) * s + 67265.770927008700853) * s +
                    45921.953931549871457) * s + 13731.693765509461125) * s + 1971.5909503065514427) * s +
                 133.14166789178437745) * s + 3.387132872796366608)
-        den = (((((((5226.495278852545925 * s + 28729.085735721942674) * s + 39307.89580009271061) * s +
+        den = (((((((5226.495278852854561 * s + 28729.085735721942674) * s + 39307.89580009271061) * s +
                    21213.794301586595867) * s + 5394.1960214247511077) * s + 687.1870074920579083) * s +
                 42.313330701600911252) * s + 1.0)
         return q * num / den
@@ -283,14 +293,16 @@ def _qnorm_std(p, lower, log_p):
     else:
         ltail = l1mp if lower else lp
     r = math.sqrt(-ltail)
-    if r <= 27.0:
+    if r <= 27.0:  # (AS 241's error passes 1e-14 by r = 30, against mpmath)
         z = _as241(None, r)
     else:
         # (beyond AS 241's range: log pnorm(-z) = log(erfcx(z / sqrt 2) / 2) - z^2 / 2 = ltail solved for z by
         # fixed-point steps, z = sqrt(2) sqrt(log(erfcx / 2) - ltail), which converge fast as erfcx varies slowly;
-        # the square root taken apart so that -2 ltail can't overflow)
+        # the square root taken apart so that -2 ltail can't overflow.  log(erfcx) falls like -log(z), so a step multiplies
+        # the error by 1 / z^2 < 1 / 1400: once two iterates are within 4e-16, 2 to 4 ulps, what is left is rounding.  At
+        # most 6 steps for r from 27 to 1e150)
         z = math.sqrt(2.0) * r
-        for _ in range(60):
+        for _ in range(10):
             nz = math.sqrt(2.0) * math.sqrt(math.log(0.5 * _erfcx(z * SQRT1_2)) - ltail)
             if abs(nz - z) <= 4e-16 * nz:
                 z = nz
@@ -398,224 +410,405 @@ def qexp(p, rate, lower, log_p):
 
 
 # ---------------------------------------------------------------- binomial and Poisson
+# Probabilities: C. Loader, "Fast and Accurate Computation of Binomial Probabilities" (2000; the 2002 copy on R's site),
+# equations 3 to 7.  A binomial mass is
+#   sqrt(n / (2 pi x (n - x))) exp(d(n) - d(x) - d(n - x) - n p D0(x / (n p)) - n q D0((n - x) / (n q)))
+# and a Poisson one exp(-d(x) - lam D0(x / lam)) / sqrt(2 pi x), with d(n) the error of Stirling's formula for log(n!)
+# and D0(e) = e log(e) + 1 - e (the paper's saddle-point expansion and deviance).  They are evaluated in fixed-point
+# integers from the exact ratios of the doubles given, so the deviance's cancellation costs nothing and 1 - p isn't
+# rounded: a result is within an ulp of the exact one.  dbinom and dpois take the same equations in doubles first
+# (_binom_mass, _pois_mass) and the integers where those can't promise a few ulps.
 #
-# The probabilities by Loader's saddle-point method ("Fast and accurate computation of binomial probabilities",
-# 2000, the reference of R's help page): the Stirling error of each factorial and the deviance term bd0, so that no
-# factorial is formed.  The distribution functions sum the probabilities of the tail away from the mode, from q
-# outward (the terms fall geometrically), and take the other tail as its complement; the quantiles search those.
+# Tails: from x outward, past the mean, a tail is mass(x) (1 + r1 (1 + r2 (1 + ...))) with r the ratios of successive
+# masses.  Where that is too long, the same factor is an integral (from the beta and gamma integrals for the tails,
+# DLMF 8.17.5 and 8.4.10, with the variable measured from the end of the range):
+#   binomial X >= x:  x     int_0^1   (1 - v)^(x - 1) (1 + v p / q)^(n - x) dv
+#   Poisson  X >= x:  x     int_0^1   (1 - v)^(x - 1) exp(lam v) dv
+#   Poisson  X <= x:  lam   int_0^oo  (1 + v)^x exp(-lam v) dv
+# The integrands are exp(-h) with h convex, h(0) = 0, so the integral is cut where h passes 48 and taken by one
+# Gauss-Legendre rule, whatever the size.  A binomial X <= x is n - x or more failures.
 
-EPS = 2.220446049250313e-16
-# (log(n!) - log(sqrt(2 pi n) (n / e)^n) for n = 0..15, correctly rounded; past 15 its asymptotic series)
-_SFERR = (0.0, 0.08106146679532726, 0.0413406959554093, 0.02767792568499834, 0.020790672103765093,
-          0.016644691189821193, 0.013876128823070748, 0.01189670994589177, 0.010411265261972096,
-          0.009255462182712733, 0.00833056343336287, 0.007573675487951841, 0.00694284010720953,
-          0.006408994188004207, 0.0059513701127588475, 0.005554733551962801)
-_S0, _S1, _S2, _S3, _S4 = 1 / 12, 1 / 360, 1 / 1260, 1 / 1680, 1 / 1188
-LN_2PI = 1.837877066409345483560659472811  # log(2 pi)
-LOG_DBL_MIN = -708.3964185322641  # log(2^-1022)
-# (a tail that would take more terms than this is refused rather than summed: the terms run to about ten standard
-# deviations past the mode)
-MAX_TERMS = 200000
 _notes = []  # warnings a kernel raises for one element, given by _apply in order
 
+# (the distance from an integer that dbinom's x and size, pbinom's size and dpois's x may have, relative to |x| above 1:
+# at 1, R's switch is between 1.0000000009999999, accepted, and 1.0000000010000001, refused; it is as tight at 0, 2, 10,
+# ..., 1e8: rill-tests/distributions/test_5.R, d5-integer-*)
+INTEGER_TOL = 1e-9
+# (added to pbinom's and ppois's q before its floor: 0.99999990000000005 counts as 1, 0.99999989999999994 doesn't,
+# and the distance stays 1e-7 at q = 1e8: test_5.R, d5-floor-*)
+FLOOR_FUZZ = 1e-7
 
-def _stirlerr(n):
-    if n <= 15:
-        return _SFERR[int(n)]
-    n = float(n)
-    nn = n * n
-    if n > 500:
-        return (_S0 - _S1 / nn) / n
-    if n > 80:
-        return (_S0 - (_S1 - _S2 / nn) / nn) / n
-    if n > 35:
-        return (_S0 - (_S1 - (_S2 - _S3 / nn) / nn) / nn) / n
-    return (_S0 - (_S1 - (_S2 - (_S3 - _S4 / nn) / nn) / nn) / nn) / n
+# How far qbinom and qpois let p pass a value of the distribution function (test_5.R, d5-fuzz-* and d5-top-*).  With
+# e = 2^-52, R takes the first x with P(X <= x) >= p (1 - 8e), or with P(X > x) < p (1 + 8e) for an upper tail; for log
+# probabilities the allowance is 2e.  Of the multiples of e / 4, only 7.75 to 8.25, and 1.75 to 2.25, explain 10,551
+# decisions of R 4.5.3 at random parameters (for an upper log tail <= with 0.75e to 1.25e does too, but not
+# d5-fuzz-log-upper-strict).  An upper p has no allowance when 1 - p is 32e = 64 * 2^-53 or less
+# (65 * 2^-53 has it).
+Q_FUZZ = 8 * 2.0 ** -52
+Q_FUZZ_LOG = 2 * 2.0 ** -52
+Q_FUZZ_TOP = 32 * 2.0 ** -52
 
-
-def _bd0(x, m):
-    """x log(x / m) + m - x, by its series in v = (x - m) / (x + m) when x is near m."""
-    t = x + m
-    # (past the doubles, x + m is taken in halves, which round the same)
-    near = abs(x - m) < 0.1 * t if t < INF else abs(x - m) < 0.2 * (0.5 * x + 0.5 * m)
-    if near:
-        v = (x - m) / t if t < INF else (0.5 * (x - m)) / (0.5 * x + 0.5 * m)
-        s = (x - m) * v
-        ej = 2 * (x * v)
-        v = v * v
-        for j in range(1, 1000):
-            ej *= v
-            s1 = s + ej / (2 * j + 1)
-            if s1 == s:
-                break
-            s = s1
-        return s
-    r = x / m
-    return x * (math.log(r) if r < INF else math.log(x) - math.log(m)) + m - x
+_FP = 128  # fraction bits of _distmath's fixed point, and of the logs returned here
+# (a tail's series stops at a term below 2^-80 of its first, so what is left is below 2^-70 of the sum: terms fall
+# faster than a normal density's there, and _SUM_TERMS keeps the standard deviation below about 200)
+_SUM_STOP = 80
+# (terms summed before the integral is taken instead: about the time the integral takes, measured in CPython 3.14)
+_SUM_TERMS = 2000
+# (the integral's cut: exp(-48) < 2^-69 of the integrand's top is dropped; the search accepts a cut between 48 and 72)
+_CUT = 48
+_CUT_MAX = 72
+# (Gauss-Legendre points: the rule's error for exp(-c v) on [0, 1] is c^(2m) (m!)^4 / ((2m + 1) (2m)!^3), DLMF 3.5.19
+# for the interval [0, 1]: 4e-28 of the integral at c = 72 and m = 48; exp(-72 v^2) comes out within 1e-35)
+_NODES = 48
 
 
-def _nonint(x):
-    """Not an integer, to R's tolerance (relative 1e-9)."""
-    return abs(x - round(x)) > 1e-9 * max(1.0, abs(x)) if not math.isinf(x) else False
+@functools.lru_cache(maxsize=8)
+def _ln2(bits):
+    """log(2) with this many fraction bits: 2 atanh(1/3)."""
+    total, power, j = 0, (2 << bits) // 3, 1
+    while power:
+        total += power // j
+        power //= 9
+        j += 2
+    return total
 
 
-def _dbinom_raw(x, n, p, q, log_):
-    """The probability of integer x in 0..n, n finite, 0 <= p <= 1."""
-    if p == 0 or q == 0:
-        hit = x == (0 if p == 0 else n)
-        return (0.0 if hit else -INF) if log_ else (1.0 if hit else 0.0)
-    if x == 0 or x == n:
-        a, b = (q, p) if x == 0 else (p, q)
-        # (the probability of all failures, or of all successes, as a power; through log1p when the base is near 1)
-        if b < 0.1:
-            lc = n * math.log1p(-b)
-            return lc if log_ else math.exp(lc)
-        return n * math.log(a) if log_ else a ** n
-    lc = _stirlerr(n) - _stirlerr(x) - _stirlerr(n - x) - _bd0(x, n * p) - _bd0(n - x, n * q)
-    lf = LN_2PI + math.log(x) + math.log1p(-x / n)
-    return lc - 0.5 * lf if log_ else math.exp(lc - 0.5 * lf)
-
-
-def _dpois_raw(x, lam, log_):
-    """The probability of integer x >= 0, 0 < lam < Inf."""
-    if x == 0:
-        return -lam if log_ else math.exp(-lam)
-    f = -_stirlerr(x) - _bd0(x, lam)
-    r = 2 * math.pi * x
-    if r == INF:
-        # (2 pi x past the doubles: its square root in two factors)
-        return f - 0.5 * (LN_2PI + math.log(x)) if log_ else math.exp(f) / (math.sqrt(2 * math.pi) * math.sqrt(x))
-    if log_:
-        return f - 0.5 * math.log(r)
-    return math.exp(f) / math.sqrt(r)
-
-
-def _tail(pmf, x, mode, hi, lower, log_p):
-    """P(X <= x) (lower) or P(X > x), for integer 0 <= x < hi, of a unimodal distribution on 0..hi: the side away
-    from the mode summed from x outward (until a term is 2^-65 of the first), the other its complement.  pmf(k, log_)
-    gives a probability or its log; the sum is of the probabilities themselves unless the first underflows, so that a
-    small tail isn't a log taken back (which costs its log's size in epsilons)."""
-    first, step, end = (x, -1, -1) if x < mode else (x + 1, 1, hi + 1)
-    t0 = pmf(first, False)
-    in_logs = t0 < 1e-300
-    m = pmf(first, True) if in_logs else t0
-
-    def rest():
-        # (the terms after the first, streamed: only fsum's partial sums are kept)
-        k = first + step
-        for _ in range(MAX_TERMS):
-            if k == end:
-                return
-            if k + step == k:
-                # (counts past 2^53 have no neighbours to step to)
-                break
-            t = pmf(k, in_logs)
-            if (t < m - 45.0) if in_logs else (t < m * 2.0 ** -65):
-                return
-            yield math.exp(t - m) if in_logs else t
-            k += step
-        raise NotSupported("a binomial or Poisson tail of more than %d terms" % MAX_TERMS)
-    small = lower == (x < mode)
-    if in_logs:
-        s = m + math.log(math.fsum(itertools.chain((1.0,), rest()))) if m > -INF else -INF
-        s = min(s, 0.0)
-        if small:
-            return s if log_p else math.exp(s)
-        return _log1mexp(s) if log_p else -math.expm1(s)
-    s = min(math.fsum(itertools.chain((t0,), rest())), 1.0)
-    if small:
-        return _ln(s) if log_p else s
-    return _ln1p(-s) if log_p else 1.0 - s
-
-
-def _binom_tail(x, n, p, lower, log_p):
-    q = 1.0 - p
-    if p > 0.5:
-        # (as the count of failures, so the counts summed stay small: P(X <= x) is P(n - X > n - x - 1))
-        x, p, q, lower = n - x - 1, q, p, not lower
-    mode = min(n, math.floor((n + 1) * p))
-    l1q = math.log1p(-p)
-
-    def pmf(k, log_):
-        if k <= 20 and n * p < 1:
-            # (a small mean: the product of (n - i) p / (i + 1), times (1 - p)^(n - k), accurate to a few epsilons
-            # where the saddle point's logs are large; each factor near the mean, so none overflows)
-            if log_:
-                # (in logs throughout: the product itself can underflow while its log is ordinary)
-                return math.fsum(math.log(n - i) - math.log(i + 1) for i in range(int(k))) + k * math.log(p) + \
-                    (n - k) * l1q
-            c = 1.0
-            for i in range(int(k)):
-                c = c * ((n - i) * p) / (i + 1)
-            return c * math.exp((n - k) * l1q)
-        return _dbinom_raw(k, n, p, q, log_)
-    return _tail(pmf, x, mode, n, lower, log_p)
-
-
-def _pois_tail(x, lam, lower, log_p):
-    def pmf(k, log_):
-        if k <= 20 and lam < 1:
-            # (a small mean: lam^k e^-lam / k!, as for the binomial)
-            if log_:
-                return k * math.log(lam) - lam - math.lgamma(k + 1)
-            return lam ** k * math.exp(-lam) / math.factorial(int(k))
-        return _dpois_raw(k, lam, log_)
-    return _tail(pmf, x, math.floor(lam), INF, lower, log_p)
-
-
-def _search(tail, mu, sigma, gamma, hi, p, lower, log_p):
-    """The smallest integer y in 0..hi whose tail (P(X <= y), or P(X > y) when not lower) passes p, as R allows it:
-    within 8 epsilon of p relative, or in logs 2 (1.5 for the upper tail); from the Cornish-Fisher guess, by doubling
-    steps and then bisection."""
-    if 10 * sigma > MAX_TERMS:
-        # (the tails near the answer would each run past the cap: refused before searching)
-        raise NotSupported("a binomial or Poisson tail of more than %d terms" % MAX_TERMS)
-
-    def ok(y):
-        if y >= hi:
-            return True
-        t = tail(y)
-        if lower:
-            return t >= (p - 2 * EPS * abs(p) if log_p else p * (1 - 8 * EPS))
-        if log_p:
-            return t <= p + 1.5 * EPS * abs(p)
-        # (where the fuzz would reach 1, R takes none: a tail equal to p is not enough there)
-        return t <= p * (1 + 8 * EPS) if p * (1 + 8 * EPS) < 1 else t < p
-    z = _qnorm_std(p, lower, log_p)
-    g = mu + sigma * (z + gamma * (z * z - 1) / 6)
-    # (the guess rounded to the nearest integer, keeping its sign: a guess just below 0 is R's -0, its answer when
-    # the search doesn't move from it)
-    if g != g or math.isinf(g):
-        g = mu
-    y = math.copysign(float(round(g)), g)
-    y = 0.0 if y < 0 else min(y, hi)
-    step = 1
-    if ok(y):
-        good, bad = y, -1
-        while good > 0:
-            t = max(good - step, 0)
-            if not ok(t):
-                bad = t
-                break
-            good, step = t, step * 2
+def _ln_ratio(n, d, bits):
+    """log(n / d) of positive integers, with this many fraction bits: a power of 2 taken out, then 2 atanh."""
+    k = n.bit_length() - d.bit_length()
+    if k > 0:
+        d <<= k
     else:
-        bad, good = y, None
-        while good is None:
-            t = min(bad + step, hi)
-            if ok(t):
-                good = t
-            else:
-                bad, step = t, step * 2
-    while good - bad > 1:
-        mid = (good + bad) // 2
-        if mid == good or mid == bad:
-            # (no double between them, past 2^53)
-            break
-        if ok(mid):
-            good = mid
+        n <<= -k
+    # (1/2 < n/d < 2: brought within [5/7, 10/7], where |z| <= 0.177)
+    if 7 * n < 5 * d:
+        n <<= 1
+        k -= 1
+    elif 7 * n > 10 * d:
+        d <<= 1
+        k += 1
+    z = ((n - d) << bits) // (n + d)
+    z2 = (z * z) >> bits
+    total, j = 0, 1
+    # (z rounds towards -oo, so a negative one's powers end at -1, not 0)
+    while z not in (0, -1):
+        total += z // j
+        z = (z * z2) >> bits
+        j += 2
+    return k * _ln2(bits) + 2 * total
+
+
+@functools.lru_cache(maxsize=None)
+def _stirling_series():
+    """B_2k / (2k (2k - 1)), k = 1..12, with _FP fraction bits: the coefficients of DLMF 5.11.1, the Bernoulli
+    numbers from their recurrence (DLMF 24.5.3)."""
+    import fractions
+    b = [fractions.Fraction(1)]
+    for m in range(1, 25):
+        b.append(-sum(math.comb(m + 1, j) * b[j] for j in range(m)) / (m + 1))
+    return [int((b[2 * k] / (2 * k * (2 * k - 1))) * (1 << _FP)) for k in range(1, 13)]
+
+
+@functools.lru_cache(maxsize=1024)
+def _stirling_error(n):
+    """log(n!) - log(sqrt(2 pi n) (n / e)^n), n >= 1, with _FP fraction bits (Loader's delta)."""
+    if n < 32:
+        from ._distmath import _LOG_SQRT_2PI
+        # (from n! itself; the series' first term left out is below 2^-113 from n = 32 on)
+        return (_ln_ratio(math.factorial(n), 1, _FP) - (2 * n + 1) * _ln_ratio(n, 1, _FP) // 2 + (n << _FP)
+                - _LOG_SQRT_2PI)
+    total = 0
+    for c in reversed(_stirling_series()):
+        total = c + total // (n * n)
+    return total // n
+
+
+def _half_ln_2pi(n, d):
+    """log(2 pi n / d) / 2 with _FP fraction bits."""
+    from ._distmath import _LOG_SQRT_2PI
+    return _LOG_SQRT_2PI + _ln_ratio(n, d, _FP) // 2
+
+
+def _binom_log(x, n, a, b):
+    """log P(X = x) with _FP fraction bits, for x of n with p = a / (a + b), 0 <= x <= n (Loader's formula)."""
+    # (bits enough that n times a logarithm's error is still far below an ulp)
+    bits = _FP + n.bit_length()
+    if x in (0, n):
+        return (n * _ln_ratio(a if x else b, a + b, bits)) >> (bits - _FP)
+    deviance = x * _ln_ratio(x * (a + b), n * a, bits) + (n - x) * _ln_ratio((n - x) * (a + b), n * b, bits)
+    return (_stirling_error(n) - _stirling_error(x) - _stirling_error(n - x) - _half_ln_2pi(x * (n - x), n)
+            - (deviance >> (bits - _FP)))
+
+
+def _pois_log(x, a, b):
+    """log P(X = x) with _FP fraction bits, for the mean a / b (Loader's formula)."""
+    if x == 0:
+        return -(a << _FP) // b
+    bits = _FP + max(x.bit_length(), a.bit_length() - b.bit_length())
+    deviance = x * _ln_ratio(x * b, a, bits) + (a << bits) // b - (x << bits)
+    return -_stirling_error(x) - _half_ln_2pi(x, 1) - (deviance >> (bits - _FP))
+
+
+@functools.lru_cache(maxsize=None)
+def _gauss_legendre():
+    """The points and weights on [0, 1] of the _NODES-point Gauss-Legendre rule, with _FP fraction bits: Newton's
+    method on the Legendre polynomial by its recurrence (DLMF 18.9.1), the weights 2 / ((1 - x^2) P'(x)^2) (Abramowitz
+    and Stegun 25.4.29)."""
+    one, m, out = 1 << _FP, _NODES, []
+    for i in range(1, m + 1):
+        x = int(math.cos(math.pi * (i - 0.25) / (m + 0.5)) * 2.0 ** 53) << (_FP - 53)
+        # (a guess good to 1e-4 or so: quadratic convergence passes 128 bits in six steps, near x = 1 too)
+        for _ in range(6):
+            p0, p1 = one, x
+            for k in range(2, m + 1):
+                p0, p1 = p1, ((2 * k - 1) * ((x * p1) >> _FP) - (k - 1) * p0) // k
+            slope = (m * (((x * p1) >> _FP) - p0) << _FP) // (((x * x) >> _FP) - one)
+            x -= (p1 << _FP) // slope
+        # (x and the weight taken from [-1, 1] to [0, 1])
+        out.append(((one + x) // 2, (one << (3 * _FP)) // ((one - ((x * x) >> _FP)) * slope * slope)))
+    return out
+
+
+def _integral(h, bits):
+    """The integral of exp(-h(v)) from 0, for h convex, about 0 at 0 and past _CUT before v = 1; v and h have this
+    many fraction bits, and so does the result."""
+    from ._distmath import _exp
+    # (the cut's power of 2, by bisection; then the cut within it)
+    small, big = bits, 0
+    while small - big > 1:
+        mid = (small + big) // 2
+        if h(1 << (bits - mid)) < _CUT << bits:
+            small = mid
         else:
-            bad = mid
-    return float(good)
+            big = mid
+    lo, hi = 1 << (bits - small), 1 << (bits - big)
+    while hi - lo > 1:
+        cut = (lo + hi) // 2
+        at = h(cut)
+        if at < _CUT << bits:
+            lo = cut
+        elif at > _CUT_MAX << bits:
+            hi = cut
+        else:
+            break
+    total = 0
+    for u, w in _gauss_legendre():
+        m, k = _exp(-h((cut * u) >> _FP) >> (bits - _FP))
+        total += (w * m << 8) >> (_FP - k)
+    return (cut * total) >> (_FP + 8)
+
+
+def _series(ratio):
+    """1 + r1 (1 + r2 (1 + ...)) with _FP fraction bits, r_j = n / d for (n, d) from ratio; None if too long."""
+    term = total = 1 << _FP
+    for n, d in itertools.islice(ratio, _SUM_TERMS):
+        term = term * n // d
+        total += term
+        if term >> (_FP - _SUM_STOP) == 0:
+            return total
+    return None
+
+
+def _binom_upper(x, n, a, b):
+    """(log P(X >= x), log P(X = x)) with _FP fraction bits, for x >= 1 above the mean n a / (a + b)."""
+    mass = _binom_log(x, n, a, b)
+    factor = _series(((n - j) * a, (j + 1) * b) for j in range(x, n + 1))
+    if factor is None:
+        bits = _FP + n.bit_length()
+        one = 1 << bits
+        factor = x * _integral(lambda v: -(x - 1) * _ln_ratio(one - v, one, bits)
+                               - (n - x) * _ln_ratio(one + v * a // b, one, bits), bits) >> (bits - _FP)
+    return mass + _ln_ratio(factor, 1 << _FP, _FP), mass
+
+
+@functools.lru_cache(maxsize=1024)
+def _binom_tail(k, n, a, b):
+    """The tail of 0 <= k < n away from the mean: (its log, log of its nearest mass, whether it is P(X > k)); the
+    other tail is P(X <= k)."""
+    # (k + 1 past the mean, P(X > k); if not, n - k failures are past theirs)
+    if (k + 1) * (a + b) > n * a:
+        return *_binom_upper(k + 1, n, a, b), True
+    return *_binom_upper(n - k, n, b, a), False
+
+
+@functools.lru_cache(maxsize=1024)
+def _pois_tail(k, a, b):
+    """The same of the Poisson distribution with mean a / b, k >= 0."""
+    upper = (k + 1) * b > a
+    x = k + 1 if upper else k
+    mass = _pois_log(x, a, b)
+    factor = _series(((a, (j + 1) * b) for j in itertools.count(x)) if upper else
+                     ((j * b, a) for j in range(x, -1, -1)))
+    if factor is None:
+        bits = _FP + max(x.bit_length(), a.bit_length() - b.bit_length())
+        one = 1 << bits
+        if upper:
+            integral = x * _integral(lambda v: -(x - 1) * _ln_ratio(one - v, one, bits) - v * a // b, bits)
+        else:
+            integral = a * _integral(lambda v: v * a // b - x * _ln_ratio(one + v, one, bits), bits) // b
+        factor = integral >> (bits - _FP)
+    return mass + _ln_ratio(factor, 1 << _FP, _FP), mass, upper
+
+
+def _whole(x):
+    """Whether x counts as an integer (INTEGER_TOL)."""
+    return x % 1.0 == 0 or math.isinf(x) or abs(x - round(x)) <= INTEGER_TOL * max(1.0, abs(x))
+
+
+def _odds(p):
+    """p as the integers a, b with p = a / (a + b) exactly."""
+    a, d = p.as_integer_ratio()
+    return a, d - a
+
+
+# The masses in doubles, u = 2^-53.  Each function gives None where its bound doesn't hold, and the integers are used.
+#
+# Small: a coefficient that is a double exactly (C(n, x) for n <= 56, x! for x <= 22) and powers.  pow, exp and log are
+# assumed good to an ulp, 2u; 1 - p's rounding, d, enters as (1 + d)^(n - x), corrected in the exponent.
+# Otherwise Loader's product, with b = n p / x and c = n q / (n - x):
+#   sqrt(n / (2 pi x (n - x))) exp(d(n) - d(x) - d(n - x)) b^x c^(n - x),    lam / x: exp(x - lam) b^x / ...
+# In (5) and (6) the terms 1 - e of D0 add to 0, which leaves these powers.  b and c are ratios of integers rounded once,
+# and that rounding, found exactly from the integers, goes in the exponent too.  b^x is about exp(n p - x), so this needs
+# |x - n p| <= _FAR.
+# Farther than that but relatively near (|v| <= 2^-5, v = (x - n p) / (x + n p), and v' of the failures) D is taken by the
+# paper's series: its leading terms add to 2 n (x - n p)^2 / ((x + n p) (n - x + n q)), one ratio of integers, for exp;
+# what is left, 2 x v^3 (1/3 + v^2/5 + ...) and the failures' term, may add to 1/8 in absolute values.  (Poisson:
+# (x - lam)^2 / (x + lam).)  In both, the small terms and the roundings z multiply sqrt(...) as 1 + expm1(z).
+#
+# Bounds, counting 2u for pow, exp or log and u for a rounding.  Small: two functions, four products or sums at most: 8u.
+# The square root of a ratio rounded once: 1.5u.  Then z: Stirling's errors are at most 0.17, and 0.09 for n > 56; x and
+# n - x times a rounding at most n u <= 1/4 for n <= 2^51 (where the integers take over); the series' rest at most 1/8 with
+# 9u of its own size.  So |z| < 1/2 and its error is below 1.2u, and 1 + expm1(z) >= 0.6 has at most 2u |z| + 1.2u from
+# these and u from the sum: 4.5u.  Two powers, or a power and exp, 4u, and two products, 2u, make 12u; the series has one
+# exp and one product instead: 9u.  So a mass is within 12 ulps always.  Against mpmath the worst of 3.6 million random ones
+# is 4.2 ulps, the mean 0.3 to 0.6, and at most 1.3 % are past 2 ulps for any range of sizes.  log(mass) divides the error
+# by |log(mass)| >= log(2) (0 < x < n, or x > 0): 20 ulps at worst, 3 seen.
+# A mass below 1e-290 is left to the integers, so nothing on the way is subnormal.
+_FAR = 600.0
+# (1 / (2 pi) as a ratio of integers, rounded to 2^-65)
+_RATIO_2PI = (2935890503282001226, 1 << 64)
+_FACTORIALS = [float(math.factorial(k)) for k in range(23)]
+_LEAST = 1e-290
+# (a p or lambda below this has a denominator near or past the largest double)
+_TINY = 1e-200
+
+
+@functools.lru_cache(maxsize=1)
+def _stirling_table():
+    """Loader's delta(n) as doubles for n = 0 (unused) to 56."""
+    return [0.0] + [_stirling_error(n) / (1 << _FP) for n in range(1, 57)]
+
+
+def _delta(n):
+    """Loader's delta(n) as a double, n >= 1: his series to n^-7 from n = 57 on, where the next term, 1 / (1188 n^9), is
+    below 2^-62."""
+    if n <= 56:
+        return _stirling_table()[n]
+    r = 1.0 / n
+    s = r * r
+    return r * (1 / 12 - s * (1 / 360 - s * (1 / 1260 - s / 1680)))
+
+
+def _excess(v):
+    """1/3 + v^2/5 + v^4/7 + ..., for |v| <= 2^-5: the first term left out, v^12 / 15, is below 2^-63."""
+    y = v * v
+    return 1 / 3 + y * (1 / 5 + y * (1 / 7 + y * (1 / 9 + y * (1 / 11 + y / 13))))
+
+
+def _rounded_ratio(n, d):
+    """n / d of integers as a double, and the relative error that rounding made: (r, n / (d r) - 1)."""
+    r = n / d
+    a, b = r.as_integer_ratio()
+    a *= d
+    return r, (n * b - a) / a
+
+
+def _binom_mass(x, n, p):
+    """P(X = x) in doubles, 0 <= x <= n and 0 < p < 1, or None."""
+    if p < _TINY:
+        return None
+    m = n - x
+    q = 1.0 - p
+    # (1 - p is q (1 + lost): 1 - q is exact for q >= 1/2, and for q < 1/2 so is q)
+    lost = ((1.0 - q) - p) / q
+    if n <= 56:
+        value = math.comb(n, x) * p ** x * q ** m
+        value += value * m * lost
+    elif n > 2 ** 51:
+        return None
+    elif not x:
+        value = q ** n
+        value += value * math.expm1(n * lost)
+    elif not m:
+        value = p ** n
+    else:
+        front = math.sqrt(n * _RATIO_2PI[0] / (x * m * _RATIO_2PI[1]))
+        delta = _delta(n) - _delta(x) - _delta(m)
+        a, d = p.as_integer_ratio()
+        mean, whole = n * a, x * d
+        t = whole - mean
+        if abs(t) <= _FAR * d:
+            b, eb = _rounded_ratio(mean, whole)
+            c, ec = _rounded_ratio(n * (d - a), m * d)
+            b **= x
+            c **= m
+            if b < _LEAST or c < _LEAST:
+                return None
+            value = (front + front * math.expm1(delta + x * eb + m * ec)) * b * c
+        else:
+            up, down = whole + mean, m * d + n * (d - a)
+            v, w = t / up, -t / down
+            if abs(v) > 0.03125 or abs(w) > 0.03125:
+                return None
+            r, s = 2.0 * x * v * v * v * _excess(v), 2.0 * m * w * w * w * _excess(w)
+            # (v and w, so r and s, have opposite signs)
+            if abs(r - s) > 0.125:
+                return None
+            lead, e = _rounded_ratio(2 * n * t * t, up * down)
+            if lead > 700.0:
+                return None
+            value = (front + front * math.expm1(delta - (r + s) - lead * e)) * math.exp(-lead)
+    return value if value > _LEAST else None
+
+
+def _pois_mass(x, lam):
+    """P(X = x) in doubles, x >= 1 and lam > 0, or None."""
+    if x <= 22:
+        if not _TINY < lam < _FAR:
+            return None
+        value = lam ** x * math.exp(-lam) / _FACTORIALS[x]
+    elif x > 2 ** 51 or lam < _TINY:
+        return None
+    else:
+        front = math.sqrt(_RATIO_2PI[0] / (x * _RATIO_2PI[1]))
+        a, d = lam.as_integer_ratio()
+        whole = x * d
+        t = whole - a
+        if abs(t) <= _FAR * d:
+            b, eb = _rounded_ratio(a, whole)
+            b **= x
+            if b < _LEAST:
+                return None
+            away, e = _rounded_ratio(t, d) if t else (0.0, 0.0)
+            value = (front + front * math.expm1(away * e - _delta(x) + x * eb)) * b * math.exp(away)
+        else:
+            up = whole + a
+            v = t / up
+            if abs(v) > 0.03125:
+                return None
+            rest = 2.0 * x * v * v * v * _excess(v)
+            if abs(rest) > 0.125:
+                return None
+            lead, e = _rounded_ratio(t * t, up * d)
+            if lead > 700.0:
+                return None
+            value = (front + front * math.expm1(-_delta(x) - rest - lead * e)) * math.exp(-lead)
+    return value if value > _LEAST else None
+
+
+def _mass(log_value, log_):
+    from ._distmath import _exp_float, _to_float
+    return _to_float(log_value) if log_ else _exp_float(log_value)
 
 
 def _in01(p, log_p):
@@ -628,106 +821,188 @@ def _at01(p, lower, log_p):
     return None if not (at0 or at1) else (0 if at0 == lower else 1)
 
 
+def _target(p, lower, log_p):
+    """What the distribution function must reach at the quantile of p: (the log of the smaller of the two tails'
+    probabilities there, with _FP fraction bits, and whether that is the upper tail)."""
+    from ._distmath import _div, _exp, _log_complement, _log_ratio
+    if log_p:
+        # (one step short of the largest double: the next line needs its neighbour)
+        p = max(p * (1 + Q_FUZZ_LOG if lower else 1 - Q_FUZZ_LOG), -1.7976931348623155e308)
+    elif lower:
+        p *= 1 - Q_FUZZ
+    elif 1 - p > Q_FUZZ_TOP:
+        p *= 1 + Q_FUZZ
+    # (R compares doubles: a value at least p after rounding is one past the midpoint of p and the double below it)
+    n, d = p.as_integer_ratio()
+    n1, d1 = math.nextafter(p, -INF).as_integer_ratio()
+    n, d = n * d1 + n1 * d, 2 * d * d1
+    if not log_p:
+        return _log_ratio(min(n, d - n), d), (2 * n <= d) != lower
+    lp = _div(n, d)
+    if lp < -_ln2(_FP):
+        return lp, not lower
+    if p > -2.0 ** -60:
+        # (log(1 - exp(t)) = log(-t) + t / 2 + O(t^2))
+        return _log_ratio(-n, d) + lp // 2, lower
+    return _log_complement(lp), lower
+
+
+def _quantile(p, lower, log_p, mean, sd, skew, tail, top):
+    """The smallest k with P(X <= k) at p's target.  mean is a pair of integers, its ratio; skew is the skewness times
+    sd; tail(k) is as _binom_tail's; top is the support's last value (None: no end).
+
+    The search starts from the Cornish-Fisher expansion R's help page names (the normal quantile z corrected for the
+    skewness, z + skewness (z^2 - 1) / 6), and takes Newton steps on the log of the smaller tail, which is concave in k,
+    kept between the last k that fell short and the first that didn't."""
+    from ._distmath import _exp_float, _log_complement, _to_float
+    z = _qnorm_std(p, lower, log_p)
+    away = sd * z + skew * (z * z - 1.0) / 6.0
+    guess = mean[0] / mean[1] + away
+    goal, goal_upper = _target(p, lower, log_p)
+    lo, hi, last = -1, top, None
+    # (the mean's integer part apart: a double near 1e300 is many standard deviations from its neighbours.  1e308 here and
+    # below only keeps an infinite value, z^2 or a gap over a small slope, from int() and ceil(): any finite double would
+    # do, as k is kept inside the bracket and a cut step is taken up by the next one)
+    k = mean[0] // mean[1] + int(max(-1e308, min(away, 1e308)))
+    # (to the integer up to 2^60, and beyond to well within a double's rounding, where the masses are too small to tell
+    # neighbours apart)
+    while hi is None or hi - lo > max(1, hi >> 60):
+        k = max(lo + 1, k if hi is None else min(hi - 1, k))
+        value, mass, upper = tail(k)
+        if upper == goal_upper:
+            # (the log of this tail to the next one's, without the nearest mass: log(1 - mass / tail))
+            slope = -_log1mexp(min(_to_float(mass - value), -1e-30))
+        else:
+            value = _log_complement(value)
+            slope = _exp_float(mass - value)
+        gap = value - goal if goal_upper else goal - value
+        # (the slope is no less than 1e-300: a mass can leave the doubles where its tail doesn't)
+        step = math.ceil(max(-1e308, min(_to_float(gap) / max(slope, 1e-300), 1e308)))
+        if gap <= 0:
+            hi, step = k, min(step, -max(1, k >> 61))
+        else:
+            lo, step = k, max(step, 1, k >> 61)
+        k += step
+        # (a tail so far out that it is its nearest mass alone, to 2^-100, has no slope left: qpois(-1e100, 1, FALSE, TRUE).
+        # Halving the bracket when a step isn't half the last one bounds the search at about a thousand tails)
+        if last is not None and hi is not None and 2 * abs(step) > last:
+            k = (lo + hi) // 2
+        last = abs(step)
+    # (a zero is negative where R's start rounds to -0, a guess in [-1/2, 0): test_5.R, d5-zero-sign-*)
+    if hi == 0 and -0.5 <= guess < 0:
+        return -0.0
+    # (with lambda near the largest double the quantile can be past it)
+    return float(hi) if hi <= 1.7976931348623157e308 else INF
+
+
 def dbinom(x, n, p, log_):
-    if _nonint(n) or n < 0 or not 0 <= p <= 1:
+    if not 0 <= p <= 1 or n < 0 or not _whole(n):
         return NAN
-    if _nonint(x):
+    none = -INF if log_ else 0.0
+    if not _whole(x):
         _notes.append("non-integer x = %f" % x)
-        return -INF if log_ else 0.0
+        return none
     if x < 0 or math.isinf(x):
-        return -INF if log_ else 0.0
-    x = float(round(x))
-    if math.isinf(n):
-        # (an infinite size: all mass at 0 when p is 0, else none at any finite x)
-        return (0.0 if x == 0 else -INF) if log_ and p == 0 else (1.0 if x == 0 else 0.0) if p == 0 else \
-            (-INF if log_ else 0.0)
-    n = float(round(n))
-    if x > n:
-        return -INF if log_ else 0.0
-    return _dbinom_raw(x, n, p, 1.0 - p, log_)
+        return none
+    x = round(x)
+    # (p = 0 before an infinite size: dbinom(0, Inf, 0) is 1, dbinom(0, Inf, 1) 0: test_5.R, d5-infinite-size)
+    if p == 0:
+        return (0.0 if log_ else 1.0) if x == 0 else none
+    if math.isinf(n) or x > round(n):
+        return none
+    n = round(n)
+    if p == 1:
+        return (0.0 if log_ else 1.0) if x == n else none
+    if log_ and (x == 0 or x == n):
+        # (two operations, 1.5 ulps; n = 0 gives 0)
+        return n * (math.log(p) if x else math.log1p(-p))
+    mass = _binom_mass(x, n, p)
+    if mass is not None:
+        return math.log(mass) if log_ else mass
+    return _mass(_binom_log(x, n, *_odds(p)), log_)
 
 
 def pbinom(x, n, p, lower, log_p):
-    if _nonint(n):
+    if not _whole(n):
         _notes.append("non-integer n = %f" % n)
         return NAN
-    if math.isinf(n) or n < 0 or not 0 <= p <= 1:
+    if math.isinf(n) or not 0 <= p <= 1:
+        return NAN
+    n = round(n)
+    if n < 0:
         return NAN
     if x < 0:
         return _logp(0.0, lower, log_p)
-    n = float(round(n))
-    # (q to the integer below it, though within 1e-7 of the one above counts as that one)
-    x = math.floor(x + 1e-7) if not math.isinf(x) else INF
-    if x >= n or p == 0:
+    if x + FLOOR_FUZZ >= n or p == 0:
         return _logp(1.0, lower, log_p)
     if p == 1:
         return _logp(0.0, lower, log_p)
-    return _binom_tail(int(x), n, p, lower, log_p)
+    from ._distmath import _prob
+    value, _, upper = _binom_tail(math.floor(x + FLOOR_FUZZ), n, *_odds(p))
+    return _prob(value, upper == lower, log_p)
 
 
 def qbinom(pr, n, p, lower, log_p):
-    if not _in01(pr, log_p) or math.isinf(n):
+    if math.isinf(n) or not 0 <= p <= 1 or not _in01(pr, log_p):
         return NAN
-    n = float(round(n))
-    if n < 0 or not 0 <= p <= 1:
+    # (any size is rounded, half to even: 2.5 is 2, 3.5 is 4, with no warning: test_5.R, d5-qbinom-size)
+    size, n = n, round(n)
+    if n < 0:
         return NAN
     side = _at01(pr, lower, log_p)
     if side is not None:
-        return float(n) if side else 0.0
-    if p == 0 or n == 0:
-        return 0.0
-    if p == 1:
-        return float(n)
-    if log_p and pr < LOG_DBL_MIN:
-        # (R's own binomial tails underflow there, with warnings and quantiles that depend on where they do)
-        raise NotSupported("qbinom() of a log probability below log(2^-1022)")
-    sigma = math.sqrt(n * p * (1 - p))
-    y = _search(lambda y: _binom_tail(y, n, p, lower, log_p), n * p, sigma, (1 - 2 * p) / sigma, n, pr, lower, log_p)
-    if y > 2.0 ** 53:
-        # (past 2^53 the counts have no integer neighbours, and where R's own search lands isn't documented)
-        raise NotSupported("a binomial quantile past 2^53")
-    return y
+        # (a size in [-1/2, 0) is -0)
+        return math.copysign(n, size) if side else 0.0
+    if p in (0, 1) or n == 0:
+        return n * p
+    a, b = _odds(p)
+    return _quantile(pr, lower, log_p, (n * a, a + b), math.sqrt(n * p * (1 - p)), 1 - 2 * p, lambda k: _binom_tail(k, n, a, b), n)
 
 
 def dpois(x, lam, log_):
     if lam < 0:
         return NAN
-    if _nonint(x):
+    none = -INF if log_ else 0.0
+    if not _whole(x):
         _notes.append("non-integer x = %f" % x)
-        return -INF if log_ else 0.0
+        return none
     if x < 0 or math.isinf(x) or math.isinf(lam):
-        return -INF if log_ else 0.0
-    # (rounded first: x within the tolerance of 0 is 0)
-    x = float(round(x))
+        return none
+    x = round(x)
+    if x == 0:
+        return -lam if log_ else math.exp(-lam)
     if lam == 0:
-        return (0.0 if x == 0 else -INF) if log_ else (1.0 if x == 0 else 0.0)
-    return _dpois_raw(x, lam, log_)
+        return none
+    mass = _pois_mass(x, lam)
+    if mass is not None:
+        return math.log(mass) if log_ else mass
+    return _mass(_pois_log(x, *lam.as_integer_ratio()), log_)
 
 
 def ppois(x, lam, lower, log_p):
     if lam < 0:
         return NAN
-    # (in R's order: an infinite q has all the mass below it, even for an infinite lambda)
     if x < 0:
         return _logp(0.0, lower, log_p)
-    if math.isinf(x) or lam == 0:
+    if lam == 0 or math.isinf(x):
         return _logp(1.0, lower, log_p)
     if math.isinf(lam):
         return _logp(0.0, lower, log_p)
-    # (as pbinom: q within 1e-7 below an integer counts as it)
-    return _pois_tail(int(math.floor(x + 1e-7)), lam, lower, log_p)
+    from ._distmath import _prob
+    value, _, upper = _pois_tail(math.floor(x + FLOOR_FUZZ), *lam.as_integer_ratio())
+    return _prob(value, upper == lower, log_p)
 
 
 def qpois(pr, lam, lower, log_p):
-    if not _in01(pr, log_p) or lam < 0 or math.isinf(lam):
+    if lam < 0 or math.isinf(lam) or not _in01(pr, log_p):
         return NAN
     if lam == 0:
         return 0.0
     side = _at01(pr, lower, log_p)
     if side is not None:
         return INF if side else 0.0
-    sigma = math.sqrt(lam)
-    return _search(lambda y: _pois_tail(y, lam, lower, log_p), lam, sigma, 1 / sigma, INF, pr, lower, log_p)
+    a, b = lam.as_integer_ratio()
+    return _quantile(pr, lower, log_p, (a, b), math.sqrt(lam), 1.0, lambda k: _pois_tail(k, a, b), None)
 
 
 # ---------------------------------------------------------------- Student t and F
