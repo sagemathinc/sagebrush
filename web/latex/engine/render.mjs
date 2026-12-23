@@ -106,6 +106,8 @@ export function installAlgorithms(m) { algorithms = m; }
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
+let exam;
+export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
 // journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
 // then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
 const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
@@ -1028,6 +1030,7 @@ class Renderer {
       return i;
     }
     const name = this.I.name(n.v);
+    if (this.exam) { const j = this.exam.command(name, nodes, i, ctx, flow); if (j != null) return j; }
     if (!this.draws(name)) { this.unk(name, flow, st); return i; }
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
     if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); return i; }
@@ -1226,6 +1229,7 @@ class Renderer {
     const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st) });
     if (this.fm && !n.user && this.fmEnv(env, n, c2, flow)) return;
     if (MATH_ENVS.has(env)) return this.mathEnv(n, ctx, flow);
+    if (n.exam) return this.exam.list(n, c2, flow);
     if (LIST_ENVS.has(env)) return this.list(n, c2, flow);
     if (Object.hasOwn(this.thms, env)) return this.ov && !this.noamsthm ? this.bblock(n, c2, flow, this.thms[env]) : this.theorem(n, c2, flow);
     switch (env) {
@@ -2132,6 +2136,10 @@ class Renderer {
     this.sageItems = []; this.sageStates = (this.opts.sage && Array.isArray(this.opts.sage.states)) ? this.opts.sage.states : [];
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = this.nodes = buildTree(events, this.sageItems);
+    if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
+      if (exam) this.exam = exam(this, nodes);
+      else this.needExam = true;
+    }
     // (saved results, `sagebrush latex run`'s file: item n's counts while it and every item before it are the code that
     //  was run, the code running in order in one session; sagetex.mjs savedStates)
     if (this.opts.sage && Array.isArray(this.opts.sage.saved)) this.sageStates = savedStates(this.sageItems, this.opts.sage.saved);
@@ -2151,7 +2159,7 @@ class Renderer {
     //  at the page's foot)
     // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
     flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
-    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
+    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, exam: ctx.exam }, flow);
     // (the AMS classes' author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.meta.info?.length) flow.block(this.authorInfoHtml());
     this.flushFootnotes(flow);
@@ -2711,6 +2719,7 @@ export function render(events, intern, opts) {
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer",
     needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer),
+    needExam: !!R.needExam,
     needFigures: !figures && !!R.needFigures,
     needFrontmatter: !frontmatter && !!R.needFrontmatter,
     needAlgorithms: !!R.needAlgorithms,

@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   ALGORITHMS: "dist/sagebrush-latex-algorithms.js",
+  EXAM: "dist/sagebrush-latex-exam.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   GEOMETRY: "dist/sagebrush-latex-geometry.js",
@@ -208,6 +209,8 @@ export const LATEX_LAZY_CAPS = {
   // Dec 20, theorem templates, overlay normalization and labels; one step per relative specification (14,508 / 6,038
   //  measured, + 64 each)
   BEAMER: { label: "the LaTeX beamer chunk", raw: 14572, gzip: 6102 },
+  // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
+  EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
   //  tikzpicture (Dec 18 2026: moved out of the worker, whose bundle shrank by the same, 253,263 / 86,239 -> 203,381 /
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
