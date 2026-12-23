@@ -15,3 +15,10 @@ for (k in c(-7, 0, 2, 5)) for (d in 13:16) for (fl in c("", "#")) cat(formatC(10
 for (g in c(1e-15, 1e-13, 1e-12, 2.2e-12)) for (d in 13:16) cat(g, d, formatC(1e-7 * (1 - g), format = "fg", digits = d), formatC(100 * (1 - g), format = "fg", digits = d, flag = "#"), "\n")
 #-- fg-no-digits-refused
 formatC(0, format = "fg", digits = 0, width = 3); formatC(c(62591, 3), format = "fg", digits = 0, width = 8)
+#-- fg-below-a-power-without-a-carry-refused
+formatC(1e-7 * (1 - 1e-12), digits = 16, format = "fg")
+#-- fg-doubles-below-their-power
+formatC(c(1e23, 1e24, 1e28), format = "fg", digits = 3)
+formatC(c(1e22, 1e25, 1e40), format = "fg", digits = 3, flag = "#")
+#-- fg-double-below-its-power-with-a-point-refused
+formatC(99999999999999991611392, format = "fg", digits = 3, flag = "#")

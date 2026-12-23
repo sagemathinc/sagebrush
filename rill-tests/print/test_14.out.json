@@ -35,6 +35,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"0\"\n[1] \"  100000\" \"       3\"\n"
+  },
+  {
+   "id": "fg-below-a-power-without-a-carry-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.0000000999999999999\"\n"
+  },
+  {
+   "id": "fg-doubles-below-their-power",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"99999999999999991611392\"      \"999999999999999983222784\"    \n[3] \"9999999999999999583119736832\"\n[1] \"10000000000000000000000.\"                  \n[2] \"10000000000000000905969664.\"               \n[3] \"10000000000000000303786028427003666890752.\"\n"
+  },
+  {
+   "id": "fg-double-below-its-power-with-a-point-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"99999999999999991611392.0\"\n"
   }
  ],
  "file": "rill-tests/print/test_14.R",

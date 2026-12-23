@@ -31,3 +31,26 @@ for (e in 1:2) {
   print(pretty(c(0, 3.157e-300), eps.correct = e), digits = 15)
   print(pretty(c(0, 2.3e-308), eps.correct = e), digits = 15)
 }
+#-- f-min-underflows
+sprintf("%.17g", pretty(c(0, 1e-308), f.min = 2^-50))
+sprintf("%.17g", pretty(c(0, 1e-308), f.min = 2^-53))
+sprintf("%.17g", pretty(c(0, 1e-308), f.min = 1e-20))
+sprintf("%.17g", pretty(c(0, 2.5e-323), f.min = 1e-20))
+sprintf("%.17g", pretty(c(0, 1e-308), f.min = NULL))
+#-- cell-underflows
+pretty(c(0, 1e-323), f.min = 1e308)
+sprintf("%.17g", pretty(c(0, 1e-323)))
+#-- shrink-sml-only-for-a-small-range
+pretty(1:3, shrink.sml = 1e307)
+pretty(5, shrink.sml = 1e300)
+#-- values-near-the-largest-double
+pretty(c(0, 1e307))
+pretty(c(0, 1e308))
+pretty(1e308)
+pretty(c(-5e307, 5e307))
+#-- a-point-among-the-smallest-doubles-refused
+sprintf("%.17g", pretty(c(1.354414914108594e-309, 1.354414914108594e-309)))
+#-- a-break-past-the-largest-double-refused
+sprintf("%.17g", pretty(c(0, 1.7e308)))
+#-- a-range-wider-than-the-largest-double-refused
+pretty(c(-1.7e308, 1e308))

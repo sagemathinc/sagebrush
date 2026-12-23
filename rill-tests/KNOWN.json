@@ -1562,8 +1562,33 @@
   },
   "rill-tests/pretty/test_2.R#eps-correct-zero-end-tiny": {
    "class": "not-implemented",
-   "reason": "pretty(eps.correct =) of a range below 1e-297 that ends at 0: how R moves a 0 end is not known there (B)",
+   "reason": "pretty(eps.correct =) of a range that ends at 0 with a unit below 2.2e-298: how R moves a 0 end is not known there (B)",
    "sha256": "b51270e9a8bd2bd42d54403fccc424b00eed139399ca6facce3f1e0a665d583c"
+  },
+  "rill-tests/pretty/test_2.R#a-point-among-the-smallest-doubles-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of one value whose test for a small range underflows (B)",
+   "sha256": "cb8425c07265383687a76ceea4819830ed2a8e4157f48859cb1af9bc89837ada"
+  },
+  "rill-tests/pretty/test_2.R#a-break-past-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() with a break past the largest double (B)",
+   "sha256": "9f54823953f39bcfb58ee1e486a7479cea8f90c87aa4c2723628e9b42a596806"
+  },
+  "rill-tests/pretty/test_2.R#a-range-wider-than-the-largest-double-refused": {
+   "class": "not-implemented",
+   "reason": "pretty() of a range wider than the largest double (B)",
+   "sha256": "9f54823953f39bcfb58ee1e486a7479cea8f90c87aa4c2723628e9b42a596806"
+  },
+  "rill-tests/print/test_14.R#fg-below-a-power-without-a-carry-refused": {
+   "class": "not-implemented",
+   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten (B)",
+   "sha256": "1ca51ecc4c818420729084326cae9f6dd92aa8d7cc34662a5a847fb317d2b1b5"
+  },
+  "rill-tests/print/test_14.R#fg-double-below-its-power-with-a-point-refused": {
+   "class": "not-implemented",
+   "reason": "formatC(flag = \"#\") in format fg of the double below a power of ten past 1e22 (B)",
+   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   }
  },
  "format": 1

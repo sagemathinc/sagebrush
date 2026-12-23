@@ -53,6 +53,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] -5.0e-301   0.0e+00  5.0e-301  1.0e-300  1.5e-300  2.0e-300  2.5e-300\n[8]  3.0e-300  3.5e-300\n[1] -5.00000000000001e-309   0.00000000000000e+00  5.00000000000001e-309\n[4]  1.00000000000000e-308  1.50000000000000e-308  2.00000000000000e-308\n[7]  2.50000000000000e-308\n[1] -5.0e-301   0.0e+00  5.0e-301  1.0e-300  1.5e-300  2.0e-300  2.5e-300\n[8]  3.0e-300  3.5e-300\n[1] -5.00000000000001e-309   0.00000000000000e+00  5.00000000000001e-309\n[4]  1.00000000000000e-308  1.50000000000000e-308  2.00000000000000e-308\n[7]  2.50000000000000e-308\n"
+  },
+  {
+   "id": "f-min-underflows",
+   "status": 0,
+   "stderr": "Warning message:\nIn pretty.default(c(0, 1e-308), f.min = 2^-53) :\n  R_pretty(): very small range 'cell'=2e-309, increased to 2.22507e-308\nWarning message:\nIn pretty.default(c(0, 1e-308), f.min = 1e-20) :\n  R_pretty(): very small range 'cell'=2e-309, increased to 2.22507e-308\nWarning message:\nIn pretty.default(c(0, 2.47032822920623e-323), f.min = 1e-20) :\n  R_pretty(): very small range 'cell'=4.94e-324, increased to 2.22507e-308\nWarning message:\nIn pretty.default(c(0, 1e-308), f.min = NULL) :\n  R_pretty(): very small range 'cell'=2e-309, increased to 2.22507e-308\n",
+   "stdout": "[1] \"0\"                       \"2.0000000000000038e-309\"\n[3] \"4.0000000000000075e-309\" \"6.0000000000000113e-309\"\n[5] \"8.0000000000000151e-309\" \"1.0000000000000019e-308\"\n[1] \"0\"                       \"1.9999999999999998e-308\"\n[1] \"0\"                       \"1.9999999999999998e-308\"\n[1] \"0\"                       \"1.9999999999999998e-308\"\n[1] \"0\"                       \"1.9999999999999998e-308\"\n"
+  },
+  {
+   "id": "cell-underflows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2\n[1] \"0\"                       \"1.9999999999277615e-314\"\n"
+  },
+  {
+   "id": "shrink-sml-only-for-a-small-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0\n[1] -5e+300   0e+00\n"
+  },
+  {
+   "id": "values-near-the-largest-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0e+00 2e+306 4e+306 6e+306 8e+306 1e+307\n[1]  0e+00 2e+307 4e+307 6e+307 8e+307 1e+308\n[1] 9e+307 1e+308\n[1] -6e+307 -4e+307 -2e+307   0e+00  2e+307  4e+307  6e+307\n"
+  },
+  {
+   "id": "a-point-among-the-smallest-doubles-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.3543999999510801e-309\" \"1.3544199999510794e-309\"\n"
+  },
+  {
+   "id": "a-break-past-the-largest-double-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"                       \"5.6666666666666668e+307\"\n[3] \"1.1333333333333334e+308\" \"1.6999999999999999e+308\"\n"
+  },
+  {
+   "id": "a-range-wider-than-the-largest-double-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1.70e+308 -1.16e+308 -6.20e+307 -8.00e+306  4.60e+307  1.00e+308\n"
   }
  ],
  "file": "rill-tests/pretty/test_2.R",

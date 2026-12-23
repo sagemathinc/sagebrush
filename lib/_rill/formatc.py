@@ -31,6 +31,9 @@ def _fixed_significant(x, flags, width, precision):
         raise NotSupported("formatC() in format fg of a number that its digits round up to a power of ten")
     if float("1e%d" % (e + 1)) * (1 - 3e-12) < abs(x) <= float("1e%d" % (e + 1)):
         raise NotSupported("formatC() in format fg of a number this close below a power of ten")
+    if "#" in flags and e > 22 and abs(x) < 10 ** e:
+        # (the double nearest 10^e, below it, as 1e23 is: R 4.5.3 adds a digit after the point there)
+        raise NotSupported("formatC() in format fg of a number that its digits round up to a power of ten")
     decimals = max(0, digits - e - 1)
     raw = ("%" + "".join(c for c in "+ #" if c in flags) + ".*f") % (decimals, x)
     if "#" not in flags and decimals:
