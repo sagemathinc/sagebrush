@@ -219,6 +219,49 @@ print(rel(float(sc.betainc(0.5, 0.5, 1 - 1e-9)), 0.9999798683154395) <= 2.3e-16,
   assert.equal(out.trim(), "True True True True 0.0 0.0 0.5 nan nan True");
 });
 
+test("the inverses of the incomplete gamma and beta functions and the fractions of E_1 and Gamma(a, x): mpmath's values", () => {
+  // (betaincinv for a, b near 0, where I_x rounds to y on a wide stretch of x: the exact root, 1/2, 0.75's neighbour
+  // and 1/2 at y = 0.375 for the complement; roots that underflow for tiny a are 0; the smallest a >= 15 far below
+  // the mean; then roots ill-conditioned by 1/a, whose allowance is a few eps |log y|/a)
+  const out = py(`
+import scipy.special as sc, math
+import _sage_ec, _special
+near = lambda v, r, tol: abs(v - r) <= tol * abs(r) or (v, r, abs(v - r) / abs(r))
+print(near(float(sc.betaincinv(3*2**-58, 5*2**-58, 0.625)), 0.5, 5e-16), near(float(sc.betainccinv(3*2**-58, 5*2**-58, 0.375)), 0.5, 5e-16),
+      sc.betaincinv(1e-300, 1.0, 0.625) == 0, sc.gammaincinv(1e-300, 0.9) == 0,
+      sc.betaincinv(1e-300, 1e-300, 0.3) == 0, sc.betaincinv(1e-300, 1e-300, 0.7) == 1,
+      sc.gammaincc(1e305, 3e305) == 0, sc.gammainc(1e305, 3e305) == 1, math.isnan(_sage_ec._e1(math.nan)))
+print(near(float(sc.betaincinv(15.848931924611133, 100.0, 1e-300)), 7.403844770614745e-21, 1e-15), near(float(sc.betaincinv(0.0039810717055349734, 15.848931924611133, 0.1)), 2.3762018028919644e-253, 1e-13),
+      near(float(sc.gammaincinv(0.0017782794100389228, 0.5)), 2.939993547686327e-170, 2e-13), near(float(sc.gammainccinv(31.622776601683793, 1e-300)), 819.4577772992625, 1e-15))
+print(*[near(_sage_ec._e1(x), r, 5e-16) for x, r in [(1.0009765625, 0.21902502768063672), (1.5, 0.10001958240663265),
+      (2.75, 0.017978938215454408), (7.25, 8.71483086165607e-05), (33.0, 1.3713843484487465e-16), (130.5, 1.6057173636554764e-59),
+      (304.5, 1.8720768340431777e-135), (700.25, 1.0950073987746018e-307)]], _sage_ec._e1(800.0))
+print(*[near(_special._gammainc_cf(a, x), r, 1e-15) for a, x, r in [(0.0054794344, 1.7165659, 0.40642060580860195), (0.5, 1.6, 0.511080950422781), (3.0, 4.5, 0.3429355281207133),
+      (100.5, 130.25, 0.029938529516345527), (10000.0, 12000.0, 0.0004985125731084918), (1140.7228574242015, 3243.6428681194093, 0.00047518107101440744)]])
+`);
+  assert.equal(out.trim(), ["True ".repeat(9).trim(), "True True True True", "True ".repeat(8) + "0.0", "True ".repeat(6).trim()].join("\n"));
+});
+
+test("the inverses of the incomplete gamma and beta functions at small shape parameters: mpmath's roots, never decreasing among the subnormals", () => {
+  // (I_x(a, b) and Q(a, x) round to one value on a wide stretch of x there, or are subnormal: a residual finds no root.
+  // The roots by mpmath at 60 to 720 digits; the last three of the first line are power laws, b = 1.)
+  const out = py(`
+import scipy.special as sc
+near = lambda v, r, tol: abs(float(v) - r) <= tol * abs(r) or (float(v), r)
+print(near(sc.betaincinv(95*2**-54, 65*2**-54, 0.40625), 0.50000000000000034, 5e-16), near(sc.betainccinv(95*2**-54, 65*2**-54, 0.59375), 0.50000000000000034, 5e-16),
+      near(sc.betainccinv(5e-324, 3*2**-52, 7.416912861690675e-309), 0.33924363123418265, 5e-16), near(sc.betaincinv(3*2**-52, 5e-324, 7.416912861690675e-309), 0.66075636876581735, 5e-16),
+      near(sc.betainccinv(3e-323, 2.9786910030024077e-16, 9.952001976906912e-308), 0.4879557435379522, 5e-16), near(sc.gammainccinv(5e-324, 5e-324), 0.26473701045154316, 5e-16),
+      near(sc.betainccinv(1e-16, 1.0, 1e-14), 3.720075976018969e-44, 2e-14), near(sc.betainccinv(1e-10, 1.0, 2e-9), 2.0611535812154847e-9, 1e-14), near(sc.betaincinv(1.0, 1.0, 1e-300), 1e-300, 5e-16))
+print([float(sc.gammaincinv(0.001, p)) for p in (0.4751, 0.4753, 0.4755)], float(sc.betaincinv(0.001, 1.0, 0.47499)))
+low = [f(p) for f in (lambda p: float(sc.gammaincinv(0.002, p)), lambda p: float(sc.betaincinv(0.002, 0.3, p))) for p in [0.2 + 0.0005 * k for k in range(80)]]
+print(low[:80] == sorted(low[:80]), low[80:] == sorted(low[80:]), 0 < low[79] < 1e-300)
+print([float(v) for v in (sc.gammaincinv(0.00095, 0.499), sc.gammainccinv(0.00095, 0.501), sc.betaincinv(0.00095, 1.0, 0.499), sc.betainccinv(1.0, 0.00095, 0.499),
+      sc.betaincinv(5e-324, 5e-324, 0.01), sc.betainccinv(5e-324, 5e-324, 1e-300))])
+`);
+  assert.equal(out.trim(), ["True ".repeat(9).trim(), "[5e-324, 5e-324, 1e-323] 5e-324", "True True True",
+    "[9.13606e-319, 9.13606e-319, 1.625926e-318, 1.0, 0.0, 1.0]"].join("\n"));
+});
+
 test("scipy.special.gammaincinv and gammainccinv at the largest finite a: the largest double, as SciPy's, never inf (daybreak3's B1)", () => {
   const out = py(`
 import sys
