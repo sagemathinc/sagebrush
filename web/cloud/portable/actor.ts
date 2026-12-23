@@ -35,10 +35,11 @@
 
 import { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PortableSqlStorage, type Row } from "./sql";
 import { DiskPoisoned, gate, isDiskError, openDatabase } from "./disk-gate";
+import { writeAll } from "./write-all";
 
 /** Connections dropped by a refusal: never closed (closing checkpoints), kept from the collector until the process ends */
 const kept: Database[] = [];
@@ -675,7 +676,7 @@ export class PortableActor {
       const tmp = marker + ".tmp";
       const fd = openSync(tmp, "w");
       try {
-        writeSync(fd, JSON.stringify({ actor: this.name, file: this.opts.file, reason, at: new Date().toISOString() }) + "\n");
+        writeAll(fd, JSON.stringify({ actor: this.name, file: this.opts.file, reason, at: new Date().toISOString() }) + "\n");
         fsyncSync(fd);
       } finally {
         closeSync(fd);

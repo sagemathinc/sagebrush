@@ -58,6 +58,15 @@ async function child(mode: string, dir: string): Promise<void> {
   db.run("PRAGMA journal_mode=WAL");
   db.run("PRAGMA synchronous=FULL");
   db.run("CREATE TABLE IF NOT EXISTS t (x)");
+  if (mode === "short-write") {
+    // (under a file size limit, SIGXFSZ ignored: the write that crosses it stores a part and says so by its count
+    // alone, as on a disk with room for a part; only the next one fails)
+    const b = new PortableDiskBucket(join(dir, "bucket"));
+    await b.put("small", "fits");
+    const threw = await b.put("big", new Uint8Array(1_500_000).fill(7)).then(() => null, (e) => String((e as Error).message));
+    process.stdout.write(JSON.stringify({ threw, poisoned: g.poisoned, record: readRecord(state)?.state }) + "\n");
+    process.kill(process.pid, "SIGKILL");
+  }
   if (mode === "arm-fail") {
     // (idle first, so the next statement arms; then every fsync of the record fails (LD_PRELOAD): arming fails, so the
     // INSERT must not run; the poison record can't be made durable either, so the process must stop at once)
@@ -303,6 +312,19 @@ async function bucketFaults(root: string) {
     ok(!!threw && g.poisoned && readRecord(state)?.state === "poisoned" && after === "DiskPoisoned", `an EIO in the bucket's ${op}: the site stops, recorded, and the bucket's reads are refused after it`);
     setGate(null);
   }
+}
+
+async function shortWrite(root: string) {
+  const dir = join(root, "short-write"), state = join(dir, "state");
+  mkdirSync(join(dir, "data"), { recursive: true });
+  freshSite(state);
+  const p = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 1024; exec "$@"`, "-", process.execPath, SELF, "--child", "short-write", dir], { encoding: "utf8", timeout: 60_000 });
+  const got = JSON.parse(p.stdout.trim() || "null") as { threw: string | null; poisoned: boolean; record: string } | null;
+  const raw = new Database(join(dir, "bucket", "index.sqlite"));
+  const kept = (raw.query("SELECT id, size FROM objects").all() as { id: string; size: number }[]).map((o) => [o.size, statSync(join(dir, "bucket", "data", o.id)).size]);
+  raw.close();
+  ok(!!got?.threw && got.poisoned && got.record === "poisoned", `a write the disk took only a part of: the put fails and the site stops, recorded (${JSON.stringify(got)} ${p.stderr.slice(-200)})`);
+  ok(JSON.stringify(kept) === "[[4,4]]", `…and the index has no object whose file is short: [size, on the disk] ${JSON.stringify(kept)}`);
 }
 
 async function bodyReadRace(root: string) {
@@ -785,6 +807,7 @@ async function main() {
   await poisonServesNothing(root);
   await fullDisk(root);
   await bucketFaults(root);
+  await shortWrite(root);
   await bodyReadRace(root);
   await killWhileArmed(root);
   await killedThenCompared(root);

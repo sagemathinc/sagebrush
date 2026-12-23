@@ -6,9 +6,10 @@
 // optional SAGEBRUSH_S3_REGION), never argv.  The archive goes up in 16 MiB parts, one buffered at a time; a failure
 // aborts the upload.
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PortableS3Bucket } from "../r2-s3.ts";
+import { writeAll } from "../write-all.ts";
 import { BackupError, ID, RECORD_MAX, readBounded } from "./archive.ts";
 
 export const PART = 16 * 2 ** 20;
@@ -45,7 +46,7 @@ async function writeFileStream(file: string, stream: ReadableStream<Uint8Array>)
   try {
     for await (const c of stream) {
       h.update(c);
-      for (let o = 0; o < c.length; ) o += writeSync(fd, c, o, c.length - o);
+      writeAll(fd, c);
       bytes += c.length;
     }
     fsyncSync(fd);
