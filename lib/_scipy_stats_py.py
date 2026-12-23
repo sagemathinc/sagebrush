@@ -183,7 +183,7 @@ class TtestResult(tuple):
         single = dt == np.float32
         if not single:
             dt = np.dtype(np.float64)
-        level = dt.type(confidence_level)
+        level = dt.type(np.asarray(confidence_level).item())  # (an array of one level too)
 
         def quantile(p):
             return np.asarray(st.t.ppf(float(p), df), dtype=dt)
@@ -201,7 +201,7 @@ class TtestResult(tuple):
             hi = np.asarray(np.asarray(q_hi, dtype=dt) * se + est, dtype=dt)
         # (n-d tests: both bounds arrays of the tests' shape, a one-sided interval's infinite end too)
         if np.ndim(lo) or np.ndim(hi):
-            shape = np.shape(lo) if np.ndim(lo) else np.shape(hi)
+            shape = np.broadcast_shapes(np.shape(lo), np.shape(hi))
             return ConfidenceInterval(np.broadcast_to(lo, shape).copy(), np.broadcast_to(hi, shape).copy())
         return ConfidenceInterval(dt.type(float(lo)), dt.type(float(hi)))
 
@@ -252,8 +252,8 @@ def _rows(a, shape, nan_policy):
     return rows
 
 
-def _out(vals, shape):
-    v = np.array(vals, dtype=float).reshape(shape)
+def _out(vals, shape, dtype=float):
+    v = np.array(vals, dtype=dtype).reshape(shape)
     return _scalar_or(v)
 
 
@@ -294,14 +294,18 @@ def _sample(s):
     except NotImplementedError:
         if not _big_ints(s):
             raise
-        a = np.asarray(s, dtype=float)
+        a = np.asarray(_floats(s))
     return a
+
+
+def _floats(s):
+    return [_floats(v) for v in s] if isinstance(s, (list, tuple, range)) else float(int(s))
 
 
 def _big_ints(s):
     """whether s is a (nested) sequence of integers that NumPy would hold in int64 or uint64 (or, of both kinds, in
     float64)"""
-    if isinstance(s, (list, tuple)):
+    if isinstance(s, (list, tuple, range)):
         return all(_big_ints(v) for v in s)
     return isinstance(s, (int, np.integer)) and -2 ** 63 <= int(s) < 2 ** 64
 
@@ -354,9 +358,10 @@ def _demean(a, mean, axis, precision_warning=True):
 
 def _moment(a, order, center):
     """SciPy's _moment along the last axis, about center (keepdims): mean((a - center)**order)"""
-    order = np.asarray(order, dtype=a.dtype)
     a_zero_mean = _demean(a, center, -1)
-    res = np.mean(_lay(a_zero_mean ** order, a), axis=-1, keepdims=True)
+    # (a square by a product: pow's number, sooner)
+    power = a_zero_mean * a_zero_mean if order == 2 else a_zero_mean ** np.asarray(order, dtype=a.dtype)
+    res = np.mean(_lay(power, a), axis=-1, keepdims=True)
     return np.squeeze(res, axis=-1)
 
 
@@ -2287,7 +2292,7 @@ def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     in the sample's own type, the rest in its arithmetic (float64 for integers)"""
     given, a = a, _sample(a)
     # (the extrema of integers that only float64 holds here: from the integers themselves, below)
-    big = a.dtype.kind == "f" and isinstance(given, (list, tuple)) and _big_ints(given)
+    big = a.dtype.kind == "f" and a.size and isinstance(given, (list, tuple, range)) and np.max(np.abs(a)) >= 2 ** 53 and _big_ints(given)
     if axis is None:
         a = a.reshape(-1)
     ax = 0 if axis is None else axis
@@ -2306,7 +2311,7 @@ def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     if nan and nan_policy == "omit":
         if a.dtype.kind == "c":
             raise NotImplementedError("scipy.stats.describe: nan_policy='omit' for complex samples with NaNs is not supported in Sagebrush")
-        return _describe_masked(*_array(a, ax), ddof, bias)
+        return _describe_masked(*_array(a, ax), ddof, bias, a.dtype)
     a = np.moveaxis(a, ax, -1)
     mm = _big_extrema(given, a) if big else (np.min(a, axis=-1), np.max(a, axis=-1))
     a, = _promote_float(a)
@@ -2320,7 +2325,7 @@ def _big_extrema(given, a):
     ints = []
 
     def walk(v):
-        if isinstance(v, (list, tuple)):
+        if isinstance(v, (list, tuple, range)):
             for u in v:
                 walk(u)
         else:
@@ -2346,7 +2351,7 @@ def _central_var(a, ddof):
     return v
 
 
-def _describe_masked(arr, shape, ddof, bias):
+def _describe_masked(arr, shape, ddof, bias, dtype):
     """describe of a sample with NaNs under nan_policy='omit', as SciPy's: scipy.stats.mstats.describe of the
     NaNs masked. Each slice has its own count. A constant slice (m2 at most (1e-15 mean)^2, NumPy's resolution)
     has skewness 0 and kurtosis -3, corrected (bias=False) only where it isn't constant and n > 2 (skewness) or
@@ -2355,6 +2360,8 @@ def _describe_masked(arr, shape, ddof, bias):
     numpy.ma's: below it, the sum of squares divided by count - ddof."""
     nobs, mins, maxs, means, vars_, sks, kus = [], [], [], [], [], [], []
     for r in _rows(arr, shape, "omit"):
+        # (infinities are masked too, as numpy.ma.masked_invalid's)
+        r = r[np.isfinite(r)]
         n = r.size
         nobs.append(n)
         if n == 0:
@@ -2386,8 +2393,10 @@ def _describe_masked(arr, shape, ddof, bias):
             ku = 1.0 / (n - 2) / (n - 3) * ((n * n - 1.0) * m4 / m2 ** 2.0 - 3 * (n - 1) ** 2.0) + 3.0
         sks.append(sk)
         kus.append(ku - 3)
+    # (the extrema in the sample's type)
+    dtype = np.float32 if dtype == np.float32 else np.float64
     n_out = np.array(nobs, dtype=np.int64).reshape(shape)
-    return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape), _out(maxs, shape)),
+    return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape, dtype), _out(maxs, shape, dtype)),
                           _out(means, shape), _out(vars_, shape), _out(sks, shape), _out(kus, shape))
 
 

@@ -220,3 +220,16 @@ except NotImplementedError:
     right = True
 print("shapiro(big)", right)
 check("kendalltau of objects", list(stats.kendalltau(np.array([1.0, 2.0, 3.0, 5.0, 9.0, 2.5], object), [1.0, 2.0, 4.0, 8.0, 9.0, 3.0])), 1e-12)
+
+# describe with NaNs dropped drops infinities too; a float32 sample's extrema are float32.
+for name, x in {"inf and nan": [1.0, inf, nan, 3.0, 7.0, 2.0], "float32": np.array([1.1, nan, 3.3, 7.7, 2.2], np.float32), "2-d": np.array([[1.0, inf], [nan, 2.0], [3.0, 5.0], [4.0, -inf]])}.items():
+    r = stats.describe(x, nan_policy="omit")
+    print("describe omit", name, np.asarray(r.nobs).tolist(), *(np.asarray(v).dtype for v in r.minmax))
+    check("describe omit " + name, [float(q) for v in (*r.minmax, r.mean, r.variance, r.skewness, r.kurtosis) for q in np.ravel(np.asarray(v))], 1e-6 if name == "float32" else 1e-12)
+for x in ([np.uint64(3), 1], [np.uint64(3), -1], [1, 2.5], [2 ** 53, 1.5], range(2 ** 53 + 1, 2 ** 53 + 9), [np.int64(2 ** 53) + 1, np.int64(3), 5]):
+    r = stats.describe(x)
+    print("describe extrema", type(r.minmax[0]).__name__.replace("ulonglong", "uint64"), type(r.minmax[1]).__name__.replace("ulonglong", "uint64"), int(r.minmax[0]), int(r.minmax[1]))
+for level in (np.array([0.9]),):
+    ci = stats.ttest_ind([1, 2, 5.0], [3.0, 4, 9]).confidence_interval(level)
+    print(np.shape(ci.low))
+    check("array of levels", [q for v in ci for q in np.ravel(v).tolist()], 1e-10)

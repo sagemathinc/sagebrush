@@ -29,9 +29,9 @@
   "owner": "scipy.stats",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
  },
- "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape), _out(maxs, shape)), #0": {
+ "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape, dtype), _out(maxs, shape, dtype)), #0": {
   "class": "none",
-  "owner": "scipy.stats",
+  "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
  },
  "lib/_scipy_stats_py.py :: _hg_pdf :: if (P > 1 and _DBL_MAX / P < chain[-1]) or (P < 1 and _DBL_MIN / P > chain[-1]): #0": {
