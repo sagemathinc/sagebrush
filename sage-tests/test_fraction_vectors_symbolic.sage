@@ -14,3 +14,9 @@ for name, q in (('1/X', 1/X), ('1/Y', 1/Y), ('Y/1', Y/Y^0), ('GF(5)', 1/GF(5)['x
     show('n*' + name, lambda: n*q); show(name + '*n', lambda: q*n); show('s/' + name, lambda: s/q)
 u = QQ[['x']].gen(); show('series', lambda: vector([u, 1]) + s)
 f, s = vector([1/Y, 1, 2]), vector(SR, [t0, 1, 3]); show('cross', lambda: f.cross_product(s)); show('cross', lambda: s.cross_product(f)); show('dot, sizes', lambda: s.dot_product(f[:2]))
+# a vector of polynomials beside a fraction is not symbolic: fractions cancel, and another variable is refused
+t = QQ['t'].gen(); u = QQ['u'].gen(); z = ZZ['z'].gen()
+for name, v, q in (('t', vector([t^2-1, t-1]), 1/(t-1)), ('z', vector([z^2-1, z-1]), 1/(z-1)), ('u', vector([u, 1]), 1/t), ('0', vector([t, 0]), 1/t)):
+    for w in (lambda: v*q, lambda: q*v, lambda: v/q, lambda: v/(1/q)):
+        try: a = w()[0]; print(name, w(), a.numerator(), a.denominator(), a.numerator()(3))
+        except Exception as e: print(name, type(e).__name__)
