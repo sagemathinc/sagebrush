@@ -941,10 +941,10 @@ section("plot", () => {
     const one = String.raw`\begin{tikzpicture}` + line + String.raw`\end{tikzpicture}`, two = (b) => paints(new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}` + b + one + String.raw`\end{document}`, { cold: true }).chunks.join(""));
     const got = [two("{" + S("every picture/.style={red}") + one + "}"), two(String.raw`\begin{center}` + S("every picture/.style={red}") + one + String.raw`\end{center}`), two(S("every picture/.style={red}") + one)];
     check("tikzset-ends-with-its-group", got.join() === "-/red -/black,-/red -/black,-/red -/red", got);
-    // (\begingroup is a group, and a command's argument is one)
+    // (\begingroup and \bgroup start one, and a command's argument is one)
     const red = S("every picture/.style={red}"), B = String.raw`\begingroup`, E = String.raw`\endgroup`;
     for (const [n, b, want] of [
-      ["begingroup", B + red + E, "-/black"], ["begingroup-inside", B + red + one + E, "-/red -/black"], ["begingroup-nested", B + B + red + E + one + E, "-/black -/black"], ["begingroup-braces", B + "{" + red + one + "}" + E, "-/red -/black"],
+      ["begingroup", B + red + E, "-/black"], ["bgroup", String.raw`\bgroup` + red + one + String.raw`\egroup`, "-/red -/black"], ["twocolumn", String.raw`\twocolumn[` + red + "A]", "-/black"], ["begingroup-inside", B + red + one + E, "-/red -/black"], ["begingroup-nested", B + B + red + E + one + E, "-/black -/black"], ["begingroup-braces", B + "{" + red + one + "}" + E, "-/red -/black"],
       ["begingroup-outer-kept", red + B + S("every picture/.style={blue}") + one + E, "-/blue -/red"], ["mbox", String.raw`\mbox{` + red + "}", "-/black"], ["fbox", String.raw`\fbox{` + red + "}", "-/black"], ["textbf", String.raw`\textbf{` + red + "}", "-/black"], ["textcolor", String.raw`\textcolor{blue}{` + red + "}", "-/black"],
       ["parbox", String.raw`\parbox{3cm}{` + red + "}", "-/black"], ["footnote", String.raw`A\footnote{` + red + "}", "-/black"], ["cell", String.raw`\begin{tabular}{ll}` + red + one + "&" + one + String.raw`\end{tabular}`, "-/red -/black -/black"],
     ]) { const g = two(b); check("tikzset-ends-with-" + n, g === want, g); }
@@ -994,6 +994,82 @@ section("plot", () => {
       ...["to", "|"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | -/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | -/1"]]),
       ["see-through", String.raw`\draw[>=stealth,->,opacity=.3] ` + L, "-/0.3 | 0.3/-"],
     ]) { const got = both(b); check("opacity-" + n, got === want, got); }
+  }
+  // ---- the picture's box, pdflatex's own (arrows.meta loaded), in pt: a tip's length and a doubled one's; a segment of no
+  // length, whose tips point up the page; every path's use as bounding box and anchor
+  for (const [n, b, want] of [
+    ["tip-box-default-0.4", String.raw`\draw[line width=0.4pt,->>] (0,0)--(5pt,0);\draw[line width=0.4pt,<<-] (0,2)--(30:3);`, [-0.2, -2.6, 74.12, 59.07]],
+    ["tip-box-default-0.8", String.raw`\draw[line width=0.8pt,->>] (0,0)--(5pt,0);\draw[line width=0.8pt,<<-] (0,2)--(30:3);`, [-1.72, -3.52, 74.32, 59.88]],
+    ["tip-box-default-1.2", String.raw`\draw[line width=1.2pt,->>] (0,0)--(5pt,0);\draw[line width=1.2pt,<<-] (0,2)--(30:3);`, [-3.48, -4.45, 74.52, 60.7]],
+    ["tip-box-default-1.6", String.raw`\draw[line width=1.6pt,->>] (0,0)--(5pt,0);\draw[line width=1.6pt,<<-] (0,2)--(30:3);`, [-5.24, -5.37, 74.72, 61.51]],
+    ["tip-box-Stealth-0.4", String.raw`\draw[line width=0.4pt,>=Stealth,->>] (0,0)--(5pt,0);\draw[line width=0.4pt,>=Stealth,<<-] (0,2)--(30:3);`, [-4.6, -1.8, 74.12, 57.77]],
+    ["tip-box-Stealth-0.8", String.raw`\draw[line width=0.8pt,>=Stealth,->>] (0,0)--(5pt,0);\draw[line width=0.8pt,>=Stealth,<<-] (0,2)--(30:3);`, [-8.2, -2.47, 74.32, 58.09]],
+    ["tip-box-Stealth-1.2", String.raw`\draw[line width=1.2pt,>=Stealth,->>] (0,0)--(5pt,0);\draw[line width=1.2pt,>=Stealth,<<-] (0,2)--(30:3);`, [-11.8, -3.15, 74.52, 58.41]],
+    ["tip-box-Stealth-1.6", String.raw`\draw[line width=1.6pt,>=Stealth,->>] (0,0)--(5pt,0);\draw[line width=1.6pt,>=Stealth,<<-] (0,2)--(30:3);`, [-15.4, -3.83, 74.72, 58.73]],
+    ["tip-box-Latex-0.4", String.raw`\draw[line width=0.4pt,>=Latex,->>] (0,0)--(5pt,0);\draw[line width=0.4pt,>=Latex,<<-] (0,2)--(30:3);`, [-4.6, -1.8, 74.12, 57.77]],
+    ["tip-box-Latex-0.8", String.raw`\draw[line width=0.8pt,>=Latex,->>] (0,0)--(5pt,0);\draw[line width=0.8pt,>=Latex,<<-] (0,2)--(30:3);`, [-8.2, -2.47, 74.32, 58.09]],
+    ["tip-box-Latex-1.2", String.raw`\draw[line width=1.2pt,>=Latex,->>] (0,0)--(5pt,0);\draw[line width=1.2pt,>=Latex,<<-] (0,2)--(30:3);`, [-11.8, -3.15, 74.52, 58.41]],
+    ["tip-box-Latex-1.6", String.raw`\draw[line width=1.6pt,>=Latex,->>] (0,0)--(5pt,0);\draw[line width=1.6pt,>=Latex,<<-] (0,2)--(30:3);`, [-15.4, -3.83, 74.72, 58.73]],
+    ["tip-box-Triangle-0.4", String.raw`\draw[line width=0.4pt,>=Triangle,->>] (0,0)--(5pt,0);\draw[line width=0.4pt,>=Triangle,<<-] (0,2)--(30:3);`, [-2.17, -2.07, 74.12, 58.26]],
+    ["tip-box-Triangle-0.8", String.raw`\draw[line width=0.8pt,>=Triangle,->>] (0,0)--(5pt,0);\draw[line width=0.8pt,>=Triangle,<<-] (0,2)--(30:3);`, [-4.66, -2.79, 74.32, 58.73]],
+    ["tip-box-Triangle-1.2", String.raw`\draw[line width=1.2pt,>=Triangle,->>] (0,0)--(5pt,0);\draw[line width=1.2pt,>=Triangle,<<-] (0,2)--(30:3);`, [-7.16, -3.51, 74.52, 59.2]],
+    ["tip-box-Triangle-1.6", String.raw`\draw[line width=1.6pt,>=Triangle,->>] (0,0)--(5pt,0);\draw[line width=1.6pt,>=Triangle,<<-] (0,2)--(30:3);`, [-9.65, -4.23, 74.72, 59.67]],
+    ["tip-box-|-0.4", String.raw`\draw[line width=0.4pt,>=|,->>] (0,0)--(5pt,0);\draw[line width=0.4pt,>=|,<<-] (0,2)--(30:3);`, [-0.43, -2.3, 74.12, 59.16]],
+    ["tip-box-|-0.8", String.raw`\draw[line width=0.8pt,>=|,->>] (0,0)--(5pt,0);\draw[line width=0.8pt,>=|,<<-] (0,2)--(30:3);`, [-0.59, -3.1, 74.32, 59.95]],
+    ["tip-box-|-1.2", String.raw`\draw[line width=1.2pt,>=|,->>] (0,0)--(5pt,0);\draw[line width=1.2pt,>=|,<<-] (0,2)--(30:3);`, [-0.74, -3.9, 74.52, 60.74]],
+    ["tip-box-|-1.6", String.raw`\draw[line width=1.6pt,>=|,->>] (0,0)--(5pt,0);\draw[line width=1.6pt,>=|,<<-] (0,2)--(30:3);`, [-0.89, -4.7, 74.72, 61.52]],
+    ["tip-box-stealth-0.4", String.raw`\draw[line width=0.4pt,>=stealth,->>] (0,0)--(5pt,0);\draw[line width=0.4pt,>=stealth,<<-] (0,2)--(30:3);`, [-0.2, -0.2, 74.12, 57.11]],
+    ["tip-box-stealth-0.8", String.raw`\draw[line width=0.8pt,>=stealth,->>] (0,0)--(5pt,0);\draw[line width=0.8pt,>=stealth,<<-] (0,2)--(30:3);`, [-0.4, -0.4, 74.32, 57.31]],
+    ["tip-box-stealth-1.2", String.raw`\draw[line width=1.2pt,>=stealth,->>] (0,0)--(5pt,0);\draw[line width=1.2pt,>=stealth,<<-] (0,2)--(30:3);`, [-0.6, -0.6, 74.52, 57.51]],
+    ["tip-box-stealth-1.6", String.raw`\draw[line width=1.6pt,>=stealth,->>] (0,0)--(5pt,0);\draw[line width=1.6pt,>=stealth,<<-] (0,2)--(30:3);`, [-0.8, -0.8, 74.72, 57.71]],
+    ["tip-box-single", String.raw`\draw[->,>=Stealth] (0,0)--(45:1pt);\draw[->] (1,0)--(45:3);`, [-3.96, -3.96, 61.68, 60.56]],
+    ["tip-box-one-point", String.raw`\draw[>=Stealth,->>] (0,0);`, [-1.8, -9.6, 1.8, 0.2]],
+    ["tip-box-one-point-default", String.raw`\draw[line width=1.6pt,->] (0,0);`, [-5.37, -5.12, 5.37, 0.8]],
+    ["tip-box-short", String.raw`\draw[>=Stealth,->>] (0,0)--(0.2,0);`, [-3.91, -1.8, 5.89, 1.8]],
+    ["no-length-1", String.raw`\draw[<->] (0,0)--(1,0) (2,0)--(2,0);`, [-0.2, -2.48, 59.51, 2.48]],
+    ["no-length-2", String.raw`\draw[->] (0,0)--(0,0);`, [-2.6, -2.48, 2.6, 0.2]],
+    ["no-length-3", String.raw`\draw[<-] (0,0)--(0,0);`, [-2.6, -2.48, 2.6, 0.2]],
+    ["no-length-4", String.raw`\draw[<->] (0,0)--(1,0)--(1,0);`, [-0.2, -2.6, 31.05, 2.6]],
+    ["no-length-5", String.raw`\draw[<->] (0,0)--(0,0)--(0,0);`, [-2.6, -2.48, 2.6, 0.2]],
+    ["no-length-6", String.raw`\draw[<-] (0,0)--(0,0)--(1,0);`, [-2.6, -2.48, 28.65, 0.2]],
+    ["no-length-7", String.raw`\draw[<->] (0,0) .. controls (0,0) and (0,0) .. (0,0);`, [-2.6, -2.48, 2.6, 2.48]],
+    ["no-length-8", String.raw`\draw[->,rotate=90] (0,0)--(0,0);`, [-2.6, -2.48, 2.6, 0.2]],
+    ["no-length-9", String.raw`\draw[<->,rounded corners] (0,0)--(1,0) (2,0)--(2,0);`, [-0.2, -2.48, 59.51, 2.48]],
+    ["no-length-10", String.raw`\draw[<->>,>=Triangle] (2,0)--(2,0);`, [54.84, -7.17, 58.98, 3.59]],
+    ["no-length-11", String.raw`\draw[<-|] (0,0)--(0,0);`, [-2.6, -0.4, 2.6, 2.48]],
+    ["no-length-12", String.raw`\draw[<-stealth] (0,0)--(0,0);`, [-2.6, -0.2, 2.6, 2.48]],
+    ["no-length-13", String.raw`\draw[->] (0,0) to[bend left] (0,0);`, [-2.6, -2.48, 2.6, 0.2]],
+    ["every-path-bounding-node", String.raw`[every path/.style={use as bounding box}]\node{A};\draw (0,0)--(2,0);`, [-7.08, -6.75, 7.08, 6.75]],
+    ["every-path-bounding-scope", String.raw`[every path/.style={use as bounding box}]\begin{scope}\node{A};\end{scope}\draw (0,0)--(2,0);`, [-7.08, -6.75, 57.11, 6.75]],
+    ["every-path-bounding-foreach", String.raw`[every path/.style={use as bounding box}]\foreach \x in {0,1}\node at (\x,0){A};`, [-7.08, -6.75, 35.54, 6.75]],
+    ["every-path-bounding-label", String.raw`[every path/.style={use as bounding box}]\node[label=above:L]{A};\node at (3,0){B};`, [-7.08, -6.75, 7.08, 20.65]],
+    ["own-bounding-node", String.raw`\node[use as bounding box]{A};\draw (0,0)--(2,0);`, [-7.08, -6.75, 57.11, 6.75]],
+    ["own-bounding-coordinate", String.raw`\coordinate[use as bounding box] (p) at (1,0);\draw (0,0)--(2,0);`, [-0.2, -0.2, 57.11, 0.2]],
+    ["anchor-every-path", String.raw`[every path/.style={anchor=west}]\node{A};\draw (0,0)--(-1,0);`, [-28.65, -6.75, 14.37, 6.75]],
+    ["anchor-picture", String.raw`[anchor=west]\node{A};`, [0.2, -6.75, 14.37, 6.75]],
+    ["anchor-scope", String.raw`\begin{scope}[anchor=north east]\node{A};\end{scope}\node at(1,0){A};`, [-14.37, -13.7, 35.54, 6.75]],
+    ["anchor-path", String.raw`\path[anchor=west] (0,0) node{A} (1,0) node[anchor=east]{A};`, [0.0, -6.75, 28.45, 6.75]],
+    ["anchor-above", String.raw`[every path/.style={above}]\node{A};`, [-7.08, 0.2, 7.08, 13.7]],
+    ["anchor-own-above", String.raw`[every path/.style={anchor=west}]\node[above]{A};`, [-7.08, 0.2, 7.08, 13.7]],
+    ["anchor-label", String.raw`[every path/.style={anchor=west}]\node[label=above:L]{A};`, [0.2, -6.75, 14.37, 20.65]],
+    ["anchor-every-node", String.raw`[every path/.style={anchor=west},every node/.style={anchor=east}]\node{A};`, [-14.37, -6.75, -0.2, 6.75]],
+    ["anchor-center", String.raw`[anchor=west]\node[anchor=center]{A};`, [-7.08, -6.75, 7.08, 6.75]],
+    ["anchor-not-pos", String.raw`\path[pos=.25] (0,0)--(4,0) node{A};`, [0.0, -6.75, 120.89, 6.75]],
+    ["every-path-bounding-coordinate", String.raw`[every path/.style={use as bounding box}]\coordinate (p) at (1,0);\draw (0,0)--(p);`, [0, 0, 0, 0]],
+  ]) { const got = /data-box="([^"]*)" style/.exec(page("", b))?.[1].split(" ").map(Number); check("box-" + n, got?.every((x, k) => Math.abs(x - want[k]) < 0.021), got); }
+  // (the tips' own lines: up at a last segment of no length, down at its start when both ends have one)
+  {
+    const tips = (b) => [...page("", b).matchAll(/<path d="M\S+,(\S+)L\S+,(\S+)" fill="none" stroke="none" marker-end/g)].map((m) => (+m[1] > +m[2] ? "up" : "down")).join(" ");
+    const got = [String.raw`\draw[<->] (0,0)--(1,0) (2,0)--(2,0);`, String.raw`\draw[<-] (0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(1,0)--(1,0);`, String.raw`\draw[->] (0,0)--(1,0);`].map(tips);
+    check("no-length-tips-direction", got.join() === "up down,up,up up,up,", got);
+  }
+  // (a node's text is as see-through as a filling, or as text opacity says, whichever is written first; its label too)
+  {
+    const text = (b) => [...page("", b).matchAll(/class="tikz-n"[^>]*color:[^;"]*(?:;opacity:([\d.]+))?"/g)].map((m) => m[1] ?? "1").join(" ");
+    for (const [n, b, want] of [
+      ["every-path", String.raw`[every path/.style={opacity=0}]\node[draw]{A};`, "0"], ["node", String.raw`\node[opacity=.5]{A};\node{B};`, "0.5 1"], ["fill", String.raw`\node[fill opacity=.2]{A};`, "0.2"], ["draw", String.raw`\node[draw opacity=.2,draw]{A};`, "1"], ["text-then", String.raw`\node[text opacity=.7,opacity=.5]{A};`, "0.7"], ["then-text", String.raw`\node[opacity=.5,text opacity=.7]{A};`, "0.7"],
+      ["scope", String.raw`\begin{scope}[text opacity=.7]\node[opacity=.5]{A};\node{B};\end{scope}\node{C};`, "0.7 0.7 1"], ["path", String.raw`\draw[opacity=.5] (0,0)--(1,0) node{A} node[opacity=1]{B};`, "0.5 1"], ["label", String.raw`\node[opacity=.5,label=above:L]{A};`, "0.5 0.5"], ["label-own", String.raw`\node[opacity=.5,label={[opacity=1]above:L}]{A};`, "0.5 1"], ["label-text", String.raw`\node[text opacity=.5,label=above:L]{A};`, "0.5 1"],
+    ]) { const got = text(b); check("text-opacity-" + n, got === want, got); }
   }
   { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = [...h.matchAll(/<path d="([^"]*)"[^>]*marker-end[^>]*marker-start/g)].map((x) => x[1]); check("tips-on-the-last-part", m.length === 1 && m[0] === "M57.11,2.6L85.56,2.6", m); }
   // (#16390: + is from the last point that wasn't a +, a move's too, and from the origin at a path's start; #16396: a
