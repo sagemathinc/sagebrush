@@ -389,8 +389,9 @@ export class DeviceKeys implements OpKeys {
     await this.live();
     return EnrollApproval.start(session, this.#approver(), o);
   }
-  #approver(env?: Envelope): Approver {
+  #approver(env?: Envelope, until?: number): Approver {
     return {
+      until,
       account: this.account, ctx: this.ctx, t: this.t, id: this.rec.id, signRaw: this.rec.signRaw, signer: this.signer, env,
       refresh: async () => { await this.chain(true); return this.state; },
       secret: async (n: number) => { await this.live(); return this.secret(n); },
@@ -413,12 +414,26 @@ export class DeviceKeys implements OpKeys {
     await this.live();
     const id = await this.cliAccount();
     if (id === null) throw new EnrollError("server", "command-line devices can't be added here now");
-    const text = await newCliCode({ aud: this.ctx.aud, account: id }), code = await readCliCode(text);
-    const r = await this.t("POST", `${API}/enroll-cli`, { session: code.session, access_hash: code.accessHash });
+    const text = await newCliCode({ aud: this.ctx.aud, account: id }), code = await readCliCode(text), until = Date.now() + CLI_FINISH_MS;
+    const r = await this.t("POST", `${API}/enroll-cli`, { session: code.session, access_hash: code.accessHash }).catch(() => ({ status: 0, json: {} as Record<string, unknown> }));
     if (r.status === 401 && r.json.error === "fresh_auth_required") throw new EnrollError("sign_in", "a code needs a recent sign-in");
     if (r.json.error === "limit") throw new EnrollError("limit", "too many device setups at once for this account; try again in a few minutes");
-    if (r.status !== 201) throw new EnrollError("server", `the code couldn't be made (${r.status})`);
-    return new CliInvite(text, code.session, this.t, this.#approver(new CliJoinChannel(code, "browser")));
+    if (r.status !== 201) {
+      // (it may have been made all the same, the answer lost: ended, or it would keep its place until it lapses)
+      await this.endCode(code.session);
+      throw new EnrollError("server", `the code couldn't be made (${r.status})`);
+    }
+    return new CliInvite(text, () => this.endCode(code.session), code.session, this.#approver(new CliJoinChannel(code, "browser"), until));
+  }
+  /** End a code: nobody can use it, and a device that did gets nothing more. (It doesn't undo an add on the chain.) False
+   * when the server didn't confirm it: the code then lapses by itself, 10 minutes after it was made. */
+  async endCode(session: string): Promise<boolean> {
+    for (let i = 0; i < 2; i++) {
+      const r = await Promise.race([this.t("POST", `${API}/enroll-cli/${session}/cancel`, {}).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), END_MS))]);
+      // (404: there is no such code)
+      if (r?.status === 200 || r?.status === 404) return true;
+    }
+    return false;
   }
 
   /** Finish this device's enrollment approvals that reached their append (after a reload, a crash or a lost answer):
@@ -458,7 +473,7 @@ export class DeviceKeys implements OpKeys {
     await this.live();
     const tx = (await open()).transaction("pending", "readonly");
     const all = (await req(tx.objectStore("pending").getAll(IDBKeyRange.bound(eKey(this.account, ""), eKey(this.account, "\uffff"))))) as PendingE[];
-    return all.filter((p) => p.pkg?.held && approvedNow(p)).map((p) => ({ session: p.session, name: p.pkg!.held!, device: addedDevice(p.pkg!.requestBytes).id }));
+    return all.filter((p) => p.pkg?.held && approvedNow(p)).map((p) => ({ session: p.session, name: p.pkg!.held!, device: addedDevice(p.pkg!.requestBytes).id, ...(p.until !== undefined ? { cli: true as const } : {}) }));
   }
   /** Send a held add again, byte for byte: only at the person's own word, after they confirmed their sign-in. Its record
    * may be gone by now (finished or dropped in another tab, or found on the chain by a page's load): then the chain says
@@ -683,13 +698,18 @@ type PendingN = { role: "N"; session: string; phase: number; created: number; co
 /** E's in-flight record (key "E:" + account + ":" + session): {session, phase}, and from the append on the exact request
  * (`created` is then when the person approved it). `held`: the server refused it because the sign-in wasn't
  * recent; it is the new device's name, to ask the person about it by. */
-type PendingE = { role: "E"; session: string; phase: number; created: number; pkg?: { seq: number; entryHash: string; requestBytes: string; held?: string } };
+type PendingE = { role: "E"; session: string; phase: number; created: number; until?: number; pkg?: { seq: number; entryHash: string; requestBytes: string; held?: string } };
 /** How long an approval is good for: past it (or dated after now), a stored add is never sent again. */
 export const APPROVED_MS = 15 * 60_000;
-const approvedNow = (p: PendingE) => { const age = Date.now() - p.created; return age >= -60_000 && age <= APPROVED_MS; };
+/** From making a command-line device's code to its last add (a pending record's `until`): the code ends 10 minutes after
+ * it is made, and the device has to find its add on the chain before that, or it would be added and never know. */
+export const CLI_FINISH_MS = 10 * 60_000 - 30_000;
+/** How long one request to end a code may take. */
+const END_MS = 5_000;
+const approvedNow = (p: PendingE) => { const age = Date.now() - p.created; return age >= -60_000 && age <= APPROVED_MS && (p.until === undefined || Date.now() <= p.until); };
 /** What became of an append: `sign_in`, the server wants the sign-in confirmed first (an add only). */
 /** An add that waits for the person: its session, and the device it adds, by the name that device gave itself. */
-export type HeldAdd = { session: string; name: string; device: string };
+export type HeldAdd = { session: string; name: string; device: string; /** a command-line device's, under a one-time code (endCode) */ cli?: true };
 type Appended = "done" | "stale" | "pending" | "refused" | "sign_in";
 const SESSION_MS = 10 * 60_000;
 const nKey = (account: string) => `N:${account}`;
@@ -958,6 +978,8 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
 }
 
 type Approver = {
+  /** (a command-line device's) after this nothing more is sent (CLI_FINISH_MS) */
+  until?: number;
   account: string; ctx: { aud: string; account: string }; t: Transport; id: string; signRaw: Uint8Array; signer: Signer;
   refresh: () => Promise<State>; secret: (n: number) => Promise<Uint8Array | null>;
   /** (a command-line device's exchange only: what its messages travel in) */
@@ -968,10 +990,8 @@ type Approver = {
  * there; approval() waits for the device that used it, and then goes as a new browser's does. */
 export class CliInvite {
   /** @internal */
-  constructor(readonly code: string, private readonly session: string, private readonly t: Transport, private readonly a: Approver) {}
+  constructor(readonly code: string, /** End the code: endCode's answer */ readonly cancel: () => Promise<boolean>, private readonly session: string, private readonly a: Approver) {}
   approval(o?: WaitOpts): Promise<EnrollApproval> { return EnrollApproval.start(this.session, this.a, o); }
-  /** End the code: nobody can use it, and a device that did gets nothing more. (It doesn't undo an add on the chain.) */
-  async cancel(): Promise<void> { await this.t("POST", `${API}/enroll-cli/${this.session}/cancel`, {}); }
 }
 
 /** An existing device's side of an enrollment: made by DeviceKeys.approveEnrollment. */
@@ -1062,10 +1082,11 @@ export class EnrollApproval {
     // (a Cancel up to here, through all the signing and wrapping above, is honoured: past this line nothing cancels, and
     //  the page is told so in the same tick)
     if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
+    if (this.a.until !== undefined && Date.now() > this.a.until) throw new EnrollError("expired", "the code is about to end; start again");
     o?.onCommit?.();
     // (the exact request, durably, before the first append: every retry re-sends these bytes, SEC A H2)
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 4, {
-      role: "E", session: this.session, phase: 6, created: this.#approvedAt,
+      role: "E", session: this.session, phase: 6, created: this.#approvedAt, ...(this.a.until !== undefined ? { until: this.a.until } : {}),
       pkg: { seq: this.state.seq + 1, entryHash: F.b64(await F.sha256(F.enc(text))), requestBytes },
     });
     this.#phase = 6;

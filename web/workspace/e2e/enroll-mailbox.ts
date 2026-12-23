@@ -53,9 +53,20 @@ export function wait(t: Transport, session: string, phase: 5, o?: WaitOpts, env?
 export async function wait(t: Transport, session: string, phase: number, o: WaitOpts = {}, env?: Envelope): Promise<Phase> {
   const now = o.now ?? Date.now;
   const until = now() + (o.waitMs ?? WAIT_MS);
+  // (a cancel ends the wait at once, also while a read of the mailbox is unanswered)
+  const gone = () => new EnrollError("cancelled", "setup was cancelled");
+  const orGone = <T>(p: Promise<T>): Promise<T> => {
+    const s = o.signal;
+    if (!s) return p;
+    return new Promise((ok, no) => {
+      const end = () => no(gone());
+      if (s.aborted) end(); else s.addEventListener("abort", end, { once: true });
+      p.then(ok, no).finally(() => s.removeEventListener("abort", end));
+    });
+  };
   for (;;) {
-    if (o.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
-    const text = await read(t, session, phase);
+    if (o.signal?.aborted) throw gone();
+    const text = await orGone(read(t, session, phase));
     if (text !== null) {
       let msg = text;
       if (env) try { msg = await env.open(text); } catch { throw new EnrollError("mismatch", "a setup message isn't from the other device; start again"); }
@@ -66,7 +77,7 @@ export async function wait(t: Transport, session: string, phase: number, o: Wait
       }
     }
     if (now() >= until) throw new EnrollError("expired", "this setup expired; start again");
-    await new Promise((ok) => setTimeout(ok, o.pollMs ?? POLL_MS));
+    await orGone(new Promise((ok) => setTimeout(ok, o.pollMs ?? POLL_MS)));
   }
 }
 
