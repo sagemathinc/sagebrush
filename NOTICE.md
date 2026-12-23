@@ -354,6 +354,18 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+**duccfft (BSD 3-Clause)**
+
+`lib/scipy/fft.py` adapts the type I–III cosine and sine transforms and
+root calculation from SciPy 1.18.1's duccfft (`fft.h` and `unity_roots.h`).
+The BSD 3-Clause terms and disclaimer printed for pocketfft above also
+apply to these portions, with the following copyright notices.
+
+    Copyright (C) 2010-2026 Max-Planck-Society
+    Copyright (C) 2019 Peter Bell
+    Copyright (C) 2019-2021 Max-Planck-Society
+    All rights reserved.
+
 ### SciPy (BSD 3-Clause)
 
 The filters, filter design, windows, splines, linear systems, waveforms
@@ -361,6 +373,10 @@ and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
 `scipy/signal` Python modules, identified at the top of each file.
 The array operations use NumPy, including its FFTs. The compiled signal
 kernels are replaced by Python and NumPy implementations.
+
+`lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
+for argument handling, normalization and errors. `test/scipy_fft_examples.py`
+adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
 
 `lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
 `_constants.py` for its generated tables, lookups and conversions, and
