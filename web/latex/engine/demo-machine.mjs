@@ -152,6 +152,8 @@ const AMSMATH = "pkg:amsmath pkg:mathtools pkg:empheq cls:amsart cls:amsbook cls
 const blank = (e) => e === SPACE_TOK || e?.k === "pos";
 // (a group that is part of a formula and ends with it at the latest: the formula, \left...\right, and \bgroup in it)
 const isMath = (g) => g?.kind === "math" || g?.kind === "left", inFormula = (g) => isMath(g) || g?.let === true;
+// (what ends with the cell, the environment or the argument around it: that, and any other \bgroup without its \egroup)
+const isOpen = (g) => isMath(g) || g?.named === true;
 const AT_TOK = mkChar(CAT.OTHER, 64), OPEN_TOK = mkChar(CAT.OTHER, 91), CLOSE_TOK = mkChar(CAT.OTHER, 93);
 const CELL_ENVS = /^(?:tabular[xy]?|longtable|array|smallmatrix|(?:align|gather)ed|alignedat|split|subarray|CD|(?:tabular|[pbBvV]?matrix|(?:d?r|d)?cases|(?:fl)?align|alignat|gather|multline|eqnarray)\*?)$/;
 // (how many arguments come before a table's columns: a width)
@@ -199,7 +201,7 @@ export class Machine extends CoreMachine {
   //  \substack's or a \shortstack's row, whose braces are the group here. \centering and the like make \\ a line of the
   //  cell's own text, to the cell's end or \arraybackslash)
   cellOf(t) {
-    let n = this.groups.length - 1; while (inFormula(this.groups[n])) n--;   // (an unclosed formula ends with its cell)
+    let n = this.groups.length - 1; while (isOpen(this.groups[n])) n--;   // (what is unclosed ends with its cell)
     const g = this.groups[n], nm = this.nameOf(t);
     if (g?.kind !== "cell" && g?.kind !== "brace") return null;
     if (nm !== null ? !CELL_ENDS.has(nm) : catOf(t) !== CAT.ALIGN && !(g.env === "CD" && t === AT_TOK)) return null;
@@ -271,7 +273,7 @@ export class Machine extends CoreMachine {
     else if (this.crEnd && t !== SPACE_TOK) { this.crEnd = false; if (t === OPEN_TOK) this.emitTok(this.csTok("relax")); }   // (\cr takes no [length]: this is the cell's text)
     let math = isCs(t) ? this.mathToks.get(t) : catOf(t) === CAT.MATH ? "$" : undefined;
     if (math === "lines" || math === "rows") { let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--; const g = this.groups[n]; if (g?.kind === "cell") g.lines = math === "lines"; math = undefined; }
-    const delim = this.delim; if (t !== SPACE_TOK) this.delim = null;
+    const delim = this.delim; if (t !== SPACE_TOK && t !== this.csTok("relax")) this.delim = null;
     if (/^(?:left|right|middle)$/.test(math)) { this.emitTok(t); if (math === "left") this.beginGroup("left"); else this.delim = math; return; }
     // (\char`$ is the character, as \char`\$)
     if (math === "$" && this.ev[this.ev.length - 1] === mkChar(CAT.OTHER, 96) && this.ev[this.ev.length - 2] === this.csTok("char")) { t = this.csTok("$"); math = undefined; }
@@ -279,13 +281,13 @@ export class Machine extends CoreMachine {
     this.emitTok(t);
     if (this.mathPos === -1) this.mathPos = this.ev.length;
     // (\right and its delimiter end the group \left began, \middle's begin another: what \aftergroup kept comes after it)
-    if (delim && t !== SPACE_TOK) { const g = this.top(); if (g?.kind === "left") { this.endGroup("left"); if (delim === "middle") this.beginGroup("left"); } }
+    if (delim && this.delim === null) { const g = this.top(); if (g?.kind === "left") { this.endGroup("left"); if (delim === "middle") this.beginGroup("left"); } }
   }
   top() { return this.groups[this.groups.length - 1]; }
   nameOf(e) { return typeof e === "number" && isCs(e) ? this.intern.name(e) : null; }   // (an event's command name, else null)
-  endMath() { while (inFormula(this.top())) this.endPart(); }
+  endMath(is = inFormula) { while (is(this.top())) this.endPart(); }
   // (the last group, part of a formula, ended where the source doesn't)
-  endPart() { const g = this.top(); this.endGroup(g.kind, false, g.let); }
+  endPart() { const g = this.top(); this.endGroup(g.kind, false, g.named); }
   // (a formula is a group: from $, $$, \( or \[ to its end; a paragraph's end ends an unclosed one. As in TeX, a $ whose
   //  next token is a $ begins a display, and the $ after a display's end belongs to that end: the group ends with it)
   mathTok(k, t) {
@@ -339,15 +341,22 @@ export class Machine extends CoreMachine {
     }
     return false;
   }
+  // (whether the group is text: a box's, \hbox to 3cm's too, or an environment's)
+  boxText(g) {
+    if (g.kind !== "brace") return /^(?:minipage|tab|long)/.test(g.env);
+    let { e, i } = this.argsBefore(g);
+    for (let k = 0; k < 24 && typeof e === "number" && !isCs(e); k++) e = this.ev[--i];
+    const nm = this.nameOf(e); return BOX_COMMANDS.has(nm) || /^(?:v(?:box|top|center)|intertext|parbox|text(?!style).*)$/.test(nm);
+  }
   stepChar(t) {
     const c = catOf(t);
     if (c !== CAT.BGROUP && c !== CAT.EGROUP) return super.stepChar(t);
     if (this.inColumnSpec()) return this.emit(this.csTok(c === CAT.BGROUP ? "bgroup" : "egroup"));
     if (c === CAT.EGROUP) return this.endGroup("brace", false, true);
     super.stepChar(t);
-    // (in a formula it ends with the formula, unless it is a box's text)
-    const g = this.top(), nm = this.nameOf(this.argsBefore(g).e);
-    g.let = this.groups.some((x) => x.kind === "math") && !BOX_COMMANDS.has(nm) && !/^(?:text|v)/.test(nm);
+    // (in a formula it ends with the formula, unless it is, or is in, a box's text)
+    const g = this.top(); g.named = true; if (this.boxText(g)) return;
+    for (let n = this.groups.length - 2; n >= 0; n--) { const x = this.groups[n]; if (x.kind === "math") { g.let = true; return; } if (this.boxText(x)) return; }
   }
   emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
@@ -470,8 +479,8 @@ export class Machine extends CoreMachine {
   // (a } or \egroup too many, which TeX goes on without: no brace is open, or the last group is \begingroup's. In a
   //  command's argument the } is that argument's end, whatever was left open in it)
   extraBrace(byName) {
-    const past = (g) => (byName ? isMath : inFormula)(g);
-    let n = this.groups.length - 1, open = false; while (past(this.groups[n])) open = this.groups[n--].let || open;
+    const past = (g) => (byName ? isMath : isOpen)(g);
+    let n = this.groups.length - 1, open = false; while (past(this.groups[n])) open = this.groups[n--].named || open;
     if (this.groups[n]?.kind === "brace") return false;
     if (open) { this.endGroup("brace", false, true); return true; }   // (a } that can only be the \bgroup's)
     // (the braces open so far, counted on from where the last call stopped)
@@ -489,7 +498,7 @@ export class Machine extends CoreMachine {
   //  before it, marked for the renderer, null being LaTeX's own. A formula not closed ends with the group around it)
   endGroup(kind, row = false, byName = false) {   // (row: a \substack's row, not its braces; byName: \egroup, not })
     if (kind === "brace" && !row && this.inBody && this.extraBrace(byName)) return;
-    if (kind !== "math" && kind !== "left") while ((byName ? isMath : inFormula)(this.top()) && !row) this.endPart();
+    if (kind !== "math" && kind !== "left") while ((byName ? isMath : isOpen)(this.top()) && !row) this.endPart();
     // (the last row of a \shortstack: what \aftergroup kept is read in it)
     const g = this.top();
     if (kind === "brace" && !row && g?.after.length && !g.again && this.argOwner(g, CELL_COMMANDS)) { this.pushList(this.reopen(g).concat([mkChar(CAT.EGROUP, 125)])); return; }
@@ -804,7 +813,7 @@ export class Machine extends CoreMachine {
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       // (the last cell; closed by another environment's name too, a mistake the text goes on after, but not by a user's
       //  environment, whose end code closes the table itself)
-      if (env !== "document" && this.getS("m:end" + env) === undefined) this.endMath();
+      if (env !== "document" && this.getS("m:end" + env) === undefined) this.endMath(isOpen);
       { const gs = this.groups, n = gs.length, g = gs[n - 1];
         if (g?.kind === "cell" && env !== "document" && (gs[n - 2]?.env === env || this.getS("m:end" + env) === undefined)) {
           if (g.after.length && !g.again) { const after = this.reopen(g); this.pushArg(env); this.back(t); this.pushList(after); return; }
@@ -835,7 +844,7 @@ export class Machine extends CoreMachine {
       if (this.groups[this.groups.length - 1]?.env === "columns") this.beginGroup("sbcol");
     });
     // a user environment's end: the end macro's output comes first, then the marker
-    P.prim("sb@endgroup", function () { this.endMath(); const g = this.top(); this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
+    P.prim("sb@endgroup", function () { this.endMath(isOpen); const g = this.top(); this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
     P.prim("documentclass", function (t) {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
@@ -974,6 +983,9 @@ export class Machine extends CoreMachine {
     // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
     //  each takes its arguments and does nothing)
     const star = (m) => { const t = m.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42) && t !== null) m.back(t); };
+    // (ulem's \newcommand\hl{\bgroup\markoverwith{...}\ULon}: \ULon{text} ends the group)
+    P.prim("markoverwith", function () { this.readArgRaw(); });
+    P.prim("ULon", function () { const a = this.readArgRaw(); this.pushList([this.csTok("uline"), mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125), this.csTok("egroup")]); });
     P.prim("ProvidesPackage", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("ProvidesFile", function () { this.readArgRaw(); this.readOptRaw(); });
     P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
@@ -1364,23 +1376,14 @@ export class Machine extends CoreMachine {
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
     };
     // (url's \url|address|, between two of one character, as \verb's, its spaces dropped: the address, as written, where the
-    //  second is on the same line, or in the same argument, and its braces match; else null, and nothing is read. Not "[",
-    //  \renewrobustcmd\url[1]'s. hyperref's \url takes no such address)
+    //  second is on the same line; else null, and nothing is read. Not "[", \renewrobustcmd\url[1]'s, nor an address with
+    //  braces. hyperref's \url takes no such address)
     P.urlBetween = function (b) {
-      if (isCs(b) || catOf(b) !== CAT.OTHER || codeOf(b) === 91 || ["hyperref", "bookmark"].some((p) => this.getS("ld:pkg:" + p) || this.getS("ldu:pkg:" + p))) return null;
-      const f = this.stack[this.stack.length - 1]; let out, end, d = 0;
-      if (f?.kind === "file") {
-        end = f.line === null ? -1 : f.line.indexOf(String.fromCodePoint(codeOf(b)), f.li); if (end < 0) return null;
-        out = [...f.line.slice(f.li, end)].filter((c) => !/\s/.test(c)).map((c) => mkChar(CAT.OTHER, c.codePointAt(0)));
-      } else {
-        end = f ? f.toks.indexOf(b, f.i) : -1; if (end < 0) return null;
-        out = f.toks.slice(f.i, end).filter((u) => u !== SPACE_TOK); if (out.some(isCs)) return null;
-      }
-      for (const u of out) { if (codeOf(u) === 123) d++; else if (codeOf(u) === 125 && --d < 0) break; }
-      if (d) return null;
-      this.charge(out.length);
-      if (f.kind === "file") { this.countSrc(f, end); f.li = end + 1; f.st = 1; } else f.i = end + 1;
-      return out;
+      const f = this.stack[this.stack.length - 1];
+      if (isCs(b) || catOf(b) !== CAT.OTHER || codeOf(b) === 91 || !f?.line || ["hyperref", "bookmark"].some((p) => this.getS("ld:pkg:" + p) || this.getS("ldu:pkg:" + p))) return null;
+      const end = f.line.indexOf(String.fromCodePoint(codeOf(b)), f.li), out = f.line.slice(f.li, end); if (end < 0 || /[{}]/.test(out)) return null;
+      this.charge(out.length); this.countSrc(f, end); f.li = end + 1; f.st = 1;
+      return [...out.replace(/\s/g, "")].map((c) => mkChar(CAT.OTHER, c.codePointAt(0)));
     };
     const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
     // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
