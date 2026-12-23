@@ -131,6 +131,7 @@ const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interp
 // ------------------------------------------------------------ highlighting
 // (web/notebook/highlight.js, which the board's editor uses too)
 import { esc, highlight, highlightMarkdown } from "./highlight.js";
+import { HEADINGS, headingOf } from "./heading-links.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
@@ -359,6 +360,17 @@ export function createNotebook(root, opts = {}) {
   root.classList.add("sbnb");
   root.replaceChildren();
   const cellsEl = root.appendChild(h("div", "cells"));
+  // (a link to a heading: shown here, the page's own address left alone; the heading's cell, if it is being edited)
+  cellsEl.addEventListener("click", (e) => {
+    const to = headingOf(e, cells(), (cell) => renderMarkdown(cell.ta.value, { headingIds: true, myst: mystFor(cell, true) }));
+    if (!to) return;
+    e.preventDefault();
+    select(to.cell);
+    const at = (to.cell.el.classList.contains("rendered") && to.cell.md.querySelectorAll(HEADINGS)[to.n]) || to.cell.el;
+    // (one in a closed <details>: opened, as the browser does for an id)
+    for (let d = at.closest("details"); d && cellsEl.contains(d); d = d.parentElement.closest("details")) d.open = true;
+    at.scrollIntoView({ block: "center" });
+  });
   const addend = root.appendChild(h("div", "addend"));
   addend.append(h("button", "", { textContent: "+ Code", title: "Add a code cell at the end", onclick: () => addCell("", null, true) }),
     h("button", "", { textContent: "+ Text", title: "Add a Markdown (text) cell at the end", onclick: () => addCell("", null, true, "markdown") }));

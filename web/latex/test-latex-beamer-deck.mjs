@@ -6,7 +6,8 @@
 import katex from "katex";
 import { applyStep } from "./overlay.ts";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer } from "./engine/render.mjs";
+import { setKatex, installTables, installBeamer } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import * as beamer from "./engine/beamer.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);

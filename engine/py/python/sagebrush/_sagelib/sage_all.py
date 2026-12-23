@@ -1780,11 +1780,23 @@ class Rational(_Fraction):
 
         EXAMPLES::
 
-            sage: (9/4).nth_root(2), (-8/27).nth_root(3)
-            (3/2, -2/3)
+            sage: (9/4).nth_root(2), (-8/27).nth_root(3), (4/9).nth_root(-2)
+            (3/2, -2/3, 3/2)
+            sage: (4/3).nth_root(2)
+            Traceback (most recent call last):
+            ...
+            ValueError: not a perfect 2nd power
         """
-        a = Integer(self._numerator).nth_root(n)
-        b = Integer(self._denominator).nth_root(n)
+        n = int(n)
+        if n == 0:
+            raise ValueError("n cannot be zero")
+        if n < 0:
+            return Rational(1) / self.nth_root(-n)
+        a, exact = Integer(self._numerator).nth_root(n, truncate_mode=True)
+        b, exact2 = Integer(self._denominator).nth_root(n, truncate_mode=True)
+        if not (exact and exact2):
+            sfx = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+            raise ValueError("not a perfect %d%s power" % (n, sfx))
         return Rational._from_coprime_ints(int(a), int(b))
 
     def sqrt(self, prec=None, extend=True, all=False):
@@ -3554,8 +3566,13 @@ def factor(n, proof=None, **kwds):
     if n > 1 << 40:
         # the Rust engine (sagebrush.nf.factor_integer)
         from _sagebrush_lib import nf as _nfmod
+        k = 1
+        if 256 < n.bit_length() <= 1 << 13:
+            # (a perfect power b^k by b: the engine looks for the root of each cofactor anew)
+            from _sage_integer import perfect_power
+            n, k = (int(v) for v in perfect_power(n))
         for p, e in _nfmod.factor_integer(n):
-            out[p] = out.get(p, 0) + e
+            out[p] = out.get(p, 0) + e * k
     else:
         _factor_into(n, out)
     # every factor prime (BPSW; proven with proof=True): a composite is never reported as a prime

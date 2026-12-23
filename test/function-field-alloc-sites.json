@@ -9,6 +9,7 @@
  "lib/_magma.py: Derivative :: loop :: range(k)": 2,
  "lib/_magma.py: Evaluate :: call :: max(_fun_poly_meta(f.v.numerator())[2], _fun_poly_meta(f.v.denominator())[2])": 1,
  "lib/_magma.py: Evaluate :: call :: max(_fun_poly_meta(xv.numerator())[2], _fun_poly_meta(xv.denominator())[2])": 1,
+ "lib/_magma.py: Evaluate :: comprehension :: f._c": 1,
  "lib/_magma.py: PartialFractionDecomposition :: call :: range(e, 0, -1)": 1,
  "lib/_magma.py: PartialFractionDecomposition :: call :: reversed(digits)": 1,
  "lib/_magma.py: PartialFractionDecomposition :: loop :: primary": 1,
