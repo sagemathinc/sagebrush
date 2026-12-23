@@ -1474,6 +1474,16 @@
    "class": "not-implemented",
    "reason": "a formals list or an expression given to lower.tri() or rle(): R has an error of its own (A3: language objects)",
    "sha256": "fdc646a9a85b265b99f976358d025fc238b55b3abef6ec7fbeef7f2094bc5587"
+  },
+  "rill-tests/lang/test_10.R#substitute-dots-function-body": {
+   "class": "not-implemented",
+   "reason": "substitute() of a function whose body is ... alone, given other than one argument: R's `function` call then has another number of parts, refused (A3: language objects)",
+   "sha256": "a6c88c4f25717c17f4e2f6cf3831eb4eb1f291512577b6c2312c3d58a2bd432c"
+  },
+  "rill-tests/lang/test_10.R#formula-head-removed": {
+   "class": "not-implemented",
+   "reason": "[[1]] <- NULL on a formula or another call with attributes: R's result is a pairlist with those attributes, which Rill doesn't make, so it is refused (A3: language objects)",
+   "sha256": "d723e795942ee34f61b79415c9be57cde05119b0466fe2bbb407608511eda4bd"
   }
  },
  "format": 1

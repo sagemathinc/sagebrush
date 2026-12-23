@@ -44,7 +44,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, HiddenCall, Lang, Missing, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, HiddenCall, Lang, Missing, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, TaggedCall
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -339,6 +339,7 @@ def _same_row_names(x, y):
 
 
 _KINDS = (RVector, RList, Lang, Sym, Missing, RBuiltin, RClosure)
+_CALLS = (Lang, TaggedCall)
 _LANGUAGE = (Lang, Sym, Formals, RExpr, type(MISSING))
 
 
@@ -376,9 +377,10 @@ def _identical(x, y):
             if len(x.data) != len(y.data) or isinstance(x, RPairlist) != isinstance(y, RPairlist):
                 return False
             todo.extend(zip(x.data, y.data))
-        elif type(x) is Lang and type(y) is Lang:
+        elif type(x) in _CALLS and type(y) in _CALLS:
             # (calls, formulas and terms: the same function and arguments, each under the same name, R 4.5.3)
-            if [k for k, _ in x.args] != [k for k, _ in y.args]:
+            if [k for k, _ in x.args] != [k for k, _ in y.args] or \
+                    getattr(x, "fn_tag", None) != getattr(y, "fn_tag", None):
                 return False
             todo.append((x.fn, y.fn))
             todo.extend((a, b) for (_, a), (_, b) in zip(x.args, y.args))
