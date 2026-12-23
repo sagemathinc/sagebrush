@@ -108,29 +108,13 @@ def index(sess, call, args):
     from .frames import index_df, is_df
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
-    if len(args) == 2 and args[1][0] == "drop":
-        # (x[drop =] has no subscript: a matrix is itself, whatever drop is, R 4.5.3)
-        if is_df(args[0][1]):
-            raise NotSupported("`[` of a data frame with drop = alone")
-        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or ()) and "levels" not in args[0][1].attrs:
-            return args[0][1]
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
     from .mat import dims
     from .factors import is_factor
     if is_factor(args[0][1]) and dims(args[0][1]) is None:
         return _index_factor(sess, call, args)
-    drop = None
-    if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
-        # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
-        # keeps only the levels its elements use.  Only the first drop = is the argument: a second is a subscript,
-        # so c(10, 20)[2, drop = FALSE, drop = TRUE] has too many dimensions, R 4.5.3)
-        at = next(k for k, (name, _) in enumerate(args) if k and name == "drop")
-        args = args[:at] + args[at + 1:]
-        # (a plain vector or a list ignores drop =, whatever it is: c(20)[drop = 1] is 20)
-        # (x[, drop =]: the empty subscript left is the whole vector)
-        if len(args) == 2 and args[1][1] is MISSING:
-            args = args[:1]
+    args = _without_drop(args, call)
     if len(args) > 2:
         x = args[0][1]
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
@@ -142,8 +126,8 @@ def index(sess, call, args):
                 if dims(b) is not None:
                     return _matrix_index(b, args[1:], call)
             raise NotSupported("indexing an array")
-        if x is NULL and all(v is MISSING or isinstance(v, RVector) for _, v in args[1:]):
-            # (NULL[1, 1] is NULL, R 4.5.3)
+        if x is NULL and all(v is MISSING or v is NULL or isinstance(v, RVector) for _, v in args[1:]):
+            # (NULL[1, 1] and NULL[NULL, 1] are NULL, R 4.5.3)
             return NULL
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
@@ -199,9 +183,35 @@ def index(sess, call, args):
         return RVector(x.type, data)
 
 
-# R's `[.factor` (R 4.5.3, checked as a black box), step by step: its arguments are matched (drop = once, x = would
-# name the factor itself); the codes are picked (`[.default`'s errors); codes that aren't integers are an invalid
-# object; drop is read; then the levels are remade (codes past them are a malformed factor).
+def _without_drop(args, call):
+    """`[`'s arguments without drop = when at most one subscript is left, where it changes nothing (base/Extract.html:
+    "relevant for matrices and arrays").  The first argument named drop isn't a subscript and its value isn't read: a
+    string, a list, NULL, NA and an empty one all give x[2] (drop-any-value).  A later one is a subscript like any
+    other: x[drop = FALSE, drop = 2] is x[2], x[2, drop = 1, drop = 2] has two subscripts (drop-repeated).  Two or more
+    subscripts keep it for the matrix functions, and a vector's error is the same with it."""
+    at = [k for k, (name, _) in enumerate(args) if k and name == "drop"]
+    if not at:
+        return args
+    x = args[0][1]
+    if len(at) > 1:
+        for cls in ("Date", "difftime"):
+            if has_class(x, cls):
+                # (a Date's and a difftime's drop = is given once: drop-date, drop-difftime)
+                raise RError('formal argument "drop" matched by multiple actual arguments')
+    rest = args[:at[0]] + args[at[0] + 1:]
+    if len(rest) > 2:
+        # (a vector's second subscript is the error whatever drop = is: x[1, 2, drop = TRUE])
+        return args
+    return rest
+
+
+def preflight_index(call, plan):
+    """A repeated drop = is an ordinary subscript of a vector but a matching error of a factor or a Date, before any of
+    its values runs (drop-factor-duplicate-unforced-effect).  Which one it is shows only
+    when x is known, so values other than constants are refused before anything runs."""
+    if len(call.args) > 2 and sum(name == "drop" for name, _ in call.args) > 1 and any(
+            not (v is MISSING or v is NULL or isinstance(v, RVector)) for _, v in call.args[1:]):
+        raise NotSupported("`[` with drop = given twice and values that must be computed")
 
 
 def _index_factor(sess, call, args):
