@@ -531,13 +531,17 @@ async function restore(argv: string[]) {
   try {
     const store = openStore(from!, { endpoint: arg(argv, "s3-endpoint"), loopbackDrill: argv.includes("--loopback-drill") });
     await selfTest();
-    const key = await readKey(keyAt!);
+    const key = await readKey(keyAt!).catch((e) => {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === "EACCES" || code === "EPERM") die(`the key at ${keyAt} can't be read by this user (${code}): pass it on standard input instead, with --key -`);
+      throw e;
+    });
     const known = new Set<string>();
     for (const l of ["share", "selfhost", "site"] as const) for (const m of await migrationsOf(l)) known.add(`${l}/${m.name}`);
     const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: known });
     console.log(`${r.record.drill ? "DRILL backup: " : ""}Restored ${r.record.id} (made ${r.record.created}) into ${resolve(into!)}: ${r.files} files.\nEvery session and pending sign-in was ended (${r.sessionsEnded}), every account's generation advanced, and the site's session, control and file-link signing keys replaced: everyone, ${r.accounts} account(s), signs in again, and signed file links from before no longer work.\nStart it with: sagebrush-server serve --data ${resolve(into!)}`);
   } catch (e) {
-    if (e instanceof BackupError || (e as Error).name === "S3Error" || (e as NodeJS.ErrnoException).code === "ENOENT") die((e as Error).message);
+    if (e instanceof BackupError || (e as Error).name === "S3Error" || ["ENOENT", "EACCES", "EPERM"].includes((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
     throw e;
   }
 }
