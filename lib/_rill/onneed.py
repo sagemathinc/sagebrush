@@ -1,7 +1,8 @@
 """Builtins that are closures in R and evaluate each argument where their body first reads it (eval.PROMISED_ARGS gives
-them their arguments as promises): setdiff(NULL, stop("y")) is NULL, R 4.5.3."""
+them their arguments as promises): setdiff(NULL, stop("y")) is NULL, combn(4, 5, stop("f"))
+is "n < m", R 4.5.3."""
 
-from .eval import Callback, NotSupported, RError
+from .eval import Callback, NotSupported, RError, _condition
 from .values import MISSING, user_marked
 
 
@@ -32,3 +33,10 @@ def needed(given, formal, name, call, own=False):
     if p is MISSING:
         raise RError('argument "%s" is missing, with no default' % formal, call)
     return (yield from value(p, name, own))
+
+
+def flag(call, given, formal, name, default):
+    """given[formal] as if () takes it, or default when it isn't given."""
+    if formal not in given:
+        return default
+    return _condition((yield from value(given[formal], name)), call)

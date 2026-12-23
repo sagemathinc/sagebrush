@@ -1,0 +1,745 @@
+{
+ "cases": [
+  {
+   "id": "tri-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    1\n[2,]    2    2    2\n[1] \"integer\"\n[1] \"matrix\" \"array\" \n$dim\n[1] 2 3\n\n"
+  },
+  {
+   "id": "tri-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n[1] \"integer\"\n[1] \"matrix\" \"array\" \n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: \n[1] \"factor\"\ncharacter(0)\n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 0 3\n\n"
+  },
+  {
+   "id": "tri-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "tri-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "tri-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    2    2\n[1] \"integer\"\n[1] \"matrix\" \"array\" \n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "tri-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "tri-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "tri-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: \n[1] \"factor\"\ncharacter(0)\n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 0 0\n\n"
+  },
+  {
+   "id": "tri-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 1    1   \n[2,] 2    2   \n[3,] 3    3   \nLevels: 1 2 3\n[1] \"factor\"\n[1] \"1\" \"2\" \"3\"\n$levels\n[1] \"1\" \"2\" \"3\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 3 2\n\n"
+  },
+  {
+   "id": "tri-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    1    2\n[1] \"integer\"\n[1] \"matrix\" \"array\" \n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] x    y   \n[2,] x    y   \nLevels: x y\n[1] \"factor\"\n[1] \"x\" \"y\"\n$levels\n[1] \"x\" \"y\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] p    q   \n[2,] p    q   \nLevels: p q\n[1] \"factor\"\n[1] \"p\" \"q\"\n$levels\n[1] \"p\" \"q\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] 1    2    3   \n[2,] 1    2    3   \n[3,] 1    2    3   \nLevels: 1 2 3\n[1] \"factor\"\n[1] \"1\" \"2\" \"3\"\n$levels\n[1] \"1\" \"2\" \"3\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 3 3\n\n"
+  },
+  {
+   "id": "tri-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "tri-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    1    2\n[1] \"integer\"\n[1] \"matrix\" \"array\" \n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] a    b   \n[2,] a    b   \nLevels: a b\n[1] \"factor\"\n[1] \"a\" \"b\"\n$levels\n[1] \"a\" \"b\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "tri-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "tri-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \n[1,]\n[2,]\n[3,]\n[1] \"integer\"\n[1] \"matrix\" \"array\" \n$dim\n[1] 3 0\n\n"
+  },
+  {
+   "id": "tri-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<0 x 0 matrix>\n[1] \"integer\"\n[1] \"matrix\" \"array\" \n$dim\n[1] 0 0\n\n"
+  },
+  {
+   "id": "tri-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: \n[1] \"factor\"\ncharacter(0)\n$levels\ncharacter(0)\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 0 0\n\n"
+  },
+  {
+   "id": "tri-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] 1   \n[2,] 1   \nLevels: 1\n[1] \"factor\"\n[1] \"1\"\n$levels\n[1] \"1\"\n\n$class\n[1] \"factor\"\n\n$dim\n[1] 2 1\n\n"
+  },
+  {
+   "id": "tri-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'col' \n"
+  },
+  {
+   "id": "tri-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
+  },
+  {
+   "id": "tri-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "tri-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n"
+  },
+  {
+   "id": "tri-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n[4,] FALSE\n[5,] FALSE\n[6,] FALSE\n[7,] FALSE\n[8,] FALSE\n[1] \"logical\"\n$dim\n[1] 8 1\n\n"
+  },
+  {
+   "id": "tri-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2] [,3]\n[1,]  TRUE  TRUE TRUE\n[2,] FALSE  TRUE TRUE\n[3,] FALSE FALSE TRUE\n"
+  },
+  {
+   "id": "tri-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n[1] \"logical\"\n$dim\n[1] 3 1\n\n"
+  },
+  {
+   "id": "tri-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,]  TRUE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "tri-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE TRUE\n"
+  },
+  {
+   "id": "tri-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,] FALSE FALSE\n[1] \"logical\"\n$dim\n[1] 2 2\n\n"
+  },
+  {
+   "id": "tri-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE TRUE\n"
+  },
+  {
+   "id": "tri-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n[1] \"logical\"\n$dim\n[1] 3 1\n\n"
+  },
+  {
+   "id": "tri-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[1] \"logical\"\n$dim\n[1] 1 1\n\n"
+  },
+  {
+   "id": "tri-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "tri-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[1] \"logical\"\n$dim\n[1] 2 1\n\n"
+  },
+  {
+   "id": "tri-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,]  TRUE\n[2,] FALSE\n"
+  },
+  {
+   "id": "tri-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[1] \"logical\"\n$dim\n[1] 1 1\n\n"
+  },
+  {
+   "id": "tri-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<0 x 0 matrix>\n[1] \"logical\"\n$dim\n[1] 0 0\n\n"
+  },
+  {
+   "id": "tri-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[1] \"logical\"\n$dim\n[1] 2 1\n\n"
+  },
+  {
+   "id": "tri-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,] FALSE FALSE\n[3,] FALSE FALSE\n[1] \"logical\"\n$dim\n[1] 3 2\n\n"
+  },
+  {
+   "id": "tri-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,]  TRUE  TRUE\n[2,] FALSE  TRUE\n[3,] FALSE FALSE\n"
+  },
+  {
+   "id": "tri-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2] [,3]\n[1,]  TRUE  TRUE TRUE\n[2,] FALSE  TRUE TRUE\n[3,] FALSE FALSE TRUE\n"
+  },
+  {
+   "id": "tri-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 7 8\n"
+  },
+  {
+   "id": "tri-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    0    0\n[2,]    2    5    0\n[3,]    3    6    9\n"
+  },
+  {
+   "id": "tri-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]  [,3]\n[1,] FALSE FALSE FALSE\n[2,]  TRUE FALSE FALSE\n[1] \"logical\"\n$dim\n[1] 2 3\n\n"
+  },
+  {
+   "id": "tri-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n[2,] TRUE\n[3,] TRUE\n[4,] TRUE\n[5,] TRUE\n[6,] TRUE\n[7,] TRUE\n[8,] TRUE\n"
+  },
+  {
+   "id": "tri-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]  [,3]\n[1,] FALSE FALSE FALSE\n[2,]  TRUE FALSE FALSE\n[3,]  TRUE  TRUE FALSE\n[1] \"logical\"\n$dim\n[1] 3 3\n\n"
+  },
+  {
+   "id": "tri-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n[2,] TRUE\n[3,] TRUE\n"
+  },
+  {
+   "id": "tri-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n[2,] TRUE\n[3,] TRUE\n"
+  },
+  {
+   "id": "tri-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2]\n[1,] TRUE FALSE\n[2,] TRUE  TRUE\n"
+  },
+  {
+   "id": "tri-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2]\n[1,] TRUE FALSE\n[2,] TRUE  TRUE\n"
+  },
+  {
+   "id": "tri-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n[2,] TRUE\n[3,] TRUE\n"
+  },
+  {
+   "id": "tri-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[1] \"logical\"\n$dim\n[1] 1 1\n\n"
+  },
+  {
+   "id": "tri-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n"
+  },
+  {
+   "id": "tri-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[1] \"logical\"\n$dim\n[1] 1 1\n\n"
+  },
+  {
+   "id": "tri-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n"
+  },
+  {
+   "id": "tri-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n"
+  },
+  {
+   "id": "tri-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<0 x 0 matrix>\n"
+  },
+  {
+   "id": "tri-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] TRUE\n[2,] TRUE\n"
+  },
+  {
+   "id": "tri-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,] FALSE FALSE\n[2,]  TRUE FALSE\n[3,]  TRUE  TRUE\n[1] \"logical\"\n$dim\n[1] 3 2\n\n"
+  },
+  {
+   "id": "tri-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]  [,2]\n[1,] TRUE FALSE\n[2,] TRUE  TRUE\n[3,] TRUE  TRUE\n"
+  },
+  {
+   "id": "tri-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \n"
+  },
+  {
+   "id": "tri-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "tri-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 6\n"
+  },
+  {
+   "id": "tri-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    4    7\n[2,]    0    5    8\n[3,]    0    0    9\n"
+  },
+  {
+   "id": "tri-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    4    7\n[2,]   NA    5    8\n[3,]   NA   NA    9\n"
+  },
+  {
+   "id": "tri-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "tri-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "tri-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f x      [,1] [,2]\n[1,] 1    1   \n[2,] 2    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "tri-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "tri-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b \n"
+  },
+  {
+   "id": "tri-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f x      [,1] [,2]\n[1,] 1    2   \n[2,] 1    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "tri-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "tri-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "tri-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x d       [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE TRUE\n"
+  },
+  {
+   "id": "tri-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "tri-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "tri-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n"
+  },
+  {
+   "id": "tri-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x d      [,1]  [,2]\n[1,] TRUE FALSE\n[2,] TRUE  TRUE\n"
+  },
+  {
+   "id": "tri-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data' must be of a vector type, was 'NULL' \n"
+  },
+  {
+   "id": "tri-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "tri-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] a    a   \n[2,] a    a   \nLevels: a\n"
+  },
+  {
+   "id": "tri-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] b    b   \n[2,] a    a   \nLevels: b a\n     [,1] [,2]\n[1,] 1    2   \n[2,] 1    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "tri-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] z   \n[2,] y   \nLevels: z y\n     [,1] [,2]\n[1,] q    p   \n[2,] q    p   \nLevels: q p\n"
+  },
+  {
+   "id": "tri-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] 1    1    1   \n[2,] 2    2    2   \nLevels: 1 2\n"
+  },
+  {
+   "id": "tri-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10] [,11] [,12]\n[1,]    1    2    3    4    5    6    7    8    9    10    11    12\n[2,]    1    2    3    4    5    6    7    8    9    10    11    12\n"
+  },
+  {
+   "id": "tri-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "tri-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n"
+  },
+  {
+   "id": "tri-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n"
+  },
+  {
+   "id": "tri-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n"
+  },
+  {
+   "id": "tri-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "tri-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    2    0\n"
+  },
+  {
+   "id": "tri-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p q\na 1 0\nb 2 0\n"
+  },
+  {
+   "id": "tri-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]   NA    3\n[2,]    2   NA\n"
+  },
+  {
+   "id": "tri-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    9\n[2,]    2    4\n"
+  },
+  {
+   "id": "tri-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n"
+  },
+  {
+   "id": "tri-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "tri-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "tri-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,]  TRUE FALSE\n[2,] FALSE  TRUE\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n     [,1] [,2]\n[1,]    0    1\n[2,]    1    0\n     [,1] [,2]\n[1,]   11   21\n[2,]   12   22\n"
+  },
+  {
+   "id": "tri-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    0    7\n[2,]    0    5    0\n[3,]    3    0    9\n"
+  },
+  {
+   "id": "tri-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] NA\n[1] NA NA NA NA\n[1]  1 NA\nnumeric(0)\n[1] 2 3 4\nnumeric(0)\n[1] 2 3\n"
+  },
+  {
+   "id": "tri-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n[1] 1 3\n[1]  1 NA  4 NA NA\n"
+  },
+  {
+   "id": "tri-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA NA\n[1] \"integer\"\n"
+  },
+  {
+   "id": "tri-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n  p q\na 1 3\nb 2 4\n"
+  },
+  {
+   "id": "tri-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "subscript out of bounds \n"
+  },
+  {
+   "id": "tri-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "negative values are not allowed in a matrix subscript \n"
+  },
+  {
+   "id": "tri-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1] 1 2 3 4\n[1] 1 2 3\n[1] 1 2\nsubscript out of bounds \n"
+  },
+  {
+   "id": "tri-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1 2 4\n[1] 3 5 7\n"
+  },
+  {
+   "id": "tri-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "incorrect number of dimensions \n"
+  },
+  {
+   "id": "tri-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\nnumeric(0)\nnumeric(0)\n[1] 2\n[1] 2 1\n"
+  },
+  {
+   "id": "tri-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 10 11 12\n[1] 10 11 12\n[1] 9\n, , 1\n\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]    2    4    6\n\n, , 2\n\n     [,1] [,2] [,3]\n[1,]    7    9   11\n[2,]    8   10   12\n\n[1] 1 2\n"
+  },
+  {
+   "id": "tri-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] 5\n[1] 2 3 4\n[1] 4\n[1] 4\n[1] 4 3 2 1\n"
+  },
+  {
+   "id": "tri-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.2402  0.2153  0.8963\n[1] TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "tri-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "subscript out of bounds \n"
+  },
+  {
+   "id": "tri-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "subscript out of bounds \n"
+  },
+  {
+   "id": "tri-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    2    4\n     [,1] [,2]\n[1,]    1    0\n[2,]    7    4\n     [,1] [,2]\n[1,]    1    0\n[2,]    7    2\n"
+  },
+  {
+   "id": "tri-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  p  q\na 1 NA\nb 2  4\n  p q\na 1 0\nb 2 4\n"
+  },
+  {
+   "id": "tri-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1000000000          0\n[1]          0 1000000000\n[1] 1000000000          0\n[1]          0 1000000000\n"
+  },
+  {
+   "id": "tri-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1000000000          0\n[1]          0 1000000000\n"
+  }
+ ],
+ "file": "rill-tests/tri/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -987,6 +987,10 @@ def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     # (quote and right are None where they aren't given: a data frame's defaults are FALSE and TRUE, a vector's TRUE and
     # FALSE, R 4.5.3)
+    if len(args) > 1 and any(name == "x" and isinstance(a, RList) and a.attrs and "class" in a.attrs
+                             and "rle" in a.attrs["class"].data for name, a in args):
+        from .runs import print_rle
+        return print_rle(sess, args)
     v, digits, width, max_print, quote, right, na, gap = NULL, None, None, None, None, None, None, 1
     method = Lang(sym("print.default"), written_args(call))
     # (print(df) alone has nothing to check, and loads nothing)
@@ -1392,7 +1396,8 @@ def _print_factor(sess, v, opts, right=False):
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
         err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
-    if "dim" in v.attrs:
+    if "dim" in v.attrs and v.data:
+        # (one without elements prints as an empty factor)
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
         # levels, R 4.5.3)
         from .mat import dims, print_matrix
@@ -1941,6 +1946,14 @@ def _lazy(module, name):
             from .setnames import ENTRIES
         elif module == "noquote":
             from .noquote import ENTRIES
+        elif module == "tri":
+            from .tri import ENTRIES
+        elif module == "combn":
+            from .combn import ENTRIES
+        elif module == "everyday":
+            from .everyday import ENTRIES
+        elif module == "runs":
+            from .runs import ENTRIES
         elif module == "setops":
             from .setops import ENTRIES
         elif module == "subset":
@@ -2059,6 +2072,20 @@ try_ = _lazy("tries", "try")
 set_names_ = _lazy("setnames", "setNames")
 # (noquote(): noquote.py, loaded at the first call)
 noquote_ = _lazy("noquote", "noquote")
+# (tri.py, loaded at the first call)
+row_ = _lazy("tri", "row")
+col_ = _lazy("tri", "col")
+upper_tri_ = _lazy("tri", "upper.tri")
+lower_tri_ = _lazy("tri", "lower.tri")
+# (combn.py, loaded at the first call)
+combn_ = _lazy("combn", "combn")
+# (everyday.py, loaded at the first call)
+make_names_ = _lazy("everyday", "make.names")
+file_path_ = _lazy("everyday", "file.path")
+modify_list_ = _lazy("everyday", "modifyList")
+# (runs.py, loaded at the first call)
+rle_ = _lazy("runs", "rle")
+inverse_rle_ = _lazy("runs", "inverse.rle")
 # (setops.py, loaded at the first call: the set functions)
 union_ = _lazy("setops", "union")
 setdiff_ = _lazy("setops", "setdiff")
@@ -2513,7 +2540,17 @@ FORMALS = {
     "transform": Closure("_data", DOTS, required=("_data",)),
     "lengths": Closure("x", "use.names", required=("x",)),
     "setNames": Closure("object", "nm", required=("nm",)),
-    # (a missing one is an error only where it is read, after those before it: setops.py, noquote.py)
+    "file.path": Closure(DOTS, "fsep"),
+    "rle": Closure("x", required=("x",)),
+    "inverse.rle": Closure("x", DOTS, required=("x",)),
+    # (a missing one is an error only where it is read, after those before it: onneed.py)
+    "row": Closure("x", "as.factor"),
+    "col": Closure("x", "as.factor"),
+    "upper.tri": Closure("x", "diag"),
+    "lower.tri": Closure("x", "diag"),
+    "combn": Closure("x", "m", "FUN", "simplify", DOTS),
+    "make.names": Closure("names", "unique", "allow_"),
+    "modifyList": Closure("x", "val", "keep.null"),
     "noquote": Closure("obj", "right"),
     "union": Closure("x", "y"),
     "setdiff": Closure("x", "y"),
@@ -2814,6 +2851,16 @@ BUILTINS["message"] = message_
 BUILTINS["try"] = try_
 BUILTINS["setNames"] = set_names_
 BUILTINS["noquote"] = noquote_
+BUILTINS["row"] = row_
+BUILTINS["col"] = col_
+BUILTINS["upper.tri"] = upper_tri_
+BUILTINS["lower.tri"] = lower_tri_
+BUILTINS["combn"] = combn_
+BUILTINS["make.names"] = make_names_
+BUILTINS["file.path"] = file_path_
+BUILTINS["modifyList"] = modify_list_
+BUILTINS["rle"] = rle_
+BUILTINS["inverse.rle"] = inverse_rle_
 BUILTINS["union"] = union_
 BUILTINS["setdiff"] = setdiff_
 BUILTINS["intersect"] = intersect_
@@ -3324,7 +3371,7 @@ TABLE_BUILTINS = frozenset((
     "pretty", ".pretty", "nclass.Sturges",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
-    "union", "setdiff", "intersect", "is.element",
+    "union", "setdiff", "intersect", "is.element", "row", "col", "upper.tri", "lower.tri",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
     "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
@@ -3340,7 +3387,7 @@ ARRAY_BUILTINS = frozenset((
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
     "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
-    "intersect", "is.element", "noquote", "str", "identity"))
+    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
