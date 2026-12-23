@@ -3611,7 +3611,8 @@ def discretize_(nargout, args):
     if len(edges) < 2 or any(not b >= a for a, b in zip(edges, edges[1:])):
         raise _m._err("discretize: the edges must be a vector of at least two increasing values.")
     values = None
-    if rest and not _m._istext(rest[0]):
+    # (one string for one bin is a value, not an option: the options come in pairs)
+    if rest and (not _m._istext(rest[0]) or len(rest) % 2 and _m._text(rest[0]).lower() != "categorical"):
         values = rest.pop(0)
         if _m._numel(values) != len(edges) - 1:
             raise _m._err("discretize: there must be one value for each of the %d bins." % (len(edges) - 1))

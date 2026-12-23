@@ -101,6 +101,12 @@ def filter_(nargout, b, a, x, zi=None, dim=None):
             Z = Z.reshape((n - 1, R))
     cplx = any(v is not None and v.dtype.kind == "c" for v in (F, B, A, Z))
     dt = (np.complex64 if cplx else np.float32) if single else (np.complex128 if cplx else np.float64)
+    if single and A[0] != 1:
+        c = np.abs(np.concatenate([B, A]))
+        if np.any((c >= 2.0 ** 128) | (c > 0) & (c < 2.0 ** -126)):
+            # (coefficients outside single's range: divided by a(1) before they are made single)
+            with np.errstate(all="ignore"):
+                B, A = B / A[0], A / A[0]
     B, A, F = B.astype(dt), A.astype(dt), F.astype(dt)
     z = np.zeros((n - 1, R), dtype=dt) if Z is None else np.array(Z, dtype=dt)
     with np.errstate(all="ignore"):

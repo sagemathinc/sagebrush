@@ -2091,11 +2091,13 @@ def _condest_b(nargout, A, *args):
     n = d[0]
     if n == 0:
         return [0.0, np.zeros((0, 0))] if nargout > 1 else 0.0
-    At = _m.ctranspose(A)
     if type(A) is Sparse:
         norm1 = float(np.max(_group_sum(_cols(A), np.abs(_fvals(A)), A.n))) if A.pr.size else 0.0
     else:
         norm1 = float(np.max(np.sum(np.abs(_m._mat(A)), axis=0)))
+    if norm1 == 0:
+        return [_math.inf, _m._unmat(np.full((n, 1), 1.0 / n))] if nargout > 1 else _math.inf
+    At = _m.ctranspose(A)
 
     if type(A) is Sparse and n > MAX_DENSE_SOLVE:
         # (one factorization, for the solves with A and with A')
@@ -2117,9 +2119,15 @@ def _condest_b(nargout, A, *args):
         _m.warning_ = warn
     if nargout <= 1:
         return norm1 * est
-    if not np.isfinite(est) or norm1 == 0:
+    if not np.isfinite(est):
         # (singular: the direction of the smallest singular value)
-        w = np.conj(np.linalg.svd(_m._mat(full(A) if type(A) is Sparse else A))[2][-1])
+        M = _m._mat(full(A) if type(A) is Sparse else A)
+        M = _m._scale2(M, _m._extreme(M, -459, 459))
+        if M.dtype.kind == "c":
+            w = np.linalg.svd(_m._realified(M))[2][-1]
+            w = w[:n] + 1j * w[n:]
+        else:
+            w = np.linalg.svd(M)[2][-1]
     return [norm1 * est, _m._unmat((w / np.sum(np.abs(w))).reshape((-1, 1)))]
 
 
@@ -2733,7 +2741,8 @@ def find_(nargout, x, k=None, direction=None):
     out = [shaped(key % S.m + 1 if S.m else key), shaped(key // S.m + 1 if S.m else key)]
     if nargout >= 3:
         v = vals
-        out.append(_m._box(np.array(v.reshape((v.size, 1)) if row else v.reshape((1, v.size)))))
+        none = v.size == 0 and (S.m, S.n) in ((0, 0), (1, 1))
+        out.append(_m._box(np.array(v.reshape((0, 0) if none else (v.size, 1) if row else (1, v.size)))))
     return out
 
 

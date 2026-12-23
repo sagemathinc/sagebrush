@@ -1339,6 +1339,17 @@ def _pieces(pts):
     return sorted(out)
 
 
+def _narrow(pts, a, b):
+    """whether two of the points, or limits, are closer than 1e-6 of the size of the interval, or on a line without an
+    end of its points' distance from its map's origin, or 1"""
+    if _math.isfinite(a) and _math.isfinite(b):
+        size = b / 2 - a / 2
+    else:
+        at = a if _math.isfinite(a) else b if _math.isfinite(b) else 0.0
+        size = max([0.5] + [abs(w / 2 - at / 2) for w in pts])
+    return min(q / 2 - p / 2 for p, q in zip(pts, pts[1:])) < 1e-6 * size
+
+
 def _cubic_start(g):
     """the s in [0, 1] with s^2 (3 - s)/2 = g, 0 <= g <= 1, to full relative accuracy for small g"""
     s = _math.sqrt(2 * g / 3)
@@ -1350,33 +1361,63 @@ def _cubic_start(g):
     return s
 
 
-def _pieces_path(runs, sc):
-    """_gk_path's finite map on each run apart, run k on [2k, 2k + 2]: x is reckoned from the nearer end of its run, so
-    that a run of any length keeps its digits"""
-    lo = np.array([p[0] for p in runs])
-    hi = np.array([p[-1] for p in runs])
+def _runs(pts, extras):
+    """_pieces of the points; when there are several, of the points and _graded's further ones, which one change of
+    variable over a run between far apart points could not place"""
+    runs = _pieces(pts)
+    return _pieces(sorted(set(pts + extras))) if len(runs) > 1 and extras else runs
+
+
+def _pieces_path(runs, sc, below=False, above=False):
+    """(breaks, x(t), dx/dt(t)): _gk_path's finite map on each run apart, run k on [2k, 2k + 2]: x is reckoned from the
+    nearer end of its run, so that a run of any length keeps its digits, and is never rounded to an end, where the
+    integrand may be another's. below and above: a first and a last run with no end, by the map of a half line"""
+    ends = [(p[0], p[-1]) for p in runs]
+    breaks = [0.0]
+    if below:
+        ends = [(runs[0][0], runs[0][0])] + ends
+        breaks.append(2.0)
+    for run in runs:
+        k = breaks[-1]
+        h = run[-1] / 2 - run[0] / 2
+        for w in run[1:-1]:
+            breaks.append(k + _cubic_start((w - run[0]) / h) if w - run[0] <= h else k + 2 - _cubic_start((run[-1] - w) / h))
+        breaks.append(k + 2)
+    if above:
+        ends.append((runs[-1][-1], runs[-1][-1]))
+        breaks.append(breaks[-1] + 2)
+    lo, hi = (np.array([e[i] for e in ends]) for i in (0, 1))
     h = hi / 2 - lo / 2
+    last = len(ends) - 1
 
     def split(t):
         t = np.asarray(t, dtype=float)
-        k = np.clip(np.floor(t / 2), 0, len(runs) - 1).astype(int)
+        k = np.clip(np.floor(t / 2), 0, last).astype(int)
         return k, t - 2 * k
 
     def X(t):
         k, s = split(t)
         u = 2 - s
-        return np.where(s < 1, lo[k] + h[k] * (s * s * (3 - s) / 2), hi[k] - h[k] * (u * u * (3 - u) / 2))
+        with np.errstate(all="ignore"):
+            x = np.where(s < 1, lo[k] + h[k] * (s * s * (3 - s) / 2), hi[k] - h[k] * (u * u * (3 - u) / 2))
+            x = np.where((s > 0) & (s < 2), np.clip(x, np.nextafter(lo[k], hi[k]), np.nextafter(hi[k], lo[k])), x)
+            if below:
+                x = np.where(k == 0, lo[0] - (u / s) ** 2, x)
+            if above:
+                x = np.where(k == last, lo[last] + (s / u) ** 2, x)
+        return x
 
     def D(t):
         k, s = split(t)
-        return h[k] * sc * (1.5 * s * (2 - s))
-
-    def inv(w):
-        k = max(i for i in range(len(runs)) if lo[i] <= w)
-        if w - lo[k] <= h[k]:
-            return 2.0 * k + _cubic_start((w - lo[k]) / h[k])
-        return 2.0 * k + 2 - _cubic_start((hi[k] - w) / h[k])
-    return X, D, inv
+        u = 2 - s
+        with np.errstate(all="ignore"):
+            d = h[k] * sc * (1.5 * s * u)
+            if below:
+                d = np.where(k == 0, 4 * u / s ** 3, d)
+            if above:
+                d = np.where(k == last, 4 * s / u ** 3, d)
+        return d
+    return breaks, X, D
 
 
 def _gk_path(a, b, ways):
@@ -1418,15 +1459,15 @@ def _gk_path(a, b, ways):
         raise _err("Waypoints must lie strictly between the limits of integration.")
     extras = _graded([a] + ways + [b]) if ways else []
     sc = 1.0
+    pts = [w for w in [a] + ways + [b] if _math.isfinite(w)]
+    if ways and len(pts) > 1 and not (_math.isfinite(a) and _math.isfinite(b)) and _narrow(pts, a, b):
+        # (waypoints closer than the map of a line without an end can tell apart)
+        return _pieces_path(_runs(pts, extras), 1.0, not _math.isfinite(a), not _math.isfinite(b)) + (sign, (), 1.0)
     if _math.isfinite(a) and _math.isfinite(b):
         sc = 2.0 ** -10 if b / 2 - a / 2 > 1e300 else 1.0
-        runs = _pieces([a] + ways + [b])
+        runs = _runs([a] + ways + [b], extras)
         if len(runs) > 1:
-            X, D, inv = _pieces_path(runs, sc)
-            breaks = [0.0]
-            for k, run in enumerate(runs):
-                breaks += [inv(w) for w in run[1:-1]] + [2.0 * k + 2]
-            return breaks, X, D, sign, [inv(w) for w in extras], sc
+            return _pieces_path(runs, sc) + (sign, (), sc)
         # (the center and half-width by halves first, so that limits near
         # the largest double do not overflow)
         c, h = a / 2 + b / 2, b / 2 - a / 2
@@ -1597,14 +1638,33 @@ def _integrate(nargout, solver, fun, a, b, opts):
     Q = Q * sign / sc
     E = E / sc
     if short:
-        # (an interval too short to sample: left out as a break, and refused when its part of the integral could matter)
+        # (an interval too short for the method, left out as a break: the same rule on the doubles inside it, with a
+        # warning when its part of the integral matters; refused if there are none and it could)
         tol = max(atol, rtol * float(np.max(np.abs(Q))))
         for p, q in short:
+            lo, hi = _math.nextafter(p, q), _math.nextafter(q, p)
+            if lo <= hi:
+                ys = np.array([np.asarray(_m._arr(_m._call(f, [min(hi, max(lo, p + (q - p) * (1 + float(t)) / 2))]))).reshape(-1)
+                               for t in _GK_NODES])
+                part, less = (np.sum(ys * w[:, None], axis=0) * ((q - p) / 2) for w in (_GK_KRONROD, _GK_GAUSS))
+                if np.all(np.isfinite(part)):
+                    big = float(np.max(np.abs(part)))
+                    err = max(float(np.max(np.abs(part - less))), big * (q - hi) / (q - p))
+                    if big > tol:
+                        _m.warning_("%s: the points %.17g and %.17g are close together for the precision of the arithmetic. "
+                                    "Approximate bound on error is %.1e. The tolerances may not be met." % (solver, p, q, E + err))
+                    Q = Q + (part * sign if np.ndim(Q) else part[0] * sign)
+                    E = E + err
+                    continue
             at = [np.abs(np.asarray(_m._arr(_m._call(f, [v])))).reshape(-1) for v in (p, q)]
             big = max([float(v) for y in at for v in y if _math.isfinite(v)], default=_math.inf)
             if big * (q - p) > tol:
                 raise _err("%s: the points %.17g and %.17g are too close together for the integral between them to be "
                            "computed." % (solver, p, q))
+    if ways and not E and not np.any(Q) and not any(isinstance(v, complex) for v in ways) \
+            and _narrow([v for v in [min(A0, B0)] + sorted(ways) + [max(A0, B0)] if _math.isfinite(v)], min(A0, B0), max(A0, B0)):
+        _m.warning_("%s: the integrand was 0 at every point tried, and the waypoints are close together; a narrow feature "
+                    "may have been missed." % solver)
     return _finish_integral(nargout, Q, E, single, shape[0] if arrayvalued else None)
 
 

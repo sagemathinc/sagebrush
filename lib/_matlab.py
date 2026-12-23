@@ -1272,9 +1272,39 @@ def _realified(M):
     return np.vstack([np.hstack([M.real, -M.imag]), np.hstack([M.imag, M.real])])
 
 
+def _held(f, *args):
+    """f(*args) and the warnings it gave, held back for the caller to give (_give) or drop"""
+    global warning_
+    real, out = warning_, []
+    warning_ = lambda *a: out.append(a)
+    try:
+        return f(*args), out
+    finally:
+        warning_ = real
+
+
+def _give(warnings):
+    """each of the held warnings, once"""
+    for i, w in enumerate(warnings):
+        if w not in warnings[:i]:
+            warning_(*w)
+
+
+def _finite_count(M):
+    return int(np.sum(np.isfinite(M)))
+
+
+def _better(Y, X):
+    """whether to take the rescaled result Y for X, which has an Inf or NaN or is wrong: Y has more finite values, or as
+    many and no NaN"""
+    d = _finite_count(Y) - _finite_count(X)
+    return d > 0 or d == 0 and not np.any(np.isnan(Y))
+
+
 def _svals(M):
-    """the singular values of a finite real or complex matrix, largest first"""
-    k = _extreme(M, -400, 400)
+    """the singular values of a finite real or complex matrix, largest first; one whose largest entry is beyond 2^459 or
+    below 2^-459 scaled first, as LAPACK's dgesvd does"""
+    k = _extreme(M, -459, 459)
     if k:
         M = _scale2(M, k)
     s = np.linalg.svd(_realified(M), compute_uv=False)[::2] if M.dtype.kind == "c" else np.linalg.svd(M, compute_uv=False)
@@ -1287,15 +1317,39 @@ def _solve(A, B):
     m, n = A.shape
     if B.shape[0] != m:
         raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
-    if A.size and B.size:
-        # (values near the ends of the double range: the same system scaled by powers of two. A triangular A, whose
-        # substitution forms no such sums, keeps its own values, as scaling could round its smallest)
-        ka, kb = _extreme(A), _extreme(B)
-        if (ka or kb) and m == n and (not np.any(np.tril(A, -1)) or not np.any(np.triu(A, 1))):
-            ka = kb = 0
-        if (ka or kb) and np.all(np.isfinite(A)) and np.all(np.isfinite(B)):
-            return _scale2(_solve1(_scale2(A, ka) if ka else A, _scale2(B, kb) if kb else B, ka), ka - kb)
-    return _solve1(A, B)
+    if not (A.size and B.size and np.all(np.isfinite(A)) and (_extreme(A) or _extreme(B))):
+        return _solve1(A, B)
+    # (values near the ends of the double range: a right-hand side whose solution comes out Inf or NaN is solved again,
+    # by itself, with A and it scaled by powers of two; every other solution is kept, as scaling could round A's
+    # smallest values, unless the elimination overflowed without a trace: 1/Inf is 0)
+    X, notes = _held(_solve1, A, B)
+    ka = _extreme(A)
+    As = _scale2(A, ka)
+    groups = {}
+    for j in range(B.shape[1]):
+        if np.all(np.isfinite(B[:, j])):
+            kb = _extreme(B[:, j])
+            if (ka or kb) and (_finite_count(X[:, j]) < n or ka < 0 and m == n and not _solves(As, _scale2(X[:, j:j + 1], kb - ka), _scale2(B[:, j:j + 1], kb))):
+                groups.setdefault(kb, []).append(j)
+    more, again = [], False
+    for kb, js in groups.items():
+        Y, w = _held(_solve1, As, _scale2(B[:, js], kb), ka)
+        Y = _scale2(Y, ka - kb)
+        if Y.dtype != X.dtype:
+            X = X.astype(np.result_type(X.dtype, Y.dtype))
+        for i, j in enumerate(js):
+            if _better(Y[:, i], X[:, j]):
+                X[:, j] = Y[:, i]
+                again = True
+                more += w
+    _give(more if again else notes)
+    return X
+
+
+def _solves(A, X, B):
+    """whether A X is B but for rounding: each element's error a small part of what was added up for it"""
+    with np.errstate(all="ignore"):
+        return bool(np.all(np.abs(A @ X - B) <= 1e-6 * (np.abs(A) @ np.abs(X) + np.abs(B))))
 
 
 def _solve1(A, B, ka=0):
@@ -7719,7 +7773,8 @@ def _fft_call(x, args, inverse, name):
         if A.size and np.all(np.isfinite(A)):
             # (a sum that overflowed on the way: the transform of x/2^k, scaled back, is Inf only where the result is)
             k = _math.frexp(A.size)[1] + 2
-            return _box(_scale2(_farr(_fft_call1(_box(_scale2(A, -k)), args, inverse, name)), k))
+            r = _farr(r)
+            return _box(_contig(np.where(np.isfinite(r), r, _scale2(_farr(_fft_call1(_box(_scale2(A, -k)), args, inverse, name)), k))))
     return r
 
 
@@ -8843,10 +8898,24 @@ def inv_(x):
     _square(M)
     if M.size > 1 and not np.all(np.isfinite(M)):
         raise _err(_NONFINITE_SOLVE % "inv")
-    # (values near the ends of the double range: scaled by a power of two, as in _solve)
-    k = _extreme(M) if M.size > 1 and np.any(np.tril(M, -1)) and np.any(np.triu(M, 1)) else 0
-    if k:
-        M = _scale2(M, k)
+    k = _extreme(M) if M.size > 1 else 0
+    if not k:
+        return _unmat(_inv1(M))
+    # (values near the ends of the double range: again, scaled by a power of two, when the inverse isn't finite or the
+    # elimination overflowed, as in _solve)
+    Mi, notes = _held(_inv1, M)
+    done = np.all(np.isfinite(Mi))
+    if not done or k < 0 and not _solves(_scale2(M, k), _scale2(Mi, -k), np.eye(M.shape[0])):
+        S, more = _held(_inv1, _scale2(M, k))
+        S = _scale2(S, k)
+        if _better(S, Mi):
+            Mi, notes = S, more
+    _give(notes)
+    return _unmat(Mi)
+
+
+def _inv1(M):
+    """a finite square matrix' inverse, with its warnings"""
     try:
         if M.dtype.kind == "c" and M.size:
             n = M.shape[0]
@@ -8859,10 +8928,10 @@ def inv_(x):
         warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
         if M.shape == (1, 1):
             # (a zero scalar: 1/x, whose sign follows the zero's)
-            return _unmat(np.full(M.shape, _math.copysign(_math.inf, float(M[0, 0].real)), dtype=M.dtype))
-        return _unmat(np.full(M.shape, np.inf))
+            return np.full(M.shape, _math.copysign(_math.inf, float(M[0, 0].real)), dtype=M.dtype)
+        return np.full(M.shape, np.inf)
     _rcond_warning(M, Mi)
-    return _unmat(_scale2(Mi, k) if k else Mi)
+    return Mi
 
 
 def _svd_finite(M, name):
@@ -8922,7 +8991,7 @@ def pinv_(x, tol=None):
         return _canon(_contig(P.T)) if P.dtype.kind == "c" else _unmat(P)
     if M.size == 0:
         return _unmat(np.linalg.pinv(M))
-    k = _extreme(M, -400, 400)
+    k = _extreme(M, -459, 459)
     if k:
         M = _scale2(M, k)
     m, n = M.shape
@@ -8987,19 +9056,13 @@ def det_(x):
     _square(M)
     if M.size == 0:
         return 1.0
-    # (values so small that elimination would lose bits: scaled by a power of two, exactly)
-    k = max(0, _extreme(M))
-    diag, sign = _det_factors(_scale2(M, k) if k else M)
-    if not k and not np.all(np.isfinite(diag)) and np.all(np.isfinite(M)):
-        # (the elimination overflowed: again with M scaled down, by no more than its growth needs, which may round its
-        # smallest values)
-        k = -64
-        diag, sign = _det_factors(_scale2(M, k))
-    if k and np.all(diag != 0):
-        # (2^-k for each pivot, as two factors in range)
-        h = -k // 2
-        n = M.shape[0]
-        diag = np.concatenate([diag, np.full(n, _math.ldexp(1.0, h)), np.full(n, _math.ldexp(1.0, -k - h))])
+    diag, sign = _det_factors(M)
+    if not np.all(np.isfinite(diag)) and np.all(np.isfinite(M)):
+        # (the elimination overflowed: again with the columns of large values, and only those, times 2^-64, and 2^64 for
+        # each in the product)
+        k = np.where(np.max(np.abs(M), axis=0) > 2.0 ** 900, 2.0 ** -64, 1.0)
+        diag, sign = _det_factors(M * k.reshape((1, -1)))
+        diag = np.concatenate([diag, 1.0 / k])
     return _diag_product(diag, sign)
 
 
@@ -9029,7 +9092,11 @@ def _det_factors(M):
                 U[[j, p], :] = U[[p, j], :]
                 d = -d
             if j + 1 < n:
-                if abs(U[j, j]) >= 2.2250738585072014e-308:
+                if cplx and not 1e-150 < abs(U[j, j]) < 1e150:
+                    # (the pivot's squared modulus would leave the double range: both scaled by the same power of two)
+                    e = -_math.frexp(max(abs(U[j, j].real), abs(U[j, j].imag)))[1]
+                    l = _scale2(U[j + 1:, j], e) / _scale2(U[j:j + 1, j], e)
+                elif abs(U[j, j]) >= 2.2250738585072014e-308:
                     l = U[j + 1:, j] * (1.0 / U[j, j])
                 else:
                     l = U[j + 1:, j] / U[j, j]
@@ -9044,6 +9111,14 @@ def rank_(x, tol=None):
         return 0.0
     s = _svals(M)
     return float(_svd_count(s, M.shape, _float_class(x), tol))
+
+
+def _root(t, p):
+    """t^(1/p), Inf where that overflows"""
+    try:
+        return float(t ** (1 / p))
+    except OverflowError:
+        return _math.inf
 
 
 @_bs("norm")
@@ -9088,12 +9163,12 @@ def norm_(x, p=None):
         with np.errstate(over="ignore", under="ignore"):
             t = float(np.sum(v ** pv))
         if 1e-290 < t < _math.inf or t != t:
-            return float(t ** (1 / pv))
+            return _root(t, pv)
         # (the powers leave the double range: scaled by the largest magnitude, whose own power is then 1)
         sc = float(np.max(v))
         if sc == 0 or not _math.isfinite(sc):
             return sc
-        return float(sc * np.sum((v / sc) ** pv) ** (1 / pv))
+        return sc * _root(float(np.sum((v / sc) ** pv)), pv)
     if M.size == 0:
         return 0.0
     if pv == 2:
@@ -9170,11 +9245,20 @@ def eig_(nargout, x, *args):
     A = A.astype(float)
     n = A.shape[0]
     W = None
-    # (squares of A's values must neither overflow nor underflow: A scaled by a power of two, its eigenvalues scaled
-    # back; the eigenvectors are the same)
-    ka = _extreme(A, -400, 400)
+    # (squares of values must neither overflow nor underflow: A, and B, scaled by a power of two when the largest entry
+    # is past LAPACK's bounds for it, 2^459 and 2^-459 (dgeev, dggev) or for a symmetric A 2^485 and 2^-485 (dsyev);
+    # the eigenvalues are scaled back. B's power is even, for the vectors with V'*B*V = I)
+    lim = 485 if B is None and np.array_equal(A, A.T) else 459
+    ka = _extreme(A, -lim, lim)
     if ka:
         A = _scale2(A, ka)
+    kb = 0
+    if B is not None:
+        B = B.astype(float)
+        kb = _extreme(B, -459, 459)
+        kb -= kb % 2
+        if kb:
+            B = _scale2(B, kb)
     if B is None:
         if np.array_equal(A, A.T):
             w, V = np.linalg.eigh(A)
@@ -9182,7 +9266,6 @@ def eig_(nargout, x, *args):
         else:
             w, V = np.linalg._eig(A, algo != "nobalance")
     else:
-        B = B.astype(float)
         if algo == "qz":
             raise _err("eig: the QZ algorithm is not supported in Sagebrush.")
         L = None
@@ -9198,7 +9281,7 @@ def eig_(nargout, x, *args):
             Li = np.linalg.inv(L)
             C = Li @ A @ Li.T
             w, Y = np.linalg.eigh((C + C.T) / 2)
-            V = Li.T @ Y
+            V = _scale2(Li.T @ Y, kb // 2)
             W = V
         else:
             c = np.linalg.cond(B) if n else 1.0
@@ -9214,9 +9297,9 @@ def eig_(nargout, x, *args):
         V = np.real(V)
     if nargout == 3 and W is None:
         W = _left_vectors(A, B, w, algo != "nobalance")
-    if ka:
+    if ka != kb:
         w = np.asarray(w)
-        w = _scale2(w.real, -ka) + 1j * _scale2(w.imag, -ka) if w.dtype.kind == "c" else _scale2(w, -ka)
+        w = _scale2(w.real, kb - ka) + 1j * _scale2(w.imag, kb - ka) if w.dtype.kind == "c" else _scale2(w, kb - ka)
     def out1(a):
         r = _unmat(np.asarray(a))
         return _B["single"].f(1, r) if single else r
@@ -14689,7 +14772,7 @@ def interp1_n(*args):
             R = lambda z, on: _single_values(z) if on else z
             sl = R(R(y1 - y0, v_single) / R(xk1 - xk, x_single), v_single or x_single)
             dq = R(qs - xk, q_single or x_single)
-            return R(R(sl * dq, True) + y0, True)
+            return np.where(qs == xk, y0, np.where(qs == xk1, y1, R(R(sl * dq, True) + y0, True)))
         t = (qs - xk) / (xk1 - xk)
         # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
         return np.where(qs == xk, y0, np.where(qs == xk1, y1, y0 + t * (y1 - y0)))
@@ -14705,6 +14788,13 @@ def interp1_n(*args):
                     vals = np.zeros(qs.size)
                     for i in np.flatnonzero(live):
                         vals[i] = _hermite(X, y, d, float(qs[i]), int(k[i]))
+                    if method in ("cubic", "makima"):
+                        # (at a sample point the sample, beside a NaN too)
+                        ya = np.array(y)
+                        vals = np.where(qs == xk, ya[k], np.where(qs == xk1, ya[k + 1], vals))
+                    if not np.all(np.isfinite(vals)) and np.all(np.isfinite(y)) and max(abs(t) for t in y) > 2.0 ** 900:
+                        # (a slope or a sum overflowed on the way: those again from the values over 2^8)
+                        vals = np.where(np.isfinite(vals), vals, _scale2(piecewise([t / 256 for t in y]), 8))
                     return vals
                 if V.dtype.kind == "c":
                     # (the real and imaginary parts apart: a NaN in one leaves the other)
@@ -14757,7 +14847,7 @@ def cond_n(x, p=None):
     if not np.all(np.isfinite(M)):
         return _math.nan
     if two:
-        s = _svals(_scale2(M, _extreme(M, -400, 400)))
+        s = _svals(_scale2(M, _extreme(M, -459, 459)))
         return float(s[0] / s[-1]) if s[-1] != 0 else _math.inf
     big = float(np.max(np.abs(M)))
     if big == 0:

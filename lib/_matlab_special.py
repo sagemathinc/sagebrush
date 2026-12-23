@@ -197,11 +197,11 @@ def _expint_value(v):
             return _math.inf
         elif not (_math.isfinite(v.real) and _math.isfinite(v.imag)):
             raise _err("expint: Sagebrush covers complex arguments with finite parts.")
-        elif v.real < -700 and abs(v.imag) < 1e-200:
+        elif v.real < -700 and abs(v.imag) < 1e-8:
             # (beside the cut, where the sum's rounding hides the imaginary part: E1(x) -+ i pi at x -+ 0i, and its
             # slope -e^-x/x times the distance from the axis)
             x, y = v.real, v.imag
-            slope = -x + _math.log(abs(y)) - _math.log(-x)
+            slope = -x + _math.log(abs(y)) - _math.log(-x) if y else -_math.inf
             try:
                 re = _sf._e1_1(x)
             except (ValueError, OverflowError):
