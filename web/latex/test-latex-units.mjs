@@ -2434,7 +2434,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
-// (#9164: two titles, each with its own \maketitle: each as its fields are there. Expected values are pdfLaTeX's; what
+// (#9164: two titles, each with its own \maketitle: each as its fields are there. Expected values are pdfLaTeX's, but
+//  for memoir's second note, which it marks † and lists after the first's, and llncs's date, which it doesn't print; what
 //  follows the first title is by class: a second title in beamer, memoir, KOMA's and llncs; its words as text in article,
 //  report, book and the AMS classes, whose \maketitle ends the title commands; nothing in IEEEtran and proc)
 {
@@ -2455,6 +2456,23 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const bm = R("beamer", "\\title{First}\\author{A. One}\\date{May 1}\\maketitle\\title{Second}\\maketitle\\begin{frame}\\titlepage\\end{frame}");
   const bt = [...bm.chunks.join("").matchAll(/class="title">([^<]*)<\/div><div class="author"><span class="auth">([^<]*)/g)].map((m) => m[1] + "/" + m[2]).join();
   check("two-titles-beamer-a-field-not-given-again-is-kept", bt === "First/A. One,Second/A. One,Second/A. One", bt);
+  // (what the text after one title may still give: llncs's \keywords, in its abstract; a \thanks, by class; titling, whose
+  //  \maketitle ends nothing)
+  for (const [n, c, body, want] of [
+    ["llncs-keywords", "llncs", "\\title{T}\\author{A}\\date{D}\\maketitle\\begin{abstract}Abs.\\keywords{kw1 \\and kw2}\\end{abstract}Body.", "T A D Abstract Abs. Keywords: kw1 · kw2 Body."],
+    ["llncs-subjclass", "llncs", "\\title{T}\\author{A}\\date{D}\\maketitle Body.\\subjclass[2010]{11A}", "T A D Body. Mathematics Subject Classification (2010): 11A"],
+    ["ieeetran-thanks", "IEEEtran", "\\title{T}\\author{A}\\maketitle Body.\\thanks{Funded.} More \\title{U\\thanks{q}}.", "T A Body.Funded. More ."],
+    ["tufte-thanks", "tufte-handout", "\\title{T}\\author{A}\\date{D}\\maketitle Body.\\thanks{Funded.} More.", "T A D Body. 1 More. 1 Funded."],
+    ["titling", "article", "\\usepackage{titling}\\title{First}\\author{A}\\date{D}\\maketitle One. \\title{Second}\\author{B}\\date{E}\\maketitle Two.", "First A D One. Second B E Two."],
+    ["titling-ieeetran", "IEEEtran", "\\usepackage{titling}\\title{First}\\author{A}\\maketitle One. \\title{Second}\\author{B}\\maketitle Two.", "First A One. Second B Two."],
+  ]) {
+    const [pre, rest] = body.startsWith("\\usepackage") ? ["\\usepackage{titling}\n", body.slice("\\usepackage{titling}".length)] : ["", body];
+    const w = words(new Engine().update("\\documentclass{" + c + "}\n" + pre + "\\begin{document}\n" + rest + "\n\\end{document}\n"));
+    check("after-the-title-" + n, w === want, w);
+  }
+  // (a \sage in a \thanks after memoir's title isn't printed, so it isn't counted as shown)
+  const sg = R("memoir", "\\title{T\\thanks{n}}\\author{A}\\maketitle Body.\\thanks{\\sage{5}}"), sn = R("memoir", "\\title{T\\thanks{n \\sage{5}}}\\author{A}\\maketitle Body.");
+  check("after-the-title-hidden-sage", sg.sageItems.length === 1 && sg.sageItems[0].err === "hidden" && sn.sageItems.length === 1 && sn.sageItems[0].err !== "hidden", [sg.sageItems.map((x) => x.err), sn.sageItems.map((x) => x.err)]);
   const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
 }

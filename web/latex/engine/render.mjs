@@ -608,6 +608,8 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markb
 const FNSYM = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
 const fnsym = (k) => FNSYM[k - 1] ?? String(k);
 
+// (the classes whose \maketitle leaves \thanks as it is)
+const LATE_THANKS = /^(memoir|scr(artcl|reprt|book)|llncs|acmart|paper|beamer|revtex.*|aastex.*|elsarticle)$/;
 class Renderer {
   constructor(opts) {
     this.opts = opts || {};
@@ -1046,7 +1048,12 @@ class Renderer {
     if (n.cmd === "caption") return this.caption(n, ctx, flow);
     // (\thanks: its note with the first page's notes (titleNotes), marked (TK, thanksOrder) in the order \maketitle prints
     //  them; unmarked in the AMS classes, as their output has it)
-    if (n.cmd === "thanks" && this.titleOff()) { this.walk(n.kids, ctx, flow); return; }
+    // (given in the text after the title: LaTeX's own \maketitle, and most classes', has ended \thanks, so its words are
+    //  text; tufte's is a note there; LATE_THANKS: the classes that keep it, for the next title)
+    if (n.cmd === "thanks" && (this.titleOff() || (this.titleSeen && !this.inTF && !LATE_THANKS.test(this.cls || "") && !this.loaded("pkg", "titling")))) {
+      if (/^tufte-/.test(this.cls || "")) this.footnote({ ...n, cmd: "footnote" }, ctx, flow); else this.walk(n.kids, ctx, flow);
+      return;
+    }
     if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); if (!this.ams()) flow.html("<sup>\u0001TK" + (this.meta.thanks.length - 1) + "\u0002</sup>", ctx.st); return; }
     const level = SEC_LEVEL[n.cmd], ams = this.ams() && n.runin === undefined;
     const names = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
@@ -1108,7 +1115,7 @@ class Renderer {
   // (a title field's \thanks: the field's own notes, replaced when the field is (an article's second \author), added to
   //  when it adds (amsart's))
   fieldThanks(field, fn, add = false) {
-    const k0 = this.meta.thanks.length; fn();
+    const k0 = this.meta.thanks.length, was = this.inTF; this.inTF = true; try { fn(); } finally { this.inTF = was; }
     const ks = Array.from({ length: this.meta.thanks.length - k0 }, (_, k) => k0 + k), tf = (this.meta.tf ??= {});
     tf[field] = add ? [...(tf[field] ?? []), ...ks] : ks;
     (this.meta.inField ??= new Set()); for (const k of ks) this.meta.inField.add(k);
@@ -1125,11 +1132,22 @@ class Renderer {
   titlePage() { const o = String(this.clsOpt || ""); if (this.cls === "amsbook") return true; return /\bnotitlepage\b/.test(o) ? false : /^(book|report)$/.test(this.cls || "") || /\btitlepage\b/.test(o); }
   // (a title block's place, and the title's fields as they are there: a later \title is the next \maketitle's)
   titleMark(flow) {
-    const m = this.meta; (this.titles ??= []).push({ ...m, tf: { ...m.tf }, thanks: m.thanks.slice(), sage: { ...this.metaSage } });
+    const m = this.meta; (this.titles ??= []).push({ ...m, tf: { ...m.tf }, thanks: m.thanks.slice(), sage: { ...this.metaSage, thanks: this.metaSage.thanks.slice() } });
     this.tnOut = false; flow.block("\u0001TITLE" + (this.titles.length - 1) + "\u0002");
   }
-  // (after \maketitle these classes' \title, \author, \date, \thanks and \maketitle do nothing: their words are text)
-  titleOff() { return !!this.titleSeen && /^((ext)?(article|report|book)|ams(art|proc|book))$/.test(this.cls || "article"); }
+  // (after \maketitle these classes' \title, \author, \date, \thanks and \maketitle do nothing: their words are text; titling's
+  //  \maketitle leaves them working)
+  titleOff() { return !!this.titleSeen && !this.loaded("pkg", "titling") && /^((ext)?(article|report|book)|ams(art|proc|book))$/.test(this.cls || "article"); }
+  // (\keywords and \subjclass: the title's before it (set), printed where they are written after it, as llncs's in its
+  //  abstract, \and a dot between them; acmart and beamer print none there)
+  lateWords(label, a, ctx, flow, set) {
+    const was = this.inKw; this.inKw = true;
+    try {
+      if (!this.titleSeen) set(this.inline(a, ctx));
+      else if (/^(acmart|beamer)$/.test(this.cls || "")) this.captured(() => this.inline(a, ctx));
+      else flow.block('<div class="keywords"><b>' + label + "</b> " + this.inline(a, ctx) + "</div>");
+    } finally { this.inKw = was; }
+  }
   // (the title's notes end the title's page: at the first page break or footnote flush after \maketitle, once)
   titleNotesHere(flow) { if (this.titleSeen && !this.tnOut && !this.tnHold && this.cls !== "beamer") { this.tnOut = true; const k = (this.titles?.length ?? 0) - 1; if (k >= 0 && this.titleNotes(this.titles[k])) flow.block("\u0001TN" + k + "\u0002"); } }
   flushFootnotes(flow) {
@@ -2005,8 +2023,11 @@ const CMDS = {
   curraddr: function (nodes, i, ctx) { return this.authorInfo(nodes, i, ctx, "curraddr"); },
   email: function (nodes, i, ctx) { return this.authorInfo(nodes, i, ctx, "email"); },
   urladdr: function (nodes, i, ctx) { return this.authorInfo(nodes, i, ctx, "urladdr"); },
-  keywords: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); this.meta.keywords = this.inline(a, ctx); return j; },
-  subjclass: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); this.meta.subjclass = { year: o ? esc(this.str(o).trim()) : "2020", h: this.inline(a, ctx) }; return j; },
+  keywords: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); this.lateWords("Keywords:", a, ctx, flow, (h) => { this.meta.keywords = h; }); return j; },
+  subjclass: function (nodes, i, ctx, flow) {
+    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), year = o ? esc(this.str(o).trim()) : "2020";
+    this.lateWords("Mathematics Subject Classification (" + year + "):", a, ctx, flow, (h) => { this.meta.subjclass = { year, h }; }); return j;
+  },
   date: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); this.fieldThanks("date", () => { [this.meta.date, this.metaSage.date] = this.captured(() => this.inline(a, ctx)); }); return j; },
   // (the title page (report, book, amsbook, or the titlepage option; not with notitlepage): the title's notes and the
   //  footnotes so far at its foot, then a page of its own, the text starting on the next, in its first column)
@@ -2014,7 +2035,7 @@ const CMDS = {
   //  foot; in the AMS classes at the start of the page after it, ahead of the text, as amsbook's pdfLaTeX pages have them)
   maketitle: function (nodes, i, ctx, flow) {
     // (a second one: none where the first ends them, IEEEtran's and proc's too; elsewhere its title on a page of its own)
-    if (this.titleOff() || (this.titleSeen && /^(IEEEtran|proc)$/.test(this.cls))) return i;
+    if (this.titleOff() || (this.titleSeen && !this.loaded("pkg", "titling") && /^(IEEEtran|proc)$/.test(this.cls))) return i;
     const tp = this.titlePage() && !flow.inline;
     if (tp || (this.titleSeen && !flow.inline && this.cls !== "beamer")) { flow.pageBreak(); this.col = 1; if (this.titleSeen) this.ctr.footnote = 0; }
     this.titleSeen = true; this.titleMark(flow);
@@ -2212,7 +2233,7 @@ const CMDS = {
 // (a title command after the title, in a class whose \maketitle ends them (titleOff): its words, set as text; the AMS
 //  classes' \date still takes its own, and prints nothing)
 for (const k of ["title", "author", "date", "keywords", "subjclass"]) { const f = CMDS[k]; CMDS[k] = function (nodes, i, ...a) { return this.titleOff() && !(k === "date" && this.ams()) ? i : f.call(this, nodes, i, ...a); }; }
-CMDS.and = function (nodes, i, ctx, flow) { if (!this.titleOff()) this.unk("and", flow, ctx.st); return i; };
+CMDS.and = function (nodes, i, ctx, flow) { if (this.inKw) flow.html(" · ", ctx.st); else if (!this.titleOff()) this.unk("and", flow, ctx.st); return i; };
 Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
   let j = i, o, w = null, pos = "c";
   [o, j] = this.opt(nodes, j); if (o) w = cssDim(this.str(o));
