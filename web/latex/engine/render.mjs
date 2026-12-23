@@ -1168,7 +1168,7 @@ class Renderer {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
         [o, j] = this.opt(n.kids, j); [o, j] = this.opt(n.kids, j);
-        const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%";
+        const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%"; c2.box = [this.str(w), ctx.box];
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.walk(n.kids.slice(j2 + 1), c2, flow); flow.close(b); return;
       }

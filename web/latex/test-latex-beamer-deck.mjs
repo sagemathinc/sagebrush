@@ -178,24 +178,32 @@ const html = (r) => r.chunks.join("");
   const plus = row("<+->[T]", two, "\\uncover<+->{After}");
   check(plus.includes('class="bcols ov" data-ov="1-"') && plus.includes('data-ov="2-" data-ovm="uncover">After'), "columns<+->: one step, the next + the next", plus.slice(plus.indexOf("bcols")));
   check(!row("<alert@2>").includes('class="bcols ov"'), "columns<alert@2>: the row on every step", at(row("<alert@2>")));
-  // (the row's width, its columns' shares of it; a length a share too, of 16:9's 140 mm, or of the column the row is in)
-  const wid = (o, body) => [...row(o, body).matchAll(/class="(bcols|minipage)[^"]*"(?: style="width:([\d.]+(?:%|em|pt)))?/g)].map((x) => (x[1] === "bcols" ? "row" : "") + (x[2] ?? "")).join(" ");
+  // (the row's width, its columns' shares of it; a length a share of the slide's width: 2 cm of 16:9's 140 mm of text)
+  const wid = (o, body) => [...row(o, body).matchAll(/class="(bcols|minipage)[^"]*"(?: style="width:([\d.]+(?:%|cqw|pt)))?/g)].map((x) => (x[1] === "bcols" ? "row" : "") + (x[2] ?? "")).join(" ");
   const cm = (a, b) => "\\begin{column}{" + a + "}A\\end{column}\\begin{column}{" + b + "}B\\end{column}";
   const is = (o, body, want, what) => check(wid(o, body) === want, what, [wid(o, body), want]);
   is("[onlytextwidth]", two, "row100.000% 30.000% 30.000%", "onlytextwidth: the text's width");
   is("[T,totalwidth=.8\\textwidth]", two, "row80.000% 37.500% 37.500%", "totalwidth: a share of the text's width");
   is("[totalwidth=1.1\\textwidth]", two, "row110.000% 27.273% 27.273%", "totalwidth: past the text's width");
-  is("[totalwidth=5cm]", cm("2cm", "2cm"), "row35.713% 40.004% 40.004%", "totalwidth: a length, the columns' too, in proportion at any size");
+  is("[totalwidth=5cm]", cm("2cm", "2cm"), "row33.808cqw 13.524cqw 13.524cqw", "totalwidth: a length, the columns' too, in proportion at any size");
   is("[onlytextwidth,totalwidth=.8\\textwidth]", two, "row80.000% 37.500% 37.500%", "the last of the two wins: totalwidth");
   is("[totalwidth=.8\\textwidth,onlytextwidth]", two, "row100.000% 30.000% 30.000%", "the last of the two wins: onlytextwidth");
-  is("[onlytextwidth]", cm("6em", "8em"), "row100.000% 16.486% 21.981%", "columns in em: a share too, of the type size (Computer Modern Sans at 11pt)");
+  is("[onlytextwidth]", cm("6em", "8em"), "row100.000% 15.606cqw 20.808cqw", "columns in em: a share too, of the type size (Computer Modern Sans at 11pt)");
   is("[T]", cm("2cm", ".3\\textwidth"), "row 56.91pt 30.00%", "no width given: the columns as they were");
-  // (a row in a row: a length is a share of the column it is in; each row's own width, the outer's kept after it)
+  // (a row in a row: a length is the same share of the slide; each row's own width, the outer's kept after it)
   for (const [x, y] of [["\\begin{column}{.5\\textwidth}", "\\end{column}\\begin{column}{.4\\textwidth}Z\\end{column}"], ["\\column{.5\\textwidth}", "\\column{.4\\textwidth}Z"]]) {
-    is("[onlytextwidth]", x + "\\begin{columns}[totalwidth=.8\\textwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row80.000% 24.998% 37.500% 40.000%", "a row in a row, both with a width");
-    is("", x + "\\begin{columns}[onlytextwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row 50.00% row100.000% 19.998% 30.000% 40.00%", "a row with a width in one without");
+    is("[onlytextwidth]", x + "\\begin{columns}[totalwidth=.8\\textwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row80.000% 9.465cqw 37.500% 40.000%", "a row in a row, both with a width");
+    is("", x + "\\begin{columns}[onlytextwidth]" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row 50.00% row100.000% 9.465cqw 30.000% 40.00%", "a row with a width in one without");
     is("[onlytextwidth]", x + "\\begin{columns}" + cm("1.4cm", ".3\\textwidth") + "\\end{columns}" + y, "row100.000% 50.000% row 39.83pt 30.00% 40.000%", "a row without a width in one with");
   }
+  // (a row with a length: its columns' parts are of what the row is in, a minipage or a column, one of no width too)
+  const inner = (x) => [...html(deck("", "\\begin{frame}" + x + "\\end{frame}")).matchAll(/style="width:([\d.]+(?:%|cqw|pt))/g)].map((m) => m[1]).join(" ");
+  const of5 = "\\begin{columns}[totalwidth=5cm]" + cm(".4\\textwidth", "1cm") + "\\end{columns}", mini = (x) => "\\begin{minipage}{.5\\textwidth}" + x + "\\end{minipage}";
+  const same = (x, want, what) => check(inner(x) === want, what, [inner(x), want]);
+  same(of5, "33.808cqw 37.866cqw 6.761cqw", "a part of the text in a row with a length");
+  same(mini(of5), "50.00% 33.808cqw 18.933cqw 6.761cqw", "a part of a minipage");
+  same("\\begin{columns}\\column{.5\\textwidth}" + mini(of5) + "\\end{columns}", "50.00% 50.00% 33.808cqw 9.466cqw 6.761cqw", "a part of a minipage in a column");
+  same("\\begin{columns}[onlytextwidth]\\column{0pt}" + of5 + "\\end{columns}", "100.000% 0.000cqw 33.808cqw 0.000cqw 6.761cqw", "a part of a column of no width");
   const sp = row("[onlytextwidth]", "\\column<only@2>{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta");
   check(/class="bcols spread" style="width:100\.000%"><span style="font-size:0"> <\/span><div class="minipage col-c ov"[^>]*>.*?<\/div><\/div><span style="font-size:0"> <\/span><div class="minipage col-c"/.test(sp), "a space of no width before each column", at(sp));
   const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));

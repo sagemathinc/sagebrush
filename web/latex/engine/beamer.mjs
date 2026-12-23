@@ -174,24 +174,28 @@ export function install(proto, CMDS, deps) {
       ctx.st.al = "";
       return [o, j, ' class="bcols' + (row ? " spread" : "") + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + '"' + (row ? ' style="width:' + row + '"' : "")];
     },
-    // The width of a row given w, or null; ctx.colCss is then its columns' style. A length is a share of the text around
-    // the row (the paper less 1 cm a side, or the column the row is in: ctx.colPart of that), so it keeps its proportion
-    // at any size of the slide. The space before a column has no width of its own: a justified line (style.ts .spread)
-    // gives it its part of the free width, and none is left where a column is not shown
+    // The width of a row given w, or null; ctx.colCss is then its columns' style. A length is a share of the slide's width
+    // (cqw), whatever the row is in: the text (the paper less 1 cm a side) is the slide less its padding (style.ts
+    // .slide-body, 1.1em a side). A part of the text around the row is a % of it, and a column's of the row's; of a row
+    // with a length, ctx.box says what the part is of (the widths of the columns and minipages around it, inmost first).
+    // The space before a column has no width of its own: a justified line (style.ts .spread) gives it its part of the
+    // free width, and none is left where a column is not shown
     columnCss(w, ctx) {
-      const text = (slidePaper(this.clsOpt)[0] - 20) * 2.84528 * (ctx.colPart ?? 1), sz = ctx.st.size === "=" ? ctx.st.inh : ctx.st.size;
-      const em = slideType(this.clsOpt) * 0.995 * (SIZE_EM[sz] ?? 1); // (Computer Modern Sans's em, at the size around the row)
-      const share = (s) => { const m = /^([\d.]+)(%|pt|em|ex)$/.exec(s); return !m ? 100 : m[2] === "%" ? +m[1] : m[1] * { pt: 1, em, ex: em * 0.444 }[m[2]] / text * 100; };
-      const f = /^\s*(\d*\.?\d*)\s*\\(?:textwidth|linewidth|columnwidth|hsize)/.exec(w ?? ""), row = w && (f ? (f[1] || 1) * 100 : share(colWidth(w)));
-      const part = ctx.colPart ?? 1;
+      const paper = slidePaper(this.clsOpt)[0], type = slideType(this.clsOpt), text = (paper - 20) * 2.84528;
+      // (Computer Modern Sans's em, at the size around the row)
+      const em = type * 0.995 * (SIZE_EM[ctx.st.size === "=" ? ctx.st.inh : ctx.st.size] ?? 1);
+      const f = /^\s*(\d*\.?\d*)\s*\\(?:textwidth|linewidth|columnwidth|hsize)/.exec(w ?? ""), row = f ? (f[1] || 1) * 100 : 0, box = ctx.box;
+      const pt = (s, of) => { const m = /^([\d.]+)(%|pt|em|ex)$/.exec(colWidth(s)) ?? [0, 100, "%"]; return m[1] * (m[2] === "%" ? around(of) / 100 : { pt: 1, em, ex: em * 0.444 }[m[2]]); };
+      const around = (b) => b ? pt(b[0], b[1]) : text;
+      const cqw = (s) => (pt(s, box) / text * (100 - 2.2 * type * 35.28 / paper)).toFixed(3) + "cqw";
       ctx.colCss = (s, c, flow) => {
-        const p = share(colWidth(s));
-        c.colPart = part * p / 100;
-        if (!row) return "width:" + colWidth(s);
+        const v = colWidth(s);
+        c.box = [s, box];
+        if (!w) return "width:" + v;
         flow.block('<span style="font-size:0"> </span>');
-        return "width:" + (p / row * 100).toFixed(3) + "%";
+        return "width:" + (row && v.endsWith("%") ? (parseFloat(v) / row * 100).toFixed(3) + "%" : cqw(s));
       };
-      return row ? row.toFixed(3) + "%" : null;
+      return w && (row ? row.toFixed(3) + "%" : cqw(w));
     },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {
