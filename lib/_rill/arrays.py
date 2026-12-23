@@ -216,7 +216,11 @@ def print_array(v, write, opts, quote=True):
     dims = v.attrs["dim"].data
     dn = v.attrs.get("dimnames")
     if dn is not None and dn.attrs and "names" in dn.attrs:
-        return None
+        if len(dims) != 1 or dn.attrs["names"].data[0] is None:
+            return None
+        if v.data and dn.data[0] is not NULL:
+            # (one extent's dimnames' own name, on a line above: tapply(x, list(k = g), sum), R 4.5.3)
+            write(dn.attrs["names"].data[0] + "\n")
     if len(dims) == 1:
         attrs = None
         if dn is not None and dn.data[0] is not NULL:

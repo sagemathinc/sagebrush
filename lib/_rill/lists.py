@@ -201,6 +201,9 @@ def dollar_list(x, call):
     """x$name for a list: the element of that name, else the one name it uniquely begins, else NULL (R's $ on a
     list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
     qr) is read as a list."""
+    if x.attrs and "dim" in x.attrs:
+        from .group import without_dim
+        x = without_dim(x)
     cls = x.attrs.get("class") if x.attrs else None
     if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr", "eigen"}):
         _only_names(x, "$", simple_list=True)

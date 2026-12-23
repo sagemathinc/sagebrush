@@ -637,6 +637,8 @@ _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a,
 
 def compare(sess, call, args, op=None):
     """A comparison; op is the operator when call names a method (Ops.Date's `<.default`(d, m))."""
+    if any(_factor_kind(v) for _, v in args):
+        return _lazy("group", "compare")(sess, call, args)
     if any(v.attrs and (has_class(v, "Date") or has_class(v, "difftime")) for _, v in args if isinstance(v, RVector)):
         from .dates import comparison
         return comparison(sess, call, args)
@@ -840,6 +842,8 @@ def _c_use_names(v):
 
 
 def combine(sess, call, args):
+    if any(_factor_kind(v) for _, v in args):
+        return _lazy("group", "c")(sess, call, args)
     if any(has_class(v, "Date") for _, v in args):
         from .dates import combine_dates
         return combine_dates(sess, call, args)
@@ -1180,6 +1184,11 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
     if type(v) is not RList and isinstance(v, RList):
         from .framecol import shown
         v = shown(sess, v)
+    if isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and (isinstance(v, RList) or "call" in v.attrs):
+        # (by()'s value, and a list of one dimension: group.py)
+        from .group import print_grouped
+        if print_grouped(sess, v, digits):
+            return
     if frames.is_df(v):
         # (only the rows print() shows are formatted and reserved: past max.print, print_head's)
         v, omitted = frames.print_head(v, sess.options["max.print"])
@@ -1187,7 +1196,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts, omitted, bool(quote), right is not False)
         return
-    quote = quote is not False
+    quote_given, quote = quote, quote is not False
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "warnings" in v.attrs["class"].data:
         from .warnings import print_warnings
         print_warnings(sess, v)
@@ -1205,7 +1214,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        _print_list(sess, v, opts, limit, bool(right))
+        _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right))
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1369,12 +1378,28 @@ def _print_factor(sess, v, opts, right=False):
         fmt.print_factor(labels, line, ordered, names.data if names is not None else None, sess.write_out, opts, right)
 
 
-def _print_list(sess, v, opts, limit, right=False):
+def _own_print(e):
+    """Whether e, a list's element, prints by the print method of its class, or as code: print(e)'s output."""
+    from .eval import is_language
+    return bool(getattr(e, "attrs", None)) and "class" in e.attrs or is_language(e)
+
+
+def _print_element(sess, e, given):
+    """Print e, a list's element with a class or code, as print() does with the arguments the list's print was given."""
+    digits, width, max_print, quote, right = given
+    if max_print is not None or right is not None or quote is not None and not (quote and frames.is_df(e)):
+        raise NotSupported("print() of a list holding this value with these arguments")
+    print_value(sess, e, digits, width, quote=quote)
+
+
+def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
-    with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
+    with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks
+    (nesting is as deep as the evaluator allows).  An element with a class prints as print() prints it, given the
+    arguments the list's print got; it is printed once to nowhere first, so what Rill refuses comes before any output."""
     write = sess.write_out
     cls = v.attrs.get("class") if v.attrs else None
     if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) == ["histogram"]:
@@ -1393,7 +1418,13 @@ def _print_list(sess, v, opts, limit, right=False):
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
-            if isinstance(e, RList):
+            if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
+                sess.write_out = _nowhere
+                try:
+                    _print_element(sess, e, given)
+                finally:
+                    sess.write_out = write
+            elif isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
                 pass
@@ -1409,7 +1440,11 @@ def _print_list(sess, v, opts, limit, right=False):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(sess, v, opts, limit, right)
+        _write_list(sess, v, opts, limit, right, given)
+
+
+def _nowhere(text):
+    pass
 
 
 def _printable_list_leaf(v):
@@ -1423,6 +1458,9 @@ def _printable_list_leaf(v):
         from .dates import is_time
         return is_time(v)
     from .mat import dims
+    if set(v.attrs) == {"dim", "dimnames"} and len(v.attrs["dim"]) == 1:
+        from .group import printable_extent
+        return printable_extent(v)
     return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
@@ -1448,22 +1486,26 @@ def _list_tag(nm, i):
     return "$" + (nm if fmt.syntactic(nm) else "`" + fmt.escape_string(nm, "") + "`")
 
 
-def _write_list(sess, v, opts, limit, right=False):
+def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
     write = sess.write_out
-    frames = [(v, "", 0)]
-    while frames:
-        x, prefix, i = frames.pop()
+    levels = [(v, "", 0)]
+    while levels:
+        x, prefix, i = levels.pop()
         if i >= len(x.data):
-            if frames:
+            if levels:
                 write("\n")
             continue
-        frames.append((x, prefix, i + 1))
+        levels.append((x, prefix, i + 1))
         names = lists.names_of(x)
         tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
         write(tag + "\n")
         e = x.data[i]
+        if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
+            _print_element(sess, e, given)
+            write("\n")
+            continue
         if isinstance(e, RList) and e.data:
-            frames.append((e, tag, 0))
+            levels.append((e, tag, 0))
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
@@ -1877,6 +1919,8 @@ def _lazy(module, name):
             from .rng import ENTRIES
         elif module == "textfns":
             from .textfns import ENTRIES
+        elif module == "group":
+            from .group import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -2157,6 +2201,16 @@ parent_frame_ = _lazy("envs", "parent.frame")
 nargs_ = _lazy("envs", "nargs")
 as_list_ = _lazy("envs", "as.list")
 eapply_ = _lazy("envs", "eapply")
+split_ = _lazy("group", "split")
+unsplit_ = _lazy("group", "unsplit")
+tapply_ = _lazy("group", "tapply")
+by_ = _lazy("group", "by")
+ave_ = _lazy("group", "ave")
+rowsum_ = _lazy("group", "rowsum")
+interaction_ = _lazy("group", "interaction")
+relevel_ = _lazy("group", "relevel")
+add_na_ = _lazy("group", "addNA")
+levels_assign_ = _lazy("group", "levels<-")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -2295,6 +2349,16 @@ FORMALS = {
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
+    # (grouping, group.py: no argument is required here, as each method's own error names it)
+    "split": Closure("x", "f", "drop", "sep", "lex.order", DOTS),
+    "unsplit": Closure("value", "f", "drop"),
+    "tapply": Closure("X", "INDEX", "FUN", DOTS, "default", "simplify"),
+    "by": Closure("data", "INDICES", "FUN", DOTS, "simplify"),
+    "ave": Closure("x", DOTS, "FUN"),
+    "rowsum": Closure("x", "group", "reorder", "na.rm", DOTS),
+    "interaction": Closure(DOTS, "drop", "sep", "lex.order"),
+    "relevel": Closure("x", "ref", DOTS),
+    "addNA": Closure("x", "ifany"),
     "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
@@ -2712,6 +2776,17 @@ BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
 BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
+# grouping (group.py)
+BUILTINS["split"] = split_
+BUILTINS["unsplit"] = unsplit_
+BUILTINS["tapply"] = tapply_
+BUILTINS["by"] = by_
+BUILTINS["ave"] = ave_
+BUILTINS["rowsum"] = rowsum_
+BUILTINS["interaction"] = interaction_
+BUILTINS["relevel"] = relevel_
+BUILTINS["addNA"] = add_na_
+BUILTINS["levels<-"] = levels_assign_
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
 BUILTINS["gl"] = gl_

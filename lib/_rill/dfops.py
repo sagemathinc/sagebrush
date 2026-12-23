@@ -11,7 +11,7 @@ import contextlib
 import math
 
 from . import fmt, mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, method_call
 from .factors import is_factor, labels_of, levels_of, make
 from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _take, is_df,
                      make_df, make_unique, nrow_of)
@@ -837,7 +837,8 @@ def _need_numbers(message):
 
 
 def _mean(sess, name, f, e, args):
-    return f(sess, e, [(args[0][0], RList([]))] + args[1:])
+    sess.warn("argument is not numeric or logical: returning NA", method_call(e, "mean.default"))
+    return RVector("double", [None])
 
 
 def _var(sess, name, f, e, args):

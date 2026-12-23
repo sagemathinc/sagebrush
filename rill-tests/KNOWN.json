@@ -140,11 +140,6 @@
    "reason": "sapply() of a data frame (A3: apply family); colMeans() is exact",
    "sha256": "c5bad640c130306fda100101279d4351985aa046404a4d7d05d75ea3911a4393"
   },
-  "rill-tests/df/test_1.R#df-16": {
-   "class": "not-implemented",
-   "reason": "tapply() (A3: apply family); with() itself is supported (rill-tests/env/test_2.R)",
-   "sha256": "20b79ab08cfdc612577a30d7d356356256cb075141095356c672bc987b671f79"
-  },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
    "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
@@ -355,11 +350,6 @@
    "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
    "sha256": "59d55029411a04bd38110f37977d700cf802cbf49b8e2ea7108de47ff1016275"
   },
-  "rill-tests/fac/test_1.R#fac-12": {
-   "class": "not-implemented",
-   "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
-   "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
-  },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
@@ -380,11 +370,6 @@
    "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
    "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
   },
-  "rill-tests/vec/test_7.R#range-factor-not-first": {
-   "class": "not-implemented",
-   "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
-   "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
-  },
   "rill-tests/vec/test_7.R#range-na-rm-coerced": {
    "class": "not-implemented",
    "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): numbers now as R (#3149); refused from na.rm with finite = TRUE, and for strings and logicals (min()'s reading) (B)",
@@ -404,11 +389,6 @@
    "class": "not-implemented",
    "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
-  },
-  "rill-tests/fac/test_1.R#fac-9": {
-   "class": "not-implemented",
-   "reason": "tapply() (A3: merge and aggregate)",
-   "sha256": "9ed6f8409bf8250d519c6282ed1032cd556739809666b173e44f59a324496e8f"
   },
   "rill-tests/fac/test_4.R#cut-infinite-range": {
    "class": "not-implemented",
