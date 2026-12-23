@@ -18,6 +18,7 @@
 // after it closes (a JS string can't be zeroed; the reference is dropped).
 import { learnMore } from "../docs-link";
 import { e2eAccountOf } from "./e2e-here";
+import type { HeldAdd } from "./e2e/device-keys";
 import { FORKED, NO_DEVICE, SETUP_PENDING, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
 export type E2EPanelDeps = {
@@ -204,6 +205,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
   let working = false, gen = 0, disposed = false, lastKey: string | null = null;
   // (the account a setup was seen finishing for: sync is started when it lands only for that same account)
   let wasPending: string | null = null, pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  // (held adds the person settled here without its being known what became of them, by account: asked about until it is)
+  let unsettled: { hash: string; x: HeldAdd }[] = [];
   // (one timer; a tick that finds the section busy waits for the next one rather than ending the polling)
   const armPending = () => {
     clearTimeout(pendingTimer);
@@ -369,22 +372,23 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
   }
 
   /** Finish, or drop, an add that waited for a recent sign-in: only at the person's click, never by itself. */
-  async function settleHeld(x: { session: string; name: string }, add: boolean) {
+  async function settleHeld(x: HeldAdd, add: boolean) {
     if (working) return;
     working = true;
-    let outcome: { text: string; cls: string } | null = null;
+    let outcome: { text: string; cls: string } | null = null, known = false;
+    const hash = await deps.hash().catch(() => null);
     try {
-      const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
       const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
       if (!add) {
-        const r = await k.dropEnrollment(x.session);
+        const r = await k.dropEnrollment(x);
+        known = r !== "pending";
         if (r !== "dropped") outcome = { text: r === "done" ? TOO_LATE_LINE : UNTOLD_LINE, cls: "note warn" };
       } else {
-        const r = await k.finishEnrollment(x.session);
+        const r = await k.finishEnrollment(x);
+        known = r !== "pending";
         outcome = r === "done" ? { text: addedLine(x.name), cls: "note" }
-          : r === "gone" ? null
           : r === "sign_in" ? { text: STILL_HELD, cls: "note warn" }
           : r === "pending" ? { text: UNCERTAIN_LINE, cls: "note" }
           : { text: r === "stale" ? LAPSED_LINE : enrollWords({ code: "server" }), cls: "note error" };
@@ -394,6 +398,9 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     } finally {
       working = false;
     }
+    // (not known what became of it: still asked about, also when its record is gone)
+    unsettled = unsettled.filter((u) => u.x.session !== x.session);
+    if (hash && !known) unsettled.push({ hash, x });
     await refresh();
     if (outcome) into.append(line(outcome.text, outcome.cls));
   }
@@ -467,13 +474,23 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (mine !== gen) return;
       if (k) {
         // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
-        const mineKeys = k as { resumeEnrollments?: () => Promise<{ outcome: string }[]>; heldEnrollments?: () => Promise<{ session: string; name: string }[]> };
+        const mineKeys = k as { resumeEnrollments?: () => Promise<{ session: string; outcome: string }[]>; heldEnrollments?: () => Promise<HeldAdd[]> };
         const heldNow = async () => (await mineKeys.heldEnrollments?.().catch(() => [])) ?? [];
-        const waiting = await heldNow();
+        const stored = await heldNow();
+        const waiting = [...stored, ...unsettled.filter((u) => u.hash === loadedFor && !stored.some((x) => x.session === u.x.session)).map((u) => u.x)];
         // (what is asked about below may change by it: one the server now wants a recent sign-in for, or one that turns
         //  out to be on the chain, or another page's work. Then the section is drawn again)
         const which = (l: { session: string }[]) => l.map((x) => x.session).sort().join();
-        void mineKeys.resumeEnrollments?.().then(heldNow).then((l) => { if (which(l) !== which(waiting) && mine === gen && !working && !disposed) void refresh(); }).catch(() => {});
+        void mineKeys.resumeEnrollments?.().then(async (settled) => {
+          if (which(await heldNow()) === which(stored) || mine !== gen || working || disposed) return;
+          await refresh();
+          // (one asked about here that was settled by this load: said, not just gone)
+          for (const x of stored) {
+            const r = settled.find((o) => o.session === x.session)?.outcome;
+            if (r === "done") into.append(line(addedLine(x.name)));
+            if (r === "stale") into.append(line(LAPSED_LINE, "note error"));
+          }
+        }).catch(() => {});
         if (mine !== gen) return;
         // (a setup that was finishing here has landed: sync starts for it, as when the dialog finishes)
         // (only when this device is the one for the account the setup was finishing for, and that account is still
