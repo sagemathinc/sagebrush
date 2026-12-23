@@ -204,8 +204,9 @@ def axes_tight_bbox(ax, dpi):
         boxes = [b for b in xl if _sized(b)]
         if ax["xlabel"]:
             below = _union(xl + [sp["bottom"]])[1]
-            b = text_box(ax["xlabel"], ax["xlabel_size"], dpi, (x0 + x1) / 2, below - ax["xlabelpad"] * pt, "center", "top",
-                         bold=ax.get("xlabel_bold", False))
+            at, ha, va, turn, mode = ax.get("xlabel_at") or (0.5, "center", "top", 0.0, None)
+            b = text_box(ax["xlabel"], ax["xlabel_size"], dpi, x0 + at * (x1 - x0), below - ax["xlabelpad"] * pt, ha, va, turn,
+                         mode or "default", ax.get("xlabel_bold", False))
             if _sized(b):
                 cx = (b[0] + b[2]) / 2 - 0.5
                 boxes.append((cx, b[1], cx + 1.0, b[3]))
@@ -224,26 +225,29 @@ def axes_tight_bbox(ax, dpi):
         ybox = [b for b in yl if _sized(b)]
         if ax["ylabel"] and right:
             edge = _union(yl + [sp["right"]])[2]
-            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, edge + ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "top", 90.0, "anchor",
-                         ax.get("ylabel_bold", False))
+            at, ha, va, turn, mode = ax.get("ylabel_at") or (0.5, "center", "top", 90.0, None)
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, edge + ax["ylabelpad"] * pt, y0 + at * (y1 - y0), ha, va, turn,
+                         mode or "anchor", ax.get("ylabel_bold", False))
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
         elif ax["ylabel"]:
             left = _union(yl + [sp["left"]])[0]
-            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "bottom", 90.0, "anchor",
-                         ax.get("ylabel_bold", False))
+            at, ha, va, turn, mode = ax.get("ylabel_at") or (0.5, "center", "bottom", 90.0, None)
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, y0 + at * (y1 - y0), ha, va, turn,
+                         mode or "anchor", ax.get("ylabel_bold", False))
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
         out.extend(b for b in (_union(boxes), _union(ybox)) if b is not None)
-    for text, loc, size in ax["titles"]:
-        x = {"left": x0, "right": x1}.get(loc, (x0 + x1) / 2)
-        b = text_box(text, size, dpi, x, y1 + ax["titlepad"] * pt, {"left": "left", "right": "right"}.get(loc, "center"), "baseline",
-                     bold=ax.get("title_bold", False))
+    for text, size, bold, (tx, ty, ha, va, turn, mode) in ax["titles"]:
+        # (ty None: over the axes, never into it, as matplotlib's _update_title_position)
+        b = text_box(text, size, dpi, x0 + tx * (x1 - x0), (y1 if ty is None else y0 + ty * (y1 - y0)) + ax["titlepad"] * pt, ha, va,
+                     turn, mode or "default", bold)
         if b is not None and b[2] - b[0] > 0:
+            up = max(0.0, y1 - b[1]) if ty is None else 0.0
             cx = (b[0] + b[2]) / 2 - 0.5
-            out.append((cx, b[1], cx + 1.0, b[3]))
+            out.append((cx, b[1] + up, cx + 1.0, b[3] + up))
     return _union(b for b in out if b[2] - b[0] != 0 or b[3] - b[1] != 0)
 
 
@@ -353,6 +357,23 @@ def _layout_input(ax, dpi):
     xtick, ytick = (_pt(o.get("_%stick_size" % a, sizes["tick_size"])) for a in ("x", "y"))
     xlabel, ylabel = (_pt(o.get("_%slabel_size" % a, sizes["label_size"])) for a in ("x", "y"))
     title = o.get("title")
+    # (the titles and labels as their Texts place them; one not visible takes no room)
+    texts, strings = o.get("_title_texts") or {}, o.get("_titles") or {}
+    if texts:
+        titles = [(strings[k], t._size, t._bold(), (t._x, None if o.get("_title_auto", True) else t._y, t._ha, t._va, t._rotation, t._mode))
+                  for k, t in texts.items() if strings.get(k) and t._visible]
+    else:
+        titles = [(title, _pt(o.get("title_size", sizes["title_size"])), ax._title_bold(), (0.5, None, "center", "baseline", 0.0, None))] \
+            if title else []
+    labels = ax.__dict__.get("_texts") or {}
+
+    def label(a):
+        t = labels.get(a)
+        return "" if t is not None and not t._visible else o.get(a + "label") or ""
+
+    def label_at(a):
+        t = labels.get(a)
+        return None if t is None else (t._x if a == "x" else t._y, t._ha, t._va if t._va_given else ax._label_va(a), t._rotation, t._mode)
     # (a twin (twinx): its x axis not shown, its y axis on the right, as matplotlib's)
     twin = ax.__dict__.get("_twin_host") is not None
     # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
@@ -380,13 +401,13 @@ def _layout_input(ax, dpi):
         xtick_size=xtick, ytick_size=ytick,
         xtick_bold=ax._tick_weight("x") == "bold", ytick_bold=ax._tick_weight("y") == "bold",
         xminor_bold=ax._tick_weight("x", "minor") == "bold", yminor_bold=ax._tick_weight("y", "minor") == "bold",
-        xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"), title_bold=ax._title_bold(),
+        xlabel_bold=ax._label_bold("x"), ylabel_bold=ax._label_bold("y"),
         xrot=xrot, yrot=yrot,
-        xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
-        ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
+        xlabel="" if twin or lost("x", xrot, xticks) else label("x"), ylabel="" if lost("y", yrot, yticks) else label("y"),
+        xlabel_size=xlabel, ylabel_size=ylabel, xlabel_at=label_at("x"), ylabel_at=label_at("y"),
         xlabelpad=float(o.get("_xlabelpad", rcParams["axes.labelpad"])),
         ylabelpad=float(o.get("_ylabelpad", rcParams["axes.labelpad"])),
-        titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
+        titles=titles,
         titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
 
 

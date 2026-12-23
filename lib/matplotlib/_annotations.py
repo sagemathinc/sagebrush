@@ -73,7 +73,14 @@ _STYLES = {
                   "wedge": ("ArrowStyle.Wedge", ("tail_width", "shrink_factor"))}),
     "connectionstyle": ("arc3 angle3 angle arc bar", {"arc3": ("ConnectionStyle.Arc3", ("rad",))}),
     "boxstyle": ("square circle ellipse larrow rarrow darrow round round4 sawtooth roundtooth",
-                 {"square": ("BoxStyle.Square", ("pad",)), "round": ("BoxStyle.Round", ("pad", "rounding_size"))}),
+                 {"square": ("BoxStyle.Square", ("pad",)), "round": ("BoxStyle.Round", ("pad", "rounding_size")),
+                  "circle": ("BoxStyle.Circle", ("pad",)), "ellipse": ("BoxStyle.Ellipse", ("pad",)),
+                  "rarrow": ("BoxStyle.RArrow", ("pad", "head_width", "head_angle")),
+                  "larrow": ("BoxStyle.RArrow", ("pad", "head_width", "head_angle")),
+                  "darrow": ("BoxStyle.RArrow", ("pad", "head_width", "head_angle")),
+                  "round4": ("BoxStyle.Round4", ("pad", "rounding_size")),
+                  "sawtooth": ("BoxStyle.Sawtooth", ("pad", "tooth_size")),
+                  "roundtooth": ("BoxStyle.Sawtooth", ("pad", "tooth_size"))}),
 }
 
 
@@ -191,11 +198,33 @@ def text_box(props, size_pt):
     # (matplotlib writes the pad into the style, with two decimals)
     if isinstance(style, str) and "pad" not in style:
         style += ",pad=%0.2f" % pad
-    name, params = _style(style, "boxstyle", ("square", "round"))
-    pad = params["pad"] if "pad" in params else pad
+    name, params = _style(style, "boxstyle", _STYLES["boxstyle"][0].split())
+    if params.get("head_width", 0) < 0:
+        raise ValueError("'head_width' must be nonnegative")
+    if "head_angle" in params and params["head_angle"] % 360 == 0:
+        raise ValueError("'head_angle' must be nonzero")
+    pad = params.setdefault("pad", pad)
     b = _paint(props, "bbox")
-    b.update(style=name, pad=pad * size_pt * PT, rounding=params.get("rounding_size", pad) * size_pt * PT)
+    # (a rounding of 0 is the default one, the pad, as matplotlib's)
+    b.update(style=name, pad=pad * size_pt * PT, rounding=(params.get("rounding_size") or pad) * size_pt * PT)
+    if name not in ("square", "round"):
+        b.update(params=params, size=size_pt * PT)
     return b
+
+
+def _unknown(props, what):
+    # (a box's other properties: a patch's that change nothing here, one not drawn (with a warning), or none of a patch's)
+    from matplotlib import patches
+    for k in props:
+        n = patches._PATCH_ALIASES.get(k, k)
+        if n in patches._PATCH_LATER and n != "gapcolor":
+            if props[k] is not None:
+                from matplotlib.pyplot import _not_drawn
+                _not_drawn(what, k)
+        elif n in ("mutation_scale", "mutation_aspect", "transform", "bounds", "x", "y", "width", "height"):
+            raise NotImplementedError("%s: not implemented in Sagebrush: %s" % (what, k))
+        elif n not in patches._PATCH_INERT and k not in _IGNORED:
+            raise AttributeError("FancyBboxPatch.set() got an unexpected keyword argument %r" % k)
 
 
 def _paint(props, what):
@@ -213,6 +242,9 @@ def _paint(props, what):
     # (no line: no stroke, its width still where the head is placed, as matplotlib's)
     no_line = isinstance(ls, str) and ls.strip().lower() in ("none", "")
     alpha = props.pop("alpha", None)
+    if what == "bbox":
+        _unknown(props, what)
+        props = {}
     extra = sorted(k for k in props if k not in _IGNORED)
     if extra:
         raise NotImplementedError("%s: not implemented in Sagebrush: %s" % (what, ", ".join(extra)))
@@ -221,12 +253,19 @@ def _paint(props, what):
     def own_alpha(c):
         # (an RGBA color's own alpha, as matplotlib draws it: overridden by the patch's alpha when that is set;
         # 'none' and an alpha of 0 draw nothing)
-        if isinstance(c, (tuple, list)) and len(c) == 4:
-            return 1.0 if alpha is not None else float(c[3])
-        return 1.0
+        if isinstance(c, str) and c[:1] != "#":
+            css(c)
+            return 1.0
+        from matplotlib.colors import to_rgba
+        return 1.0 if alpha is not None else float(to_rgba(c)[3])
+
+    def css(c):
+        # (as pyplot reads a color: checked, a (color, alpha) pair or 'C10' too; its alpha apart, fa and ea)
+        from matplotlib.pyplot import _opaque, to_color
+        return _opaque(to_color(c.tolist() if hasattr(c, "tolist") else c))
     fa, ea = (None if none(c) else own_alpha(c) for c in (fc, ec))
-    return {"fc": None if none(fc) or fa == 0 else to_color(fc),
-            "ec": None if none(ec) or not lw or no_line or ea == 0 else to_color(ec),
+    return {"fc": None if none(fc) or fa == 0 else css(fc),
+            "ec": None if none(ec) or not lw or no_line or ea == 0 else css(ec),
             "fa": fa, "ea": ea,
             "lw": float(lw or 0) * PT, "dash": dash if dash is not None else DASHES.get(ls), "alpha": alpha}
 
@@ -277,10 +316,16 @@ def annotation_svg(t, P, p):
         # (the box drawn about the upright text, turned with it by the transform below, about the turned text's
         # center: matplotlib turns the text, then aligns the turned box by ha and va)
         rect, centre = _box_rect(t, p, (x0, y0, x1, y1), pad, rot)
-        out.append('<rect x="%s" y="%s" width="%s" height="%s"%s%s%s/>' % (
-            _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
-            ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
-            ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""))
+        turn = ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""
+        if b["style"] in ("square", "round"):
+            out.append('<rect x="%s" y="%s" width="%s" height="%s"%s%s%s/>' % (
+                _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
+                ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True), turn))
+        else:
+            from matplotlib._boxstyles import outline
+            out.append('<path d="%s"%s%s/>' % (
+                outline(b["style"], b["params"], rect[0] + pad, rect[1] + pad, rect[2] - rect[0] - 2 * pad,
+                        rect[3] - rect[1] - 2 * pad, b["size"]), _paint_svg(b, True), turn))
     if rot % 360 and o.get("rotation_mode") != "anchor":
         # (rotation_mode="anchor": aligned, then turned about the anchor, drawn as before)
         # (a turned label drawn with its own alignment (each line placed by ha, as matplotlib's multialignment), the

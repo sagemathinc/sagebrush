@@ -90,6 +90,8 @@ def _rotation(r):
         return 0.0
     if r == "vertical":
         return 90.0
+    if isinstance(r, str):  # (a number's string too, as matplotlib's)
+        raise ValueError("rotation must be 'vertical', 'horizontal' or a number, not %s" % (r,))
     try:
         return float(r) % 360
     except (TypeError, ValueError):
@@ -163,28 +165,33 @@ _PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path
     text transform transform_rotates_text url usetex variant weight wrap zorder""".split())
 
 
-def _set_props(t, kw, error, box_last=True):
+_NAMES = {"ha": "horizontalalignment", "va": "verticalalignment", "c": "color", "fontstyle": "style"}
+
+
+def _set_props(t, kw, error, title=False, new=False):
     """a title's or label's Text given the properties in kw (its size and weight set by its caller), as matplotlib's
-    Text.update; error % the name for one it hasn't; box_last False for a title's own, set in the order given"""
-    kw = dict(kw)
-    for names in (("horizontalalignment", "ha"), ("verticalalignment", "va"), ("color", "c"), ("style", "fontstyle")):
-        _both_weights(kw, names)
-        if names[1] in kw:
-            kw[names[0]] = kw.pop(names[1])
-    if "position" in kw:
-        kw["x"], kw["y"] = kw.pop("position")
-    if box_last and kw.get("bbox") is not None:
-        kw.pop("backgroundcolor", None)  # (the box set after it, as matplotlib's Text.update)
+    Text.update: font properties first, the box last, a name and its alias both given its TypeError; error % the name for
+    one it hasn't. title: a title's own keywords, set in the order given, aliases too. new: a Text being made, whose
+    color None is the default"""
+    if not title:
+        for name in _NAMES:
+            _both_weights(kw, (_NAMES[name], name))
+        kw = {k: kw[k] for k in sorted(kw, key=lambda k: 0 if k in _FONT_KEYS else 2 if k == "bbox" else 1)}
     for k, v in kw.items():
+        k = _NAMES.get(k, k)
         if k in ("x", "y"):
             if v is not None:
                 setattr(t, "_" + k, v)
+        elif k == "position":
+            t._x, t._y = v
+        elif k in _FONT_KEYS:
+            t._slant = _font_style(_font_props(v, "style"))
         elif k == "horizontalalignment":
             t._ha = _check(v, _HA, "align")
         elif k == "verticalalignment":
             t._va, t._va_given = _check(v, _VA, "align"), True
         elif k == "color":
-            if v is not None:
+            if v is not None or not new:
                 _check_color(v)
                 t._color, t._page_color = v, False
         elif k == "style":
@@ -196,16 +203,108 @@ def _set_props(t, kw, error, box_last=True):
         elif k == "rotation":
             t._rotation = _rotation(v)
         elif k == "rotation_mode":
-            t._mode = None if v is None else _check(v, ("anchor", "default", "xtick", "ytick"), "rotation_mode")
+            t._mode = _rotation_mode(v)
         elif k == "bbox":
-            t._bbox = v
+            _Boxed.set_bbox(t, v)
         elif k == "backgroundcolor":
-            t._bbox = {**(t._bbox or {}), "facecolor": v, "edgecolor": v}
+            _Boxed.set_backgroundcolor(t, v)
         elif k not in _PROPS:
             raise AttributeError(error % (k,))
 
 
-class Text:
+def _rotation_mode(mode):
+    return None if mode is None else _check(mode, ("anchor", "default", "xtick", "ytick"), "rotation_mode")
+
+
+class _Boxed:
+    """a text's box, as matplotlib's Text has it: its properties kept (a copy, checked), read when it is drawn"""
+    _bbox = _box_patch = None
+
+    def set_bbox(self, props):
+        """Draw a box behind the text: a dict of its boxstyle, pad and patch properties, None for none."""
+        if props is not None:
+            from matplotlib._annotations import _Later, text_box
+            props = dict(props)
+            try:
+                text_box(props, self.get_fontsize())
+            except _Later as e:  # (matplotlib's error when it is drawn)
+                pass
+        self._bbox, self._box_patch = props, None
+        self._box_changed()
+
+    def _box_changed(self):
+        pass
+
+    def get_bbox_patch(self):
+        """The box's patch, None when the text has none."""
+        if self._bbox is not None and self._box_patch is None:
+            self._box_patch = _BoxPatch(self, self._bbox)
+        return self._box_patch
+
+    def set_backgroundcolor(self, color):
+        """The box's color: a square box with that face and edge when the text has none, else its face."""
+        if self._bbox is None:
+            _Boxed.set_bbox(self, {"facecolor": color, "edgecolor": color})
+        else:
+            self.get_bbox_patch().set_facecolor(color)
+
+
+class _BoxPatch:
+    """what get_bbox_patch() returns: the colors, line width and alpha of a text's box, read and set"""
+
+    def __init__(self, text, props):
+        self._text, self._props = text, props
+
+    def _get(self, *names):
+        for n in names + ("color",):
+            if n in self._props:
+                return self._props[n]
+        return None
+
+    def _put(self, names, v):
+        for n in names:
+            self._props.pop(n, None)
+        self._props[names[0]] = v
+        if self._text._bbox is self._props:
+            self._text._box_changed()
+
+    def _rgba(self, c, default):
+        from matplotlib.colors import to_rgba
+        return to_rgba(default if c is None else c, self._props.get("alpha"))
+
+    def get_facecolor(self):
+        c = self._rgba(self._get("facecolor", "fc"), "C0")
+        return c if self._props.get("fill", True) is not False else c[:3] + (0,)
+
+    def get_edgecolor(self):
+        return self._rgba(self._get("edgecolor", "ec"), "black")
+
+    def set_facecolor(self, color):
+        self._rgba(color, "C0")  # (an invalid one its error)
+        self._put(("facecolor", "fc"), color)
+
+    def set_edgecolor(self, color):
+        self._rgba(color, "k")
+        self._put(("edgecolor", "ec"), color)
+
+    def get_linewidth(self):
+        w = self._get("linewidth", "lw")
+        return 1.0 if w is None else float(w)
+
+    def set_linewidth(self, w):
+        self._put(("linewidth", "lw"), w)
+
+    def get_alpha(self):
+        return self._props.get("alpha")
+
+    def set_alpha(self, alpha):
+        self._put(("alpha",), _alpha(alpha))
+
+    get_fc, set_fc, get_ec, set_ec, get_lw, set_lw = (
+        get_facecolor, set_facecolor, get_edgecolor, set_edgecolor, get_linewidth, set_linewidth)
+
+
+class Text(_Boxed):
     """A string at (x, y): get_text() and set_text(s); its alignments,
     font size, color and visibility (a table cell's text draws with them)."""
 
@@ -243,14 +342,17 @@ class Text:
         # (what an Axes draws it with, Axes.add_artist: its rotation in degrees, box, zorder (3), clipping, alpha and
         # coordinates (transData, or transAxes))
         self._rotation = _rotation(kwargs.pop("rotation", 0))
-        self._bbox = kwargs.pop("bbox", None)
+        box = kwargs.pop("bbox", None)
         self._zorder = kwargs.pop("zorder", 3)
         self._clip_on = kwargs.pop("clip_on", False)
         self._alpha = _alpha(kwargs.pop("alpha", None))
         self._transform = kwargs.pop("transform", None)
-        self._slant, self._mode = "normal", None  # (its style, and rotation_mode as given)
+        # (its style, and rotation_mode as given)
+        self._slant, self._mode = _font_style(kwargs.pop("style", kwargs.pop("fontstyle", None))), None
         self._va_given = False  # (an axis label's va given, not the one of its side)
         self._prim, self.axes = None, None
+        if box is not None:
+            _Boxed.set_bbox(self, box)
 
     @classmethod
     def _bound(cls, get, set_, own=()):
@@ -287,7 +389,13 @@ class Text:
 
     def set_bbox(self, props):
         self._own("bbox")
-        self._bbox = props
+        _Boxed.set_bbox(self, props)
+
+    def set_backgroundcolor(self, color):
+        self._own("bbox")
+        _Boxed.set_backgroundcolor(self, color)
+
+    set_bbox.__doc__, set_backgroundcolor.__doc__ = _Boxed.set_bbox.__doc__, _Boxed.set_backgroundcolor.__doc__
 
     def _own(self, what):
         if self._get is not None and what not in self.__dict__.get("_owns", ()):
@@ -306,7 +414,7 @@ class Text:
 
     def set_verticalalignment(self, align):
         self._own("verticalalignment")
-        self._va = _check(align, _VA, "align")
+        self._va, self._va_given = _check(align, _VA, "align"), True
 
     get_ha, set_ha, get_va, set_va = get_horizontalalignment, set_horizontalalignment, get_verticalalignment, set_verticalalignment
 
@@ -316,6 +424,8 @@ class Text:
     def set_fontsize(self, size):
         self._own("fontsize")
         self._size = _font_size(size)
+
+    get_size, set_size = get_fontsize, set_fontsize
 
     def get_fontweight(self):
         return self._weight
@@ -337,17 +447,17 @@ class Text:
         self._color, self._page_color = color, False
 
     def _drawn_color(self):
-        from _graphics import to_color
         if self._page_color:
             return None
-        if self._alpha is not None and not (isinstance(self._color, str) and self._color.lower() == "none"):
-            # (its alpha in place of the color's own, as matplotlib's)
-            from matplotlib.colors import to_rgba
-            try:
-                return to_color(tuple(to_rgba(self._color)[:3]))
-            except NotImplementedError:
-                pass
-        return to_color(self._color)
+        from matplotlib.pyplot import _opaque, to_color
+        c = self._color
+        try:
+            c = to_color(c.tolist() if hasattr(c, "tolist") else c)
+        except NotImplementedError:
+            from _graphics import to_color as css
+            c = css(c)
+        # (its alpha in place of the color's own, as matplotlib's)
+        return c if self._alpha is None else _opaque(c)
 
     def get_visible(self):
         return self._visible
@@ -407,6 +517,9 @@ class Text:
             o["fontsize"] = float(self._size) * _PT
             o["weight"] = "bold" if self._bold() else None
             o["horizontal_alignment"], o["vertical_alignment"] = self._ha, self._va
+            if self._bbox is not None or o.get("box"):
+                from matplotlib._annotations import text_box
+                o["box"] = None if self._bbox is None else text_box(self._bbox, self._size)
 
     def get_alpha(self):
         return self._alpha

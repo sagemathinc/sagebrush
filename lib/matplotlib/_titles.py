@@ -17,16 +17,16 @@ def titles(ax, o):
     """the Axes' titles drawn here, None when its one title is as the panel draws it; o["title"] '' for none visible"""
     opts = ax._opts
     texts, strings = opts.get("_title_texts") or {}, opts.get("_titles") or {}
-    shown = [(loc, texts[loc]) for loc in ("center", "left", "right")
-             if loc in texts and strings.get(loc) and texts[loc]._visible and texts[loc]._alpha != 0]
+    shown = [(loc, texts[loc]) for loc in ("center", "left", "right") if loc in texts and strings.get(loc) and drawn(texts[loc])]
     if not texts:
         return None
     if not shown:
         o["title"] = ""
         return None
-    # (their y, None where the panel places them: above the tick labels over the plot)
+    # (their y, None where they are placed above the tick labels over the plot, whatever y they have: the last set_title
+    # was given none, as matplotlib's _autotitlepos)
     pad = opts.get("_title_pad")
-    y = {k: None if t._y == 1.0 and opts["_title_y"].get(k) is None else t._y for k, t in shown}
+    y = {k: None if opts.get("_title_auto", True) else t._y for k, t in shown}
     loc, t = shown[0]
     if len(shown) == 1 and loc == "center" and not _own(t) and pad is None and y[loc] is None and t._x == 0.5 \
             and (t._ha, t._va) == ("center", "baseline") and not t._rotation and t._size * _PT == o.get("title_size"):
@@ -39,14 +39,19 @@ def titles(ax, o):
     return [_Drawn("title", t, strings[k], pad, y[k]) for k, t in shown]
 
 
+def drawn(t):
+    """whether anything of a title's or label's Text is drawn: a transparent one still has its box"""
+    return t._visible and (t._alpha != 0 or t._bbox is not None)
+
+
 def label(ax, a, o):
     """axis a's label drawn here, None when it is as the panel draws it"""
     t = (ax.__dict__.get("_texts") or {}).get(a)
     if t is None:
         return None
     # (a horizontal label's own x and va, a vertical one's y and va: what sets it off from the panel's)
-    at, usual = (t._x, (0, "top")) if a == "x" else (t._y, (90, "bottom"))
-    if not _own(t) and not t._va_given and at == 0.5 and t._ha == "center" and (t._rotation, t._va) == usual \
+    at, turn = (t._x, 0) if a == "x" else (t._y, 90)
+    if not _own(t) and not t._va_given and at == 0.5 and t._ha == "center" and t._rotation == turn \
             and t._size * _PT == o.get("label_size"):
         return None
     return _Drawn(a, t, o[a + "label"])
@@ -59,44 +64,47 @@ class _Drawn:
         self.kind, self.text, self.string, self.pad, self.y = kind, text, string, pad, y
 
     def svg(self, P, x, y, o):
-        t, kind, va, mode = self.text, self.kind, self.text._va, self.text._mode
+        t, kind, va, mode, above = self.text, self.kind, self.text._va, self.text._mode, None
         if kind == "title":
             size = float(o.get("title_size", 14))
             px = P.left + t._x * P.w
             if self.y is not None:
                 py = P.top + (1 - self.y) * P.h - (6 if self.pad is None else self.pad) * _PT
-            elif self.pad is not None:
-                # (above what the panel's title clears: the tick labels over the plot)
-                py = y + max(8, size * 0.6 + 4) - self.pad * _PT
             else:
-                py = y
+                # (above what the panel's title clears, the tick labels over the plot, and never into it)
+                above = y + max(8, size * 0.6 + 4)
+                # (a title larger than usual no farther off than the usual one)
+                py = max(y, above - 14) if self.pad is None else above - self.pad * _PT
             usual = o.get("title_color")
         else:
             size, usual = float(o.get("label_size", 12)), o.get("label_color")
             if kind == "x":
-                # (y, the panel's baseline: the label's top edge, or its bottom one above the plot)
-                above = o.get("xaxis_side") == "top"
-                px, py = P.left + t._x * P.w, y + _DESCENT * size if above else y - _ASCENT * size
-                va = "bottom" if above and not t._va_given else va
+                # (y, the panel's baseline: the label's, over the plot, else its top edge is what is placed)
+                over = o.get("xaxis_side") == "top"
+                px, py = P.left + t._x * P.w, y if over else y - _ASCENT * size
+                va = va if t._va_given else "baseline" if over else "top"
             else:
                 # (x, the middle of the panel's: its edge towards the plot)
                 right = o.get("yaxis_side") == "right"
                 half = (_ASCENT + _DESCENT) * size / 2
                 px, py = x - half if right else x + half, P.top + (1 - t._y) * P.h
-                va = "top" if right and not t._va_given else va
+                va = va if t._va_given else "top" if right else "bottom"
                 mode = "anchor" if mode is None else mode
-        return _text_svg(t, self.string, px, py, usual, va, mode, P)
+        return _text_svg(t, self.string, px, py, usual, va, mode, P, above)
 
 
-def _text_svg(t, string, px, py, usual, va, mode, P=None):
-    """the Text t drawn at the pixel (px, py) as matplotlib draws it there: its color, or usual where none is given"""
+def _text_svg(t, string, px, py, usual, va, mode, P=None, above=None):
+    """the Text t drawn at the pixel (px, py) as matplotlib draws it there: its color, or usual where none is given;
+    above, the pixel its lowest one stays over"""
     if not t._visible:
         return ""
     color = usual if t._page_color else t._drawn_color()
     g = _GText(string, 0, 0, fontsize=t._size * _PT, color=color, horizontal_alignment=t._ha, vertical_alignment=va,
                rotation=t._rotation, rotation_mode=mode or "default", weight="bold" if _is_bold(t._weight) else None,
                alpha=t._alpha, slant=t._slant)
-    from matplotlib._annotations import annotation_svg, text_box
+    from matplotlib._annotations import annotation_svg, text_box, _measured_extent
+    if above is not None:
+        py = min(py, py + above - _measured_extent(g, (px, py))[3])
     if t._bbox is not None:
         g.options["box"] = text_box(t._bbox, t._size)
     p, turn = (px, py), t._rotation % 360
@@ -124,13 +132,13 @@ class figure_title:
 
 def more(art, kw):
     """an Axes' text or annotation given the properties in kw that Axes.text and Axes.annotate don't read themselves"""
-    from matplotlib.text import Text, _PROPS, _set_props
+    from matplotlib.text import Text, _FONT_KEYS, _PROPS, _set_props
     t, o = Text(), art._prim.options
-    given = {k: v for k, v in kw.items() if k in ("alpha", "visible", "style", "fontstyle", "backgroundcolor")
+    given = {k: v for k, v in kw.items() if k in ("alpha", "visible", "style", "fontstyle", "backgroundcolor") or k in _FONT_KEYS
              or k not in _PROPS and k not in _READ}
     if kw.get("bbox") is not None:
         given.pop("backgroundcolor", None)  # (the box given after it, as matplotlib's Text.update)
-    _set_props(t, given, "'%s' object has no property %%r" % ("Annotation" if hasattr(art, "xy") else "Text"))
+    _set_props(t, given, "'%s' object has no property %%r" % ("Annotation" if hasattr(art, "xy") else "Text"), new=True)
     if t._alpha is not None:
         art.set_alpha(t._alpha)
     if not t._visible:
@@ -138,10 +146,9 @@ def more(art, kw):
     if t._slant != "normal":
         o["slant"] = t._slant
     if t._bbox is not None:
-        from matplotlib._annotations import text_box
-        o["box"] = text_box({**(kw.get("bbox") or {}), **t._bbox}, o.get("fontsize", 10 * _PT) / _PT)
+        art.set_bbox(t._bbox)
 
 
 # (what Axes.text and Axes.annotate read, and an Annotation's own arguments)
 _READ = frozenset("""fontsize size color c ha va horizontalalignment verticalalignment rotation rotation_mode transform bbox
-    zorder clip_on in_layout ma multialignment weight fontweight x y position annotation_clip arrowprops""".split())
+    zorder clip_on in_layout ma multialignment weight fontweight x y position annotation_clip""".split())

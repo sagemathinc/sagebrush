@@ -88,6 +88,9 @@ ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `Pat
 color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
 point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
 (a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
+`lib/matplotlib/_boxstyles.py` (the outlines of a text's `bbox=`: circle, ellipse, larrow, rarrow, darrow, round4,
+sawtooth and roundtooth) is ported from matplotlib 3.11.1's `patches.BoxStyle`: their parameters, defaults and error
+messages. The changes (clause 3 below): rewritten to give an SVG path instead of a `Path`.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 

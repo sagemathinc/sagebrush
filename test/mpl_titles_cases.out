@@ -201,3 +201,308 @@ red 0.25
 C1
 ab red
 cd
+2a [184, 59, 215, 76] #1f77b4 #1f77b4
+2b [187, 350, 213, 363] #ff7f7f #ff7f7f
+2c [184, 59, 216, 76] #ff0000 #ff0000
+2d [201, 190, 227, 203] #ff7f7f #ff7f7f
+2e [201, 190, 227, 203] #1f77b4 #1f77b4
+2f [201, 190, 227, 203] #ff7f7f #ff7f7f
+3 [184, 8, 216, 25] #000000 #000000
+3g ((0.5, 0.98), 0.0, 'red', 'center', 'top', 12.0, 'normal', False, 0.5, 'italic')
+3c [176, 1, 225, 32] #ff0000 #ffff00
+4 [187, 349, 213, 363] #000000 #000000
+4g (0.5, False, (0.5, 0), 'top')
+5a [184, 59, 216, 76] #000000 #000000
+5b [184, 59, 216, 76] #000000 #000000
+5c [184, 59, 216, 76] #ff0000 #ff0000
+5d [167, 59, 199, 76] #000000 #000000
+5e 8.0
+5f TypeError: Got both 'c' and 'color', which are aliases of one another
+5g normal
+6 circle [177, 44, 223, 90] #000000 #00ff00
+6 round [177, 53, 223, 82] #000000 #00ff00
+6 square [178, 54, 223, 82] #000000 #00ff00
+6 round4 [178, 54, 222, 80] #000000 #00ff00
+6 sawtooth [177, 53, 223, 80] #000000 #000000
+6 larrow [164, 47, 223, 88] #000000 #00ff00
+6 rarrow [177, 47, 236, 88] #000000 #00ff00
+6 darrow [164, 47, 236, 88] #000000 #00ff00
+6 ellipse [168, 48, 232, 87] #000000 #00ff00
+6 roundtooth [178, 54, 222, 80] #000000 #00ff00
+6 round,pad=1 [165, 41, 235, 93] #000000 #00ff00
+6 text circle [195, 177, 233, 215] #000000 #00ff00
+7 [187, 349, 213, 363] #000000 #000000
+7g [(0.5, 0.4), (0.2, 0.5)]
+7h [(0.2, 0.4), (0.2, 0.4)]
+7i [(0.2, 1.0), (0.2, 1.0)]
+8a nothing
+8b nothing
+9a [185, 60, 215, 76] #ff7f7f #ff7f7f
+9b [187, 350, 213, 363] #ff7f7f #ff7f7f
+9c [185, 9, 215, 25] #ff7f7f #ff7f7f
+9d [201, 190, 227, 203] #ff7f7f #ff7f7f
+9e [185, 60, 215, 76] #ff7f7f #ff7f7f
+12 plain [0.12, 0.15, 0.94, 0.95]
+12 x90 [0.12, 0.26, 0.94, 0.95]
+12 x30 [0.12, 0.22, 0.94, 0.95]
+12 y0 [0.21, 0.1, 0.94, 0.95]
+12 y270 [0.13, 0.1, 0.94, 0.95]
+12 y0 right [0.29, 0.1, 0.94, 0.95]
+12 t90 [0.12, 0.1, 0.94, 0.76]
+12 t45 [0.12, 0.1, 0.94, 0.79]
+12 tleft [0.12, 0.1, 0.94, 0.89]
+12 t2 [0.12, 0.1, 0.94, 0.85]
+12 hidden [0.12, 0.1, 0.94, 0.95]
+12 hidden t [0.12, 0.1, 0.94, 0.95]
+12 x va [0.12, 0.11, 0.94, 0.95]
+12 bbox [0.12, 0.15, 0.94, 0.95]
+12 ty [0.12, 0.1, 0.94, 0.76]
+14a [244, 187, 257, 213] #000000 #000000
+14b [244, 187, 257, 213] #000000 #000000
+14c [258, 187, 271, 213] #000000 #000000
+14d [258, 187, 271, 213] #ff7f7f #ff7f7f
+14e [252, 180, 278, 221] #ffff00 #ffff00
+14g ('top', 'center', (0, 0.5), 90.0)
+14h top
+14i bottom
+15 x ((0.5, 0), 'center', 'top', 'normal', 0.0, 10.0, 'black')
+15b x ((1, 0), 'right', 'top', 'bold', 0.0, 10.0, 'black')
+15 x top ValueError: 'top' is not a valid value for loc. Supported values are 'left', 'center', 'right'
+15 x left ((0, 0), 'left', 'top', 'normal', 0.0, 10.0, 'black')
+15 x center ((0.5, 0), 'center', 'top', 'normal', 0.0, 10.0, 'black')
+15 x bottom ValueError: 'bottom' is not a valid value for loc. Supported values are 'left', 'center', 'right'
+15 x right ((1, 0), 'right', 'top', 'normal', 0.0, 10.0, 'black')
+15 y ((0.5, 0.5), 'center', 'top', 'normal', 0.0, 10.0, 'black')
+15b y ((0.5, 1), 'right', 'top', 'bold', 0.0, 10.0, 'black')
+15 y top ((0.5, 1), 'right', 'top', 'normal', 0.0, 10.0, 'black')
+15 y left ValueError: 'left' is not a valid value for loc. Supported values are 'bottom', 'center', 'top'
+15 y center ((0.5, 0.5), 'center', 'top', 'normal', 0.0, 10.0, 'black')
+15 y bottom ((0.5, 0), 'left', 'top', 'normal', 0.0, 10.0, 'black')
+15 y right ValueError: 'right' is not a valid value for loc. Supported values are 'bottom', 'center', 'top'
+15 z ((0.5, 0), 'center', 'top', 'normal', 0.0, 10.0, 'black')
+15b z AttributeError: 'Text' object has no property 'loc'
+15 z top AttributeError: 'Text' object has no property 'loc'
+15 z left AttributeError: 'Text' object has no property 'loc'
+15 z center AttributeError: 'Text' object has no property 'loc'
+15 z bottom AttributeError: 'Text' object has no property 'loc'
+15 z right AttributeError: 'Text' object has no property 'loc'
+16a False
+16b True
+16 bg text (None, None, (1.0, 0.0, 0.0, 1.0), None, (0.0, 0.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0), None, None)
+16 props text [0.5, 'red', 9.0, 30.0, 'right', 'top', 'italic', 'bold', False, 7]
+16 bg ann (None, None, (1.0, 0.0, 0.0, 1.0), None, (0.0, 0.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0), None, None)
+16 props ann [0.5, 'red', 9.0, 30.0, 'right', 'top', 'italic', 'bold', False, 7]
+16 bg title (None, None, (1.0, 0.0, 0.0, 1.0), None, (0.0, 0.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0), None, None)
+16 props title [0.5, 'red', 9.0, 30.0, 'right', 'top', 'italic', 'bold', False, 7]
+16 bg xl (None, None, (1.0, 0.0, 0.0, 1.0), None, (0.0, 0.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0), None, None)
+16 props xl [0.5, 'red', 9.0, 30.0, 'right', 'top', 'italic', 'bold', False, 7]
+16 bg sup (None, None, (1.0, 0.0, 0.0, 1.0), None, (0.0, 0.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0), None, None)
+16 props sup [0.5, 'red', 9.0, 30.0, 'right', 'top', 'italic', 'bold', False, 7]
+17a C1
+17b (1, 0, 0, 0.2)
+17c black
+17d ('red', 0.5)
+18a ('red', 'blue', 'blue')
+18b red
+18c green
+18d ('orange', 'black', 'orange', 'orange')
+18e green
+19a italic
+19b ['italic', 'italic', 'italic', 'italic', 'italic']
+19c italic
+19d italic
+20 set_title {'color': None} ValueError: None is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats 
+20 set_title {'backgroundcolor': 'badcolor'} ValueError: Invalid RGBA argument: 'badcolor'
+20 set_title {'bbox': {'fc': 'badcolor'}} ValueError: Invalid RGBA argument: 'badcolor'
+20 set_title {'rotation': '45'} ValueError: rotation must be 'vertical', 'horizontal' or a number, not 45
+20 set_title {'rotation': None} A
+20 set_title {'arrowprops': {}} AttributeError: Text.set() got an unexpected keyword argument 'arrowprops'
+20 set_title {'alpha': 2} ValueError: alpha (2) is outside 0-1 range
+20 set_title {'rotation_mode': 'wrong'} ValueError: 'wrong' is not a valid value for rotation_mode. Supported values are 'anchor', 'default', 'xtick', 'ytick'
+20 set_title {'bbox': {'boxstyle': 'nope'}} ValueError: Unknown style: 'nope,pad=0.30'
+20 set_title {'bbox': {'foo': 1}} AttributeError: FancyBboxPatch.set() got an unexpected keyword argument 'foo'
+20 set_title {'color': 'bad'} ValueError: 'bad' is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats
+20 set_xlabel {'color': None} ValueError: None is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats 
+20 set_xlabel {'backgroundcolor': 'badcolor'} ValueError: Invalid RGBA argument: 'badcolor'
+20 set_xlabel {'bbox': {'fc': 'badcolor'}} ValueError: Invalid RGBA argument: 'badcolor'
+20 set_xlabel {'rotation': '45'} ValueError: rotation must be 'vertical', 'horizontal' or a number, not 45
+20 set_xlabel {'rotation': None} A
+20 set_xlabel {'arrowprops': {}} AttributeError: 'Text' object has no property 'arrowprops'
+20 set_xlabel {'alpha': 2} ValueError: alpha (2) is outside 0-1 range
+20 set_xlabel {'rotation_mode': 'wrong'} ValueError: 'wrong' is not a valid value for rotation_mode. Supported values are 'anchor', 'default', 'xtick', 'ytick'
+20 set_xlabel {'bbox': {'boxstyle': 'nope'}} ValueError: Unknown style: 'nope,pad=0.30'
+20 set_xlabel {'bbox': {'foo': 1}} AttributeError: FancyBboxPatch.set() got an unexpected keyword argument 'foo'
+20 set_xlabel {'color': 'bad'} ValueError: 'bad' is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats
+20 set_ylabel {'color': None} ValueError: None is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats 
+20 set_ylabel {'backgroundcolor': 'badcolor'} ValueError: Invalid RGBA argument: 'badcolor'
+20 set_ylabel {'bbox': {'fc': 'badcolor'}} ValueError: Invalid RGBA argument: 'badcolor'
+20 set_ylabel {'rotation': '45'} ValueError: rotation must be 'vertical', 'horizontal' or a number, not 45
+20 set_ylabel {'rotation': None} A
+20 set_ylabel {'arrowprops': {}} AttributeError: 'Text' object has no property 'arrowprops'
+20 set_ylabel {'alpha': 2} ValueError: alpha (2) is outside 0-1 range
+20 set_ylabel {'rotation_mode': 'wrong'} ValueError: 'wrong' is not a valid value for rotation_mode. Supported values are 'anchor', 'default', 'xtick', 'ytick'
+20 set_ylabel {'bbox': {'boxstyle': 'nope'}} ValueError: Unknown style: 'nope,pad=0.30'
+20 set_ylabel {'bbox': {'foo': 1}} AttributeError: FancyBboxPatch.set() got an unexpected keyword argument 'foo'
+20 set_ylabel {'color': 'bad'} ValueError: 'bad' is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats
+21 text {'color': None} A
+21 sup {'color': None} A
+21 ann {'color': None} A
+21 text {'backgroundcolor': 'badcolor'} ValueError: Invalid RGBA argument: 'badcolor'
+21 sup {'backgroundcolor': 'badcolor'} ValueError: Invalid RGBA argument: 'badcolor'
+21 ann {'backgroundcolor': 'badcolor'} ValueError: Invalid RGBA argument: 'badcolor'
+21 text {'bbox': {'fc': 'badcolor'}} ValueError: Invalid RGBA argument: 'badcolor'
+21 sup {'bbox': {'fc': 'badcolor'}} ValueError: Invalid RGBA argument: 'badcolor'
+21 ann {'bbox': {'fc': 'badcolor'}} ValueError: Invalid RGBA argument: 'badcolor'
+21 text {'rotation': '45'} ValueError: rotation must be 'vertical', 'horizontal' or a number, not 45
+21 sup {'rotation': '45'} ValueError: rotation must be 'vertical', 'horizontal' or a number, not 45
+21 ann {'rotation': '45'} ValueError: rotation must be 'vertical', 'horizontal' or a number, not 45
+21 text {'rotation': None} A
+21 sup {'rotation': None} A
+21 ann {'rotation': None} A
+21 text {'arrowprops': {}} AttributeError: 'Text' object has no property 'arrowprops'
+21 sup {'arrowprops': {}} AttributeError: 'Text' object has no property 'arrowprops'
+21 text {'alpha': 2} ValueError: alpha (2) is outside 0-1 range
+21 sup {'alpha': 2} ValueError: alpha (2) is outside 0-1 range
+21 ann {'alpha': 2} ValueError: alpha (2) is outside 0-1 range
+21 text {'rotation_mode': 'wrong'} ValueError: 'wrong' is not a valid value for rotation_mode. Supported values are 'anchor', 'default', 'xtick', 'ytick'
+21 sup {'rotation_mode': 'wrong'} ValueError: 'wrong' is not a valid value for rotation_mode. Supported values are 'anchor', 'default', 'xtick', 'ytick'
+21 ann {'rotation_mode': 'wrong'} ValueError: 'wrong' is not a valid value for rotation_mode. Supported values are 'anchor', 'default', 'xtick', 'ytick'
+21 text {'bbox': {'boxstyle': 'nope'}} ValueError: Unknown style: 'nope,pad=0.30'
+21 sup {'bbox': {'boxstyle': 'nope'}} ValueError: Unknown style: 'nope,pad=0.30'
+21 ann {'bbox': {'boxstyle': 'nope'}} ValueError: Unknown style: 'nope,pad=0.30'
+21 text {'bbox': {'foo': 1}} AttributeError: FancyBboxPatch.set() got an unexpected keyword argument 'foo'
+21 sup {'bbox': {'foo': 1}} AttributeError: FancyBboxPatch.set() got an unexpected keyword argument 'foo'
+21 ann {'bbox': {'foo': 1}} AttributeError: FancyBboxPatch.set() got an unexpected keyword argument 'foo'
+21 text {'foo': 1} AttributeError: 'Text' object has no property 'foo'
+21 sup {'foo': 1} AttributeError: 'Text' object has no property 'foo'
+21 ann {'foo': 1} AttributeError: 'Annotation' object has no property 'foo'
+turn box 0 [176, 52, 224, 83] #000000 #000000
+turn circle 0 [195, 177, 233, 215] #000000 #00ff00
+turn box 30 [174, 37, 226, 83] #000000 #000000
+turn circle 30 [196, 171, 235, 209] #000000 #00ff00
+turn box 90 [184, 34, 216, 83] #000000 #000000
+turn circle 90 [188, 170, 226, 208] #000000 #00ff00
+turn box 180 [176, 52, 224, 83] #000000 #000000
+turn circle 180 [195, 177, 233, 215] #000000 #00ff00
+style rarrow,head_width=2 [196, 174, 243, 218] #000000 #00ff00
+style rarrow,head_angle=60 [196, 180, 251, 213] #000000 #00ff00
+style rarrow,head_angle=-60 [196, 180, 232, 213] #000000 #00ff00
+style darrow,head_angle=-90 [196, 180, 232, 213] #000000 #00ff00
+style larrow,head_width=0.5 [190, 185, 232, 208] #000000 #00ff00
+style round4,rounding_size=.5,pad=.8 [190, 180, 238, 213] #000000 #00ff00
+style sawtooth,tooth_size=.4 [196, 185, 232, 208] #000000 #00ff00
+style round,rounding_size=0 [196, 185, 232, 208] #000000 #00ff00
+style circle,pad=1 [186, 168, 242, 225] #000000 #00ff00
+style ellipse,pad=0 [194, 186, 234, 206] #000000 #00ff00
+style larrow,foo=1 TypeError: BoxStyle.RArrow.__init__() got an unexpected keyword argument 'foo'
+style rarrow,head_angle=360 ValueError: 'head_angle' must be nonzero
+style rarrow,head_width=-1 ValueError: 'head_width' must be nonnegative
+style Circle [196, 178, 232, 215] #000000 #00ff00
+title left size [81, 69, 101, 80] #030303 #030303
+title va top [184, 64, 216, 80] #000000 #000000
+title 30 [183, 48, 216, 71] #000000 #000000
+title 90 top [192, 47, 209, 79] #000000 #000000
+both [184, 179, 216, 196] #000000 #000000
+both2 [81, 59, 90, 72] #000000 #000000
+both3 [184, 179, 216, 196] #000000 #000000
+text set_ha [173, 190, 199, 203] #000000 #000000
+ann set_ha [173, 190, 199, 203] #000000 #000000
+title set_ha [167, 59, 199, 76] #000000 #000000
+xlabel set_ha [173, 349, 199, 363] #000000 #000000
+ylabel set_ha [29, 201, 43, 227] #000000 #000000
+sup set_ha [167, 8, 199, 25] #000000 #000000
+text set_va [201, 200, 227, 214] #000000 #000000
+ann set_va [201, 200, 227, 214] #000000 #000000
+title set_va [184, 64, 216, 80] #000000 #000000
+xlabel set_va [187, 349, 213, 363] #000000 #000000
+ylabel set_va [43, 187, 56, 213] #000000 #000000
+sup set_va [184, 8, 216, 25] #000000 #000000
+text set_fontsize [202, 180, 253, 206] #000000 #000000
+ann set_fontsize [202, 180, 253, 206] #000000 #000000
+title set_fontsize [174, 51, 225, 78] #000000 #000000
+xlabel set_fontsize [174, 350, 225, 376] #000000 #000000
+ylabel set_fontsize [16, 175, 42, 226] #000000 #000000
+sup set_fontsize [174, 9, 225, 35] #000000 #000000
+text set_rotation [202, 177, 227, 200] #000000 #000000
+ann set_rotation [202, 177, 227, 200] #000000 #000000
+title set_rotation [184, 44, 215, 72] #000000 #000000
+xlabel set_rotation [187, 352, 213, 375] #000000 #000000
+ylabel set_rotation [24, 183, 50, 207] #000000 #000000
+sup set_rotation [184, 12, 215, 40] #000000 #000000
+text set_color [201, 190, 227, 203] #ff7f7f #ff7f7f
+ann set_color [201, 190, 227, 203] #ff7f7f #ff7f7f
+title set_color [185, 60, 215, 76] #ff7f7f #ff7f7f
+xlabel set_color [187, 350, 213, 363] #ff7f7f #ff7f7f
+ylabel set_color [29, 187, 42, 213] #ff7f7f #ff7f7f
+sup set_color [185, 9, 215, 25] #ff7f7f #ff7f7f
+text set_bbox [194, 184, 235, 210] #000000 #00ffff
+ann set_bbox [194, 184, 235, 210] #000000 #00ffff
+title set_bbox [178, 54, 224, 82] #000000 #00ffff
+xlabel set_bbox [180, 344, 221, 370] #000000 #00ffff
+ylabel set_bbox [23, 180, 49, 221] #000000 #00ffff
+sup set_bbox [178, 3, 224, 31] #000000 #00ffff
+text bg [194, 184, 235, 210] #000000 #00ffff
+ann bg [194, 184, 235, 210] #000000 #00ffff
+title bg [178, 54, 224, 82] #000000 #00ffff
+xlabel bg [180, 344, 221, 370] #000000 #00ffff
+ylabel bg [23, 180, 49, 221] #000000 #00ffff
+sup bg [178, 3, 224, 31] #000000 #00ffff
+text patch [194, 184, 235, 210] #000000 #00ff00
+ann patch [194, 184, 235, 210] #000000 #00ff00
+title patch [178, 54, 224, 82] #000000 #00ff00
+xlabel patch [180, 344, 221, 370] #000000 #00ff00
+ylabel patch [23, 180, 49, 221] #000000 #00ff00
+sup patch [178, 3, 224, 31] #000000 #00ff00
+text bold [201, 190, 230, 203] #000000 #000000
+ann bold [201, 190, 230, 203] #000000 #000000
+title bold [183, 59, 217, 76] #000000 #000000
+xlabel bold [186, 349, 215, 363] #000000 #000000
+ylabel bold [29, 185, 43, 214] #000000 #000000
+sup bold [183, 8, 217, 25] #000000 #000000
+text alpha [202, 190, 226, 203] #b2b2b2 #b2b2b2
+ann alpha [202, 190, 226, 203] #b2b2b2 #b2b2b2
+title alpha [185, 60, 215, 75] #b2b2b2 #b2b2b2
+xlabel alpha [188, 350, 212, 362] #b2b2b2 #b2b2b2
+ylabel alpha [30, 188, 42, 212] #b2b2b2 #b2b2b2
+sup alpha [185, 9, 215, 24] #b2b2b2 #b2b2b2
+text bbox off [201, 190, 227, 203] #000000 #000000
+ann bbox off [201, 190, 227, 203] #000000 #000000
+title bbox off [184, 59, 216, 76] #000000 #000000
+xlabel bbox off [187, 349, 213, 363] #000000 #000000
+ylabel bbox off [29, 187, 43, 213] #000000 #000000
+sup bbox off [184, 8, 216, 25] #000000 #000000
+twin [358, 187, 371, 213] #ff0000 #ff0000
+twin va [344, 187, 357, 213] #000000 #000000
+twin va get top
+bg twice [180, 344, 221, 370] #000000 #ffff00
+bg title [178, 54, 224, 82] #000000 #00ffff
+loc bad ValueError: 'top' is not a valid value for loc. Supported values are 'left', 'center', 'right'
+loc and x TypeError: Specifying 'loc' is disallowed when any of its corresponding low level keyword arguments (['x', 'horizontalalignment', 'ha']) are also supplied
+loc bad y ValueError: 'left' is not a valid value for loc. Supported values are 'bottom', 'center', 'top'
+sup none twice ValueError: None is not a valid value for color: supported inputs are (r, g, b) and (r, g, b, a) 0-1 float tuples; '#rrggbb', '#rrggbbaa', '#rgb', '#rgba' strings; named color strings; string reprs of 0-1 floats 
+fontdict pos (0.2, 1.0)
+fontdict bad AttributeError: 'Text' object has no property 'foo'
+title font ('italic', 7.0, 'bold')
+color kept [0.0, 0, 0]
+patch get ((1.0, 0.0, 0.0, 0.5), (0.0, 1.0, 0.0, 0.5), 2.0, 0.5)
+patch def ((0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1), (0.0, 0.0, 0.0, 1.0), 1.0, None)
+arrow round [106, 160, 257, 294] #000000 #000000
+arrow circle [106, 153, 257, 294] #000000 #00ff00
+arrow darrow [106, 155, 268, 294] #000000 #000000
+arrow bad color ValueError: Invalid RGBA argument: 'nope'
+arrow C10 [106, 166, 251, 294] #000000 #000000
+arrow pair [106, 166, 251, 294] #000000 #000000
+3d plain x [123, 350, 149, 363] #000000 #000000
+3d bold red x [121, 350, 150, 363] #ff0000 #ff0000
+3d alpha box x [109, 360, 149, 386] #ffff00 #ffff00
+3d circle x [117, 338, 155, 376] #000000 #00ff00
+3d plain y [320, 320, 346, 333] #000000 #000000
+3d bold red y [318, 320, 347, 333] #ff0000 #ff0000
+3d alpha box y [325, 326, 365, 352] #ffff00 #ffff00
+3d circle y [314, 307, 352, 345] #000000 #00ff00
+3d plain z [385, 166, 400, 176] #000000 #000000
+3d bold red z [384, 166, 400, 176] #ff0000 #ff0000
+3d alpha box z [396, 158, 400, 184] #ffff00 #ffff00
+3d circle z [379, 153, 400, 192] #000000 #00ff00
+far (True, True)
+hatched box [178, 54, 224, 82] #000000 #000000
