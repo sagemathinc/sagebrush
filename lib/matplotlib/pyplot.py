@@ -9603,11 +9603,11 @@ def imsave(fname, arr, **kwargs):
     return _imsave(fname, arr, **kwargs)
 
 
-def _flush_figures():
-    """The notebook calls this after a cell: show figures it left open, as Jupyter does."""
-    figs = [f for f in _figs if f.axes and not getattr(getattr(f, "_animation", None), "_displayed", False)]
-    _figs.clear()
-    _cur[0] = None
+def _flush_figures(keep=()):
+    """The notebook calls this after a cell: show figures it left open, as Jupyter does (those in keep stay open)."""
+    figs = [f for f in _figs if f not in keep and f.axes and not getattr(getattr(f, "_animation", None), "_displayed", False)]
+    _figs[:] = [f for f in _figs if f in keep]
+    _cur[0] = _figs[-1] if _figs else None
     for f in figs:
         f.show()
 

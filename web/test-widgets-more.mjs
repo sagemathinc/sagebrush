@@ -551,6 +551,10 @@ try {
   await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[2]).then(() => 1)"); await until(idleAll);
   const inner1 = await areaOf(0), outer1 = await areaOf(2);
   ok(inner1.b === "v5" && outer1.text === "before\nafter 5" && outer1.outside === "", "an interact run inside another's function: each one's output in its own area: " + JSON.stringify([inner1, outer1]));
+  // (a cell's own figure, half made when it sets the widget, stays the cell's)
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], ${JSON.stringify("plt.plot([1, 2])\nt.value = 7\nplt.title('mine')\nNone")}), sagebrush.notebook.run(sagebrush.notebook.cells()[1]).then(() => 1))`); await until(idleAll);
+  const amid = await ev("(() => { const [a, b] = sagebrush.notebook.cells().map((c) => c.out); const n = (e) => e.querySelectorAll('svg, img').length; return [a.querySelector('.iout b')?.textContent, n(a.querySelector('.iout')), n(b), /mine/.test(b.innerHTML), /mine/.test(a.innerHTML)]; })()");
+  ok(JSON.stringify(amid) === JSON.stringify(["v7", 1, 1, true, false]), "a widget set while a cell's figure is half made: the interact shows its own, the cell keeps its: " + JSON.stringify(amid));
   const endAfter = [];
   for (const [end, k] of [[1, "ArrowRight"], [0, "ArrowRight"]]) {
     await ev(`(sagebrush.notebook.cells()[2].out.querySelectorAll('.range2 input')[${end}].focus(), 1)`);

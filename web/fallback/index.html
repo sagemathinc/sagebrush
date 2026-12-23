@@ -1026,6 +1026,9 @@ async def moved(iid, values_json, changed):
         _interact._update(iid, values_json, partial=True)
     except KeyboardInterrupt:
         return None
+    except SystemExit as err:
+        # (out of a coroutine it would end the runtime)
+        raise RuntimeError(f"SystemExit: {err.code}") from None
     finally:
         w._moving = None
         flush()

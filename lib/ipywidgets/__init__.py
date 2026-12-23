@@ -143,12 +143,12 @@ def interact(f=None, **controls):
         # (where no controls are drawn (a Jupyter kernel), it has no area of its own: shown below what the cell printed)
         shown = _interact._interacts.get(iid)
         if shown is None or not shown.drawn:
-            return _interact._show_call(f, (), kw)
+            return _interact._show_call(f, (), kw, own=True)
         host = builtins.__pyjs_host__
         host("target", iid)
         try:
             host("clear_output")  # (as ipywidgets' interactive: each run's output replaces the last's)
-            _interact._show_call(f, (), kw)
+            _interact._show_call(f, (), kw, own=True)
         finally:
             host("target", None)
 

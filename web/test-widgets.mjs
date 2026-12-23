@@ -300,6 +300,13 @@ def record_order(**kw):
       return ev(`${cell}.querySelector(".iout").textContent.trim()`);
     })();
     ok(clicked === "mpmath loaded", "CPython: a button's handler imports a package not loaded yet: " + clicked.slice(-200));
+    // (sys.exit() in a handler ends the handler, never the runtime)
+    await run("import ipywidgets as w, sys\nkept = 41\nb = w.Button(description='go')\nb.on_click(lambda _: sys.exit(3))\nb", "0");
+    await ev(`(${cell}.querySelector('.interact button:not(.play)').click(), 1)`);
+    await until(`/SystemExit/.test(${cell}.textContent)`, 20000).catch(() => {});
+    await ev("(async () => { const nb = sagebrush.notebook, c = nb.cells()[1]; window.__exit = nb.cells()[0].out.textContent; nb.setInput(c, 'print(kept + 1)'); await nb.run(c); return true; })()");
+    const alive = await ev(`[/SystemExit: 3/.test(window.__exit), sagebrush.notebook.cells()[1].out.textContent.trim()]`);
+    ok(J(alive) === '[true,"42"]', "CPython: sys.exit() in a handler is an error there, and the runtime keeps its variables: " + J(alive));
     // ipywidgets 8.1.8 values. Put a's reader last so its new output also tells us when
     // to check that an unchanged b kept its original output node.
     const readers = async (label, setup, expected, { interact = false, initialB = 2 } = {}) => {

@@ -662,21 +662,31 @@ def _binding(f):
             [p.name for p in ps if p.kind in kinds and p.default is inspect.Parameter.empty])
 
 
-def _show_call(f, args, kwargs):
-    # f called: what it returns and the figures it leaves open shown, or its error, as ipywidgets' interact
+def _show_call(f, args, kwargs, own=False):
+    # f called: what it returns and the figures it leaves open shown, or its error, as ipywidgets' interact. (own: called
+    # amid a cell's code: only the figures f opened, and the cell's stay open, the current one current)
+    import sys
+    pyplot = sys.modules.get("matplotlib.pyplot") if own else None
+    if not hasattr(pyplot, "_flush_figures"):
+        pyplot = None
+    keep, current = (list(pyplot._figs), pyplot._cur[0]) if pyplot is not None else ((), None)
+    if pyplot is not None:
+        pyplot._cur[0] = None
     try:
         result = f(*args, **kwargs)
         if result is not None:
             from _graphics import host_display
             if not host_display(result):
                 print(result)
-        import sys
-        pyplot = sys.modules.get("matplotlib.pyplot")
-        if pyplot is not None and hasattr(pyplot, "_flush_figures"):
-            pyplot._flush_figures()
+        plt = sys.modules.get("matplotlib.pyplot")
+        if plt is not None and hasattr(plt, "_flush_figures"):
+            plt._flush_figures(keep)
     except Exception as err:
         import traceback
         traceback.print_exception(err)
+    finally:
+        if current is not None and current in pyplot._figs:
+            pyplot._cur[0] = current
 
 
 class _Interact:
