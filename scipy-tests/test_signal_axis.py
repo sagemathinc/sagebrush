@@ -144,6 +144,9 @@ show("upfirdn axis=True 3-D", lambda: S.upfirdn([1, 2, 3], np.arange(125.).resha
 
 for name in ("lfilter fir", "lfilter iir", "filtfilt", "upfirdn", "resample", "resample_poly", "detrend", "hilbert"):
     show("%s axis=slice" % name, lambda: CALLS[name](line, slice(0, 1)))
+for index in (slice(None), slice(0, 0), slice(1, 2)):
+    show("detrend %r" % index, lambda: S.detrend(np.arange(6.).reshape(2, 3), axis=index))
+show("detrend slice and breakpoint", lambda: S.detrend(line, axis=slice(0, 1), bp=[99]))
 show("ShortTimeFFT.stft of a list", lambda: sft.stft([1., 2., 3.], axis=2**70))
 show("detrend constant, two axes", lambda: S.detrend(np.arange(6.).reshape(2, 3), axis=(0, 1), type="constant"))
 
@@ -157,6 +160,21 @@ for n in (1, 2, 7, 40, 300):
                 x, h = x * np.dtype(dtype).type(1 - 2j), h * np.dtype(dtype).type(3 + 1j)
             for mode in ("constant", "antireflect" if n > 1 else "wrap", "line"):
                 show("upfirdn %d by %d %s %s" % (nt, n, dtype, mode), lambda: S.upfirdn(h, x, 2, 3, mode=mode))
+
+# Slopes that overflow, and integers near 2**53 beside complex taps
+HUGE = 1.5e308
+for mode in ("smooth", "line", "antireflect"):
+    for x in ([HUGE + 1j, -HUGE + 1j], [HUGE, -HUGE], [1 + HUGE * 1j, 1 - HUGE * 1j], [1e307 + 1j, -1e307, 2j], [np.inf + 1j, 0, 1], [1, 2, np.nan * 1j]):
+        for nt in (1, 2, 5, 40):
+            show("upfirdn overflow %s %r %d" % (mode, x, nt), lambda: S.upfirdn(np.ones(nt), x, mode=mode))
+            show("upfirdn overflow, complex taps %s %r %d" % (mode, x, nt), lambda: S.upfirdn(np.ones(nt) * (1 - 2j), x, 2, mode=mode))
+    for x in (np.array([3e38, -3e38, 1], np.float32), np.array([1e-45, 3e-45], np.float32), np.array([.1, .7, -.4, .3, .9], np.float32)):
+        for nt in (1, 3, 12):
+            show("upfirdn single %s %s %d" % (mode, x.tolist(), nt), lambda: S.upfirdn(np.full(nt, .3, np.float32), x, 2, 3, mode=mode))
+for mode in MODES:
+    for x in ([2**52 - 3, -2**52 + 1], [2**53 - 1, 2**53 - 3, -7]):
+        for h in ([1 + 0j, 0, 0, 0, 0, 1.], [1., 3., .1], [3, 2**53 - 1]):
+            show("upfirdn large %s %s %r" % (mode, list(map(int, x)), h), lambda: S.upfirdn(h, x, mode=mode))
 
 show("lfilter no samples", lambda: S.lfilter([1., 2.], [1.], np.zeros(0)))
 show("lfilter no rows", lambda: S.lfilter([1., 2.], [1.], np.zeros((0, 3))))

@@ -925,13 +925,13 @@ def detrend(data, axis=-1, type="linear", bp=0, overwrite_data=False):
             axis = _numpy_axis(axis, data.ndim)
         return data - np.mean(data, axis=axis, keepdims=True)
     from scipy.linalg import lstsq
-    _axis_len(data, axis)
+    n = np.asarray(_axis_len(data, axis))
+    breaks = np.unique(np.concatenate((np.atleast_1d(0), np.atleast_1d(bp), np.atleast_1d(n))))
+    if np.any(breaks > n):
+        raise ValueError("Breakpoints must be less than length of data along given axis.")
     axis = int(operator.index(axis + data.ndim if axis < 0 else axis))
     x = np.moveaxis(data, axis, 0)
     shape = x.shape
-    breaks = np.unique(np.concatenate((np.atleast_1d(0), np.atleast_1d(bp), np.atleast_1d(len(x)))))
-    if breaks[-1] > len(x):
-        raise ValueError("Breakpoints must be less than length of data along given axis.")
     x = x.reshape(len(x), -1)
     if x.dtype.kind not in "fc" or x.dtype.name == "float16":
         x = x.astype(float)
@@ -1436,8 +1436,14 @@ def _extend(x, left, right, mode, cval):
     return np.concatenate((lo, x, hi), axis=-1)
 
 
-def _extend_list(x, left, right, mode, cval):
-    """_extend for one row, a list of floats: the samples before it and after it."""
+_slope_modes = ("smooth", "line", "antireflect")
+
+
+def _extend_list(x, left, right, mode, cval, length):
+    """_extend for one row, a list: the samples before it and after it.
+
+    x may leave out the middle of a row of the given length, if it has more
+    samples than the extension on each side."""
     n = len(x)
     if mode == "constant":
         return [cval] * left, [cval] * right
@@ -1453,7 +1459,7 @@ def _extend_list(x, left, right, mode, cval):
         if mode == "smooth":
             rise, fall = x[1] - first, last - x[-2]
         else:
-            rise = fall = (last - first) / (n - 1) if n > 1 else math.nan
+            rise = fall = (last - first) / (length - 1) if n > 1 else math.nan
         return [first + j * rise for j in before], [last + (j - n + 1) * fall for j in after]
     if mode == "antireflect":
         m = n - 1
@@ -1553,11 +1559,19 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     # Where the last taps of a phase would pass the signal's extension, SciPy
     # leaves zeros. Only an output longer than its due gets there.
     used = min(n, -(-(x.shape[-1] + taps - 1) * up // down))
+    h = h.astype(dtype)
+    if x.dtype != dtype:
+        x = x.astype(dtype)
     out = None
-    if dtype.char == "f" and n * _prod(lead) * taps <= 600 and mode not in ("smooth", "line", "antireflect"):
-        out = _upfirdn_single(h, x.reshape(_prod(lead), x.shape[-1]), up, down, mode, cval, used, taps)
-    elif dtype.char in "dD" and (n * _prod(lead) <= 100 or n * _prod(lead) * taps <= 2000):
-        out = _upfirdn_lists(h, x.reshape(_prod(lead), x.shape[-1]), up, down, mode, cval, used, taps, dtype)
+    size = n * _prod(lead)
+    if size * taps <= 600 if dtype.char == "f" else dtype.char in "dD" and (size <= 100 or size * taps <= 2000):
+        # Lists of the whole signal cost by its length: take a longer one's
+        # ends and the samples its few outputs use, or keep to arrays.
+        whole = x.size <= max(1000, size * taps // 8)
+        right = max((used - 1) * down // up - n_x + 1, 0)
+        if whole or size <= 200 and n_x > 2 * (taps + right + 1):
+            build = _upfirdn_single if dtype.char == "f" else _upfirdn_lists
+            out = build(h, x.reshape(_prod(lead), n_x), up, down, mode, cval, used, taps, right, whole)
     if out is not None:
         out = np.array([row + [0.0] * (n - used) for row in out], dtype=dtype)
         if len(shape) == 1:
@@ -1566,29 +1580,57 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
     else:
         out = np.zeros(lead + (n,), dtype=dtype)
         with np.errstate(all="ignore"):
-            _upfirdn(h.astype(dtype), x.astype(dtype), up, down, mode, cval, taps, out[..., :used])
+            _upfirdn(h, x, up, down, mode, cval, taps, out[..., :used])
     return np.moveaxis(out, -1, axis) if out.ndim > 1 else out
 
 
-def _upfirdn_lists(h, x, up, down, mode, cval, n, taps, dtype):
+def _windows(x, left, right, mode, cval, spans, whole):
+    """For each row of x, extended, its samples from lo to hi for each of spans."""
+    n = x.shape[-1]
+    # A slope is worked out on NumPy's scalars in single precision, so that
+    # each step rounds to it.
+    read = list if x.dtype.char == "f" and mode in _slope_modes else np.ndarray.tolist
+    result = []
+    for row in x:
+        if whole:
+            samples = read(row)
+            before, after = _extend_list(samples, left, right, mode, cval, n)
+            samples = before + samples + after
+            result.append([samples[lo:hi] for lo, hi in spans])
+            continue
+        # A window is shorter than either end with its extension.
+        size = left + right + 2
+        head, tail = read(row[:size]), read(row[-size:])
+        before, after = _extend_list(head + tail, left, right, mode, cval, n)
+        head, tail, start = before + head, tail + after, left + n - size
+        result.append([
+            head[lo:hi] if lo < left else tail[lo - start : hi - start] if hi > left + n
+            else row[lo - left : hi - left].tolist()
+            for lo, hi in spans
+        ])
+    return result
+
+
+def _upfirdn_lists(h, x, up, down, mode, cval, n, taps, right, whole):
     # _upfirdn on Python floats: a short signal costs less than one array
-    # operation. A complex signal is two real ones, unless infinite samples
-    # would meet the zero imaginary part of a distance.
+    # operation. A complex signal is two real ones, unless an infinite sample
+    # or slope would meet the zero imaginary part of a distance.
     h = h.tolist()
     finite = all(map(cmath.isfinite, h))
-    wide = dtype.kind == "c"
-    if wide:
-        if mode in ("smooth", "line", "antireflect") and not np.all(np.isfinite(x)):
-            return None
-        parts = [(row, cval.real) for row in x.real.tolist()], [(row, cval.imag) for row in x.imag.tolist()]
-    else:
-        parts = ([(row, cval) for row in x.astype(dtype).tolist()],)
-    phases = {}
+    wide = x.dtype.kind == "c"
     n_x = x.shape[-1]
     lead = taps - 1
+    if wide and mode in _slope_modes:
+        # An extension is less than this many times the largest sample.
+        size = lead + right + 2
+        bound = 1e300 / (8 * (n_x + size))
+        for end in (x[:, :size], x[:, -size:]):
+            for part in (end.real, end.imag):
+                if not all(-bound < value < bound for row in part.tolist() for value in row):
+                    return None
+    phases = {}
     skip = mode == "constant" and cval == 0
-    right = max((n - 1) * down // up - n_x + 1, 0)
-    plan = []
+    spans, plan = [], []
     for i in range(n):
         end, phase = divmod(i * down, up)
         # The zeros around the signal are left out, except that an infinite
@@ -1604,30 +1646,26 @@ def _upfirdn_lists(h, x, up, down, mode, cval, n, taps, dtype):
         phase = phases[phase]
         if lo or hi < taps:
             phase = tuple(c[lo:hi] for c in phase) if wide else phase[lo:hi]
-        plan.append((end + lo, end + hi, phase))
-    rows = []
-    for part in parts:
-        extended = []
-        for row, value in part:
-            before, after = _extend_list(row, lead, right, mode, value)
-            extended.append(before + row + after)
-        rows.append(extended)
+        spans.append((end + lo, end + hi))
+        plan.append(phase)
     result = []
     if not wide:
-        for row in rows[0]:
+        for windows in _windows(x, lead, right, mode, cval, spans, whole):
             sums = []
-            for lo, hi, phase in plan:
+            for window, phase in zip(windows, plan):
                 total = 0.0
-                for u, c in zip(row[lo:hi], phase):
+                for u, c in zip(window, phase):
                     total += u * c
                 sums.append(total)
             result.append(sums)
         return result
-    for a, b in zip(*rows):
+    real_rows = _windows(x.real, lead, right, mode, cval.real, spans, whole)
+    imag_rows = _windows(x.imag, lead, right, mode, cval.imag, spans, whole)
+    for real_row, imag_row in zip(real_rows, imag_rows):
         sums = []
-        for lo, hi, (c, d) in plan:
+        for a, b, (c, d) in zip(real_row, imag_row, plan):
             real = imag = 0.0
-            for u, v, p, q in zip(a[lo:hi], b[lo:hi], c, d):
+            for u, v, p, q in zip(a, b, c, d):
                 real += u * p - v * q
                 imag += u * q + v * p
             sums.append(complex(real, imag))
@@ -1635,32 +1673,44 @@ def _upfirdn_lists(h, x, up, down, mode, cval, n, taps, dtype):
     return result
 
 
-def _upfirdn_single(h, x, up, down, mode, cval, n, taps):
+def _upfirdn_single(h, x, up, down, mode, cval, n, taps, right, whole):
     # _upfirdn for a short single-precision signal: lists gather the operands,
     # and the arithmetic, which rounds each step to single, is NumPy's.
-    h = h.astype(np.float32).tolist()
+    scalars, h, count = h, h.tolist(), len(h)
     if mode == "constant" and cval == 0 and not all(map(math.isfinite, h)):
         return None
-    right = max((n - 1) * down // up - x.shape[-1] + 1, 0)
-    extended = []
-    for row in x.astype(np.float32).tolist():
-        before, after = _extend_list(row, taps - 1, right, mode, cval)
-        extended.append(before + row + after)
     plan = [divmod(i * down, up) for i in range(n)]
-    samples = [row[end + k] for k in range(taps) for row in extended for end, _ in plan]
-    count = len(h)
-    coefficients = [
-        h[i] if (i := (taps - 1 - k) * up + phase) < count else 0.0
-        for k in range(taps) for _ in extended for _, phase in plan
-    ]
     with np.errstate(all="ignore"):
+        if cval != 0:
+            cval = float(np.float32(cval))
+        rows = _windows(x, taps - 1, right, mode, cval, [(end, end + taps) for end, _ in plan], whole)
+        if len(rows) * n * taps <= 12:
+            # So few products cost less one by one.
+            h = list(scalars)
+            result = []
+            for windows in rows:
+                sums = []
+                for window, (_, phase) in zip(windows, plan):
+                    total = 0.0
+                    for k, u in enumerate(window):
+                        i = (taps - 1 - k) * up + phase
+                        total = total + (h[i] if i < count else 0.0) * u
+                    sums.append(total)
+                result.append(sums)
+            return result
+        samples = [window[k] for k in range(taps) for windows in rows for window in windows]
+        coefficients = [
+            h[i] if (i := (taps - 1 - k) * up + phase) < count else 0.0
+            for k in range(taps) for _ in rows for _, phase in plan
+        ]
         terms = np.array(samples, dtype=np.float32) * np.array(coefficients, dtype=np.float32)
-        size = len(extended) * n
-        total = np.zeros(size, dtype=np.float32)
-        for k in range(taps):
+        size = len(rows) * n
+        # (0 + a term: a negative zero becomes 0)
+        total = 0 + terms[:size]
+        for k in range(1, taps):
             total += terms[k * size : (k + 1) * size]
     total = total.tolist()
-    return [total[i * n : (i + 1) * n] for i in range(len(extended))]
+    return [total[i * n : (i + 1) * n] for i in range(len(rows))]
 
 
 def _upfirdn(h, x, up, down, mode, cval, taps, out):
