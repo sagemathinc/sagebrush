@@ -154,7 +154,9 @@ export const LATEX_LAZY_CAPS = {
   //  71,755 / 24,480, + 64)
   // (71,996 / 24,544: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527 on
   //  train auto-1216-0909, + 64; was 71,819 / 24,544)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71996, gzip: 24544 },
+  // (71,996 / 24,576: Dec 21 2026, the agent link ignoring a query that carries a host's pairing fields (a review fix in
+  //  the page side of host pairing): CI's 71,978 / 24,550; the gzip cap raised by the coordinator's ruling on that PR)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71996, gzip: 24576 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
@@ -268,10 +270,9 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 23, as the final build measures it (17,159 / 7,251 measured + 64)
   DOCNAMES: { label: "the LaTeX document names chunk", raw: 17223, gzip: 7315 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
+  //  moved out of the main group). Dec 23 2026: 8,324 B / 3,706 B (Node v24's zlib,
   //  level 9) measured + 64)
-  // (Dec 22 2026: 7,391 / 3,362 measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 7523, gzip: 3467 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 8388, gzip: 3770 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },

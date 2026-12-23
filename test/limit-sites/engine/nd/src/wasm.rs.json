@@ -14,6 +14,11 @@
   "owner": "matlab",
   "reason": "refuses nothing itself: passes Rust's slice-length bound (isize::MAX bytes) to the Wasm Cholesky's boundary check (check_potrf) (engine/nd/src/boundary.rs); a soundness rule for any slice, not a policy cap"
  },
+ "engine/nd/src/wasm.rs :: nd_qr :: max_len: isize::MAX as u64, #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing itself: passes Rust's slice-length bound (isize::MAX bytes) to the Wasm QR's boundary check (check_qr) (engine/nd/src/boundary.rs); a soundness rule for any slice, not a policy cap"
+ },
  "engine/nd/src/wasm.rs :: nd_solve :: max_len: isize::MAX as u64, #0": {
   "class": "none",
   "owner": "matlab",

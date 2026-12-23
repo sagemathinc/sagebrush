@@ -29,14 +29,38 @@
   "owner": "p-adics",
   "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
  },
+ "lib/_sage_padic_ext.py :: Polynomial_padic :: gcd = quo_rem = derivative = _unsupported #0": {
+  "class": "coverage",
+  "owner": "p-adics"
+ },
  "lib/_sage_padic_ext.py :: Polynomial_padic.__truediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%r' and '%r'\" % (self._R, o.parent())) #0": {
   "class": "none",
   "owner": "p-adics",
   "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
  },
+ "lib/_sage_padic_ext.py :: Polynomial_padic.factor :: raise NotImplementedError(\"nonunit leading coefficient over Zp\") #0": {
+  "class": "coverage",
+  "owner": "p-adics"
+ },
+ "lib/_sage_padic_ext.py :: _nonintegral_factors :: raise NotImplementedError(\"unresolved factors of negative root valuation\") #0": {
+  "class": "coverage",
+  "owner": "p-adics"
+ },
  "lib/_sage_padic_ext.py :: _refuse_foreign_series :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (f._R, o.parent())) #0": {
   "class": "none",
   "owner": "p-adics",
   "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
+ },
+ "lib/_sage_padic_ext.py :: _residual_blocks :: raise NotImplementedError(\"cannot separate this repeated residue factor\") #0": {
+  "class": "coverage",
+  "owner": "p-adics"
+ },
+ "lib/_sage_padic_ext.py :: _slope_factors :: raise NotImplementedError(\"cannot separate this repeated residual factor\") #0": {
+  "class": "coverage",
+  "owner": "p-adics"
+ },
+ "lib/_sage_padic_ext.py :: _slope_factors :: raise NotImplementedError(\"multiple nonlinear Newton polygon sides\") #0": {
+  "class": "coverage",
+  "owner": "p-adics"
  }
 }
