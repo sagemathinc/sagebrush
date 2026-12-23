@@ -1162,6 +1162,14 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     return '<path d="%s" fill="%s"%s/>' % (d, c, st)
 
 
+def _dash_attrs(o, dash):
+    """an outline's dashes as SVG attributes, with the offset they start at"""
+    if not dash:
+        return ""
+    return ' stroke-dasharray="%s"' % dash + (
+        ' stroke-dashoffset="%s"' % _fmt(o["dash_offset"]) if o.get("dash_offset") else "")
+
+
 class Polygon(Primitive):
     kind = "polygon"
 
@@ -1215,13 +1223,16 @@ class Polygon(Primitive):
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
-        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + ("Z" if close else "")
+        cuts = o.get("subpaths") if len(pts) == len(xs) else None
+        # (subpaths: several closed outlines in one path, a ring's two circles)
+        d = "".join("M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in part) + ("Z" if close else "")
+                    for part in ([pts[a:b] for a, b in zip(cuts, cuts[1:] + [len(pts)])] if cuts else [pts]))
         fill = to_color(o.get("color"), "#1f77b4") if o.get("fill", True) else "none"
         edge = to_color(o.get("edgecolor"))
         a = o.get("alpha")
         # (its outline's linestyle, as a line's: circle(..., linestyle='--')
         # was drawn solid, W11)
-        dash = DASHES.get(o.get("linestyle", "-"), None) if edge else None
+        dash = (o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)) if edge else None
         # (a matplotlib patch's alpha on its edge too, replacing the edge color's own, as matplotlib draws it)
         ea = o.get("edge_alpha")
         if edge and ea is not None:
@@ -1230,7 +1241,7 @@ class Polygon(Primitive):
             d, _esc(fill), ' fill-opacity="%s"' % _fmt(a) if a is not None else "",
             ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt_width(o.get("thickness", 1))) if edge else "",
             ' stroke-opacity="%s"' % _fmt(ea) if edge and ea is not None else "",
-            ' stroke-dasharray="%s"' % dash if dash else "")
+            _dash_attrs(o, dash))
 
     def describe(self):
         return "filled region%s" % _label(self)
@@ -1557,8 +1568,7 @@ class Quiver(Primitive):
 def _fmt_width(w):
     """A stroke width in the SVG: _fmt's, but a nonzero one too thin for two decimals keeps its digits (written
     '0' it was no edge at all; matplotlib draws it at its width)."""
-    s = _fmt(w)
-    return "%g" % w if s == "0" and w != 0 else s
+    return "%.3g" % w if 0 < abs(w) < 0.1 else _fmt(w)
 
 
 def _fmt_alpha(a):
@@ -3887,7 +3897,8 @@ class Panel:
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
                     _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("thickness", 1)))
-                     + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
+                     + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")
+                     + _dash_attrs(p.options, p.options.get("dash") if p.kind == "polygon" else None)) if ec else ""))
             bold = i < len(lw) and lw[i]
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s"%s>%s</text>' % (
                 _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), _BOLD if bold else "", mk.svg(s, 11 * k) if mk else _rich(s, bold)))

@@ -2004,12 +2004,22 @@ def _patch_prim(p, face_default, proxy=False):
     if not getattr(p, "_closed", True) and not proxy:
         # (an open Polygon's outline not closed back to its start, as matplotlib's: its face filled as closed)
         opts["open"] = True
+    if not proxy and getattr(p, "_subpaths", None):
+        opts["subpaths"] = p._subpaths()
     if edge is not None:
         opts["edgecolor"] = edge
+        # (a negative width drawn as its size, as matplotlib's renderers draw it; in points, drawn in pixels)
+        width = p.get_linewidth()
+        opts["linewidth"], opts["thickness"] = width, abs(width) * PT
         if isinstance(ls, str) and ls in ("--", "dashed", ":", "dotted", "-.", "dashdot"):
             opts["linestyle"] = ls
-        # (a negative width drawn as its size, as matplotlib's renderers draw it)
-        opts["thickness"] = abs(p.get_linewidth())
+        if ls is not None:
+            # (the dashes as long as matplotlib's: its patterns times the width)
+            dash = _patches_mod()._patch_dashes(ls, abs(width))
+            if dash:
+                opts["dash"] = dash
+                if not isinstance(ls, str) and ls[0]:
+                    opts["dash_offset"] = float(ls[0]) * abs(width) * PT
         if p._alpha is not None:
             opts["edge_alpha"] = p._alpha
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
@@ -2421,15 +2431,15 @@ class _Artist:
 
 
 def _pie_wedge_class():
-    """the class of Axes.pie's wedges, _PieWedge: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its
-    label; made the first time it is needed (a pie drawn, or the name read, as pickle reads it), so that
-    matplotlib.patches is loaded then, as add_patch loads it, not with pyplot"""
+    """the class of Axes.pie's wedges, _PieWedge, a matplotlib.patches.Wedge whose empty label shows in no legend; made
+    the first time it is needed (a pie drawn, or the name read, as pickle reads it), so that matplotlib.patches is
+    loaded then, as add_patch loads it, not with pyplot"""
     cls = globals().get("_PieWedge")
     if cls is None:
         from matplotlib.patches import Wedge
 
-        class _PieWedge(_Artist, Wedge):
-            """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label"""
+        class _PieWedge(Wedge):
+            """a wedge of Axes.pie"""
 
             def get_label(self):
                 return self._label
@@ -2437,11 +2447,32 @@ def _pie_wedge_class():
             def set_label(self, s):
                 # (the legend's entry too, as matplotlib's; an empty label none)
                 self._label = s
-                self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+                self._drawn_props()
+
+            def _drawn_props(self):
+                if self._prim is not None:
+                    s = self._label
+                    self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+                    self._prim.options["wedge"] = True
+                    super()._drawn_props()
         _PieWedge.__qualname__ = "_PieWedge"
         _PieWedge.__module__ = __name__
         cls = globals()["_PieWedge"] = _PieWedge
     return cls
+
+
+# (matplotlib.text.Text's other properties, by their names and aliases: known, not drawn by Sagebrush)
+_TEXT_PROPS = frozenset(
+    "agg_filter animated antialiased backgroundcolor bbox clip_box clip_on clip_path figure font font_properties "
+    "fontproperties fontfamily family fontname name fontfeatures fontstretch stretch fontstyle style fontvariant variant "
+    "gid in_layout label language linespacing math_fontfamily mouseover multialignment ma parse_math path_effects picker "
+    "position rasterized rotation_mode sketch_params snap text transform transform_rotates_text url usetex wrap x y".split())
+
+
+def _not_drawn(what, name):
+    """a warning, once for each place it comes from, that a keyword matplotlib draws is not drawn here"""
+    import warnings
+    warnings.warn("%s: %s is not drawn by Sagebrush's matplotlib yet" % (what, name), UserWarning, stacklevel=4)
 
 
 def _arc_points(eta1, eta2, per=8):
@@ -5340,7 +5371,8 @@ class Axes:
                         transform=t if t is not self.transData else None, weight=a._weight, **kw)
         a._prim, a.axes = art._prim, self
         a._prim.options["alpha"] = None if a._alpha is None else float(a._alpha)
-        a._prim.options["hidden"] = not a._visible
+        a._prim.options["hidden"] = not a._visible or not a.get_text()
+        a._prim.options["color"] = a._drawn_color()
         self.__dict__.setdefault("_live_artists", []).append(a)
         return a
 
@@ -6055,16 +6087,24 @@ class Axes:
             multialignment=ma, weight=_weight_opt(weight),
             rotation_mode=kw.get("rotation_mode") or "default")), rot, ma_error), "text.Text")._weighted(weight)
 
-    def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
+    def pie(self, x, explode=None, labels=None, colors=None, autopct=None, pctdistance=0.6, shadow=False,
+            labeldistance=1.1, startangle=0, radius=1, counterclock=True, wedgeprops=None, textprops=None,
+            center=(0, 0), frame=False, rotatelabels=False, *, normalize=True, hatch=None, data=None):
         """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
         or the sizes themselves (normalize=False, their sum at most 1: a partial pie), laid from startangle
         counterclockwise (or clockwise), a wedge moved out by its explode along its middle, its label at
-        labeldistance and its autopct text at pctdistance (in radii) from its own center; a PieContainer back."""
+        labeldistance and its autopct text at pctdistance (in radii) from its own center; a PieContainer back.
+        wedgeprops are properties of the wedges (width= a donut's), textprops of the texts; data, what x, explode,
+        labels and colors are looked up in by name."""
         import numpy as np
-        # (matplotlib's keyword-only options, read from the keywords)
-        explode, pctdistance = kw.get("explode"), kw.get("pctdistance", 0.6)
-        labeldistance, radius = kw.get("labeldistance", 1.1), kw.get("radius", 1)
-        counterclock, center, normalize = kw.get("counterclock", True), kw.get("center", (0, 0)), kw.get("normalize", True)
+        if data is not None:
+            def named(v):
+                # (matplotlib's _replacer: a name data has, else the value itself)
+                try:
+                    return data[v] if isinstance(v, str) else v
+                except Exception:
+                    return v
+            x, explode, labels, colors = named(x), named(explode), named(labels), named(colors)
         # (as matplotlib 3.11's, its arithmetic in the array's own type: float32 sizes summed and divided as float32,
         # integers kept; checked for sign, finiteness and a zero sum, normalized or not)
         big = None
@@ -6117,30 +6157,26 @@ class Axes:
             thetam = 2 * np.pi * 0.5 * (theta1 + theta2)
             cx, cy = x_c + float(expl) * math.cos(thetam), y_c + float(expl) * math.sin(thetam)
             d1, d2 = float(360. * min(theta1, theta2)), float(360. * max(theta1, theta2))
-            # (the arc as matplotlib 3.11's Wedge and Path.arc draw it: a whole turn (to 1e-12) the full circle; else
-            # from d1 to d2 less its whole turns (a whole number of them, to 1e-12, one turn); its angles in radians
-            # as they are, so a huge angle's arc collapses to a point as matplotlib's does)
-            t1, t2 = (0.0, 360.0) if abs((d2 - d1) - 360) <= 1e-12 else (d1, d2)
-            n_turns = (t2 - t1) / 360
-            nearest = float(np.rint(n_turns))
-            e2 = t1 + 360 if (nearest != 0 and abs(n_turns - nearest) <= 1e-12) else t2 - 360 * math.floor(n_turns)
-            r1, r2 = (float(v) for v in np.deg2rad([t1, e2]))
-            pts = [(cx, cy)] + [(cx + radius * u, cy + radius * v) for u, v in _arc_points(r1, r2)]
-            c = to_color(colors[i % len(colors)]) if colors else self._color(None, True)
-            prim = self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
-                                     label=label if label != "" else None, edgecolor="#ffffff", wedge=True))
-            w = _pie_wedge_class()(prim, "patches.Wedge")
-            w.theta1, w.theta2, w.center, w.r, w._label = d1, d2, (cx, cy), radius, label
-            thetam = 2 * math.pi * 0.5 * (d1 + d2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
+            w = _pie_wedge_class()((cx, cy), radius, d1, d2, label=label,
+                                   facecolor=colors[i % len(colors)] if colors else self._color(None, True))
+            w._set_props(wedgeprops or {}, "Wedge")
+            w._prim = self._add(_patch_prim(w, w._face_default))
+            w._prim._patch, w.axes = w, self
+            w._drawn_props()
+            if shadow:
+                self._pie_shadow(w, shadow if isinstance(shadow, dict) else {})
+            thetam = 2 * math.pi * 0.5 * (w.theta1 + w.theta2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
             wedges.append(w)
+            (cx, cy), r = w.center, w.r
             if labeldistance is not None:
-                xt = cx + labeldistance * radius * math.cos(thetam)
-                yt = cy + labeldistance * radius * math.sin(thetam)
-                label_texts.append(_pie_text(self.text(xt, yt, str(label), ha="left" if xt > 0 else "right", va="center",
-                                                       size=_size_px(rcParams.get("xtick.labelsize", "medium"), 10) / PT)))
+                xt = cx + labeldistance * r * math.cos(thetam)
+                yt = cy + labeldistance * r * math.sin(thetam)
+                props = {"fontsize": rcParams["xtick.labelsize"], "ha": "left" if xt > 0 else "right"}
+                if rotatelabels:
+                    # (read outwards from the pie, as matplotlib's)
+                    props.update(va="bottom" if yt > 0 else "top", rotation=math.degrees(thetam) + (0 if xt > 0 else 180))
+                label_texts.append(self._pie_text(xt, yt, label, props, textprops))
             if autopct is not None:
-                xt = cx + pctdistance * radius * math.cos(thetam)
-                yt = cy + pctdistance * radius * math.sin(thetam)
                 if isinstance(autopct, str):
                     # (a format string with no conversion is its own text, as matplotlib shows it)
                     txt = autopct % (100. * frac) if "%" in autopct else autopct
@@ -6148,11 +6184,13 @@ class Axes:
                     txt = autopct(100. * frac)
                 else:
                     raise TypeError("autopct must be callable or a format string")
-                pct_texts.append(_pie_text(self.text(xt, yt, "" if txt is None else str(txt), color="#ffffff",
-                                                     ha="center", va="center")))
+                pct_texts.append(self._pie_text(cx + pctdistance * r * math.cos(thetam),
+                                                cy + pctdistance * r * math.sin(thetam), txt, {"ha": "center"}, textprops))
             theta1 = theta2
+        if hatch is not None:
+            _not_drawn("pie", "hatch")
         self._opts.update({"aspect_ratio": 1, "xinvert": False, "yinvert": False})
-        if not kw.get("frame"):
+        if not frame:
             # (matplotlib's pie, frame=False: the frame off, the ticks emptied and the limits 1.25 either side of the
             # center; ticks set afterwards are drawn, frameless, _pie_ticks; an axis('off') before stays, as
             # matplotlib's. frame=True: the ticks and the frame kept, the limits autoscaled to the wedges)
@@ -6170,6 +6208,42 @@ class Axes:
             for k, v in enumerate(big):
                 values[k] = v
         return PieContainer(wedges, label_texts, pct_texts, values, normalize, autopct is not None)
+
+    def _pie_text(self, x, y, s, props, given):
+        """a text of a pie at (x, y): props, over them the ones given (pie's textprops), as matplotlib.text.Text's"""
+        from matplotlib.text import Text as Text_, _ALIASES
+        t = Text_(x, y, s, va="center", clip_on=False)
+        for d in (props, given or {}):
+            for k, v in d.items():
+                name = {"weight": "fontweight"}.get(k, _ALIASES.get(k, k))
+                if name in ("horizontalalignment", "verticalalignment", "fontsize", "color", "fontweight", "rotation",
+                            "alpha", "visible", "zorder"):
+                    getattr(t, "set_" + name)(v)
+                elif name in _TEXT_PROPS:
+                    _not_drawn("pie(textprops=...)", k)
+                else:
+                    raise AttributeError("Text.set() got an unexpected keyword argument %r" % (k,))
+        return self.add_artist(t)
+
+    def _pie_shadow(self, w, given):
+        """a wedge's shadow, as matplotlib.patches.Shadow draws it: the wedge moved by (ox, oy) times dpi / 72 in data
+        units, its color darkened by shade, half transparent, behind the wedges"""
+        props = {"ox": -0.02, "oy": -0.02, "shade": 0.7, "alpha": 0.5}
+        for k, v in given.items():
+            if k in props:
+                props[k] = v
+            elif k != "label":
+                _not_drawn("pie(shadow=...)", k)
+        shade = props["shade"]
+        if not 0 <= shade <= 1:
+            raise ValueError("shade must be between 0 and 1.")
+        dx, dy = (props[k] * self.figure.dpi / 72 for k in ("ox", "oy"))
+        c = to_color(tuple((1 - shade) * v for v in w.get_facecolor()[:3]))
+        p = _patch_prim(w, w._face_default)
+        o = {k: p.options[k] for k in ("subpaths",) if k in p.options}
+        self._add(Polygon([v + dx for v in p.xs], [v + dy for v in p.ys], color=c, edgecolor=c, alpha=props["alpha"],
+                          edge_alpha=props["alpha"], thickness=abs(w.get_linewidth()) * PT, zorder=1 - 2.0 ** -53, clip=False,
+                          legend_role="none", **o))
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
@@ -7494,7 +7568,11 @@ class Axes:
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
+        # (a pie's frame stays off (matplotlib's frameon, which cla keeps); the ticks are drawn again)
+        frameless = self._opts.get("_frame_off") or self._opts.get("_frameless")
         self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
+        if frameless:
+            self._opts["_frameless"] = True
         _rc_margins(self._opts)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
         self._reset_label_texts()
@@ -7698,6 +7776,10 @@ class Axes:
         o.setdefault("frame", True)
         if self._pie_ticks():
             o["axes"], o["frame_hidden"] = True, True
+        elif self._opts.get("_frameless") and o.get("axes", True) is not False:
+            o["frame_hidden"] = True
+        if o.get("frame_hidden") or o.get("axes", True) is False:
+            o["facecolor"] = "none"  # (the frame or the axis off: matplotlib's background patch isn't drawn either)
         o.setdefault("margins", 0.05)
         # (axes.autolimit_mode 'round_numbers': an autoscaled view rounded out to its outer ticks, as matplotlib's
         # locator view_limits, unless autoscaled tight)
@@ -10226,16 +10308,6 @@ class _ExtendTips(_Primitive):
 
     def describe(self):
         return "colorbar extensions"
-
-
-def _pie_text(t):
-    """a pie's text artist: an empty one not drawn, as matplotlib draws no text for '' (drawn once set_text gives it
-    some)"""
-    if t._prim.string == "":
-        t._prim.options["hidden"] = True
-        t._prim.options["_hidden_blank"] = True
-    return t
-
 
 
 class Colorbar:

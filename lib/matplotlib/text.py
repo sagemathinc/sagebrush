@@ -152,6 +152,8 @@ class Text:
         if color is not None:
             _check_color(color)
         self._color = rcParams["text.color"] if color is None else color
+        # (none given and rcParams' text.color at its default: drawn in the page's text color, as ax.text's)
+        self._page_color = color is None and rcParams._given("text.color") is None
         self._visible = bool(visible)
         # (what an Axes draws it with, Axes.add_artist: its rotation in degrees, box, zorder (3), clipping, alpha and
         # coordinates (transData, or transAxes))
@@ -228,7 +230,11 @@ class Text:
     def set_color(self, color):
         self._own("color")
         _check_color(color)
-        self._color = color
+        self._color, self._page_color = color, False
+
+    def _drawn_color(self):
+        from _graphics import to_color
+        return None if self._page_color else to_color(self._color)
 
     def get_visible(self):
         return self._visible
@@ -268,16 +274,16 @@ class Text:
         """As matplotlib's, when its Axes is drawn (Figure._predraw): what it draws, its string, position and
         rotation as they are now; a subclass may place it first."""
         if self._prim is not None:
-            from _graphics import to_color
             o = self._prim.options
             self._prim.x, self._prim.y = float(self._x), float(self._y)
             self._prim.string = self.get_text()
             o["rotation"] = self._rotation
             # (its color, alpha, visibility, size and alignment as they are now: set_color, set_visible, set_alpha
             # after it was added are drawn, as matplotlib's)
-            o["color"] = to_color(self._color)
+            o["color"] = self._drawn_color()
             o["alpha"] = None if self._alpha is None else float(self._alpha)
-            o["hidden"] = not self._visible
+            # (a text of '' draws nothing, as matplotlib's)
+            o["hidden"] = not self._visible or not self.get_text()
             o["fontsize"] = float(self._size) * _PT
             o["weight"] = "bold" if self._bold() else None
             o["horizontal_alignment"], o["vertical_alignment"] = self._ha, self._va

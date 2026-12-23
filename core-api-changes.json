@@ -318,6 +318,34 @@
    "new": "(func, a, b=, algorithm=, max_points=, params=, eps_abs=, eps_rel=, rule=)",
    "reason": "Sage 10.10's own signature",
    "pr": 20257
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 0
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 0
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 0
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 0
   }
  ]
 }

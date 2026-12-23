@@ -199,7 +199,7 @@ class Patch:
             return
         from matplotlib.pyplot import _patch_prim
         o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
-        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given",
+        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "linestyle", "dash", "dash_offset", "face_given", "edge_given",
                   "edge_alpha", "lw_rc"):
             pr.options.pop(k, None)
             if k in o:
@@ -1002,10 +1002,121 @@ except ImportError:  # (this file under CPython, loaded by path: no hook to inst
     pass
 
 
-class Wedge:
-    """matplotlib.patches.Wedge: what Axes.pie draws, each with its center, r, theta1 and theta2 (degrees) and its
-    label. Axes.pie makes them; made directly, not supported by Sagebrush's matplotlib yet."""
+class Wedge(Patch):
+    """Wedge(center, r, theta1, theta2, width=None): the sector of the circle of radius r from theta1 to theta2
+    (degrees); with a width, the ring's part between r - width and r.  Its arcs as matplotlib 3.11's Path.arc draws
+    them."""
 
-    def __init__(self, center, r, theta1, theta2, *, width=None, **kwargs):
-        raise NotImplementedError("matplotlib.patches.Wedge(...) is not implemented in Sagebrush yet (Axes.pie makes "
-                                  "its wedges)")
+    def __init__(self, center, r, theta1, theta2, *, width=None, **kw):
+        super().__init__(**kw)
+        self.center, self.r, self.width, self.theta1, self.theta2 = center, r, width, theta1, theta2
+        self._prim = None
+
+    def _whole(self):
+        return abs((self.theta2 - self.theta1) - 360) <= 1e-12
+
+    def _arc(self):
+        # (from theta1 to theta2 less its whole turns (a whole number of them, to 1e-12, one turn), a whole turn the
+        # full circle; the angles in radians as they are, so a huge angle's arc collapses to a point, as matplotlib's)
+        import numpy as np
+        from matplotlib.pyplot import _arc_points
+        t1, t2 = (0.0, 360.0) if self._whole() else (self.theta1, self.theta2)
+        n_turns = (t2 - t1) / 360
+        nearest = float(np.rint(n_turns))
+        e2 = t1 + 360 if (nearest != 0 and abs(n_turns - nearest) <= 1e-12) else t2 - 360 * math.floor(n_turns)
+        r1, r2 = (float(v) for v in np.deg2rad([t1, e2]))
+        return _arc_points(r1, r2)
+
+    def get_verts(self):
+        (cx, cy), r, arc = self.center, self.r, self._arc()
+        outer = [(cx + r * u, cy + r * v) for u, v in arc]
+        if self.width is None:
+            return [(cx, cy)] + outer
+        q = r - self.width
+        return outer + [(cx + q * u, cy + q * v) for u, v in reversed(arc)]
+
+    def _box(self):
+        # (its extent (x0, x1, y0, y1): the corners and, where the arcs pass them, the circles' extreme points)
+        vs = self.get_verts()
+        lo, hi = (0.0, 360.0) if self._whole() else (self.theta1, self.theta2)
+        if math.isfinite(lo) and math.isfinite(hi) and abs(lo) < 1e6 and abs(hi) < 1e6:
+            (cx, cy), radii = self.center, (self.r,) if self.width is None else (self.r, self.r - self.width)
+            for k in range(math.ceil(lo / 90), min(math.floor(hi / 90), math.ceil(lo / 90) + 3) + 1):
+                u, v = ((1, 0), (0, 1), (-1, 0), (0, -1))[k % 4]
+                vs += [(cx + q * u, cy + q * v) for q in radii]
+        xs, ys = [float(v[0]) for v in vs], [float(v[1]) for v in vs]
+        return min(xs), max(xs), min(ys), max(ys)
+
+    def _subpaths(self):
+        # (a whole ring's two circles, not joined by a line, as matplotlib's; else one outline)
+        return None if self.width is None or not self._whole() else [0, len(self._arc())]
+
+    def _reshape(self):
+        if self._prim is not None:
+            vs = self.get_verts()
+            for k in (0, 1):
+                setattr(self._prim, ("_xdata", "_ydata")[k], [float(v[k]) for v in vs])
+                setattr(self._prim, ("xs", "ys")[k], [float(v[k]) for v in vs])
+            self._prim.options["subpaths"], self._prim.options["data_bbox"] = self._subpaths(), self._box()
+
+    def set_center(self, center):
+        self.center = center
+        self._reshape()
+
+    def set_radius(self, radius):
+        self.r = radius
+        self._reshape()
+
+    def set_theta1(self, theta1):
+        self.theta1 = theta1
+        self._reshape()
+
+    def set_theta2(self, theta2):
+        self.theta2 = theta2
+        self._reshape()
+
+    def set_width(self, width):
+        self.width = width
+        self._reshape()
+
+    _visible, _zorder, _clip_on = True, None, False
+
+    def _set_props(self, props, name):
+        """the wedge given properties, as matplotlib's Artist.set: by their names or aliases, an unknown one its
+        AttributeError; one matplotlib draws and Sagebrush doesn't warns"""
+        from matplotlib.pyplot import _not_drawn
+        alias = {"ec": "edgecolor", "fc": "facecolor", "lw": "linewidth", "ls": "linestyle", "aa": "antialiased"}
+        for k, v in props.items():
+            n = alias.get(k, k)
+            if k in alias and n in props:
+                raise TypeError("Got both %r and %r, which are aliases of one another" % (n, k))
+            if n in ("edgecolor", "facecolor", "color", "linewidth", "alpha", "fill", "label", "width", "center", "radius",
+                     "theta1", "theta2"):
+                getattr(self, "set_" + n)(v)
+            elif n == "linestyle":
+                self._ls = v
+                self._restyle()
+            elif n == "zorder":
+                self._zorder = v
+            elif n == "visible":
+                self._visible = bool(v)
+            elif n == "clip_on":
+                self._clip_on = bool(v)
+            elif n in ("hatch", "hatch_linewidth", "hatchcolor", "path_effects", "sketch_params", "transform", "clip_path",
+                       "clip_box", "agg_filter"):
+                if v is not None:
+                    _not_drawn("pie(wedgeprops=...)", k)
+            elif n not in ("animated", "antialiased", "capstyle", "figure", "gid", "in_layout", "joinstyle", "mouseover",
+                           "picker", "rasterized", "snap", "url"):
+                raise AttributeError("%s.set() got an unexpected keyword argument %r" % (name, k))
+
+    def _drawn_props(self):
+        # (what add_patch's options lack)
+        o = self._prim.options
+        o["hidden"], o["clip"], o["data_bbox"] = not self._visible, self._clip_on, self._box()
+        if self._zorder is not None:
+            o["zorder"] = float(self._zorder)
+
+    def __str__(self):
+        return "Wedge(center=(%g, %g), r=%g, theta1=%g, theta2=%g, width=%s)" % (
+            self.center[0], self.center[1], self.r, self.theta1, self.theta2, self.width)
