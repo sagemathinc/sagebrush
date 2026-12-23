@@ -130,26 +130,54 @@ async function saves() {
 
 // (heldFor: a writer's save made by a caller holding the workspace's lock (the workspace's own verbs, inside lockedFor), with
 // another tab's exclusive request (Empty Trash) waiting behind it: its T1 and T2 written without asking for the lock again,
-// which would wait behind that request; without heldFor, the same save waits until the hold ends)
+// which would wait behind that request.  heldFor alone says so, the save given no `lockHeld` (#21705), and both stores are
+// needed: with the document's store alone its T1 waits, with its patches alone its T2 does, and with neither the save
+// waits, each until the hold ends; and heldFor lets go of the stores when it's done: the next save on them, given none,
+// waits as any other)
 async function heldForSave() {
   const { w, hdb } = await active();
-  const { id, st } = await loadNew(w, hdb, [["a", "1"]]);
   const LOCK = "sagebrush-workspace", race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r("timeout"), ms))]);
-  let rec = await rawGet(w.main, "notebooks", id), held, plain;
+  const made = {};
+  for (const k of ["both", "store", "patches", "neither"]) {
+    const { id, st } = await loadNew(w, hdb, [["a", "1"]]);
+    made[k] = { id, st, rec: await rawGet(w.main, "notebooks", id), rows: (await histRows(hdb, id)).length };
+  }
+  const save = ({ st, rec }) => st.save({ ...rec, cells: [{ id: "a", code: "held" }], baseRev: rec.rev });
+  // (what is on disk now: whether the save's T1 (its version) and its T2 (the record) are written)
+  const wrote = async ({ id, rows }) => ({ t1: (await histRows(hdb, id)).length > rows, t2: (await rawGet(w.main, "notebooks", id)).cells[0].code === "held" });
+  const outs = {}, at = {}, saves = {};
   await navigator.locks.request(LOCK, { mode: "shared" }, async () => {
     void navigator.locks.request(LOCK, { mode: "exclusive" }, () => {});
     await sleep(20);
-    held = await race(W.heldFor([st, st.patches], () => st.save({ ...rec, cells: [{ id: "a", code: "held" }], baseRev: rec.rev }, { lockHeld: true })), 5000);
-    rec = await rawGet(w.main, "notebooks", id);
-    plain = race(st.save({ ...rec, cells: [{ id: "a", code: "after" }], baseRev: rec.rev }), 300);
-    plain = await plain;
+    const { both, store, patches, neither } = made;
+    outs.both = await race((saves.both = W.heldFor([both.st, both.st.patches], () => save(both))), 5000);
+    saves.store = W.heldFor([store.st], () => save(store));
+    saves.patches = W.heldFor([patches.st.patches], () => save(patches));
+    saves.neither = save(neither);
+    for (const k of ["store", "patches", "neither"]) outs[k] = await race(saves[k], 300);
+    // (the patches' T1 isn't blocked: given as long as a slow machine needs)
+    for (let i = 0; i < 100 && !(await wrote(patches)).t1; i++) await sleep(50);
+    for (const k of Object.keys(made)) at[k] = await wrote(made[k]);
+    // (the same stores again, heldFor over)
+    const rec = await rawGet(w.main, "notebooks", both.id);
+    saves.after = both.st.save({ ...rec, cells: [{ id: "a", code: "after" }], baseRev: rec.rev });
+    outs.after = await race(saves.after, 300);
+    at.after = (await rawGet(w.main, "notebooks", both.id)).j;
   });
-  const p = await persisted(w, hdb, id);
-  check(!!held?.saved && rec.cells[0].code === "held" && rec.j === 2, "heldFor: a save inside the caller's hold of the workspace lock, an exclusive request waiting: T1 and T2 written, j 2: " + J({ held: held === "timeout" ? held : !!held?.saved, j: rec.j }));
-  check(plain === "timeout", "…without heldFor the same save waits for the lock (behind the exclusive request) while the hold lasts");
-  await st.settle();
-  check(p.jOk && p.hashOk && (await histRows(hdb, id)).length >= 2, "…the history and the record consistent afterwards: " + J({ j: p.rec.j, versions: (await histRows(hdb, id)).length }));
-  await close(st, w);
+  const told = (k) => J({ out: outs[k] === "timeout" ? "timeout" : !!outs[k]?.saved, ...at[k] });
+  check(!!outs.both?.saved && at.both.t1 && at.both.t2, "heldFor: a save inside the caller's hold of the workspace lock, an exclusive request waiting: T1 and T2 written: " + told("both"));
+  check(outs.store === "timeout" && !at.store.t1 && !at.store.t2, "…the store held without its patches: the save waits at its T1, nothing written: " + told("store"));
+  check(outs.patches === "timeout" && at.patches.t1 && !at.patches.t2, "…the patches held without the store: T1 written, the save waits at its T2: " + told("patches"));
+  check(outs.neither === "timeout" && !at.neither.t1 && !at.neither.t2, "…neither held: the save waits, nothing written: " + told("neither"));
+  check(outs.after === "timeout" && at.after === 2, "…heldFor over, the next save on the same stores waits too, nothing of it written: " + J({ out: outs.after === "timeout" ? "timeout" : !!outs.after?.saved, j: at.after }));
+  // (the hold ended: every save finishes, its history and its record consistent)
+  for (const [k, { id, st }] of Object.entries(made)) {
+    const out = await race(k === "both" ? saves.after : saves[k], 10000), code = k === "both" ? "after" : "held", j = k === "both" ? 3 : 2;
+    await st.settle();
+    const p = await persisted(w, hdb, id);
+    check(!!out?.saved && p.rec.cells[0].code === code && p.rec.j === j && p.jOk && p.hashOk && p.intents === 0, `…once the hold has ended (${k}): saved, the history and the record consistent at j ${j}: ` + J({ saved: !!out?.saved, j: p.rec.j, jOk: p.jOk, hashOk: p.hashOk, intents: p.intents }));
+  }
+  await close(...Object.values(made).map((m) => m.st), w);
   hdb.close();
 }
 async function replayModel() {
