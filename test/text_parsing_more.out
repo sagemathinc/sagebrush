@@ -25,6 +25,63 @@
 ('format', 24) 'x'
 ('format', 25) '  x'
 ('format', 26) 'x'
+('keywords', 0) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 1) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 2) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 3) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 4) TypeError 'replace() takes at most 3 arguments (4 given)'
+('keywords', 5) TypeError "replace() got an unexpected keyword argument 'x'"
+('keywords', 6) TypeError "'str' object cannot be interpreted as an integer"
+('keywords', 7) 'a-b'
+('keywords', 8) TypeError 'expandtabs() takes at most 1 argument (2 given)'
+('keywords', 9) TypeError "expandtabs() got an unexpected keyword argument 'x'"
+('keywords', 10) TypeError 'split() takes at most 2 arguments (3 given)'
+('keywords', 11) TypeError 'encode() takes at most 2 arguments (3 given)'
+('keywords', 12) ['a-b']
+('keywords', 13) ['a', 'b']
+('keywords', 14) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 0) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 1) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 2) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('keywords', 3) TypeError 'replace() takes at least 2 positional arguments (0 given)'
+('keywords', 4) TypeError 'replace() takes at most 3 arguments (4 given)'
+('keywords', 5) TypeError "replace() got an unexpected keyword argument 'x'"
+('keywords', 6) TypeError "'str' object cannot be interpreted as an integer"
+('keywords', 7) 'a-b'
+('keywords', 8) TypeError 'expandtabs() takes at most 1 argument (2 given)'
+('keywords', 9) TypeError "expandtabs() got an unexpected keyword argument 'x'"
+('keywords', 10) TypeError 'split() takes at most 2 arguments (3 given)'
+('keywords', 11) TypeError 'encode() takes at most 2 arguments (3 given)'
+('keywords', 12) ['a-b']
+('keywords', 13) ['a', 'b']
+('keywords', 14) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('missing', 0) TypeError 'unbound method str.expandtabs() needs an argument'
+('missing', 1) TypeError 'unbound method str.replace() needs an argument'
+('missing', 2) TypeError 'replace() takes at least 2 positional arguments (1 given)'
+('missing', 3) 'a+b'
+('missing', 4) TypeError "descriptor 'replace' for 'str' objects doesn't apply to a 'int' object"
+('missing', 5) TypeError 'unbound method str.split() needs an argument'
+('missing', 6) TypeError 'to_bytes() takes at most 3 arguments (4 given)'
+('missing', 7) b'\x05'
+('missing', 8) TypeError "from_bytes() missing required argument 'bytes' (pos 1)"
+('missing', 9) [b'a', b'b']
+('missing', 10) TypeError "sub() missing required argument 'repl' (pos 1)"
+('missing', 11) TypeError "sub() missing required argument 'string' (pos 2)"
+('missing', 12) TypeError "search() missing required argument 'string' (pos 1)"
+('missing', 13) TypeError "sort() got an unexpected keyword argument 'x'"
+('missing', 14) TypeError "cast() missing required argument 'format' (pos 1)"
+('missing', 15) TypeError 'float.__round__() takes no keyword arguments'
+('missing', 16) TypeError 'bytes.fromhex() takes exactly one argument (0 given)'
+('missing', 17) TypeError 'bytearray.fromhex() takes exactly one argument (0 given)'
+('missing', 18) TypeError 'bytes.fromhex() takes exactly one argument (2 given)'
+('missing', 19) b'ab'
+('missing', 20) ('a', 1)
+('missing', 21) {'x': 'a', 'y': 1}
+('missing', 22) TypeError 'groups() takes at most 1 argument (2 given)'
+('missing', 23) TypeError "groupdict() got an unexpected keyword argument 'x'"
+('missing', 24) (7,)
+('missing', 25) TypeError 'list.index() takes no keyword arguments'
+('missing', 26) TypeError "unpack_from() missing required argument 'buffer' (pos 2)"
 ('a', '.>ss') ValueError "Invalid format specifier '.>ss' for object of type 'str'"
 ('a', '.>') 'a'
 ('a', '.>5') '....a'

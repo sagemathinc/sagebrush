@@ -5244,7 +5244,9 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       method(bt, name, m, f.$sig ?? null, f.$argRange);
     }
   }
-  const fromhex = (cls: any, s: any) => {
+  const fromhex = (cls: any, ...given: any[]) => {
+    if (given.length !== 1) raise(T.TypeError, `${cls.$mro.includes(bytearray) ? "bytearray" : "bytes"}.fromhex() takes exactly one argument (${given.length} given)`);
+    let s = given[0];
     // (a str, or any bytes-like object read byte by byte, as CPython 3.14's: bytes, bytearray, a memoryview, an
     // array; a byte past ASCII is a non-hexadecimal one at its position)
     if (typeof s !== "string" && isinstance(s, T.str)) s = unbox(s);
@@ -5491,6 +5493,7 @@ function unboxing(f: any): any {
   // (keywords: the base method's own way with them, or its refusal of them)
   if (f.$kw !== undefined) (w as any).$kw = (pos: any[], names: string[], values: any[]) => (keep ? f.$kw(pos, names, values) : f.$kw(pos.map(unbox), names, values.map(unbox)));
   // (arguments already bound by the signature: past the positional count's check, as the base method's own)
+  (w as any).$argRange = f.$argRange;
   if (f.$raw !== undefined) (w as any).$raw = (self: any, ...args: any[]) => (keep ? f.$raw(self, ...args) : f.$raw(unbox(self), ...args.map(unbox)));
   (w as any).$builtinMethod = true;
   (w as any).$owner = f.$owner; // (the base type's: a str subclass's upper is str's, checked as str's)

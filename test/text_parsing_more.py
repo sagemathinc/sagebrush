@@ -48,6 +48,28 @@ for i, f in enumerate((
     lambda: I(5).bit_length(x=1), lambda: "{0!\0}".format("x"), lambda: "{0!\0:>3}".format("x"), lambda: "{!\0}".format("x"),
 )):
     show(("format", i), f)
+# (keywords with a required argument left out, given twice, or the receiver as a keyword)
+for s in ("a-b", F("a-b")):
+    for i, f in enumerate((
+        lambda: s.replace("-", count=1), lambda: s.replace(count=1), lambda: s.replace("-", new="+"), lambda: s.replace(old="-", new="+"),
+        lambda: s.replace("-", "+", 1, count=1), lambda: s.replace("-", "+", x=1), lambda: s.replace("-", "+", count="x"),
+        lambda: s.replace("-", "+", count=0), lambda: s.expandtabs(3, tabsize=4), lambda: s.expandtabs(x=4), lambda: s.split("-", sep="-", maxsplit=1),
+        lambda: s.encode("ascii", "strict", errors="x"), lambda: s.splitlines(keepends=1), lambda: s.split(maxsplit=1, sep="-"),
+        lambda: s.replace(*["-"], **{"count": 1}),
+    )):
+        show(("keywords", i), f)
+for i, f in enumerate((
+    lambda: str.expandtabs(self="a\tb", tabsize=4), lambda: str.replace(count=1), lambda: str.replace("a-b", "-", count=1), lambda: str.replace("a-b", "-", "+", count=1),
+    lambda: str.replace(1, "-", "+", count=1), lambda: str.split(sep="-"), lambda: I(5).to_bytes(1, "big", signed=True, x=1), lambda: (5).to_bytes(byteorder="little"),
+    lambda: int.from_bytes(byteorder="big"), lambda: b"a-b".split(maxsplit=1, sep=b"-"),
+    lambda: re.compile("a").sub(string="a"), lambda: re.compile("a").sub("b", count=1), lambda: re.compile("a").search(pos=1),
+    lambda: [2, 1].sort(x=1), lambda: memoryview(b"a").cast(shape=[1]), lambda: (1.5).__round__(ndigits=1),
+    lambda: bytes.fromhex(), lambda: bytearray.fromhex(), lambda: bytes.fromhex("a", "b"), lambda: type("B", (bytes,), {}).fromhex("6162"),
+    lambda: re.match("(a)(b)?", "a").groups(default=1), lambda: re.match("(?P<x>a)(?P<y>b)?", "a").groupdict(default=1),
+    lambda: re.match("a", "a").groups(1, default=2), lambda: re.match("a", "a").groupdict(x=2), lambda: re.match("(b)?", "a").groups(7),
+    lambda: [1].index(value=1), lambda: struct.unpack_from("b", offset=0),
+)):
+    show(("missing", i), f)
 for v in ("a", 1, 1.5, 1j, True):
     for spec in (".>ss", ".>", ".>5", ".<5.", "x>5.", ".,_", ".,", "._,", ",_", "_,", ",,", ".5,_", ".>.", "..", ".x>5.", "5.x",
                  "..5", "=.", ".^.5", ">.5", ">.", ".>5.2z", ".2,", ".\0", "._x"):

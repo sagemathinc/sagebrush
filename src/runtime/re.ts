@@ -1247,19 +1247,19 @@ newBuiltinModule("re", (mod) => {
     if (args.length === 1) return m.group(m.index(args[0]));
     return tuple(args.map((a) => m.group(m.index(a))));
   };
-  const Mm = (name: string, f: any) => Ty.method(Match, name, f);
+  const Mm = (name: string, f: any, s?: any) => Ty.method(Match, name, f, s);
   Mm("group", (m: PyMatch, ...args: any[]) => groupArgs(m, args));
   Mm("__getitem__", (m: PyMatch, g: any) => m.group(m.index(g)));
   Mm("groups", (m: PyMatch, dflt: any = null) => {
     const out: any[] = [];
     for (let k = 1; k <= m.re.groups; k++) out.push(m.m[k] === undefined ? dflt : m.group(k));
     return tuple(out);
-  });
+  }, sig(["self", "default"]));
   Mm("groupdict", (m: PyMatch, dflt: any = null) => {
     const d = new PyDict();
     m.re.names.forEach((n, k) => n && dictSet(d, n, m.m[k] === undefined ? dflt : m.group(k)));
     return d;
-  });
+  }, sig(["self", "default"]));
   Mm("start", (m: PyMatch, g: any = 0) => m.cpSpan(m.index(g))[0]);
   Mm("end", (m: PyMatch, g: any = 0) => m.cpSpan(m.index(g))[1]);
   Mm("span", (m: PyMatch, g: any = 0) => tuple(m.cpSpan(m.index(g))));
