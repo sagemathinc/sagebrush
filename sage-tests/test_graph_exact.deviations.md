@@ -18,6 +18,8 @@ Its expected output is Sagebrush's own; each row's comment has the argument.
 - A copy of a graph (`copy`, `relabel(inplace=False)`, `Graph(G)`, ...) lists parallel edges with labels in the order of
   the original, newest first, and `delete_edge(u, v)` deletes the same edge in both. Sage reverses them in every copy, so
   there the copy loses another edge than the original.
+  The same holds for a graph that is pickled and read back, whose vertices keep the order of the original as well: after
+  `G = Graph([(0, 1)]); G.add_vertex(2); G.relabel({0: 2, 1: 0, 2: 1})` both list `[2, 0, 1]`, and Sage's read back `[0, 1, 2]`.
 - The default root of `DiGraph.spanning_trees_count` is Sage's where the integers among the vertices are below 10 or below
   the number of vertices: the first vertex that is no such integer, else the least one. From there on Sage's own order
   depends on the storage it has reserved: `DiGraph([(15, 0), (0, 1)] + [(0, k) for k in range(2, 15)])` has the root 0
