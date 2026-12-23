@@ -1,12 +1,14 @@
 // The built-in sign-in's routes on a self-hosted site, ahead of sync and sharing (web/cloud/portable/sync-server.ts):
 //   GET  /auth/login, POST /auth/login             sign in (a forced change first, when the account must change); with
 //                                                  ?return=PATH (a path on this site: safeReturn), back to it after
+//   GET  /auth/signup, POST                        make an account (only where the site has sign-up on: its config's
+//                                                  `signup`, off by default); signed in with it at once
 //   GET  /auth/change-password, POST               the forced change (only a pending session reaches it)
 //   POST /auth/password                            a signed-in account changes its own password
 //   POST /auth/logout                              with a pending cookie: answered here; otherwise core's, unchanged
 //   GET  /site-admin/accounts, POST                the admin's page: create, reset, disable, enable, promote, demote,
 //                                                  set-limit (every change re-checked inside its own transaction)
-// Every other /auth/ path is 404: there is no registration, no /auth/dev, no CoCalc or WorkOS route.  A request
+// Every other /auth/ path is 404 (/auth/signup too, with sign-up off): no /auth/dev, no CoCalc or WorkOS route.  A request
 // carrying a live pending cookie reaches nothing but change-password and logout (no API, no socket), whatever else
 // it carries: a navigation is sent to the change, anything else (a page's API call) is a 401, as signed out.  HTML pages are self-contained (no scripts; one hashed style), no-store, under a CSP; redirects are
 // no-store; the bare 403 and 404 answers carry neither.  Pages and redirects are Referrer-Policy "same-origin": no
@@ -15,10 +17,10 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { canonEmail } from "./email.ts";
-import { makeOtp, makeVerifier, normalizeOtp, passwordProblem, verify } from "./password.ts";
-import { blocked, fail, succeeded, type Gate } from "./limits.ts";
+import { makeOtp, makeVerifier, normalizeOtp, PASSWORD_MAX_BYTES, passwordProblem, verify } from "./password.ts";
+import { admitSignup, blocked, fail, succeeded, type Gate } from "./limits.ts";
 import { readBounded } from "./body.ts";
-import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
+import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
 import { change, enable, finish, lock, OpRefused, promote, setLimit, type Actor, type OpKind, type Revoke } from "./machine.ts";
 
 export interface AuthDeps {
@@ -31,15 +33,22 @@ export interface AuthDeps {
   addr(req: Request): string;
   /** the scrypt gate: the process's one (password.ts) unless a test passes its own */
   gate?: Gate;
+  /** sign-up is on: whoever can reach the site can make a user account (never an admin's).  The site has no mail, so an
+   * address is a name to sign in with, not proof of who holds it. */
+  signup?: boolean;
   /** the routes after this one (sync, then sharing): a sign-out with both cookies goes through core's, then clears the
    * pending cookie too */
   next(req: Request): Promise<Response>;
 }
 
-const BODY_MAX = 4096;
-/** A kept return's form-encoded size at most: a sign-in's email and password take the rest of BODY_MAX */
+/** A form's size at most: three passwords (the current one, the new one, the new one again) with every byte
+ * percent-encoded, and 5,120 bytes for the rest (a return, an email, a name) */
+const BODY_MAX = 5120 + 3 * 3 * PASSWORD_MAX_BYTES;
+/** A kept return's form-encoded size at most: the other fields take the rest of BODY_MAX */
 export const RETURN_MAX = 1024;
-const STYLE = "body{font:16px system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}label{display:block;margin:.8rem 0 .2rem}input,select{width:100%;padding:.4rem;font:inherit}button{margin-top:1rem;padding:.5rem 1rem;font:inherit}.e{color:#b00}.otp{font:1.3rem monospace;background:#eee;padding:.5rem}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.3rem;text-align:left}";
+// (a sign-in page's two ways on, its own button and the link to the other page, are both full width: the link is a
+// button's size and shape, so a person with no account sees where to go)
+const STYLE = ":root{color-scheme:light dark}*{box-sizing:border-box}body{font:16px system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}label{display:block;margin:.8rem 0 .2rem}input,select{width:100%;padding:.4rem;font:inherit}button{margin-top:1rem;padding:.5rem 1rem;font:inherit}.e{color:#b00}.otp{font:1.3rem monospace;background:#eee;padding:.5rem}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.3rem;text-align:left}.go,.alt a{display:block;width:100%;padding:.65rem 1rem;border:1px solid #2f6b3f;border-radius:.4rem;font:inherit;font-weight:600;text-align:center}.go{background:#2f6b3f;color:#fff;cursor:pointer}.alt{margin-top:2rem;padding-top:.5rem;border-top:1px solid #8886;text-align:center}.alt a{color:#2f6b3f;text-decoration:none}.alt a:hover{text-decoration:underline}.go:focus-visible,.alt a:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}@media(prefers-color-scheme:dark){.e{color:#ff8a80}.otp{background:#333}td,th{border-color:#444}.alt a{color:#9fd3ab;border-color:#9fd3ab}.go:focus-visible,.alt a:focus-visible{outline-color:#8ab4f8}}";
 const CSP = `default-src 'none'; style-src 'sha256-${createHash("sha256").update(STYLE).digest("base64")}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const page = (title: string, body: string, status = 200, cookies: string[] = []) => {
@@ -89,14 +98,21 @@ export function safeReturn(v: string | null | undefined): string | null {
   const out = u.pathname + u.search + u.hash;
   if (!out.startsWith("/") || out.startsWith("//") || out.includes("\\") || /%2f|%5c/i.test(u.pathname) || u.pathname.startsWith("/auth/")) return null;
   if (new URL(out, "http://site.invalid").origin !== "http://site.invalid") return null;
-  // (form-encoded, at most RETURN_MAX bytes: with an email and a password it still fits a sign-in form's BODY_MAX)
+  // (form-encoded, at most RETURN_MAX bytes: with every other field at its longest it still fits a form's BODY_MAX)
   if (encodeURIComponent(out).length > RETURN_MAX) return null;
   return out;
 }
 const keep = (ret: string | null) => (ret ? `<input type="hidden" name="return" value="${esc(ret)}">` : "");
 const withReturn = (path: string, ret: string | null) => (ret ? `${path}?return=${encodeURIComponent(ret)}` : path);
 
-const LOGIN = (msg = "", ret: string | null = null) => page("Sign in", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/login">${keep(ret)}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password (or one-time password)<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>`);
+const loginPage = (signup: boolean, msg = "", ret: string | null = null) => page("Sign in", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/login">${keep(ret)}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password (or one-time password)<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>${signup ? `<div class="alt"><p>New here?</p><a href="${esc(withReturn("/auth/signup", ret))}">Create an account</a></div>` : ""}`);
+/** Sign-up's form; the name and the address typed are kept over a refusal, the passwords never */
+const SIGNUP = (msg = "", ret: string | null = null, was: { name: string; email: string } = { name: "", email: "" }) => page("Create an account", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/signup">${keep(ret)}<label>Name<input name="name" autocomplete="name" maxlength="100" value="${esc(was.name)}"></label><label>Email<input name="email" type="email" autocomplete="username" required value="${esc(was.email)}"></label><label>Password (at least 15 characters)<input name="password" type="password" autocomplete="new-password" required></label><label>The same password again<input name="confirm" type="password" autocomplete="new-password" required></label><button class="go">Create account</button></form><div class="alt"><p>Have an account already?</p><a href="${esc(withReturn("/auth/login", ret))}">Sign in</a></div>`);
+/** The name an account shows: one line of text, at most 100 characters; null for anything else */
+const nameOf = (v: string): string | null => {
+  const s = v.trim();
+  return s.length <= 100 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(s) ? s : null;
+};
 const CHANGE = (msg = "", ret: string | null = null) => page("Choose your password", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<p>At least 15 characters.</p><form method="post" action="/auth/change-password">${keep(ret)}<label>New password<input name="password" type="password" autocomplete="new-password" required></label><label>Again<input name="confirm" type="password" autocomplete="new-password" required></label><button>Save and sign in</button></form><form method="post" action="/auth/logout"><button>Cancel</button></form>`);
 const WRONG = "That email and password don't match an account here.";
 
@@ -104,6 +120,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   const url = new URL(req.url);
   const p = url.pathname, m = req.method, db = deps.db;
   const gate = deps.gate;
+  const LOGIN = (msg = "", ret: string | null = null) => loginPage(!!deps.signup, msg, ret);
   const jar = cookiesOf(req);
   const pending = livePending(db, jar.get(PENDING));
   const sameOrigin = req.headers.get("origin") === deps.origin;
@@ -139,7 +156,36 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   if (p === "/auth/logout") return null; // core's, unchanged
   if (p === "/auth/login" && m === "GET") return LOGIN("", safeReturn(url.searchParams.get("return")));
   if (p === "/auth/change-password" && m === "GET") return pending ? CHANGE("", safeReturn(url.searchParams.get("return"))) : go("/auth/login");
+  if (p === "/auth/signup" && !deps.signup) return new Response("not found", { status: 404 });
+  if (p === "/auth/signup" && m === "GET") {
+    const ret = safeReturn(url.searchParams.get("return"));
+    return liveSession(db, jar.get(SESSION)) ? go(ret ?? "/") : SIGNUP("", ret);
+  }
   if (m === "POST" && !sameOrigin) return new Response("cross-site request", { status: 403 });
+
+  if (p === "/auth/signup" && m === "POST") {
+    // (never over a live session: its own sign-out ends its sockets first)
+    if (liveSession(db, jar.get(SESSION))) return page("Sign out first", `<p>This browser is signed in. Sign out, then create the account.</p><form method="post" action="/auth/logout"><button>Sign out</button></form>`, 409);
+    const f = await form(req);
+    if (!f) return SIGNUP("That form couldn't be read.");
+    const ret = safeReturn(f.get("return"));
+    const was = { name: (f.get("name") ?? "").slice(0, 200), email: (f.get("email") ?? "").slice(0, 254) };
+    const email = canonEmail(f.get("email") ?? ""), name = nameOf(f.get("name") ?? "");
+    const pw = f.get("password") ?? "";
+    if (!email) return SIGNUP("That isn't an email address this site accepts (plain ASCII).", ret, was);
+    if (name === null) return SIGNUP("The name is one line of plain text, at most 100 characters.", ret, was);
+    if (pw !== f.get("confirm")) return SIGNUP("The two passwords differ.", ret, was);
+    const why = passwordProblem(pw);
+    if (why) return SIGNUP(`The password needs ${why}.`, ret, was);
+    // (counted before anything is looked up or computed: what a source address can make, or learn of who has an
+    // account here, is bounded)
+    if (!admitSignup(db, deps.addr(req))) return page("Create an account", `<p class="e">Too many new accounts for now. Try again in 15 minutes.</p>`, 429);
+    const v = await makeVerifier(pw, gate);
+    if (!v) return page("Create an account", `<p class="e">The site is busy. Try again in a moment.</p>`, 429);
+    const s = signUp(db, { email, name: name || null, v });
+    if (s === "exists") return SIGNUP("That email has an account here already. Sign in instead, or ask the site's admin to reset its password.", ret, was);
+    return go(ret ?? "/", [cookie(SESSION, s.token, SESSION_ABS_S)]);
+  }
 
   if (p === "/auth/login" && m === "POST") {
     const f = await form(req);
