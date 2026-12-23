@@ -10,6 +10,8 @@
 const SQ = { br: "[]", sep: ", " }, NUM = { ...SQ, numbers: true }, AGU = { br: "[]" }, AGSM = { sep: ", ", aysep: " " };
 const STYLES = { __proto__: null, plainnat: SQ, abbrvnat: SQ, unsrtnat: SQ, plain: NUM, abbrv: NUM, unsrt: NUM, alpha: NUM, agu: AGU, named: AGU, aa: { aysep: " " }, agsm: AGSM, kluwer: AGSM,
   dcu: { aysep: "; " }, cospar: { numbers: true, br: "//", sep: ", ", dot: true }, esa: { numbers: true, br: ["(Ref. ", ")"], sep: ", ", dot: true }, nature: { numbers: true, sup: true, supSep: ",", dot: true } };
+// (\citealt and \citealp: \citet and \citep without the brackets)
+const NAMED = new Set(["citealt", "citealp"]);
 // (the title's fields: set where \maketitle prints them, in its order)
 const FIELDS = ["title", "subtitle", "author", "institute", "date"], ELS = [...FIELDS, "address", "affiliation"];   // (elsarticle prints the addresses after the authors)
 
@@ -115,8 +117,8 @@ class Natbib {
   natCite(r, plain) {
     if (this.nat.sup) return this.natSup(r, plain);
     const link = (b) => (plain ? htmlPlain(b.lab) : '<a href="#' + b.id + '">' + b.lab + "</a>"), found = this.natFound(r);
-    const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "", pre = this.preNote(r, plain), [bo, bc] = [...this.nat.br].map((c) => (plain ? c : esc(c)));
-    if (r.cmd !== "citet") return bo + pre + this.natNums(found, link, plain).join(this.nat.sep) + note + bc;
+    const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "", pre = this.preNote(r, plain), [bo, bc] = NAMED.has(r.cmd) ? ["", ""] : [...this.nat.br].map((c) => (plain ? c : esc(c)));
+    if (r.cmd !== "citet" && r.cmd !== "citealt") return bo + pre + this.natNums(found, link, plain).join(this.nat.sep) + note + bc;
     return this.natGroups(r, found).map((g, n, gs) => (g.items.length ? (plain ? htmlPlain(g.au) : g.au) + " " + bo + g.items.map((b) => pre + link(b)).join(", ") : this.citeMiss(g.k, plain)) + (n === gs.length - 1 ? note : "") + (g.items.length ? bc : "")).join(this.nat.sep);
   }
   // (natbib's super, as pdflatex sets it: \citep's numbers raised, "See²;¹", its notes on the line, "see¹ p. 2"; \citet's
@@ -124,11 +126,11 @@ class Natbib {
   //  note after last, "Ann see¹, p. 7"; "," between under comma or numbers; brackets only if asked for, raised too. In
   //  math ("tex") the raised part is TeX's own, between TAG_MARKs, as a \tag's)
   natSup(r, plain) {
-    const { supBr, supSep } = this.nat, found = this.natFound(r);
+    const { supSep } = this.nat, supBr = NAMED.has(r.cmd) ? "" : this.nat.supBr, found = this.natFound(r);
     const up = (h) => (h === "" ? "" : plain === "tex" ? TAG_MARK + "$^{" + h.replace(/[{}]/g, "\\$&") + "}$" + TAG_MARK : plain ? h : "<sup>" + h + "</sup>");
     const link = (b) => (plain ? htmlPlain(b.lab) : '<a href="#' + b.id + '">' + b.lab + "</a>");
     const [bo, bc] = supBr ? [...supBr].map((c) => (plain ? c : esc(c))) : ["", ""], pre = this.preNote(r, plain);
-    if (r.cmd !== "citet") { const n = up(bo + this.natNums(found, link, plain).join(supSep) + bc), t = r.opt ? this.noteHtml(r.opt, plain) : ""; return this.nat.noted ? n + (t && " (" + t + ")") : pre + n + (t && " " + t); }
+    if (r.cmd !== "citet" && r.cmd !== "citealt") { const n = up(bo + this.natNums(found, link, plain).join(supSep) + bc), t = r.opt ? this.noteHtml(r.opt, plain) : ""; return this.nat.noted ? n + (t && " (" + t + ")") : pre + n + (t && " " + t); }
     return this.natGroups(r, found).map((g, n, gs) => {
       const note = n === gs.length - 1 && r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
       if (!g.items.length) return this.citeMiss(g.k, plain) + note;
@@ -136,6 +138,28 @@ class Natbib {
       // (a bracket raised with the number beside it, or alone where a note comes between)
       return who + (pre ? " " + up(bo) : "") + g.items.map((b, i) => pre + up((i === 0 && !pre ? bo : "") + link(b) + (i === end && !note ? bc : ""))).join(pre ? ", " : ",") + (note ? note + up(bc) : "");
     }).join(supSep + " ");
+  }
+  // (a part of a label as a link to its entry, without the label's own links, \href's: HTML has none inside another)
+  natLink(b, h) { return h && '<a href="#' + b.id + '">' + h.replace(/<\/?a\b[^>]*>/g, "") + "</a>"; }
+  // (natbib's other citations, as pdflatex sets them, their keys apart as \citep's are: \citealt and \citealp;
+  //  \citeauthor, \citeyear and \citeyearpar from the labels under numbers too, "(author?)" and "(year?)" without them
+  //  (by author and year, nothing); \citeyear*{a}, whose key is the "*", an entry without a year, and then "a".
+  //  Under numbers \citeauthor's and \citeyear's notes are not printed, nor \citeyearpar's or its brackets under super)
+  natAlt(r, plain) {
+    if (NAMED.has(r.cmd)) return this.nat.ay ? this.ayCite(r, plain) : this.natCite(r, plain);
+    const { sup, ay, lnf, br } = this.nat, first = new Set(lnf ? r.first || [] : []), txt = (h) => (plain ? htmlPlain(h) : h);
+    const parts = this.natFound(r).map(({ k, b }) => {
+      const au = r.cmd === "citeauthor", part = !au ? "year" : r.all || first.delete(k) ? "long" : "short";
+      if (!b && (au || k !== "*")) return this.citeMiss(k, plain);
+      for (const x of b?.ay?.keys[part] ?? []) this.sageSeen(x);
+      const h = b?.ay?.[part] || (ay ? "" : au ? "(author?)" : "(year?)");
+      return plain || !b ? txt(h) : this.natLink(b, h);
+    }).join(sup ? this.nat.supSep + " " : this.nat.sep);
+    const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
+    if (r.cmd !== "citeyearpar") return parts + (ay ? note : "");
+    if (sup) return parts;
+    const [bo, bc] = [...br].map((c) => (plain ? c : esc(c)));
+    return bo + this.preNote(r, plain) + parts + note + bc;
   }
   // (a label with an author and a year, its parts: natbib's, \bibitem[Jones et~al.(1990)Jones, Baker, and Williams]{k}, the
   //  short form before its "(", the year inside (natbib's \natexlab{a} its letter, 1990a), the long form after (none, or
@@ -174,8 +198,8 @@ class Natbib {
   //  note; the starred forms the long author list; a missing key "?")
   ayCite(r, plain) {
     const cmd = r.cmd === "cite" ? (this.nat.citep || r.opt != null || r.pre != null ? "citep" : "citet") : r.cmd;
-    const { aysep } = this.nat, [bo, bc] = [...this.nat.br].map((c) => (plain ? c : esc(c))), cs = this.nat.sep, pre = this.preNote(r, plain), note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
-    const txt = (h) => (plain ? htmlPlain(h) : h), link = (b, h) => (plain ? txt(h) : '<a href="#' + b.id + '">' + h + "</a>"), groups = this.natGroups(r, this.natFound(r));
+    const { aysep } = this.nat, [bo, bc] = NAMED.has(cmd) ? ["", ""] : [...this.nat.br].map((c) => (plain ? c : esc(c))), cs = this.nat.sep, pre = this.preNote(r, plain), note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
+    const txt = (h) => (plain ? htmlPlain(h) : h), link = (b, h) => (plain ? txt(h) : this.natLink(b, h)), groups = this.natGroups(r, this.natFound(r));
     // (one year's letters together, "2020a,b", capitals too, and after the year alone, "2020,a"; one year twice, "2000, 2000",
     //  where natbib prints "2000,?" and warns that the entries can't be told apart)
     const LETTERED = /^(.*\d)([A-Za-z]*)$/;
@@ -185,10 +209,11 @@ class Natbib {
       for (const x of b.ay.keys.year) this.sageSeen(x);
       return (n ? ", " : "") + link(b, b.ay.year);
     }).join("");
-    // (an entry without a year, [Ann()]: its author alone, linked, and no brackets: "(Ann)", "Ann")
-    const dated = (g) => !!g.items[0].ay.y, who = (g) => (dated(g) ? txt(g.au) : link(g.items[0], g.au));
+    // (the author linked as well as each year, as hyperref links them. An entry without a year, [Ann()]: its author alone,
+    //  and no brackets: "(Ann)", "Ann")
+    const dated = (g) => !!g.items[0].ay.y, who = (g) => link(g.items[0], g.au);
     // (\citet's note after in its last group, a missing key's too: "Ann (see 2000); ?, p. 2")
-    if (cmd === "citet") return groups.map((g, n) => { const nt = n === groups.length - 1 ? note : ""; return !g.items.length ? this.citeMiss(g.k, plain) + nt : dated(g) ? who(g) + " " + bo + pre + years(g) + nt + bc : who(g) + nt; }).join(cs);
+    if (cmd === "citet" || cmd === "citealt") return groups.map((g, n) => { const nt = n === groups.length - 1 ? note : ""; return !g.items.length ? this.citeMiss(g.k, plain) + nt : dated(g) ? who(g) + " " + bo + pre + years(g) + nt + bc : who(g) + nt; }).join(cs);
     return bo + pre + groups.map((g) => (g.items.length ? who(g) + (dated(g) ? aysep + years(g) : "") : this.citeMiss(g.k, plain))).join(cs) + note + bc;
   }
 }
