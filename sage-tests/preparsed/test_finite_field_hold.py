@@ -1,5 +1,5 @@
 # Generated from ../test_finite_field_hold.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_80 = Integer(80); _sage_const_53 = Integer(53); _sage_const_8 = Integer(8); _sage_const_15 = Integer(15); _sage_const_6 = Integer(6); _sage_const_3 = Integer(3)
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_80 = Integer(80); _sage_const_53 = Integer(53); _sage_const_8 = Integer(8); _sage_const_15 = Integer(15); _sage_const_6 = Integer(6); _sage_const_3 = Integer(3); _sage_const_16 = Integer(16)
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 import pickle
@@ -81,3 +81,17 @@ check("08 extension polynomial roots in prime subfield", lambda: (x*(x - P.gen()
 
 check("09 quadratic quotient modulus", lambda: Zmod(_sage_const_8 )(_sage_const_3 ).sqrt().parent().modulus())
 check("09 quadratic quotient modulus parent", lambda: Zmod(_sage_const_8 )(_sage_const_3 ).sqrt().parent().modulus().parent())
+
+import copy
+N4 = GF(_sage_const_4 , 'a', impl='ntl')
+check("10 ntl deepcopy", lambda: copy.deepcopy(N4.gen()) == N4.gen())
+check("10 ntl pickled field", lambda: pickle.loads(pickle.dumps(N4)) is N4)
+xm = PolynomialRing(GF(_sage_const_3 ), 'x').gen()
+M = GF(_sage_const_9 , 'a', modulus=xm**_sage_const_2  + _sage_const_1 )
+check("10 own modulus deepcopy", lambda: (copy.deepcopy(M.gen())**_sage_const_2 , copy.deepcopy(M) is M))
+check("10 prefix field deepcopy", lambda: copy.deepcopy(GF(_sage_const_16 , prefix='w').gen()) == GF(_sage_const_16 , prefix='w').gen())
+check("10 pari into default", lambda: GF(_sage_const_9 , 'a')(F.gen()))
+check("10 pari into another name", lambda: GF(_sage_const_9 , 'b')(F.gen()))
+check("10 pari into another modulus", lambda: M(F.gen() + _sage_const_1 ))
+check("10 default into pari", lambda: F(P.gen()))
+check("10 ntl into default", lambda: GF(_sage_const_16 , 'a')(GF(_sage_const_16 , 'a', impl='ntl').gen()))

@@ -79,3 +79,17 @@ check("08 extension polynomial roots in prime subfield", lambda: (x*(x - P.gen()
 
 check("09 quadratic quotient modulus", lambda: Zmod(8)(3).sqrt().parent().modulus())
 check("09 quadratic quotient modulus parent", lambda: Zmod(8)(3).sqrt().parent().modulus().parent())
+
+import copy
+N4 = GF(4, 'a', impl='ntl')
+check("10 ntl deepcopy", lambda: copy.deepcopy(N4.gen()) == N4.gen())
+check("10 ntl pickled field", lambda: pickle.loads(pickle.dumps(N4)) is N4)
+xm = PolynomialRing(GF(3), 'x').gen()
+M = GF(9, 'a', modulus=xm**2 + 1)
+check("10 own modulus deepcopy", lambda: (copy.deepcopy(M.gen())**2, copy.deepcopy(M) is M))
+check("10 prefix field deepcopy", lambda: copy.deepcopy(GF(16, prefix='w').gen()) == GF(16, prefix='w').gen())
+check("10 pari into default", lambda: GF(9, 'a')(F.gen()))
+check("10 pari into another name", lambda: GF(9, 'b')(F.gen()))
+check("10 pari into another modulus", lambda: M(F.gen() + 1))
+check("10 default into pari", lambda: F(P.gen()))
+check("10 ntl into default", lambda: GF(16, 'a')(GF(16, 'a', impl='ntl').gen()))

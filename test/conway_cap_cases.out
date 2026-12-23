@@ -1,0 +1,27 @@
+cap 354886697 inf
+GF short refused ConwaySearchBeyond True the Conway polynomial for 3^6 is beyond the exhaustive search here (give modulus=...)
+GF prefix short refused ConwaySearchBeyond True the Conway polynomial for 3^6 is beyond the exhaustive search here (give modulus=...)
+conway_polynomial short refused ConwaySearchBeyond True the Conway polynomial for 3^6 is beyond the exhaustive search here (give modulus=...)
+GF exact admitted x^6 + 2*x^4 + x^2 + 2*x + 2
+conway_polynomial exact admitted x^6 + 2*x^4 + x^2 + 2*x + 2
+at once 2^64 refused ConwaySearchBeyond True the Conway polynomial for 2^64 is beyond the exhaustive search here (give modulus=...)
+at once 2^40 refused ConwaySearchBeyond True the Conway polynomial for 2^40 is beyond the exhaustive search here (give modulus=...)
+at once 2^128 refused ConwaySearchBeyond True the Conway polynomial for 2^128 is beyond the exhaustive search here (give modulus=...)
+at once 3^100 refused ConwaySearchBeyond True the Conway polynomial for 3^100 is beyond the exhaustive search here (give modulus=...)
+at once M521 refused ConwaySearchBeyond True the Conway polynomial for 6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057151^1 is beyond the exhaustive search here (give modulus=...)
+GF at once refused ConwaySearchBeyond True the Conway polynomial for 2^64 is beyond the exhaustive search here (give modulus=...)
+found 100140049 admitted [5, 10005, 1]
+found 4295098369 admitted [3, 65536, 1]
+found 33554432 admitted [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+found 2^61-1 admitted x + 2305843009213693914
+same 3 4 True
+same 5 3 True
+same 7 2 True
+same 3 6 True
+same 5 4 True
+same 11 2 True
+same 13 3 True
+same 3 5 True
+same 7 3 True
+same 5 6 True
+same 3 8 True

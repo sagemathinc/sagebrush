@@ -51,3 +51,12 @@
 08 extension polynomial roots in prime subfield [(0, 1)]
 09 quadratic quotient modulus x^2 + 5
 09 quadratic quotient modulus parent Univariate Polynomial Ring in x over Ring of integers modulo 8
+10 ntl deepcopy True
+10 ntl pickled field True
+10 own modulus deepcopy (2, True)
+10 prefix field deepcopy True
+10 pari into default a
+10 pari into another name b
+10 pari into another modulus a + 1
+10 default into pari TypeError
+10 ntl into default TypeError
