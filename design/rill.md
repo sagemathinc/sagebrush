@@ -265,6 +265,8 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | what works on data frames (cbind, rbind, merge, stack, expand.grid, `[<-`, within, all.equal): `_rill/dfbind.py`, `dfops.py`, `dfassign.py`, `merge.py`, `alleq.py` | `rill-df` |
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
+  | calls, symbols and expressions as values, `eval()`: `_rill/language.py`, `_rill/evalenv.py` | `rill-language` |
+  | errors, warnings and messages, their handlers and their calls' text: `_rill/conditions.py`, `errors.py`, `deparse.py`, `jumps.py`, `messages.py`, `tries.py`, `warnings.py` | `rill-conditions` |
   | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
   | any other `_rill/**` | `rill-more` |
 
@@ -276,7 +278,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-s3`, `rill-calls`, `rill-lists`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-s3`, `rill-calls`, `rill-lists`, `rill-language`, `rill-conditions`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy

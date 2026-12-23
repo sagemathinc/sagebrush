@@ -107,6 +107,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(attrs|marks|methcall|printing|replace|s3)\.py$/.test(path)) return "rill-s3"; // attributes and S3 classes
     if (/^_rill\/(callfns|sysframes)\.py$/.test(path)) return "rill-calls"; // match.arg, match.call, on.exit, sys.nframe, Tailcall, Exec
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
+    if (/^_rill\/(evalenv|language)\.py$/.test(path)) return "rill-language"; // calls, symbols and expressions as values, eval()
+    if (/^_rill\/(conditions|deparse|errors|jumps|messages|tries|warnings)\.py$/.test(path)) return "rill-conditions"; // an error or a warning, its handlers, its call's text
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
