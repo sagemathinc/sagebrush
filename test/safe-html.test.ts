@@ -145,6 +145,15 @@ test("safe HTML: what Jupyter notebooks use survives", () => {
   assert.equal(safeHtml('<img src="attachment:a.png" width="600px">', { attachments: att }), `<img src="data:image/png;base64,${px}" width="600px">`);
   // (one whose size can't be read: not shown)
   assert.equal(safeHtml('<img src="attachment:b.png">', { attachments: att }), "");
+  // (a bundle's picture wherever it is in it, PNG and then JPEG first, its base64 whole or in lines: #2891)
+  const shown = (bundle: Record<string, string | string[]>) => safeHtml('<img src="attachment:x">', { attachments: { x: bundle } });
+  const png = `<img src="data:image/png;base64,${px}">`, cut = [px.slice(0, 30), px.slice(30)], gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  for (const bundle of [{ "image/png": cut }, { "image/png": cut.map((l) => l + "\n") }, { "image/png": cut.join("\r\n") }, { "text/plain": "hi", "image/png": px },
+    { "image/svg+xml": "<svg/>", "image/png": px }, { "image/gif": gif, "image/jpeg": "AA==", "image/png": px }] as Record<string, string | string[]>[])
+    assert.equal(shown(bundle), png, JSON.stringify(bundle).slice(0, 60));
+  assert.equal(shown({ "text/plain": "hi", "image/gif": gif }), `<img src="data:image/gif;base64,${gif}">`);
+  for (const bundle of [{}, { "text/plain": "hi" }, { "image/svg+xml": "<svg/>" }, { "text/html": [px] }, { "image/png": 5 }, { "image/png": [px, '" onerror="x'] }] as any[])
+    assert.equal(shown(bundle), "", JSON.stringify(bundle).slice(0, 60));
   assert.equal(safeHtml('<a href="https://x.example/p">x</a>'), '<a href="https://x.example/p" target="_blank" rel="noopener noreferrer">x</a>');
   assert.match(safeHtml("<table border=1><tr><th colspan=2>h</th></tr><tr><td>1</td><td>2</td></tr></table>"), /^<table border="1"><tr><th colspan="2">h<\/th>/);
   // (remote images: kept for what a person wrote, not for what code made)
