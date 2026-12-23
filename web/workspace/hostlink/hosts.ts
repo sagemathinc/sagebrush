@@ -88,6 +88,8 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   if (known && known.key !== p.key) return { ok: false, message: "This browser already knows that host with another key. Forget it first, then pair again." };
   if (!roomFor(storage)) return { ok: false, message: "This browser's storage for this site is full, so it couldn't remember the host. Free some space (or clear this site's data), then pair again." };
   const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the host." };
+  // (stopped already: no key is looked for, or made)
+  if (o.signal?.aborted) return { ok: false, message: "Pairing was cancelled." };
   let device: DeviceKey;
   try { device = o.device ?? (await deviceKey()); } catch (e) { return linkEpoch() !== epoch ? signedOut : { ok: false, message: (e as Error).message }; }
   const fails: Failure[] = [];
