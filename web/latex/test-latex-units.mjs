@@ -1144,6 +1144,158 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       { ckpts: c5.checkpoints.length, shared, scans: r.stats.lineEndScans, scanned: r.stats.lineEndScanned, n: doc.length, mode: r.stats.mode });
   }
 }
+// A definition made in a footnote, a heading, a caption or a cell of a table or alignment ends there (pdflatex's text)
+{
+  const doc = (b) => "\\documentclass{article}\n\\usepackage{amsmath,mathtools}\n\\newcommand\\x{old}\n\\newenvironment{mt}{\\begin{tabular}{l|l}}{\\\\ \\hline\\end{tabular}}\n\\begin{document}\n" + b + "\n\\end{document}\n", D = "\\renewcommand\\x{new}\\x";
+  const all = (r) => r.chunks.join("\n").replace(/<annotation[^>]*>[^<]*<\/annotation>/g, "").replace(/<[^>]+>/g, " ");
+  const rows = [["footnote", "\\footnote{@} \\x", "old new"], ["heading", "\\section*{@} \\x", "new old"], ["section", "\\section{@} \\x", "new old"], ["thanks", "A\\thanks{@} \\x", "old"],
+    ["caption", "\\begin{figure}\\caption{@}\\x\\end{figure} \\x", "new old old"],
+    ["tabular", "\\begin{tabular}{l|l}@ & \\x\\\\ \\x & @\\end{tabular} \\x", "new old old new old"], ["tabularnewline", "\\begin{tabular}{l}@\\tabularnewline \\x\\end{tabular} \\x", "new old old"],
+    ["user-env", "\\begin{mt}@ & \\x\\\\ \\x & @\\end{mt} \\x", "new old old new old"], ["user-end-code", "\\newenvironment{me}{\\begin{tabular}{l|l}}{\\x & \\x\\end{tabular}}\\begin{me}@{} \\end{me} \\x", "new new old old"], ["nested", "\\begin{tabular}{l}\\begin{tabular}{l}@\\\\ \\x\\end{tabular} \\x\\end{tabular} \\x", "new old old old"],
+    ["braces", "\\begin{tabular}{l|l}{@{} \\x} \\x & \\x\\end{tabular} \\x", "new new old old old"], ["global", "\\begin{tabular}{l|l}\\gdef\\x{new}\\x & \\x\\end{tabular} \\x", "new new new"],
+    ["group-around-a-table", "\\begin{center}@{} \\begin{tabular}{l}a\\end{tabular}\\end{center} \\x", "new old"], ["braces-with-a-line-break", "{@{} \\\\ \\x} \\x", "new new old"], ["parbox-in-a-cell", "\\begin{tabular}{l}\\parbox{2cm}{@{} \\\\ \\x} \\x\\end{tabular}", "new new old"],
+    ["own-environment", "\\newenvironment{tabulary}{\\renewcommand\\x{new}}{}\\begin{tabulary}\\x{} \\\\ \\x\\end{tabulary} \\x", "new new old"]];
+  for (const [n, b, want] of rows) { const got = all(new Engine().update(doc(b.replaceAll("@", D)), { cold: true })).match(/\b(?:old|new)\b/g)?.join(" "); check("local-definition-in-" + n, n === "thanks" ? /old$/.test(got) : got === want, got); }
+  setKatex((src) => src);
+  for (const [n, m] of [["align", "\\begin{align*}@&=\\x\\\\ \\x\\end{align*} \\x"], ["multline", "\\begin{multline*}@\\\\ \\x\\\\ \\x\\end{multline*} \\x"], ["dcases", "$\\begin{dcases}@&\\x\\\\ \\x\\end{dcases}$ \\x"],
+    ["group-around-a-mismatched-end", "\\begin{center}\\renewcommand\\x{new}$\\x$ \\begin{align}a&b\\\\c\\end{align*}\\end{center} \\x{} old old"], ["pmatrix", "$\\begin{pmatrix}@&\\x\\\\ \\x\\end{pmatrix}$ \\x"]]) { const got = all(new Engine().update(doc(m.replaceAll("@", D)), { cold: true })).match(/old|new/g)?.join(" "); check("local-definition-in-" + n, got === "new old old old", got); }
+  // (a formula is a group, however it is written; \bgroup and \egroup are { and }, for \@ifnextchar and \ifx too)
+  for (const [n, b, want] of [["dollars", "$@$ \\x", "new old"], ["display", "$$@$$ \\x", "new old"], ["parens", "\\(@\\) \\x", "new old"], ["brackets", "\\[@\\] \\x", "new old"], ["text-in-math", "$\\text{$@$\\x} \\x$ \\x", "new old old old"],
+    ["math-kept-through", "$@ \\mbox{$\\x$} \\x$ $\\x$", "new new new old"], ["two-formulas", "$a$$b$ $@$ \\x", "new old"], ["display-then-formula", "$$a$$$@$ \\x", "new old"], ["two-displays", "$$a$$ $$@$$ \\x", "new old"], ["empty-in-a-box", "\\mbox{$$@} \\x", "new old"],
+    ["not-closed", "$a\n\n\\renewcommand\\x{new}$b$ \\x", "new"], ["after-a-display", "$$a$$ \\renewcommand\\x{new}$b$ \\x", "new"], ["not-closed-in-a-box", "{@ \\mbox{$$a}} \\x", "new old"], ["not-closed-in-a-cell", "\\begin{center}@ \\begin{tabular}{l}$a\\end{tabular}\\end{center} \\x", "new old"],
+    ["nothing-in-a-formula", "$\\gdef\\y{1}$ \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["dollar-macros", "\\def\\bi{$}\\def\\ei{$}\\bi\\ei \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["display-end-over-two-lines", "$$a$%\n$\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["display-end-by-macros", "\\def\\ei{$}$$a\\ei\\ei \\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["extra-brace", "\\renewcommand\\x{new}a} \\x", "new"], ["extra-egroup", "\\renewcommand\\x{new}a\\egroup{} \\x", "new"], ["not-closed-before-a-list", "$a \\begin{itemize}\\item b\\end{itemize}\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"],
+    ["not-closed-before-a-heading", "$a\n\\section{S}\\renewcommand\\x{new}\\x\n\n$b$ \\x", "new new"], ["not-closed-before-a-cell", "\\begin{tabular}{l|l}$a@ & \\x\\\\ \\x\\end{tabular} \\x", "new old old old"],
+    ["bgroup", "\\bgroup@ \\egroup\\x", "new old"], ["bgroup-and-brace", "\\bgroup@ }\\x", "new old"], ["brace-and-egroup", "{@ \\egroup\\x", "new old"],
+    ["bgroup-in-math", "$\\bgroup@\\egroup\\x$ \\x", "new old old"], ["ifnextchar-bgroup", "\\makeatletter\\def\\t{\\@ifnextchar\\bgroup{\\x}{no}}\\makeatother\\t{a} \\t b", "old"], ["ifx-bgroup", "\\def\\t{\\ifx\\n\\bgroup\\x\\fi}\\futurelet\\n\\t{a}", "old"]]) {
+    const h = all(new Engine().update(doc(b.replaceAll("@", D).replaceAll("\\@".replace("@", D), "\\@")), { cold: true })), got = h.match(/old|new/g)?.join(" ");
+    check("local-definition-in-" + n, got === want && !/[be]group/.test(h), h.slice(0, 200));
+  }
+  // (\\ after \centering in a cell, \aftergroup in a heading, a cell or a formula, $$ in one line of text, a } too many, a
+  //  name \let to $, and the other alignments and row ends: the words pdflatex prints, in order)
+  const doc2 = (b) => "\\documentclass{article}\n\\usepackage{amsmath,mathtools,amscd,url,array}\n\\def\\x{old}\\def\\setx{\\def\\x{new}}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+  const text2 = (b) => all(new Engine().update(doc2(b), { cold: true })).replace(/\s+/g, " ").trim();
+  for (const [n, b, want] of [["centering-in-a-cell", "\\begin{tabular}{p{5cm}}\\centering\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new new old"],
+    ["raggedright-in-a-cell", "\\begin{tabular}{p{5cm}}\\raggedright\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new new old"],
+    ["centering-arraybackslash", "\\begin{tabular}{p{5cm}}\\centering\\arraybackslash\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old old"],
+    ["centering-tabularnewline", "\\begin{tabular}{p{5cm}}\\centering\\def\\x{new}\\x\\\\ \\x\\tabularnewline \\x\\end{tabular} \\x", "new new old old"],
+    ["centering-next-cell", "\\begin{tabular}{p{2cm}p{2cm}}\\centering \\def\\x{new}\\x & \\x\\\\ \\x\\end{tabular} \\x", "new old old old"],
+    ["centering-in-braces", "\\begin{tabular}{p{5cm}}{\\centering a} \\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old old"],
+    ["centering-around", "\\begin{center}\\centering \\begin{tabular}{l}\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x\\end{center}", "new old old"],
+    ["aftergroup-heading", "\\section*{A\\aftergroup\\setx} \\x", "old"], ["aftergroup-heading-value", "\\section*{\\def\\x{new}A\\aftergroup\\x} \\x", "old old"],
+    ["aftergroup-footnote", "T\\footnote{A\\aftergroup\\setx} \\x", "old"], ["aftergroup-twice", "\\def\\s{\\aftergroup\\setx}\\section*{A\\aftergroup\\s} \\x", "new"],
+    ["aftergroup-cell", "\\begin{tabular}{ll}A\\aftergroup\\setx&\\x\\end{tabular} \\x", "old old"],
+    ["aftergroup-cell-value", "\\begin{tabular}{ll}\\def\\x{new}A\\aftergroup\\x&\\x\\end{tabular} \\x", "old old old"],
+    ["aftergroup-last-cell", "\\begin{tabular}{ll}A&B\\aftergroup\\setx\\end{tabular} \\x", "old"],
+    ["aftergroup-last-cell-value", "\\begin{tabular}{ll}A&\\def\\x{new}B\\aftergroup\\x\\end{tabular} \\x", "old old"],
+    ["aftergroup-row", "\\begin{tabular}{l}A\\aftergroup\\setx\\\\ \\x\\end{tabular} \\x", "old old"], ["aftergroup-caption", "\\begin{figure}[h]\\caption[S]{A\\aftergroup\\setx} \\x\\end{figure}", "old"],
+    ["aftergroup-braces", "{A\\aftergroup\\setx} \\x", "new"], ["aftergroup-brackets", "\\[A\\aftergroup\\setx\\] \\x", "old"], ["aftergroup-display-set", "$$A\\aftergroup\\setx$$ \\x", "new"],
+    ["mbox-empty", "\\mbox{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["makebox-empty", "\\makebox[3cm][l]{$$\\def\\x{new}$$ \\x} \\x", "new old"],
+    ["raisebox-empty", "\\raisebox{2pt}{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["raisebox-opt", "\\raisebox{2pt}[3pt][4pt]{$$\\def\\x{new}$$ \\x} \\x", "new old"],
+    ["fbox-inner-braces", "\\fbox{a {$$\\def\\x{new}$$ \\x} \\x} \\x", "new old old"], ["cell-empty", "\\begin{tabular}{l}$$\\def\\x{new}$$ \\x\\end{tabular} \\x", "new old"],
+    ["pcell-display", "\\begin{tabular}{p{5cm}}$$\\def\\x{new}\\x$$ \\x\\end{tabular} \\x", "new old old"], ["parbox-display", "\\parbox{5cm}{$$\\def\\x{new}\\x$$ \\x} \\x", "new old old"],
+    ["mbox-minipage", "\\mbox{\\begin{minipage}{5cm}$$\\def\\x{new}\\x$$ \\x\\end{minipage}} \\x", "new old old"], ["char-dollar", "\\char`$ \\def\\x{new}\\par\\x", "new"],
+    ["char-dollar-2", "\\char`$ a $\\def\\x{new}\\x$ \\x", "new old"], ["char-escaped", "\\char`\\$ \\def\\x{new}\\par\\x", "new"], ["url-bars", "\\url|a$b| \\def\\x{new}\\par\\x", "new"],
+    ["url-braces", "\\url{a$b} \\def\\x{new}\\par\\x", "new"], ["egroup-in-begingroup", "\\def\\x{mid}\\begingroup\\def\\x{new}\\egroup\\x\\endgroup{} \\x", "new mid"],
+    ["brace-in-begingroup", "\\def\\x{mid}\\begingroup\\def\\x{new}}\\x\\endgroup{} \\x", "new mid"], ["brace-in-env", "\\begin{quote}\\def\\x{new}a}\\x\\end{quote} \\x", "new old"],
+    ["brace-in-math", "$\\def\\x{new}a}\\x$ \\x", "new old"], ["let-display", "\\let\\D=$\\D\\D\\def\\x{new}A\\D\\D \\x", "old"], ["let-inline", "\\let\\D=$\\D\\def\\x{new}\\x\\D \\x", "new old"],
+    ["let-display-mixed", "\\let\\D=$$$\\def\\x{new}A\\D$ \\x", "old"], ["subarray", "\\[\\begin{subarray}{c}\\def\\x{new}A\\\\ \\x\\end{subarray}\\] \\x", "old old"],
+    ["CD", "\\[\\begin{CD}\\def\\x{new}A\\\\ @VVV\\\\ \\x\\end{CD}\\] \\x", "old old"], ["CD-arrow", "\\[\\begin{CD}\\def\\x{new}A @>>> \\x\\end{CD}\\] \\x", "old old"],
+    ["substack", "$\\substack{\\def\\x{new}\\x\\\\ \\x}$ \\x", "new old old"], ["shortstack", "\\shortstack{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"],
+    ["shortstack-opt", "\\shortstack[l]{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"], ["braces-break", "{\\def\\x{new}\\x\\\\ \\x} \\x", "new new old"],
+    ["crcr", "\\begin{tabular}{l}\\def\\x{new}A\\crcr \\x\\end{tabular} \\x", "old old"], ["cr", "\\begin{tabular}{l}\\def\\x{new}A\\cr \\x\\end{tabular} \\x", "old old"],
+    ["crcr-after", "\\begin{tabular}{l}\\def\\x{new}A\\\\ \\crcr \\x\\end{tabular} \\x", "old old"],
+    ["cr-crcr", "\\begin{tabular}{ll}\\def\\x{new}A&\\x\\cr\\crcr \\x&B\\crcr\\end{tabular} \\x", "old old old"], ["array-crcr", "$\\begin{array}{l}\\def\\x{new}A\\crcr \\x\\end{array}$ \\x", "old old"],
+    ["egroup-in-cell-brace", "\\begin{tabular}{ll}{\\def\\x{new}\\x} \\x & \\x\\end{tabular} \\x", "new old old old"],
+    ["bold-cell", "\\begin{tabular}{ll}\\bfseries\\def\\x{new} \\x & \\x\\end{tabular} \\x", "new old old"],
+    ["twice-cell", "\\def\\s{\\aftergroup\\setx}\\begin{tabular}{ll}A\\aftergroup\\s&\\x\\end{tabular} \\x", "new old"],
+    ["twice-row", "\\def\\s{\\aftergroup\\setx}\\begin{tabular}{ll}A\\aftergroup\\s\\\\ \\x&\\x\\end{tabular} \\x", "new old old"],
+    ["twice-foot", "\\def\\s{\\aftergroup\\setx}T\\footnote{A\\aftergroup\\s} \\x", "new"],
+    ["twice-caption", "\\def\\s{\\aftergroup\\setx}\\begin{figure}[h]\\caption{A\\aftergroup\\s} \\x\\end{figure} \\x", "old old"], ["brackets-Z", "\\[A\\aftergroup Z\\] \\x", "old"],
+    ["parens-set", "\\(A\\aftergroup\\setx\\) \\x", "new"], ["brackets-value", "\\[\\def\\x{new}A\\aftergroup\\x\\] \\x", "old old"],
+    ["align-set", "\\begin{align*}A\\aftergroup\\setx\\end{align*} \\x", "old"], ["align-set-row", "\\begin{align*}A\\aftergroup\\setx\\\\ \\x\\end{align*} \\x", "old old"],
+    ["center-set", "\\begin{center}A\\aftergroup\\setx\\end{center} \\x", "new"], ["substack-after", "$\\substack{A\\aftergroup\\setx\\\\ \\x}$ \\x", "old old"],
+    ["shortstack-next-line", "\\shortstack\n{\\def\\x{new}\\x\\\\ \\x} \\x", "new old old"], ["mbox-next-line", "\\mbox\n{$$\\def\\x{new}$$ \\x} \\x", "new old"], ["shortstack-last-row", "\\shortstack{\\x\\\\ A\\aftergroup\\setx} \\x", "old old"], ["shortstack-after", "\\shortstack{A\\aftergroup\\setx\\\\ \\x} \\x", "old old"], ["pmatrix-after", "$\\begin{pmatrix}A\\aftergroup\\setx&\\x\\end{pmatrix}$ \\x", "old old"],
+    ["math-in-cell-after", "\\begin{tabular}{ll}$A\\aftergroup\\setx$ \\x&\\x\\end{tabular} \\x", "new old old"], ["thanks", "\\section*{B $A\\aftergroup\\setx$ \\x} \\x", "new old"],
+    ["nested-heading-foot", "\\section*{A\\footnote{\\def\\x{new}B\\aftergroup\\x} \\x} \\x", "old old old"],
+    ["semi-in-braces", "\\def\\x{mid}{\\begingroup\\def\\x{new}\\egroup\\x\\endgroup{} \\x} \\x", "new mid mid"],
+    ["semi-in-braces-2", "\\def\\x{mid}{\\def\\x{new}\\begingroup a}\\x\\endgroup} \\x", "new mid"], ["arg-loop", "\\def\\a{\\aftergroup\\a}\\section*{A\\a} \\x", "old"]]) { const h = text2(b), got = (h.match(/old|new|mid/g) || []).join(" "); check("group-end-" + n, got === want && !/not closed|\\crcr/.test(h), h.slice(0, 200)); }
+  // (amsmath's \] is an environment's end, wherever amsmath comes from)
+  for (const [cls, pkg, want] of [["article", "", "new"], ["article", "amsmath", "old"], ["article", "mathtools", "old"], ["article", "empheq", "old"], ["amsart", "", "old"], ["amsbook", "", "old"], ["amsproc", "", "old"], ["beamer", "", "old"], ["acmart", "", "old"], ["article", "amssymb", "new"]]) {
+    const h = new Engine().update(`\\documentclass{${cls}}${pkg ? `\\usepackage{${pkg}}` : ""}\n\\begin{document}\n\\def\\x{old}\\def\\setx{\\def\\x{new}}\\[A\\aftergroup\\setx\\] B\\x.\n\\end{document}\n`, { cold: true }).chunks.join("");
+    check(`group-end-brackets-${cls}-${pkg || "alone"}`, h.includes("B" + want), h.slice(0, 200)); }
+  // (the deferred letter after the display, not in it; and tokens that defer themselves again end)
+  { const h = text2("$$A\\aftergroup Z$$ B"), l = text2("\\def\\a{\\aftergroup\\a}\\begin{tabular}{ll}A\\a&\\x\\\\ B\\end{tabular} \\begin{figure}\\caption{A\\a} \\x\\end{figure} \\x"); check("group-end-aftergroup-display", /A\s+Z\s+B/.test(h) && !/\$/.test(h), h); check("group-end-aftergroup-itself", (l.match(/old/g) || []).length === 3, l); }
+  { const html = (b) => new Engine().update(doc2(b), { cold: true }).chunks.join(""), nrows = (b) => (html(b).match(/<tr\b/g) || []).length;
+    check("group-end-crcr-after-a-row-adds-none", nrows("\\begin{tabular}{l}A\\\\ \\crcr B\\end{tabular}") === 2 && nrows("\\begin{tabular}{l}A\\cr B\\crcr C\\end{tabular}") === 3, html("\\begin{tabular}{l}A\\\\ \\crcr B\\end{tabular}"));
+    check("group-end-crcr-after-a-row-end-and-space", nrows("\\begin{tabular}{l}A\\\\\n\\crcr B\\end{tabular}") === 2 && nrows("\\begin{tabular}{l}A\\\\[3pt]\\hline\n\\crcr B\\end{tabular}") === 2, html("\\begin{tabular}{l}A\\\\\n\\crcr B\\end{tabular}"));
+    // (\cr and \crcr take no [length]: a bracket after one is the next row's text; and a row of brackets or \verb is a row)
+    const rowsOf = (b) => { const h = html(b).replace(/<annotation[^>]*>[^<]*<\/annotation>/g, ""); return [...h.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).join("/"); };
+    for (const [n, b, want] of [["cr", "\\begin{tabular}{lr}Interval & Count\\cr\n[0,1] & 5\\cr\n[2,3] & 8\\end{tabular}", "Interval Count/[0,1] 5/[2,3] 8"], ["crcr", "\\begin{tabular}{lr}Interval & Count\\crcr\n[0,1] & 5\\crcr [2,3] & 8\\crcr\\end{tabular}", "Interval Count/[0,1] 5/[2,3] 8"],
+      ["after-a-rule", "\\begin{tabular}{l}A\\cr\\hline [x]\\crcr B\\end{tabular}", "A/[x]/B"], ["alone", "\\begin{tabular}{l}A\\cr [x]\\crcr [y]\\crcr B\\end{tabular}", "A/[x]/[y]/B"], ["in-braces", "\\begin{tabular}{l}A\\cr{[x]}\\cr B\\end{tabular}", "A/[x]/B"],
+      ["verb", "\\begin{tabular}{l}Code\\crcr \\verb|hello|\\crcr End\\end{tabular}", "Code/hello/End"], ["length", "\\begin{tabular}{l}A\\tabularnewline[3pt] \\crcr B\\end{tabular}", "A/B"]]) { const g = rowsOf(b); check("group-end-row-of-brackets-" + n, g === want, g); }
+    { const h = text2("$\\begin{array}{l}a\\cr [0,1]\\crcr [2]\\end{array}$"); check("group-end-row-of-brackets-math", /a\\cr ?\\relax ?\[0,1\]\\cr ?\\relax ?\[2\]/.test(h), h); }
+    // (a display in a \parbox in a box, and in a repeated paragraph column; $$ in a tabular*'s l column; a format in a \shortstack)
+    for (const [n, b, want] of [["parbox-in-fbox", "\\fbox{\\parbox{5cm}{$$\\def\\x{new}\\x$$ \\x}} \\x", "new old old"], ["repeated-paragraph-column", "\\begin{tabular}{*{2}{p{4cm}}}$$\\def\\x{new}\\x$$ \\x & \\x\\end{tabular}", "new old old"], ["starred-l-column", "\\begin{tabular*}{5cm}{l}$$\\def\\x{new}$$ \\x\\end{tabular*} \\x", "new old"]]) { const g = (text2(b).match(/old|new/g) || []).join(" "); check("group-end-display-in-" + n, g === want, g); }
+    { const h = text2("$\\substack{a\\\\ b}$ c"); check("group-end-substack-keeps-its-braces", /\\substack ?\{a\\\\ ?b\} c$/.test(h), h); }
+    { const h = text2("\\shortstack{\\renewcommand{\\thesection}{Q}A\\\\ B}\\section{Hello}"); check("group-end-format-in-a-shortstack", /1 Hello/.test(h) && !/Q/.test(h), h); }
+    // (\left...\right is a group: the usual spacing fix for them, whose \bgroup is closed by \aftergroup\egroup, ends with
+    //  the formula, and the text and headings after it are there; unmatched, each ends with its formula;
+    //  the KaTeX here says which commands it knows as the real one does: \left alone is an error)
+    { const { default: katex } = await import("katex");
+      setKatex((src, o) => { if (/^\\[A-Za-z]+(?:\{a\}(?:\{b\})?|\()?$/.test(src)) katex.renderToString(src, { ...o, throwOnError: true }); return src; });
+      const fix = "\\let\\originalleft\\left\\let\\originalright\\right\\renewcommand{\\left}{\\mathopen{}\\mathclose\\bgroup\\originalleft}\\renewcommand{\\right}{\\aftergroup\\egroup\\originalright}", inner = "\\let\\ol\\left\\let\\oR\\right\\def\\left{\\mathinner\\bgroup\\ol}\\def\\right{\\aftergroup\\egroup\\oR}";
+      const tail = " Tail \\x.\n\n\\section{North}\\label{n}\nMid \\x.\n\n\\section{South}\nSee \\ref{n}.", P = "\\left(\\def\\x{new}\\x\\right)";
+      for (const [pn, pre] of [["", ""], ["-fixed", fix], ["-inner", inner]]) for (const [n, b, want] of [["inline", "$" + P + "\\x$", "new old"], ["dollars", "$$" + P + "\\x$$", "new old"], ["brackets", "\\[" + P + "\\x\\]", "new old"], ["equation", "\\begin{equation*}" + P + "\\x\\end{equation*}", "new old"], ["align", "\\begin{align*}" + P + "&=\\x\\\\ \\x&=" + P + "\\end{align*}", "new old old new"],
+        ["cell", "\\begin{tabular}{l|l}$" + P + "$ & \\x\\\\ \\x & $" + P + "$\\end{tabular}", "new old old new"], ["nested", "$\\left[\\def\\x{new}\\left(\\x\\right)\\x\\right]\\x$", "new new old"], ["in-a-fraction", "$\\left(\\frac{" + P + "}{2}\\x\\right)\\x$", "new old old"], ["middle", "$\\left\\{\\def\\x{new}\\x\\middle|\\x\\right.\\x$", "new old old"], ["array", "$\\left\\{\\begin{array}{l}\\def\\x{new}\\x\\\\ \\x\\end{array}\\right.\\x$", "new old old"],
+        ["no-right", "$\\left(\\def\\x{new}\\x$ \\x", "new old"], ["no-left", "$\\def\\x{new}\\x\\right)$ \\x", "new old"], ["no-delimiter", "$\\left(\\def\\x{new}\\x\\right$ \\x", "new old"], ["no-egroup", "$\\x\\bgroup\\def\\x{new}\\x$ \\x", "old new old"], ["no-egroup-in-display", "$$\\x\\bgroup\\left(\\x\\right)$$ \\x", "old old old"], ["no-egroup-in-align", "\\begin{align*}\\x&\\bgroup\\x\\\\ \\x\\end{align*} \\x", "old old old old"], ["no-left-hbox", "$\\hbox\\bgroup\\def\\x{new}$\\x$ \\x\\egroup$ \\x", "new new old"], ["definition-after-bgroup-and-brace", "$\\left(\\x\\right)\\bgroup\\x}\\def\\x{new}\\x$ \\x", "old old new old"], ["bgroup-and-brace", "$\\left(\\x\\right)\\bgroup\\def\\x{new}\\x}\\x$ \\x", "old new old old"], ["then-definition-in-a-fraction", "$\\frac{\\left(\\x\\right)\\def\\x{new}\\x}{\\x}$ \\x", "old new old old"], ["middle-then-definition", "$\\left(\\x\\middle|\\def\\x{new}\\x\\right)\\x$ \\x", "old new old old"],
+        ["no-right-list", "$\\left(\\def\\x{new}\\x\\begin{itemize}\\item \\x\\end{itemize} \\x", "new old old"], ["no-egroup-in-a-user-environment", "\\newenvironment{rcase}{\\left.\\begin{aligned}}{\\end{aligned}\\right\\rbrace}$$\\begin{rcase}\\x&\\bgroup \\x\\\\ \\x\\end{rcase}$$ \\x", "old old old old"], ["no-left-bgroup-and-brace", "$\\bgroup\\def\\x{new}\\x}\\x$ \\x", "new old old"], ["no-left-brace-and-egroup", "${\\def\\x{new}\\x\\egroup\\x$ \\x", "new old old"],
+        ["definition-then-middle", "$\\left(\\def\\x{new}\\x\\middle|\\x\\right)$ \\x", "new old old"], ["relax-before-delimiter", "\\def\\rz{\\relax\\rangle}$\\left(\\def\\x{new}\\x\\right\\rz\\x$ \\x", "new old old"], ["space-before-delimiter", "\\def\\sp{ }$\\left(\\def\\x{new}\\x\\right\\sp)\\x$ \\x", "new old old"], ["no-egroup-in-left", "$\\left(\\bgroup\\def\\x{new}\\x\\right)$ \\x", "new old"], ["no-right-paragraph", "$\\left(\\def\\x{new}\\x\n\n\\x", "new old"], ["no-right-in-a-fraction", "$\\frac{\\left(\\x}{2}\\x$ \\x", "old old old"], ["no-right-in-a-cell", "\\begin{tabular}{l|l}$\\left(\\x$ & \\x\\end{tabular}", "old old"], ["no-right-in-equation", "\\begin{equation*}\\left(\\x\\end{equation*} \\x", "old old"], ["no-right-in-bold", "\\textbf{$\\left(\\x\\right$ \\x}", "old old"]]) {
+        const h = text2(pre + b + tail), got = (h.split("Tail")[0].replace(/middle/g, "").match(/old|new/g) || []).join(" "); check("group-end-left-right-" + n + pn, got === want && / 1 North/.test(h) && / 2 South/.test(h) && /Tail old\./.test(h) && /Mid old\./.test(h) && /See 1 ?\.$/.test(h), h);
+        if (pn && !n.startsWith("no-")) { const o = (h.split("Tail")[0].match(/\\math(?:close|inner) ?\{/g) || []).length, k = (h.split("Tail")[0].match(/\\left /g) || []).length; check("group-end-left-right-balanced-" + n + pn, o === k && k > 0 && !/[be]group|not closed|\\right ?(?:\\relax ?)?\}/.test(h), h); } }
+      // (a \bgroup in a box's text in a formula isn't the formula's; without its \egroup, it ends with the cell, the
+      //  environment, the argument or the braces around it; ulem's \ULon has the \egroup in it)
+      for (const [n, b, want] of [["text-in-a-formula", "$\\text{\\bgroup\\def\\x{new}\\x{} $\\x$ \\x\\egroup{} \\x}$ \\x", "new new new old old"],
+        ["hbox-to-in-a-formula", "$\\hbox to 5cm\\bgroup\\def\\x{new}\\hfil$\\x$ \\x\\hfil\\egroup\\x$ \\x", "new new old old"],
+        ["minipage-in-a-display", "\\[\\begin{minipage}{5cm}\\bgroup\\def\\x{new}$\\x$ \\x\\egroup{} \\x\\end{minipage}\\] \\x", "new new old old"],
+        ["ulem-in-a-cell", "\\begin{tabular}{l|l}\\hh{\\def\\x{new}\\x}&\\x\\\\ \\x&\\x\\end{tabular} \\x", "new old old old old"],
+        ["ulem-in-items", "\\begin{itemize}\\item\\hh{\\x} \\x\\item\\def\\x{new}\\hh{\\x}\\item\\x\\end{itemize} \\x", "old old new new old"],
+        ["ulem-in-text-in-align", "\\begin{align*}\\x&=\\text{\\hh{\\x}}\\\\ \\x&=\\x\\end{align*} \\x", "old old old old old"],
+        ["no-egroup-in-a-cell", "\\begin{tabular}{l|l}\\bgroup\\def\\x{new}\\x&\\x\\\\ \\bgroup\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old new old old"],
+        ["no-egroup-in-the-last-cell", "\\begin{tabular}{l|l}\\x&\\bgroup\\def\\x{new}\\x\\end{tabular} \\x", "old new old"], ["no-egroup-in-a-new-environment", "\\newenvironment{own}{A}{B}\\begin{own}\\bgroup\\def\\x{new}\\x\\end{own} \\x", "new old"],
+        ["and-brace-in-begingroup", "\\begingroup\\def\\x{new}\\bgroup\\def\\x{old}\\x}\\x\\endgroup{} \\x", "old new old"], ["no-egroup-in-a-heading", "\\section*{\\bgroup\\def\\x{new}\\x} \\x", "new old"],
+        ["no-egroup-in-an-environment", "\\begin{center}\\bgroup\\def\\x{new}\\x\\end{center} \\x", "new old"],
+        ["let-next", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}{\\def\\x{new}A \\zz{w} \\x} \\x", "new old"], ["let-next-in-a-parbox", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}\\fbox{\\parbox{3cm}{\\def\\x{new}A \\zz{w} \\x}} \\x", "new old"],
+        ["let-next-in-a-cell", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}\\begin{tabular}{l|l}{\\def\\x{new}\\zz{w} \\x}&\\x\\\\ \\zz{w}&\\x\\end{tabular} \\x", "new old old old"], ["centering-in-a-cell", "\\begin{tabular}{p{3cm}|l}\\bgroup\\centering\\def\\x{new}\\x\\\\ \\x\\egroup&\\x\\\\ \\x&\\x\\end{tabular} \\x", "new new old old old old"],
+        ["centering-ends-in-a-cell", "\\begin{tabular}{p{3cm}|l}\\bgroup\\centering A\\egroup\\def\\x{new}\\x\\\\ \\x&\\x\\end{tabular} \\x", "new old old old"], ["halign-in-a-cell", "\\begin{tabular}{l|l}\\vbox\\bgroup\\def\\x{new}\\halign\\bgroup#&#\\cr\\x&\\x\\cr\\x&\\x\\cr\\egroup\\egroup&\\x\\end{tabular} \\x", "new new new new old old"]]) {
+        const h = text2("\\newcommand\\hh{\\bgroup\\markoverwith{\\rule{2pt}{1pt}}\\ULon}" + b + tail), got = (h.split("Tail")[0].match(/old|new/g) || []).join(" ");
+        check("group-end-bgroup-" + n, got === want && / 1 North/.test(h) && / 2 South/.test(h) && /Tail old\./.test(h) && !/not closed|ULon|markoverwith|&/.test(h.replace(/&=|\\halign.*?\\cr old/g, "")), h); }
+      // (each leaves no group open: 255 are the most)
+      for (const [n, b] of [["cells", "\\begin{tabular}{l}\\bgroup a\\end{tabular} "], ["environments", "\\begin{own}\\bgroup a\\end{own} "]]) { const h = text2("\\newenvironment{own}{A}{B}" + b.repeat(300) + tail); check("group-end-bgroup-300-" + n, /Tail old\./.test(h) && !/stopped/.test(h), h.slice(0, 200)); }
+      check("group-end-ulem-300-times", /Tail old/.test(text2("\\newcommand\\hh{\\bgroup\\markoverwith{x}\\ULon}" + "w \\hh{q}\n\n".repeat(300) + tail)), "");
+      // (and drawn by the real KaTeX: each row of an alignment keeps its number)
+      setKatex(katex.renderToString, katex.__renderToHTMLTree);
+      for (const [pn, pre] of [["", ""], ["-fixed", fix], ["-inner", inner]]) {
+        const h = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n\\begin{align}a&=\\left(b\\right)\\label{x}\\\\c&=\\left[d\\middle|e\\right]\\label{y}\\end{align}\\begin{equation}z\\label{z}\\end{equation}\n\nSee \\ref{x} \\ref{y} \\ref{z}.\n\\end{document}\n", { cold: true }).chunks.join("");
+        check("group-end-left-right-numbers" + pn, /See (?:<[^>]+>)*1(?:<[^>]+>|\s)*2(?:<[^>]+>|\s)*3(?:<[^>]+>)*\./.test(h) && !/katex-error|#cc0000/.test(h), h.slice(-400)); }
+      setKatex((src) => src); }
+    // (a $ before \verb: \verb still reads its text from the line)
+    for (const [n, b, want] of [["", "A $\\verb|a%b|$ B", /A \\texttt\{a\\%b\} B/], ["-braces", "A $\\verb|a}b|=1$ and $\\verb|{|$ then $c$ B", /and \\texttt\{\\\{\} then c B/], ["-let", "\\let\\D=$A \\D\\verb|a%b|\\D{} B", /A \\texttt\{a\\%b\} B/], ["-next-line", "A $%\n\\verb|a%b|$ B", /a\\%b\} B/], ["-cell", "\\begin{tabular}{l|l}$\\verb|&|$ & B\\end{tabular}", /\\& ?\} B/]]) { const h = text2(b); check("group-end-dollar-before-verb" + n, want.test(h) && !/not closed/.test(h), h); }
+    // (a $$ over lines and after names; a line's end or a blank line between is none)
+    for (const [n, b, want] of [["comment", "$%\n  $\\def\\x{new}\\x$$ \\x", "new old"], ["names-over-lines", "\\let\\D=$\\D \n \\D\\def\\x{new}\\x\\D\\D \\x", "new old"], ["names-with-spaces", "\\let\\D=$\\D  \\D\\def\\x{new}\\x\\D \\D{} \\x", "new old"], ["a-blank-line", "$%\n\n$\\def\\x{new}\\x$ $a$ \\x", "new old"], ["two-dollars-apart", "$ $\\def\\x{new}\\x{} $a$ \\x", "new new"]]) { const g = (text2(b).match(/old|new/g) || []).join(" "); check("group-end-display-by-" + n, g === want, g); }
+    // (\bgroup and \egroup in a column's insertions)
+    for (const [n, b, want] of [["spec", "\\begin{tabular}{>{\\bgroup\\bfseries}l<{\\egroup}r}a & b\\\\ d & e\\end{tabular} \\x", "a b d e old"], ["multicolumn", "\\begin{tabular}{ll}\\multicolumn{1}{>{\\bgroup\\bfseries}c<{\\egroup}}{A} & b\\end{tabular}", "A b"], ["starred", "\\begin{tabular*}{5cm}{>{\\bgroup\\bfseries}l<{\\egroup}r}a & b\\end{tabular*}", "a b"]]) { const h = text2(b); check("group-end-bgroup-in-a-column-" + n, h === want, h); }
+    // (many braces too many, or unmatched brackets, take time in proportion)
+    { const t = (k, b) => { const d = doc2("\\begin{center}" + b.repeat(k) + "\\end{center}"); let m = 1e9; for (let i = 0; i < 3; i++) { const a = performance.now(); new Engine().update(d, { cold: true }); m = Math.min(m, performance.now() - a); } return m; };
+      for (const [n, b] of [["braces", "a {b} } "], ["brackets", "a]{b & c} "]]) { const a = t(2000, b), c = t(20000, b); check("group-end-extra-" + n + "-in-proportion", c < 25 * a + 50, [a, c]); } }
+    const u = text2("\\url|a$b| c"); check("group-end-url-bars-text", u === "a$b c", u);
+    const v = ["\\url|a$b c$ d", "\\url|{a}$b$| d"].map((b) => text2(b + "\n\nTail \\x.")); check("group-end-url-bars-not-an-address", v.every((h) => /d Tail old\.$/.test(h)) && /^\| ?ab c d/.test(v[0]) && /^\| ?ab\| d/.test(v[1]), v);
+    const c = text2("\\def\\s{\\aftergroup\\x}\\begin{figure}\\caption{A\\aftergroup\\s} B\\end{figure}"); check("group-end-twice-in-a-caption", /A\s*old\s+B/.test(c), c);
+    const m = text2("\\title{T}\\author{\\begingroup A}\\maketitle Body \\textbf{\\begingroup b} text."); check("group-end-begingroup-left-in-an-argument", /A.*Body b text\./.test(m), m); }
+  // (left open in an environment of the document's own: the text after it is text)
+  { const got = all(new Engine().update(doc("\\newenvironment{nt}{\\itshape}{}\\begin{nt}cost 5$ a\\end{nt} after $b$ end"), { cold: true })); check("formula-not-closed-in-own-environment", /not closed\s+after\s+b\s+end/.test(got), got); }
+}
 {
   // source positions (sync): each chunk's pos is the offset of the line where it begins; after an edit above them
   // (incremental: the later units' events are reused), the positions follow the text
