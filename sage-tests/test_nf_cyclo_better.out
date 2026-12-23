@@ -15,3 +15,5 @@ D14 order of vectors | True
 D15 divides | (True, True)
 D16 conjugate | 3
 D17 v*oo | (sqrt(2)*+Infinity, +Infinity)
+D18 b*(1/x) | (b/x, (b*x + 1)/x, True)
+D19 round | 1.4142135623730951e+20

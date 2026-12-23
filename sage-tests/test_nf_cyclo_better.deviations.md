@@ -11,3 +11,5 @@ Every line of test_nf_cyclo_better.out is Sagebrush's; Sage 10.10 (Dec 22 2026) 
 - D15, `a.divides(3)`: every nonzero element of a field divides 3 in the field; Sage refuses the integer 3 and answers True to `a.divides(K(3))`. 0 divides 0.
 - D16, the conjugate of a rational element is itself, in every number field; Sage has a ValueError where the field has no complex conjugation.
 - D17, `vector([a, 1])*oo`: a product with the symbolic infinity, over the symbolic ring entry by entry, as `a*oo` is; Sage's infinity is in its own ring, which has no common parent with Q(sqrt 2), and it refuses the vector (a TypeError).
+- D18, `b*(1/x)` for x a variable over QQ: Sage has `b/x`, `1/x + b/x` and `vector([b])*(1/x)`, but refuses `b*(1/x)` and `1/x + b`. All of them are in the field of fractions of Q(b)[x], and `b*(1/x) == b/x` there.
+- D19, `round(10^20*a, 2)` for a = sqrt(2): the double nearest to 141421356237309504880.17 is 1.4142135623730951e20 (4752 away). Sage gives 1.414213562373095e20, the next one (11632 away), from an approximation of a.
