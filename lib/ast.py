@@ -627,7 +627,7 @@ def _positions(obj, node, owner):
     got = {}
     for attr in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
         v = getattr(obj, attr, _MISSING)
-        if v is None and required and attr not in obj.__dict__:
+        if v is None and required and isinstance(obj, _CLASSES[owner]) and attr not in obj.__dict__:
             v = _MISSING  # (the class's own None: CPython's has none here)
         optional = attr.startswith("end_") and not required
         if v is _MISSING or (v is None and optional):

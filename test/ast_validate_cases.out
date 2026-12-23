@@ -372,3 +372,4 @@ backwards in lambda **a: a -> Module(body=[Expr(value=Lambda(args=arguments(kwar
 backwards in import a -> Module(body=[Import(names=[alias(name='a')])])
 backwards in lambda *, a: a -> ValueError AST node line range (1, 0) is not valid
 True, stored -> ValueError identifier field can't represent 'True' constant
+an expression as a pattern, no end_lineno -> ValueError invalid integer value: None

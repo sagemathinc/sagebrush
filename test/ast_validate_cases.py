@@ -114,7 +114,7 @@ def pos(l,**k):
     t(l,lambda:p(ast.Module([ast.Pass(**k)],[])))
 for a in ((3,2,1,0),(1,2,1,1),(1,2,1,2),(-1,0,1,0),(-1,0,-1,0),(1,-1,1,0),(1,-1,1,-1),(1,-1,2,0),(1,5,2,0),(0,0,0,0),(-2,-5,-2,-5),(-1,5,-1,0)): pos(str(a),lineno=a[0],col_offset=a[1],end_lineno=a[2],end_col_offset=a[3])
 for v in (2**31, 2**31-1, -2**31, -2**31-1, 2**64, 1.0, "1", None, True):
-    pos("lineno %r" % (v,),lineno=v,col_offset=0); 
+    pos("lineno %r" % (v,),lineno=v,col_offset=0);
     t("level %r" % (v,),lambda:p(ast.fix_missing_locations(ast.Module([ast.ImportFrom("m",[ast.alias("a")],v)],[]))))
 BAD=dict(lineno=1,col_offset=2,end_lineno=1,end_col_offset=1)
 G=dict(lineno=1,col_offset=0,end_lineno=1,end_col_offset=1)
@@ -152,3 +152,7 @@ for src, at in (("f(a=1)", lambda m: m.value.keywords[0]), ("lambda *a: a", lamb
     at(m).end_lineno = 0
     t("backwards in " + src, lambda: p(ast.Module([m], [])))
 tr("True, stored", ast.Expr(n("True", ast.Store())))
+m = p("match x:\n case 1: pass").body[0]
+m.cases[0].pattern = p("1").body[0].value
+del m.cases[0].pattern.end_lineno
+t("an expression as a pattern, no end_lineno", lambda: p(ast.Module([m], [])))
