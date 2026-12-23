@@ -418,6 +418,25 @@ try {
       await press(T);
       ok(await back(T) && dialed.length === 0 && asked.length === 0, `S-7: another relay (${r.replace(/:\d+/, "")}) is refused, whatever the site says`, { dialed, asked });
     }
+    // (Pair on such a link, and while the site is asked: a sign-out in another tab, or Cancel)
+    for (const how of ["a sign-out in another tab", "Cancel"]) {
+      const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
+      meAnswer = says({ relay: "self" });
+      const T = await open(own);
+      let go2; meAnswer = async () => { await new Promise((r) => { go2 = r; }); return says({ relay: "self" })(); };
+      dialed.length = 0;
+      await press(T);
+      ok(await until(() => asked.length === 1 && go2, 5000), `S-9: Pair by the site's own relay, the site asked (${how})`);
+      await (how === "Cancel" ? T.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`) : A.ev(`h.forget()`));
+      await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000);
+      go2(); await new Promise((r) => setTimeout(r, 1500));
+      const left = async () => T.ev(`(async () => ({ key: (await h.hasDeviceDb()) ? await t.kept() : null, records: h.records().length, dialogs: document.querySelectorAll("dialog").length }))()`);
+      const a = await left(); meAnswer = null;
+      const m = T.loads; await T.send("Page.reload", {}); await settle(T, m);
+      const b = await left();
+      ok(dialed.length === 0 && [a, b].every((x) => x.key === null && x.records === 0 && x.dialogs === 0) && T.errors.length === 0, `S-9: …${how}: nothing dialed, and no key or record, then or after a reload`, { a, b, dialed });
+    }
+    meAnswer = says({ relay: "self" });
     // (Forget on a host reached by the site's own relay, and a sign-out while the site is asked)
     {
       const T = await B.tab(); await go(T, site + "/agents/");

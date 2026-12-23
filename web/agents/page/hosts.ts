@@ -117,7 +117,10 @@ function askToPair(link: Pairing) {
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    try { r = await pairFromLink(link, { relays: await relaysFor(link.relay), token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
+    // (as in Forget: stopped, or signed out, while the site is asked for its relays, and nothing is begun after)
+    const at = linkEpoch(), relays = await relaysFor(link.relay);
+    if (stop.signal.aborted || linkEpoch() !== at) return;
+    try { r = await pairFromLink(link, { relays, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
     if (dropped || stop.signal.aborted) return;
