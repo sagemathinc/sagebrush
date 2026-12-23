@@ -21,7 +21,7 @@ import type { SyncEntry, SyncOp } from "./sync-reduce";
 import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
-import { GONE } from "./sync-pins";
+import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
 import { keptIn, madeName } from "./sync-kept";
 
 const keyOf = (p: string) => p.normalize("NFC");
@@ -49,8 +49,19 @@ export function listedSummary(l: Listed): string {
 /** Paths kept in the Sync panel's list, at most. */
 const LISTED_MAX = 100;
 
-/** An adoption (or reissue) journal record (C3, D6): an identity's state by its parent's identity. */
-export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string };
+/** An adoption (or reissue) journal record (C3, D6): an identity's state by its parent's identity.  `bases` (#22836): the
+ * versions a data file's bytes here were made from, oldest first; empty, they weren't edited here (only the server's
+ * version counts); absent, not known (a first sync's, or an earlier build's), so bytes other than the server's are kept
+ * beside them. */
+export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[] };
+/** Versions a journal record names, at most: the first and the newest (one left out only makes a copy). */
+const BASES_MAX = 64;
+/** `bases` with a further edit's base (undefined: that edit made the file, or its base isn't known). */
+export function withBase(bases: string[] | undefined, base: string | undefined): string[] | undefined {
+  if (base === undefined) return bases?.length ? bases : undefined;
+  const all = [...(bases ?? []).filter((b) => b !== base), base];
+  return all.length > BASES_MAX ? [all[0], ...all.slice(1 - BASES_MAX)] : all;
+}
 type State = Pick<OpAfter, "parent" | "name" | "kind" | "sha256" | "size" | "trashed"> | null;
 type View = { kind: "entry"; e: SyncEntry } | { kind: "gone" } | { kind: "none" };
 /** Why an identity is in the Sync panel's list. */
@@ -122,8 +133,10 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   const st = p?.byNs?.[ns];
   const unscanned = p?.latest && (scanned === undefined || p.latest.seq > scanned) ? p.latest : undefined;
   const journal = j && !j.sent ? j : undefined;
-  const any = out.length > 0 || !!journal || !!st?.held || !!st?.successor || !!unscanned;
-  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any };
+  const own = out.length > 0 || !!st?.held || !!st?.successor || !!unscanned, any = own || !!journal;
+  // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836) takes the
+  // confirmed ones)
+  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any, content: own || (!!journal && journal.bases?.length !== 0), unsent: st?.unsent?.sha256 };
 }
 
 export type ViewContext = {
@@ -135,7 +148,8 @@ export type ViewContext = {
   ns: string;
   /** the confirmed index the view is over (the active generation, or a rebuild's just committed) */
   store: Store;
-  /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's) */
+  /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's), if not the one
+   * draining now */
   journalNs?: string;
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
@@ -171,7 +185,9 @@ export async function viewer(c: ViewContext) {
   const guard = (p: string) => { if (ev.ms.conflicts(p)) throw busyError(); };
   const breathe = breather(tx);
   const scanned = (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined;
-  const journalNs = c.journalNs ?? ns;
+  // (the journal still draining, a rebuild's or the first sync's: until it has, a page that comes in finds this device's
+  // edits there and nowhere else (#22836))
+  const journalNs = c.journalNs ?? ((await req(meta.get(`sync:${ns}:journal`))) as string | undefined) ?? ns;
   const now = c.now ?? Date.now();
   const ops: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [];
   let synthSeq = 2 ** 52, kept: Set<string> | undefined;
@@ -249,17 +265,18 @@ export async function viewer(c: ViewContext) {
   };
 
   /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
-  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean }> => {
+  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
     let mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
     if (!mine.any) {
       const v = await confirmedOf(id);
       // (a first visit's notebook kept off sync (sync-kept.ts): placed as if its create were waiting, so a confirmed
       // entry of its name makes it `name (2)` here, and it is never taken for one the server lost)
-      if (v.kind !== "none" || local?.kind !== "notebook" || local.trashed || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v, intent: false };
+      if (v.kind !== "none" || local?.kind !== "notebook" || local.trashed || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v, intent: false, content: false, unsent: mine.unsent };
       mine = { ...mine, any: true, journal: { ns: journalNs, id, parent: "", name: madeName(local.path) + ".ipynb", kind: local.kind, trashed: false } };
       // (moved aside: marked renamed and retitled, as this device's own create is)
       (c.ownPlaced ??= new Map()).set(id, local.path);
     }
+    const content = mine.content;
     // (its folders' intents first, top-down, then its own: a folder made or moved here and not yet confirmed is
     // where its entries go; each by key, at most the workspace's depth)
     const base = new PartialIndex();
@@ -282,11 +299,11 @@ export async function viewer(c: ViewContext) {
       }
     } catch (err) {
       if (!(err instanceof Halt)) throw err;
-      return { v: { kind: "none" }, intent: true };
+      return { v: { kind: "none" }, intent: true, content };
     }
     const e = await entryIn(base, store, id);
-    if (e) return { v: { kind: "entry", e }, intent: true };
-    return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true };
+    if (e) return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
+    return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true, content };
   };
 
   return { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, store, entryOf, confirmedOf, folders, folderAt, viewOf };
@@ -302,7 +319,7 @@ export type ViewOf = Awaited<ReturnType<Viewer["viewOf"]>>;
 export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<{ ops: Op[]; gone: Entry[]; listed: [string, ListedWhy][]; renamed: SyncRenamed[] }> {
   const { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, entryOf, folders, folderAt, viewOf } = await viewer(c);
   // ---- the views, computed before anything changes
-  type Item = { id: string; e?: Entry; v: View; intent: boolean };
+  type Item = { id: string; e?: Entry; v: View; intent: boolean; content: boolean; unsent?: string };
   const items = new Map<string, Item>();
   for (const id of ids) {
     if (items.has(id) || c.large?.deferred?.(id)) continue;
@@ -464,7 +481,7 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     const n: Entry = { ...e, path: to, nkey: nkeyOf(to), updated: now, ...(e.kind === "file" && e.ref !== null ? { ref: to } : {}) };
     if (v.trashed) n.trashed = { from: v.trashed.from, at: v.trashed.at };
     else delete n.trashed;
-    if (!item.intent) contentOf(n, v);
+    if (!item.content) contentOf(n, v);
     // (this device's own, asked for at `old`, placed at another name in the same folder: renamed by the shared reducer
     // (another device has that name), said on the row and listed, P0 #1 (b1).  Known by this device's own adopt or
     // create in the page; or, when the move comes in a later page, by its shape: the same folder
@@ -505,7 +522,13 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
   const lease = await liveLease(meta);
   const rest = [...items.values()].sort((a, b) => depth(b.e?.path ?? "/") - depth(a.e?.path ?? "/"));
   for (const it of rest) {
-    if (!it.e || it.intent || deferred.has(it.id)) continue;
+    // (#22836: a write that never went up, refused here, whose bytes the server has all the same: what is made from them
+    // is made from the server's version)
+    if (it.unsent && !it.content && it.v.kind === "entry" && it.v.e.sha256 === it.unsent) {
+      const p = await pendingOf(tx, it.id), { unsent: _u, ...state } = stateOf(p, ns);
+      putPending(tx, p, ns, state, (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined);
+    }
+    if (!it.e || (it.intent && (it.content || it.v.kind !== "entry")) || deferred.has(it.id)) continue;
     // (by identity: a moved or carried one's path has changed; one not moved is as read)
     const cur = moved.has(it.id) ? await ev.byIdent(it.id) : it.e;
     if (!cur) continue;
