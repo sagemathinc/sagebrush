@@ -197,6 +197,25 @@ try {
   await expect({ l: "", u: "", s: "stale" }, "a new item that changes the list in place: what reads it is stale");
   await write({ title: "Followed", nodes: list(), edges: [], seed: "7".repeat(64) });
   await expect({ l: "stale", s: "stale" }, "another seed: all are stale");
+  // (a change in place moved past a new value of its name: what reads that value is stale; one of the earlier value
+  // isn't read by it; the previous result `_`, of another item once two are exchanged)
+  const board = (o, keys) => ({ title: "Followed", edges: [], nodes: keys.map((id) => ({ id, title: id, code: o[id] })) });
+  const mut = { m1: "v = [1]", m2: "v.append(2)", m3: "v = [3]", m4: "print('m4', v)", m5: "w = sum(v)", m6: "print('m6', w)", n1: "v.append(9)" };
+  await write(board(mut, ["m1", "m2", "m3", "m4", "m5", "m6"]));
+  check(await A.until(`${items} === 6 && !${runBtn}.hidden`, 15000), "a list, changed and made again, waits");
+  await runIt();
+  check(await A.until(`${outOf("m6")}.then((o) => /m6 3/.test(o))`, 60000), "…and runs", await A.ev(outOf("m6")));
+  await write(board(mut, ["m1", "m2", "n1", "m3", "m4", "m5", "m6"]));
+  await expect({ m1: "", m2: "", n1: "", m3: "", m4: "", m5: "", m6: "" }, "a change of the earlier list: nothing that reads the later one is stale");
+  await write(board(mut, ["m1", "m3", "m2", "m4", "m5", "m6"]));
+  await expect({ m1: "", m3: "", m2: "stale", m4: "stale", m5: "stale", m6: "stale" }, "the change moved to the later list: what reads that is stale");
+  const last = { p1: "1 + 1", p2: "3 + 4", p3: "print('p3', _)" };
+  await write(board(last, ["p1", "p2", "p3"]));
+  check(await A.until(`${items} === 3 && !${runBtn}.hidden`, 15000), "values and the previous result wait");
+  await runIt();
+  check(await A.until(`${outOf("p3")}.then((o) => /p3 7/.test(o))`, 60000), "…and run", await A.ev(outOf("p3")));
+  await write(board(last, ["p2", "p1", "p3"]));
+  await expect({ p2: "", p1: "", p3: "stale" }, "the values exchanged: the previous result's reader is stale");
   // (a slow item's output shown from the cache isn't greyed, until its code is edited)
   const slow = (n) => ({ title: "Followed", edges: [], nodes: [{ id: "slow", title: "Slow", code: `import time\nt0 = time.time()\nwhile time.time() - t0 < 2.2:\n    pass\nprint(${n})` }] });
   await write(slow(17));

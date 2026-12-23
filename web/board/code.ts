@@ -284,47 +284,22 @@ export class BoardCode {
     }
     const changed = now.filter((it) => next.get(it.id) !== it.code).map((it) => it.id);
     if (!changed.length && now.length === then.length && now.every((it, i) => it.id === then[i].id)) return [];
-    const was = this.sources(now), will = this.sources(then);
-    if (was && will) for (const { id } of now) if (will.has(id) && was.get(id) !== will.get(id)) changed.push(id);
-    return new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? [])]);
+    const more = this.compared(now, then);
+    return new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? []), ...more]);
   }
-  // (each item's, by the names it reads: which item each is from, the last before it that defines it, or else the first,
-  // and which change it in place, for one of those only those before it; and the opaque items above, which may do
-  // anything; null: an analysis isn't there yet, and onChange says when it is)
-  private sources(items: { id: string; code: string }[]): Map<string, string> | null {
-    const found = items.map((it) => this.analysis(it.code));
-    if (found.includes(undefined)) return null;
-    const definers = new Map<string, number[]>(), updaters = new Map<string, number[]>(), opaque: string[] = [];
-    found.forEach((a, i) => {
-      for (const n of a?.defs ?? []) (definers.get(n) ?? definers.set(n, []).get(n)!).push(i);
-      for (const n of a?.mutations ?? []) (updaters.get(n) ?? updaters.set(n, []).get(n)!).push(i);
-    });
-    return new Map(items.map((it, i) => {
-      const from: string[][] = [];
-      for (const n of new Set<string>(found[i]?.refs ?? [])) {
-        const at = definers.get(n);
-        if (!at) continue;
-        const by = (updaters.get(n) ?? []).filter((k) => k !== i && (k < i || !found[i].mutations?.has(n)));
-        from.push([n, items[at.findLast((k) => k < i) ?? at[0]].id, ...by.map((k) => items[k].id)]);
-      }
-      const all = JSON.stringify([from.sort(), opaque]);
-      if (found[i]?.opaque) opaque.push(it.id);
-      return [it.id, all];
-    }));
-  }
-  private analyses = new Map<string, any>();
-  // (null: it can't be analyzed; undefined: not answered yet)
-  private analysis(code: string): any {
-    const key = this.mode + "\0" + code;
-    if (!this.analyses.has(key)) {
-      const ask = this.nb?.reactive?.host?.analyze;
-      if (!ask) return null;
-      if (this.analyses.size > 2000) this.analyses.clear();
-      this.analyses.set(key, undefined);
-      const got = (a: any) => { this.analyses.set(key, a && !a.error ? a : null); this.changed(); };
-      Promise.resolve(ask(code)).then(got, () => got(null));
+  // (what the notebook's scheduler says of the two (its otherwise()): asked once for each two, and for how the items
+  // last ran; none until it has answered, and onChange says when it has)
+  private comparison: { key: string; ids: Iterable<string> } | null = null;
+  private compared(now: { id: string; code: string }[], then: { id: string; code: string }[]): Iterable<string> {
+    const r = this.nb.reactive;
+    if (!r?.otherwise) return [];
+    const key = JSON.stringify([this.mode, now, then, [...r.shown], [...r.outcome.keys()], [...r.files]]);
+    if (this.comparison?.key !== key) {
+      const mine: { key: string; ids: Iterable<string> } = (this.comparison = { key, ids: [] });
+      // (it fails only as the analyzer does: the items edited, and what reads them, are marked all the same)
+      r.otherwise(now, then).then((ids: Set<string>) => { mine.ids = ids; if (this.comparison === mine) this.changed(); }, () => {});
     }
-    return this.analyses.get(key);
+    return this.comparison!.ids;
   }
   /** Say which outputs are of other code than the board shows (one from the cache isn't shown as current then). */
   markOutdated(ids: ReadonlySet<string>) {

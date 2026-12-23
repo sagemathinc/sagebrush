@@ -519,6 +519,57 @@ export class Reactive {
     return { pending: [...outPending], stale: [...outStale] };
   }
 
+  /**
+   * The cells of `now` whose output would be another if the page were `then` (each in page order), nothing run or
+   * registered here: those with other code, those that would read from other cells than they do (by the graph of each,
+   * page-order scoping done as for a run), and all that depends on either.  For a page showing code not approved yet.
+   */
+  async otherwise(now: { id: string; code: string }[], then: { id: string; code: string }[]): Promise<Set<string>> {
+    const code = new Map(now.map((c) => [c.id, c.code])), next = new Map(then.map((c) => [c.id, c.code]));
+    const same = (id: string) => code.get(id) === next.get(id);
+    const [was, will] = [await this.sourcesIn(now), await this.sourcesIn(then)];
+    const changed = now.map((c) => c.id).filter((id) => next.has(id) && (!same(id) || was.from.get(id) !== will.from.get(id)));
+    const all = new Set([...changed, ...was.graph.closure(changed), ...will.graph.closure(changed)]);
+    return new Set(now.map((c) => c.id).filter((id) => all.has(id)));
+  }
+  // The graph of these cells, and what each reads directly: for each name, output name and file, the cells it is from.
+  private async sourcesIn(cells: { id: string; code: string }[]): Promise<{ graph: NotebookGraph; from: Map<string, string> }> {
+    const h = this.host;
+    const r = new Reactive({ analyze: (c) => h.analyze(c), ...(h.rename ? { rename: (q) => h.rename!(q) } : {}), ...(h.spellings ? { spellings: (c, n) => h.spellings!(c, n) } : {}) } as ReactiveHost);
+    await r.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells);
+    const g = r.graph, ids = g.ids;
+    // (what a cell showed and its files: known if its last run here was of this code)
+    const ran = new Set(cells.filter((c) => this.outcome.has(c.id) && this.submitted(c.id) === c.code).map((c) => c.id));
+    const files = new Map([...this.files].filter(([id]) => ran.has(id)));
+    g.setFiles(files);
+    // (another may show a value, or not)
+    const may = (id: string) => !ran.has(id) && !!g.analysis(id)?.mayShow;
+    const shows = (id: string) => ran.has(id) && this.shown.has(id);
+    g.setShown(ids.filter((id) => shows(id) || may(id)));
+    // (the cells an output name can be from: up to the 1st, 2nd or 3rd above that does show one)
+    const outputs = (at: number, k: number) => {
+      const l: string[] = [];
+      while (k && --at >= 0) if (shows(ids[at])) l.push(ids[at]), k--; else if (may(ids[at])) l.push("?" + ids[at]);
+      return l;
+    };
+    const from = new Map(ids.map((id, at) => {
+      const a = g.analysis(id), names: string[] = [];
+      for (const n of new Set([...(a?.refs ?? []), ...(a?.mutations ?? [])])) {
+        const ds = (g.definers.get(n) ?? []).filter((d) => d !== id);
+        // (the updaters of a cell that is one itself: those above it)
+        let us = g.updatersOf.get(n) ?? [];
+        if (us.includes(id)) us = us.slice(0, us.indexOf(id));
+        // (the same import in several cells: the same thing from any of them)
+        const what = ds.length && !us.length ? g.analysis(ds[0])?.imports?.get(n) : undefined;
+        const one = what !== undefined && ds.every((d) => g.analysis(d)?.imports?.get(n) === what);
+        if (ds.length || us.length) names.push(JSON.stringify([written(n), one ? { import: what } : [ds, us]]));
+      }
+      const read = (files.get(id)?.reads ?? []).map((f) => JSON.stringify([f, ids.filter((w) => w !== id && files.get(w)?.writes.includes(f))]));
+      return [id, JSON.stringify([names.sort(), ["_", "__", "___"].map((n, k) => (a?.outputs?.has(n) ? outputs(at, k + 1) : 0)), read.sort(), [...g.invalidatedBy(id)].sort()])] as const;
+    }));
+    return { graph: g, from };
+  }
+
   /** Delete cells (already gone from the page): their names go, and the cells reading them rerun. */
   remove(ids: string[]): Promise<RunReport> {
     return this.run([], { remove: ids });
