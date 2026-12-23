@@ -96,11 +96,11 @@ def _round_q(n, d, prec, rnd="RNDN", shift=0):
         # below the exponent range: decided on the exact value (the rounded
         # one has lost its sticky bit: an exact u/2 (1 + 2^-100) rounds to
         # the smallest number u, not to 0)
-        return _underflow(neg, a, d, shift, rnd)
+        return _underflow(neg, a, d, shift, rnd, prec)
     return (-q if neg else q), e + shift
 
 
-def _underflow(neg, a, d, shift, rnd):
+def _underflow(neg, a, d, shift, rnd, prec):
     """The rounding of the nonzero (-1)^neg a/d 2^shift, whose rounding with
     an unbounded exponent falls below 2^(EMIN - 1) (MPFR's documented
     rule): 0 or the smallest number u = 2^(EMIN - 1), by the rounding mode;
@@ -111,7 +111,8 @@ def _underflow(neg, a, d, shift, rnd):
     else:
         up = rnd == "RNDA" or (rnd == "RNDU" and not neg) or (rnd == "RNDD" and neg)
     if up:
-        return (-1 if neg else 1), _EMIN - 1
+        # (u with a mantissa of prec bits, as every other number's: #15563)
+        return (-1 if neg else 1) << (prec - 1), _EMIN - prec
     # (a zero keeps the sign: RealNumberMP reads -0 from this exponent)
     return 0, (_NEGZ_E if neg else 0)
 
@@ -124,7 +125,7 @@ def _round_int(m, e, prec, rnd="RNDN"):
     if b <= prec:
         s = prec - b
         if e - s + prec < _EMIN:
-            return _underflow(m < 0, abs(m), 1, e, rnd)
+            return _underflow(m < 0, abs(m), 1, e, rnd, prec)
         return m << s, e - s
     return _round_q(m, 1, prec, rnd, e)
 
@@ -176,7 +177,7 @@ def _range(R, m, e):
     else:
         up = rnd == "RNDA" or (rnd == "RNDU" and not neg) or (rnd == "RNDD" and neg)
     if up:
-        return (-1 if neg else 1), _EMIN - 1, None
+        return (-1 if neg else 1) << (p - 1), _EMIN - p, None
     return 0, 0, None
 
 
@@ -1772,11 +1773,12 @@ class RealNumberMP:
 
         EXAMPLES::
 
-            sage: RealField(20)(1/3).exact_rational()
-            699051/2097152
+            sage: RealField(20)(1/3).exact_rational(), RealField(20)(3).exact_rational().parent()
+            (699051/2097152, Rational Field)
         """
-        from _sage_poly import _norm
-        return _norm(self._q())
+        if self._special:
+            raise ValueError("unable to convert %s to a rational number" % ("NaN" if self._special == "nan" else self))
+        return _sa().QQ(self._q())
 
     def simplest_rational(self):
         """Return the rational rounding to this value with the smallest

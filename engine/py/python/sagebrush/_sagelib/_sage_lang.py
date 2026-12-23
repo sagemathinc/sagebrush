@@ -859,10 +859,15 @@ class RealNumber(float):
 
             sage: RR(0.5).exact_rational(), RR(1/3).exact_rational()
             (1/2, 6004799503160661/18014398509481984)
+            sage: RR(-3).exact_rational(), RR(-3).exact_rational().parent()
+            (-3, Rational Field)
         """
         from fractions import Fraction
-        from _sage_poly import _norm
-        return _norm(Fraction(float(self)))
+        from _sage_poly import QQ
+        x = float(self)
+        if x - x != 0:
+            raise ValueError("unable to convert %s to a rational number" % self)
+        return QQ(Fraction(x))
 
     def simplest_rational(self):
         """Return the simplest rational that rounds to this real number.
