@@ -9500,38 +9500,49 @@ function elemObj(a: any, p: number): any {
   return pyPlain(a.dt, a.data, p);
 }
 
-// the array an item of the data makes of itself (__array__), if it has dimensions; null for any other item, and for one
-// whose array isn't supported here (a pandas column of dates), which stays the element it is
+// the array an item of the data makes of itself (__array__), null for any other item. One whose array isn't supported
+// here is refused; a pandas column of dates or categories is its values one by one when the dtype given is object
 function ownArray(v: any, discovered: boolean): any {
   let m: any;
   try {
     m = arrayMethod(v);
   } catch (e) {
-    // (a NumPy integer no double holds: a scalar)
-    if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
+    // (a NumPy integer no double holds: a scalar; an __array__ whose own code raises AttributeError: none, as NumPy's)
+    if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e;
     return null;
   }
   if (m === undefined) return null;
+  let refused: unknown = null;
   // (asked for an object array first, when that is the dtype given, as NumPy asks; then for the array it has; then, a
-  // pandas column of text, by to_numpy alone)
+  // pandas column of text, by to_numpy alone; and as objects, a column's values as iterating gives them)
   const ways = [() => viaArrayProtocol(v, OBJ_DT, undefined, true, m, true, [], true), () => viaArrayProtocol(v, null, undefined, true, m, true, [], true),
-    () => Obj.callObj(Obj.getattr(v, "to_numpy"), [])];
-  for (const way of discovered ? ways.slice(1) : ways) {
+    () => Obj.callObj(Obj.getattr(v, "to_numpy"), []),
+    () => {
+      if (Obj.getattr(v, "ndim") !== 1) return raise(T.NotImplementedError, "");
+      const items = O.toArray(v), a = objEmpty([items.length]);
+      items.forEach((e: any, i: number) => (a.data[i] = e));
+      return a;
+    }];
+  for (const way of discovered ? ways.slice(1, 3) : ways) {
     try {
       const a = way();
-      return anyArray(a) && a.ndim > 0 ? a : null;
+      return anyArray(a) ? a : null;
     } catch (e) {
-      if (!Obj.isinstance(e, T.NotImplementedError) && !(way === ways[2] && Obj.isinstance(e, T.AttributeError))) throw e;
+      if (!Obj.isinstance(e, T.NotImplementedError) && !(ways.indexOf(way) >= 2 && Obj.isinstance(e, T.AttributeError))) throw e;
+      refused ??= e;
     }
   }
-  return null;
+  // (its elements are what the array holds: refused, never the item itself taken for one)
+  throw refused;
 }
 
 // Python data -> an object array, as np.array(x, dtype=object): the shape is
 // the deepest one where every item at each depth is a list or tuple (or an
 // array) of the same length; what lies below is an element as it is (a
 // ragged list stays a list). A string is an element, never a sequence.
-function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArray {
+// limit: the most dimensions looked for, a target's when the data is assigned into it, as NumPy's: what lies deeper is
+// an element as it is. An x that is an array itself has all its own
+function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = OBJ_MAXDIMS): ObjArray {
   const shape: number[] = [];
   let level: any[] = [x];
   // (Stop is polled every 4096 items the walk reads or writes, in every loop: one wide list counts too, and
@@ -9575,7 +9586,7 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
   // element, so a list that contains itself ends; Stop is polled once a level)
   for (;;) {
     if (level.length === 0) break;
-    if (shape.length >= OBJ_MAXDIMS) {
+    if (shape.length >= limit) {
       // (data whose dtype was discovered, not given: deeper sequences are refused, as NumPy's)
       if (discovered && some(nested)) tooDeep();
       cutArray();
@@ -9596,8 +9607,10 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
       }
       const v = level[k];
       let len: number;
-      if (inArr[k] === 2) len = -1;
+      if (Array.isArray(v) && (v as any).$cls === undefined && inArr[k] !== 2) len = v.length; // (a plain list or tuple)
+      else if (inArr[k] === 2) len = -1;
       else if (anyArray(v)) {
+        if (shape.length === 0) limit = OBJ_MAXDIMS;
         len = v.ndim === 0 ? -1 : v.shape[0];
         if (v.ndim > 1) views += len;
         else if (v.ndim === 1) values += len;
@@ -9605,7 +9618,13 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
         len = seqLen(v);
         if (!Array.isArray(v)) rangeBytes += len * rangeItemBytes(v);
       } else {
-        const own = k > 0 && n < 0 ? null : ownArray(v, discovered);
+        let own = k > 0 && n < 0 ? null : ownArray(v, discovered);
+        if (own !== null && shape.length === 0) limit = OBJ_MAXDIMS;
+        if (own !== null && own.ndim === 0) {
+          // (x's own array without dimensions: its value; an item's, the item as it is)
+          if (shape.length === 0) return toObj(own);
+          own = null;
+        }
         const items = own !== null || (k > 0 && n < 0) ? null : bufferItems(v) !== null ? O.toArray(v) : userSeq(v);
         len = own !== null ? own.shape[0] : items === null ? -1 : items.length;
         if (own !== null) {
@@ -9833,17 +9852,26 @@ function objGetitem(a: ObjArray, key: any): any {
   r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
   return out.ndim === 0 && !hasEllipsis(key) ? out.data[0] : out;
 }
+// (whether an index is one boolean array, or list of bools, of all the array's dimensions)
+function wholeMask(ndim: number, key: any): boolean {
+  if (Array.isArray(key) && (key as any).$t === true && key.length === 1) key = key[0];
+  if (key instanceof NDArray) return key.dt.kind === "b" && key.ndim === ndim;
+  let d = 0;
+  for (; Array.isArray(key) && (key as any).$t !== true && key.length > 0; d++) key = key[0];
+  return d === ndim && typeof key === "boolean";
+}
 function objSetitem(a: ObjArray, key: any, value: any) {
   writable(NO(a));
   // (the value converted after the index, before an advanced index's arrays are bounded, as setitem's)
   let src: ObjArray | null = null, skip = false;
-  // (the value converted with the target's object dtype, as NumPy's: ragged or deep sequences stay elements)
-  const conv = (): ObjArray => {
+  // (the value converted with the target's object dtype, as NumPy's: ragged or deep sequences stay elements, no more
+  // dimensions looked for than the part assigned to has; all of them for a mask over the whole array)
+  const conv = (ndim: number): ObjArray => {
     if (src !== null) return src;
     const v = unflat(value);
-    return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v));
+    return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v, false, undefined, wholeMask(a.ndim, key) ? OBJ_MAXDIMS : ndim));
   };
-  const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
+  const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(shape.length)))));
   // (one element set to a value: the value itself, a list or an array too, as NumPy's; through an Ellipsis, a view's
   // assignment, a 0-d array's element)
   if ("view" in r && r.view.ndim === 0) {
@@ -9858,7 +9886,7 @@ function objSetitem(a: ObjArray, key: any, value: any) {
     return;
   }
   if (skip) return;
-  src = conv();
+  src = conv("view" in r ? r.view.ndim : r.shape.length);
   if (src.data === a.data) src = objCopy(src);
   src = objInto(src, "view" in r ? r.view.shape : r.shape);
   const d = a.data, sd = src.data;
@@ -10069,8 +10097,7 @@ function objInto(src: ObjArray, shape: number[]): ObjArray {
     st = st.slice(1);
   }
   const off = shape.length - ss.length;
-  const tup = (s: number[]) => `(${s.join(", ")}${s.length === 1 ? "," : ""})`;
-  if (off < 0 || ss.some((n, i) => n !== 1 && n !== shape[off + i])) raise(T.ValueError, `could not broadcast input array from shape ${tup(src.shape)} into shape ${tup(shape)}`);
+  if (off < 0 || ss.some((n, i) => n !== 1 && n !== shape[off + i])) raise(T.ValueError, `could not broadcast input array from shape ${shapeStr(src.shape)} into shape ${shapeStr(shape)}`);
   return ss === src.shape ? src : objView(new NDArray(src.dt as unknown as DType, src.data as any, ss, st, src.offset, (src.base ?? src) as unknown as NDArray));
 }
 // (np.full with an object dtype: a sequence or array fill is converted as np.asarray converts it, then
