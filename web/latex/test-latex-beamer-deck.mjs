@@ -235,6 +235,10 @@ const html = (r) => r.chunks.join("");
     ["12pt", "\\Large" + cols("totalwidth=.9\\textwidth", "2em", "3em"), 0.7413],
     ["20pt", cols("totalwidth=.9\\textwidth", "2em", "3em"), 0.7096],
   ]) at2(opt, x, want);
+  // (a fixed-width minipage outside a frame, and in an article the same worker renders after a talk: its width as written)
+  const eng = new Engine({}), mini8 = "\\begin{minipage}{8cm}Alpha\\end{minipage}", doc = (cls, x) => /va-c" style="width:([^";]+)/.exec(html(eng.update("\\documentclass{" + cls + "}\n\\begin{document}\n" + x + "\n\\end{document}")))?.[1];
+  const minis = [doc("beamer", "\\begin{frame}" + mini8 + "\\end{frame}"), doc("beamer", mini8 + "\\begin{frame}F\\end{frame}"), doc("article", mini8)];
+  check(minis.join(" ") === "69.133cqw 227.62pt 227.62pt", "a minipage of 8cm: a share of the slide in a frame only", minis);
   const sp = row("[onlytextwidth]", "\\column<only@2>{.3\\textwidth}Alpha\\column{.3\\textwidth}Beta");
   check(/class="bcols spread" style="width:100\.000%"><span style="font-size:0"> <\/span><div class="minipage col-c ov"[^>]*>.*?<\/div><\/div><span style="font-size:0"> <\/span><div class="minipage col-c"/.test(sp), "a space of no width before each column", at(sp));
   const cent = html(deck("", "\\begin{frame}{F}\\centering\\begin{columns}[onlytextwidth]" + two + "\\end{columns}\\end{frame}"));
