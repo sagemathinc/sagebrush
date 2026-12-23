@@ -102,7 +102,7 @@ test("train-16: the census reads the tracked tree only: whatever references buil
     }
   }
   const reviewed = fixture(REFERENCE_CASES[0][1]);
-  assert.deepEqual(reviewed.header.generated, [{ path: LM, from: ["web/worker.ts"], generator: GEN, inputs: GEN_INPUTS.map((i) => i.path), generator_sha256: S.GENERATED[LM].generator_sha256, contract: null }]);
+  assert.deepEqual(reviewed.header.generated, [{ path: LM, from: ["web/worker.ts"], generator: GEN, inputs: GEN_INPUTS.map((i) => i.path), input_sha256: S.GENERATED[LM].inputs, contract: null }]);
   // its generator, or one of the generator's inputs, missing from the tree: it fails, never passes by name
   for (const gone of [GEN, "scripts/build-id.mjs"]) {
     const { [gone]: _, ...rest } = REFERENCE_CASES[0][1];
@@ -204,8 +204,8 @@ test("train-16: the census host answers every read of an excluded path as missin
 });
 
 test("train-16: a generated module is bound to its generator's whole input closure (sha256 pinned) and a contract checked without a build", () => {
-  const want = S.GENERATED[LM].generator_sha256;
-  assert.equal(S.closureSha(GEN_INPUTS), want, "the tracked closure is the reviewed one");
+  const want = S.GENERATED[LM].inputs;
+  assert.deepEqual(S.inputShas(GEN_INPUTS), want, "the tracked closure is the reviewed one");
   assert.equal(S.generatorContract(GEN_INPUTS, GEN, LM), null, "the tracked generator holds the contract");
   const main = GEN_FILES[GEN];
   const frag = main.split("\n").find((l: string) => l.includes('"lib-meta.gen.js"'))!;
@@ -236,7 +236,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
   ];
   for (const [name, inputs, re] of contractFails) {
     assert.match(S.generatorContract(inputs, GEN, LM) ?? "(holds)", re, name);
-    assert.notEqual(S.closureSha(inputs), want, `${name}: the pin moves too`);
+    assert.notDeepEqual(S.inputShas(inputs), want, `${name}: the pin moves too`);
   }
   // a contract-preserving change anywhere in the closure moves the pin: review and renewal, never silent
   const holds: [string, any[]][] = [
@@ -248,7 +248,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
   ];
   for (const [name, inputs] of holds) {
     assert.equal(S.generatorContract(inputs, GEN, LM), null, name);
-    assert.notEqual(S.closureSha(inputs), want, `${name}: the pin moves`);
+    assert.notDeepEqual(S.inputShas(inputs), want, `${name}: the pin moves`);
   }
   // the closure: the generator's tracked imports, static and dynamic, transitively; a new one joins it
   const dir = mkdtempSync(join(tmpdir(), "ab-gen-"));
@@ -272,14 +272,24 @@ test("train-16: a generated module is bound to its generator's whole input closu
     rmSync(dir, { recursive: true, force: true });
   }
   // the pin binds each input's path as well as its text
-  assert.notEqual(S.closureSha([{ path: "a.mjs", text: "x" }]), S.closureSha([{ path: "b.mjs", text: "x" }]));
+  assert.notDeepEqual(S.inputShas([{ path: "a.mjs", text: "x" }]), S.inputShas([{ path: "b.mjs", text: "x" }]));
   // the gate: each way it fails, and the reviewed one passing
-  const cur = (g: object) => ({ header: { generated: [{ path: LM, from: ["web/worker.ts"], generator: GEN, inputs: GEN_INPUTS.map((i) => i.path), generator_sha256: want, contract: null, ...g }] } });
+  const cur = (g: object) => ({ header: { generated: [{ path: LM, from: ["web/worker.ts"], generator: GEN, inputs: GEN_INPUTS.map((i) => i.path), input_sha256: want, contract: null, ...g }] } });
   assert.deepEqual(G.generatedProblems(cur({})), []);
-  assert.match(G.generatedProblems(cur({ generator_sha256: "0".repeat(64) }))[0].detail, /its generator changed \(closure scripts\/agents-notices\.mjs, scripts\/build-cli\.mjs, scripts\/build-id\.mjs, scripts\/check-no-server-imports\.mjs, scripts\/cli-sidecar\.mjs, scripts\/examples-lib\.mjs, scripts\/lazy-lib\.mjs, scripts\/packages\.mjs, scripts\/plotly-notices\.mjs, scripts\/sandbox-env\.mjs: sha256 0+, reviewed \w+\): review it and renew GENERATED/);
+  // (one file's text changed, a file added, a file gone, no hashes at all: each is named, and only it)
+  const zero = "0".repeat(64);
+  const { "scripts/build-id.mjs": _gone, ...without } = want;
+  const changed: [string, object | null, RegExp][] = [
+    ["one text", { ...want, "scripts/build-id.mjs": zero }, /its generator changed \(scripts\/build-id\.mjs: sha256 0{64}, reviewed [0-9a-f]{64}\)/],
+    ["a new file", { ...want, "scripts/extra.mjs": zero }, /its generator changed \(scripts\/extra\.mjs: sha256 0{64}, reviewed none\)/],
+    ["a file gone", without, /its generator changed \(scripts\/build-id\.mjs: sha256 none, not in the closure, reviewed [0-9a-f]{64}\)/],
+    ["no hashes", null, /its generator changed \(scripts\/agents-notices\.mjs: sha256 none/],
+    ["a file named as an object's own method", { ...want, constructor: zero }, /its generator changed \(constructor: sha256 0{64}, reviewed none\)/],
+  ];
+  for (const [name, input_sha256, re] of changed) assert.match(G.generatedProblems(cur({ input_sha256 }))[0].detail, re, name);
   assert.match(G.generatedProblems(cur({ contract: "x" }))[0].detail, /breaks the contract \(x\)/);
   assert.match(G.generatedProblems(cur({ generator: null }))[0].detail, /with no reviewed generator/);
-  assert.match(G.generatedProblems({ header: { generated: [{ path: "build/cli/other.gen.js", from: ["web/worker.ts"], generator: GEN, inputs: [], generator_sha256: want, contract: null }] } })[0].detail, /with no reviewed generator/);
+  assert.match(G.generatedProblems({ header: { generated: [{ path: "build/cli/other.gen.js", from: ["web/worker.ts"], generator: GEN, inputs: [], input_sha256: want, contract: null }] } })[0].detail, /with no reviewed generator/);
 });
 
 test("E1r2.1: an any or unknown anywhere in the type graph is flagged, not only at the top", () => {

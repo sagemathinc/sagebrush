@@ -345,9 +345,11 @@ const VIEW_CTOR = /^(Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|Float16|F
 // isn't a reviewed generated module, or whose generator changed or breaks the contract, fails the gate
 // (generatedProblems in arraybuffer-sites-check.mjs).
 export const EXCLUDED_DIRS = ["build/"];
-// A reviewed generated module: its tracked generator, and the sha256 of the generator's whole input closure
-// (the generator and every tracked module it imports, statically or by a literal import(), transitively),
-// renewed only by review (`node scripts/arraybuffer-sites-check.mjs --generated` prints it).  The contract,
+// A reviewed generated module: its tracked generator, and the sha256 of each file of the generator's whole input
+// closure (the generator and every tracked module it imports, statically or by a literal import(), transitively; a
+// file more or fewer than these fails too), renewed only by review (`node scripts/arraybuffer-sites-check.mjs
+// --generated` prints them).  One file per row, sorted, a blank line between, so two branches that change different
+// files merge.  The contract,
 // checked on those texts without a build, holds only together with the pin, never instead of it: the output
 // is written once, by a template whose lines are `globalThis.NAME = ${JSON.stringify(...)};`; its file name
 // appears in no other string of the closure; and nothing in the closure assigns to JSON.  What the pin and
@@ -356,7 +358,40 @@ export const EXCLUDED_DIRS = ["build/"];
 // deno compile, node --build-sea, git) write only the outputs named on their command lines, none of them this
 // module.  So loading the module assigns JSON literals to globals and runs nothing else.
 export const GENERATED = {
-  "build/cli/lib-meta.gen.js": { generator: "scripts/build-cli.mjs", generator_sha256: "b2d10364de354eee84469c1268e4ac43e63fba5047640b399285ec1a1ac35170" },
+  "build/cli/lib-meta.gen.js": {
+    generator: "scripts/build-cli.mjs",
+    inputs: {
+      "scripts/agents-notices.mjs":
+        "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
+
+      "scripts/build-cli.mjs":
+        "502484341acfc3afb6aa98abc80fb7a37cc2524ab8090f518c76fd0f0cf7fc5a",
+
+      "scripts/build-id.mjs":
+        "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
+
+      "scripts/check-no-server-imports.mjs":
+        "3713946dc1bc9cbe1b5c5c6c7b619523751a713283cd6b7f5004161eafab3a03",
+
+      "scripts/cli-sidecar.mjs":
+        "33b5c7e2260da1241f981514ea982b10171b346cabab208f48c5d5dd8f672ef4",
+
+      "scripts/examples-lib.mjs":
+        "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
+
+      "scripts/lazy-lib.mjs":
+        "24191478100772e8d8f0acb60d46412153fbd81182b7afbeb0a84632ac6f1fb4",
+
+      "scripts/packages.mjs":
+        "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",
+
+      "scripts/plotly-notices.mjs":
+        "afb201975ba8ee5c6105a311c5fdd04ceffea1914124c06db9aaf271a3f1e2c1",
+
+      "scripts/sandbox-env.mjs":
+        "e757b500d7e1d7200a74f7ed2ce57ad23e1ecb0e9f6c8b45bfa0558cff2d5c71",
+    },
+  },
 };
 const toRel = (root, f) => relative(root, f).split(sep).join("/");
 const excludedPath = (root, f) => EXCLUDED_DIRS.some((d) => `${toRel(root, f)}/`.startsWith(d));
@@ -523,7 +558,7 @@ export function generatorClosure(root, generator) {
   inputs.sort((a, b) => (a.path < b.path ? -1 : 1));
   return { inputs, missing: missing.sort() };
 }
-export const closureSha = (inputs) => sha(inputs.map((i) => `${i.path}\n${sha(i.text)}\n`).join(""));
+export const inputShas = (inputs) => Object.fromEntries(inputs.map((i) => [i.path, sha(i.text)]).sort(([a], [b]) => (a < b ? -1 : 1)));
 // the contract, on the closure's texts: null when it holds, else why not
 export function generatorContract(inputs, generator, path) {
   const name = path.split("/").pop();
@@ -675,7 +710,7 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
     if (!g) return { path, from: [...from].sort(), generator: null };
     const { inputs, missing } = generatorClosure(root, g.generator);
     const contract = missing.length ? `its generator's inputs are missing: ${missing.join(", ")}` : generatorContract(inputs, g.generator, path);
-    return { path, from: [...from].sort(), generator: g.generator, inputs: [...inputs.map((i) => i.path), ...missing].sort(), generator_sha256: missing.length ? null : closureSha(inputs), contract };
+    return { path, from: [...from].sort(), generator: g.generator, inputs: [...inputs.map((i) => i.path), ...missing].sort(), input_sha256: missing.length ? null : inputShas(inputs), contract };
   });
   const records = [];
   // the reference graph, by declaration fingerprint: {file, name, fp, refs, irefs, libs}
