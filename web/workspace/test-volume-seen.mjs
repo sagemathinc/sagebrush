@@ -85,6 +85,12 @@ try {
   // (the database deleted from outside, or closed by the browser: opened afresh, not stuck)
   ok(await Q.ev(`new Promise((ok) => { const r = indexedDB.deleteDatabase("sagebrush-volume-seen-v1"); r.onsuccess = () => ok(true); r.onerror = () => ok(false); })`) === true, "(site data cleared: no tab holds it open)");
   ok(await P.ev(`openIt()`) === "opened" && await get(Q, c.account, c.vid) === c.commitment, "every tab goes on with a new record");
+  // (storage blocked, by a throw or by an error, and then allowed again: no reload needed)
+  for (const [how, block] of [["open throws", `() => { throw new Error("storage is blocked"); }`], ["open fails", `() => { const r = {}; setTimeout(() => { r.error = new Error("storage is blocked"); r.onerror(); }); return r; }`]]) {
+    await go(P);
+    ok(await P.ev(`(async () => { const real = IDBFactory.prototype.open; IDBFactory.prototype.open = ${block}; try { return await openIt(); } finally { IDBFactory.prototype.open = real; } })()`) === "refused: storage is blocked", how + ": no key opens");
+    ok(await P.ev(`openIt()`) === "opened", "and opens once storage is allowed");
+  }
 } finally {
   await B.close();
   server.stop(true);

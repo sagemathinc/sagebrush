@@ -16,17 +16,23 @@ const ACCOUNT = /^[a-z2-7]{26}$/;
 const COMMITMENT = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 let db: Promise<IDBDatabase> | undefined;
-const open = (): Promise<IDBDatabase> => (db ??= new Promise((ok, no) => {
-  const r = indexedDB.open(DB, 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore(STORE); };
-  r.onsuccess = () => {
-    // (closed by the browser, or for another tab's newer version: the next call opens it afresh)
-    r.result.onversionchange = () => { r.result.close(); db = undefined; };
-    r.result.onclose = () => { db = undefined; };
-    ok(r.result);
-  };
-  r.onerror = () => { db = undefined; no(r.error); };
-}));
+function open(): Promise<IDBDatabase> {
+  if (db) return db;
+  const mine: Promise<IDBDatabase> = new Promise((ok, no) => {
+    const r = indexedDB.open(DB, 1); // (this may throw itself, where storage is blocked)
+    r.onupgradeneeded = () => { r.result.createObjectStore(STORE); };
+    r.onsuccess = () => {
+      // (closed by the browser, or for another tab's newer version: the next call opens it afresh)
+      r.result.onversionchange = () => { r.result.close(); db = undefined; };
+      r.result.onclose = () => { db = undefined; };
+      ok(r.result);
+    };
+    r.onerror = () => no(r.error);
+  });
+  // (one that failed isn't kept: the next call tries again)
+  mine.catch(() => { if (db === mine) db = undefined; });
+  return (db = mine);
+}
 
 const checked = (v: unknown): string | null => {
   if (v === undefined) return null;
