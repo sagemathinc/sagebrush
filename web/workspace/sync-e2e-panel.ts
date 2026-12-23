@@ -21,6 +21,7 @@
 // after it closes (a JS string can't be zeroed; the reference is dropped).
 import { learnMore } from "../docs-link";
 import { e2eAccountOf } from "./e2e-here";
+import type { HeldAdd } from "./e2e/device-keys";
 import { FORKED, NO_DEVICE, SETUP_PENDING, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
 export type E2EPanelDeps = {
@@ -91,6 +92,8 @@ export const CLI_COMMAND = "sb cloud login";
 export const CLI_CARE = "The code works once, for 10 minutes. Paste it only on your own computer, and don't send it to anyone.";
 export const cliAsks = (name: string) => `A device that calls itself “${name}” used the code. It chose that name itself, so go by the numbers, not the name. Check that your terminal shows:`;
 export const CLI_ONLY_IF = "Add it only if your terminal shows the same numbers. It will be able to read and change your account's encrypted files.";
+export const cliHeldLine = (name: string) => `You approved the command-line device “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here while its terminal is still waiting: the code ends 10 minutes after you made it. If you didn't approve it, choose Don't add it.`;
+export const CLI_NOT_ENDED = "The code couldn't be ended, so it may still work until 10 minutes after you made it. No device is added unless you approve it here.";
 export const CLI_SIGN_IN = "To add a command-line device, first confirm that it's you by signing in again (this opens a new tab). Then choose Add a command-line device again.";
 const cliAdded = (name: string) => `Added the command-line device “${name}”.`;
 export const CLI_LIST = "Command-line devices. They stay signed in until you remove them:";
@@ -217,12 +220,15 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
   let working = false, gen = 0, disposed = false, lastKey: string | null = null;
   // (the account a setup was seen finishing for: sync is started when it lands only for that same account)
   let wasPending: string | null = null, pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  // (held adds the person settled here without its being known what became of them, by account: asked about until it is)
+  let unsettled: { hash: string; x: HeldAdd }[] = [];
   // (one timer; a tick that finds the section busy waits for the next one rather than ending the polling)
   const armPending = () => {
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(() => { if (disposed) return; if (working) armPending(); else void refresh(); }, PENDING_POLL_MS);
   };
-  const line = (text: string, cls = "note") => h("p", { className: cls, textContent: text });
+  // (a device's name, which it chose itself, may be one long word: broken anywhere rather than running out of a narrow page)
+  const line = (text: string, cls = "note") => { const p = h("p", { className: cls, textContent: text }); p.style.overflowWrap = "anywhere"; return p; };
   const fail = (text: string) => { into.append(line(text, "note error")); };
 
   async function turnOn() {
@@ -392,6 +398,13 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     let d: ReturnType<typeof stepDialog> | null = null;
     type Keys = NonNullable<Awaited<ReturnType<E2EChunk["DeviceKeys"]["load"]>>>;
     let invite: Awaited<ReturnType<Keys["inviteCli"]>> | null = null, ap: Awaited<ReturnType<Keys["approveEnrollment"]>> | null = null;
+    let starting: Promise<{ cancel(): Promise<void> }> | null = null, unended = false;
+    // (a cancel is answered at once, whatever request is under way)
+    const orStop = <T>(p: Promise<T>) => new Promise<T>((ok, no) => {
+      const end = () => no(Object.assign(new Error("setup was cancelled"), { code: "cancelled" }));
+      if (stop.signal.aborted) end(); else stop.signal.addEventListener("abort", end, { once: true });
+      p.then(ok, no);
+    });
     let sent = false, signIn = false, outcome: { text: string; cls: string } | null = null;
     try {
       const hash = await deps.hash();
@@ -410,14 +423,15 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       shown.style.whiteSpace = "pre-wrap";
       shown.style.overflowWrap = "anywhere";
       d.show(line(CLI_INTRO), big(CLI_COMMAND), shown, h("p", {}, copy, copied), line(CLI_CARE), line("Waiting for the other computer…"), cancel());
-      ap = await invite.approval({ signal: stop.signal });
+      const approval = (starting = invite.approval({ signal: stop.signal }));
+      ap = await orStop(approval as ReturnType<typeof invite.approval>);
       const a = ap;
       // (used now, and worth nothing more: gone from the page)
       d.show(line("Checking the other computer…"), cancel());
-      const code = await a.code({ signal: stop.signal });
+      const code = await orStop(a.code({ signal: stop.signal }));
       await ask(d, stop, [line(cliAsks(a.device.name)), big(showCode(code)), line(CLI_ONLY_IF)], "They match: add this device", () => {});
       d.show(line("Sending your approval…"));
-      await a.approve();
+      await orStop(a.approve());
       d.show(line("Waiting for the other computer to finish…"), cancel());
       const dd = d;
       // (from the commit on no Cancel is shown: it wouldn't undo the add, which only Remove, in the list, does)
@@ -432,16 +446,18 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       // (not added, whatever was sent: the code is ended below)
       else { sent = false; outcome = { text: enrollWords(e), cls: "note error" }; }
     } finally {
-      if (!sent) {
-        await ap?.cancel().catch(() => {});
-        await invite?.cancel().catch(() => {});
-      }
       d?.close();
+      if (!sent) {
+        // (one that was still starting is let go of when it has)
+        if (ap) await ap.cancel().catch(() => {}); else starting?.then((x) => x.cancel()).catch(() => {});
+        if (invite) unended = !(await invite.cancel().catch(() => false));
+      }
       working = false;
     }
     await refresh();
     if (signIn) into.append(line(CLI_SIGN_IN, "note warn"), h("p", {}, reauth()));
     if (outcome) into.append(line(outcome.text, outcome.cls));
+    if (unended) into.append(line(CLI_NOT_ENDED, "note warn"));
   }
 
   /** Remove a command-line device from the account: its access ends, and what is written after is sealed without it. */
@@ -467,22 +483,27 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
   }
 
   /** Finish, or drop, an add that waited for a recent sign-in: only at the person's click, never by itself. */
-  async function settleHeld(x: { session: string; name: string }, add: boolean) {
+  async function settleHeld(x: HeldAdd, add: boolean) {
     if (working) return;
     working = true;
-    let outcome: { text: string; cls: string } | null = null;
+    let outcome: { text: string; cls: string } | null = null, known = false;
+    const hash = await deps.hash().catch(() => null);
     try {
-      const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
       const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
       if (!add) {
-        const r = await k.dropEnrollment(x.session);
+        const r = await k.dropEnrollment(x);
+        known = r !== "pending";
+        // (its terminal, still waiting, is told)
+        if (r === "dropped" && x.cli && !(await k.endCode(x.session))) outcome = { text: CLI_NOT_ENDED, cls: "note warn" };
         if (r !== "dropped") outcome = { text: r === "done" ? TOO_LATE_LINE : UNTOLD_LINE, cls: "note warn" };
       } else {
-        const r = await k.finishEnrollment(x.session);
+        const r = await k.finishEnrollment(x);
+        known = r !== "pending";
+        // (it won't be added: its terminal, still waiting, is told)
+        if (x.cli && (r === "stale" || r === "refused")) await k.endCode(x.session);
         outcome = r === "done" ? { text: addedLine(x.name), cls: "note" }
-          : r === "gone" ? null
           : r === "sign_in" ? { text: STILL_HELD, cls: "note warn" }
           : r === "pending" ? { text: UNCERTAIN_LINE, cls: "note" }
           : { text: r === "stale" ? LAPSED_LINE : enrollWords({ code: "server" }), cls: "note error" };
@@ -492,6 +513,9 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     } finally {
       working = false;
     }
+    // (not known what became of it: still asked about, also when its record is gone)
+    unsettled = unsettled.filter((u) => u.x.session !== x.session);
+    if (hash && !known) unsettled.push({ hash, x });
     await refresh();
     if (outcome) into.append(line(outcome.text, outcome.cls));
   }
@@ -565,16 +589,27 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (mine !== gen) return;
       if (k) {
         // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
-        const mineKeys = k as { resumeEnrollments?: () => Promise<{ outcome: string }[]>; heldEnrollments?: () => Promise<{ session: string; name: string }[]> };
+        const mineKeys = k as { resumeEnrollments?: () => Promise<{ session: string; outcome: string }[]>; heldEnrollments?: () => Promise<HeldAdd[]> };
         const heldNow = async () => (await mineKeys.heldEnrollments?.().catch(() => [])) ?? [];
         // (listed also where none can be added now: a device that is there can always be removed)
         const forCli = k as { cliAccount?: () => Promise<string | null>; devices?: (o: { asLoaded: boolean }) => Promise<{ device: { id: string; name: string; kind: string } }[]> };
-        const [waiting, offered, clis] = await Promise.all([heldNow(), forCli.cliAccount?.().catch(() => null) ?? null,
+        const [stored, clis] = await Promise.all([heldNow(),
           (forCli.devices?.({ asLoaded: true }).catch(() => []) ?? Promise.resolve([])).then((l) => l.filter((x) => x.device.kind === "cli"))]);
+        const waiting = [...stored, ...unsettled.filter((u) => u.hash === loadedFor && !stored.some((x) => x.session === u.x.session)).map((u) => u.x)];
         // (what is asked about below may change by it: one the server now wants a recent sign-in for, or one that turns
         //  out to be on the chain, or another page's work. Then the section is drawn again)
         const which = (l: { session: string }[]) => l.map((x) => x.session).sort().join();
-        void mineKeys.resumeEnrollments?.().then(heldNow).then((l) => { if (which(l) !== which(waiting) && mine === gen && !working && !disposed) void refresh(); }).catch(() => {});
+        void mineKeys.resumeEnrollments?.().then(async (settled) => {
+          // (one that was added just now changes the list of devices too)
+          if ((which(await heldNow()) === which(stored) && !settled.some((o) => o.outcome === "done")) || mine !== gen || working || disposed) return;
+          await refresh();
+          // (one asked about here that was settled by this load: said, not just gone)
+          for (const x of stored) {
+            const r = settled.find((o) => o.session === x.session)?.outcome;
+            if (r === "done") into.append(line(addedLine(x.name)));
+            if (r === "stale") into.append(line(LAPSED_LINE, "note error"));
+          }
+        }).catch(() => {});
         if (mine !== gen) return;
         // (a setup that was finishing here has landed: sync starts for it, as when the dialog finishes)
         // (only when this device is the one for the account the setup was finishing for, and that account is still
@@ -589,11 +624,14 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
         if (reason) out.push(line(reason));
         for (const x of waiting)
-          out.push(line(heldLine(x.name), "note warn"), h("p", {},
+          out.push(line((x.cli ? cliHeldLine : heldLine)(x.name), "note warn"), h("p", {},
             reauth(), " ",
             btn("Finish adding it", () => void settleHeld(x, true)), " ", btn("Don't add it", () => void settleHeld(x, false))));
-        out.push(h("p", {}, btn("Approve a new device…", () => void approveNew()), ...(offered ? [" ", btn("Add a command-line device…", () => void addCli())] : [])));
-        if (clis.length) out.push(line(CLI_LIST), h("ul", {}, ...clis.map(({ device: c }) => h("li", {}, `${c.name} `, btn("Remove…", () => void removeCli(c.id, c.name))))));
+        const adds = h("p", {}, btn("Approve a new device…", () => void approveNew()));
+        out.push(adds);
+        // (the site is asked whether it offers this while the rest is shown)
+        void forCli.cliAccount?.().then((id) => { if (id && mine === gen && !disposed) adds.append(" ", btn("Add a command-line device…", () => void addCli())); }, () => {});
+        if (clis.length) out.push(line(CLI_LIST), h("ul", {}, ...clis.map(({ device: c }) => { const li = h("li", {}, `${c.name} `, btn("Remove…", () => void removeCli(c.id, c.name))); li.style.overflowWrap = "anywhere"; return li; })));
       } else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
       // (a device record here that the chain no longer lists: removed from another device. Setting up again needs a reset)
       else if (code === "no_device") out.push(line(REMOVED_LINE), resetBtn());

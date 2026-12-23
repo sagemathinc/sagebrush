@@ -55,7 +55,8 @@ window.idle = () => !dlg() && !sec.busy();
 window.ready = true;</script>`;
 const cookie = await h.signIn(A);
 ok((await h.enable(cookie)).status === 200, "(sync on)");
-const lie = { off: false, account: null, one: null };
+// (`before` a request reaches the server: a status it gets instead; `after`: a status in place of the server's answer)
+const lie = { off: false, account: null, one: null, before: null, after: null };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
@@ -67,10 +68,13 @@ const server = createServer(async (req, res) => {
     if (lie.off) return answer(404, `{"error":"not found"}`);
     if (lie.account) return answer(200, J({ account: lie.account }));
   }
+  const said = await lie.before?.(req.method, u.pathname);
+  if (said) return answer(said, `{"error":"no"}`);
   const r = await h.fetchAt(h.url, u.pathname + u.search, { method: req.method, headers: { cookie, origin: h.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
   let body = await r.text();
   if (lie.one && req.method === "GET" && r.status === 200 && /\/enroll\/[a-z2-7]{26}\/1$/.test(u.pathname)) body = J({ ...JSON.parse(body), msg: lie.one(JSON.parse(body).msg) });
-  answer(r.status, body);
+  const lost = await lie.after?.(req.method, u.pathname);
+  answer(lost || r.status, lost ? `{"error":"no"}` : body);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
@@ -92,10 +96,11 @@ try {
   await P.ev(`(async () => { const r = await K.DeviceKeys.create("laptop", e2eAccountOf(${J(hashA)})); await r.confirm(); return true; })()`);
   const ADD = "Add a command-line device…", MATCH = "They match: add this device";
   const W = await P.ev(`({ SIGN_IN: Panel.CLI_SIGN_IN, MISMATCH: Panel.MISMATCH_LINE, LIST: Panel.CLI_LIST, INTRO: Panel.CLI_INTRO, CARE: Panel.CLI_CARE })`);
-  const look = () => P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`);
-  const draw = () => P.ev(`section().refresh().then(() => true)`);
+  // (the button to add one comes when the site has said that it offers it, after the rest is shown)
+  const look = async () => { await P.until(`buttons().includes(${J(ADD)})`, lie.off || lie.account ? 500 : 5000).catch(() => {}); return P.ev(`({ text: text(), buttons: buttons(), dialog: !!dlg() })`); };
+  const draw = async () => { await P.ev(`section().refresh().then(() => true)`); await look(); };
   /** the button, and the code the dialog then shows */
-  const start = async () => { await P.ev(`click(${J(ADD)})`); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
+  const start = async () => { await look(); await P.ev(`click(${J(ADD)})`); await P.until(`pres().length === 2`, 15000); return P.ev(`pres()[1]`); };
   const digits = async () => { await P.until(`dlg() && [...dlg().querySelectorAll("button")].some((b) => b.textContent === ${J(MATCH)})`, 20000); return P.ev(`({ code: pres()[0], text: dlg().innerText })`); };
 
   // ---- where it is offered
@@ -197,11 +202,106 @@ try {
     await t.answer();
     await P.until(`idle() && buttons().includes("Finish adding it")`, 20000);
     const v = await look();
-    ok(v.text.includes(await P.ev(`Panel.heldLine("slow box")`)) && !v.text.includes("Added") && (await chain()) === n, "the sign-in too old for the add: asked about, by its name", v);
+    ok(v.text.includes(await P.ev(`Panel.cliHeldLine("slow box")`)) && !v.text.includes("Added") && (await chain()) === n, "the sign-in too old for the add: asked about, by its name", v);
     await signedIn(0);
     await P.ev(`click("Finish adding it")`);
     await P.until(`idle() && text().includes("Added")`, 20000);
     ok((await t.finish())?.opened && (await chain()) === n + 1, "confirmed and finished: added, and the terminal goes on");
+  }
+
+  // ---- a cancel, whatever the server does
+  {
+    const posts = [], CANCEL = /\/enroll-cli\/[a-z2-7]{26}\/cancel$/;
+    const NOT_ENDED = await P.ev(`Panel.CLI_NOT_ENDED`);
+    let go;
+    lie.before = (m, p) => (m === "GET" && /\/enroll\/[a-z2-7]{26}\/1$/.test(p) ? new Promise((r) => { go = () => r(null); }) : null);
+    await start();
+    for (let i = 0; !go && i < 100; i++) await sleep(50);
+    await P.ev(`click("Cancel")`);
+    await P.until(`idle()`, 4000).catch(() => {});
+    ok(!!go && (await P.ev(`idle()`)) && !(await codes()).includes("open") && !(await look()).text.includes(NOT_ENDED), "Cancel while a request is unanswered: the dialog is gone and the code ended, at once");
+    go();
+    // (later in the exchange too: this browser's own message unanswered, then the terminal's last one)
+    for (const [what, method, phase] of [["its own first message", "POST", 2], ["the terminal's last message", "GET", 5]]) {
+      const n = await chain();
+      go = null;
+      lie.before = (m, p) => (m === method && new RegExp(`/enroll/[a-z2-7]{26}/${phase}$`).test(p) ? new Promise((r) => { go = () => r(null); }) : null);
+      const t = await terminal(await start(), "left box");
+      if (phase === 5) { await t.digits(); await digits(); await P.ev(`click(${J(MATCH)})`); }
+      for (let i = 0; !go && i < 200; i++) await sleep(50);
+      await P.ev(`click("Cancel")`);
+      await P.until(`idle()`, 4000).catch(() => {});
+      ok(!!go && (await P.ev(`idle()`)) && (await ask(t.joined.token, "GET", "device/join/message/2")).status === 410 && (await chain()) === n, `Cancel while ${what} is unanswered: at once too, and the terminal is told`);
+      go();
+    }
+    lie.before = (m, p) => (CANCEL.test(p) ? (posts.push(p), 503) : null);
+    await start();
+    await P.ev(`click("Cancel")`);
+    await P.until(`idle() && text().includes(Panel.CLI_NOT_ENDED)`, 15000);
+    ok(posts.length === 2 && (await codes()).filter((s) => s === "open").length === 1, "the server doesn't end the code: asked twice, and the person is told", posts);
+    lie.before = null;
+    const s = posts[0].split("/").at(-2);
+    await h.fetchAt(h.url, "/api/sync/v1/e2e/enroll-cli/" + s + "/cancel", { method: "POST", headers: { cookie, origin: h.url, "content-type": "application/json" }, body: "{}" });
+    // (made at the server, the answer lost: six in a row, more than the four an account may have at once)
+    lie.after = (m, p) => (m === "POST" && p.endsWith("/enroll-cli") ? 502 : null);
+    for (let i = 0; i < 6; i++) { await draw(); await P.ev(`click(${J(ADD)})`); await P.until(`idle() && !!document.querySelector("#box .error")`, 15000); }
+    lie.after = null;
+    ok(!(await codes()).includes("open"), "a code whose making got no answer is ended, so none keeps its place", await codes());
+  }
+
+  // ---- held, then not added: its terminal is told; and nothing is added once the code is about to end
+  {
+    const held = async (name) => {
+      const t = await terminal(await start(), name);
+      await t.digits();
+      await digits();
+      await signedIn(OLD);
+      await P.ev(`click(${J(MATCH)})`);
+      await t.answer();
+      await P.until(`idle() && buttons().includes("Finish adding it")`, 20000);
+      await signedIn(0);
+      return t;
+    };
+    const n = await chain(), told = async (t) => (await ask(t.joined.token, "GET", "device/join/chain?from=0")).status;
+    // (the server's longest name, wide letters all, in a narrow window)
+    const WIDE = "W".repeat(64);
+    await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
+    let t = await held(WIDE);
+    ok((await P.ev(`document.documentElement.scrollWidth`)) <= 360, "a long name stays in a narrow window");
+    await P.send("Emulation.clearDeviceMetricsOverride");
+    await P.ev(`click("Don't add it")`);
+    await P.until(`idle() && !text().includes("WWW")`, 15000);
+    ok((await told(t)) === 410 && (await chain()) === n, "Don't add it: nothing added, and the terminal is told that the code has ended");
+    t = await held("late box");
+    const asked = [];
+    lie.before = (m, p) => { if (m === "POST" && p.endsWith("/e2e/chain")) asked.push(p); return null; };
+    await P.ev(`(window.realNow = Date.now, Date.now = () => realNow() + 9.6 * 60000, click("Finish adding it"))`);
+    await P.until(`idle() && text().includes(Panel.LAPSED_LINE)`, 15000);
+    await P.ev(`(Date.now = realNow, true)`);
+    ok(!asked.length && (await told(t)) === 410 && (await chain()) === n, "finished when the terminal could no longer see it: not sent, and both are told", asked);
+    lie.before = null;
+  }
+
+  // ---- the section doesn't wait for whether the site offers this; and an add that a later try confirms is listed
+  {
+    let go, tries = 0;
+    lie.before = (m, p) => (m === "GET" && p.endsWith("/enroll-cli") ? new Promise((r) => { go = () => r(null); }) : null);
+    await P.ev(`section().refresh().then(() => true)`);
+    const early = await P.ev(`buttons()`);
+    go();
+    ok(early[0] === "Approve a new device…" && !early.includes(ADD) && (await look()).buttons.includes(ADD), "the rest of the section is there before the site has said whether it offers this", early);
+    lie.before = null;
+    const t = await terminal(await start(), "retry box");
+    await t.digits();
+    await digits();
+    lie.before = (m, p) => (m === "POST" && p.endsWith("/e2e/chain") && ++tries <= 2 ? 503 : null);
+    await P.ev(`click(${J(MATCH)})`);
+    await t.answer();
+    await P.until(`idle() && [...document.querySelectorAll("#box li")].some((l) => l.textContent.includes("retry box"))`, 20000);
+    lie.before = null;
+    ok(tries === 3 && (await t.finish())?.opened, "added at the third try, by itself: listed, without opening the section again", tries);
+    await P.ev(`T.answer = true; [...document.querySelectorAll("#box li")].find((l) => l.textContent.includes("retry box")).querySelector("button").click(); true`);
+    await P.until(`idle() && text().includes("Removed")`, 20000);
   }
 
   // ---- too many at once
