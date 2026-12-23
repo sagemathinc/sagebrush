@@ -4304,7 +4304,7 @@ class EllipticCurve_rational_field:
         if _is_RR(R):
             # (the curves over RR: a module of their own, loaded on first use)
             import _sage_ec_rr
-            return _sage_ec_rr.EllipticCurve_real_field(self._a)
+            return _sage_ec_rr.elliptic_curve(self._a)
         import _sage_ec_ff
         if type(R).__name__ == "FiniteField_ext":
             return EllipticCurve(R, self.a_invariants())
