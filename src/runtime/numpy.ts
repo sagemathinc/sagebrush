@@ -1227,21 +1227,28 @@ function seqItems(x: any): any[] {
 // Any other sequence as NumPy's discovery finds one (PySequence_Check: a type with __getitem__, no dict), with a length:
 // a deque, a UserList, a ChainMap (its keys) or a class of the user's own. Not what is an array of its own (one with
 // __array__, a buffer), a NumPy or Python scalar, text or bytes
+// (a class of Sage's polynomials; one of these is one object to NumPy, as in Sage, but in one variable over the fields
+// whose polynomials it reads by their coefficients there)
+const sagePoly = (t: any): boolean => Obj.lookupType(t, "leading_coefficient") !== undefined
+  && t.$mro.some((c: any) => c.$dict.has("leading_coefficient") && /^_?sage_/.test(String(c.$dict.get("__module__"))));
+const polyCoefficients = (x: any): boolean => typeName(x) !== "MPolynomial"
+  && /^((Real|Complex) (Double|Interval)|Complex|Number|Cyclotomic|Algebraic( Real)?) Field|^Symbolic Ring$/.test(String(Obj.callObj(T.str, [Obj.callObj(Obj.getattr(x, "base_ring"), [])])));
 let oneObject: WeakSet<object> | null = null; // (those whose items can't be read, while one fromPy reads its data)
 function isOtherSeq(x: any): boolean {
   if (x === null || typeof x !== "object" || Array.isArray(x) || anyArray(x) || x instanceof FlatIter || x instanceof DType
       || x instanceof StrDType || x instanceof ObjDType || x instanceof Obj.FloatBox || x instanceof Obj.PrimBox || x instanceof Obj.PyBytes
       || x instanceof PyArray || isSeq(x)) return false;
   const t = Obj.typeOf(x);
-  if (t === T.memoryview || t === T.bytearray || Obj.lookupType(t, "__getitem__") === undefined || Obj.lookupType(t, "__len__") === undefined) return false;
-  // (a Sage polynomial: one object, as Sage's, which has no length)
-  if (Obj.lookupType(t, "leading_coefficient") !== undefined && t.$mro.some((c: any) => c.$dict.has("leading_coefficient") && /^_?sage_/.test(String(c.$dict.get("__module__"))))) return false;
+  if (t === T.memoryview || t === T.bytearray || Obj.lookupType(t, "__getitem__") === undefined) return false;
+  if (sagePoly(t)) return polyCoefficients(x) && !oneObject?.has(x);
+  if (Obj.lookupType(t, "__len__") === undefined) return false;
   return !Obj.isinstance(x, T.dict) && pyScalar(x) === null && !hasArrayProtocol(x) && !oneObject?.has(x);
 }
 // Its items, read once by iteration, as NumPy's PySequence_Fast; null for one NumPy takes as a single object: no length
 // (its __len__ raises, a RecursionError or MemoryError apart), or a KeyError from its items, as a mapping gives
 function otherSeqItems(x: any): any[] | null {
   if (!isOtherSeq(x)) return null;
+  if (sagePoly(Obj.typeOf(x))) return O.toArray(Obj.callObj(Obj.getattr(x, "list"), []));
   const one = (): null => {
     oneObject?.add(x);
     return null;
@@ -2900,13 +2907,21 @@ function elementValue(dt: DType, value: any): any {
     if (dt.cplx) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     raise(T.ValueError, "setting an array element with a sequence.");
   }
-  if (!isSeq(value) && !(value instanceof PyArray) && !isOtherSeq(value)) return value;
+  if (typeName(value) === "ComplexDoubleElement" && !dt.cplx && dt.kind !== "b") {
+    // (an element of Sage's CDF: its float(), refused where it isn't real)
+    try {
+      return Obj.callObj(T.float, [value]);
+    } catch (e) {
+      raise(T.ValueError, "setting an array element with a sequence.");
+    }
+  }
+  if (!isSeq(value) && !(value instanceof PyArray) && !isOtherSeq(value) && Obj.typeOf(value) !== T.bytearray) return value;
   if (dt.kind === "b") return O.truth(value);
   // (a sequence of a class that converts to a number is that number)
   const t = Obj.typeOf(value), has = (...ms: string[]) => t !== T.list && t !== T.tuple && ms.some((m) => Obj.lookupType(t, m) != null);
-  if (dt.isInt) return value instanceof PyArray || has("__int__", "__index__") ? Obj.callObj(T.int, [value]) : raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(value)}'`);
+  if (dt.isInt) return value instanceof PyArray || t === T.bytearray || has("__int__", "__index__") ? Obj.callObj(T.int, [value]) : raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(value)}'`);
   if (dt.cplx) return has("__complex__", "__float__", "__index__") ? Obj.callObj(T.complex, [value]) : raise(T.TypeError, `must be real number, not ${typeName(value)}`);
-  if (has("__float__", "__index__")) {
+  if (t === T.bytearray || has("__float__", "__index__")) {
     try {
       return Obj.callObj(T.float, [value]);
     } catch (e) {
@@ -8855,7 +8870,7 @@ function strGetitem(a: StrArray, key: any): any {
 }
 // (one string element: a sequence, or an array with axes, is none)
 function strElement(v: any) {
-  if (anyArray(v) ? v.ndim > 0 : !strLike(v) && (isSeq(v) || v instanceof FlatIter || v instanceof PyArray || isOtherSeq(v))) raise(T.ValueError, "setting an array element with a sequence");
+  if (anyArray(v) ? v.ndim > 0 : !strLike(v) && (isSeq(v) || v instanceof FlatIter || v instanceof PyArray || isOtherSeq(v) || Obj.typeOf(v) === T.bytearray)) raise(T.ValueError, "setting an array element with a sequence");
 }
 function strSetitem(a: StrArray, key: any, value: any) {
   writable(N(a));
@@ -10079,6 +10094,30 @@ const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => {
   loop2(shape, bstrides(NO(X), shape), X.offset, bstrides(NO(Y), shape), Y.offset, (p, q, k) => (od[k] = f(X.data[p], Y.data[q])));
   return out;
 };
+// (a @ b of objects, each entry the sum of products by Python's operators; the shapes and their errors matmul's own)
+const objMatmul = (x: any, y: any): any => {
+  const X = objOperandK(x), Y = objOperandK(y), r = matmul(empty(X.shape, D.bool), empty(Y.shape, D.bool));
+  const one = X.ndim === 1, last = Y.ndim === 1, m = X.shape[X.ndim - 1], n = one ? 1 : X.shape[X.ndim - 2], p = last ? 1 : Y.shape[Y.ndim - 1];
+  const kx = X.strides[X.ndim - 1], ix = one ? 0 : X.strides[X.ndim - 2], ky = Y.strides[last ? 0 : Y.ndim - 2], jy = last ? 0 : Y.strides[Y.ndim - 1];
+  const bx = { shape: one ? [] : X.shape.slice(0, -2), strides: one ? [] : X.strides.slice(0, -2) }, by = { shape: last ? [] : Y.shape.slice(0, -2), strides: last ? [] : Y.strides.slice(0, -2) };
+  const batch = broadcastShapes(bx.shape, by.shape), B = (b: any) => bstrides({ ...b, ndim: b.shape.length } as NDArray, batch);
+  const out = objEmpty(r instanceof NDArray ? r.shape : []);
+  loop2(batch, B(bx), X.offset, B(by), Y.offset, (px, py, b) => {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < p; j++) {
+        let s: any = 0;
+        for (let k = 0; k < m; k++) {
+          const v = O.binaryDunder(X.data[px + i * ix + k * kx], Y.data[py + j * jy + k * ky], "mul");
+          s = k === 0 ? v : O.binaryDunder(s, v, "add");
+        }
+        out.data[(b * n + i) * p + j] = s;
+      }
+    }
+  });
+  return one && last ? out.data[0] : out;
+};
+// (o in a @ o or o @ a, read once: another sequence as the array NumPy makes of it)
+const matmulSeq = (o: any): any => (sageSeq(o) || isOtherSeq(o) ? arithOperand(o) : matmulOperand(o, false));
 const unsupportedInput = (op: string): never => raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
 const noMethod = (op: string, x: any): never => raise(T.TypeError, `loop of ufunc does not support argument 0 of type ${typeName(x)} which has no callable ${op} method`);
 // (a ufunc of one such object array: Python's operator or function, else the element's method of the ufunc's name)
@@ -10647,8 +10686,8 @@ newBuiltinModule("_numpy", (m) => {
     const py = BINOPS.find((b) => b[1] === op)?.[0];
     if (py !== undefined) return objArith(x, y, (u, v) => O.binaryDunder(u, v, py));
     if (/^f?(max|min)/.test(op)) return objArith(x, y, (u, v) => (O.truth(/max/.test(op) ? O.ge(u, v) : O.le(u, v)) ? u : v));
-    if (op === "arctan2" || op === "hypot") return objArith(x, y, (u) => noMethod(op, u));
-    return /^(copysign|nextafter|logaddexp2?|ldexp|heaviside)$/.test(op) ? unsupportedInput(op) : objRefuse();
+    if (op === "arctan2" || op === "hypot") return objArith(x, y, (u, v) => Obj.callObj(Obj.getattr(u, op), [v]));
+    return /^(float_power|copysign|nextafter|logaddexp2?|ldexp|heaviside)$/.test(op) ? unsupportedInput(op) : objRefuse();
   };
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
   // (a decimal.Decimal or fractions.Fraction operand, one of a subclass too: no number NumPy discovers, so NumPy's
@@ -10954,19 +10993,23 @@ newBuiltinModule("_numpy", (m) => {
     const au = overrideOf(o, true);
     if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc("matmul", [a, o]);
     if (matmulDefers(o)) return NotImplemented;
-    return matmul(a, matmulOperand(o, false));
+    const b = matmulSeq(o);
+    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(a, b) : matmul(a, b);
   });
   M("__rmatmul__", (a: NDArray, o: any) => {
     const au = overrideOf(o);
     if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc("matmul", [o, a]);
-    return matmul(matmulOperand(o, false), a);
+    const b = matmulSeq(o);
+    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(b, a) : matmul(b, a);
   });
   M("__divmod__", (a: NDArray, o: any) => {
     const au = overrideOf(o, true);
     // (no divmod ufunc to ask an override through: its own reflected method, where it has one)
     if (au !== undefined && au !== true && Obj.lookupType(Obj.typeOf(o), "__rdivmod__") !== undefined) return NotImplemented;
-    o = bufferArray(o);
-    if ((au !== undefined && au !== true) || priorityDefers(o) || !isOperand(o = asOperand(o))) return NotImplemented;
+    if ((au !== undefined && au !== true) || priorityDefers(o)) return NotImplemented;
+    const items = arithOperand(bufferArray(o));
+    if (isO(items) && !isO(o)) unsupportedInput("divmod");
+    if (!isOperand(o = Array.isArray(items) ? operand(items).arr : items)) return NotImplemented;
     return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
   });
   M("__rdivmod__", (a: NDArray, o: any) => {
@@ -10974,8 +11017,9 @@ newBuiltinModule("_numpy", (m) => {
     const au = overrideOf(o);
     if (au === null) auRefuse(o);
     if (au !== undefined && au !== true) return NotImplemented;
-    o = bufferArray(o);
-    return !isOperand(o = asOperand(o)) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]);
+    const items = arithOperand(bufferArray(o));
+    if (isO(items) && !isO(o)) unsupportedInput("divmod");
+    return !isOperand(o = Array.isArray(items) ? operand(items).arr : items) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]);
   });
   O.registerArrayBytes((x: any) => {
     if (!(x instanceof NDArray) || !(x as NDArray).isC()) return undefined;
@@ -11052,7 +11096,7 @@ newBuiltinModule("_numpy", (m) => {
       loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v));
     } else {
       writable(a);
-      if (v instanceof PyArray || isSeq(v) || isOtherSeq(v)) v = elementValue(a.dt, v);
+      if (v instanceof PyArray || isSeq(v) || isOtherSeq(v) || Obj.typeOf(v) === T.bytearray) v = elementValue(a.dt, v);
       if (isSmallInt(a.dt) && !(v instanceof NDArray)) admitSmallInt(a.dt, v, true, true, false);
       // (a float into int64/uint64 as NumPy packs it, by int(), as setitem does: NaN, infinity and values past the
       // dtype refused; a NumPy float into uint64 is cast instead)
@@ -11475,7 +11519,7 @@ newBuiltinModule("_numpy", (m) => {
       if (r !== undefined) return O.f64Make(r);
     }
     if (ufunc && overrides(x)) return NotImplemented;
-    if (isOtherSeq(x) && !sageSeq(x)) {
+    if (isOtherSeq(x) || sageSeq(x)) {
       x = arithOperand(x);
       if (isO(x)) return objUnary(op, x);
     }

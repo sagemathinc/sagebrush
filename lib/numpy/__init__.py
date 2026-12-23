@@ -455,7 +455,15 @@ def _arith(cls):
             r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
             if r is not NotImplemented:
                 return r
-            q = f(self, o)
+            try:
+                q = f(self, o)
+            except TypeError:
+                if isinstance(o, (str, bytes)) or not hasattr(type(o), "__len__"):
+                    raise
+                q = None  # (objects without such a loop)
+            if q is None or isinstance(q, ndarray) and q.dtype.kind == "O":
+                raise TypeError("ufunc 'divmod' not supported for the input types, and the inputs could not be safely "
+                                "coerced to any supported types according to the casting rule ''safe''")
             return NotImplemented if q is NotImplemented else (q, g(self, o))
         return h
     cls.__divmod__ = divmod_(fd, rm)
@@ -4168,7 +4176,10 @@ def _heaviside(x1, x2):
     x1, x2 = _default_operands((x1, x2))
     loop = _default_loop("heaviside", "heaviside", (x1, x2))
     if loop is None:
-        x1 = _floats(x1)  # (an object or string operand: as before)
+        if asarray(x1).dtype.kind == "O" or asarray(x2).dtype.kind == "O":
+            raise TypeError("ufunc 'heaviside' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        x1 = _floats(x1)  # (a string operand: as before)
         return where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2))
     if loop[2] == "e":
         raise NotImplementedError("np.heaviside of %s (NumPy computes it in float16): float16 (half precision) is not "
@@ -4187,6 +4198,24 @@ def sinc(x):
     x = _floats(x)
     y = pi * where(x == 0, 1.0e-20, x)
     return sin(y) / y
+
+
+def _object_gcd(a, b):
+    # (NumPy's object loop: math.gcd, else Euclid's algorithm with the objects' own %)
+    try:
+        return _math.gcd(a, b)
+    except TypeError:
+        pass
+    if not (_math.isfinite(a) and _math.isfinite(b)):
+        raise ValueError("Can only find greatest common divisor of finite arguments, found \"%s\" and \"%s\"" % (a, b))
+    while b:
+        a, b = b, a % b
+    return _builtins.abs(a)
+
+
+def _object_lcm(a, b):
+    g = _object_gcd(a, b)
+    return _builtins.abs(a // g * b) if g else g
 
 
 def _gcd_lcm(name, f, a, b):
@@ -4221,7 +4250,11 @@ def _gcd_lcm(name, f, a, b):
     # (a Python int past 2**53 in a 64-bit loop is held as a 0-d object array (_cast_in, #14731): its value)
     av, bv = [[_builtins.int(x[()])] * _math.prod(shape) if dt.kind in "iu" and x.dtype.kind == "O" and x.ndim == 0
               else broadcast_to(x, shape).ravel().tolist() for x in (a, b)]
-    vals = [f(_builtins.int(x), _builtins.int(y)) for x, y in zip(av, bv)]
+    if dt.kind == "O":
+        f = _object_gcd if name == "gcd" else _object_lcm
+        vals = [f(x, y) for x, y in zip(av, bv)]
+    else:
+        vals = [f(_builtins.int(x), _builtins.int(y)) for x, y in zip(av, bv)]
     out = array([_scalar_cast(v, dt) for v in vals] if dt.kind in "iu" else vals, dtype=dt)
     return out.reshape(shape) if shape else out[0]
 

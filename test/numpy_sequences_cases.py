@@ -9,9 +9,9 @@ import numpy as np
 warnings.simplefilter("ignore")
 NOT_YET = set(s.replace("\n", " ").strip() for s in """\
 bytes array; bytes list; bytes +; bytes sum; G sum; G float; I sum; Astr list; Astr +; Astr *r; Astr sum; Aobj +;
-Aobj *r; Aobj sum; A0 list; Kerr list; Kerr sum; Kerr float; Kerr f32; Neg sum; Neg float; Neg f32; dict sum; dkeys
+Aobj *r; Aobj sum; A0 list; Kerr list; Kerr sum; Kerr float; Neg sum; Neg float; dict sum; dkeys
 sum; set sum; fset sum; gen array; gen list; gen sum; gen obj; odict sum; counter sum; map sum; str +; str sum; D
-asfarray; U asfarray; S asfarray; A take; A asfarray; A copyF; A repeat; L asfarray; L copyF""".split(";"))
+asfarray; U asfarray; S asfarray; A asfarray; A copyF; L asfarray; L copyF""".split(";"))
 
 
 def T(name, f):

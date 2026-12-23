@@ -1852,6 +1852,8 @@ class FFVector:
         import _sage_matrix
         if isinstance(o, _sage_matrix.Matrix):
             return _matrix_times_vector(o, self, True)
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array's product, a 0-d one's too)
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
