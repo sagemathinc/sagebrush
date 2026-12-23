@@ -132,7 +132,7 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   const st = p?.byNs?.[ns];
   const unscanned = p?.latest && (scanned === undefined || p.latest.seq > scanned) ? p.latest : undefined;
   const journal = j && !j.sent ? j : undefined;
-  const own = out.length > 0 || !!st?.held || !!st?.successor || !!unscanned, any = own || !!journal;
+  const own = out.length > 0 || !!st?.held || !!st?.successor || !!st?.again || !!unscanned, any = own || !!journal;
   // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836), or is in
   // Trash with bytes not known to be an edit (#22868: never sent), takes the confirmed ones)
   return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
@@ -393,6 +393,9 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     return true;
   };
   for (const it of items.values()) if (it.e && it.v.kind === "entry" && it.v.e.path !== it.e.path && !(await large(it))) await lift(it, it.v.e.path);
+  // (one that is at its place, but in a folder that moves on: at that place still, in the one that has the name now)
+  const staying = (top?: string) => [...items.values()].filter((it) => it.e && it.v.kind === "entry" && it.v.e.path === it.e.path && moved.has(it.id) && lifted.has(it.e.path) && !tops.has(it.e.path) && (top === undefined || it.e.path.startsWith(top + "/")));
+  for (const it of staying()) tops.set(it.e!.path, { item: it, to: it.e!.path });
   // (a descendant whose new path is exactly where its moved folder takes it is carried by that folder, not placed
   // (or logged) on its own: a remote move of a 100,000-entry folder is one change here, as the workspace's own is)
   for (const [old, t] of [...tops]) {
@@ -447,6 +450,11 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       if (oid && !items.has(oid)) {
         const it: Item = { id: oid, e: occ, ...(await viewOf(oid, occ)) };
         items.set(oid, it);
+        // (one to be made again (#22856) isn't on the server, where this one has the place: it steps aside, as it would there)
+        if (it.v.kind !== "entry" && it.intent && !within(occ.path, TRASH) && stateOf(await pendingOf(tx, oid), ns).again) {
+          const aside = await freeIn(occ.path);
+          if (aside) it.v = { kind: "entry", e: { id: oid, path: aside, kind: occ.kind, ...(occ.kind !== "file" && occ.kind !== "folder" ? { ref: oid } : { fid: occ.fid }), ...(occ.kind === "file" ? { sha256: occ.sha256, size: occ.size } : {}), created: occ.created, updated: occ.updated } as SyncEntry };
+        }
         if (it.v.kind === "entry" && keyOf(it.v.e.path) !== keyOf(occ.path)) {
           if (await large(it)) {
             // (a large occupant moving on: a debt; it stays, so this one is placed beside it below)
@@ -454,6 +462,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
           await lift(it, it.v.e.path);
           const at = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(it.v.kind === "entry" ? it.v.e.path : "/"));
           queue.splice(at < 0 ? queue.length : at, 0, { item: it, to: it.v.e.path, old: occ.path });
+          // (what is in it but has its place here, in the one that takes the name: after that one; shallowest first)
+          for (const x of staying(occ.path).sort((p, q) => depth(p.e!.path) - depth(q.e!.path))) {
+            const old = x.e!.path, up = [...tops.keys()].filter((p) => old.startsWith(p + "/")).sort((p, q) => q.length - p.length)[0];
+            if (up !== occ.path && tops.get(up)!.to + old.slice(up.length) === old) continue;
+            tops.set(old, { item: x, to: old });
+            const after = queue.findIndex((q, i) => i > qi && depth(q.to) > depth(old));
+            queue.splice(after < 0 ? queue.length : after, 0, { item: x, to: old, old });
+          }
           moved = true;
           }
         }
@@ -571,7 +587,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       st.delete(cur.path);
       if (cur.kind === "file" && cur.fid) {
         meta.put(1, GONE + cur.fid);
-        if (cur.migrated && !cur.remote) {
+        // (another device's version listed, its bytes not down yet: this device's own may still be here (#23025))
+        if (cur.migrated) {
           const pin = lease ? await pinOfCurrent(tx, cur.fid, cur.sha256) : undefined;
           if (!pin || !(await charge(tx, pin, { orphan: true }, c.cap))) tx.objectStore("fileBytes").delete(cur.fid);
         }
@@ -589,6 +606,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
   if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
+  if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;
   n.size = v.size ?? 0;
   n.rev = (n.rev ?? 0) + 1;
