@@ -265,6 +265,19 @@ export class BoardCode {
     return copy ? (c.out.cloneNode(true) as HTMLElement) : c.out;
   }
 
+  /** The items whose output isn't what `items` would give, their code not given to this engine yet: those with other
+   * code, and what reads their names or a removed item's.  (What an item new there defines isn't known before it runs.) */
+  outdated(items: { id: string; code: string }[]): Iterable<string> {
+    const now: any[] = this.nb?.cells().filter((c: any) => c.type === "code") ?? [], next = new Map(items.map((it) => [it.id, it.code]));
+    // (a fallback runtime's items can read names no one sees: all after the first one edited; one gone marks no other)
+    if (isFallbackMode(this.mode)) {
+      const k = now.findIndex((c) => next.has(c.id) && next.get(c.id) !== c.ta.value);
+      return k < 0 ? [] : now.slice(k).map((c) => c.id);
+    }
+    const changed = now.filter((c) => next.get(c.id) !== c.ta.value).map((c) => c.id);
+    return changed.length ? new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? [])]) : [];
+  }
+
   /** As the notebook tells agents (its graph()): running, waiting, or how its last run ended. */
   state(id: string): CodeState {
     const c = this.cell(id);

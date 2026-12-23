@@ -102,6 +102,7 @@ try {
   await B.send("Page.navigate", { url: base });
   check(await B.until(`!!${W}`, 60000), "tab B, the notebook page, has the workspace");
   const write = (doc) => B.ev(`${W}.read(${JSON.stringify(path)}).then((r) => ${W}.write(${JSON.stringify(path)}, ${JSON.stringify(doc)}, { base: r.rev })).then((r) => r.rev)`);
+  const states = () => A.ev(`window.sagebrush.board.outputs().then((os) => Object.fromEntries(os.map((o) => [o.id, o.state])))`);
   const runBtn = `document.querySelector("[data-sbb=runpaused]")`;
   const runIt = () => A.ev(`(${runBtn}.click(), 1)`);
   const KEEP = { id: "keep", title: "Unchanged", code: "import time\nprint('at', time.time())" };
@@ -137,8 +138,28 @@ try {
   check(await A.until(`${items} === 4`, 15000), "the changed board is shown at once");
   await sleep(3000);
   check(/42/.test(await A.ev(outOf("sq"))) && !/106/.test(await A.ev(outOf("more"))) && !(await A.ev(`${runBtn}.hidden`)), "…its changed and new code not run until the person runs it", { sq: await A.ev(outOf("sq")), more: await A.ev(outOf("more")) });
+  let st = await states();
+  check(st.sq === "stale" && st.keep === "", "…its last output marked as stale, the unchanged item's not", st);
   await runIt();
   check(await A.until(`${outOf("sq")}.then((o) => /48/.test(o))`, 60000) && await A.until(`${outOf("more")}.then((o) => /106/.test(o))`, 60000), "the person's Run runs the changed code and the new item", { sq: await A.ev(outOf("sq")), more: await A.ev(outOf("more")) });
+  st = await states();
+  check(Object.values(st).every((s) => s === ""), "…nothing stale after it", st);
+  // (code that others read, changed: their outputs are of the old value too; changed back, all are current again)
+  const nodes = (x) => [KEEP, { id: "intro", title: "About", text: "Its square: $x^2$." }, { id: "sq", title: "A square", code: `x = ${x}\nprint(x * 8)` }, { id: "more", title: "More", code: "print(x + 100)" }];
+  await write({ title: "Followed", nodes: nodes(7), edges: [] });
+  check(await A.until(`!${runBtn}.hidden`, 15000), "a value others read, changed elsewhere: waits");
+  st = await states();
+  check(st.sq === "stale" && st.more === "stale" && st.keep === "" && /106/.test(await A.ev(outOf("more"))), "…it and what reads it are stale, their outputs kept", st);
+  await write({ title: "Followed", nodes: nodes(7).filter((n) => n.id !== "sq"), edges: [] });
+  check(await A.until(`${items} === 3`, 15000), "the item others read removed elsewhere");
+  await sleep(500);
+  st = await states();
+  check(st.more === "stale" && st.keep === "", "…what read it is stale", st);
+  await write({ title: "Followed", nodes: nodes(6), edges: [] });
+  check(await A.until(`${items} === 4 && ${runBtn}.hidden`, 15000), "changed back: the approved code, no Run offered");
+  await sleep(1500);
+  st = await states();
+  check(Object.values(st).every((s) => s === "") && /106/.test(await A.ev(outOf("more"))), "…nothing is stale", st);
   check((await A.ev(outOf("keep"))) === beforeChange, "…approval runs only what changed or was added, keeping the original timestamp");
   // (F1: code the person ran runs at the next open)
   await A.send("Page.navigate", { url: unconfined });

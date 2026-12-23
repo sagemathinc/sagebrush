@@ -42,6 +42,9 @@ export class BoardCodes {
   private engines = new Map<BoardMode, BoardCode>();
   private modeOf = new Map<string, BoardMode>();
   private switched = new Set<string>();
+  // (a write that waits for approval: each language's items as it has them, and whose outputs are not of them)
+  private waiting = new Map<BoardMode, { id: string; code: string }[]>();
+  private outdated = new Set<string>();
   // (the document the last sync was of: its cache id)
   private syncedDoc: string | null | undefined = undefined;
   private pictures: unknown = null;
@@ -70,23 +73,32 @@ export class BoardCodes {
     return Promise.all(es.map((e) => e.ready)).then((oks) => oks.every(Boolean));
   }
   /** Keep approved outputs while a write waits. Compare each edit with the last
-   * sync, so switching back before approval also restores the original state. */
-  hold(items: { id: string; mode: BoardMode }[]) {
+   * sync, so switching back before approval also restores the original state.
+   * An output of other code than the board now shows is stale. */
+  hold(items: { id: string; code: string; mode: BoardMode }[]) {
     const keep = new Set<BoardMode>();
     this.switched.clear();
-    for (const { id, mode } of items) {
+    this.waiting.clear();
+    for (const { id, code, mode } of items) {
       const before = this.modeOf.get(id);
       if (before === mode) keep.add(mode);
       else if (before !== undefined) this.switched.add(id);
+      (this.waiting.get(mode) ?? this.waiting.set(mode, []).get(mode)!).push({ id, code });
     }
     this.retain(keep);
+    this.compare();
+  }
+  // (again as an engine's items change: the last approved sync may still be on its way to it)
+  private compare() {
+    this.outdated.clear();
+    if (this.waiting.size) for (const [m, e] of this.engines) for (const id of e.outdated(this.waiting.get(m) ?? [])) this.outdated.add(id);
   }
   private engine(mode: BoardMode, make = true): BoardCode | null {
     let e = this.engines.get(mode);
     if (e || !make) return e ?? null;
     e = this.make(mode);
     e.mode = mode;
-    e.onChange = () => this.onChange?.();
+    e.onChange = () => { this.compare(); this.onChange?.(); };
     e.onRan = (ids) => this.onRan?.(ids);
     e.onHeld = () => this.onHeld?.();
     e.allow(this.digest);
@@ -152,6 +164,8 @@ export class BoardCodes {
     }
     this.modeOf.clear();
     this.switched.clear();
+    this.waiting.clear();
+    this.outdated.clear();
     // Checks also use the board language, even on a board of questions
     // alone. Reserve its slot, leaving creation to the first Check.
     if (!parts.has(mode) && !isFallbackMode(mode) && this.hasChecks()) parts.set(mode, []);
@@ -183,7 +197,10 @@ export class BoardCodes {
   state(id: string): CodeState {
     if (this.refused.has(id)) return "error";
     const engine = this.of(id);
-    return engine && this.switched.has(id) ? "stale" : engine?.state(id) ?? "";
+    if (engine && this.switched.has(id)) return "stale";
+    const state = engine?.state(id) ?? "";
+    // (one still running says so: its code may have to be stopped)
+    return this.outdated.has(id) && !["queued", "running", "interrupted"].includes(state) ? "stale" : state;
   }
   text(id: string): string {
     return this.refused.get(id) ?? this.of(id)?.text(id) ?? "";

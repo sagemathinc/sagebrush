@@ -156,6 +156,13 @@ try {
   await move.until('document.querySelector("[data-code=a].code-stale .board-code-out")?.textContent.trim() === "webr print(6)"');
   check(await move.ev('!calls.length && openedFrames === 1 && !document.querySelector("[data-sbb=runpaused]").hidden'),
     "a held language change keeps both results without dispatch or restart");
+  // (its code edited too, then another's: an item's runtime can't say what reads it, so those after it are stale as well)
+  await move.ev('B.edit(d => { delete d.nodes[0].mode; d.nodes[0].code = "print(8)"; })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["stale", "stale"], "an edited item and those after it are stale");
+  await move.ev('B.edit(d => { d.nodes[0].code = "print(6)"; d.nodes[1].code = "print(9)"; })');
+  assert.deepEqual(await move.ev("B.outputs().then(o => o.map(x => x.state))"), ["", "stale"], "...not one before it");
+  check(await move.ev("!calls.length && openedFrames === 1"), "held edits mark old results without a dispatch");
+  await move.ev('B.edit(d => { d.nodes[0].mode = "cpython"; d.nodes[1].code = "print(7)"; })');
   await move.ev('click("runpaused")');
   await move.until('document.querySelector("[data-sbb=runpaused]").hidden');
   const moved = await move.ev("B.outputs()");
