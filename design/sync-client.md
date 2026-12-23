@@ -221,7 +221,7 @@ Each is an invariant the code must keep, and the schedules its tests must run. *
 
 The record goes when nothing is pending for the identity. Every rule below reads and writes this one record, plus a bounded number of pins. None of them walks the `ops` tail.
 
-**A write's `base`** is the `sha256` of the identity's `allocated` record if it has one, else its hash in the confirmed index. A write that follows an allocated A is therefore based on A, never on an older confirmed Z: A and its successor reach the reducer in that order, and no spurious conflict copy is made (the correctness review).
+**A write's `base`** is the version it was made from: the `sha256` of the bytes it replaced, as its own op recorded it (#22836). It is never the newest version this device has read. Another device's write can come down between an edit and its scan; sent on that one, the edit would replace it with no conflict copy. A device's own A then B still go up in a chain (B replaced A's bytes), so no spurious copy is made. Where the bytes a write replaced never went up (collapsed, held or refused), its base is the version *those* were made from.
 
 **A cap on pinned bytes, without ever refusing a local save** (LIMIT-SC1-R2). A pin on bytes that are still the file's current ones costs nothing extra; only pinned bytes kept apart, as versions, count. That total is kept in the same transactions as the pins, and capped (1 GiB, or less when the browser's quota is smaller: half the estimated free space at the time). A save that would pass the cap does the following, all in its own transaction and all bounded:
 1. **Collapses the identity's unscanned writes:** `collapsed` is set to the previous `latest` seq. That is one record written, whatever the length of the tail. The scan then skips those writes (no records), and sends only the newest, with its `base` as above. At most 32 of their pins are released now, through the pins' `[id, seq]` key range, each one taking its size off the total in the same transaction. The rest are released later, by a cleanup task in pages of 500, one transaction each.
@@ -242,7 +242,7 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
 - pruning, `dropVersions` and emptying Trash while A is pinned;
 - an ack accepted before the echo (still pinned until the echo);
 - overwrites with a tiny cap: saves never fail, and the server converges on the current bytes, with no conflict copy, in three vectors:
-  - the server lacks A (refused `missing`; the successor's base is the confirmed hash);
+  - the server lacks A (refused `missing`; the successor's base is A's own);
   - A was uploaded before and its ack lost (accepted; the successor's base is A);
   - another device had uploaded A's bytes (accepted; likewise);
 - **a long offline tail** (50,000 ops across 1,000 files), then 200 overwrites of one file at a 1 MiB cap. Each save reads and writes at most 40 records, counted by an instrumented store, and its longest task stays under 50 ms. The cleanup then drains in pages of 500;
@@ -268,14 +268,15 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
 - **Orphans.** Emptying Trash while a file's present bytes are pinned keeps fileBytes[fid], charged as the pin's own (or released and noted if past the cap), and marks it (`sync:orphan:<fid>`). bytesFor reads them through the pin's `storage`, verifying the hash, under the read token. cleanPins sweeps only marked fids that no pin and no entry names; a file's own bytes are never candidates (an entry not yet given its identity would look unnamed).
 - **Pending.** A pending record is `{id, latest, byNs}`.
   - `latest` {seq, by, after} is local and kept across namespaces.
-  - `byNs[ns]` holds that namespace's `allocated` {dseq, sha256, pinned, state}, `acceptedTip`, `held`, `collapsed`, `cutoff` and `successor`. A new namespace's first write inherits no base, held bit or cutoff. A settled state is dropped once its identity's latest op is scanned.
+  - `byNs[ns]` holds that namespace's `allocated` {dseq, sha256, pinned, state}, `acceptedTip`, `held`, `collapsed`, `cutoff`, `successor` and `unsent`. A new namespace's first write inherits no base, held bit or cutoff. A settled state is dropped once its identity's latest op is scanned.
 - **Decisions.** An echo before the ack counts as acceptance. `acceptedTip` goes by dseq, so a late answer for an older record never moves it back.
-- **The base.** A successor's base is:
-  - `allocated.sha256` while that record is undecided or accepted;
-  - else `acceptedTip` (the newest accepted, not yet confirmed);
-  - else the confirmed index's (and, until C3 keeps syncIndex, the op's local base).
-  - So with Z confirmed, A accepted but not echoed, B unpinned and refused `missing`, and C held, C's base is A, never Z.
-  - A write whose bytes equal its base is skipped.
+- **The base** (#22836).
+  - Each write's is its op's own `base`, unless the bytes that names never went up. `unsent` {sha256, base} keeps the newest such write of the identity, with the version it was made from; a write made from it goes up on `unsent.base`.
+  - `unsent` is set when a write is collapsed, held or refused, and dropped once a later write is sent or confirmed, or the server's bytes replace it here.
+  - A successor's base is `unsent.base`: what the held writes were made from.
+  - A write made while another device's version is listed but its bytes aren't down is made from the bytes still here, not from that version. Where none were ever here, or a kept version is restored over the listed one, it is written over that version on purpose, so that is its base.
+  - So with Z confirmed, A accepted but not echoed, B (made from A) unpinned and refused `missing`, and C held, C's base is A, never Z.
+  - A write of the bytes the file already had is no edit, unless those never went up (`unsent`): then it sends them. It is skipped by the scan, and isn't noted as a local intent, so another device's version that comes down meanwhile is shown.
 - **Held successors as durable intents** (the correctness review's schedules 1, 2 and 5; P2).
   - A's decision (accepted, or refused `missing`) clears `held`. In the same transaction it records `successor: {base}`, the base from A's actual answer, and the identity in `sync:<ns>:successors`. It allocates nothing there, so an ack never needs room and the cap is never overrun.
   - A recorded successor gates allocation: no later write of that identity is allocated before it.
@@ -511,6 +512,7 @@ The coordinator approved deltas D1 to D4 before the code (Oct 23).
   - Two cases halt sending until step 4's rebuild, the flag saying which:
     - the server's top-level `invalid` "rebuild" (`why: "invalid"`);
     - **a diverged log** (`why: "diverged"`): `welcome.next_dseq` above this namespace's next dseq, an echo that isn't its record's op, or an `order` naming a dseq this device has already decided. This is the case of a workspace restored, or reset with its device kept: step 4's rebuild must also take the server's `next_dseq` as the namespace's next dseq.
+  - **A device ahead of the server** stops for good. `welcome.index_head` is below a seq this device has read or had accepted: the server went back to older data, as after a restore from a backup. It would give the same seqs again, and this device would pass over them. `sync:<ns>:ahead` `{read, head, at}` keeps the stop when the server's log is longer again. How far an unfinished rebuild had read counts too. The connection is ended before it counts as welcomed, and none is made in that namespace again, so nothing is sent, pulled, rebuilt or downloaded. The status is `paused`, never `synced`. The account's state is asked again every 5 minutes (`CLIENT.aheadMs`): a new generation starts anew. A device that comes back only when the log is longer than what it had read isn't stopped by this.
   - No top-level error and no closed socket removes an undecided record. The sender waits for what is in flight, then sends again from the lowest record not accepted, after its timer.
 - **D4. Tests:** the cases (web/workspace/sync-client-cases.js) have two runners, with the same front.
   - Core's web/workspace/test-sync-client-ref.mjs runs them in headless Chrome against core's reference server (web/sync-protocol/reference-server.ts), in process. It skips by name the 2 cases that need the cloud's plan limits (storageFull, tooLarge), saying so for each.
@@ -596,7 +598,7 @@ The coordinator accepted these before the code (Oct 23). They come from what ste
 - (a) top-down through `byParent` (parents before children):
   - present locally and absent from the index: `mkdir` for a folder; `adopt` for a data file or document, which syncs as a create. Data files go with their bytes, uploaded first.
   - present in both, but another parent or name: `rename`, its `parent` the folder's identity.
-  - another hash: `write`, its `base` the index's hash.
+  - another hash: `write`. The record's `bases` are the versions this device's bytes were made from (#22836). If the index's hash is one of them, it is the write's `base`; if not, the newest of them is, and the server keeps both. With `bases` empty the bytes weren't edited here (a rename, a move): nothing is written, and the index's version is shown. That gives this device's bytes up without a word, so a rebuild says it only if nothing records an edit and the bytes are the server's own (the confirmed index's hash, or this device's last confirmed write). Without `bases` (a first sync, a journal of an earlier build, or any doubt) nothing is known, so both are kept. The record's own hash is never the `base`: a second rebuild before the first's records are taken names it too. Until the journal has drained, the view of a page that comes in reads the edits from it (`sync:<ns>:journal`), so another device's version isn't listed over them. If an earlier write of the file is still in the outbox, that one goes first and is the `base`.
   - trashed locally, not in the index's Trash: `remove`;
 - (b) then, deepest first, identities gone locally but present in the index: `forget`, person-only, as emptying Trash already sends.
 Each journal record goes once, retired by its echo or its refusal (C1). A refusal sets the flag again (D7), and the next rebuild starts from the same rules.

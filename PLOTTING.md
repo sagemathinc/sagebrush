@@ -181,6 +181,10 @@ Supported:
   `histtype='step'`), `fill_between`, `errorbar`, `step`, `stem`, `pie`,
   `imshow` (any colormap, `vmin`/`vmax`), `axhline`/`axvline` (`xmin`/`xmax`,
   a label in the legend), `text` and `annotate`.
+- If `array=` or `set_array()` supplies masked or non-finite values,
+  `LineCollection.get_array()` raises `NotImplementedError` because Sagebrush
+  lacks `numpy.ma`. Drawing, `get_colors()`, colorbars and `set_clim()` still
+  work, and `set_array()` with finite, unmasked data restores live reads.
 - Colormaps by name: `matplotlib.colormaps` (all of matplotlib 3.11.1's
   names), `plt.get_cmap`, `plt.colormaps()`, `cm.viridis`, and `cmap=` in
   `imshow`, `scatter`, `contourf` and `ScalarMappable`. A name matplotlib
