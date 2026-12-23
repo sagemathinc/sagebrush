@@ -497,6 +497,12 @@ const hangs = (header: string) =>
   `const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "inherit", detached: process.platform === "linux" });\n` +
   `writeFileSync("grandchild.pid", String(c.pid));\nsetInterval(() => {}, 1000);\n`;
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// (a killed process still answers kill(pid, 0) until it has died and been reaped, which nothing here waits for: polled,
+// for much less than the 30 s after which the tests' helpers exit by themselves, so one never killed still fails, #22185)
+const gone = async (pid: number) => {
+  for (const end = Date.now() + 5000; alive(pid) && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+  return !alive(pid);
+};
 const reportRepo = (target: string) => {
   const dir = repo({
     "web/test-1.mjs": suite(`// ci: ${target} order=10`, 3),
@@ -512,7 +518,7 @@ const ciEnv = (dir: string, extra: Record<string, string> = {}): NodeJS.ProcessE
   ({ ...process.env, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "workflow_dispatch", SB_QUARANTINE: "", SB_QUARANTINE_LIST: join(dir, "q.json"), SB_QUARANTINE_TIMEOUT_S: "2", ...extra });
 
 for (const target of ["web", "web-runner"]) {
-  test(`web-tests run (${target}): in CI a quarantined suite that runs only reports, a failure or a hang never the job's`, () => {
+  test(`web-tests run (${target}): in CI a quarantined suite that runs only reports, a failure or a hang never the job's`, async () => {
     const dir = reportRepo(target);
     const extras: Record<string, string>[] = [{}, { GITHUB_EVENT_NAME: "schedule", SB_QUARANTINE: "off" }];
     for (const extra of extras) {
@@ -529,7 +535,7 @@ for (const target of ["web", "web-runner"]) {
       assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\) after [0-9.]+s; reported, not counted \(#7, until 2026-12-10\)/);
       assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-2\.mjs timed out, its process group killed after [0-9.]+s; reported, not counted \(#8/);
       assert.match(r.stdout, /web-tests: ran 4 of 4/);
-      assert.equal(alive(Number(readFileSync(join(dir, "grandchild.pid"), "utf8"))), false, "the hung suite's own child is killed too");
+      assert.ok(await gone(Number(readFileSync(join(dir, "grandchild.pid"), "utf8"))), "the hung suite's own child is killed too");
     }
   });
 }
@@ -568,8 +574,7 @@ test("web-tests run: a SIGTERM during a quarantined suite ends it, its group too
   child.kill("SIGTERM");
   const code = await new Promise((r) => child.on("close", (c) => r(c)));
   assert.equal(code, 143);
-  await new Promise((r) => setTimeout(r, 200));
-  assert.equal(alive(Number(readFileSync(pidFile, "utf8"))), false, "its group is ended");
+  assert.ok(await gone(Number(readFileSync(pidFile, "utf8"))), "its group is ended");
 });
 
 // (a Codex review of #15803: a report-only suite's own exit is its result whatever holds its output; what it started is
@@ -579,7 +584,7 @@ const script2 = (header: string, body: string) => `${header}\nimport { spawn } f
 // (helpers in sessions of their own: the marker sweep that ends them reads /proc, so Linux only; each exits by itself
 // after 30 s)
 for (const target of ["web", "web-runner"]) {
-  test(`web-tests run (${target}): a report-only suite's exit is its result, though helpers hold its output`, { skip: process.platform !== "linux" && "the marker sweep is Linux's" }, () => {
+  test(`web-tests run (${target}): a report-only suite's exit is its result, though helpers hold its output`, { skip: process.platform !== "linux" && "the marker sweep is Linux's" }, async () => {
     const dir = repo({
       // (a helper in a session of its own holding stdout, with the marker; and one that drops the marker)
       "web/test-1.mjs": script2(`// ci: ${target} order=10`,
@@ -597,7 +602,7 @@ for (const target of ["web", "web-runner"]) {
     assert.ok(Date.now() - t0 < 15_000, `it ends at its exit, not at a helper's or the timeout's (${Date.now() - t0} ms)`);
     assert.match(r.stdout, /^::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\)/m, "its own line, its own exit");
     const [a, b] = readFileSync(join(dir, "helpers.pid"), "utf8").split(" ").map(Number);
-    assert.equal(alive(a), false, "the marked helper is ended");
+    assert.ok(await gone(a), "the marked helper is ended");
     if (alive(b)) process.kill(b, "SIGKILL");
   });
 }
@@ -633,7 +638,7 @@ test("web-tests run: a cancelled report-only suite that ignores SIGTERM is kille
   const code = await new Promise((r) => child.on("close", (c) => r(c)));
   assert.equal(code, 143);
   assert.ok(Date.now() - t0 < 15_000, `ended after the grace (${Date.now() - t0} ms)`);
-  assert.equal(alive(Number(readFileSync(join(dir, "started"), "utf8"))), false);
+  assert.ok(await gone(Number(readFileSync(join(dir, "started"), "utf8"))), "the suite is killed");
 });
 
 // (an expired entry is inert, the coordinator's ruling of Dec 15 2026: the gate runs its suite, and in CI outside the gate

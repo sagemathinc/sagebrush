@@ -1,6 +1,6 @@
 // The page for test-attachment-save.mjs: a notebook saved through the real journal store (IndexedDB), each edit changing
 // only a Markdown cell's attachments, then released and loaded again by a new store.
-import { W, N, H } from "./all.js";
+import { W, N, H, createNotebook, WorkerKernel, browserLocation, fileTools, mountNotebook, docValue } from "./all.js";
 
 const get = (db, st, k) => new Promise((ok, no) => { const r = db.transaction(st).objectStore(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const svg = (fill) => btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="${fill}"/></svg>`);
@@ -37,6 +37,500 @@ window.run = async () => {
     await st.release();
     out.push({ what, answer: answer?.saved ?? answer, want: to, saved: saved.cells[0].attachments, reloaded: reloaded.cells[0].attachments });
   }
+  // Establish the journal first, then seed the raw PNG directly while the editor is closed.
+  const path = "/raw.ipynb", address = "browser:" + path;
+  const doc = { name: "raw", mode: "python", cells: [
+    { id: "intro", type: "markdown", code: "Intro" },
+    { id: "methods", type: "markdown", code: "Methods" },
+    { id: "raw", type: "raw", code: "See image.png", metadata: { tags: ["keep"] } },
+  ] };
+  const id = (await w.create(path, { content: doc })).ref;
+  const store = () => new Kit.JournalStore(w.main, hdb, id, null, H);
+  const seed = store();
+  await seed.load();
+  await seed.release();
+  const blue = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+  doc.cells[2].attachments = { "image.png": { "image/png": blue } };
+  await w.write(path, doc, { base: (await w.read(path)).rev });
+  const kernel = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+  kernel.start();
+  const st = store();
+  const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+  await nb.attach(st);
+  const stored = () => get(w.main, "notebooks", id);
+  const before = await stored();
+  const raw = { writer: st.writer, png: before.cells[2].attachments?.["image.png"]?.["image/png"] === blue, requests: 0 };
+  const channel = new BroadcastChannel("sagebrush-nb-writer:" + id);
+  channel.onmessage = ({ data }) => {
+    if (data.t !== "write") return;
+    raw.requests++;
+    channel.postMessage({ t: "failed", req: data.req });
+  };
+  const location = browserLocation(w);
+  const tools = fileTools({ locations: () => [location], author: () => ({ kind: "agent", actor: "agent:test", label: "Test", place: "this browser", person: null }) });
+  const read = await tools.call("read", { path: address });
+  const view = read.text.split("\n").filter(l => /^\s+\d+\t/.test(l)).map(l => l.replace(/^\s+\d+\t/, "")).join("\n");
+  const expected_revision = /\(revision (sha256:[0-9a-f]{16})\)/.exec(read.text)?.[1];
+  const content = view.replace("Intro", "Heading").replace("Methods", "Analysis");
+  for (const how of ["edit", "write"]) {
+    const args = how === "edit" ? { old_string: view, new_string: content } : { content };
+    const result = await tools.call(how, { path: address, expected_revision, ...args });
+    raw[how] = { error: result.isError, text: result.text, unchanged: JSON.stringify(await stored()) === JSON.stringify(before) };
+  }
+  channel.close();
+  nb.destroy();
+  await st.release();
+  // The same revision is still current. Without attributed history, closing
+  // the editor makes the lossless direct store available again.
+  if (!location.caps.history) {
+    const retry = await tools.call("write", { path: address, expected_revision, content });
+    const after = await stored();
+    raw.retry = !retry.isError && after.cells[0].code === "Heading" && after.cells[1].code === "Analysis" &&
+      after.cells[2].id === "raw" && after.cells[2].metadata?.tags?.[0] === "keep" && after.cells[2].attachments?.["image.png"]?.["image/png"] === blue;
+    raw.reply = retry.text;
+  }
+  window.rawResults = raw;
+  return out;
+};
+// A raw cell's attachments through the editor (#21909): the notebook opened in the editor on the journal store, a raw
+// cell carrying a PNG written directly while the editor was closed. Each row keeps the PNG byte for byte: an editor
+// save that doesn't touch the raw cell, a save of the raw cell's own text, the history's latest version, and a revert
+// to an earlier version (history.docAt, then the editor's replace).
+window.runRawEditor = async () => {
+  const w = await W.Workspace.open({ name: "raw-editor", mainName: "raw-editor-main" });
+  await w.activateJournal();
+  const hdb = await W.openHistoryDb();
+  const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+  // (an earlier PNG, in an earlier version: a revert to that version must bring it back)
+  const older = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const att = { "image.png": { "image/png": png } }, want = JSON.stringify(att);
+  const attOlder = { "image.png": { "image/png": older } };
+  const path = "/raw-editor.ipynb";
+  const doc = { name: "raw-editor", mode: "python", cells: [
+    { id: "intro", type: "markdown", code: "Intro" },
+    { id: "raw", type: "raw", code: "See image.png" },
+  ] };
+  const id = (await w.create(path, { content: doc })).ref;
+  const store = () => new Kit.JournalStore(w.main, hdb, id, null, H);
+  const seed = store();
+  await seed.load();
+  await seed.release();
+  doc.cells[1].attachments = att;
+  await w.write(path, doc, { base: (await w.read(path)).rev });
+  const stored = () => get(w.main, "notebooks", id);
+  const kept = (rec) => JSON.stringify(rec?.cells?.find((c) => c.id === "raw")?.attachments ?? null) === want;
+  // (a new store's load of what was saved: what a reload of the page shows)
+  const reloaded = async () => { const st2 = store(); const d = await st2.load(); await st2.release(); return d; };
+  const until = async (f, ms = 10000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { const v = await f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+  const kernel = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+  kernel.start();
+  const st = store();
+  const host = document.body.appendChild(document.createElement("div"));
+  const nb = createNotebook(host, { kernel, reactive: false });
+  await nb.attach(st);
+  const type = (i, text) => { const ta = host.querySelectorAll(".ed textarea")[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); };
+  const out = { start: kept(await stored()) };
+  const row = async (what, edit, saved) => {
+    edit();
+    const rec = await until(async () => { const r = await stored(); return saved(r) ? r : null; });
+    const again = rec ? await reloaded() : null;
+    return { what, saved: !!rec, kept: kept(rec), reloaded: kept(again), raw: rec?.cells?.find((c) => c.id === "raw") ?? null };
+  };
+  // (1) the issue's case: a Markdown cell edited and saved, the raw cell untouched
+  out.markdown = await row("an editor save that doesn't touch the raw cell", () => type(0, "Heading"),
+    (r) => r?.cells?.[0]?.code === "Heading");
+  // (2) the raw cell's own text edited and saved
+  out.rawText = await row("an editor save of the raw cell's own text", () => type(1, "See image.png, below"),
+    (r) => r?.cells?.[1]?.code === "See image.png, below");
+  // (3) the history's versions: the latest has the PNG
+  const vs = st.history.versions().filter((v) => v.time);
+  const last = vs.length ? st.history.docAt(vs[vs.length - 1].time) : null;
+  out.version = { versions: vs.length, kept: kept(last), raw: last?.cells?.find((c) => c.id === "raw") ?? null };
+  // (4) a revert: the version after (1), before (2), put back through the editor
+  const back = vs.map((v) => st.history.docAt(v.time)).find((d) => d.cells[0]?.code === "Heading" && d.cells[1]?.code === "See image.png");
+  out.revert = back
+    ? await row("a revert to an earlier version", () => nb.replace(back), (r) => r?.cells?.[1]?.code === "See image.png")
+    : { what: "a revert to an earlier version", saved: false, found: false };
+  out.revert.restored = out.revert.raw?.code === "See image.png";
+  nb.destroy();
+  await st.release();
+  // (5) its own notebook, two versions written directly while no editor is open (the earlier PNG, then the later one),
+  // then the editor reverted to the earlier: it takes the version's attachments (a raw cell's taken from what arrives,
+  // as a Markdown cell's are), and its save keeps them
+  const path5 = "/raw-editor-older.ipynb";
+  const doc5 = { name: "raw-editor-older", mode: "python", cells: [{ id: "intro", type: "markdown", code: "Intro" }, { id: "raw", type: "raw", code: "See image.png" }] };
+  const id5 = (await w.create(path5, { content: doc5 })).ref;
+  const store5 = () => new Kit.JournalStore(w.main, hdb, id5, null, H);
+  const s0 = store5(); await s0.load(); await s0.release();
+  doc5.cells[1].attachments = attOlder;
+  await w.write(path5, doc5, { base: (await w.read(path5)).rev });
+  const s1 = store5(); await s1.load(); await s1.release();
+  doc5.cells[1].attachments = att;
+  await w.write(path5, doc5, { base: (await w.read(path5)).rev });
+  const raw5 = async () => JSON.stringify((await get(w.main, "notebooks", id5))?.cells?.find((c) => c.id === "raw")?.attachments ?? null);
+  const st5 = store5();
+  const nb5 = createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+  await nb5.attach(st5);
+  const first = st5.history.versions().filter((v) => v.time).map((v) => st5.history.docAt(v.time))
+    .find((d) => JSON.stringify(d.cells.find((c) => c.id === "raw")?.attachments ?? null) === JSON.stringify(attOlder));
+  if (first) {
+    // (a text change too, so the revert is a change the editor saves)
+    nb5.replace({ ...first, cells: first.cells.map((c) => (c.id === "intro" ? { ...c, code: "Intro, reverted" } : c)) });
+    const ok5 = await until(async () => (await raw5()) === JSON.stringify(attOlder) && (await get(w.main, "notebooks", id5))?.cells?.[0]?.code === "Intro, reverted");
+    nb5.destroy();
+    await st5.release();
+    const s2 = store5(); const again = await s2.load(); await s2.release();
+    out.older = { found: true, saved: !!ok5, reloaded: JSON.stringify(again?.cells?.find((c) => c.id === "raw")?.attachments ?? null) === JSON.stringify(attOlder), raw: await raw5() };
+  } else { nb5.destroy(); await st5.release(); out.older = { found: false }; }
+  // (6) a revert to a version with FEWER attachments: a raw cell saved with x, then with x and y, reverted to the
+  // first version: only x stays (the editor's merge base holds the raw cell's attachments, so y, absent from the
+  // version, isn't kept as a change of its own)
+  const x = { "text/plain": "x" }, y = { "text/plain": "y" };
+  const path6 = "/raw-editor-fewer.ipynb";
+  const doc6 = { name: "raw-editor-fewer", mode: "python", cells: [{ id: "intro", type: "markdown", code: "Intro" }, { id: "raw", type: "raw", code: "two notes" }] };
+  const id6 = (await w.create(path6, { content: doc6 })).ref;
+  const store6 = () => new Kit.JournalStore(w.main, hdb, id6, null, H);
+  const t0 = store6(); await t0.load(); await t0.release();
+  doc6.cells[1].attachments = { x };
+  await w.write(path6, doc6, { base: (await w.read(path6)).rev });
+  const t1 = store6(); await t1.load(); await t1.release();
+  doc6.cells[1].attachments = { x, y };
+  await w.write(path6, doc6, { base: (await w.read(path6)).rev });
+  const raw6 = async () => JSON.stringify((await get(w.main, "notebooks", id6))?.cells?.find((c) => c.id === "raw")?.attachments ?? null);
+  const st6 = store6();
+  const nb6 = createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+  await nb6.attach(st6);
+  const onlyX = st6.history.versions().filter((v) => v.time).map((v) => st6.history.docAt(v.time))
+    .find((d) => JSON.stringify(d.cells.find((c) => c.id === "raw")?.attachments ?? null) === JSON.stringify({ x }));
+  if (onlyX) {
+    nb6.replace(onlyX);
+    const ok6 = await until(async () => (await raw6()) === JSON.stringify({ x }));
+    nb6.destroy();
+    await st6.release();
+    const s6 = store6(); const again6 = await s6.load(); await s6.release();
+    out.fewer = { found: true, saved: !!ok6, reloaded: JSON.stringify(again6?.cells?.find((c) => c.id === "raw")?.attachments ?? null) === JSON.stringify({ x }), raw: await raw6() };
+  } else { nb6.destroy(); await st6.release(); out.fewer = { found: false }; }
+  // (7) a lagging editor: the editor shows x "old"; the journal's history moves on to x "new" (another writer's version,
+  // recorded under the editor); then only the Markdown cell is edited and saved. The three-way merge keeps the newer
+  // attachment (the base, the editor's, holds "old"; the editor didn't change it), as it does a Markdown cell's
+  const path7 = "/raw-editor-lag.ipynb";
+  const oldX = { x: { "text/plain": "old" } }, newX = { x: { "text/plain": "new" } };
+  const doc7 = { name: "raw-editor-lag", mode: "python", cells: [{ id: "intro", type: "markdown", code: "Intro" }, { id: "raw", type: "raw", code: "a note" }] };
+  const id7 = (await w.create(path7, { content: doc7 })).ref;
+  const store7 = () => new Kit.JournalStore(w.main, hdb, id7, null, H);
+  const u0 = store7(); await u0.load(); await u0.release();
+  doc7.cells[1].attachments = oldX;
+  await w.write(path7, doc7, { base: (await w.read(path7)).rev });
+  const st7 = store7();
+  const host7 = document.body.appendChild(document.createElement("div"));
+  const nb7 = createNotebook(host7, { kernel, reactive: false });
+  await nb7.attach(st7);
+  st7.history.record({ ...doc7, cells: [doc7.cells[0], { ...doc7.cells[1], attachments: newX }] }, st7.history.docOfHead());
+  await st7.patches.appending;
+  const ta7 = host7.querySelectorAll(".ed textarea")[0];
+  ta7.value = "Heading"; ta7.dispatchEvent(new Event("input", { bubbles: true }));
+  const rec7 = await until(async () => { const r = await get(w.main, "notebooks", id7); return r?.cells?.[0]?.code === "Heading" ? r : null; });
+  nb7.destroy();
+  await st7.release();
+  const s7 = store7(); const again7 = await s7.load(); await s7.release();
+  const rawOf = (d) => JSON.stringify(d?.cells?.find((c) => c.id === "raw")?.attachments ?? null);
+  out.lag = { saved: !!rec7, kept: rawOf(rec7) === JSON.stringify(newX), reloaded: rawOf(again7) === JSON.stringify(newX) && again7?.cells?.[0]?.code === "Heading", raw: rawOf(rec7) };
+  return out;
+};
+// The notebook editor's clipboard and Shift+M keep a raw or Markdown cell's attachments (#21932, #21933): the real
+// editor on the journal store, command-mode keys; each row checked in the stored record (the autosave) and a new
+// store's load (a reload); then a TimeTravel step back over the merge.
+window.runClipboard = async () => {
+  const w = await W.Workspace.open({ name: "clipboard", mainName: "clipboard-main" });
+  await w.activateJournal();
+  const hdb = await W.openHistoryDb();
+  const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
+  const A = { "a.png": { "image/png": "QUFB" } }, B = { "b.png": { "image/png": "QkJC" } };
+  const P1 = { "image.png": { "image/png": "UDE=" } }, P2 = { "image.png": { "image/png": "UDI=" } };
+  const path = "/clipboard.ipynb";
+  const doc = { name: "clipboard", mode: "python", cells: [
+    { id: "top", type: "markdown", code: "Top" },
+    { id: "raw", type: "raw", code: "raw with a.png", attachments: A },
+    { id: "md", type: "markdown", code: "![b](attachment:b.png)", attachments: B },
+    { id: "m1", type: "raw", code: "first ![](attachment:image.png)", attachments: P1 },
+    { id: "m2", type: "raw", code: "second ![](attachment:image.png)", attachments: P2 },
+  ] };
+  const id = (await w.create(path, { content: doc })).ref;
+  const store = () => new Kit.JournalStore(w.main, hdb, id, null, H);
+  const s0 = store(); await s0.load(); await s0.release();
+  const stored = async () => (await get(w.main, "notebooks", id))?.cells ?? [];
+  const reloaded = async () => { const st2 = store(); const d = await st2.load(); await st2.release(); return d.cells; };
+  const until = async (f, ms = 10000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { const v = await f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+  const kernel = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+  kernel.start();
+  let st = store();
+  const host = document.body.appendChild(document.createElement("div"));
+  let nb = createNotebook(host, { kernel, reactive: false });
+  await nb.attach(st);
+  const els = () => [...host.querySelectorAll(".cell")];
+  const key = (i, k, shiftKey = false) => { const el = els()[i]; el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true })); };
+  const J = JSON.stringify;
+  const att = (cells, pred) => cells.filter(pred).map((c) => J(c.attachments ?? null));
+  const out = {};
+  // (1) copy the raw cell, paste it twice below: three raw cells holding a.png, each its own
+  key(1, "c"); key(1, "v"); key(2, "v");
+  const c1 = await until(async () => { const c = await stored(); return c.filter((x) => x.type === "raw" && x.code === "raw with a.png").length === 3 ? c : null; });
+  const r1 = c1 ? await reloaded() : [];
+  out.copyTwice = { saved: !!c1, kept: !!c1 && att(c1, (x) => x.code === "raw with a.png").every((a) => a === J(A)),
+    reloaded: att(r1, (x) => x.code === "raw with a.png").length === 3 && att(r1, (x) => x.code === "raw with a.png").every((a) => a === J(A)),
+    ids: c1 ? new Set(c1.filter((x) => x.code === "raw with a.png").map((x) => x.id)).size : 0 };
+  // (2) cut the Markdown cell (index 4 now) and paste it above the first cell
+  key(4, "x"); key(0, "v", true);
+  const c2 = await until(async () => { const c = await stored(); return c[0]?.code === "![b](attachment:b.png)" ? c : null; });
+  const r2 = c2 ? await reloaded() : [];
+  out.cutPaste = { saved: !!c2, kept: !!c2 && J(c2[0].attachments ?? null) === J(B), reloaded: J(r2[0]?.attachments ?? null) === J(B) };
+  // (3) cut it again, then Z: back where it was, its attachment with it
+  const before3 = (await stored()).length;
+  key(0, "x");
+  await until(async () => (await stored()).length === before3 - 1);
+  key(0, "z");
+  const c3 = await until(async () => { const c = await stored(); return c.length === before3 && c.some((x) => x.code === "![b](attachment:b.png)") ? c : null; });
+  out.undoCut = { saved: !!c3, kept: !!c3 && J(c3.find((x) => x.code === "![b](attachment:b.png)")?.attachments ?? null) === J(B) };
+  // (4) Shift+M on m1 over m2 (raw cells): both images kept, the lower renamed image-2.png; a raw cell's text has no
+  // references, so it is kept exactly as written
+  const i1 = els().findIndex((e) => e.cell.ta.value.startsWith("first"));
+  const preMerge = st.history.versions().filter((v) => v.time).length;
+  key(i1, "m", true);
+  const want = { "image.png": P1["image.png"], "image-2.png": P2["image.png"] };
+  const c4 = await until(async () => { const c = await stored(); const m = c.find((x) => x.code.startsWith("first")); return m && m.code.includes("second") ? c : null; });
+  const m4 = c4?.find((x) => x.code.startsWith("first"));
+  const r4 = c4 ? await reloaded() : [];
+  out.merge = { saved: !!c4, kept: J(m4?.attachments ?? null) === J(want), text: m4?.code ?? null,
+    rawText: m4?.code === "first ![](attachment:image.png)\nsecond ![](attachment:image.png)",
+    reloaded: J(r4.find((x) => x.code.startsWith("first"))?.attachments ?? null) === J(want) };
+  // (5) TimeTravel, a step back over the merge: the version before it, put back, has both cells with their own images
+  const vs = st.history.versions().filter((v) => v.time);
+  const back = vs.map((v) => st.history.docAt(v.time)).reverse().find((d) => d.cells.some((c) => c.code.startsWith("second")));
+  if (back) {
+    nb.replace(back);
+    const c5 = await until(async () => { const c = await stored(); return c.some((x) => x.code.startsWith("second")) ? c : null; });
+    const r5 = c5 ? await reloaded() : [];
+    const pick = (cells, start) => J(cells.find((x) => x.code.startsWith(start))?.attachments ?? null);
+    out.stepBack = { found: true, versionsBefore: preMerge, saved: !!c5, kept: !!c5 && pick(c5, "first") === J(P1) && pick(c5, "second") === J(P2),
+      reloaded: pick(r5, "first") === J(P1) && pick(r5, "second") === J(P2) };
+  } else out.stepBack = { found: false };
+  nb.destroy();
+  await st.release();
+  // (6) Shift+M on two Markdown cells whose attachments share names (image.png, and image(1).png, written escaped): only
+  // the lower cell's real image references are renamed; code spans, a fenced block and prose keep their text; and each
+  // shown image is the right one (its src the attachment's own bytes)
+  // (real PNGs, 1 to 4 pixels wide: a picture is shown only when its size reads, and each is told apart by its bytes)
+  const Q1 = { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC" };
+  const Q2 = { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGNgYPgPRAAFAgH/wSuWnwAAAABJRU5ErkJggg==" };
+  const Q3 = { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAIAAACUgoPjAAAADUlEQVR4nGNgYPgPQQAL/gL+kc2Z/gAAAABJRU5ErkJggg==" };
+  const Q4 = { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAADUlEQVR4nGNgYPgPRwAV9wP9eJEBOwAAAABJRU5ErkJggg==" };
+  const lower = "lower ![two](attachment:image.png) and ![four](attachment:image\\(1\\).png)\n\n" +
+    "code `attachment:image.png`, prose attachment:image.png\n\n```\n![x](attachment:image.png)\n```";
+  const path6 = "/clipboard-md.ipynb";
+  const doc6 = { name: "clipboard-md", mode: "python", cells: [
+    { id: "u", type: "markdown", code: "upper ![one](attachment:image.png) ![three](attachment:image\\(1\\).png)", attachments: { "image.png": Q1, "image(1).png": Q3 } },
+    { id: "l", type: "markdown", code: lower, attachments: { "image.png": Q2, "image(1).png": Q4 } },
+  ] };
+  const id6 = (await w.create(path6, { content: doc6 })).ref;
+  const store6 = () => new Kit.JournalStore(w.main, hdb, id6, null, H);
+  const t0 = store6(); await t0.load(); await t0.release();
+  const st6 = store6();
+  const host6 = document.body.appendChild(document.createElement("div"));
+  const nb6 = createNotebook(host6, { kernel, reactive: false });
+  await nb6.attach(st6);
+  const el6 = [...host6.querySelectorAll(".cell")][0];
+  el6.focus(); el6.dispatchEvent(new KeyboardEvent("keydown", { key: "m", shiftKey: true, bubbles: true }));
+  const wantText = "upper ![one](attachment:image.png) ![three](attachment:image\\(1\\).png)\n" +
+    "lower ![two](attachment:image-2.png) and ![four](attachment:image\\(1\\)-2.png)\n\n" +
+    "code `attachment:image.png`, prose attachment:image.png\n\n```\n![x](attachment:image.png)\n```";
+  const wantAtt = { "image.png": Q1, "image(1).png": Q3, "image-2.png": Q2, "image(1)-2.png": Q4 };
+  const c6 = await until(async () => { const r = await get(w.main, "notebooks", id6); return r?.cells?.length === 1 ? r : null; });
+  // (the merged cell as shown: its images' sources, in order)
+  await until(async () => el6.cell.md.querySelectorAll("img").length >= 4, 5000);
+  const shown = [...el6.cell.md.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "");
+  const b64 = (q) => q["image/png"];
+  nb6.destroy();
+  await st6.release();
+  const s6 = store6(); const again6 = await s6.load(); await s6.release();
+  out.mdMerge = { saved: !!c6, text: c6?.cells?.[0]?.code === wantText, got: c6?.cells?.[0]?.code ?? null,
+    attachments: J(c6?.cells?.[0]?.attachments ?? null) === J(wantAtt),
+    shown: shown.length === 4 && [Q1, Q3, Q2, Q4].every((q, i) => shown[i].endsWith(b64(q))), srcs: shown.map((x) => x.slice(-40, -24)),
+    reloaded: again6?.cells?.[0]?.code === wantText && J(again6?.cells?.[0]?.attachments ?? null) === J(wantAtt) };
+  // Shift+M on a notebook of two cells, upper then lower: the record as stored (once merged, or once a refusal is
+  // announced when `refused`), the merged cell's images' sources as shown (when it is a Markdown cell), the cells left
+  // on the page, the announcement, and the record after a new store's load
+  const mergeTwo = async (path, upper, lower, refused = false) => {
+    const id = (await w.create(path, { content: { name: path.slice(1, -6), mode: "python", cells: [{ id: "u", ...upper }, { id: "l", ...lower }] } })).ref;
+    const store = () => new Kit.JournalStore(w.main, hdb, id, null, H);
+    const t = store(); await t.load(); await t.release();
+    const st = store();
+    const host = document.body.appendChild(document.createElement("div"));
+    const nb = createNotebook(host, { kernel, reactive: false });
+    await nb.attach(st);
+    const el = [...host.querySelectorAll(".cell")][0];
+    el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "m", shiftKey: true, bubbles: true }));
+    const said = () => host.querySelector(".sbnb-sr")?.textContent ?? "";
+    const rec = refused
+      ? (await until(async () => said().startsWith("Not merged"), 5000), await get(w.main, "notebooks", id))
+      : await until(async () => { const r = await get(w.main, "notebooks", id); return r?.cells?.length === 1 ? r : null; });
+    if (!refused && upper.type === "markdown") await until(async () => el.cell.md.querySelectorAll("img").length > 0, 5000);
+    const shown = [...el.cell.md.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "");
+    const onPage = host.querySelectorAll(".cell").length, announced = said();
+    nb.destroy();
+    await st.release();
+    const s2 = store(); const again = await s2.load(); await s2.release();
+    return { cell: rec?.cells?.[0] ?? null, cells: rec?.cells ?? [], shown, onPage, announced, again: again?.cells?.[0] ?? null, againCells: again?.cells ?? [] };
+  };
+  // (both cells as they were: type, text and attachments)
+  const unchanged = (cells, upper, lower) => cells.length === 2 && [upper, lower].every((c, i) => cells[i].type === c.type && cells[i].code === c.code && J(cells[i].attachments ?? null) === J(c.attachments));
+  const shows = (shown, qs) => shown.length === qs.length && qs.every((q, i) => shown[i].endsWith(q["image/png"]));
+  // (7) the same image twice, in two list items and in two table cells, and a table's code cell beside a real image:
+  // each real reference renamed once, in its own place; the code cell untouched
+  {
+    const low = "- ![](attachment:image.png)\n- ![](attachment:image.png)\n\n" +
+      "| a | b |\n|---|---|\n| ![](attachment:image.png) | ![](attachment:image.png) |\n\n" +
+      "| code | image |\n|---|---|\n| `![](attachment:image.png)` | ![](attachment:image.png) |";
+    const want = "upper ![](attachment:image.png)\n" + low.replaceAll("![](attachment:image.png)", "![](attachment:image-2.png)")
+      .replace("`![](attachment:image-2.png)`", "`![](attachment:image.png)`");
+    const att = { "image.png": Q1, "image-2.png": Q2 };
+    const r = await mergeTwo("/clipboard-md-places.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "markdown", code: low, attachments: { "image.png": Q2 } });
+    out.mdPlaces = { text: r.cell?.code === want, got: r.cell?.code ?? null, attachments: J(r.cell?.attachments ?? null) === J(att),
+      shown: shows(r.shown, [Q1, Q2, Q2, Q2, Q2, Q2]), srcs: r.shown.map((x) => x.slice(-40, -24)),
+      reloaded: r.again?.code === want && J(r.again?.attachments ?? null) === J(att) };
+  }
+  // (8) a Markdown cell and a raw cell whose attachments share a name, in either order: Shift+M refused, nothing changed
+  // (the merged cell would show the raw text's reference as the other cell's image, and a raw text is never rewritten)
+  for (const [key, upper, lower, path] of [
+    ["mdOverRaw", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "raw", code: "raw ![](attachment:image.png) `attachment:image.png`", attachments: { "image.png": Q2 } }, "/clipboard-md-raw.ipynb"],
+    ["rawOverMd", { type: "raw", code: "raw ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "markdown", code: "lower ![](attachment:image.png)", attachments: { "image.png": Q2 } }, "/clipboard-raw-md.ipynb"],
+  ]) {
+    const r = await mergeTwo(path, upper, lower, true);
+    out[key] = { announced: r.announced, refused: r.announced.startsWith("Not merged") && r.onPage === 2, kept: unchanged(r.cells, upper, lower),
+      reloaded: unchanged(r.againCells, upper, lower), got: r.cells.map((c) => [c.type, c.code]) };
+  }
+  // (9) a Markdown cell over a raw cell whose attachments don't clash: merged, the raw text kept exactly, both kept
+  {
+    const raw = "raw ![](attachment:other.png) `attachment:other.png`";
+    const want = "upper ![](attachment:image.png)\n" + raw;
+    const att = { "image.png": Q1, "other.png": Q2 };
+    const r = await mergeTwo("/clipboard-md-raw-ok.ipynb", { type: "markdown", code: "upper ![](attachment:image.png)", attachments: { "image.png": Q1 } },
+      { type: "raw", code: raw, attachments: { "other.png": Q2 } });
+    out.mixedOk = { text: r.cell?.code === want, got: r.cell?.code ?? null, attachments: J(r.cell?.attachments ?? null) === J(att),
+      reloaded: r.again?.code === want && J(r.again?.attachments ?? null) === J(att) };
+  }
+  return out;
+};
+const quiet = (said) => ({ saved() {}, bar: (b) => b && said.push(b.text), agentName: () => "", running() {}, notice: (t) => said.push(t) });
+// (a notebook made in `w` at `path`, mounted in the pane, changed (its saves refused unless `refuse` is false: a page's
+// tests hook), and closed: what was said, its files and copy, and its record)
+const closeOnce = (w) => async (path, change, content, refuse = true) => {
+  const id = (await w.create(path, content ? { content } : {})).ref, said = [];
+  const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), quiet(said), Promise.resolve(null));
+  await pane.ready;
+  const shown = pane.el.querySelectorAll(".cell").length;
+  if (change && refuse) globalThis.__sbTestStoreSave = () => "not saved: refused by the test";
+  if (change) await change(pane);
+  const writer = !!globalThis.__sbTestPaneJournal?.()?.writer;
+  const closed = await pane.release();
+  delete globalThis.__sbTestStoreSave;
+  const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(path.replace(".ipynb", ""))).sort();
+  const copy = files.length > 1 ? (await w.read(files.find((p) => p !== path))).content : null, rec = await get(w.main, "notebooks", id);
+  return { shown, writer, closed: closed.ok, files, said, copy: copy && copy.cells.map((c) => [c.type ?? "code", c.code]), cells: rec.cells.length,
+    codes: rec.cells.map((c) => c.code), marked: "historyAutosaveId" in rec, copyMarked: !!copy && "historyAutosaveId" in copy };
+};
+// Notebooks saved without sync's journal (called before anything here turns it on: the origin's history keeps that):
+// a change the autosave stored, then closed (#22281); and one after a stored one, refused, still kept as a copy.
+window.runCloseOff = async () => {
+  const made = closeOnce(await W.Workspace.open({ name: "raw-close-off", mainName: "raw-close-off-main" }));
+  const type = async (pane, text) => {
+    const ta = pane.el.querySelector(".cell textarea");
+    ta.value = text;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    // (longer than the autosave's delay)
+    await new Promise((r) => setTimeout(r, 1200));
+  };
+  return {
+    saved: await made("/off-saved.ipynb", (pane) => type(pane, "x = 2"), null, false),
+    refused: await made("/off-refused.ipynb", async (pane) => {
+      await type(pane, "x = 3");
+      globalThis.__sbTestStoreSave = () => "not saved: refused by the test";
+      await type(pane, "x = 4");
+    }, null, false),
+  };
+};
+// A notebook with a raw cell's PNG opened in the artifact pane and closed unchanged, three times (#21920): the pane
+// (web/agents/notebook-artifact.ts) keeps a copy beside it when what it shows isn't what the store has, so an editor
+// that shows less than the record leaves a copy, without the PNG, at every close. `written`: the PNG put there by a
+// direct write over a notebook that has a history; `fresh`: a notebook made with it, its first journal open the pane's.
+window.runClose = async () => {
+  const w = await W.Workspace.open({ name: "raw-close", mainName: "raw-close-main" });
+  await w.activateJournal();
+  const hdb = await W.openHistoryDb();
+  const Kit = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
+  const att = { "image.png": { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC" } };
+  const raw = (d) => JSON.stringify(d?.cells?.find((c) => c.id === "raw")?.attachments ?? null);
+  const store = (id) => new Kit.JournalStore(w.main, hdb, id, null, H);
+  const out = {};
+  for (const kind of ["written", "fresh"]) {
+    const path = `/raw-close-${kind}.ipynb`;
+    const plain = { name: `raw-close-${kind}`, mode: "python", cells: [{ id: "intro", type: "markdown", code: "Intro" }, { id: "raw", type: "raw", code: "See image.png" }] };
+    const doc = { ...plain, cells: [plain.cells[0], { ...plain.cells[1], attachments: att }] };
+    const id = (await w.create(path, { content: kind === "fresh" ? doc : plain })).ref;
+    if (kind === "written") {
+      const s = store(id); await s.load(); await s.release();
+      await w.write(path, doc, { base: (await w.read(path)).rev });
+    }
+    const said = [], cycles = [];
+    for (let i = 0; i < 3; i++) {
+      const before = await get(w.main, "notebooks", id);
+      const pane = mountNotebook(w, path, document.body.appendChild(document.createElement("div")), quiet(said), Promise.resolve(null));
+      await pane.ready;
+      const shown = !!pane.el.querySelector(".cell");
+      // (longer than the autosave's delay: a save the editor asks for on its own has been made)
+      await new Promise((r) => setTimeout(r, 1200));
+      const js = globalThis.__sbTestPaneJournal(), writer = !!js.writer && !js.readOnly;
+      const closed = await pane.release();
+      // (the pane doesn't wait for its writer lock to be given back: free before the next opens, so that one may save)
+      await js.release();
+      await navigator.locks.request(N.writerLockName(id), () => {});
+      const after = await get(w.main, "notebooks", id);
+      cycles.push({ shown, writer, closed: closed.ok, kept: raw(after) === JSON.stringify(att), same: docValue(after) === docValue(before) });
+    }
+    const files = (await w.list("/")).map((e) => e.path).filter((p) => p.startsWith(`/raw-close-${kind}`));
+    const s = store(id), again = await s.load(); await s.release();
+    out[kind] = { files, said, cycles, reloaded: raw(again) === JSON.stringify(att) };
+  }
+  // A notebook just made, no cells yet (the pane shows a blank one), closed untouched (#21857); then the same with that
+  // cell changed, the store refusing the save (a page's tests hook): its own content is still kept as a copy.
+  const made = closeOnce(w);
+  out.untouched = await made("/made-untouched.ipynb");
+  out.typed = await made("/made-typed.ipynb", (pane) => {
+    const ta = pane.el.querySelector(".cell textarea");
+    ta.value = "x = 1";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // (the blank cell made Markdown, still without text: a change all the same)
+  out.retyped = await made("/made-retyped.ipynb", (pane) => {
+    const sel = pane.el.querySelector('.cell [data-a="type"]');
+    sel.value = "markdown";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  // (Windows line endings, which the editor's text boxes don't keep)
+  const crlf = { mode: "python", cells: [{ id: "a", type: "markdown", code: "One\r\nTwo" }, { id: "b", code: "x = 1\r\ny = 2" }] };
+  out.crlf = await made("/made-crlf.ipynb", null, crlf);
+  out.crlfTyped = await made("/made-crlf-typed.ipynb", (pane) => {
+    const ta = [...pane.el.querySelectorAll(".cell textarea")].at(-1);
+    ta.value += "\nz = 3";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }, crlf);
+  // (every cell deleted: the editor shows one blank cell, as for a notebook with none, but the record has its cells)
+  out.emptied = await made("/made-emptied.ipynb", (pane) => {
+    for (let n = pane.el.querySelectorAll(".cell").length; n > 0; n--) pane.el.querySelector('.cell [data-a="del"]').click();
+  }, { mode: "python", cells: [{ id: "a", code: "x = 1" }, { id: "b", code: "y = 2" }] });
   return out;
 };
 window.ready = true;
