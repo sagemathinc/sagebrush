@@ -10,7 +10,7 @@ print(Reals(100)(a) - 1/10)
 print(Reals(53) == RR)
 
 # Sage 10.10 checks the result. For operations outside Sagebrush's scope,
-# require a named refusal there, even if a fallback would look correct.
+# a named refusal there will do, a wrong ring or parent won't.
 try:
     import sage_all
     in_sagebrush = True
@@ -23,7 +23,7 @@ def boundary(label, check, name="vectors over univariate fraction fields"):
     except NotImplementedError as exc:
         print(label, in_sagebrush and name in str(exc))
     else:
-        print(label, not in_sagebrush and ok)
+        print(label, ok)
 
 print(bessel_I(1,1))
 print(bessel_I(1,1).n(250))

@@ -363,13 +363,7 @@ class Vector(list):
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
-        items = _bounded_list(entries)
-        # Scalar products can mix symbolic and fraction-field entries too.
-        if _refused_entries(items):
-            if not any(isinstance(x, _sa()._Expr) for x in items):
-                _fraction_field_vector()
-            items = [_sa().SR(x) for x in items]
-        list.__init__(self, items)
+        list.__init__(self, _bounded_list(entries))
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -473,10 +467,6 @@ class Vector(list):
             sage: (vector(QQ, [1/2, 2])/a).base_ring() is K
             True
         """
-        if _refused_fraction(other):
-            if self.base_ring() is _sa().SR:
-                return None
-            _fraction_field_vector()
         F = _scalar_field(other)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
@@ -1656,6 +1646,8 @@ class Matrix:
     def _vector(self, entries):
         """A row or column as a vector over this matrix's ring (QQ's
         entries are then handed out with parent QQ)."""
+        if self._base is _sa().SR and _refused_entries(entries) and not any(isinstance(x, _sa()._Expr) for x in entries):
+            _fraction_field_vector()
         v = Vector(entries)
         sa = _sa()
         if self._base is sa.QQ or self._base is sa.ZZ:
@@ -4414,7 +4406,7 @@ class _FractionFieldSpace(_AmbientOther):
     rank = degree = dimension
 
     def __eq__(self, other):
-        return (isinstance(other, _FractionFieldSpace)
+        return (isinstance(other, _AmbientOther)
                 and self._n == other._n and self._R == other._R)
 
     def __hash__(self):
@@ -4715,6 +4707,10 @@ def vector(*args, **kwds):
     fractions = _fraction_entries(ring, entries)
     if fractions is not None:
         return fractions
+    if ring is None and _refused_entries(entries):
+        if not any(isinstance(x, sa._Expr) for x in entries):
+            _fraction_field_vector()
+        ring = sa.SR
     if ring is sa.SR and any(_refused_fraction(x) for x in entries):
         entries = [sa.SR(x) for x in entries]
     if ring is sa.ZZ or ring is sa.QQ:
