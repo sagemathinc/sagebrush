@@ -223,7 +223,7 @@ class Follower:
             c = s[j] if j < n else ""
             matched, row = row.get(c) or t.step(row, c, t.kind(c) if c else _EDGE)
             if matched and j > e:
-                raise NotSupported("%s where R may not take the first match (a pattern with two ways to match)" % self.what)
+                raise NotSupported("%s with a pattern that matches in two ways, on text where R may not take the first match" % self.what)
             j += 1
         self.count(j - b + EACH)
 
