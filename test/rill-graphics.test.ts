@@ -649,3 +649,68 @@ print(json.dumps([labels, fills, refused]))
   assert.deepEqual(got[1], [[null], [black], [red], [grey], [black], [red], [red], [grey], [grey], [yellow], [red], [null]]);
   for (const [src, refused] of Object.entries(got[2])) assert.equal(refused, true, src);
 });
+
+test("R graphics: labels, lines and symbols of curve(), lines(), points(), matplot() and a table's plot", () => {
+  // (labels, places, widths, line types, symbols and colours read from R 4.5.3's pdf(compress = FALSE) output of the same
+  // calls; the places turned back into the plot's units with par("usr"))
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+def labels(src):
+    p = page(src)
+    return [p.xlab, p.ylab, p.main]
+def drawn(src, *style):
+    return [[[[round(v, 3) for v in q] for q in i[1]], i[2]] + [i[3][k] for k in style] for i in page(src).items if i[0] == "xy"]
+def names(src):
+    p = page(src)
+    return [p.xlab, list(p.xaxis[0]), list(p.xaxis[1])]
+lab = [labels(c) for c in ("curve(sin, 0, 1)", "f <- function(z) z^2; curve(f, 0, 1)", "curve(x^2 + 1, 0, 1)", "curve(sin, 0, 1, xlab = NULL)",
+    "curve(sin, 0, 1, xlab = 'XX')", "curve(f, 0, 1, ylab = 'YY', main = 'MM')", "plot(list(x = 1:3, y = 4:6))",
+    "m <- cbind(aa = 1:3, bb = 4:6); plot(m)", "d <- data.frame(pp = 1:3, qq = 4:6); plot(d)",
+    "matplot(cbind(1:3, 4:6))", "matplot(1:3, cbind(1:3, 4:6))", "matplot(cbind(1:3, 4:6), main = 'MM', sub = 'SS')")]
+sub = [i[1] for i in pages[-1].items if i[0] == "mtext"]
+curves = [drawn("curve(sin, 0, 1, n = 3%s)" % a, "lwd", "pch", "cex") for a in ("", ", lwd = 3", ", type = 'p'", ", type = 'n'")]
+empty = "plot(1:3, type = 'n'); "
+adds = [drawn(empty + a) for a in ("lines(1:3)", "points(1:3)", "lines(1:3, type = 'p')", "points(1:3, type = 'l')", "lines(1:3, type = 'n'); points(1:3, type = 'n')")]
+logs = [drawn("plot(c(1, 10, 100), log = '%s', type = 'n'); %s(c(1, 10, 100))" % (l, f)) for f in ("lines", "points") for l in ("xy", "x", "y")]
+again = [drawn("matplot(%s, type = 'l')" % a) for a in ("cbind(1:2, 2:1), cbind(1:2, 3:4, 5:6)", "cbind(1:2, 2:1, c(1.5, 1.2)), cbind(1:2, 3:4)")]
+series = [i[3] for i in page("matplot(matrix(1:128, 2), type = 'b')").items if i[0] == "xy"]
+mlog = [drawn("plot(c(1, 100), %stype = 'n'); matlines(1:2, cbind(c(1, 100), c(100, 1)))" % l) for l in ("log = 'xy', ", "log = 'x', ", "")]
+size = [drawn("matplot(cbind(1:2, 3:4)%s)" % a, "cex") for a in ("", ", cex = NULL", ", cex = 1", ", cex = 2", ", type = 'n'")]
+tables = [names("plot(table(%s))" % a) for a in ("kk = c('a', 'b', 'b')", "c('a', 'b', 'b')", "c(1, 1, 10, 2, 3.5)", "c(-1, 5, 5, 20)", "c('10', '9', 'x')")]
+print(json.dumps([lab, sub, curves, adds, logs, again, [[c["col"] for c in series[:8]], [c["lty"] for c in series[:8]], "".join(c["pch"] for c in series)],
+                  mlog, size, tables]))
+`);
+  assert.deepEqual(got[0], [
+    ["x", "sin(x)", null], ["x", "f(x)", null], ["x", "x^2 + 1", null], ["x", "sin(x)", null], ["XX", "sin(x)", null], ["x", "YY", "MM"],
+    ["list(x = 1:3, y = 4:6)$x", "list(x = 1:3, y = 4:6)$y", null], ["aa", "bb", null], ["pp", "qq", null],
+    ["", "cbind(1:3, 4:6)", null], ["1:3", "cbind(1:3, 4:6)", null], ["", "cbind(1:3, 4:6)", "MM"],
+  ]);
+  assert.deepEqual(got[1], [["SS"]]);
+  const arc = [[0, 0], [0.5, 0.479], [1, 0.841]];
+  assert.deepEqual(got[2], [[[arc, "l", 1, 1, 1]], [[arc, "l", 3, 1, 1]], [[arc, "p", 1, 1, 1]], []], "a line of width 1, circles of size 1, nothing for n");
+  const up = [[1, 1], [2, 2], [3, 3]];
+  assert.deepEqual(got[3], [[[up, "l"]], [[up, "p"]], [[up, "p"]], [[up, "l"]], []], "lines() joins, points() marks, n draws nothing");
+  const at = { xy: [[0, 0], [0.301, 1], [0.477, 2]], x: [[0, 1], [0.301, 10], [0.477, 100]], y: [[1, 0], [2, 1], [3, 2]] };
+  assert.deepEqual(got[4], ["l", "p"].flatMap((t) => [at.xy, at.x, at.y].map((p) => [[p, t]])), "logarithmic places on logarithmic axes only");
+  assert.deepEqual(got[5], [
+    [[[[1, 1], [2, 2]], "l"], [[[2, 3], [1, 4]], "l"], [[[1, 5], [2, 6]], "l"]],
+    [[[[1, 1], [2, 2]], "l"], [[[2, 3], [1, 4]], "l"], [[[1.5, 1], [1.2, 2]], "l"]],
+  ], "the matrix with fewer columns starts again at its first");
+  const [colours, types, symbols] = got[6];
+  assert.deepEqual(colours, ["#000000", "#DF536B", "#61D04F", "#2297E6", "#28E2E5", "#CD0BBC", "#000000", "#DF536B"]);
+  assert.deepEqual(types, [1, 2, 3, 4, 5, 1, 2, 3]);
+  assert.equal(symbols, "1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ12");
+  const cross = (x: number, lo: number, hi: number, x0: number) => [[[[x0, lo], [x, hi]], "l"], [[[x0, hi], [x, lo]], "l"]];
+  assert.deepEqual(got[7], [cross(0.301, 0, 2, 0), cross(0.301, 1, 100, 0), cross(2, 1, 100, 1)]);
+  const two = (cex: number) => [[[[1, 1], [2, 2]], "p", cex], [[[1, 3], [2, 4]], "p", cex]];
+  assert.deepEqual(got[8], [two(1), two(1), two(1), two(2), []], "cex = NULL is size 1");
+  assert.deepEqual(got[9], [
+    ["kk", [1, 2], ["a", "b"]], ["", [1, 2], ["a", "b"]], ["", [1, 2, 3.5, 10], ["1", "2", "3.5", "10"]], ["", [-1, 5, 20], ["-1", "5", "20"]],
+    ["", [1, 2, 3], ["10", "9", "x"]],
+  ], "a table's dimension names the axis, and names that are numbers are places");
+});
