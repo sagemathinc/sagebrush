@@ -197,7 +197,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   // (why a Run here did nothing, in a language this pane's interpreter doesn't run: said once, above the cells and kept in
   // view, never in place of a cell's outputs, nor of the pane's bar, which may hold a choice still to make)
   const refusal = document.createElement("div");
-  refusal.className = "nb-notice nb-refusal";
+  refusal.className = "nb-refusal";
   refusal.setAttribute("role", "alert");
   refusal.hidden = true;
   el.append(notice, refusal, nbRoot);
@@ -735,7 +735,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     };
     // (reactive in the next UI, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
     //  what it changed; an agent's edit still runs nothing (applyEdits, run: false))
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun }));
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, cantRun: (m: string) => !!cantRun(m) }));
     // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
     if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
 

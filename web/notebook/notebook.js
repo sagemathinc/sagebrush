@@ -287,9 +287,10 @@ function nextAutosaveId() {
  * @param {boolean} [opts.readOnly]
  * @param {boolean} [opts.runOnly] its edits locked, its cells still run as ever: Run, input(), the prompts and offers
  *   around a run (setRunOnly; a CoCalc project's file that can't be written here, #6276)
- * @param {boolean} [opts.notes] an error found without running a cell goes in a note under its saved output (cell.note),
- *   not in the output's place: only for a page that shows whole cells and reads both (else the error is never seen)
- * @param {(mode: string) => boolean} [opts.cantRun] (with notes) a language this page can't run: nothing is run in it
+ * @param {boolean} [opts.errorInOutput] an error found without running a cell is drawn in its output's place, not said over
+ *   it: for a page that shows only the outputs (a board)
+ * @param {(mode: string) => boolean} [opts.cantRun] a language this page can't run: nothing is run in it, and no error
+ *   takes an output's place
  * @param {() => Promise<object | null>} [opts.mystBook] a MyST notebook's book (the workspace page's: web/workspace/book-cap.ts)
  * @param {{ save(bytes: Uint8Array): Promise<{ path: string } | { refused: string }>, read(path: string): Promise<Uint8Array | null>, say(text: string): void, folder(): string | null }} [opts.images]
  *   (folder: the folder of the document being shown, imageFolder of its owner, read at each load: only references into
@@ -1505,8 +1506,6 @@ export function createNotebook(root, opts = {}) {
     // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
     //  for it, never given to the document shown)
     const docAtStart = meta.id ?? null, owner = shown;
-    cell.held = false;
-    dropNote(cell);
     let cleared = false;
     // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet; Sagebrush's R or
     // GNU R, reactive or not) is marked failed, as a cell with an error is, and kept so across a reopen: whoever checks
@@ -1524,6 +1523,8 @@ export function createNotebook(root, opts = {}) {
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
+      cell.errorRun = null;
+      clearProblem(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
     // A board replay may spend seconds loading a new fallback runtime.
@@ -1956,21 +1957,37 @@ export function createNotebook(root, opts = {}) {
     }
   }
   // Only our diagnostics carry a formatter. Never rewrite ordinary stderr that happens to mention a cell.
-  function diagnostic(box, format) {
+  function diagnostic(cell, format) {
     // (a node of its own, never a stream's line being written)
-    const span = appendText(box, "", true).appendChild(textNode(format() + "\n", true));
+    const span = appendText(cell.out, "", true).appendChild(textNode(format() + "\n", true));
     span.sbRelabel = () => { span.textContent = format() + "\n"; };
   }
-  // An error found without running the cell (the notebook opened, a cell moved, the language changed) isn't drawn over an
-  // output from before it: that stays the cell's, and saved, until the cell runs, and the error is in a note under it, not
-  // saved. Where nothing runs in this language (opts.cantRun), no error is ever in an output's place.
-  // Only where the page shows whole cells (opts.notes). One that shows only their outputs (a board) has the error there.
-  // (`cell.held`: its output is from another language; an output that is the same error, saved, is drawn again as itself)
-  const holdsOutput = (cell, st) => !!opts.notes && (!!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id))
-    && cell.out.textContent.trim() !== st.errors.map(errorText).join("\n").trim()));
-  // (an error run and shown there already, with the interpreter's own lines about it, needs no note)
-  const saysError = (cell, e) => cell.out.textContent.includes(errorText(e).replace(/^SyntaxError: /, ""));
-  const dropNote = (cell) => { cell.note?.remove(); cell.note = null; };
+  // A cell's error as the last analysis found it (cell.problem, its list of errors), said over the cell's output and not
+  // in it, so never part of the document.
+  const clearProblem = (cell) => { cell.problem = null; cell.el.querySelector(".problem")?.remove(); };
+  // (an error of the text the cell had when it was last analyzed: nothing to say of another it has now, until undone)
+  const problemOf = (cell) => {
+    const code = kernel?.reactive?.submitted(cell.id);
+    return cell.problem && cell.type === "code" && (code === undefined || code === cell.ta.value) ? cell.problem.map(errorText).join("\n") : null;
+  };
+  function sayProblem(cell) {
+    if (opts.errorInOutput) return;
+    const said = problemOf(cell), was = cell.el.querySelector(".problem"), out = cell.out.firstChild;
+    // (its own run said it: the output is this error, with its fixes; the same output, not another drawn since)
+    const own = out && cell.errorRun?.out === out && cell.errorRun.errors === JSON.stringify(cell.problem);
+    if (said === null || own) { was?.remove(); return; }
+    // (a saved output that has this error, as the interpreter's own lines about it do: said once, only its fixes over it)
+    const text = [...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("");
+    const same = cell.problem.every((e) => text.includes(errorText(e).replace(/^SyntaxError: /, "")));
+    if (!same) cell.el.classList.toggle("stale", !!out);
+    if (was?.sbSaid === said && was.sbSame === same) return;
+    was?.remove();
+    const at = h("div", "problem");
+    Object.assign(at, { sbSaid: said, sbSame: same });
+    if (!same) at.appendChild(h("div")).textContent = said;
+    sayRename(cell, cell.problem, at);
+    if (at.firstChild) cell.out.before(at);
+  }
   function showStatus(cell, st) {
     const cls = cell.el.classList;
     // (a Run waiting behind another action: what the action before its own says (the one in flight: done; a reset after
@@ -1980,7 +1997,7 @@ export function createNotebook(root, opts = {}) {
       if (st.state === "stale" || st.state === "running" || st.state === "done") return;
       cell.waitingRun = false;
     }
-    dropNote(cell);
+    clearProblem(cell);
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
@@ -2012,56 +2029,60 @@ export function createNotebook(root, opts = {}) {
       if (cell.classicPrompt === "[*]") setPrompt(cell, st.why === "raised" ? cell.nBefore ?? "[ ]" : "[ ]");
       return;
     }
-    const held = st.state === "error" && holdsOutput(cell, st);
-    // (the error of code changed since, here or in another tab: not this code's, and nothing is known of this one yet)
-    if (held && kernel?.reactive?.submitted(cell.id) !== cell.ta.value) {
-      cls.remove("cancelled", "error");
-      markStale(cell);
+    if (st.state === "error" && cell.type !== "code") return; // (made Markdown while it was analyzed)
+    // (an error of a cell nobody ran just now: found by opening the notebook, or made or reported again by another cell's
+    // run. Only running a cell replaces its output (#2891): it stays, dimmed as stale, with the error said over it; as
+    // it is if it already is this error. Where nothing runs in this language (opts.cantRun), one just run too)
+    if (st.state === "error" && (opts.cantRun?.(mode) || (!st.submitted && !opts.errorInOutput))) {
+      cls.remove("cancelled");
+      cls.add("error");
+      cell.problem = st.errors;
       markEdited(cell);
       return;
     }
-    if (held) cell.out.after(cell.note = h("div", "out note"));
-    else {
-      forgetInteracts(cell.out);
-      cell.out.textContent = "";
-    }
-    const box = cell.note ?? cell.out;
+    forgetInteracts(cell.out);
+    cell.out.textContent = "";
     cell.time.textContent = "";
     freshen(cell);
-    if (!held) setPrompt(cell, "[ ]");
+    setPrompt(cell, "[ ]");
     if (st.state === "cancelled") {
       cls.remove("error");
       cls.add("cancelled");
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
-      diagnostic(box, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
+      diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
     } else if (st.state === "error") {
+      // (its output is now this error)
+      const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); };
       cls.remove("cancelled");
       cls.add("error");
       // a syntax error in a cell just run: the interpreter shows it (where, and in
       // its language's words); such a cell defines nothing, so running it is harmless.
       // (Not on a remote kernel: it runs only what a person's Run approved, through the gate, so the
       // analyzer's own message is shown, below, and nothing is sent.)
-      if (!held && st.submitted && st.errors.every((e) => e.kind === "syntax") && !kernel?.remote) {
-        execCell(cell, cell.ta.value).then(() => cls.add("error"));
+      if (st.submitted && st.errors.every((e) => e.kind === "syntax") && !kernel?.remote) {
+        execCell(cell, cell.ta.value).then(() => { cls.add("error"); ownError(); });
         markEdited(cell);
         return;
       }
-      for (const e of st.errors) if (!held || !saysError(cell, e)) diagnostic(box, () => errorText(e));
-      // the fix of a name several cells define: the later definitions get new names, in page order
-      const names = [...new Set(st.errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
-      if (names.length && opts.analyzer?.rename && !locked()) {
-        const bar = box.appendChild(h("div", "fixes"));
-        for (const n of names) {
-          const b = bar.appendChild(h("button", "", { textContent: `Rename the later definitions of ${n} (${n}_2, …)`, title: `Keep the meaning of the cells in page order: each cell below the first that defines ${n} defines ${n}_2, ${n}_3, …, and the cells below it read that one` }));
-          b.onclick = async () => {
-            b.disabled = true;
-            const r = await fixRedefinitions(n);
-            if (!r) { b.disabled = false; b.textContent = `Cannot rename ${n} automatically here: rename it by hand`; }
-          };
-        }
-      }
-      if (held && !box.firstChild) dropNote(cell);
+      for (const e of st.errors) diagnostic(cell, () => errorText(e));
+      sayRename(cell, st.errors, cell.out);
+      ownError();
       markEdited(cell);
+    }
+  }
+  function sayRename(cell, errors, into) {
+    // the fix of a name several cells define: the later definitions get new names, in page order
+    const names = [...new Set(errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
+    if (names.length && opts.analyzer?.rename && !locked()) {
+      const bar = into.appendChild(h("div", "fixes"));
+      for (const n of names) {
+        const b = bar.appendChild(h("button", "", { textContent: `Rename the later definitions of ${n} (${n}_2, …)`, title: `Keep the meaning of the cells in page order: each cell below the first that defines ${n} defines ${n}_2, ${n}_3, …, and the cells below it read that one` }));
+        b.onclick = async () => {
+          b.disabled = true;
+          const r = await fixRedefinitions(n);
+          if (!r) { b.disabled = false; b.textContent = `Cannot rename ${n} automatically here: rename it by hand`; }
+        };
+      }
     }
   }
   // Give `name` one defining cell, keeping the meaning of the cells in page
@@ -2144,6 +2165,7 @@ export function createNotebook(root, opts = {}) {
     const sub = reactive() && r ? r.submitted(cell.id) : undefined;
     // (or never ran, with code)
     cell.el.classList.toggle("edited", reactive() && cell.type === "code" && (sub !== undefined ? sub !== cell.ta.value : cell.ta.value.trim() !== ""));
+    if (cell.problem) sayProblem(cell);
   }
   // The page changed outside the scheduler (cells moved, deleted elsewhere, a document loaded).
   function reactiveSync() {
@@ -2911,14 +2933,13 @@ export function createNotebook(root, opts = {}) {
   function setType(cell, type) {
     // raw cells (nbformat's): text kept as it is, never run
     cell.type = type === "markdown" || type === "raw" ? type : "code";
-    dropNote(cell);
     cell.el.classList.toggle("markdown", cell.type === "markdown");
     cell.el.classList.toggle("raw", cell.type === "raw");
     cell.el.classList.remove("rendered");
     setPrompt(cell, cell.type !== "code" ? "" : "[ ]");
     cell.runb.title = cell.type === "markdown" ? "Show the text (Shift+Enter)" : cell.type === "raw" ? "Raw text: not run" : "Run (Shift+Enter)";
     cell.typeSel.value = cell.type;
-    if (cell.type !== "code") { forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; }
+    if (cell.type !== "code") { clearProblem(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; }
     // (a Markdown cell being written is blocks; one about to be shown rendered,
     // as a notebook's are when it opens, is not made blocks first)
     if (cell.type === "markdown") queueMicrotask(() => ensureBlocks(cell));
@@ -3069,6 +3090,7 @@ export function createNotebook(root, opts = {}) {
     });
     // A reader can precede its definition, so finish numbering before formatting any references.
     for (const span of cellsEl.querySelectorAll(".out > pre > .e")) span.sbRelabel?.();
+    for (const c of cells()) if (c.problem) sayProblem(c);
   }
   // Move to the next cell, making one at the end.
   function advance(cell) {
@@ -4096,12 +4118,12 @@ export function createNotebook(root, opts = {}) {
     // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
     if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
-    if (wasReactive && !reactive()) { for (const c of cells()) { dropNote(c); c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
+    if (wasReactive && !reactive()) { for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {
       // (an action in flight runs only in the language it began in: the cells it had queued won't run)
-      for (const c of cells()) { if (wasReactive) unqueue(c); c.held = true; }
+      if (wasReactive) for (const c of cells()) unqueue(c);
       kernel.reactive.reset();
       kernel.remoteGate?.documentReplaced();
     }
@@ -4338,7 +4360,7 @@ export function createNotebook(root, opts = {}) {
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
     setKernel(k, { stale = true } = {}) { if (k === kernel) return; bindKernel(k); relabel(); if (stale) for (const c of cells()) markStale(c); },
     /** The reactive notebook (design/reactive-notebook.md): on or off, and its budget (ms; Infinity: autorun, 0: lazy). */
-    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { dropNote(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
+    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
     get reactiveOn() { return reactive(); },
@@ -4583,6 +4605,8 @@ export function createNotebook(root, opts = {}) {
     get runOnly() { return !!opts.runOnly; },
     // outputs, for other places (a console's picture panel) and agents
     output: { text: appendText, display: appendDisplay, interact: renderInteract, forget: forgetInteracts, sink: areaSink },
+    /** Why a cell can't run (its syntax error, a cycle, a name defined twice), or null. */
+    problemOf,
     outputText, pictures, interacts, setInteract, saveOutputs, loadOutputs,
     destroy() {
       api.detach();

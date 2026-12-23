@@ -109,7 +109,7 @@ try {
     const kept = await wrong();
     said(!kept.length, `...and moving that cell leaves the saved output: ${J(kept)}`);
   }
-  // 2. a saved cell the parser can't read: opened, then the notebook saved by an edit elsewhere; the error is said under it
+  // 2. a saved cell the parser can't read: opened, then the notebook saved by an edit elsewhere; the error is said over it
   {
     const { act, wrong } = await notebook(["a = 3 ** 2", "b = 1"]);
     await act.type("c1", "b = 2");
@@ -131,12 +131,12 @@ try {
     said(ran === "42" && after === ran, `an output computed here survives the languages switched, its code unreadable: ${J([ran, after])}`);
     await t.ev(`(async () => { const c = ${cellJs("c0")}; await ${NB}.run(c); })()`, 60000);
     await t.until(`/unexpected/.test(${cellJs("c0")}.out.textContent)`, 20000).catch(() => {});
-    said(/unexpected/.test(await out()) && await t.ev(`!${cellJs("c0")}.el.querySelector(".out.note")`), `...until that cell runs: its own error, once: ${J(await out())}`);
+    said(/unexpected/.test(await out()) && await t.ev(`!${cellJs("c0")}.el.querySelector(".problem")`), `...until that cell runs: its own error, once: ${J(await out())}`);
     const own = await out();
     await t.ev(`(async () => { const nb = ${NB}; nb.flush(); await nb.saved(); })()`, 60000);
     await act.reload();
     await t.until(settled);
-    said(await out() === own && await t.ev(`!${cellJs("c0")}.el.querySelector(".out.note")`), `...and opened again, still once: ${J(await t.ev(`${cellJs("c0")}.el.innerText`))}`);
+    said(await out() === own && await t.ev(`!${cellJs("c0")}.el.querySelector(".problem")`), `...and opened again, still once: ${J(await t.ev(`${cellJs("c0")}.el.innerText`))}`);
   }
 
   // 3. random sequences

@@ -869,7 +869,7 @@ import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/d
 // (kept project writes older than MAX_AGE_MS removed at every load, whatever project the page opens: drafts.ts)
 setTimeout(() => { if (typeof indexedDB !== "undefined") void pageDrafts().expire(Date.now() - MAX_AGE_MS).catch(() => {}); }, 5000);
 import { createNotebook, esc } from "./notebook/notebook.js";
-import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
+import { anchorOf, restoreAnchor, restoreFraction } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
 import { DOC_INDEX, DOC_UPSTREAM, STATUS_WORDS, docHead, docStatus, docWords, entryExamples, findArea, prepareIndex, prepareUpstream, requestUrl, searchIndexes, searchWithUpstream } from "./docsearch.ts";
 // (first-party active-user counts, signed-out browsers: after the first idle callback, through consent.ts)
@@ -2165,7 +2165,7 @@ const readImageFile = async (path) => {
   return r?.content instanceof Uint8Array ? r.content : null;
 };
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages(),
-  notes: true, cantRun: (m) => !!octaveRefusal(m),
+  cantRun: (m) => !!octaveRefusal(m),
   refuseRun: () => {
     const why = octaveRefusal(nb.mode), bar = $("#octave-refused");
     if (why && bar.textContent !== why) bar.textContent = why;
@@ -2198,10 +2198,7 @@ function restoreNotebookView(view) {
   if (selected) nb.select(selected);
   const at = cs.findIndex((c) => c.id === view.cell);
   if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
-  else if (Number.isFinite(view.frac)) {
-    const max = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-    scrollTo(0, Math.max(0, Math.min(1, view.frac)) * max);
-  }
+  else if (Number.isFinite(view.frac)) restoreFraction(nb, view.frac);
 }
 addEventListener("scroll", () => notebookView?.changed(), { passive: true });
 nb.on("active", () => notebookView?.changed());
@@ -5632,10 +5629,10 @@ const tools = [
   },
   {
     name: "read_notebook",
-    description: "Return the notebook's cells as JSON: code cells with id, output and reactive prompt number (n), and Markdown or raw text cells. A code cell with an error now, whose output is a saved one from before it, has error too.",
+    description: "Return the notebook's cells as JSON: code cells with id, output, reactive prompt number (n) and, for one that can't run, its error (its output may then be from before), and Markdown or raw text cells.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(c.note ? { error: nb.outputText(c.note) } : {}) })) }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(nb.problemOf(c) ? { error: nb.problemOf(c) } : {}) })) }) }] };
     },
   },
   {

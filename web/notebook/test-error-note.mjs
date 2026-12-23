@@ -1,6 +1,6 @@
 // ci: web-browser/notebook order=252
-// An error found without running a cell, in a note under its saved output (web/notebook/notebook.js, opts.notes): whatever
-// reads the cell has the error too: an agent's read_notebook, the PDF for Gradescope; and a second tab's note goes when
+// An error found without running a cell, said over its saved output (web/notebook/notebook.js, sayProblem): whatever
+// reads the cell has the error too: an agent's read_notebook, the PDF for Gradescope; and it goes from a second tab when
 // the first tab mends the cell. Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/notebook/test-error-note.mjs
 import { browser } from "../board/test-board-journal-lib.mjs";
@@ -33,7 +33,7 @@ try {
   await open(t2);
 
   const got = await read(t), x = got.find((c) => c.id === "x"), z = got.find((c) => c.id === "z");
-  said(/SyntaxError/.test(x.error ?? x.output), `read_notebook gives the error: ${J(x)}`);
+  said(/SyntaxError/.test(x.error), `read_notebook gives the error: ${J(x)}`);
   said(/SAVED-x/.test(x.output) && !("error" in z), `...beside the saved output, and none for a cell without: ${J([x.output, z])}`);
 
   // (the PDF's pages, as they are given to print)
@@ -49,15 +49,15 @@ try {
   said(/SAVED-x/.test(pdf) && /SyntaxError/.test(pdf), `the PDF for Gradescope has both: ${J(pdf)}`);
 
   // the first tab mends both cells: x's new output is another, y's the same as was saved
-  const notes = `[...document.querySelectorAll("#cells .out.note")].map((e) => e.textContent)`;
-  said((await t2.ev(notes)).length === 2, `the second tab has both notes: ${J(await t2.ev(notes))}`);
+  const notes = `[...document.querySelectorAll("#cells .problem")].map((e) => e.textContent)`;
+  said((await t2.ev(notes)).length === 2, `the second tab says both errors: ${J(await t2.ev(notes))}`);
   await t.until(`${NB}.kernel.ready === true`, 60000);
   for (const [id, code, want] of [["x", "print('NEW-x')", "NEW-x"], ["y", "print('SAVED-y')", "SAVED-y"]]) {
     await t.ev(`(async () => { const c = ${cell(id)}; ${NB}.setInput(c, ${J(code)}); await ${NB}.run(c); ${NB}.flush(); await ${NB}.saved(); })()`, 60000);
     await t2.until(`${cell(id)}.ta.value === ${J(code)} && ${cell(id)}.out.textContent.includes(${J(want)})`, 20000).catch(() => {});
     const c = (await read(t2)).find((c) => c.id === id);
-    said(c.code === code && c.output.includes(want) && !c.error && !(await t2.ev(`!!${cell(id)}.el.querySelector(".out.note")`)), `the second tab, ${id} mended and run in the first: no note: ${J(c)}`);
+    said(c.code === code && c.output.includes(want) && !c.error && !(await t2.ev(`!!${cell(id)}.el.querySelector(".problem")`)), `the second tab, ${id} mended and run in the first: no error said: ${J(c)}`);
   }
 } finally { await br.close(); }
-console.log(fails.length ? `${fails.length} FAILED` : "ok: an error's note is read with its output, and goes when the cell is mended");
+console.log(fails.length ? `${fails.length} FAILED` : "ok: an error said over an output is read with it, and goes when the cell is mended");
 process.exit(fails.length ? 1 : 0);

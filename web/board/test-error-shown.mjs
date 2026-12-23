@@ -1,7 +1,7 @@
 // ci: web-browser/board-b order=71
 // A board shows a code item's output element alone, so an error found without running the item (a cycle an edit made, code
 // the parser refuses) is drawn there, in place of a saved preview: in the item, whole; in print; in outputs(). It is never
-// in the note a notebook puts under a saved output (web/notebook/notebook.js, opts.notes).
+// in the line a notebook puts over a saved output (web/notebook/notebook.js, opts.errorInOutput).
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/board/test-error-shown.mjs
 import { browser } from "./test-board-journal-lib.mjs";

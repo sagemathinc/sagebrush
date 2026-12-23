@@ -20,7 +20,7 @@
    "owner": "phase-4",
    "role": "board"
   },
-  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(c.note ? { error: nb.outputText(c.note) } : {}) })) }) }] }; #0": {
+  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(nb.problemOf(c) ? { error: nb.problemOf(c) } : {}) })) }) }] }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -57,6 +57,18 @@
    "role": "host"
   },
   "web/notebook/notebook.js :: markStale :: if (cell.type !== \"code\" || (!cell.out.childNodes.length && !ran)) return; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: sayProblem :: const said = problemOf(cell), was = cell.el.querySelector(\".problem\"), out = cell.out.firstChild; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: sayProblem :: const text = [...cell.out.querySelectorAll(\":scope > pre\")].map((p) => p.textContent).join(\"\"); #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: ownError :: const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); }; #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -120,7 +132,7 @@
    "owner": "phase-4",
    "role": "print"
   },
-  "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of [...c.out.children, ...(c.note?.children ?? [])] as HTMLElement[]) { #0": {
+  "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) { #0": {
    "owner": "phase-4",
    "role": "print"
   },
@@ -142,18 +154,6 @@
   },
   "web/notebook-console.ts :: pictures :: interact(spec: object) { const box = pictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
    "owner": "phase-3",
-   "role": "host"
-  },
-  "web/notebook/notebook.js :: holdsOutput :: const holdsOutput = (cell, st) => !!opts.notes && (!!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id)) #0": {
-   "owner": "phase-2",
-   "role": "host"
-  },
-  "web/notebook/notebook.js :: holdsOutput :: && cell.out.textContent.trim() !== st.errors.map(errorText).join(\"\\n\").trim())); #0": {
-   "owner": "phase-2",
-   "role": "host"
-  },
-  "web/notebook/notebook.js :: saysError :: const saysError = (cell, e) => cell.out.textContent.includes(errorText(e).replace(/^SyntaxError: /, \"\")); #0": {
-   "owner": "phase-2",
    "role": "host"
   }
  },
