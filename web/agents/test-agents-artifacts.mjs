@@ -1674,12 +1674,9 @@ try {
     const code = `document.querySelector('${PANE} textarea.code-edit, ${PANE} pre.code-view')`;
     const open = `document.querySelector('${HEAD} a.open-full')`;
     await until(`document.querySelector('${PANE} .file-path')?.firstChild?.textContent.trim() === ${JSON.stringify(path)}`);
-    if (LATEX) await until(`!!${frame}?.contentDocument?.querySelector('.tex-page') && ${open}?.hidden === false`);
-    else {
-      await until(`!!${code}`);
-      // The head's file lookup is separate from the source view, and nothing marks its end: watch for a link that shows late.
-      await until(`${open}?.hidden === false`, 3000).catch(() => {});
-    }
+    await until(LATEX ? `!!${frame}?.contentDocument?.querySelector('.tex-page')` : `!!${code}`);
+    // The head's file lookup is separate from the pane's view.
+    await until(`${open}?.hidden === false`).catch(() => {});
     const got = await ev(`(() => {
       const f = ${frame}, c = ${code}, a = ${open};
       return { editor: !!document.querySelector('${PANE} .tex-embed') || !!f?.contentDocument?.querySelector('.tex-page'),
@@ -1688,8 +1685,23 @@ try {
     const asked = requested.slice(before).some((u) => u.includes("sagebrush-latex.js"));
     if (LATEX) ok(got.editor && got.text === undefined && asked && got.hidden === false && /^\/\?tex=[^&]+$/.test(got.href) && got.src === got.href + "&latex=1&embed=1",
       "a .tex artifact opens in the framed editor and Open in Sagebrush targets the same file", { got, asked });
-    else ok(!got.editor && !got.src && got.text === source && got.hidden && got.href === null && !asked,
-      "without LaTeX a .tex artifact shows its source, with no Open link to the unavailable editor and no LaTeX request", { got, asked });
+    else {
+      ok(!got.editor && !got.src && got.text === source && got.hidden === false && /^\/\?code=[^&]+$/.test(got.href) && !asked,
+        "without LaTeX a .tex artifact shows its source, Open in Sagebrush goes to its source's own page, and no LaTeX is requested", { got, asked });
+      // (that page, in a tab of its own, as the link opens it)
+      const { targetId } = await send("Target.createTarget", { url: site + got.href }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      const there = () => new Promise((r) => {
+        waiting.set(++n, (x) => r(x?.result?.value ?? null));
+        cdp.send(JSON.stringify({ id: n, sessionId, method: "Runtime.evaluate", params: { returnByValue: true, expression: `({ name: document.querySelector(".code-name")?.textContent, text: document.querySelector(".code-src")?.textContent })` } }));
+      });
+      let page = null;
+      for (const end = Date.now() + 20000; Date.now() < end && page?.text?.trim() !== source.trim(); await sleep(200)) page = await there();
+      await send("Target.closeTarget", { targetId });
+      ok(page?.name === "paper.tex" && page.text?.trim() === source.trim(), "…and that page shows the file", page);
+      // (nor do the scripts that give an agent files' links, here and on the notebook page, know the editor's address)
+      const dead = ["sagebrush-agent.js", join("agents", "agents.js")].filter((f) => readFileSync(join(here, "..", "dist", f), "utf8").includes("/?tex="));
+      ok(dead.length === 0, "…and an agent's links in a site without LaTeX never go to the editor", { dead });
+    }
   }
 
   // ======================================================================== LaTeX: the editor's own page, framed (embed)

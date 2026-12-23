@@ -12,6 +12,8 @@ export interface ComposerHooks {
   /** which turn Stop would stop now: a word that is another one once that turn has ended or another chat is shown */
   turn(): string;
   render(src: string): string;
+  /** the text being written, highlighted (escaped HTML): Markdown's by default */
+  highlight?(src: string): string;
   typeset(el: Element): void;
   /** after every change of the text the person makes (not one set by the page) */
   changed?(value: string): void;
@@ -38,6 +40,7 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   const primary = () => h.submit(running ? (steer ? "steer" : nowFirst ? "sent" : "queued") : "sent");
   const editor = new BlockEditor("", {
     render: h.render,
+    ...(h.highlight ? { highlight: h.highlight } : {}),
     typeset: h.typeset,
     placeholder: "Message Claude…",
     keepEmpty: true,
@@ -152,3 +155,6 @@ function keysShown(v: string) {
 
 /** The chat's Stop, named after the agent (the notebook has a Stop of its own). */
 export const stopLabel = (agent: string) => `Stop ${agent}`;
+/** The Agents page's next UI (the prototype's): the button says just "Stop", and which agent it stops is in its
+ *  tooltip (William, Dec 19: a long model name made it huge). */
+export const stopTitle = (agent: string) => `Stop ${agent}`;
