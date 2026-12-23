@@ -1805,7 +1805,14 @@ generator accepts MPL-2.0 for the app only (decided: fine for the app, as are
 the AppImage's LGPL system libraries; README.md's table says which
 distribution contains what). The app uses the platform's web
 view; the Linux AppImage also bundles the build system's shared libraries
-(GTK, WebKitGTK, ..., LGPL), which that file does not list.
+(GTK, WebKitGTK, ..., LGPL), which that file does not list. The AppImage
+begins with the AppImage runtime, type2-runtime 20251108 (MIT, Copyright (c)
+2004-23 probonopd), used unmodified: a static program that contains musl,
+squashfuse, zstd, zlib and mimalloc, and libfuse 3.15.0, which is LGPL-2.1.
+Its source and build scripts are
+https://github.com/AppImage/type2-runtime/tree/20251108. The tools that only
+build the AppImage (linuxdeploy, its AppImage plugin and appimagetool, all MIT)
+are not in it.
 
 ### Plotly.js 3.1.0 (MIT)
 
