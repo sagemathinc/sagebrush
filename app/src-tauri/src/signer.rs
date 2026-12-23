@@ -215,34 +215,110 @@ pub fn opened_this_session() -> bool {
     OPENED.load(Ordering::SeqCst)
 }
 
-/// One checked attempt at removing the signer window's data folder: Some(true) if it's gone (or wasn't there),
-/// Some(false) if it's still there after a remove that failed (a file held open), None if it may not be removed: the
-/// fixed child of `data` must be a real folder (no symlink) no one else may write, with the same owner as `data`,
-/// itself a real folder no one else may write.  Anything else is left alone.
-fn remove_once(data: &std::path::Path) -> Option<bool> {
+/// One checked attempt at removing the signer window's data folder.
+#[derive(Debug)]
+enum Try {
+    /// It's gone (or wasn't there).
+    Gone,
+    /// It's still there after a remove that failed (a file held open): the remove's error.
+    Held(std::io::Error),
+    /// It may not be removed: the fixed child of `data` must be a real folder (no symlink) no one else may write, with
+    /// the same owner as `data`, itself a real folder no one else may write.  Anything else is left alone.
+    Refused,
+}
+fn remove_once(data: &std::path::Path) -> Try {
     let f = data_folder(data);
-    let d = std::fs::symlink_metadata(data).ok()?;
-    if !private_folder(&d) {
-        return None;
-    }
+    let d = match std::fs::symlink_metadata(data) {
+        Ok(d) if private_folder(&d) => d,
+        _ => return Try::Refused,
+    };
     match std::fs::symlink_metadata(&f) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(true),
-        Ok(m) if private_folder(&m) && owner(&m) == owner(&d) => Some(std::fs::remove_dir_all(&f).is_ok() || matches!(std::fs::symlink_metadata(&f), Err(e) if e.kind() == std::io::ErrorKind::NotFound)),
-        _ => None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Try::Gone,
+        Ok(m) if private_folder(&m) && owner(&m) == owner(&d) => match std::fs::remove_dir_all(&f) {
+            Ok(()) => Try::Gone,
+            Err(_) if matches!(std::fs::symlink_metadata(&f), Err(e) if e.kind() == std::io::ErrorKind::NotFound) => Try::Gone,
+            Err(e) => Try::Held(e),
+        },
+        _ => Try::Refused,
     }
+}
+
+/// Why a file can't be opened for this program alone, as Windows' error code: 32 (sharing violation) is something
+/// holding it open, 5 (access denied) a file already deleted but still held, or one this user may not open.  None if
+/// it can be.  Elsewhere an open file doesn't stop a remove: always None.
+#[cfg(windows)]
+fn not_alone(p: &std::path::Path) -> Option<i32> {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().read(true).share_mode(0).open(p).err().map(|e| e.raw_os_error().unwrap_or(-1))
+}
+#[cfg(not(windows))]
+fn not_alone(_: &std::path::Path) -> Option<i32> {
+    None
+}
+/// What the folder still holds, for the log only (nothing is decided by it): the remove's error and, on Windows, the
+/// web view's own lock file (Chromium's browser process is known to hold `lockfile` in its folder while it runs: a held
+/// one points at the approvals window's own process) and the files that can't be opened alone (how many, the first
+/// three by name; at most LOOK_AT entries looked at, no link followed).
+fn why_left(data: &std::path::Path, e: &std::io::Error) -> String {
+    const LOOK_AT: usize = 5000;
+    let mut why = e.raw_os_error().map_or_else(|| format!("error {:?}", e.kind()), |c| format!("error {c}"));
+    if !cfg!(windows) {
+        return why;
+    }
+    let root = data_folder(data);
+    let lock = root.join("EBWebView").join("lockfile");
+    let mut lock_is = "not there".to_string();
+    let (mut dirs, mut names, mut count, mut seen, mut more) = (vec![root.clone()], Vec::new(), 0usize, 0usize, false);
+    'look: while let Some(d) = dirs.pop() {
+        for x in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            if seen == LOOK_AT {
+                more = true;
+                break 'look;
+            }
+            seen += 1;
+            let (p, t) = (x.path(), x.file_type());
+            if t.as_ref().is_ok_and(|t| t.is_dir()) {
+                dirs.push(p);
+            } else if t.is_ok_and(|t| t.is_file()) {
+                let c = not_alone(&p);
+                if p == lock {
+                    lock_is = match c {
+                        None => "there, not held".into(),
+                        Some(32) => "held".into(),
+                        Some(c) => format!("error {c}"),
+                    };
+                }
+                if let Some(c) = c {
+                    count += 1;
+                    if names.len() < 3 {
+                        names.push(format!("{} ({c})", p.strip_prefix(&root).unwrap_or(&p).display()));
+                    }
+                }
+            }
+        }
+    }
+    let first = if more { "the first " } else { "" };
+    why += &format!("; the web view's lock file: {lock_is}; files not free: {count} of {first}{seen} entries");
+    if !names.is_empty() {
+        why += &format!(": {}", names.join(", "));
+    }
+    why
 }
 
 /// The signer window's data folder removed: true if it's gone.  Tried once, then, until the monotonic deadline `within`
 /// (if any), again every 100 ms, each try re-checking everything remove_once checks (a check that fails ends it: a
-/// failed remove never loosens a check).
+/// failed remove never loosens a check).  Still there at the deadline: why, in the log (why_left).
 pub fn remove_data_folder_within(data: &std::path::Path, within: std::time::Duration) -> bool {
     let deadline = std::time::Instant::now() + within;
     loop {
         match remove_once(data) {
-            Some(true) => return true,
-            None => return false,
-            Some(false) if std::time::Instant::now() >= deadline => return false,
-            Some(false) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Try::Gone => return true,
+            Try::Refused => return false,
+            Try::Held(e) if std::time::Instant::now() >= deadline => {
+                eprintln!("[signer] data folder left: {}", why_left(data, &e));
+                return false;
+            }
+            Try::Held(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
     }
 }
@@ -380,11 +456,11 @@ impl Startup {
 pub fn startup_cleanup(data: &std::path::Path) -> Startup {
     let there = std::fs::symlink_metadata(data_folder(data)).is_ok();
     match remove_once(data) {
-        Some(true) if there => Startup::Removed,
-        Some(true) => Startup::Absent,
-        Some(false) => Startup::Kept,
-        None if !there => Startup::Absent,
-        None => Startup::Refused,
+        Try::Gone if there => Startup::Removed,
+        Try::Gone => Startup::Absent,
+        Try::Held(_) => Startup::Kept,
+        Try::Refused if !there => Startup::Absent,
+        Try::Refused => Startup::Refused,
     }
 }
 
@@ -950,6 +1026,37 @@ mod tests {
         assert_eq!(startup_cleanup(&data), Startup::Removed);
         assert!(!data.join("signer-webview").exists());
         assert_eq!(Startup::Removed.code(), "removed");
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    // (Windows: a file held open keeps the folder, and the log line says which and why; let go, the next launch's
+    // cleanup removes it.  Elsewhere an open file doesn't stop a remove.)
+    #[test]
+    fn a_folder_that_is_left_says_why_and_the_next_launch_removes_it() {
+        let data = temp();
+        let web = data.join("signer-webview/EBWebView");
+        std::fs::create_dir_all(web.join("Default")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(data.join("signer-webview"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        std::fs::write(web.join("Default/free"), b"x").unwrap();
+        let e = std::io::Error::from_raw_os_error(32);
+        #[cfg(not(windows))]
+        assert_eq!(why_left(&data, &e), "error 32");
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            assert_eq!(why_left(&data, &e), "error 32; the web view's lock file: not there; files not free: 0 of 3 entries");
+            let held = std::fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(web.join("lockfile")).unwrap();
+            assert!(!remove_data_folder(&data), "held: kept");
+            assert_eq!(startup_cleanup(&data), Startup::Kept);
+            let why = why_left(&data, &e);
+            assert!(why.contains("lock file: held; files not free: 1 of ") && why.ends_with("lockfile (32)"), "{why}");
+            drop(held);
+        }
+        assert_eq!(startup_cleanup(&data), Startup::Removed);
         std::fs::remove_dir_all(&data).unwrap();
     }
 
