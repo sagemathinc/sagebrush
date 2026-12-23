@@ -1,0 +1,339 @@
+"""arrayInd(), kronecker() and %x%, embed(), max.col() and rapply(), as R 4.5.3 gives them (rill-tests/everyday/
+test_6.R, R as a black box; the manual's pages of those names).  Loaded at the first call of one.
+
+- arrayInd(ind, .dim) is an integer matrix, a row for each position in ind and a column for each extent; useNames = TRUE
+  names the rows by .dimnames' first element and the columns by its names, row and col, or dim1, dim2, ...
+- kronecker(X, Y, FUN) puts FUN of each element of X and all of Y in X's element's place; a value without extents counts
+  as an array of one, and the one with fewer gets extents of 1.  FUN is called once, as outer() calls it.
+- embed(x, dimension) has x's rows from the dimension-th on, each beside the ones before it, the latest first.
+- max.col(m) is each row's column of its largest element, NA for a row with one missing.
+- rapply(object, f, classes, deflt, how) calls f for the elements of a nested list that aren't lists and are of one of
+  classes; the others become deflt, or stay with how = "replace".  A NULL inside is never given to f: it is an empty
+  list with how = "list".
+Refused: max.col() with ties.method "random", the default, of a row with a tie (R draws a random number there), embed()
+with a dimension that isn't whole, and values of a class where R would look for a method.
+
+Memory (design §8.5): each reserves its result before it builds it.
+"""
+
+import math
+
+from . import mem
+from .apply import _invoke
+from .eval import PLAIN, Callback, Caught, NotSupported, RError
+from .formula import class_of
+from .frames import is_df, nrow_of
+from .onneed import flag, needed, on_need, value
+from .values import MISSING, NULL, PLAIN_ATTRS, RBuiltin, RClosure, RList, RVector, chr_, int_
+
+NUMBERS = ("logical", "integer", "double")
+# (rapply() of lists nested deeper is refused)
+DEEPEST = 100
+
+
+def _choice(v, choices):
+    """match.arg(v, choices), choices the formal's default."""
+    if v is NULL:
+        return choices[0]
+    if not isinstance(v, RVector) or v.type != "character":
+        raise RError("'arg' must be NULL or a character vector", PLAIN)
+    if tuple(v.data) == choices:
+        return choices[0]
+    if len(v.data) != 1:
+        raise RError("'arg' must be of length 1", PLAIN)
+    found = [c for c in choices if v.data[0] and c.startswith(v.data[0])]
+    if v.data[0] in found:
+        return v.data[0]
+    if len(found) != 1:
+        raise RError("'arg' should be one of %s" % ", ".join("\u201c%s\u201d" % c for c in choices), PLAIN)
+    return found[0]
+
+
+def _plain_dim(x):
+    return list(x.attrs["dim"].data) if x.attrs and "dim" in x.attrs else None
+
+
+# ---------------------------------------------------------------- arrayInd
+
+def _numbers(v, what, call):
+    if v is NULL:
+        return []
+    if isinstance(v, RVector) and v.type == "character":
+        raise RError("non-numeric argument to binary operator", PLAIN)
+    if not isinstance(v, RVector) or v.type not in NUMBERS or v.attrs and "class" in v.attrs:
+        raise NotSupported("arrayInd() with this %s" % what)
+    return v.data
+
+
+def _divided(a, b):
+    """(a %/% b, a %% b), None for what R has as NA or NaN there or an infinity."""
+    if a is None or b is None or a != a or b != b or b == 0 or abs(a) == math.inf or abs(b) == math.inf:
+        return None, None
+    return divmod(a, b)
+
+
+def _array_ind(sess, call, args):
+    given = dict(args)
+    ind = _numbers((yield from needed(given, "ind", "arrayInd", call)), "ind", call)
+    dim = _numbers((yield from needed(given, ".dim", "arrayInd", call)), ".dim", call)
+    names = yield from flag(call, given, "useNames", "arrayInd", False)
+    n, k = len(ind), len(dim)
+    with mem.reserve(n * k, "integer", (2 * n, "double")):
+        # (an infinity counts as missing from the first division on, as its remainder is NaN)
+        rest = [None if e is None else e - 1 for e in ind]
+        data = []
+        for j, d in enumerate(dim):
+            pairs = [_divided(e, d) for e in rest]
+            data += [None if r is None else 1 + int(r) for _, r in pairs]
+            rest = [q for q, _ in pairs]
+        attrs = {"dim": int_([n, k])}
+        if names:
+            dn = (yield from value(given[".dimnames"], "arrayInd")) if ".dimnames" in given else NULL
+            if not k or dn is not NULL and (not isinstance(dn, RList) or len(dn.data) != k):
+                raise NotSupported("arrayInd(useNames = TRUE) with this .dimnames or .dim")
+            rows = NULL
+            if dn is not NULL and dn.data[0] is not NULL:
+                first = dn.data[0]
+                if not isinstance(first, RVector) or first.type != "character" or len(first.data) != dim[0]:
+                    raise NotSupported("arrayInd(useNames = TRUE) with this .dimnames")
+                with mem.reserve(n, "character"):
+                    rows = chr_([None if i is None else first.data[i - 1] for i in data[:n]])
+            columns = dn.attrs["names"].data if dn is not NULL and dn.attrs and "names" in dn.attrs else \
+                ["row", "col"] if k == 2 else ["dim%d" % (i + 1) for i in range(k)]
+            attrs["dimnames"] = RList([rows, chr_(columns)])
+        return RVector("integer", data, attrs)
+
+
+# ---------------------------------------------------------------- kronecker
+
+def _operand(given, formal, call, name):
+    """An operand's value; an error in kronecker()'s first is reported as by R's look for its method (not in %x%'s)."""
+    if given.get(formal, MISSING) is MISSING:
+        raise RError('argument "%s" is missing, with no default' % formal, call)
+    v = yield Callback.catching(given[formal]) if name == "kronecker" and formal == "X" else given[formal]
+    if isinstance(v, Caught):
+        raise RError("error in evaluating the argument '%s' in selecting a method for function 'kronecker': %s" % (
+            formal, v.message), PLAIN)
+    if v is NULL:
+        raise RError("attempt to set an attribute on NULL", PLAIN)
+    if not isinstance(v, RVector) or v.attrs and v.attrs.keys() - PLAIN_ATTRS:
+        raise NotSupported("kronecker() of this kind of value")
+    return v
+
+
+def _extents(x, rank):
+    dim = _plain_dim(x) or [len(x.data)]
+    return dim + [1] * (rank - len(dim))
+
+
+def _labels(x, rank):
+    """x's names along each of rank extents, None for the ones without any; None when it has no names at all."""
+    if x.attrs and "dim" in x.attrs:
+        dn = x.attrs.get("dimnames")
+        if dn is None:
+            return None
+        out = [None if v is NULL else v.data for v in dn.data]
+    elif x.attrs and "names" in x.attrs:
+        out = [x.attrs["names"].data]
+    else:
+        return None
+    return out + [None] * (rank - len(out))
+
+
+def _kronecker(sess, call, args, name="kronecker"):
+    given = {k: v for k, v in args if k in ("X", "Y", "FUN", "make.dimnames")}
+    extra = [(k, v) for k, v in args if k not in given]
+    x = yield from _operand(given, "X", call, name)
+    y = yield from _operand(given, "Y", call, name)
+    fun = (yield given["FUN"]) if "FUN" in given else chr_(["*"])
+    if fun is NULL:
+        raise RError("object 'FUN' of mode 'function' was not found", PLAIN)
+    label = yield from flag(call, given, "make.dimnames", "kronecker", False)
+    rank = max(len(_plain_dim(v) or [0]) for v in (x, y))
+    dx, dy = _extents(x, rank), _extents(y, rank)
+    nx, ny = len(x.data), len(y.data)
+    # (FUN sees a vector's names, not a matrix's extents or its names, R 4.5.3)
+    bare = [RVector(v.type, v.data) if v.attrs and "dim" in v.attrs else v for v in (x, y)]
+    if isinstance(fun, RClosure):
+        r = yield from _all_pairs(fun, *bare, extra)
+    else:
+        r = yield _invoke(RBuiltin("outer"), [("X", bare[0]), ("Y", bare[1]), ("FUN", fun)], extra)
+    if not isinstance(r, RVector) or r.attrs and r.attrs.keys() - PLAIN_ATTRS or len(r.data) != nx * ny:
+        raise NotSupported("kronecker() with these results of FUN")
+    with mem.reserve(nx * ny, r.type, (2 * nx * ny, "integer")):
+        # (the place in outer()'s matrix of each element of the result, extent by extent)
+        at, sx, sy = [0], 1, nx
+        for a, b in zip(dx, dy):
+            at = [p + i * sx + j * sy for i in range(a) for j in range(b) for p in at]
+            sx, sy = sx * a, sy * b
+        data = r.data
+        attrs = {"dim": int_([a * b for a, b in zip(dx, dy)])}
+        data = [data[p] for p in at]
+        if label:
+            lx, ly = _labels(x, rank), _labels(y, rank)
+            if lx or ly:
+                none = [None] * rank
+                sides = zip(lx or none, dx, ly or none, dy)
+                attrs["dimnames"] = RList([_pairs(u, a, v, b) for u, a, v, b in sides])
+        return RVector(r.type, data, attrs)
+
+
+def _all_pairs(f, x, y, extra):
+    """f, a function of the user's, of every element of x with every one of y, as outer() calls it: once."""
+    nx, ny = len(x.data), len(y.data)
+    named = [len(v.data) and v.attrs and v.attrs.get("names") for v in (x, y)]
+    with mem.reserve(nx * ny, x.type, (nx * ny, y.type), *[(nx * ny, "character") for v in named if v]):
+        def whole(v, names, spread):
+            return RVector(v.type, spread(v.data), {"names": chr_(spread(names.data))} if names else None)
+        r = yield _invoke(f, [(None, whole(x, named[0], lambda d: list(d) * ny)),
+                              (None, whole(y, named[1], lambda d: [e for e in d for _ in range(nx)]))], extra)
+    if r is NULL:
+        raise RError("attempt to set an attribute on NULL", PLAIN)
+    if isinstance(r, RVector) and len(r.data) != nx * ny:
+        raise RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r.data)), PLAIN)
+    return r
+
+
+def _pairs(u, a, v, b):
+    """The names "u:v" along one extent, a missing side's empty."""
+    u, v = u or [""] * a, v or [""] * b
+    if None in u or None in v:
+        raise NotSupported("kronecker(make.dimnames = TRUE) with a name that is NA")
+    with mem.reserve(a * b, "character", extra_bytes=4 * (b * sum(map(len, u)) + a * sum(map(len, v)) + a * b)):
+        return chr_(["%s:%s" % (i, j) for i in u for j in v])
+
+
+# ---------------------------------------------------------------- embed
+
+def _embed(sess, call, args):
+    given = dict(args)
+    x = yield from needed(given, "x", "embed", call, own=True)
+    dim = _plain_dim(x) if isinstance(x, (RVector, RList)) else None
+    if not isinstance(x, (RVector, RList)) or (x.attrs and x.attrs.keys() - PLAIN_ATTRS if dim is None else
+                                               len(dim) != 2):
+        if dim is not None and len(dim) == 1:
+            raise NotSupported("embed() of an array of one dimension")
+        raise RError("'x' is not a vector or matrix", call)
+    if isinstance(x, RList) or x.attrs and x.attrs.keys() - PLAIN_ATTRS:
+        raise NotSupported("embed() of a list or of this kind of matrix")
+    n, m = dim or (len(x.data), 1)
+    k = 1
+    if "dimension" in given:
+        v = yield from value(given["dimension"], "embed")
+        if v is not NULL and (not isinstance(v, RVector) or v.type not in NUMBERS or v.attrs):
+            raise NotSupported("embed() with this dimension")
+        if v is not NULL and len(v.data) > 1:
+            raise RError("'length = %d' in coercion to 'logical(1)'" % len(v.data), call)
+        k = v.data[0] if v is not NULL and v.data else None
+        if k is None or k != k:
+            raise RError("missing value where TRUE/FALSE needed", call)
+    if n < k or k < 1:
+        raise RError("wrong embedding dimension", call)
+    if k != int(k):
+        raise NotSupported("embed() with a dimension that isn't a whole number")
+    k = int(k)
+    rows = n - k + 1
+    with mem.reserve(rows * m * k, x.type):
+        data = []
+        for lag in range(k - 1, -1, -1):
+            for j in range(m):
+                data += x.data[j * n + lag:j * n + lag + rows]
+        return RVector(x.type, data, {"dim": int_([rows, m * k])})
+
+
+# ---------------------------------------------------------------- max.col
+
+def _max_col(sess, call, args):
+    given = dict(args)
+    ties = _choice((yield from value(given["ties.method"], "max.col")) if "ties.method" in given else NULL,
+                   ("random", "first", "last"))
+    m = yield from needed(given, "m", "max.col", call)
+    if is_df(m):
+        n, columns = nrow_of(m), m.data
+        if any(not isinstance(c, RVector) or c.type not in NUMBERS or c.attrs for c in columns):
+            raise NotSupported("max.col() of a data frame with columns that aren't plain numbers")
+        columns = [c.data for c in columns]
+    else:
+        if m is NULL:
+            raise RError("'data' must be of a vector type, was 'NULL'", call)
+        if not isinstance(m, RVector) or m.type not in NUMBERS or m.attrs and m.attrs.keys() - PLAIN_ATTRS:
+            raise NotSupported("max.col() of this kind of value")
+        dim = _plain_dim(m)
+        n, k = dim if dim is not None and len(dim) == 2 else (len(m.data), 1)
+        columns = [m.data[j * n:(j + 1) * n] for j in range(k)]
+    with mem.reserve(n, "integer", (n * len(columns), "double")):
+        if not columns:
+            return RVector("integer", [None] * n)
+        return RVector("integer", [_largest(row, ties) for row in zip(*columns)])
+
+
+def _largest(row, ties):
+    """The place of row's largest element, from 1; None where one is missing."""
+    if any(e is None or e != e for e in row):
+        return None
+    top = max(row)
+    if ties == "last":
+        return len(row) - row[::-1].index(top)
+    at = row.index(top)
+    if ties == "random" and len(row) > 1:
+        # (?max.col: elements within 1e-5 of the row's largest finite magnitude are tied; within twice that here, so no
+        # doubtful one is decided)
+        near = 2e-5 * max((abs(e) for e in row if abs(e) != math.inf), default=0)
+        if sum(e == top or top - e <= near for e in row) > 1:
+            raise NotSupported('max.col() of a row with a tie by random choice (ties.method "first" and "last" work)')
+    return at + 1
+
+
+# ---------------------------------------------------------------- rapply
+
+def _rapply(sess, call, args):
+    formals = ("object", "f", "classes", "deflt", "how")
+    given = {k: v for k, v in args if k in formals}
+    extra = [(k, v) for k, v in args if k not in formals]
+    how = _choice((yield from value(given["how"], "rapply")) if "how" in given else NULL, ("unlist", "replace", "list"))
+    x = yield from needed(given, "object", "rapply", call, own=True)
+    if not isinstance(x, RList):
+        raise RError("'object' must be a list or expression", call)
+    f = yield from needed(given, "f", "rapply", call)
+    classes = (yield from value(given["classes"], "rapply")) if "classes" in given else chr_(["ANY"])
+    deflt = (yield from value(given["deflt"], "rapply", True)) if "deflt" in given else NULL
+    if not isinstance(f, (RClosure, RBuiltin)):
+        raise RError("invalid 'f' argument", call)
+    if not isinstance(classes, RVector) or classes.type != "character":
+        raise RError("invalid 'classes' argument", call)
+    replace = how == "replace"
+    # ("ANY" stands for every class as the first of classes only, R 4.5.3)
+    every, wanted = classes.data[:1] == ["ANY"], set(classes.data)
+
+    def walk(v, depth):
+        if depth > DEEPEST:
+            raise NotSupported("rapply() of lists nested deeper than %d" % DEEPEST)
+        with mem.reserve(len(v.data), "list"):
+            out = []
+            for e in v.data:
+                if isinstance(e, RList):
+                    e = yield from walk(e, depth + 1)
+                elif e is NULL:
+                    e = e if replace else RList([])
+                elif every or not wanted.isdisjoint(class_of(e)):
+                    was = e
+                    e = yield _invoke(f, [(None, e)], extra)
+                    if replace and is_df(v) and (not isinstance(e, RVector) or len(e.data) != len(was.data)):
+                        raise NotSupported("rapply(how = \"replace\") giving a data frame's column another length")
+                elif not replace:
+                    e = deflt
+                out.append(e)
+            attrs = v.attrs or {}
+            if not replace:
+                attrs = {k: a for k, a in attrs.items() if k == "names"}
+            return RList(out, dict(attrs) or None)
+
+    out = yield from walk(x, 0)
+    if how == "unlist":
+        return (yield _invoke(RBuiltin("unlist"), [(None, out)]))
+    return out
+
+
+ENTRIES = {name: on_need(name, steps) for name, steps in (
+    ("arrayInd", _array_ind), ("kronecker", _kronecker), ("embed", _embed), ("max.col", _max_col), ("rapply", _rapply),
+    ("%x%", lambda sess, call, args: _kronecker(sess, call, args, "%x%")))}

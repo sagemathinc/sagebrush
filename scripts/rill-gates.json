@@ -1994,6 +1994,46 @@
    "decision": "internal",
    "why": "holds what its arguments print and gives it as strings: no host effect of its own"
   },
+  "builtin:arrayInd": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:kronecker": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:%x%": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:embed": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:max.col": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rapply": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:proc.time": {
+   "decision": "gated",
+   "why": "reads two clocks, because a program asks how long something took: the processor time this process has used and the host's forward-only clock from a zero of its own (about the start of the process); never the date, the time of day or the machine's uptime, and nothing else in Rill reads them"
+  },
+  "builtin:system.time": {
+   "decision": "gated",
+   "why": "the difference of two readings of proc.time()'s two clocks, processor time and the forward-only clock: how long expr took"
+  },
+  "builtin:Sys.sleep": {
+   "decision": "gated",
+   "why": "waits through the host's own sleep, which Stop ends at once"
+  },
+  "import:time": {
+   "decision": "gated",
+   "why": "timing.py only: process_time, perf_counter and sleep, loaded at the first call of a timing function"
+  },
   "builtin:modifyList": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

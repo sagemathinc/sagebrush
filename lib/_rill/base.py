@@ -1958,6 +1958,10 @@ def _lazy(module, name):
             from .combn import ENTRIES
         elif module == "everyday":
             from .everyday import ENTRIES
+        elif module == "arrayfns":
+            from .arrayfns import ENTRIES
+        elif module == "timing":
+            from .timing import ENTRIES
         elif module == "moretext":
             from .moretext import ENTRIES
         elif module == "runs":
@@ -2100,6 +2104,16 @@ combn_ = _lazy("combn", "combn")
 make_names_ = _lazy("everyday", "make.names")
 file_path_ = _lazy("everyday", "file.path")
 modify_list_ = _lazy("everyday", "modifyList")
+# (arrayfns.py and timing.py, loaded at the first call)
+array_ind_ = _lazy("arrayfns", "arrayInd")
+kronecker_ = _lazy("arrayfns", "kronecker")
+kronecker_op_ = _lazy("arrayfns", "%x%")
+embed_ = _lazy("arrayfns", "embed")
+max_col_ = _lazy("arrayfns", "max.col")
+rapply_ = _lazy("arrayfns", "rapply")
+proc_time_ = _lazy("timing", "proc.time")
+system_time_ = _lazy("timing", "system.time")
+sys_sleep_ = _lazy("timing", "Sys.sleep")
 # (moretext.py, loaded at the first call)
 casefold_ = _lazy("moretext", "casefold")
 strtrim_ = _lazy("moretext", "strtrim")
@@ -2590,6 +2604,15 @@ FORMALS = {
     "combn": Closure("x", "m", "FUN", "simplify", DOTS),
     "make.names": Closure("names", "unique", "allow_"),
     "modifyList": Closure("x", "val", "keep.null"),
+    "arrayInd": Closure("ind", ".dim", ".dimnames", "useNames"),
+    "kronecker": Closure("X", "Y", "FUN", "make.dimnames", DOTS),
+    "%x%": Closure("X", "Y"),
+    "embed": Closure("x", "dimension"),
+    "max.col": Closure("m", "ties.method"),
+    "rapply": Closure("object", "f", "classes", "deflt", "how", DOTS),
+    "proc.time": Primitive(),
+    "system.time": Closure("expr", "gcFirst"),
+    "Sys.sleep": Closure("time", required=("time",)),
     "casefold": Closure("x", "upper"),
     "strtrim": Closure("x", "width", required=("x", "width")),
     "make.unique": Closure("names", "sep", required=("names",)),
@@ -2904,6 +2927,15 @@ BUILTINS["combn"] = combn_
 BUILTINS["make.names"] = make_names_
 BUILTINS["file.path"] = file_path_
 BUILTINS["modifyList"] = modify_list_
+BUILTINS["arrayInd"] = array_ind_
+BUILTINS["kronecker"] = kronecker_
+BUILTINS["%x%"] = kronecker_op_
+BUILTINS["embed"] = embed_
+BUILTINS["max.col"] = max_col_
+BUILTINS["rapply"] = rapply_
+BUILTINS["proc.time"] = proc_time_
+BUILTINS["system.time"] = system_time_
+BUILTINS["Sys.sleep"] = sys_sleep_
 BUILTINS["casefold"] = casefold_
 BUILTINS["strtrim"] = strtrim_
 BUILTINS["make.unique"] = make_unique_

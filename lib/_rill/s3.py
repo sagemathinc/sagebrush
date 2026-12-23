@@ -548,5 +548,9 @@ def checked(sess, f, name, args, e):
         if done is not None:
             return done
     if name not in USER_OK:
+        from . import timing
+        done = timing.apply(sess, f, name, args, e) if any(timing.is_proc_time(v) for _, v in args) else None
+        if done is not None:
+            return done
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return stripped_args(name, args)

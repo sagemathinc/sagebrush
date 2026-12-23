@@ -87,6 +87,12 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
         from .noquote import show
         show(sess, v, digits, width, max_print, given)
         return
+    if list(getattr(v.attrs.get("class"), "data", ())) == ["proc_time"] and isinstance(v, RVector):
+        from .timing import shown
+        rest = _print(sess, shown(v), digits, width, max_print, args=given)
+        if rest is not None:
+            yield from rest
+        return
     if "rle" in getattr(v.attrs.get("class"), "data", ()):
         if not isinstance(v, RList):
             raise NotSupported('printing a vector of class "rle"')
