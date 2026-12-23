@@ -79,7 +79,8 @@ const p = spawnSync(process.execPath, [join(here, "build/size-packet.ts"), "--ar
 ok(p.status === 0, `size-packet.ts runs (${p.stderr.slice(-300)})`);
 const pk = JSON.parse(p.stdout);
 ok(pk.sizes.files === walkFiles && pk.sizes.extracted_bytes === walkBytes, `the packet's files and bytes are the extracted tree's, MANIFEST.json included (${pk.sizes.files}/${walkFiles} files, ${pk.sizes.extracted_bytes}/${walkBytes} bytes)`);
-ok(pk.sizes.groups["docs and MANIFEST"].files === 3, "MANIFEST.json counted once, with LICENSE.md and RUNBOOK.md");
+ok(pk.sizes.groups["docs and MANIFEST"].files === 4, "MANIFEST.json counted once, with LICENSE.md, RUNBOOK.md and install-site.sh");
+ok((statSync(join(root, "install-site.sh")).mode & 0o777) === 0o755 && readFileSync(join(root, "install-site.sh"), "utf8") === readFileSync(join(here, "install-site.sh"), "utf8"), "the site installer is in the download, as it is here, and can be run");
 ok(pk.sizes.engines_by_part.adds_up_to_group && pk.sizes.engines_by_part.parts.wasm.bytes === 3000 && pk.sizes.engines_by_part.parts.lib.objects === 1 && pk.sizes.engines_by_part.parts.workers.objects === 1, `the engines by part add up to their group (${JSON.stringify(pk.sizes.engines_by_part.parts)})`);
 ok(pk.provenance.server.cloud === SERVER_CLOUD && pk.provenance.server.core === SERVER_CORE && pk.provenance.assets.cloud === ASSET_CLOUD && pk.provenance.assets.core === ASSET_CORE, "the server's own commits and the assets' are recorded apart");
 ok(pk.duplicates.list.some((d: { paths: string[] }) => d.paths.includes("share/site/dup1.txt") && d.paths.includes("share/site/dup2.txt")), "duplicate content is listed");
