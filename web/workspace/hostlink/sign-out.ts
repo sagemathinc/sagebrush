@@ -72,7 +72,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   });
   edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
   edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
-  edit(BOARD_DRAFTS, (v) => without(v, (k) => host === undefined || k.split("/")[0] === host), () => sessionStorage);
+  edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));

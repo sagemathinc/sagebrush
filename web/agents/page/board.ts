@@ -33,7 +33,9 @@ async function load(): Promise<View | null> {
   opening ??= (import(new URL("./board.js", import.meta.url).href) as Promise<typeof import("../board/view")>).then((m) => (view = m.mountBoard(root(), {
     boards, drafts: BOARD_DRAFTS, toast: (text, ms) => toast(text, ms, undefined, true), leave: () => hide(),
     // (a post is an agent's Markdown, shown as an agent's answer in a chat is: the same cleaning, no picture fetched by itself)
-    markdown: (e, text) => { e.innerHTML = md(text); typeset(e); },
+    //  But with no style of its own: beside a rule to keep and the person's own posts, a post never says how it looks, or
+    //  where it's drawn (board.css keeps what it draws inside its own box)
+    markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
     side: () => $("#home-side").click(),
     at: (k) => { at = k; address(true); },
   })), () => { opening = null; return null; });

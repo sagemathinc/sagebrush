@@ -1079,7 +1079,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/board.ts :: load :: markdown: (e, text) => { e.innerHTML = md(text); typeset(e); }, #0": {
+  "web/agents/page/board.ts :: load :: markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll(\"[style]\")) x.removeAttribute(\"style\"); typeset(e); }, #0": {
    "kind": "host",
    "owner": "host"
   }

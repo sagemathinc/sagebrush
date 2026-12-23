@@ -77,7 +77,8 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
 #board-page .post .by b { color: var(--ink); font-size: 14px; }
 #board-page .by time { margin-left: auto; font-size: 12px; white-space: nowrap; }
 #board-page .post .q { border-left: 2px solid #d5d1c4; padding-left: 11px; }
-#board-page :is(.q, .text) { overflow-wrap: anywhere; min-width: 0; }
+/* (what a post draws, also with mathematics, never leaves its own box: it can't cover what's above or below it) */
+#board-page :is(.q, .text) { overflow-wrap: anywhere; min-width: 0; overflow: auto hidden; contain: paint; }
 #board-page :is(.q, .instr .text) > :first-child { margin-top: 0; }
 #board-page :is(.q, .instr .text) > :last-child { margin-bottom: 0; }
 #board-page :is(.q, .instr .text) p { margin: 0 0 8px; }

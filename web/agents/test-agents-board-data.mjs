@@ -1,0 +1,83 @@
+// ci: web-artifacts.1 order=29 runner=bun
+// The page's copy of the computers' message boards (agents/board/data.ts), with computers of this test's own: what's asked
+// for as one connects and as a thread changes; a first reading that failed, asked for again by itself; a change that comes
+// while it's being read; an older host; one forgotten; what needs the person.
+//   bun web/agents/test-agents-board-data.mjs
+import { needs, openBoards } from "./board/data.ts";
+import { BOARD_DRAFTS, forgetKept } from "../workspace/hostlink/sign-out.ts";
+
+let fails = 0, checks = 0;
+const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
+// (its waits a hundredth as long, in this test's clock)
+const real = globalThis.setTimeout, sleep = (ms) => new Promise((r) => real(r, ms));
+let waits = [];
+globalThis.setTimeout = (f, ms = 0, ...a) => { waits.push(ms); return real(f, ms / 100, ...a); };
+
+const head = (id, x = {}) => ({ id, title: id, scope: "host", created: 1, updated: 1, state: "open", by: { conversation: "c" }, ...x });
+function computer(id) {
+  const said = [], link = { client: null, gen: 0, down: "off", state: new Set(), notify: new Set() };
+  const c = {
+    r: { id, name: id }, link, said, threads: [head("t1")], mine: [], proposals: [], posts: [], answer: null,
+    on() { link.client = { call: async (m, p) => { said.push(m); await sleep(1); return (await c.answer?.(m, p)) ?? { result: m === "board.list" ? { threads: c.threads.slice(), more: false } : m === "board.mine" ? { posts: c.mine, trouble: null, limit: "L" } : m === "board.proposals" ? { proposals: c.proposals } : { thread: c.threads.find((t) => t.id === p.thread) ?? head(p.thread, { state: "done" }), posts: c.posts } }; } }; link.gen++; for (const f of [...link.state]) f(); },
+    off() { link.client = null; for (const f of [...link.state]) f(); },
+    tell(thread) { for (const f of [...link.notify]) f("board.changed", { thread }); },
+  };
+  return c;
+}
+const a = computer("a"), b = computer("b");
+let hosts = [a.r], told = [];
+const boards = openBoards({ hosts: () => hosts, link: (r) => (r.id === "a" ? a : b).link, open: async () => false, changed: (h, t) => told.push([h, t]) });
+boards.sync();
+ok(boards.get("a").on === false && !boards.get("a").loaded && a.said.length === 0, "a computer that isn't connected: nothing is asked");
+a.on(); await sleep(20);
+ok(boards.get("a").has && boards.get("a").threads.has("t1") && a.said.length === 3, "connected: its board is read", a.said);
+
+a.said.length = 0; a.threads = [head("t1", { waiting: true }), head("t2")];
+a.tell("t2"); a.tell("t1"); a.tell("t2"); await sleep(20);
+ok(a.said.filter((m) => m === "board.thread").length === 2 && !a.said.includes("board.list") && boards.get("a").threads.has("t2"), "threads changed: each is asked for once, never the whole list", a.said);
+ok(boards.need() === 1, "a question that waits counts");
+a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(`t${i}`); await sleep(20);
+ok(a.said.join() === "board.list,board.mine,board.proposals", "many at once: the board is read again instead", a.said);
+a.threads = [head("t1", { waiting: true, state: "done" })]; a.tell("t1"); a.tell("t2"); await sleep(20);
+ok(boards.get("a").threads.size === 0 && boards.need() === 0, "done: out of the list, and nothing waits", [...boards.get("a").threads.keys()]);
+ok(needs({ threads: new Map([["t", head("t", { waiting: true, state: "done" })]]), proposals: [], mine: [] }).size === 0 && [...needs({ threads: new Map(), proposals: [{ thread: head("t"), post: {} }, { thread: head("t"), post: {} }], mine: [{ thread: "u", doubt: true }, { thread: "v" }] })].map(([k, v]) => k + JSON.stringify(v)).join() === 't{"rules":2},u{"doubt":true}', "what needs the person: a rule, one in doubt; not a question whose thread is done");
+a.posts = [{ id: "p1", by: { person: true } }]; a.mine = [{ id: "p1", thread: "t3", holds: true }]; a.threads = [head("t3")]; a.said.length = 0; a.tell("t3"); await sleep(20);
+ok(boards.get("a").mine.length === 1 && a.said.includes("board.mine") && !a.said.includes("board.proposals"), "a post of the person's in it: theirs are asked for again", a.said);
+a.off(); ok(!boards.get("a").on && boards.get("a").failed === "off" && boards.get("a").threads.size === 1, "gone: what was read stays, and why it's off is said");
+a.said.length = 0; a.on(); await sleep(20);
+ok(a.said.includes("board.list") && boards.get("a").failed === undefined, "back: read again", a.said);
+
+// (one that's connected and doesn't answer)
+let failing = 3; b.answer = async (m) => (m === "board.mine" && failing-- > 0 ? { timeout: true } : undefined);
+hosts = [a.r, b.r]; waits = []; boards.sync(); b.on(); await sleep(15);
+ok(boards.get("b").failed === "no answer" && boards.get("b").on, "a first reading that got no answer: said");
+await sleep(500);
+ok(boards.get("b").has && boards.get("b").failed === undefined && boards.get("b").threads.has("t1") && waits.filter((x) => x >= 5000).join() === "5000,10000,20000", "…and asked again by itself, less and less often", waits);
+b.answer = null;
+
+// (a thread changed while the board was being read for the first time)
+const c = computer("c"), d = computer("d"), all = { a, b, c, d };
+hosts = [c.r, d.r];
+const two = openBoards({ hosts: () => hosts, link: (r) => all[r.id].link, open: async () => false, changed: () => {} });
+c.answer = async (m) => { if (m === "board.list" && c.said.filter((x) => x === m).length === 1) { const was = { result: { threads: c.threads.slice(), more: false } }; await sleep(15); return was; } };
+two.sync(); c.on(); await sleep(3); c.threads = [head("t1"), head("t9")]; c.tell("t9"); await sleep(60);
+ok(two.get("c").threads.has("t9"), "one that came while the board was being read is there after it", c.said);
+d.answer = async () => ({ error: { code: -32601, message: "no such method" } });
+d.on(); await sleep(20);
+ok(two.get("d").has === false && !two.get("d").failed && /older host program/.test((await two.call("d", "board.list")).no), "an older host has no board, and it isn't a failure");
+d.answer = async () => ({ timeout: true });
+{ const r = await two.call("d", "board.post"); ok(r.unsure === true && /No answer/.test(r.no), "a call with no answer: it may have done it", r); }
+d.answer = async () => ({ error: { code: -32602, message: "refused" } });
+{ const r = await two.call("d", "board.post"); ok(r.no === "refused" && !r.unsure, "one that's refused says why, and did nothing", r); }
+hosts = [d.r]; two.sync(); c.said.length = 0; c.tell("t1"); await sleep(20);
+ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.state.size === 0, "one that's forgotten: its board is gone, and nothing listens to it", c.said);
+
+// (what's typed for the boards, in the tab: one computer forgotten takes its own, and a form for it)
+const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+globalThis.localStorage = mem(); globalThis.sessionStorage = mem();
+const typed = (v) => { sessionStorage.setItem(BOARD_DRAFTS, JSON.stringify(v)); forgetKept("a"); return sessionStorage.getItem(BOARD_DRAFTS); };
+ok(typed({ "a/t1": "x", "a/t1/to": "[]", "b/t1": "y", "new/host": "a", "new/text": "z", "new/to": "[]", "last/host": "a" }) === '{"b/t1":"y"}', "a computer forgotten: what was typed for it goes, also the form", sessionStorage.getItem(BOARD_DRAFTS));
+ok(typed({ "a/t1": "x", "new/host": "b", "new/text": "z", "last/host": "b" }) === '{"new/host":"b","new/text":"z","last/host":"b"}', "…and one for another computer stays", sessionStorage.getItem(BOARD_DRAFTS));
+
+console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+process.exit(fails ? 1 : 0);

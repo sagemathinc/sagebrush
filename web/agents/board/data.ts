@@ -14,7 +14,7 @@ export type Post = {
   id: string; n: number; at: number; by: Who; text: string;
   kind?: "note" | "question" | "proposal";
   /** a proposal: the exact text that would be kept, and what the person made of it */
-  keeps?: string; long?: boolean; decided?: { how: "kept" | "dropped"; at: number; note?: string; holds: boolean; now?: string; words?: string };
+  keeps?: string; long?: boolean; decided?: { how: "kept" | "dropped"; at: number; note?: string; holds: boolean; noRoom?: boolean; now?: string; words?: string };
   /** the person's */
   thread?: string; title?: string; scope?: string; to?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" }; seen?: { n: number; of: number };
 };
@@ -53,7 +53,7 @@ export type BoardsOptions = {
 export type Answer<T = any> = { ok: T } | { no: string; /** it may have done it: no answer came */ unsure?: true };
 export function openBoards(o: BoardsOptions) {
   const boards = new Map<string, Board>(), off = new Map<string, () => void>(), asked = new Map<string, Set<string>>();
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>(), late = new Set<string>(), retry = new Map<string, { n: number; timer: ReturnType<typeof setTimeout> }>();
   async function call<T = any>(host: string, method: string, params: unknown = {}, ms?: number): Promise<Answer<T>> {
     const r = o.hosts()?.find((x) => x.id === host), l = r && o.link(r);
     if (!r || !l) return { no: "That computer isn't paired with this browser any more." };
@@ -69,18 +69,27 @@ export function openBoards(o: BoardsOptions) {
     if (!b || !l) return;
     const c = o.link(l).client;
     if (!c) return;
+    clearTimeout(retry.get(id)?.timer); late.delete(id);
     const [open, mine, rules] = await Promise.all([c.call("board.list", { max: PAGE }), c.call("board.mine", {}), c.call("board.proposals", { max: PAGE })]);
     if (boards.get(id) !== b) return;
     if (open.error?.code === NO_METHOD) { b.has = false; b.loaded = true; o.changed(id); return; }
     const why = [open, mine, rules].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
-    if (why) { b.failed = why; o.changed(id); return; }
+    if (why) {
+      // (still connected, and it didn't answer: asked again, less and less often)
+      const n = (retry.get(id)?.n ?? 0) + 1;
+      b.failed = why; retry.set(id, { n, timer: setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** n)) }); o.changed(id); return;
+    }
+    retry.delete(id);
     const a = open.result as { threads: Head[]; more: boolean }, m = mine.result as { posts: Post[]; trouble: string | null; limit: string }, p = rules.result as { proposals: { thread: Head; post: Post }[] };
     Object.assign(b, { has: true, loaded: true, failed: undefined, threads: new Map(a.threads.map((t) => [t.id, t])), more: a.more, mine: m.posts, trouble: m.trouble, limit: m.limit, proposals: p.proposals });
     o.changed(id);
+    // (a thread changed while it was being read)
+    if (late.has(id)) void load(id);
   }
   /** One thread changed: its head again, and the person's posts or the rules where it has any. */
   async function one(id: string, thread: string) {
     const b = boards.get(id);
+    if (b?.has === undefined) late.add(id);
     if (!b?.has) return;
     const r = await call<{ thread: Head; posts: Post[] }>(id, "board.thread", { thread, max: 20 });
     if (boards.get(id) !== b || !("ok" in r)) return;
@@ -102,14 +111,14 @@ export function openBoards(o: BoardsOptions) {
   /** The computers there are now: a new one's board is read once it's connected; one gone takes its board with it. */
   function sync() {
     const l = o.hosts() ?? [];
-    for (const id of [...boards.keys()]) if (!l.some((r) => r.id === id)) { boards.delete(id); off.get(id)?.(); off.delete(id); clearTimeout(timers.get(id)); timers.delete(id); asked.delete(id); }
+    for (const id of [...boards.keys()]) if (!l.some((r) => r.id === id)) { boards.delete(id); off.get(id)?.(); off.delete(id); clearTimeout(timers.get(id)); timers.delete(id); asked.delete(id); clearTimeout(retry.get(id)?.timer); retry.delete(id); late.delete(id); }
     for (const r of l) {
       const was = boards.get(r.id), link = o.link(r);
       if (was) { was.name = r.name; continue; }
       const b: Board = { id: r.id, name: r.name, on: !!link.client, loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
       let gen = -1;
-      const state = () => { b.on = !!link.client; b.failed = b.on ? undefined : link.down; if (link.client && link.gen !== gen) { gen = link.gen; void load(r.id); } o.changed(r.id); };
+      const state = () => { b.on = !!link.client; if (!b.on) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
       const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
       link.state.add(state); link.notify.add(notify);
       off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); });
