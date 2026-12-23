@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -144,6 +144,7 @@ def index(sess, call, args):
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
+    x = unmatched(x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)

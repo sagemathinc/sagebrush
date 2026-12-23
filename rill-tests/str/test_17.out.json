@@ -1,0 +1,139 @@
+{
+ "cases": [
+  {
+   "id": "first-hour-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\" \"c\"\n\n[1]  TRUE FALSE\n[1] \"bAnana\"\n[1] \"bAnAnA\"\n"
+  },
+  {
+   "id": "grepl-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n[1]  TRUE FALSE\n[1]  TRUE FALSE FALSE\n[1]  TRUE FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "grepl-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n[1]  TRUE FALSE FALSE\n[1] TRUE\n[1] TRUE\n[1]  TRUE FALSE\n[1] TRUE\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n[1]  TRUE FALSE\nlogical(0)\nlogical(0)\n"
+  },
+  {
+   "id": "grepl-vector-pattern",
+   "status": 0,
+   "stderr": "Warning message:\nIn grepl(c(\"a\", \"b\"), \"b\") :\n  argument 'pattern' has length > 1 and only the first element will be used\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "grepl-empty-pattern-vector",
+   "status": 1,
+   "stderr": "Error in grepl(character(0), \"b\") : invalid 'pattern' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "grepl-no-x",
+   "status": 1,
+   "stderr": "Error in grepl(\"a\") : argument \"x\" is missing, with no default\nCalls: grepl -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "grepl-no-arguments",
+   "status": 1,
+   "stderr": "Error in grepl() : argument \"x\" is missing, with no default\nCalls: grepl -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "grepl-unused",
+   "status": 1,
+   "stderr": "Error in grepl(\"a\", \"a\", value = TRUE) : unused argument (value = TRUE)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "grepl-fixed-ignores",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In grepl(c(\"A\", \"b\"), \"a\", ignore.case = TRUE, perl = TRUE, fixed = TRUE) :\n  argument 'ignore.case = TRUE' will be ignored\n2: In grepl(c(\"A\", \"b\"), \"a\", ignore.case = TRUE, perl = TRUE, fixed = TRUE) :\n  argument 'perl = TRUE' will be ignored\n3: In grepl(c(\"A\", \"b\"), \"a\", ignore.case = TRUE, perl = TRUE, fixed = TRUE) :\n  argument 'pattern' has length > 1 and only the first element will be used\n",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "grep-indices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n[1] 2 3\ninteger(0)\ninteger(0)\ninteger(0)\ninteger(0)\n"
+  },
+  {
+   "id": "grep-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n    p     s \n\"abc\" \"xya\" \n q  r \nNA \"\" \nnamed character(0)\ncharacter(0)\ncharacter(0)\n[1] \"a\"\n"
+  },
+  {
+   "id": "grep-value-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x \n\"abc\" \n[1] 1\n   p    r \n \"1\" \"11\" \n[1] \"a\"  \"ab\"\n"
+  },
+  {
+   "id": "grep-vector-pattern",
+   "status": 0,
+   "stderr": "Warning message:\nIn grep(c(\"a\", \"b\"), c(\"a\", \"b\"), value = TRUE) :\n  argument 'pattern' has length > 1 and only the first element will be used\n",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "sub-gsub-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bAnana\"\n[1] \"bAnAnA\"\n[1] \"bnn\"\n[1] \"bba\"\n[1] \"aaaaaa\"\n[1] \"a-b-c\"\n[1] \"1234567\"\n[1] \"a b \"\n[1] \"日本t日本\"\n[1] \"xéx\"\n[1] \"a/b/c\"\n[1] \"USD 10\"\n"
+  },
+  {
+   "id": "sub-keeps-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y \n\"b\"  NA \n     [,1] [,2]\n[1,] \"b\"  \"bb\"\n[2,] \"c\"  \"d\" \n[1] \"b\" \"c\"\n[1] \"b\"  \"2b\"\n[1] \"2\"\n[1] \"2020/01-02\"\n[1] \"TRUE\"\ncharacter(0)\ncharacter(0)\n[1] \"b\" \"c\"\n"
+  },
+  {
+   "id": "sub-vector-arguments",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In sub(c(\"a\", \"b\"), c(\"x\", \"y\"), \"ab\") :\n  argument 'pattern' has length > 1 and only the first element will be used\n2: In sub(c(\"a\", \"b\"), c(\"x\", \"y\"), \"ab\") :\n  argument 'replacement' has length > 1 and only the first element will be used\n",
+   "stdout": "[1] \"xb\"\n"
+  },
+  {
+   "id": "gsub-vector-replacement-in-a-function",
+   "status": 0,
+   "stderr": "Warning message:\nIn gsub(\"a\", c(\"x\", \"y\"), x) :\n  argument 'replacement' has length > 1 and only the first element will be used\n",
+   "stdout": "[1] \"xbx\"\n"
+  },
+  {
+   "id": "sub-empty-pattern-vector",
+   "status": 1,
+   "stderr": "Error in sub(character(0), \"x\", \"ab\") : invalid 'pattern' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sub-empty-replacement-vector",
+   "status": 1,
+   "stderr": "Error in sub(\"a\", character(0), \"ab\") : invalid 'replacement' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sub-missing-x",
+   "status": 1,
+   "stderr": "Error in sub(\"a\", \"b\") : argument \"x\" is missing, with no default\nCalls: sub -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "gsub-fixed-ignores",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In gsub(\"A\", \"b\", \"aA\", ignore.case = TRUE, perl = TRUE, fixed = TRUE) :\n  argument 'ignore.case = TRUE' will be ignored\n2: In gsub(\"A\", \"b\", \"aA\", ignore.case = TRUE, perl = TRUE, fixed = TRUE) :\n  argument 'perl = TRUE' will be ignored\n",
+   "stdout": "[1] \"ab\"\n"
+  },
+  {
+   "id": "long-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 400000\n[1] 100000\n[1] 299999\n[1] FALSE\n[1] 100000\n[1] 100000\n[1] 299999\n"
+  }
+ ],
+ "file": "rill-tests/str/test_17.R",
+ "format": "rill-out",
+ "v": 1
+}

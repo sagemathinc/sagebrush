@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "text-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x p ic perl fx ub \np x ic v perl fx ub inv \nx p r ic perl fx ub \nx p r ic perl fx ub \nt p ic perl fx ub \nt p ic perl fx ub \nx sp fx perl ub \nx sp \nx o n \nx t \nx b \nx m i \nx p r fx \n"
+  },
+  {
+   "id": "text-argument-order-missing-object",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'notxt' not found\"\n[1] \"object 'notxt' not found\"\n[1] \"object 'nopat' not found\"\n[1] \"object 'notxt' not found\"\n"
+  },
+  {
+   "id": "match-vector-arithmetic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\nnumeric(0)\ninteger(0)\nattr(,\"match.length\")\ninteger(0)\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\ninteger(0)\n[1] 5\nattr(,\"match.length\")\n[1] 1\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\n[1] 5\nattr(,\"match.length\")\n[1] 1\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\n[1] 0\nattr(,\"match.length\")\n[1] 1\nattr(,\"index.type\")\n[1] \"chars\"\nattr(,\"useBytes\")\n[1] TRUE\n[1] 2 3\n[1] FALSE\n"
+  }
+ ],
+ "file": "rill-tests/str/test_20.R",
+ "format": "rill-out",
+ "v": 1
+}

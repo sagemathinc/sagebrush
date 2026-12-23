@@ -14,7 +14,7 @@ import math
 
 from . import collate, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, RVector, unmatched
 
 
 def is_factor(v):
@@ -153,7 +153,7 @@ OTHER_MODES = {"raw", "list", "expression", "symbol", "name", "pairlist", "funct
 def as_vector(sess, call, args):
     """as.vector(x, mode = "any"): a factor's labels as strings; an atomic vector without its attributes, coerced
     to an atomic mode when one is given."""
-    x = _arg(args, "x")
+    x = unmatched(_arg(args, "x"))
     mode = _arg(args, "mode")
     to = "any"
     if mode is not MISSING:
