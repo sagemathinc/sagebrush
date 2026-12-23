@@ -281,14 +281,14 @@ run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run)
 f = "rill-tests/arith/test_990.R"
 p = os.path.join(base, f)
-open(p, "w").write("#-- a\\nfoo('x', 1 + 2i)  # inner(zz)\\n#-- b\\ng <- function(u) stop(u)\\ng(2)\\n")
+open(p, "w").write("#-- a\\nfoo('x', 1 + 2i)  # inner(zz)\\n?foo\\n#-- b\\ng <- function(u) stop(u)\\ng(2)\\n")
 prov = run.load_prov()
 record = json.dumps(prov["oracle"]["record"])
-for out, err in json.loads(sys.argv[2]):
+for out, err, *second in json.loads(sys.argv[2]):
     if os.path.exists(run.out_path(p)):
         os.remove(run.out_path(p))
     results = [{"file": f, "id": i, "stdout": o, "stderr": e, "status": 1, "provenance": record}
-               for i, o, e in (("a", out, err), ("b", "", "Error in g(2) : 2\\n"))]
+               for i, o, e in (("a", out, err), ("b", "".join(second), "Error in g(2) : 2\\n"))]
     try:
         run.record_results(prov, [p], [0, 0], results, False)
         a, b = json.load(open(run.out_path(p)))["cases"]
@@ -321,12 +321,14 @@ for out, err in json.loads(sys.argv[2]):
     ["Help files with alias or title matching \u2018solve\u2019 using fuzzy\nmatching:\n\nu::v   W\n", "", "[help search: solve]\n"],
   ];
   const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
+  // (a help page in a case whose last call doesn't ask for one: what the case prints after it would be lost)
+  const page = "solve     package:base     R Documentation\n\n[1] 42\n";
   const b = copyCorpus();
-  const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e]) => [o, e]), ...refused])], { encoding: "utf8", timeout: 60000 });
+  const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e]) => [o, e]), ...refused, ["", "", page]])], { encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.trimEnd().split("\n").filter((l) => l.startsWith("[")).map((l) => JSON.parse(l));
   const no = ["refused: nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: rill-tests/arith/test_990.R#a", false];
-  assert.deepEqual(lines, [...cases.map((c) => [c[2], "Error in g(2) : 2\n"]), ...refused.map(() => no)]);
+  assert.deepEqual(lines, [...cases.map((c) => [c[2], "Error in g(2) : 2\n"]), ...refused.map(() => no), [no[0].toString().replace(/#a$/, "#b"), false]]);
 });
 
 // (last in the file: the controls' copies are all removed, and none is left behind)
@@ -357,6 +359,7 @@ t('3 -> y','Error in q[1] <- 3 : m\\n','Error: m\\n')
 for m in ('Backtrace:\\n  step','Warning messages:\\nnone','Error in inner(zz) : own','Warning in inner(zz) : own','Warning message:\\nIn inner(zz) : own'):
     t('message("%s")'%m.replace('\\n','\\\\n'),m+'\\n',m+'\\n',False)
 t('d()','Error in \`d()\`:\\n! bad\\nBacktrace:\\n    x\\n 1. inner(zz)\\nExecution halted\\n','Error in \`d()\`:\\n! bad\\nExecution halted\\n')
+t('message(paste0("Back", "trace:"), " step")','Backtrace:\\n  step\\n','Backtrace:\\n  step\\n',False)
 t('message("Backtrace"); d()','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n','Backtrace\\nError in \`d()\`:\\n! bad\\nBacktrace:\\n 1. inner(zz)\\n',src=True)
 t('cat("Error in", "u : "); foo()','Error in inner(zz) : m\\n','Error in inner(zz) : m\\n',src=True)
 t('message("Warning message:"); foo()','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n','Warning message:\\nWarning message:\\nIn inner(zz) : m\\n',False,True)
