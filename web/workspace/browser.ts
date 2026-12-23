@@ -346,6 +346,8 @@ function popup(at: HTMLElement, items: Item[]) {
   return menu;
 }
 
+/** A message at the foot of the list; `under`: what it covers for now, shown again when it goes. */
+type Toast = { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string; under?: Toast };
 export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): void; /** Tests: the minute's refresh, as its timer runs it (true if one started: shown, and none running); how many it started so far. */ minute(): boolean; minutes(): number; /** A message in the file browser's toast; `sticky`: kept until closed (✕), as an upload's refusals are. */ say(text: string, sticky?: boolean): void; /** The Storage panel, with its sync section (the page's account menu). */ storage(): void;
   /** "Export all current files (.zip)": the Storage panel, its export started (File ▸ Download ▸ Everything) */ exportAll(): void };
 
@@ -393,7 +395,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   //  would only be refused)
   type Write = "mkdir" | "rename" | "trash" | "create" | "upload" | "duplicate" | "restore" | "emptyTrash";
   const can = (v: Write) => !remote || (remote.can as ReadonlySet<string>).has(v);
-  let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;
+  let entries: Entry[] = [], trashView = false, query = "", toast: Toast | null = null;
   const open = new Set<string>(JSON.parse((() => { try { return localStorage.getItem(OPEN_KEY) ?? "[]"; } catch { return "[]"; } })()));
   const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open].slice(-500))); } catch {} };
 
@@ -446,8 +448,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   //  refresh meanwhile shows at that path (a project's file replaced elsewhere is a new entry, refused))
   let draggingSeen: Entry[] = [];
   const MOVE_TYPE = "application/x-sagebrush-paths";
-  // (the location this drag was already told it can't drop on, null if none yet; when the last dragover was; the toast
-  //  that said so)
+  // (the location this drag was last told it can't drop on, null if none yet; when the last dragover was; the toast that
+  //  said so)
   let refusedBy: string | null = null, overAt = -Infinity, refusedToast: typeof toast = null;
   const selAll = h("input", { type: "checkbox" });
   selAll.setAttribute("aria-label", "Select all shown");
@@ -468,9 +470,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const hideLater = (t: NonNullable<typeof toast>, ms: number) => setTimeout(() => {
     if (toast !== t) return;
     if (toastEl.matches(":hover") || toastEl.contains(document.activeElement)) return void hideLater(t, 2000);
-    toast = null;
-    renderToast();
+    uncover();
   }, ms);
+  const uncover = () => {
+    toast = toast?.under ?? null;
+    if (toast && !toast.sticky) hideLater(toast, 10_000);
+    renderToast();
+  };
   const say = (text: string, undo?: () => unknown, sticky = false, error = false, label = "Undo") => {
     toast = { text, undo, sticky, error, label };
     renderToast();
@@ -1293,11 +1299,14 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (!id) return;
     refuse(ev);
     const types = ev.dataTransfer?.types ?? [], dropped = ev.type === "drop";
-    // (once per drag; a drop, should a browser send one, says it only if this location hasn't)
-    if ((types.includes("Files") || types.includes(MOVE_TYPE)) && (dropped ? refusedBy !== id : refusedBy === null)) {
+    // (once while the drag is over one location, and again over another: the last one said is where it's let go)
+    if ((types.includes("Files") || types.includes(MOVE_TYPE)) && refusedBy !== id) {
       refusedBy = id;
+      // (a passing drag mustn't lose a warning kept until dismissed, or an Undo: covered, and shown again after)
+      const under = toast && toast === refusedToast ? toast.under : toast ?? undefined;
       say(`${others.get(id)?.loc.label ?? "That location"} doesn't take files from here yet: nothing was moved or uploaded`);
       refusedToast = toast;
+      if (toast && (under?.sticky || under?.undo)) toast.under = under;
     }
     if (dropped) dragging = refusedBy = null;
   };
@@ -1305,7 +1314,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   tree.addEventListener("drop", refuseElsewhere, true);
   // (that toast shortens the list, so it may come up under the pointer: let go there is refused too, never the page's
   //  own drop, which would upload the file)
-  const refuseOnToast = (ev: DragEvent) => { if (toast && toast === refusedToast) refuse(ev); };
+  const refuseOnToast = (ev: DragEvent) => {
+    if (!toast || (toast !== refusedToast && refusedBy === null)) return;
+    refuse(ev);
+    if (ev.type === "drop") dragging = refusedBy = null;
+  };
   toastEl.addEventListener("dragover", refuseOnToast);
   toastEl.addEventListener("drop", refuseOnToast);
   // (a drag from outside has no start or end event here, and Safari's dragenter doesn't say what was left: a new drag is
@@ -1316,6 +1329,14 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     overAt = ev.timeStamp;
   };
   document.addEventListener("dragover", dragSeen, true);
+  // (let go anywhere else after all: what was said no longer holds)
+  const dropSeen = (ev: DragEvent) => {
+    const el = ev.target as Element | null;
+    if (toastEl.contains(el) || (tree.contains(el) && el?.closest?.("[data-location]"))) return;
+    refusedBy = null;
+    if (toast && toast === refusedToast) uncover();
+  };
+  document.addEventListener("drop", dropSeen, true);
   if (can("rename") || can("upload") || (remote && writable)) dropTarget(tree, (ev) => {
     const r = (ev.target as Element | null)?.closest?.<HTMLElement>(".frow[data-path]");
     return r ? parentOf(r.dataset.path!) : "/";
@@ -1566,7 +1587,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     refresh,
     destroy() {
       offLocations(); for (const x of others.values()) x.off(); others.clear(); unregisterOwn();
-      unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); document.removeEventListener("dragover", dragSeen, true); if (iconTimer) clearTimeout(iconTimer);
+      unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); document.removeEventListener("dragover", dragSeen, true); document.removeEventListener("drop", dropSeen, true); if (iconTimer) clearTimeout(iconTimer);
       root.remove();
     },
     minute: tick,

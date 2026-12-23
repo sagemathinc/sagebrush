@@ -198,7 +198,12 @@ const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device:
   const unknown = await askedFor([f("a", 1), f("b", 1), f("c")]);
   ok(/upload its 2 files to it\? Its 1 file of unknown size may stay only in this browser: a cloud drive doesn't sync files over 64 MiB\. You'll/.test(unknown), "a size not known: not counted as going up", unknown);
   ok(/Its 2 files of unknown size may stay/.test(await askedFor([f("c"), f("d")])), "…two, said as two");
-  ok(!/MiB|unknown/.test(await askedFor([f("a", 1)])), "…none, not mentioned");
+  const far = (name, more) => ({ ...f(name, 7), remote: true, ...more });
+  const arriving = await askedFor([far("a")]);
+  ok(/upload its 0 files to it\? Its 1 file that hasn't finished arriving in this browser goes up once it has\. You'll/.test(arriving), "listed from the server, its hash not known yet: not counted as going up now", arriving);
+  const mixed = await askedFor([far("a"), far("b"), far("c", { sha256: "00" }), f("d", 1), far("e", { size: MAX + 1 })]);
+  ok(/upload its 2 files to it\? Its 2 files that haven't finished arriving in this browser go up once they have\. Its 1 file over 64 MiB stays/.test(mixed), "…with its hash known: counted; too big: stays here whatever else", mixed);
+  ok(!/MiB|unknown|arriving/.test(await askedFor([f("a", 1)])), "…none, not mentioned");
 }
 
 // ---- gone already when the page is reopened on it: the same offer, before its passphrase is asked for
@@ -327,6 +332,18 @@ for (const [how, o] of [["no", { ask: false }], ["yes, then the passphrase cance
   for (const s of [{ state: "error", message: "x" }, { state: "pulling" }, { state: "needs-compaction" }]) m.o.first.tell(s);
   await tick(10);
   ok(asked.length === 0 && confirms === 0 && !m.o.first.stopped, "an error, a pull, compaction: never checked, asked or stopped", { asked: asked.length, confirms });
+}
+
+// ---- reopening, the first request for access never answered: opened after the wait with a client of its own, so what a
+// new request is told (refused here) is reported, not waited for behind the first
+{
+  const ws = fakeWs(), line = {}, asked = [], real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => (++calls === 1 ? new Promise(() => {}) : new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: { "content-type": "application/json" } }));
+  const mountWith = async (vid, host) => { await host.client.read(vid, "config"); return null; };
+  const got = await Promise.race([bootCloud(ws, { search: "?cloud=" + OLD, device: "here", mount: line, ask: (q) => { asked.push(q); return true; }, mountWith }).then(() => "opened", (e) => e), tick(8000).then(() => "still waiting")]);
+  globalThis.fetch = real;
+  ok(got instanceof Error && got.status === 403 && calls === 2 && /couldn't sync/.test(line.textContent) && asked.length === 0, "access never answered, then refused: the refusal said, not waited for behind the first", { got: String(got), calls, line: line.textContent });
 }
 
 // ---- reopening, the server never answering whether the drive is gone: opened as usual after a bounded wait, not asked

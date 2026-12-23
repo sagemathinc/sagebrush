@@ -788,13 +788,16 @@ try {
     const dropped = join(out, "dropped.txt");
     writeFileSync(dropped, "x");
     const file = { items: [], files: [dropped], dragOperationsMask: 1 };
-    const mount = (readOnly) => ev(`(async () => {
+    const mount = (readOnly, near = false) => ev(`(async () => {
       const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:400px;height:400px;z-index:99;background:#fff"; document.body.append(box);
       const wrote = [], es = ["/one.ipynb", "/two.ipynb"].map((path, i) => ({ path, kind: "notebook", ref: "d" + i, created: 0, updated: 0 }));
       const read = { list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null, stat: async () => null };
       const ws = ${readOnly} ? files : new Proxy(read, { get: (t, k) => (k in t ? t[k] : async (...a) => { if (["rename", "putFile", "mkdir"].includes(k)) wrote.push([k, a[0]]); return null; }) });
+      const unNear = ${near} ? registerLocation({ id: "cloud:near", label: "Near", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [{ path: "/n.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }] }) : () => {};
       const un = registerLocation({ id: "cloud:drag", label: "Far", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => Array.from({ length: 30 }, (_, i) => ({ path: "/f" + i + ".txt", kind: "file", size: 1, mtime_ms: 1, version: "1" })) });
-      const b2 = mountBrowser(box, { ws, open: () => {} });
+      const ups = [];
+      // (an upload that succeeds and says nothing, as the notebook page's)
+      const b2 = mountBrowser(box, { ws, open: () => {}, ...(${near} ? { upload: async (fs, folder) => void ups.push([fs.length, folder]) } : {}) });
       await b2.refresh();
       for (let i = 0; i < 100 && !box.querySelector(".lrow"); i++) await new Promise((r) => setTimeout(r, 50));
       const said = [], drops = [], page = [];
@@ -804,14 +807,17 @@ try {
       // (the page's own drop anywhere, as index.html's: takes the file, uploads it)
       const pageOver = (e) => e.preventDefault(), pageDrop = (e) => { e.preventDefault(); page.push(e.target.className); };
       const at = (el) => { const q = el.getBoundingClientRect(); return { x: Math.round(q.left + 60), y: Math.round(q.top + q.height / 2) }; };
-      window.dg = { box, said, drops, page, wrote,
+      window.dg = { box, said, drops, page, wrote, ups, say: b2.say, shown: () => box.querySelector(".ftoastslot").textContent,
+        // (each measured when it's needed: a message under the list changes its height)
+        own: () => { box.querySelector(".ftree").scrollTop = 0; return at(box.querySelector('.frow[data-sel][data-path="/one.ipynb"]')); },
+        two: () => { const n = box.querySelector('.lrow[data-location="cloud:near"]'); n.scrollIntoView({ block: "center" }); return { near: at(n), far: at(box.querySelector('.lrow[data-location="cloud:drag"]')) }; },
         // (its rows scrolled to the middle, clear of the edges where a drag scrolls the list: measured anew for each drag)
         spots: () => { const rs = box.querySelectorAll(".lrow"), own = box.querySelector('.frow[data-sel][data-path="/one.ipynb"]'); rs[0].scrollIntoView({ block: "center" }); return { f0: at(rs[0]), f1: at(rs[1]), own: own && at(own) }; },
         // (the lowest place in the list that is one of its rows: where the toast comes up)
         low: () => { const q = box.querySelector(".ftree").getBoundingClientRect(); return { x: 60, y: Math.round(q.bottom - 6) }; },
         on: (p) => document.elementFromPoint(p.x, p.y)?.closest(".ftoastslot, .lrow")?.className ?? null,
         takes: () => { addEventListener("dragover", pageOver); addEventListener("drop", pageDrop); },
-        end: () => { removeEventListener("drop", seen, true); removeEventListener("dragover", pageOver); removeEventListener("drop", pageDrop); b2.destroy(); un(); box.remove(); } };
+        end: () => { removeEventListener("drop", seen, true); removeEventListener("dragover", pageOver); removeEventListener("drop", pageDrop); b2.destroy(); un(); unNear(); box.remove(); } };
       return true;
     })()`);
     const drag = (type, p, data) => send("Input.dispatchDragEvent", { type, x: p.x, y: p.y, data });
@@ -864,6 +870,65 @@ try {
     await sleep(200);
     const s4 = await state();
     check(/lrow/.test(wasOn) && /ftoastslot/.test(nowOn) && once(s4), "the toast come up under the pointer, the file let go on it: refused too, not taken by the page: " + JSON.stringify({ wasOn, nowOn, ...s4 }));
+    await ev("(dg.end(), 1)");
+
+    // (two locations: each names itself while the drag is over it; let go where files are taken, or past a warning)
+    await mount(false, true);
+    await ev("(dg.takes(), 1)");
+    const nearTold = told.replace("Far", "Near"), outside = { x: 700, y: 300 };
+    let { near, far } = await ev("dg.two()");
+    await over(file, near, far);
+    await drag("drop", far, file);
+    await sleep(200);
+    const s6 = await state();
+    check(JSON.stringify(s6.said) === JSON.stringify([nearTold, told]) && !s6.page.length, "a file taken across one location and let go on another: the one it's let go on is named last: " + JSON.stringify(s6.said));
+    await sleep(1200);
+    ({ near, far } = await ev("dg.two()"));
+    await over(file, near);
+    await drag("dragCancel", near, file);
+    await over(file, far);
+    await drag("dragCancel", far, file);
+    const s7 = await state();
+    check(JSON.stringify(s7.said.slice(2)) === JSON.stringify([nearTold, told]), "cancelled over one location, another drag at once over the other: told by each: " + JSON.stringify(s7.said));
+    const letGo = async (p) => {
+      await sleep(1200);
+      await over(file, (await ev("dg.two()")).far);
+      const during = await ev("dg.shown()"), to = p ?? (await ev("dg.own()"));
+      await over(file, to);
+      await drag("drop", to, file);
+      await sleep(300);
+      return { during, after: await ev("dg.shown()"), ups: await ev("dg.ups.length"), page: await ev("dg.page.length") };
+    };
+    const u1 = await letGo();
+    check(u1.during === told && u1.after === "" && u1.ups === 1 && u1.page === 0, "over another location, then let go on a row that takes it: uploaded, and no message left that says it wasn't: " + JSON.stringify(u1));
+    const u2 = await letGo(outside);
+    check(u2.during === told && u2.after === "" && u2.ups === 1 && u2.page === 1, "…or let go on the page itself: the same: " + JSON.stringify(u2));
+    // (a message's 10 seconds made short)
+    await ev(`(() => { const st = window.setTimeout; dg.st = st; window.setTimeout = (f, ms, ...a) => st(f, ms === 10000 ? 700 : ms, ...a); dg.say("Not added: big.bin is too big", true); return 1; })()`);
+    await sleep(1200);
+    await over(file, (await ev("dg.two()")).near);
+    ({ near, far } = await ev("dg.two()"));
+    await over(file, far);
+    const w1 = await ev("dg.shown()");
+    await drag("dragCancel", far, file);
+    const back = await until(async () => /big\.bin/.test(await ev("dg.shown()")), 8000);
+    const w2 = await ev(`({ text: dg.shown(), dismiss: !!dg.box.querySelector('.ftoastslot [aria-label="Dismiss"]') })`);
+    await ev("(window.setTimeout = dg.st, 1)");
+    check(w1 === told && back && w2.dismiss, "a warning kept until dismissed: covered while a drag passes over other locations, back after: " + JSON.stringify({ w1, ...w2 }));
+    await ev("(dg.end(), 1)");
+
+    // (that message replaced by another, an earlier upload's, while the pointer rests on it)
+    await mount(false);
+    await ev("(dg.takes(), 1)");
+    const low2 = await ev("dg.low()");
+    await over(file, low2);
+    await ev(`(dg.say("Not added: big.bin is too big", true), 1)`);
+    const on2 = await ev(`dg.on(${JSON.stringify(low2)})`);
+    await over(file, low2);
+    await drag("drop", low2, file);
+    await sleep(200);
+    const s8 = await state();
+    check(/ftoastslot/.test(on2) && !s8.page.length && s8.url === "/", "another message come up in its place: a file let go on it is still refused, not taken by the page: " + JSON.stringify({ on2, ...s8 }));
     await ev("(dg.end(), 1)");
 
     // (a read-only project's panel, which takes no drop of its own)
