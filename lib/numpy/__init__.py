@@ -357,7 +357,8 @@ def _other_sequence(other):
     """Whether other is a sequence of a class NumPy knows nothing of (a deque, a UserList), which it reads as an array."""
     t = type(other)
     return hasattr(t, "__getitem__") and hasattr(t, "__len__") and not isinstance(other, (str, bytes, bytearray, dict)) \
-        and not hasattr(t, "leading_coefficient") \
+        and not (hasattr(t, "leading_coefficient") and _builtins.any(
+            "leading_coefficient" in c.__dict__ and c.__module__.startswith(("_sage_", "sage_")) for c in t.__mro__)) \
         and not _builtins.any(hasattr(t, a) for a in _ARRAYISH)
 
 
@@ -370,9 +371,13 @@ def _repeats(other):
 def _scalar_compare(name, self, other):
     """A NumPy number compared with a string or bytes (equal to none, no order), or with a sequence or an object with
     __array__, as its 0-d array is: an array, of one answer for each value."""
-    if not isinstance(other, (list, tuple, range, str, bytes, bytearray, memoryview, type)) and not _other_sequence(other):
+    if not isinstance(other, (list, tuple, range, str, bytes, bytearray, memoryview, type)):
         t = type(other)
-        if _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
+        if _other_sequence(other):
+            other = _np.seq_items(other, False)
+            if other is None:  # (its items can't be read: one object, left to its own operator)
+                return NotImplemented
+        elif _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
             return NotImplemented
     return _np.compare(name, self, other)
 
@@ -1443,6 +1448,11 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
     # dtype=object), dtype=np.int64) is NumPy's OverflowError, nan its
     # ValueError, 1+2j its TypeError, never the wrap a plain list's integer
     # array is cast with; 300 into uint8 out of bounds, None into float nan)
+    if given and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)):
+        # (another sequence, or a buffer, is read as its own array first, as a list is)
+        items = _np.seq_items(fill_value)
+        if items is not None:
+            fill_value = items
     explicit = given and isinstance(fill_value, ndarray)
     if given and isinstance(fill_value, (list, tuple)):
         # (a list fill with the dtype given: read as its own array first, as
@@ -6794,6 +6804,9 @@ def _repeat_count(v, alone=False):
 def _repeat_counts(repeats):
     # (as NumPy's PyArray_Repeat: repeats read as an array of counts of at most one dimension, an array cast to intp
     # under the safe rule, any other sequence's elements each as one count)
+    items = None if isinstance(repeats, (ndarray, _builtins.list, _builtins.tuple, _builtins.int)) else _np.seq_items(repeats)
+    if items is not None:
+        repeats = items
     if isinstance(repeats, ndarray):
         if repeats.ndim > 1:
             raise ValueError("object too deep for desired array")
@@ -9529,6 +9542,10 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
         mode = "clip" if mode == 0 else "wrap" if mode == 1 else "raise"
     else:
         raise TypeError("clipmode not understood")
+    if not isinstance(indices, (ndarray, _builtins.list, _builtins.tuple, _builtins.int)):
+        items = _np.seq_items(indices)  # (an array.array of floats is refused, as an array of them is)
+        if items is not None:
+            indices = items
     if isinstance(indices, ndarray) and not can_cast(indices.dtype, int64, "same_kind"):
         raise TypeError("Cannot cast %s from dtype('%s') to dtype('int64') according to the rule 'same_kind'"
                         % ("scalar" if indices.ndim == 0 else "array data", indices.dtype.name))

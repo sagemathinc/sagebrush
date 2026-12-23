@@ -399,6 +399,8 @@ class deque:
             self._state += 1
 
     def __add__(self, other):
+        if _is_array(other):
+            return NotImplemented  # (as in __mul__: CPython asks an array's + first)
         if not isinstance(other, deque):
             raise TypeError('can only concatenate deque (not "%s") to deque' % type(other).__name__)
         d = deque.copy(self)
