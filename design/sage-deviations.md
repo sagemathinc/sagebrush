@@ -481,6 +481,44 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
+## `factor` of NaN and of an infinity
+
+A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
+every element of RR, RDF and CC that isn't 0, and so returns NaN and the infinities as units. A unit u has an inverse,
+u * u^-1 = 1. For NaN and for an infinity that product is NaN (in Sage too), so neither is a unit, and neither has a
+factorization. Sagebrush raises the error Sage has for 0, and has itself for `CDF(NaN)`.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `factor(RR('NaN'))`, `factor(RDF('NaN'))`, `factor(float('nan'))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `factor(RR(oo))`, `factor(RDF(oo))`, `factor(float('inf'))` | `+infinity` | `ArithmeticError: factorization of +infinity is not defined` |
+| `factor(RR(-oo))` | `-infinity` | `ArithmeticError: factorization of -infinity is not defined` |
+| `factor(CC(RR('NaN')))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `is_squarefree(RR('NaN'))`, `is_squarefree(RR(oo))`, `is_squarefree(CC(1, RR('NaN')))` | `True` | `False`, as in Sage for `CDF('NaN')` and 0 |
+
+Ruling: December 22, 2026 (where Sage's answer is wrong and the right one can be proved, Sagebrush gives the right
+one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned against Sage 10.10 by
+`sage-tests/test_factor_inexact.sage`.
+
+## `euler_phi` of a complex number that isn't real
+
+`euler_phi(n)` counts the integers from 1 to n that are prime to n, so it needs a real n. Sage 10.10 first compares n with
+0 and 2, and its order on CC and CDF goes by the real part, then the imaginary part.
+Below 2 it therefore gives a number, and above 2 it raises PARI's error. Sagebrush raises that error for every complex number that isn't real, and Sage's error for a real NaN
+where a part is NaN or an infinity (for CDF its PARI error, `overflow in dbltor [NaN or Infinity]`). For real numbers of CC and CDF both agree.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `euler_phi(CC(0, 1))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(-3, 5))` | `0` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(RR('NaN')))` | `0` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(CC(1, RR('NaN')))` | `1` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(numpy.complex128(1 + 1j))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(2, 1))` | `PariError: incorrect type in eulerphi (t_COMPLEX)` | the same |
+
+Ruling: December 22, 2026 (be better than Sage where the right answer is provable). Pinned by
+`test/sage-deviations.test.ts`.
+
 ## Roots that Sage rounds below its own precision
 
 For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.
