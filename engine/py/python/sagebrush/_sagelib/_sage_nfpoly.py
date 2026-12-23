@@ -23,7 +23,7 @@ is negative (_element_key).
 
 from fractions import Fraction as _F
 from _parents import polynomial_member as _member
-from _sage_poly import _is_vector, _matrix_over, _point, _polynomial_over, _subs_args
+from _parents import _is_vector
 from _parents import FactorizationOrder as _FactorizationOrder
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
@@ -857,6 +857,7 @@ class Polynomial_nf:
             sage: (y + a)([1]), (y + a)()
             (a + 1, y + a)
         """
+        from _sage_poly import _matrix_over, _point, _polynomial_over
         x = _point(self, args, kwds, one_value=True)
         if x is None:
             # (Sage: f(None) is f, a constant or not)
@@ -885,6 +886,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
+        from _sage_poly import _subs_args
         return self(*_subs_args(self, args), **kwds)
 
     substitute = subs

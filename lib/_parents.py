@@ -376,6 +376,16 @@ def _same_value(a, b):
         raise
 
 
+def _is_vector(x):
+    """Whether x is a vector: no list of coefficients, as Sage's conversion
+    into a polynomial ring has it (list(v) is one)."""
+    for mod, name in (("_sage_matrix", "Vector"), ("_sage_ffmat", "FFVector")):
+        c = getattr(_modules.get(mod), name, None)
+        if c is not None and isinstance(x, c):
+            return True
+    return False
+
+
 class _NotOfFactorization:
     """A list method that a factorization doesn't have."""
 

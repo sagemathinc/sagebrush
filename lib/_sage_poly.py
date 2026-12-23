@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _finite
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _is_vector, _finite
 import sys as _sys
 
 
@@ -1316,16 +1316,6 @@ def _polynomial_slice_stop(f, s):
 def _polynomial_slice(f, s):
     """A prefix in the same parent, with the stop interpreted as a degree."""
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
-
-
-def _is_vector(x):
-    """Whether x is a vector: no list of coefficients, as Sage's conversion
-    into a polynomial ring has it (list(v) is one)."""
-    for mod, name in (("_sage_matrix", "Vector"), ("_sage_ffmat", "FFVector")):
-        c = getattr(_sys.modules.get(mod), name, None)
-        if c is not None and isinstance(x, c):
-            return True
-    return False
 
 
 def _point(f, args, kwds, one_value=False):

@@ -20,7 +20,7 @@ import math as _m
 import random as _random
 import collections as _collections
 from fractions import Fraction as _F
-from _sage_poly import _is_vector, _matrix_over, _point, _polynomial_over, _subs_args
+from _parents import _is_vector
 from _parents import FactorizationOrder as _FactorizationOrder
 import sys as _sys
 import struct as _struct
@@ -5615,6 +5615,7 @@ class Polynomial_ff:
         if isinstance(self._ring._base, FiniteField_ext) and (len(args) + len(kwds) != 1 or kwds and self._ring._name not in kwds):
             # (over GF(p^n) a call has one value and no other keyword, as in Sage)
             raise TypeError("a polynomial over %r is called with one value" % (self._ring._base,))
+        from _sage_poly import _matrix_over, _point, _polynomial_over
         x = _point(self, args, kwds, one_value=True)
         if x is None:
             # (Sage: f(None) is f, a constant or not)
@@ -6641,6 +6642,7 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 + 1).subs(x=2), (x^2 + 1).subs(3)
             (5, 3)
         """
+        from _sage_poly import _subs_args
         return self(*_subs_args(self, args), **kwds)
 
     substitute = subs
