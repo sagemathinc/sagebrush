@@ -195,12 +195,13 @@ def root(ax):
     return ax
 
 
-def position(ax, original=False):
+def position(ax, original=False, peek=False):
     """Axes.get_position: from the bounds given, the subplot parameters, or
     the rect (one made outside a grid), less the room colorbars took from
     it (a colorbar's own: its share of that room); then, as matplotlib's
     apply_aspect, shrunk to a colorbar's box aspect, or with an aspect and
-    adjustable 'box' to the data's shape, and placed by its anchor."""
+    adjustable 'box' to the data's shape, and placed by its anchor.  peek:
+    its limits seen without counting as a read of them."""
     ax = root(ax)
     owner = getattr(ax, "_cb_of", None)
     parent, k = owner if owner else (ax, None)
@@ -252,7 +253,7 @@ def position(ax, original=False):
         if ax.__dict__.get("_box_aspect") is not None:
             return _anchored(_shrunk_to_aspect(pb, ax._box_aspect, fig_aspect), anchor, pb)
         return pb
-    (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
+    (x0, x1), (y0, y1) = (ax._view_now("x"), ax._view_now("y")) if peek else (ax._xlim(), ax._ylim())
     tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
     ty = math.log10 if ax.get_yscale() == "log" else (lambda v: v)
     xsize, ysize = abs(tx(x1) - tx(x0)), abs(ty(y1) - ty(y0))
@@ -442,7 +443,7 @@ def _tick_space(ax, a):
     """matplotlib's Axis.get_tick_space: how many tick labels fit along the
     axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9."""
     from matplotlib.pyplot import _size_px, PT
-    p = position(ax)
+    p = ax._aspect_box()
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
     size = _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10) / PT
