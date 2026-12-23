@@ -1074,6 +1074,23 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   // (\numberthis and its like: the counter's change inside the formula, then the tag)
   const nt = (c) => "\\newcommand\\numberthis{" + c + "\\tag{\\theequation}}\\begin{equation}z\\end{equation}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{a}\\\\e&=f\\\\g&=h\\numberthis\\label{b}\\end{align*}\\begin{equation}y\\label{c}\\end{equation}\\[u\\numberthis\\label{d}\\]\\[\\setcounter{equation}{8}k\\tag{\\theequation}\\label{f}\\]See \\ref{a}, \\ref{b}, \\ref{c}, \\ref{d}, \\ref{f}.";
   for (const [n, c] of [["addtocounter", "\\addtocounter{equation}{1}"], ["stepcounter", "\\stepcounter{equation}"], ["refstepcounter", "\\refstepcounter{equation}"]]) { const t = tdoc(nt(c)); check("tag-numberthis-" + n, t.startsWith("See 2, 3, 4, 5, 8."), t); }
+  // (Codex round 2: \theequation in a tag has the section or chapter the equations are numbered within, a document's own
+  //  \arabic{equation} hasn't; each text pdflatex's)
+  {
+    const wdoc = (cls, pre, body) => { const h = shown(new Engine().update("\\documentclass{" + cls + "}\n\\usepackage{amsmath}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("")); return h.slice(h.lastIndexOf("See ")).split(".}")[0]; };
+    const nw = "\\numberwithin{equation}{section}", end = "\\begin{equation}y\\label{f}\\end{equation}\nSee \\eqref{e}, \\eqref{f}.";
+    for (const [n, cls, pre, body, want] of [
+      ["section", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-refstep", "article", nw, "\\section{S}\\[x\\refstepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["section-numberthis", "article", nw + "\\newcommand\\numberthis{\\addtocounter{equation}{1}\\tag{\\theequation}}", "\\section{S}\\section{T}\\begin{align*}a&=b\\\\c&=d\\numberthis\\label{e}\\end{align*}" + end, "See (2.1), (2.2)."],
+      ["section-prime", "article", nw, "\\section{S}\\begin{equation}a\\end{equation}\\begin{equation}b\\tag{\\theequation$'$}\\label{e}\\end{equation}" + end, "(1.2)."],
+      ["section-arabic", "article", nw, "\\section{S}\\[x\\stepcounter{equation}\\tag{\\arabic{equation}}\\label{e}\\]" + end, "See (1), (1.2)."],
+      ["own-format", "article", "\\renewcommand{\\theequation}{E\\arabic{equation}}", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]\nSee \\eqref{e}.", "See (E1)."],
+      ["chapter", "book", "", "\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1.1), (1.2)."],
+      ["before-a-chapter", "book", "", "\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (1), (2)."],
+      ["appendix", "book", "", "\\appendix\\chapter{C}\\[x\\stepcounter{equation}\\tag{\\theequation}\\label{e}\\]" + end, "See (A.1), (A.2)."],
+    ]) { const t = wdoc(cls, pre, body); check("tag-theequation-" + n, t.includes(want) && !t.includes("arabic"), t.slice(0, 200)); }
+  }
   // (a footnote in a formula: the mark there, after a superscript too, its text at the foot, the next one's number)
   const fnm = new Engine().update("\\documentclass{article}\\begin{document}$x^2\\footnote{Two $y\\footnote{In}$ $z$.}+\\text{w\\footnote{Tx}}$ C\\footnote{Six}\\end{document}").chunks.join("");
   check("footnote-in-math", !fnm.includes("katex-error") && ["Two ", "In", "Tx", "Six"].every((x) => fnm.slice(fnm.indexOf('<div class="footnotes">')).includes("</sup> " + x)) && !fnm.slice(0, fnm.indexOf('<div class="footnotes">')).includes("Tx") && />4<\/a><\/sup>/.test(fnm), fnm.replace(/<math[^]*?<\/math>/g, "").slice(-900));

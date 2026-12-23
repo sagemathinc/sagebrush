@@ -710,6 +710,9 @@ export class Machine extends CoreMachine {
       // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
       //  chapters, and each counter reset by its parent's step, so \the<counter> reads as the class prints it)
       const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
+      // (the class's own \theequation, told from a document's \arabic{equation} by its space: the renderer adds the section
+      //  or the chapter the equations are numbered within, render.mjs's tagSrc)
+      def("equation", "\\arabic{ equation}");
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);

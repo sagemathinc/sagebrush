@@ -1087,9 +1087,10 @@ class Renderer {
   }
   eqNumber() {
     this.ctr.equation = step(this.ctr.equation);
-    const pre = this.eqWithin === "section" ? this.numOf("section") + "." : this.book ? this.numOf("chapter") + "." : "";
-    return pre + this.ctr.equation;
+    return this.eqPre() + this.ctr.equation;
   }
+  // (what an equation's number begins with: \numberwithin's section, or a book's chapter, none before the first one)
+  eqPre() { return this.eqWithin === "section" ? this.numOf("section") + "." : this.book && this.ctr.chapter > 0 ? this.numOf("chapter") + "." : ""; }
   chapNum() { return this.appendix && this.book ? Alph(this.ctr.chapter) : String(this.ctr.chapter); }
   secNum(level) {
     const top = this.book ? 0 : 1;
@@ -1377,10 +1378,12 @@ class Renderer {
     }
     this.target = before;
   }
-  // (a tagged row's source with the equation's number in its tag, \theequation's, filled in: the one before this row's)
+  // (a tagged row's source with the equation's number in its tag, \theequation's, filled in: the one before this row's.
+  //  \theequation as the class has it comes as \arabic{ equation} (demo-machine.mjs): with the section or chapter it is
+  //  numbered within; a document's own \arabic{equation} is the bare number)
   tagSrc(src, num) {
     const n = (this.ctr.equation ?? 0) - (num ? 1 : 0);
-    return src.replace(/\\(arabic|alph|Alph|roman|Roman)\s*(?:\{equation\}|equation(?![A-Za-z]))/g, (_, f) => (n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n)));
+    return src.replace(/\\(arabic|alph|Alph|roman|Roman)\s*(?:\{(\s*)equation\s*\}|equation(?![A-Za-z]))/g, (_, f, the) => (the ? this.eqPre() : "") + (n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n)));
   }
   // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
   tagRef(L, plain) {
