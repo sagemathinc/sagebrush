@@ -1088,7 +1088,7 @@ def _lapack_det(data, n):
     """The determinant by LAPACK's elimination, its modulus summed in logs and exponentiated (det()): up to
     _LAPACK_DET_MAX by _lapack_lu, past it by the engine's lu_factors (LAPACK's pivots, scaling by the pivot's
     reciprocal and updates).  R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is
-    -2.337001075320916e+307 where dividing by the pivot overflows."""
+    -2.337001075320916e+307 where dividing by the pivot overflows.  NaN where rounding decides between 0 and Inf."""
     import math
     if n <= _LAPACK_DET_MAX:
         a = _lapack_lu(data, n)
@@ -1117,7 +1117,12 @@ def _lapack_det(data, n):
     try:
         return sign * math.exp(logmod)
     except OverflowError:
-        return sign * float("inf")
+        # (a pivot within n 2^-52 of its column's largest entry is the elimination's rounding (the size of its backward
+        # error: Higham, "Accuracy and Stability of Numerical Algorithms", 2nd ed., SIAM 2002, theorem 9.3): then the
+        # product is as much 0 as infinite)
+        if any(abs(e) <= n * 2.0 ** -52 * max(abs(v) for v in data[j * n:j * n + n]) for j, e in enumerate(pivots)):
+            return math.nan
+        return sign * math.inf
 
 
 def preflight_det(call, plan):
