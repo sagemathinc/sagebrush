@@ -130,7 +130,8 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
     const it = add(e);
     it.start = e;
     byMessage.set(e.id, it);
-    if (!noTurn(e) && !answered.has(e.id)) waiting.push(it);
+    // (one marked not sent waits for the person, not for a turn)
+    if (!noTurn(e) && !e.unsent && !answered.has(e.id)) waiting.push(it);
   }
   for (const it of items) {
     let last = 0, time = Infinity, n = 0, lastKey = it.id;
@@ -213,9 +214,10 @@ export function replyText(it: ReaderItem): string {
 /** A one-line summary of the reply: its first sentence. */
 export const replyLine = (it: ReaderItem) => firstSentence(replyText(it));
 
-export type ItemState = "running" | "away" | "error" | "interrupted" | "done" | "waiting" | "message";
+export type ItemState = "running" | "away" | "error" | "interrupted" | "done" | "waiting" | "unsent" | "message";
 export function itemState(it: ReaderItem): ItemState {
   const t = it.turns.at(-1);
+  if (!t && it.start?.unsent) return "unsent";
   if (!t) return it.start && !noTurn(it.start) ? "waiting" : "message";
   if (!t.outcome) return t.away ? "away" : "running";
   if (t.outcome === "error" || t.error) return "error";

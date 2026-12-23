@@ -87,15 +87,17 @@ export abstract class BaseParser {
   // has one, as its exec mode's)
   ownLineEnds = false;
   private interactive: boolean;
+  private single = false;
   private lines: string[] | null = null;
   /** sys.get_int_max_str_digits() (0: no limit), which CPython's parser applies to a decimal int literal. */
   int_max_str_digits: number;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; featureVersion?: number } = {}) {
     this.tok = new TokState(source, opts);
     this.warn = opts.warn ?? null;
     this.interactive = !!opts.interactive;
     this.int_max_str_digits = opts.intMaxStrDigits ?? 0;
+    if (opts.featureVersion !== undefined) this.feature_version = opts.featureVersion;
   }
 
   errorOccurred(): boolean {
@@ -106,8 +108,17 @@ export abstract class BaseParser {
 
   fill_token(): void {
     const raw: RawToken = { type: 0, start: -1, end: -1, level: 0, lineno: 0, col_offset: -1, end_lineno: 0, end_col_offset: -1, metadata: null };
-    const type = this.tok.get(raw);
-    this.parsing_started = true;
+    let type = this.tok.get(raw);
+    // (single mode's end adds a newline, after the dedents still due, so that a block may end there: pegen.c's
+    // _PyPegen_fill_token)
+    if (this.single && type === T.ENDMARKER && this.parsing_started) {
+      type = T.NEWLINE;
+      this.parsing_started = false;
+      if (this.tok.indent) {
+        this.tok.pendin = -this.tok.indent;
+        this.tok.indent = 0;
+      }
+    } else this.parsing_started = true;
     let t = type;
     const str = raw.start >= 0 ? decodeBytes(this.tok.buf, raw.start, raw.end) : "";
     if (t === T.NAME) {
@@ -237,6 +248,9 @@ export abstract class BaseParser {
   number_token(): any {
     const t = this.expect(T.NUMBER);
     if (t === null) return null;
+    if (this.feature_version < 6 && t.str.includes("_")) {
+      RAISE_SYNTAX_ERROR(this, "Underscores in numeric literals are only supported in Python 3.6 and greater");
+    }
     // (CPython converts the literal as it parses it: a decimal int over the digit limit is a SyntaxError at its
     // line, offset 0, raised there, so before a syntax error later in the source; never a hexadecimal, octal or
     // binary one, a float or an imaginary)
@@ -300,17 +314,27 @@ export abstract class BaseParser {
   abstract file_rule(): any;
   abstract eval_rule(): any;
   abstract interactive_rule(): any;
+  abstract func_type_rule(): any;
 
   /** The grammar's start rule for a compile() mode. */
   private start(mode: string): any {
     if (mode === "eval") return this.eval_rule();
     if (mode === "single") return this.interactive_rule();
+    if (mode === "func_type") return this.func_type_rule();
     return this.file_rule();
   }
 
-  /** _PyPegen_run_parser; mode is "exec" (file input), "eval" or "single". */
+  /** bad_single_statement: whether anything but blank space and comments follows the statement a "single" parse read. */
+  private badSingleStatement(): boolean {
+    return /^(?:[ \t\n\f\r]|#[^\n]*(?:\n|$))*[^ \t\n\f\r#]/.test(new TextDecoder("latin1").decode(this.tok.buf.subarray(this.tok.cur)).split("\0", 1)[0]);
+  }
+
+  /** _PyPegen_run_parser; mode is "exec" (file input), "eval", "single" or "func_type". */
   run(mode = "exec"): any {
     this.ownLineEnds = mode !== "exec" || this.interactive;
+    this.single = mode === "single";
+    // (only exec's source is given the newline its last line lacks)
+    if ((mode === "single" || mode === "func_type") && this.tok.addedNewline) this.tok.dropAddedNewline();
     let res: any = null;
     let err: PegenError | null = null;
     try {
@@ -319,7 +343,10 @@ export abstract class BaseParser {
       if (!(e instanceof PegenError)) throw e;
       err = e;
     }
-    if (res !== null && res !== undefined && err === null) return res;
+    if (res !== null && res !== undefined && err === null) {
+      if (mode === "single" && this.badSingleStatement()) RAISE_SYNTAX_ERROR(this, "multiple statements found while compiling a single statement");
+      return res;
+    }
     if (err === null) {
       // Second pass with the invalid_* rules, for a better message.
       const last_token = this.tokens[this.fill - 1];
