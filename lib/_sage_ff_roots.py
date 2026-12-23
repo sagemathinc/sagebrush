@@ -401,13 +401,12 @@ def _zeroth_roots(x, all):
     return [v for v in K if v]
 
 def _ff_nth_root(x, k, all, algorithm):
-    """Solve the exponent congruence on the primes shared with k.
-
-    Write q-1 = smooth * rest, with every prime of smooth dividing k.
-    A log in the subgroup of order smooth gives the exponent modulo
-    smooth. Remove that power of the generator and solve the remaining
-    equation by exponent inversion in the subgroup of order rest.
-    """
+    """x.nth_root(k) of a finite field element, as Sage's: the root when
+    there is exactly one (x = 0, or gcd(k, q - 1) = 1), else Sage's choice
+    among them (_ff_one_root), or with all=True all of them in Sage's order;
+    ValueError "no nth root" (all=True: []) when there is none; k < 0 as the
+    root of 1/x (of 0: none).  The work of the logarithms, in the subgroups
+    of order r^v for the primes r of gcd(k, q - 1), is bounded before it."""
     S = _ffsub()
     if k < 0 and not x:
         if all:
@@ -443,17 +442,50 @@ def _ff_nth_root(x, k, all, algorithm):
         _guard_residue_list(_m.isqrt(factors[-1][0]) + 1, q, "The discrete logarithm table", degree)
     work = 6 * group_order.bit_length() + sum(4 * e * (_m.isqrt(prime) + 1) for prime, e in factors)
     S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work("nth_root", x))
-    g = K.multiplicative_generator()
-    t = 0 if x.is_one() else _dlog(x ** rest, g ** rest, None, smooth, lambda a, b: a * b, K.one())
-    j = (t // d) * pow(k // d, -1, smooth // d) % (smooth // d)
-    r = g ** j * (x * g ** (-k * j % group_order)) ** pow(k, -1, rest)
+    r = _ff_one_root(1 / x if k < 0 else x, abs(k))
     if not all:
         return r
-    step = g ** (group_order // d)
-    roots = [r]
+    # (Sage's order: from its one root, of 1 from 1 itself, by the powers
+    # of w^((q - 1)/d); checked as _ff_one_root)
+    step = K.multiplicative_generator() ** (group_order // d)
+    roots = [K.one() if x.is_one() else r]
     for _ in range(1, d):
         roots.append(roots[-1] * step)
     return roots
+
+
+def _ff_one_root(x, k):
+    """The k-th root of x != 0 that Sage gives when there are g = gcd(k,
+    q - 1) > 1 of them.  Of 1 it is w^((q - 1)/g), w the field's
+    multiplicative generator.  Otherwise x^u, with u k = g modulo q - 1,
+    takes one root for each prime r of g, the smallest first (A. M. Johnston,
+    "A generalized qth root algorithm", SODA 1999): for q - 1 = r^v h, r not
+    dividing h, and the least u > 0 with 1 + u h divisible by r, the root is
+    y^((1 + u h)/r) w^(-h u t/r), where t is the logarithm of y^h to the base
+    w^h, 0 <= t < r^v (_dlog).  (Checked with Sage 10.10 on every element of the
+    fields of order at most 125, for k <= 36.)"""
+    K = x.parent()
+    q = int(K.order())
+    g = _m.gcd(k, q - 1)
+    w = K.multiplicative_generator()
+    one = K.one()
+    if x == one:
+        return w ** ((q - 1) // g)
+    m = (q - 1) // g
+    y = x ** (pow(k // g, -1, m) if m > 1 else 1)
+    for r, e in _sa().factor(g):
+        r = int(r)
+        h, v = q - 1, 0
+        while h % r == 0:
+            h //= r
+            v += 1
+        u = -pow(h, -1, r) % r
+        for _ in range(int(e)):
+            a = y ** h
+            t = 0 if a == one else _dlog(a, w ** h, None, r ** v, lambda s, z: s * z, one)
+            y = y ** ((1 + u * h) // r) * w ** (-h * u * (t // r) % (q - 1))
+    return y
+
 
 # (Polynomial_ff.nth_root, moved from _sage_ff: its docstring is there)
 def _Polynomial_ff_nth_root(self, n):
@@ -477,11 +509,12 @@ def _Polynomial_ff_nth_root(self, n):
     u = F.unit()
     if any(e % n for _, e in F) or (g != 1 and u ** ((q - 1) // g) != 1):
         raise ValueError("not a %s power" % _ordinal(n))
+    r = self._ring(u.nth_root(n) if g == 1 else 1)
+    for h, e in F:
+        r = r * h ** (e // n)
     if g != 1:
-        raise NotImplementedError("nth_root of degree %d of a polynomial over a field with several such roots is not supported yet" % n)
-    r = self._ring(u.nth_root(n))
-    for g, e in F:
-        r = r * g ** (e // n)
+        # (the root's term of least degree has the degree v/n)
+        r = r * ((c0 if c0 == 1 else c0.nth_root(n)) / r._c[v // n])
     return r
 
 # (Polynomial_ff.factor, moved from _sage_ff: its docstring is there)

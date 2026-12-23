@@ -34,11 +34,6 @@
   "owner": "finite fields",
   "reason": "factoring over a base ring this module has no factorization for: an unsupported feature, not a cap (moved unchanged from _sage_ff, where it was in the baseline)"
  },
- "lib/_sage_ff_roots.py :: _Polynomial_ff_nth_root :: raise NotImplementedError(\"nth_root of degree %d of a polynomial over a field with several such roots is not supported yet\" % n) #0": {
-  "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
- },
  "lib/_sage_ff_roots.py :: _Polynomial_ff_roots :: raise NotImplementedError(\"root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)\") #0": {
   "class": "coverage",
   "owner": "sage"

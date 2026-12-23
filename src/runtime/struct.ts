@@ -27,10 +27,13 @@ let StructError: any;
 const cache = new Map<string, Layout>();
 
 function layout(fmt: any): Layout {
+  const given = fmt;
   if (fmt instanceof PyBytes) fmt = Ty.decode(fmt, "latin1");
   if (typeof fmt !== "string") raise(T.TypeError, `Struct() argument 1 must be a str or bytes object, not ${typeName(fmt)}`);
   let L = cache.get(fmt);
   if (L !== undefined) return L;
+  // (ASCII only, as CPython's: a str's or the bytes' own character in the error)
+  if (/[^\x00-\x7f]/.test(fmt)) Ty.encode(given instanceof PyBytes ? Ty.decode(given, "ascii", "surrogateescape") : fmt, "ascii");
   let i = 0;
   let native = true, little = true;
   const c0 = fmt[0];
@@ -44,7 +47,7 @@ function layout(fmt: any): Layout {
   let off = 0, nargs = 0;
   while (i < fmt.length) {
     const ch = fmt[i];
-    if (/\s/.test(ch)) {
+    if (/[\t-\r ]/.test(ch)) {
       i++;
       continue;
     }

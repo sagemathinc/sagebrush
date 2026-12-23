@@ -1,5 +1,5 @@
 # Generated from ../test_finite_field_contracts_b70.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_9 = Integer(9); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_19 = Integer(19); _sage_const_13 = Integer(13); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_12 = Integer(12); _sage_const_103 = Integer(103); _sage_const_65537 = Integer(65537); _sage_const_16 = Integer(16); _sage_const_17 = Integer(17); _sage_const_20 = Integer(20)
+_sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_9 = Integer(9); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_19 = Integer(19); _sage_const_13 = Integer(13); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_12 = Integer(12); _sage_const_103 = Integer(103); _sage_const_65537 = Integer(65537); _sage_const_16 = Integer(16); _sage_const_17 = Integer(17); _sage_const_20 = Integer(20); _sage_const_25 = Integer(25)
 import sys
 sys.tracebacklimit = _sage_const_0
 
@@ -12,6 +12,7 @@ def show(label, f):
 F = GF(_sage_const_4 , 'a')
 a = F.gen()
 K = GF(_sage_const_9 , 'b')
+b = K.gen()
 p = PolynomialRing(GF(_sage_const_5 ), 'x')
 x = p.gen()
 y = PolynomialRing(K, 'x').gen()
@@ -84,3 +85,9 @@ show("24 composite root multiplicities", lambda: (z**_sage_const_2  - _sage_cons
 show("25 roots algorithm option", lambda: (x**_sage_const_2  - _sage_const_1 ).roots(algorithm='pari'))
 show("26 alias type", lambda: type(Zmod(_sage_const_1 )(_sage_const_0 ).square_root(extend=False, all=True)[_sage_const_0 ]) is int)
 show("26 sqrt type", lambda: type(Zmod(_sage_const_1 )(_sage_const_0 ).sqrt(all=True)[_sage_const_0 ]) is int)
+show("27 one of several roots, then all in order", lambda: (GF(_sage_const_13 )(_sage_const_12 ).nth_root(_sage_const_6 ), GF(_sage_const_13 )(_sage_const_12 ).nth_root(_sage_const_6 , all=True)))
+show("27 negative exponent", lambda: (GF(_sage_const_13 )(_sage_const_12 ).nth_root(-_sage_const_6 ), GF(_sage_const_13 )(_sage_const_12 ).nth_root(-_sage_const_6 , all=True)))
+show("27 of one", lambda: (GF(_sage_const_13 )(_sage_const_1 ).nth_root(_sage_const_4 ), GF(_sage_const_13 )(_sage_const_1 ).nth_root(_sage_const_4 , all=True)))
+show("27 prime power degree", lambda: (GF(_sage_const_17 )(_sage_const_16 ).nth_root(_sage_const_8 ), GF(_sage_const_17 )(_sage_const_16 ).nth_root(_sage_const_8 , all=True)))
+show("27 extension field", lambda: [(u.nth_root(_sage_const_6 ), u.nth_root(_sage_const_6 , all=True)) for u in GF(_sage_const_25 ) if u**_sage_const_4  == _sage_const_1 ])
+show("27 polynomial over an extension", lambda: ((b*y + _sage_const_1 )**_sage_const_2 , ((b*y + _sage_const_1 )**_sage_const_2 *y**_sage_const_2 ).nth_root(_sage_const_2 ), ((y + b)**_sage_const_4 *b**_sage_const_4 ).nth_root(_sage_const_4 )))

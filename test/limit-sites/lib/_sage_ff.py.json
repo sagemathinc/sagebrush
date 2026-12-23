@@ -71,7 +71,7 @@
  "lib/_sage_ff.py :: PolynomialRing_ff_.irreducible_element :: raise NotImplementedError(\"irreducible_element with algorithm=%r is not supported yet (only 'first_lexicographic')\" % algorithm) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
+  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default; not a size or work limit"
  },
  "lib/_sage_ff.py :: PolynomialRing_ff_.monics :: def monics(self, of_degree=None, max_degree=None): #0": {
   "class": "none",
@@ -136,16 +136,6 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
- },
- "lib/_sage_ff.py :: Polynomial_ff.nth_root :: NotImplementedError: nth_root of degree 2 of a polynomial over a field with several such roots is not supported yet #0": {
-  "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
- },
- "lib/_sage_ff.py :: Polynomial_ff.nth_root :: modelled: NotImplementedError. #0": {
-  "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
  },
  "lib/_sage_ff.py :: Polynomial_ff.resultant :: if need > limit: #0": {
   "class": "2",

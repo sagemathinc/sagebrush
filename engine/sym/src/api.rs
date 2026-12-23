@@ -636,8 +636,16 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         }
         "is_zero" => {
             let e = d(arg(0));
-            let z = e.is_zero() || crate::simplify::simplify_full(&e).is_zero();
-            vec![(z as u8).to_string()]
+            vec![(crate::zero::is_zero(&e) as u8).to_string()]
+        }
+        "zero_status" => {
+            // "1" proved identically zero, "0" proved not identically zero,
+            // "" not decided
+            vec![match crate::zero::zero_test(&d(arg(0))) {
+                crate::zero::Zero::Proved => "1".to_string(),
+                crate::zero::Zero::Nonzero => "0".to_string(),
+                crate::zero::Zero::Unknown => String::new(),
+            }]
         }
         _ => crate::err::value_error(format!("unknown operation {}", op)),
     }
