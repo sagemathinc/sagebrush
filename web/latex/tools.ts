@@ -162,7 +162,7 @@ async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFi
       //  no page, pages.ts; measured in a frame holding just what the picture draws, its CSS and the copy, so the cuts
       //  fall where the picture has them whether or not the editor's styles are in this page)
       const m = await measured(page, css, PAGE_W), ph = Math.round(PAGE_W * 1.294);
-      const slices = pageSlices(m.h, m.cuts, ph, PAGES_MOST, m.ink);
+      const slices = pageSlices(m.h, m.cuts, ph, PAGES_MOST, m.ink, m.lines);
       count = slices.length;   // (the document's pages, not only those shown)
       const nums = (want && want.length ? want : Array.from({ length: count }, (_, k) => k + 1).slice(0, DEFAULT_SHOTS)).filter((n) => n >= 1 && n <= count).slice(0, MAX_SHOTS);
       for (const n of nums) { await shoot(n, PAGE_W, slices[n - 1].h, slices[n - 1].y); info.push({ n }); }
@@ -179,7 +179,7 @@ async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFi
 /** The element's copy drawn as a PNG: w x h CSS pixels of it, from y down, at `scale` (the canvas floor(w·s) x floor(h·s)). */
 /** The copy's page breaks and drawn extents (pages.ts measurePage), measured as draw() draws it: in a frame `w` wide
  * holding only `css` and the copy, so neither this page's own styles nor the editor's (loaded or not) move them. */
-async function measured(el: HTMLElement, css: string, w: number): Promise<{ h: number; cuts: [number, number][]; ink: [number, number][] }> {
+async function measured(el: HTMLElement, css: string, w: number): Promise<ReturnType<typeof measurePage>> {
   const f = document.createElement("iframe");
   // (sandboxed: no script runs in it, whatever the copy holds; same-origin only so this page can write and measure it)
   f.setAttribute("sandbox", "allow-same-origin");
