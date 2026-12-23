@@ -4909,9 +4909,21 @@ class Axes:
         col = self._color(color, True)
         p = Rects(rects, color=col if alpha is None else _opaque(col), label=label, alpha=alpha, legend_role="container",
                   **_bar_edges(edgecolor, kw, alpha))
+        tick_label = kw.pop("tick_label", None)
+        if tick_label is not None:
+            labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
+            if len(labels) == 1:
+                labels = labels * len(ys)
+            elif len(labels) != len(ys):
+                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                                 "(%d,)  and requested shape (%d,)" % (len(labels), len(ys)))
         self._opts.setdefault("_barsh", True)
         self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
-        return _Artist(self._add(p, kw=kw), "container.BarContainer")
+        self._add(p, kw=kw)
+        if tick_label is not None:
+            # (after the bars, as bar's: the view autoscaled to them first, with the ticks there were)
+            self._set_ticks("y", list(ys), labels, {})
+        return _Artist(p, "container.BarContainer")
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
@@ -4939,7 +4951,7 @@ class Axes:
         if sets == []:
             sets = [[]]  # (a 2-D array without columns: one empty dataset, as matplotlib's)
         if log:
-            self.set_xscale("log") if kw.get("orientation") == "horizontal" else self.set_yscale("log")
+            self.set_yscale("log")  # (the counts' axis: orientation= isn't supported, the bars stand)
         if sets is not None and len(sets) > 1:
             return self._hist_many(sets, bins, range, density, cumulative, weights, color, alpha, label,
                                    edgecolor, histtype, stacked or histtype == "barstacked", kw=kw)
@@ -8119,8 +8131,9 @@ class Figure:
         right, top), the part of the figure the subplots and their labels fit in."""
         from matplotlib._tight_layout import tight_layout
         for ax in self.axes:
-            if getattr(ax, "_cb_of", None) is None:
-                ax._unstale()  # (each one's tight box is asked for)
+            # (the tight box of each one with a place in a grid is asked for)
+            if getattr(ax, "_cb_of", None) is None and (getattr(ax, "_grid_cell", None) is not None or getattr(ax, "_bounds", None) is None):
+                ax._unstale()
         bad = [k for k in kw if k not in ("pad", "h_pad", "w_pad", "rect")]
         if bad:
             raise TypeError("Figure.tight_layout() got an unexpected keyword argument %r" % bad[0])
