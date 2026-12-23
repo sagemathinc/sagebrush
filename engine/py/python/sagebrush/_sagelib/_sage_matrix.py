@@ -54,438 +54,6 @@ def _sr_rational(x):
     return x
 
 
-def _sr_rational_form(x, names=None, replace=None, restore=None):
-    """Return a rational function and substitutions to restore its powers.
-
-    Entries reduced together share names (the variables of all of them),
-    replace and restore, so that a power is the same symbol in each."""
-    # Polynomial factoring cannot clear coefficients in e.g. sqrt(x)/2 + 1.
-    # Replace nonintegral powers by independent symbols, keeping reciprocals
-    # on the denominator side. In particular sqrt(x) and x are independent
-    # during reduction, even though they combine when the symbols go back.
-    names = set(x._names()) if names is None else names
-    replace = {} if replace is None else replace
-    restore = {} if restore is None else restore
-    i = 0
-    pending = [x]
-    while pending:
-        t = pending.pop()
-        op = t._op()[0]
-        if op in ("add", "mul"):
-            pending.extend(t.operands())
-            continue
-        inverse = False
-        if op.startswith("fun:"):
-            atom = t
-        elif op == "pow":
-            b, p = t.operands()
-            q = _sr_rational(p)
-            if isinstance(q, int):
-                pending.append(b)
-                continue
-            # (1/x)^r is x^(-r), including when r is fractional.
-            if isinstance(q, _F) and b._op()[0] == "pow":
-                base, exponent = b.operands()
-                if _sr_rational(exponent) == -1:
-                    b, p, q = base, -p, -q
-            inverse = isinstance(q, _F) and q < 0 or p._op()[0] == "float" and float(p) < 0
-            if p._op()[0] == "mul" and b._s != _sa().e._s:
-                c = _sr_rational(p.operands()[0])
-                if isinstance(c, (int, _F)) and c < 0:
-                    raise NotImplementedError("matrix denominator with a negative symbolic exponent")
-            atom = b ** (-p if inverse else p)
-        else:
-            continue
-        if atom not in replace:
-            while "_den%d" % i in names:
-                i += 1
-            symbol = _sa().SR.var("_den%d" % i)
-            names.add("_den%d" % i)
-            replace[atom] = symbol
-            restore[symbol] = atom
-        replace[t] = 1 / replace[atom] if inverse else replace[atom]
-    return x.subs(replace), restore
-
-
-class _SRFractions:
-    """Rational forms as reduced fractions over one polynomial ring, over QQ
-    or, where I occurs, over QQ(I).
-
-    A value is (c, {p: n}): c * product of p^n, with c a constant, the p
-    distinct irreducible polynomials (normalized, with integer coefficients)
-    and the n nonzero integers. A common factor of a numerator and a
-    denominator is one key, so nothing is left to cancel, and a least common
-    multiple has the larger exponents."""
-
-    def __init__(self, forms):
-        atoms, pending, gaussian = {}, list(forms), False
-        while pending:
-            t = pending.pop()
-            op = t._op()[0]
-            if op in ("add", "mul"):
-                pending.extend(t.operands())
-            elif op == "pow" and isinstance(_sr_rational(t.operands()[1]), int):
-                pending.append(t.operands()[0])
-            elif op == "complex":
-                gaussian = True
-            elif not isinstance(_sr_rational(t), (int, _F)):
-                atoms[t._s] = t
-        self.atoms = [atoms[k] for k in sorted(atoms)]
-        self.field = _sa().QuadraticField(-1, "I") if gaussian else _sa().QQ
-        # (over QQ a constant is a Fraction: an int divided by an int is a float)
-        self.number = self.field if gaussian else _F
-        self.gaussian = gaussian
-        # (over QQ(I) a multivariate ring in one variable can't factor yet)
-        self.ring = _sa().PolynomialRing(self.field, max(len(atoms), 2), "g")
-        self.gens = dict(zip([t._s for t in self.atoms], self.ring.gens()))
-
-    def _parts(self, c):
-        """The rational coefficients of a constant c (of 1, and of I)."""
-        return [_F(q) for q in c.list()] if self.gaussian else [_F(c)]
-
-    def _normalized(self, p):
-        """(q, u) with p = u*q: q has integer coefficients without a common
-        factor, and a positive integer as its leading one."""
-        u = self.number(p.lc())
-        p = p / u
-        d = _math.lcm(*[q.denominator for c in p.dict().values() for q in self._parts(c)])
-        return p * d, u / d
-
-    def value(self, t, reduced=True):
-        """The fraction of the rational form t. If not reduced, only its
-        denominator is right: a sum's numerator isn't factored."""
-        c = _sr_rational(t)
-        if isinstance(c, (int, _F)):
-            return self.number(_F(c)), {}
-        if t._s in self.gens:
-            return self.number(1), {self.gens[t._s]: 1}
-        op = t._op()[0]
-        if op == "complex":
-            re, im = (_sa().QQ(_sr_rational(u)) for u in (t.real_part(), t.imag_part()))
-            return self.field(re) + self.field(im) * self.field.gen(), {}
-        if op == "pow":
-            c, powers = self.value(t.operands()[0])
-            n = _sr_rational(t.operands()[1])
-            if c == 0 and n < 0:
-                raise ZeroDivisionError("division by zero")
-            return c ** n, {p: k * n for p, k in powers.items()}
-        values = [self.value(u) for u in t.operands()]
-        if op == "add":
-            return self._sum(values, reduced)
-        c, powers = self.number(1), {}
-        for d, other in values:
-            c *= d
-            for p, n in other.items():
-                powers[p] = powers.get(p, 0) + n
-        return c, {p: n for p, n in powers.items() if n and c != 0}
-
-    def _sum(self, values, reduced):
-        # Take out the least power of each factor. A power that only one term
-        # has can't cancel, so a denominator needs the sum only on a tie.
-        values = [v for v in values if v[0] != 0]
-        least = {p: min(v[1].get(p, 0) for v in values) for p in {p for v in values for p in v[1]}}
-        if not reduced:
-            tied = [p for p, n in least.items() if n < 0 and sum(v[1].get(p, 0) == n for v in values) > 1]
-            if not tied and all(q.denominator == 1 for v in values for q in self._parts(v[0])):
-                return self.number(1), {p: n for p, n in least.items() if n < 0}
-        total = self.ring(0)
-        for c, other in values:
-            term = self.ring(c)
-            for p, n in least.items():
-                term *= p ** (other.get(p, 0) - n)
-            total += term
-        if total == 0:
-            return self.number(0), {}
-        powers = dict(least)
-        if reduced:
-            total, content = self._normalized(total)
-            for p, n in [] if total.is_constant() else total.factor():
-                p, u = self._normalized(p)
-                powers[p] = powers.get(p, 0) + n
-            # (the product of the normalized factors is normalized)
-        else:
-            for p in tied:
-                while powers[p] < 0:
-                    q, r = total.quo_rem(p)
-                    if r != 0:
-                        break
-                    total = q
-                    powers[p] += 1
-            # (an integer times total has integer coefficients)
-            parts = [q for c in total.dict().values() for q in self._parts(c)]
-            content = self.number(1) / _math.lcm(*[q.denominator for q in parts])
-        return content, {p: n for p, n in powers.items() if n}
-
-    def denominator(self, form):
-        """The denominator of a form: an integer and {p: n} with n > 0."""
-        c, powers = self.value(form, reduced=False)
-        content = _math.lcm(*[q.denominator for q in self._parts(c)])
-        return content, {p: -n for p, n in powers.items() if n < 0}
-
-    def expression(self, denominator, restore):
-        """A denominator as an integer times a product of powers in SR."""
-        content, powers = denominator
-        d = _sa().SR(content)
-        for p, n in powers.items():
-            q = _sa().SR(0)
-            for exponents, c in p.dict().items():
-                parts = self._parts(c)
-                term = _sa().SR(parts[0])
-                if len(parts) > 1:
-                    term += _sa().SR(parts[1]) * _sa().SR(_sa().I)
-                for t, k in zip(self.atoms, exponents):
-                    term *= t ** k
-                q += term
-            if n == 1 and content != 1 and len(powers) == 1:
-                q = (q * content).expand()
-                d = _sa().SR(1)
-            d *= q.subs(restore) ** n
-        return d
-
-
-def _sr_associated(a, b, integral=False):
-    """Whether a/b is a constant in QQ or QQ(I) (an integer if integral)."""
-    if a._s == b._s:
-        return True
-    t = _sr_rational_form(a / b)[0]
-    fractions = _SRFractions([t])
-    c, powers = fractions.value(t)
-    return not powers and (not integral or all(q.denominator == 1 for q in fractions._parts(c)))
-
-
-def _sr_written_denominator(x, den):
-    """The denominator den of x in the form that Sage prints when the terms
-    of x have polynomial denominators. The caller compares the values."""
-    fraction, restore = _sr_rational_form(x)
-    factored = fraction.factor().denominator()
-    if _sr_associated(factored.subs(restore), den, integral=True):
-        den = factored
-    # Keep a common denominator in its original form, e.g. x^2 - 1.
-    if fraction._op()[0] == "add":
-        raw = _sa().SR(1)
-        for term in fraction.operands():
-            raw = _sr_lcm(raw, term.denominator(), entry=True)
-        scale = _sr_rational((raw / den).factor())
-        if isinstance(scale, (int, _F)):
-            if scale == 1:
-                den = raw
-            else:
-                if raw._op()[0] == "add":
-                    den = raw / scale
-                if isinstance(scale, int):
-                    # An integer in a product does not cancel against a sum.
-                    numerator = (fraction * raw).factor().expand()
-                    if numerator._op()[0] == "add" and raw._op()[0] != "add":
-                        den = raw
-    else:
-        raw = fraction.denominator()
-        if raw._s != den._s and raw._op()[0] == "add":
-            # A numeric cancellation can change the content of a sum.
-            scale = _sr_rational((raw / den).factor())
-            if isinstance(scale, int):
-                den = raw / scale
-        elif raw._op()[0] == den._op()[0] == "mul" and raw.factor()._s == den._s:
-            # Preserve products of sums unless factoring extracted content.
-            if not isinstance(_sr_rational(den.operands()[0]), int):
-                den = raw
-    return den.subs(restore)
-
-
-def _sr_den_factors(d):
-    """Integer content and powers of the irreducible factors of d."""
-    form, restore = _sr_rational_form(d)
-    f = form.factor()
-    content, powers = 1, {}
-    for t in f.operands() if f._op()[0] == "mul" else [f]:
-        t = t.subs(restore)
-        n = _sr_rational(t)
-        if isinstance(n, int):
-            content = n
-            continue
-        if t._op()[0] == "pow":
-            base, p = t.operands()
-            exponent = _sr_rational(p)
-            if isinstance(exponent, (int, _F)):
-                powers[base] = exponent
-                continue
-        powers[t] = 1
-    return content, powers, {restore.get(v, v) for v in form.variables()}
-
-
-def _sr_sum_content(d, factors, shared, common, entry, initial=None):
-    """Content visible when taking a product's factors out of a sum."""
-    # In Sage 10.10 probes the first shared variable in descending order
-    # determines the coefficient comparison. Dividing a univariate sum
-    # leaves a sum, whose scalar is invisible to the integer gcd.
-    symbols = [v for v in d.variables() if v in shared]
-    if not symbols:
-        return common if shared else 1
-    v = symbols[-1]
-    if not any(t._op()[0] == "add" and set(t.variables()) - {v} for t in factors):
-        # Preserve the product content of a previously accumulated
-        # independent factor when the remaining sum is univariate.
-        return common if initial is not None and len(symbols) > 1 else 1
-
-    # An unexhausted power leaves a product with an exposed integer.
-    # Exhausting a higher power leaves a sum. A linear factor instead
-    # extracts the coefficient of the lowest power of the other variables.
-    if factors[v] > shared[v]:
-        return common
-    if factors[v] != 1:
-        return 1
-    if entry:
-        return common
-    if initial is not None and any(t._op()[0] == "symbol" and t not in shared for t in factors):
-        # An independent monomial in the leading entry carries its
-        # product content through rescaling. A later expanded sum has
-        # already absorbed that scalar.
-        return common if isinstance(_sr_rational((d / initial).factor()), (int, _F)) else 1
-    coeff = d.coefficient(v)
-    for u in coeff.variables():
-        terms = coeff.operands() if coeff._op()[0] == "add" else [coeff]
-        coeff = coeff.coefficient(u, min(t.degree(u) for t in terms))
-    c = _sr_rational(coeff)
-    return abs(c) if isinstance(c, int) and c else common
-
-
-def _sr_lcm(d, den, entry=False, initial=None):
-    """Combine denominators, using polynomial cofactors within a sum."""
-    one = _sa().SR(1)
-    if d._s == one._s:
-        return den
-    if den._s == one._s or d._s == den._s:
-        return d
-    a, left, vars_d = _sr_den_factors(d)
-    b, right, vars_den = _sr_den_factors(den)
-    # An integer does not divide a sum in the symbolic gcd, even when
-    # it divides every coefficient. Two sums in the same variables can
-    # share content, and proportional sums keep the latter representative.
-    add_d = d._op()[0] == "add"
-    add_den = den._op()[0] == "add"
-    gcd = one
-    shared = {}
-    for base in left.keys() & right.keys():
-        m, n = left[base], right[base]
-        # A bare base divides any power of itself, including a root.
-        power = 1 if m == 1 or n == 1 else min(m, n)
-        shared[base] = power
-        gcd *= base ** power
-    # Sage 10.10 is nondeterministic and sometimes inconsistent here.
-    # Up to rational content the exact LCM D0 is d*den/gcd. Correctness
-    # requires D*M polynomial and D/D0 a nonzero rational. Select the
-    # modal shape from the input factors where the samples agree up to
-    # constants, otherwise keep the canonical factored LCM.
-    common = _math.gcd(a, b)
-    if any(t._op()[0] != "symbol" for t in vars_d | vars_den):
-        # The polynomial coefficient comparison does not apply to
-        # restored roots or function calls. Keep their formal factors.
-        if (add_d or add_den) and not shared and not (add_d and add_den and vars_d == vars_den):
-            common = 1
-    elif add_d and add_den:
-        # Addition pairs terms symmetrically. In a matrix fold the
-        # accumulated sum must already contain the new sum's variables.
-        overlap = vars_d == vars_den if entry else vars_d >= vars_den
-        if not shared and not overlap:
-            common = 1
-    elif add_d:
-        # Raising a shared variable's power after a multivariate sum
-        # can lose that power in the observed ordered fold. Take the
-        # maximum multiplicity directly, retaining every other factor.
-        if not entry and len(vars_d) > 1 and len(right) == 1 and shared:
-            base, power = next(iter(right.items()))
-            if base in vars_d and power > shared[base]:
-                left[base] = power
-                D0 = _sa().SR(_math.lcm(a, b))
-                for t, n in left.items():
-                    D0 *= t ** n
-                return D0
-        common = _sr_sum_content(d, left, shared, common, entry, initial)
-    elif add_den:
-        common = _sr_sum_content(den, right, shared, common, entry)
-    elif shared and (not entry or (left != shared and right != shared)):
-        # A lone sum left in a product absorbs its scalar. Addition
-        # compares both cofactors of incomparable products symmetrically.
-        # A matrix fold compares the longer product first (left on ties).
-        other = right if len(left) >= len(right) else left
-        for factors in (left, right) if entry else (other,):
-            rest = [t for t, n in factors.items() if shared.get(t) != n]
-            if len(rest) == 1 and rest[0]._op()[0] == "add" and factors[rest[0]] == 1:
-                common = 1
-
-    scalar = _sa().SR(a * b) / common
-    if not entry:
-        # When a sum divides the other expression, keep the original multiple.
-        if add_d and left == shared and (add_den or right != shared):
-            return den
-        if add_den and right == shared:
-            return d if add_d else _math.lcm(a, b) * (d / a)
-
-    u, v = d / a, den / b
-    if entry and shared and (add_d or add_den):
-        # Sage 10.10 is nondeterministic here. Choose the most frequent
-        # observed form, breaking ties by smallest integer content. For
-        # a multivariate sum paired with a power of one shared variable
-        # this keeps the expanded sum and uses the full integer gcd.
-        if add_d != add_den:
-            if add_den:
-                u, v, vars_d, vars_den = v, u, vars_den, vars_d
-            if len(vars_d) > 1 and len(vars_den) == 1 and next(iter(vars_den)) in shared:
-                return _math.lcm(a, b) * (u * (v / gcd).factor())
-        else:
-            # Keep a divisible sum intact. For incomparable sums divide
-            # the one with fewer variables first. Break remaining ties
-            # by primitive form, in reverse order for univariate sums.
-            if left == shared or right == shared:
-                return scalar * (v if left == shared else u)
-            if len(vars_d) != len(vars_den):
-                divide_right = len(vars_den) < len(vars_d)
-            elif len(vars_d) == 1:
-                divide_right = v._s < u._s
-            else:
-                divide_right = v._s > u._s
-            if divide_right:
-                u, v, vars_d = v, u, vars_den
-        cofactor = (u / gcd).factor()
-        if len(vars_d) == 1:
-            cofactor = cofactor.expand()
-        return scalar * (cofactor * v)
-    return scalar * (u * v / gcd)
-
-
-def _sr_common_denominator(entries):
-    """The least common denominator of symbolic entries.
-
-    Its value is computed first: the reduced denominators over a polynomial
-    ring and their least common multiple. A form read off the entries as they
-    are written is printed when it has that value, up to a rational factor;
-    otherwise the factored one is."""
-    names = {n for x in entries for n in x._names()}
-    replace, restore = {}, {}
-    forms = [_sr_rational_form(x, names, replace, restore)[0] for x in entries]
-    fractions = _SRFractions(forms)
-    # sqrt(x) and x are independent generators, so the maximum of exponents
-    # is not the least multiple of roots: they keep Sage's rule in _sr_lcm.
-    roots = any(t._op()[0] == "pow" for t in restore.values())
-    one = d = _sa().SR(1)
-    initial = None
-    content, powers = 1, {}
-    for x, form in zip(entries, forms):
-        n, factors = value = fractions.denominator(form)
-        den = fractions.expression(value, restore)
-        written = _sr_written_denominator(x, den) if factors else den
-        if _sr_associated(written, den, integral=True):
-            den = written
-        content = _math.lcm(content, n)
-        for p, k in factors.items():
-            powers[p] = max(k, powers.get(p, 0))
-        written = _sr_lcm(d, den, initial=initial)
-        least = fractions.expression((content, powers), restore)
-        d = written if roots or _sr_associated(written, least) else least
-        if initial is None and d._s != one._s:
-            initial = d
-    return d
-
-
 def _is_sr_scalar(x):
     """A symbolic expression (not a relation): a scalar of M + c, c - M."""
     return type(x).__name__ == "Expression" and hasattr(x, "_s") and not x.is_relational()
@@ -1127,6 +695,20 @@ _POW_ENTRY_BITS = 1 << 21
 _POW_TOTAL_BITS = 1 << 23
 
 
+def _base_extend(obj, R):
+    # SR accepts ring elements but does not implement the parent map API.
+    if R is not obj._base and R is not _sa().SR and not R.has_coerce_map_from(obj._base):
+        raise TypeError("no base extension defined")
+    return obj.change_ring(R)
+
+
+def _empty_space_list(space):
+    # Only enumerated matrix spaces expose list(), even in dimension zero.
+    if space._base is not _sa().ZZ and not _ffmat()._mod_ring(space._base):
+        raise AttributeError("'MatrixSpace_with_category' object has no attribute 'list'")
+    return [space.zero()]
+
+
 class MatrixSpace_:
     """The space of m x n matrices over a ring.
 
@@ -1157,6 +739,19 @@ class MatrixSpace_:
             [4 5 6]
         """
         return matrix(self._base, self._nrows, self._ncols, entries)
+
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        return _base_extend(self, R)
+
+    def change_ring(self, R):
+        """The same dimensions over R."""
+        return _sa().MatrixSpace(R, self._nrows, self._ncols)
+
+    def list(self):
+        if not self._nrows or not self._ncols:
+            return _empty_space_list(self)
+        raise NotImplementedError("cannot list an infinite set")
 
     def basis(self):
         """The matrices with one entry 1, a family indexed by (i, j).
@@ -2018,7 +1613,7 @@ class Matrix:
             return "%d x %d dense matrix over %r (use the '.str()' method to see the entries)" % (self.nrows(), self.ncols(), self._base)
         return self.str()
 
-    def str(self):
+    def str(self, rep_mapping=None):
         """The entries, as Sage prints a matrix (also for large matrices).
 
         EXAMPLES::
@@ -2027,20 +1622,7 @@ class Matrix:
             [1 2]
             [3 4]
         """
-        if not self._rows or not self._rows[0]:
-            return "[]"
-        # one width for every entry, as Sage pads
-        cells = [[repr(x) for x in r] for r in self._rows]
-        w = max(len(c) for r in cells for c in r)
-        rc, cc = self._subdiv or ([], [])
-        cuts = [0] + list(cc) + [self.ncols()]
-        segs = [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
-        lines = []
-        for i, r in enumerate(cells):
-            if i in rc:
-                lines.append("[" + "+".join("-" * max(0, (b - a) * (w + 1) - 1) for a, b in segs) + "]")
-            lines.append("[" + "|".join(" ".join(c.rjust(w) for c in r[a:b]) for a, b in segs) + "]")
-        return "\n".join(lines)
+        return _ffmat().FFMatrix.str(self, rep_mapping)
 
     def subdivide(self, row_lines=None, col_lines=None):
         """Divide the matrix into blocks (printed with | and -+- lines).
@@ -2147,6 +1729,52 @@ class Matrix:
 
     T = property(transpose)
 
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        return _base_extend(self, R)
+
+    def matrix_from_rows_and_columns(self, rows, columns):
+        """Select rows and columns in the given orders, retaining repeats."""
+        ri, ci = _bounded_list(rows), _bounded_list(columns)
+        _shape(len(ri), len(ci))
+        if any(i < 0 or i >= self.nrows() for i in ri):
+            raise IndexError("row index out of range")
+        if any(i < 0 or i >= self._nc for i in ci):
+            raise IndexError("column index out of range")
+        return Matrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
+
+    def maxspin(self, v):
+        """The independent initial segment of v, v A, v A^2, ..."""
+        return _maxspin(self, v)
+
+    def integer_kernel(self):
+        """The saturated left kernel over ZZ. Clear denominators column
+        by column, which preserves all relations between rows."""
+        if self._base not in (_sa().ZZ, _sa().QQ):
+            raise TypeError("denominator not defined for elements of the base ring")
+        m, n = self.dimensions()
+        if not m:
+            # No row coordinates, regardless of how many empty columns.
+            return FreeModule_(_sa().ZZ, 0, [])
+        _shape(m, n + m)
+        if self._base is _sa().ZZ:
+            return self.kernel()
+        rows = [[] for _ in range(m)]
+        room = _allocation_allowance()
+        need = m * _ROW_BYTES
+        for j in range(n):
+            col = [_F(r[j]) for r in self._rows]
+            d = 1
+            for x in col:
+                d = _math.lcm(d, x.denominator)
+                need += _SLOT_BYTES + x.numerator.bit_length() // 8
+                _check_allocation("Clearing matrix denominators", need + m * (d.bit_length() // 8),
+                                  room, "one matrix")
+            need += m * (d.bit_length() // 8)
+            for r, x in zip(rows, col):
+                r.append(x.numerator * (d // x.denominator))
+        return Matrix(_sa().ZZ, rows, n).kernel()
+
     def change_ring(self, R):
         """The matrix with its entries converted to the ring R.
 
@@ -2160,6 +1788,8 @@ class Matrix:
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
+        if R is _sa().SR:
+            return Matrix(R, _inferred_rows(R, self._rows), self._nc)
         return Matrix(R, self._rows, self._nc)
 
     # ---- arithmetic
@@ -2858,7 +2488,7 @@ class Matrix:
             return self.transpose().solve_right(B.transpose()).transpose()
         return self.transpose().solve_right(B)
 
-    def echelon_form(self):
+    def echelon_form(self, transformation=False):
         """Over ZZ the Hermite form; over QQ the reduced row echelon form
         (an empty matrix keeps its shape: the review's SAGE-940-2).
 
@@ -2872,7 +2502,7 @@ class Matrix:
             [0 2]
         """
         if self._base is _sa().ZZ:
-            return self.hermite_form()
+            return self.hermite_form(transformation=transformation)
         if self._base is _sa().SR:
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
@@ -2945,7 +2575,8 @@ class Matrix:
         if self._base is _sa().ZZ:
             return _sa().Integer(1)
         if self._base is _sa().SR:
-            return _sr_common_denominator([_sa().SR(x) for row in self._rows for x in row if not isinstance(x, int)])
+            import _sage_matrix_sr
+            return _sage_matrix_sr.common_denominator([_sa().SR(x) for row in self._rows for x in row if not isinstance(x, int)])
         if self._base is not _sa().QQ:
             raise NotImplementedError("matrix denominator requires ZZ, QQ or SR")
         d = 1
@@ -3241,6 +2872,24 @@ class Matrix:
             ([1, 1], [5])
         """
         ZZ, QQ = _sa().ZZ, _sa().QQ
+        # Products such as x*I - A can carry QQ[x] entries in a QQ
+        # matrix. Reduce over their polynomial parent before asking for rank.
+        from _sage_poly import Polynomial
+        poly = next((x for row in self._rows for x in row if isinstance(x, Polynomial)), None)
+        if poly is not None:
+            # A singleton is already in Smith form over any coefficient ring.
+            if self.dimensions() == (1, 1):
+                return [poly]
+            if poly.base_ring() is not QQ:
+                raise NotImplementedError("polynomial elementary divisors require QQ coefficients")
+            from _sage_matrix_more import polynomial_divisors
+            import _limits
+            R = poly.parent()
+            budget = _limits.finalize()["poly.work"]
+            _check_allocation("Polynomial Smith workspace", self.nrows() * self.ncols() * 4 * _SLOT_BYTES,
+                              _allocation_allowance(), "one matrix")
+            rows = [[R(x) for x in row] for row in self._rows]
+            return polynomial_divisors(rows, R, self.ncols(), budget)
         if self._base is QQ:
             r, c = self.nrows(), self.ncols()
             if r == 1 and c == 1:
@@ -3581,6 +3230,8 @@ class Matrix:
         P = [list(v) for v in vecs]
         if side == "right":
             P = [list(r) for r in zip(*P)]
+        if isinstance(self, _sage_ffmat.FFMatrix):
+            return _sage_ffmat.FFMatrix(self._base, D), _sage_ffmat.FFMatrix(self._base, P)
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
@@ -4872,10 +4523,10 @@ class _HnfPairsAdmit:
     updated by a step's two rows, against a quarter of the heap
     (_capacity.heap_figure, the guards' figure)."""
 
-    def __init__(self, M):
+    def __init__(self, M, shape=None):
         import _capacity
         self.limit = _capacity.heap_figure() // 4
-        self.shape = (len(M), len(M[0]) - len(M) if M else 0)
+        self.shape = shape or (len(M), len(M[0]) - len(M) if M else 0)
         self.need = sum(_hnf_row_bytes(r) for r in M)
         self.check()
 
@@ -4933,6 +4584,86 @@ def _identity_rows(K, m):
     return [[K(1) if i == j else K(0) for j in range(m)] for i in range(m)]
 
 
+def _maxspin(A, v):
+    # Incremental Gaussian elimination for independence only. Keep the
+    # actual Krylov vectors (not their reductions) in the answer.
+    import _sage_ffmat as ff
+    if not isinstance(v, (Vector, ff.FFVector)):
+        raise TypeError("v must be a FreeModuleElement")
+    n = A.nrows()
+    if not A.is_square() or len(v) != n:
+        raise TypeError("incompatible dimensions for maxspin")
+    seed = v.base_ring()
+    R = ff._vector_pushout(A.base_ring(), seed)
+    if R is None:
+        raise TypeError("no common base ring")
+    if R is _sa().ZZ:
+        R = _sa().QQ
+    if R is _sa().QQ:
+        A._pow_admit(n)
+        _shape(2 * n, n)
+    else:
+        ff._admit_size(R, n, n, 2)
+    ff._check_field_work(R, 2 * n**3, "maxspin")
+    # Test independence in the seed's space. With an integral seed,
+    # lift finite-field products to integer representatives and work over QQ.
+    prime = None
+    rational_seed = ff._nf_base(R) and seed in (_sa().ZZ, _sa().QQ)
+    check_product = rational_seed
+    if ff._mod_ring(R) and R.is_field():
+        check_product = R != seed and R.degree() > 1
+        if seed is _sa().ZZ:
+            _shape(2 * n, n)
+            prime = R.prime_subfield()
+            R = _sa().QQ
+        elif ff._mod_ring(seed) and seed.is_field():
+            R = seed
+    charge = ff._entry_charge(R)
+    room, used = _allocation_allowance(), 0
+    basis, out = [], []
+    # Even after n independent rows, the next product must belong to
+    # the seed space before it can be discarded as dependent.
+    for _ in range(n + int(check_product)):
+        if rational_seed and out:
+            # Validate over QQ but retain the number-field vectors and
+            # their coordinate charges for the actual computation.
+            try:
+                for x in v:
+                    _sa().QQ(x)
+            except TypeError:
+                raise TypeError("each element of basis must be in the ambient vector space") from None
+        if prime is not None and out:
+            try:
+                entries = [R(prime(x).lift()) for x in v]
+            except ValueError:
+                raise TypeError("each element of basis must be in the ambient vector space") from None
+        else:
+            entries = [R(x) for x in v]
+        if len(out) == n:
+            break
+        r = entries
+        for j, b in basis:
+            if r[j]:
+                c = r[j] / b[j]
+                r = [x - c * y for x, y in zip(r, b)]
+        pivot = next((i for i, x in enumerate(r) if x), None)
+        if pivot is None:
+            break
+        if charge is not None:
+            charge.row(r)
+            charge.row(entries)
+        if R is _sa().QQ:
+            for x in r + entries:
+                q = _F(x)
+                used += 2 * _SLOT_BYTES + (q.numerator.bit_length() + q.denominator.bit_length()) // 8
+            _check_allocation("Krylov basis entries", used, room, "one matrix")
+        basis.append((pivot, r))
+        out.append(v)
+        if len(out) < n or check_product:
+            v = v * A
+    return out
+
+
 def _smith_field_shapes(m, n):
     """The field Smith form's allocations, checked before any is made (as
     _smith_uv's): the transforms, m x m and n x n, and the augmented
@@ -4947,12 +4678,9 @@ def _smith_field_shapes(m, n):
 
 def _smith_uv(a, n=None):
     """Smith form with transforms over ZZ: (D, U, V), U a V = D (a has n
-    columns), by the engine (sagebrush.linalg; the transforms come from one
-    exact inverse when the matrix is square and nonsingular, and otherwise,
-    singular or rectangular, from Hermite forms of both sides around a
-    nonsingular core: valid transforms, but not the ones the classical
-    elimination gave before, and much smaller).  D does not depend on the
-    route."""
+    columns). Use column Hermite reduction for a diagonalizable
+    Hermite core, otherwise the engine's general Smith reduction.
+    The diagonal is unique, the transformations need not be."""
     m, n = len(a), (len(a[0]) if a else 0) if n is None else n
     # (the transforms are m x m and n x n: a 2^22 x 1 matrix would ask
     # for 2^44 entries)
@@ -4965,7 +4693,18 @@ def _smith_uv(a, n=None):
         V = [[int(i == j) for j in range(n)] for i in range(n)]
     else:
         from _sagebrush_lib import linalg
-        D, U, V, _ = linalg._smith_form([[int(x) for x in r] for r in a])
+        # Keep the engine route for large inputs: the direct column
+        # reduction needs an n x (m+n) augmentation and cubic work.
+        direct = None
+        side = max(m, n)
+        workspace = (m + n) * (_ROW_BYTES + (m + n) * _SLOT_BYTES)
+        if max(side**3 * _SLOT_BYTES, workspace) <= _allocation_allowance():
+            from _sage_matrix_more import smith_from_columns
+            direct = smith_from_columns(a)
+        if direct is None:
+            D, U, V, _ = linalg._smith_form(a)
+        else:
+            D, U, V = direct
     return Matrix(ZZ, D, n), Matrix(ZZ, U, m), Matrix(ZZ, V, n)
 
 
@@ -5564,6 +5303,19 @@ def block_matrix(*args, **kwds):
         L = _bounded_list(args[0], what="blocks")
         if L and isinstance(L[0], (list, tuple)):
             grid = _bounded_rows(L)
+        elif "ncols" in kwds or "nrows" in kwds:
+            nc = _dim(kwds["ncols"], "columns") if "ncols" in kwds else None
+            nr = _dim(kwds["nrows"]) if "nrows" in kwds else None
+            if nc == 0 or nr == 0:
+                raise ValueError("block dimensions must be positive")
+            if nc is None:
+                nc = len(L) // nr
+            if nr is None:
+                nr = len(L) // nc
+            if nr * nc != len(L):
+                raise ValueError("invalid number of blocks")
+            _shape(nr, nc)
+            grid = [L[i * nc:(i + 1) * nc] for i in range(nr)]
         else:
             k = int(round(len(L) ** 0.5))
             if k * k != len(L):
@@ -5781,6 +5533,11 @@ def column_matrix(*args):
         [3 6 9]
     """
     return matrix(*args).transpose()
+
+
+def transpose(x):
+    """Return the transpose of x."""
+    return x.transpose()
 
 
 def kernel(A):
