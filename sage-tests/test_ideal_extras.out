@@ -1,0 +1,44 @@
+[Ideal (b, a^2 - 4) of Multivariate Polynomial Ring in a, b over Rational Field, Ideal (13*b^2 - 16, 2*a + 3*b) of Multivariate Polynomial Ring in a, b over Rational Field]
+Lexicographic term order
+[[b, a^2], [b, a^2]]
+[[b, a], [b, a^2]]
+[[b - 4, a - 3], [b - 4, a + 3]]
+TypeError dimension must be zero
+TypeError dimension must be zero
+TypeError algorithm 'unknown' unknown
+[b^3 - 9, -b^2 + 3*a] True
+[3*a - b^2, b^3 - 9] True
+[w^5 - 3, -w^2 + 3*v, -1/2*v^2 + u]
+[18*u - w^4, 3*v - w^2, w^5 - 3]
+TypeError cannot convert basis with given algorithm
+[Ideal (a^3) of Multivariate Polynomial Ring in a, b over Rational Field, Ideal (b, a^5) of Multivariate Polynomial Ring in a, b over Rational Field]
+[Ideal (a) of Multivariate Polynomial Ring in a, b over Rational Field, Ideal (b, a) of Multivariate Polynomial Ring in a, b over Rational Field]
+[[b], [a]] [[b], [a]]
+True
+[[b^2, a*b, a^3]] [[b, a]]
+[[b + 2, a + 2], [a - b, b^2 - 2*b + 1]] [[b + 2, a + 2], [b - 1, a - 1]]
+True
+[[a + b, b^2 - 2], [a - b, b^2 - 2]] [[a + b, b^2 - 2], [a - b, b^2 - 2]]
+True
+[] []
+[[0]] [[0]]
+[[r], [s, r^3]] [[r], [s, r]]
+[[s - 1, r - 1], [s + 1, r + 1]] [[s - 1, r - 1], [s + 1, r + 1]]
+[[s^2, r^2 + 1]] [[s, r^2 + 1]]
+Graphics object consisting of 1 graphics primitive [('xmax', 4.0), ('xmin', 0.0), ('ymax', -1.0), ('ymin', -5.0)]
+Graphics object consisting of 1 graphics primitive [('xmax', 3.0), ('xmin', -2.0), ('ymax', 4.0), ('ymin', 1.0)]
+Graphics object consisting of 1 graphics primitive [('xmax', 2.0), ('xmin', -2.0), ('ymax', 11.0), ('ymin', -1.0)]
+Graphics object consisting of 1 graphics primitive
+TypeError Optional parameter must be list or tuple or length 3.
+TypeError Optional parameter must contain variable of ideal generator.
+TypeError Expected up to 2 optional parameters but got 3.
+ValueError plot start point and end point must be different
+NotImplementedError
+[Ideal (2*r + 3*s, s^2 + 1) of Multivariate Polynomial Ring in r, s over Finite Field of size 7] [Ideal (r - 2*s, s^2 + 1) of Multivariate Polynomial Ring in r, s over Finite Field of size 7]
+[[w, v], [u]] [[w, v], [u]]
+[[v + 2, u + 2], [v - 1, u - 1]] [[v + 2, u + 2], [v - 1, u - 1]]
+[[a], [b], [b^2, a^2]] [[a], [b], [b, a]]
+[[a + b], [a - b]] [[a + b], [a - b]]
+TypeError ideal generator does not have two variables
+TypeError
+TypeError
