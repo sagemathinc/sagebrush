@@ -10,7 +10,7 @@
 // HTML comment that is read only: written back, it's dropped, never a cell.
 //
 // The separator identifies the source cell. Text, position and attachment names never select an owner.
-import { withCellIds } from "../../notebook/nbformat.js";
+import { sourceOf, withCellIds } from "../../notebook/nbformat.js";
 import { fromFile, toIpynb, cellId } from "../../notebook/ipynb.js";
 import { fromMyst } from "../../notebook/myst.js";
 import { parseNotebook } from "../../../src/exact-json.ts";
@@ -343,6 +343,8 @@ export function notebookFromText(name: string, text: string, old: string | null)
   const saved = (fromFile(name, serialized) as Doc).cells;
   const matched = new Set<number>();
   const ids = new Set<string>(), oldIds = new Set(prev.map(c => c.id));
+  // (a cell's metadata as its file has it: the note of its line ends goes when its text changed)
+  const metadataOf = (c: Cell) => sourceOf(c).metadata;
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const outputs = (c: Cell) => (c.outputs ?? []).map(o => o.output_type === "stream" ? { ...o, text: textOf(o.text) } : o);
   if (saved.length !== doc.cells.length) refuse();
@@ -355,7 +357,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
     if (p && j !== undefined) {
       if (matched.has(j)) refuse();
       matched.add(j);
-      if (c.id !== p.id || c.type !== p.type || !same(c.metadata ?? {}, p.metadata ?? {})) refuse();
+      if (c.id !== p.id || c.type !== p.type || !same(metadataOf(c), metadataOf(p))) refuse();
     } else if (oldIds.has(c.id) || !same(c.metadata?.tags, cells[i].metadata?.tags)) refuse();
     const links = attachmentRefs(c);
     if (links.length && !p) refuse();
