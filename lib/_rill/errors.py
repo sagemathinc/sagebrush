@@ -191,26 +191,31 @@ def warn(sess, message, call, caller):
 @contextlib.contextmanager
 def signalled_after(sess):
     """For a step whose warnings Rill's code puts in R's order, drops or renames in sess.warnings after raising them: a
-    handler is given them as they are left there, when the step is done, and before an error that ends it."""
+    handler is given them as they are left there, when the step is done, and before an R error that ends it.  Any other
+    end (Stop, a memory limit, a refusal, a function Rill lacks, a jump) goes on as it is: no handler runs after it."""
     if sess.handlers is None:
         yield
         return
     handlers, queued = sess.handlers, sess.warnings
     sess.handlers, sess.warnings = None, []
-    refused = False
+    error = None
     try:
         yield
-    except NotSupported:
-        refused = True
-        raise
+    except RError as err:
+        if err.lacking:
+            raise
+        error = err
     finally:
         raised = sess.warnings
         sess.handlers, sess.warnings = handlers, queued
-        if not refused and not handlers[0].suppresses():
-            from .conditions import warned
-            for call, message in raised:
-                if not warned(sess, message, call, False):
-                    sess.queue_warning(message, call)
+    # (reached only when the step ended, or with an R error: not in the finally above)
+    if not handlers[0].suppresses():
+        from .conditions import warned
+        for call, message in raised:
+            if not warned(sess, message, call, False):
+                sess.queue_warning(message, call)
+    if error is not None:
+        raise error
 
 
 def _running(sess, frame):

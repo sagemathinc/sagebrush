@@ -99,6 +99,59 @@ test("an interrupt is seen by no handler, restart or finally expression", { time
   }
 });
 
+test("a step's warnings reach handlers after a normal end or an R error, and after nothing else", { timeout: 300000 }, () => {
+  // (sqrt() stands for a step under errors.signalled_after that warns and then ends in the way named)
+  const r = spawnSync("python3", ["-I", "-B", "-c", `
+import json, sys
+sys.path.insert(0, "lib")
+import _memguard, _rill
+from _rill import base
+from _rill.errors import _lacking, signalled_after
+from _rill.eval import Exit, NotSupported, RError, _LoopJump, _ReturnJump
+from _rill.values import NULL
+def lacking():
+    err = RError("lacks it")
+    err.lacking = True
+    return err
+ENDS = {"value": None, "R error": lambda: RError("bad"), "lacking": lacking, "refusal": lambda: NotSupported("this step"),
+        "Stop": KeyboardInterrupt, "memory": MemoryError, "memory limit": lambda: _memguard.SagebrushMemoryError("limit", "A step", 2, 1, "one step", None),
+        "exit": SystemExit, "recursion": RecursionError, "jump": lambda: Exit(object(), ())}
+end = [None]
+def step(sess, call, args):
+    with signalled_after(sess):
+        sess.warn("w", call)
+        if end[0] is not None:
+            raise end[0]()
+    return args[0][1]
+base.BUILTINS["sqrt"] = step
+WRAPS = {"exiting": 'tryCatch(sqrt(1), warning = function(w) cat("handler;"))',
+         "calling": 'withCallingHandlers(sqrt(1), warning = function(w) cat("handler;"))',
+         "suppressed": 'withCallingHandlers(suppressWarnings(sqrt(1)), warning = function(w) cat("handler;"))'}
+rows = {}
+for name, make in ENDS.items():
+    end[0] = make
+    for wrap, program in WRAPS.items():
+        out = []
+        try:
+            status = _rill.run('r <- ' + program + '; cat("after;")', out.append, lambda text: None)
+        except BaseException as e:
+            status = type(e).__name__
+        rows[name + ", " + wrap] = ["".join(out), status]
+print(json.dumps(rows))
+`], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = JSON.parse(r.stdout) as Record<string, [string, number | string]>;
+  assert.equal(Object.keys(rows).length, 30);
+  for (const [name, [out, status]] of Object.entries(rows)) {
+    const [end, wrap] = name.split(", ");
+    const heard = (end === "value" || end === "R error") && wrap !== "suppressed";
+    const goesOn = end === "value" || end === "R error" && wrap === "exiting";
+    assert.equal(out, (heard ? "handler;" : "") + (goesOn ? "after;" : ""), name);
+    assert.equal(status === 0, goesOn, name + " " + status);
+    if (end === "Stop") assert.equal(status, "KeyboardInterrupt", name);
+  }
+});
+
 test("Stop at any point of a statement, its clean-up too, leaves nothing to the next cell", { timeout: 300000 }, () => {
   // (a KeyboardInterrupt raised at the lines of the evaluator and the condition system, one run for each)
   const r = spawnSync("python3", ["-I", "-B", "-c", `
@@ -106,12 +159,19 @@ import json, sys
 sys.path.insert(0, "lib")
 import _rill
 from _rill import eval as ev, mem
-FILES = ("eval.py", "conditions.py", "jumps.py", "errors.py", "tries.py", "warnings.py", "evalenv.py", "envs.py", "sysframes.py", "__init__.py", "mem.py")
+FILES = ("eval.py", "conditions.py", "jumps.py", "errors.py", "tries.py", "evalenv.py", "envs.py", "sysframes.py", "__init__.py", "mem.py",
+         "listops.py", "seqs.py", "dates.py", "warnings.py")
 PROGRAMS = ['f <- function(n) if (n > 3) stop("x") else tryCatch(f(n + 1), warning = function(w) 1, finally = 1); try(f(1), silent = TRUE)',
   'g <- function(n) { delayedAssign("i", if (n > 2) stop("z") else g(n + 1)); on.exit(1); i }; try(g(1), silent = TRUE)',
   'h <- function() { on.exit(k()); stop("a") }; k <- function() withRestarts(invokeRestart("r", 1), r = function(x) x); tryCatch(h(), error = function(e) 2)',
   'suppressWarnings(as.integer("a")); withCallingHandlers(warning("w"), warning = function(w) invokeRestart("muffleWarning"))',
-  'local({ eval(quote({ on.exit(1); with(list(a = 1), sum(a)) })) })']
+  'local({ eval(quote({ on.exit(1); with(list(a = 1), sum(a)) })) })',
+  # (steps that give a handler their warnings when they are done, errors.signalled_after: an exiting handler, a calling
+  # one and suppressWarnings() around them must not end the Stop)
+  'r <- tryCatch(list("a", 1, "b") == 1:3, warning = function(w) cat("handler")); cat("after")',
+  'r <- withCallingHandlers(rep(1:2, times = "2x"), warning = function(w) cat("handler"), error = function(e) cat("error")); cat("after")',
+  'r <- suppressWarnings(list("a", 1) == 1:2); cat("after")',
+  'r <- tryCatch(withCallingHandlers(as.difftime(1:3, units = "days") + 1:2, warning = function(w) cat("handler")), condition = function(c) cat("caught"), finally = cat("finally")); cat("after")']
 NEXT = 'y <- 5; exists("y", envir = globalenv()); as.integer("q"); m <- function() warning("w1"); m(); sys.nframe(); ' \\
        'length(computeRestarts()); tryCatch(stop("s"), error = function(e) "E"); p; stop("later")'
 def session():
@@ -132,17 +192,18 @@ def follow(s, out):
 s, out = session()
 want = follow(s, out)
 bad, points = [], 0
-STEP = 7      # (each point takes 3 ms; every one was run when this was written: 16,597)
+STEP = 7      # (each point takes 3 ms; every one was run when the first five programs were written: 16,597)
 for program in PROGRAMS:
     n = 0
     while True:
         n += 1
-        left = [n]
+        left, written = [n], [0]
         def line(frame, event, arg):
             if event == "line":
                 left[0] -= 1
                 if left[0] == 0:
                     sys.settrace(None)
+                    written[0] = len(out)
                     raise KeyboardInterrupt
             return line
         def call(frame, event, arg):
@@ -156,10 +217,12 @@ for program in PROGRAMS:
             break
         n += STEP - 1
         points += 1
+        # (the cell ends: "stopped" is run_cell()'s KeyboardInterrupt; no handler, finally or next statement writes)
+        more = "".join(out[written[0]:])
         state = [len(s.stacks), s.depth, s.frame is None, s.handlers is None, s.restarts is None, len(s.scopes), mem.open_bytes()]
         after = follow(s, out)
-        if after != want or got != "stopped":
-            bad.append([program[:30], n, got, state, after])
+        if after != want or got != "stopped" or more:
+            bad.append([program[:30], n, got, more, state, after])
 print(json.dumps([want, points, bad[:4]]))
 `], { cwd: ROOT, encoding: "utf8", timeout: 280000 });
   assert.equal(r.status, 0, r.stderr);
