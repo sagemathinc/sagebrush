@@ -1088,7 +1088,7 @@ export class Machine extends CoreMachine {
       const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
-      def("mpfootnote", "\\alph{mpfootnote}");
+      def("mpfootnote", "\\alph{mpfootnote}"); def("part", "\\Roman{part}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: k ? [lv[k + 1]] : [lv[1], "footnote"] }), true);
       // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
       //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
@@ -1321,7 +1321,7 @@ export class Machine extends CoreMachine {
       P.prim(nm, function (t) {
         const c = this.nextRaw(); if (c === null) return; this.back(c);
         const n = isCs(c) ? this.intern.name(c) : "";
-        if (n !== "thefootnote" && n !== "thempfootnote") { f.call(this, t); return; }
+        if (!/^the(mp)?footnote$|^thepart$/.test(n)) { f.call(this, t); return; }
         const before = this.getS("m:" + n), glob = nm === "xdef" || this.prefix & 1; let g = f;
         if (nm === "let") {
           this.nextRaw(); let x = this.nextRaw(); while (x === SPACE_TOK) x = this.nextRaw();
@@ -1337,7 +1337,8 @@ export class Machine extends CoreMachine {
           const body = d.body.flatMap((x) => {
             const w = isCs(x) ? this.intern.name(x) : "";
             if (/^(arabic|roman|Roman|alph|Alph|fnsymbol)$/.test(w)) open = true;
-            else if (w.startsWith("c@")) { any = true; return [this.csTok(w + "@" + k)]; }
+            else if (/^c@[^@]+$/.test(w)) { any = true; return [this.csTok(w + "@" + k)]; }
+            else if (!w && codeOf(x) === 64) open = false;
             else if (open && !w && catOf(x) === CAT.EGROUP) { open = false; any = true; return [...this.str2toks("@" + k), x]; }
             return [x];
           });
@@ -1646,7 +1647,7 @@ export class Machine extends CoreMachine {
       const ch = String.fromCodePoint(cp);
       if (m.getS("sv:" + cp) === undefined) {
         m.setS("svcat:" + cp, m.cat(cp), true); m.letTo(m.csTok("sb@sv@" + ch), m.csTok("\u0001" + ch), true);
-        m.setS("svchars", (m.getS("svchars") ?? "") + ch, true);
+        { const s = m.getS("svchars") ?? ""; if (!s.includes(ch)) m.setS("svchars", s + ch, true); }
       }
       m.setS("sv:" + cp, 1, true); m.setS("cat:" + cp, CAT.ACTIVE, true);
       m.letTo(m.csTok("\u0001" + ch), m.csTok("sb@shortverb"), true);
