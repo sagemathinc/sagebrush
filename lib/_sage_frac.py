@@ -349,6 +349,9 @@ class FractionFieldElement:
     def _coerce(self, o):
         if isinstance(o, FractionFieldElement):
             return o
+        if isinstance(o, (list, tuple, str, dict)) or type(o).__name__ in ("FFVector", "FFMatrix", "Matrix"):
+            # (never a polynomial by its coefficients: 1/x times a vector is one)
+            return None
         R = self._num.parent()
         from _sage_poly import Polynomial, QQ
         if _over_zz(R) and isinstance(o, Polynomial) and o._ring._base is QQ:
@@ -435,6 +438,17 @@ class FractionFieldElement:
 
     def __bool__(self):
         return bool(self._num)
+
+    def _symbolic_(self):
+        """The fraction in the symbolic ring.
+
+        EXAMPLES::
+
+            sage: x = ZZ['x'].gen(); SR(x/(x + 1)), SR(3*x^0/2)
+            (x/(x + 1), 3/2)
+        """
+        SR = _sa().SR
+        return SR(self._num) / SR(self._den)
 
     def __call__(self, *args, **kwds):
         """The value at a point.

@@ -10,7 +10,7 @@ from fractions import Fraction as _F
 
 import _sage_ff as _ff
 from _sage_ffmat import (FFMatrix, FFVector, _admit_size, _admitted_rows, _characteristic, _common_field, _echelon, _entries,
-                         _fraction_entry, _has_variables, _poly_fraction, _qq_mpoly, _rhs_entries, _ring_class, _rows_ring, _sa,
+                         _fraction_entry, _has_variables, _poly_base, _poly_fraction, _qq_mpoly, _rhs_entries, _ring_class, _rows_ring, _sa,
                          _vec_base, _vector_pushout)
 
 
@@ -240,23 +240,27 @@ def _random_poly_matrix(S, args, kwds):
     return FFMatrix(R, [[entry() for j in range(n)] for i in range(m)], n, S._sparse)
 
 
-def _names_meet(a, b, ab, ba):
-    """Whether polynomials in the variables a and in b meet in a ring, as
-    observed in Sage 10.10 (768 pairs); ab and ba: whether a's coefficients
-    go into b's, and b's into a's.  Variables that all occur in the larger
-    ring do when the coefficients go the same way; else the two lists
-    interleave in exactly one way (x, y and y, z do; x, y and x, z don't).
+def _merged_names(a, b, ab, ba):
+    """The variables of the ring where polynomials in the variables a and
+    in b meet, None where they don't, as observed in Sage 10.10 (768
+    pairs); ab and ba: whether a's coefficients go into b's, and b's into
+    a's.  Variables that all occur in the larger ring meet there when the
+    coefficients go the same way; else the two lists interleave in exactly
+    one way (x, y and y, z do; x, y and x, z don't).
 
     EXAMPLES::
 
-        sage: from _sage_ffmat_poly import _names_meet  # sagebrush only
-        sage: _names_meet("xy", "yz", True, True), _names_meet("xy", "xz", True, True), _names_meet("xyz", "yx", True, False)  # sagebrush only
-        (True, False, False)
+        sage: from _sage_ffmat_poly import _merged_names  # sagebrush only
+        sage: _merged_names("yz", "xy", True, True), _merged_names("xy", "xz", True, True), _merged_names("xyz", "yx", True, False)  # sagebrush only
+        (('x', 'y', 'z'), None, None)
     """
-    if ba and set(b) <= set(a) or ab and set(a) <= set(b):
-        return True
+    if ba and set(b) <= set(a):
+        return tuple(a)
+    if ab and set(a) <= set(b):
+        return tuple(b)
     if len(a) == 1 or len(b) == 1:
-        return set(a) <= set(b) or set(b) <= set(a)
+        return tuple(a) if set(b) <= set(a) else tuple(b) if set(a) <= set(b) else None
+    out = []
     i = j = 0
     while i < len(a) or j < len(b):
         p, q = i, j
@@ -265,9 +269,10 @@ def _names_meet(a, b, ab, ba):
         while q < len(b) and b[q] not in a[i:]:
             q += 1
         if p > i and q > j or a[p:p + 1] != b[q:q + 1]:
-            return False
+            return None
+        out += [*a[i:p], *b[j:q], *a[p:p + 1]]
         i, j = p + 1, q + 1
-    return True
+    return tuple(out)
 
 
 class _Unknown:
@@ -296,7 +301,8 @@ def _ring_parts(R):
 def _poly_images(R, S):
     """How elements of R and S, one of them a ring of polynomials or of
     their fractions, compare in the ring where the two meet: (image of R's
-    elements, image of S's, equality of images); None where they don't meet
+    elements, image of S's, equality of images, that ring as (coefficients,
+    variables, whether fractions)); None where they don't meet
     (Sage's x == y is then False).  An image is (numerator, denominator),
     each the dictionary of its terms over the common coefficient ring, so
     the ring itself, QQbar[x, y] say, needn't exist here.
@@ -318,16 +324,17 @@ def _poly_images(R, S):
         if _characteristic(P):
             # (Sage meets several variables over GF(p), not one, with SR,
             # where only the zeros are equal)
-            return (bool, bool, lambda u, v: not u and not v) if len(names) > 1 else None
+            return (bool, bool, lambda u, v: not u and not v, None) if len(names) > 1 else None
 
         def symbolic(x):
             return sa.SR(x.numerator()) / sa.SR(x.denominator()) if _fraction_entry(x) else sa.SR(x)
-        return symbolic, symbolic, lambda u, v: bool(u == v)
+        return symbolic, symbolic, lambda u, v: bool(u == v), (sa.SR, (), False)
     # (a rational number is a fraction over ZZ, as the other ring's elements)
-    if A is sa.QQ and not a and g and _characteristic(B):
-        A = sa.ZZ
-    if B is sa.QQ and not b and f and _characteristic(A):
-        B = sa.ZZ
+    rational = False
+    if A is sa.QQ and not a and g and (B is sa.ZZ or _characteristic(B)):
+        A, rational = sa.ZZ, True
+    if B is sa.QQ and not b and f and (A is sa.ZZ or _characteristic(A)):
+        B, rational = sa.ZZ, True
     if not _ring_class(A) or not _ring_class(B):
         return NotImplemented
     import _sage_qqbar as qb
@@ -348,13 +355,13 @@ def _poly_images(R, S):
     if A is qb.AA and not a and C != B or B is qb.AA and not b and C != A:
         return None  # (as observed; between AA[x] and QQ[x, y] Sage's
         # answer varies with what was asked before: here they meet)
-    if C is None or a and b and not _names_meet(a, b, C == B, C == A):
+    names = None if C is None else _merged_names(a, b, C == B, C == A) if a and b else a or b
+    if names is None:
         return None
     if (f or g) and isinstance(C, _ff.IntegerModRing_) and not sa.is_prime(C._n):
         return None  # (no field of fractions)
-    names = tuple(dict.fromkeys(a + b))
     unit = {(0,) * len(names): C(1)}
-    reduced = _characteristic(C) and (A in (sa.ZZ, sa.QQ) or B in (sa.ZZ, sa.QQ))
+    reduced = rational or _characteristic(C) and (A in (sa.ZZ, sa.QQ) or B in (sa.ZZ, sa.QQ))
 
     def terms(p):
         """{exponents in names: coefficient} of a polynomial or a constant."""
@@ -400,7 +407,72 @@ def _poly_images(R, S):
     def same(u, v):
         # (a denominator that is 0 in C: the element has no image)
         return bool(u[1] and v[1]) and times(u[0], v[1]) == times(v[0], u[1])
-    return image, image, same
+    return image, image, same, None if embedded else (C, names, f or g)
+
+
+def _met(x, R, y, S):
+    """x and y, over R and S, matrices, vectors or scalars, both in the ring
+    of polynomials (or their fractions, or the symbolic ring) where Sage's
+    coercion has the two meet; None where it has none, or one that isn't
+    modelled (over a number field or a real or complex one).  Polynomials
+    with fractions in fewer variables meet in the fractions in all of them
+    (in Sage QQ[x, y] and Frac(QQ[x]) do in Frac(QQ[x])[y]).
+
+    EXAMPLES::
+
+        sage: x = GF(5)['x'].gen(); u = GF(5)['x,y'].gen(1); k = GF(25, 'a')['x'].gen()
+        sage: matrix([[x, 1]]) + matrix([[u, 1]]), matrix(QQ, [[1/2]]) - matrix([[1/x]]), matrix([[x]]).augment(matrix([[k]]))
+        ([x + y     2], [(3*x + 4)/x], [x x])
+        sage: matrix([[x], [1]]) * vector([u]), u * matrix([[x, 1]]), vector([x, 1]) * vector([1, 1/ZZ['x'].gen()])
+        ((x*y, y), [x*y   y], (x^2 + 1)/x)
+    """
+    f = _poly_images(R, S)
+    if f is None or f is NotImplemented or f[3] is None:
+        return None
+    left, right, _, (C, names, fractions) = f
+    sa = _sa()
+    if C is sa.SR:
+        P = C
+
+        def element(u):
+            return u
+    elif C in (sa.ZZ, sa.QQ) or _ring_class(C) == "mod":
+        Q = sa.PolynomialRing(C, names[0]) if len(names) == 1 else sa.PolynomialRing(C, names)
+        P = Q.fraction_field() if fractions else Q
+
+        def polynomial(d):
+            if len(names) > 1:
+                return Q(d)
+            c = [C(0)] * (1 + max((e for e, in d), default=0))
+            for (e,), v in d.items():
+                c[e] = v
+            return Q(c)
+
+        def element(u):
+            if fractions and not u[1]:
+                raise ZeroDivisionError("a denominator is zero in %r" % (P,))
+            return P(polynomial(u[0]), polynomial(u[1])) if fractions else polynomial(u[0])
+    else:
+        return None
+
+    def over(z, image):
+        if _vec_base(z) is not None:
+            v = [element(image(e)) for e in z]
+            if _poly_base(P):
+                return FFVector(P, v)
+            from _sage_matrix import Vector
+            v = Vector(v)
+            v._ring = sa.SR
+            return v
+        if not hasattr(z, "_rows"):
+            return element(image(z))
+        _admit_size(P, z.nrows(), z.ncols())
+        rows = [[element(image(e)) for e in r] for r in z._rows]
+        if _poly_base(P):
+            return FFMatrix(P, rows, z.ncols(), isinstance(z, FFMatrix) and z.is_sparse())
+        from _sage_matrix import Matrix
+        return Matrix(sa.SR, rows, z.ncols())
+    return over(x, left), over(y, right)
 
 
 def _held_ring(R, rows, kinds=("AlgebraicNumber", "AlgebraicReal")):
@@ -435,7 +507,7 @@ def _equal(R, rows, S, others, scalar=None):
         if f is None:
             return False, A, B
         if f is not NotImplemented:
-            left, right, same = f
+            left, right, same, _ = f
             if others is None:
                 c, zero = right(scalar), right(S(0))
                 return all(same(left(e), c if i == j else zero) for i, r in enumerate(rows) for j, e in enumerate(r)), A, B

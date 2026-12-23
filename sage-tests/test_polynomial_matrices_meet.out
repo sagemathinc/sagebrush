@@ -1,0 +1,61 @@
+QQ and fractions over GF(5)
+[(3*x + 1)/x, x + 1]  [(3*x + 1)/x, x + 1]  [(3*x + 4)/x, 4*x + 1]  [(2*x + 1)/x, x + 4]
+[(x^2 + 3)/x] [3/x, 1/x, 3*x, x]
+[3/x, 3*x] [3/x, 3*x] [3/x, 3*x]
+((3*x + 1)/x, x + 1) (x^2 + 3)/x
+[3, 1, 1/x, x] [1/x, x, 3, 1] [3, 1, 1/x, x] [1/x, x, 3, 1]
+[1/x, x] True
+[1/x, y] [-2, 1, 1/x, y] [(-2)/x, -2*y]
+GF(5)[x] with GF(5)[x, y] and GF(25)
+[x*y, y, y, x*y] [x*y, y, y, x*y] [x^2 + y, x*y + x] [x^2 + y, x*y + x]
+[a*x, a, a, a*x] [x^2, x, x, x^2]
+(3*x, x) (3*x, x)
+[2*x, y + 1, y + 1, 2*x]  [2*x, y + 1, y + 1, 2*x]  [0, -y + 1, -y + 1, 0]  [0, y - 1, y - 1, 0]
+[2*x, 2, 2, 2*x]  [2*x, 2, 2, 2*x]  [0, 0, 0, 0]  [0, 0, 0, 0]
+[x, 1, x, 1, x, y] [x, 1, 1, x, x, 1]
+equal matrices, subtracted
+[2*x, 2]  [2*x, 2]  [0, 0]  [0, 0]
+[2, 2]  [2, 2]  [0, 0]  [0, 0]
+[2, 2]  [2, 2]  [0, 0]  [0, 0]
+[2/x, 2]  [2/x, 2]  [0, 0]  [0, 0]
+[2/x, 2]  [2/x, 2]  [0, 0]  [0, 0]
+[x + y, 2]  [x + y, 2]  [x - y, 0]  [-x + y, 0]
+[0, 0] (0, 0)
+GF(p) and Zmod(6) with polynomials over QQ
+[2, 1, x + 2] [x + 2, 2, 1]
+[2, 1, x + 1] [x + 1, 2]
+[x*y + 1, 2, 2, 3]
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+TypeError  TypeError  TypeError  TypeError  
+a fraction or a polynomial times a vector
+(3/x, 1/x) (3/x, 1/x) (3/x, 1/x) (1, 1/x)
+(1/x, 2/x) (1/2/x, 1/x) (1/x, 2/x)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+over a scalar
+[1] [1] [1] [x/y] 1 y
+[1/2*x] [1/(2*x)] [1] [(2*a + 3)*x]
+ZeroDivisionError
+TypeError
+TypeError
+equal in the common ring
+True True False
+True False
+True True
+x/(x + 1) (x + 1)/y True

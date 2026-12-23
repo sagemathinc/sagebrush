@@ -8,7 +8,7 @@ Their values, errors and printing are the same whenever this loads."""
 import itertools
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, identity_matrix, _admit_size, _characteristic, _check_foreign, _common_field, _entries_ring,
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, identity_matrix, _admit_size, _characteristic, _check_foreign, _common_field, _elsewhere, _entries_ring, _has_variables,
                          _num_pushout, _numerical_pair, _poly_base, _prime_poly, _qq_mpoly, _sa, _vec_base)
 
 
@@ -92,11 +92,20 @@ class FFMatrixMethods:
             other = _sa().matrix(S, len(other) if column else 1, 1 if column else len(other), list(other))
         S = _entries_ring(other)
         if S is not _sa().SR and not (_poly_base(R) or _poly_base(S)):
+            if _has_variables(S):
+                w = _elsewhere(self, other, "augment")
+                if w is not None:
+                    return w
+                if _characteristic(R) and S.base_ring() is _sa().QQ:
+                    raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
             _check_foreign(R, other._rows)
             return self, other
         F = _sa().SR if S is _sa().SR and _characteristic(R) == 0 else _common_field(R, S)
         if F is None:
-            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+            w = _elsewhere(self, other, "augment")
+            if w is None:
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+            return w
         return _over(self, F), _over(other, F)
 
     def augment(self, other, subdivide=False):

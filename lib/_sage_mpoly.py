@@ -1803,6 +1803,9 @@ class MPolynomial:
             return NotImplemented
         if not o2._d:
             raise ZeroDivisionError("rational division by zero")
+        if not o2.is_constant():
+            # (a polynomial of a one-variable ring: QQ['x,y'].0 over ZZ['x'].0 is 1)
+            return R.fraction_field()(self, o2)
         dom = R._dom
         c = o2._d[(0,) * R._n]
         if R._base is _sa().ZZ:
@@ -4132,7 +4135,7 @@ class MFraction:
 
     def __rtruediv__(self, o):
         o = self._coerce(o)
-        return o / self
+        return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
         n = int(n)
@@ -4150,6 +4153,17 @@ class MFraction:
         # (in _sage_frac_more, loaded on first use: not at Sage's start)
         import _sage_frac_more
         return _sage_frac_more.mfraction_hash(self)
+
+    def _symbolic_(self):
+        """The fraction in the symbolic ring.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; SR((x + 1)/y), SR(R.fraction_field()(3))
+            ((x + 1)/y, 3)
+        """
+        SR = _sa().SR
+        return SR(self._num) / SR(self._den)
 
     def __call__(self, *args, **kwds):
         """Evaluate (or substitute).

@@ -350,6 +350,18 @@ unchanged answers without a certificate.
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
 
+## Polynomials over GF(p) beside matrices over polynomials with rational coefficients
+
+`c*M`, `M*c`, `c*v` and `v*c`, for `c` in GF(p)[x,y] (or its fractions) and `M` or `v` over QQ[x,y] (or its
+fractions), are a `TypeError` in Sagebrush. Sage 10.10 answers over GF(p) and reduces the rational coefficients
+modulo p. There is no homomorphism from QQ to GF(p): 1/p has no image. Sage says so itself for the same two rings,
+since `matrix([[c]]) + M`, `matrix([[c]])*M` and `c + p` for an entry `p` of `M` are a `TypeError` there too.
+
+Rational *constants* beside fractions over GF(p) do answer, as in Sage: `matrix(QQ, [[1/2]]) + matrix([[1/w]])` for
+`w` in GF(5)[x] is `[(3*x + 1)/x]`, and a denominator that is 0 modulo p is a `ZeroDivisionError`.
+
+Pinned by `test/sage-deviations.test.ts`.
+
 ## The help text and LaTeX of `latex_examples`
 
 `sage.misc.latex.latex_examples` has four objects, `diagram()`, `graph()`, `pstricks()` and `knot()`. Each object's

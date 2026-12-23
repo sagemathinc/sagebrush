@@ -1141,9 +1141,14 @@ def _rows_ring(R, rows):
     for r in rows:
         for x in r:
             if getattr(x, "_sb_ring_element", False):
-                if P is not None and x.parent() != P:
-                    return R
-                P = x.parent()
+                S = x.parent()
+                if P is not None and S != P:
+                    # (polynomials beside fractions of theirs: 1/x, y)
+                    small, big = (P, S) if _fraction_entry(x) else (S, P)
+                    if not hasattr(small, "fraction_field") or small.fraction_field() != big:
+                        return R
+                    S = big
+                P = S
             elif not isinstance(x, (int, _F)):
                 return R
     return R if P is None else P
@@ -1173,6 +1178,60 @@ def _vec_base(v):
     return None
 
 
+def _own_ring(x):
+    """The ring of the entries of the matrix or vector x, or of a scalar x;
+    None for the rational numbers a matrix over SR holds, which go anywhere."""
+    if getattr(x, "_is_ffmatrix", False) or isinstance(x, FFVector):
+        return x._base
+    B = _vec_base(x)
+    if B is None and type(x).__name__ != "Matrix":
+        return _scalar_parent(x)
+    B, rows = (x._base, x._rows) if B is None else (B, [x])
+    if B is _sa().SR and all(isinstance(e, (int, _F)) for e in _entries(rows)):
+        return None
+    return _rows_ring(B, rows)
+
+
+def _elsewhere(x, y, op="*"):
+    """x and y in the ring where their rings meet, one of them of
+    polynomials or fractions (_sage_ffmat_poly._met), for x op y (op
+    "augment" and "stack" too); None when they meet in one of their own that
+    the caller handles (_common_field; not a scalar's), nowhere, or for
+    shapes op refuses."""
+    if isinstance(y, int) or isinstance(x, int):
+        return None
+    R, S = _own_ring(x), _own_ring(y)
+    if R is S or R is None or S is None or not (_has_variables(R) or _has_variables(S)) or R == S:
+        return None
+    F = _common_field(R, S)
+    if F is not None and not (F == S and _scalar_parent(y) is not None or F == R and _scalar_parent(x) is not None):
+        return None
+    if type(y).__name__ in ("FFMatrix", "Matrix") and type(x).__name__ in ("FFMatrix", "Matrix"):
+        if x.ncols() != y.nrows() if op == "*" else op in ("+", "-") and x.dimensions() != y.dimensions():
+            return None
+    from _sage_ffmat_poly import _met
+    return _met(x, R, y, S)
+
+
+def _by_inverse(M, c):
+    """M over c, both in one ring of polynomials or fractions, or in SR: M
+    times 1/c, in the ring itself when c is a constant with an inverse."""
+    P = _scalar_parent(c)
+    if P is not None and P is not _sa().SR and c != 0:
+        try:
+            return M * P(1 / P.base_ring()(c))
+        except (TypeError, ValueError, ZeroDivisionError, AttributeError, ArithmeticError):
+            pass
+    return M * (1 / c)
+
+
+def _meets_scalar(M, c):
+    """Whether the ring of the matrix M and that of c, a polynomial or a
+    fraction, are the same or meet in one of the two."""
+    R, S = _own_ring(M), _scalar_parent(c)
+    return R is None or R == S or _common_field(R, S) is not None
+
+
 def _vector_op(u, v, op):
     """u op v for vectors u and v, one of them an FFVector: "+", "-", "*"
     (the dot product), "dot" (dot_product) or "cross" (cross_product), in
@@ -1182,12 +1241,18 @@ def _vector_op(u, v, op):
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
     R, S = _vec_base(u), _vec_base(v)
+    if _has_variables(R) or _has_variables(S):
+        R, S = _own_ring(u) or R, _own_ring(v) or S  # (a vector over ZZ[x] says it is over SR)
     n, m = len(u), len(v)
     sym = "*" if op in ("dot", "cross") else op
     if op == "dot" and n != m:
         raise ArithmeticError("degrees (%d and %d) must be the same" % (n, m))
     if op in ("+", "-", "*") and n != m:
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (sym, u.parent(), v.parent()))
+    w = _elsewhere(u, v, op)
+    if w is not None:
+        u, v = w
+        return u + v if op == "+" else u - v if op == "-" else u * v if op == "*" else u.dot_product(v) if op == "dot" else u.cross_product(v)
     P = _vector_pushout(R, S)
     if P is None:
         if op in ("dot", "cross"):
@@ -1578,6 +1643,9 @@ class FFVector:
     def __mul__(self, o):
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
+        w = _elsewhere(self, o)
+        if w is not None:
+            return w[0] * w[1]
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
@@ -1614,6 +1682,9 @@ class FFVector:
         """
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
+        w = _elsewhere(o, self)
+        if w is not None:
+            return w[0] * w[1]
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
@@ -2454,6 +2525,9 @@ class FFMatrix:
         return o
 
     def __add__(self, o):
+        w = _elsewhere(self, o, "+")
+        if w is not None:
+            return w[0] + w[1]
         o = self._from_qq(o, "+")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "+", False)
@@ -2467,6 +2541,9 @@ class FFMatrix:
         return FFMatrix(A._base, [[a + b for a, b in zip(r, s)] for r, s in zip(A._rows, o._rows)], A._ncols)
 
     def __radd__(self, o):
+        w = _elsewhere(o, self, "+")
+        if w is not None:
+            return w[0] + w[1]
         if not isinstance(o, FFMatrix) and self._from_qq(o) is o:
             q = self._scalar_identity(o, "+", True)
             if q is None:
@@ -2479,6 +2556,9 @@ class FFMatrix:
         return FFMatrix(self._base, [[-a for a in r] for r in self._rows], self._ncols)
 
     def __sub__(self, o):
+        w = _elsewhere(self, o, "-")
+        if w is not None:
+            return w[0] - w[1]
         o = self._from_qq(o, "-")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "-", False)
@@ -2492,6 +2572,9 @@ class FFMatrix:
         return A + (-o)
 
     def __rsub__(self, o):
+        w = _elsewhere(o, self, "-")
+        if w is not None:
+            return w[0] - w[1]
         # o - A for a scalar o (a QQ matrix o goes through _from_qq)
         q = self._from_qq(o, "-", True)
         if isinstance(q, FFMatrix):
@@ -2543,6 +2626,9 @@ class FFMatrix:
         rings meets this one where Sage's coercion meets them (_meet,
         FFMatrix's examples).
         """
+        w = _elsewhere(self, o)
+        if w is not None:
+            return w[0] * w[1]
         o = self._from_qq(o, "*")
         if isinstance(o, FFMatrix):
             if self._ncols != o.nrows():
@@ -2593,6 +2679,9 @@ class FFMatrix:
         return FFMatrix(self._base, [[a * c for a in r] for r in self._rows], self._ncols)
 
     def __rmul__(self, o):
+        w = _elsewhere(o, self, "*")
+        if w is not None:
+            return w[0] * w[1]
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "*")
@@ -2621,6 +2710,9 @@ class FFMatrix:
         return A, (v if isinstance(v, FFVector) and B is P else FFVector(P, _in_ring(P, v, B)))
 
     def _vecmat(self, v):
+        w = _elsewhere(v, self, "*")
+        if w is not None:
+            return w[0] * w[1]
         A, v = self._vector_operand(v, True)
         return FFVector(A._base, [v._dot(c) for c in A.columns()])
 
@@ -3253,6 +3345,9 @@ class FFMatrix:
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             return _matrix_divide(self, o)
+        w = _elsewhere(self, o)
+        if w is not None:
+            return _by_inverse(*w)
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")

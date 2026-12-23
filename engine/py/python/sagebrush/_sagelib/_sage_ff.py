@@ -4915,6 +4915,9 @@ class Polynomial_ff:
             if b._ring is R or b._ring == R:
                 return b
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
+        if isinstance(b, (list, tuple, dict)) or type(b).__name__ in ("FFVector", "FFMatrix", "Matrix"):
+            # (GF(25)([1, 2]) is 1 + 2*a, a conversion: x times a vector is a vector)
+            return None
         if getattr(R._base, "_use_generic_polynomials", False) and _has_coefficients(b):
             if not hasattr(b, "variable_name") or b.variable_name() != R._name:
                 return None

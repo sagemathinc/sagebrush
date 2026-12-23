@@ -645,7 +645,7 @@ def _qq_scalar(x, *operands):
     """x, in QQ when it is rational and either vector is over QQ; in SR
     when either is over SR."""
     if any(_sr_operand(o) for o in operands):
-        return _sa().SR(x)
+        return x if _is_polynomial(x) else _sa().SR(x)
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
     return x
@@ -1851,15 +1851,18 @@ class Matrix:
                 return None
             R = f._entries_ring(self)
             if there and R is _sa().QQ or here and isinstance(other, Matrix) and f._entries_ring(other) is _sa().QQ:
-                raise TypeError("no common canonical parent for the entries of the two matrices")
+                w = f._elsewhere(self, other if isinstance(other, Matrix) else Matrix(_sa().SR, rows), "augment")
+                if w is None:
+                    raise TypeError("no common canonical parent for the entries of the two matrices")
+                return w
             if R is _sa().ZZ and column:
                 return self, Matrix(R, [[_ring_entry(x, R) for x in r] for r in rows], other.ncols() if isinstance(other, Matrix) else 1)
             return None
         S = other._base
         poly = f._poly_base(S)
         if kind == "FFVector":
-            if not poly:
-                return None
+            if not poly and not (f._characteristic(S) and f._has_variables(f._own_ring(self))):
+                return None  # (a vector over Zmod(6) beside polynomials is reduced)
             other = f.FFMatrix(S, [[x] for x in other], 1) if column else f.FFMatrix(S, [list(other)])
         R = f._entries_ring(self)
         if R is _sa().ZZ and column:
@@ -1869,7 +1872,10 @@ class Matrix:
         else:
             F = S if R is _sa().ZZ or getattr(S, "_is_generic_field", False) and not poly else f._common_field(R, S)
         if F is None:
-            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), other.parent()))
+            w = f._elsewhere(self, other, "augment")
+            if w is None:
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self.parent(), other.parent()))
+            return w
         from _sage_ffmat_more import _over
         return _over(self, F), _over(other, F)
 
@@ -1886,6 +1892,14 @@ class Matrix:
         if not f._poly_base(R) or f._common_field(f._entries_ring(self), R) != R:
             return None
         return f.FFMatrix(R, self._rows, self.ncols())
+
+    def _elsewhere(self, other, op="*"):
+        """self and other in a third ring where theirs meet, one of them of
+        polynomials (_sage_ffmat._elsewhere); None for any others."""
+        if type(other).__name__ in ("FFMatrix", "FFVector") or _is_polynomial(other) or self._base is _sa().SR and next(
+                (_is_polynomial(x) for r in self._rows for x in r if not isinstance(x, (int, _F))), False):
+            return _ffmat()._elsewhere(self, other, op)
+        return None
 
     def _generic(self, other):
         """self as a matrix over the field of other (a QQbar matrix), or None."""
@@ -1923,6 +1937,11 @@ class Matrix:
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             return _ffmat()._matrix_divide(self, other)
+        w = self._elsewhere(other)
+        if w is not None:
+            return _ffmat()._by_inverse(*w)
+        if _is_polynomial(other) and _ffmat()._meets_scalar(self, other):
+            return _ffmat()._by_inverse(self, other)
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
@@ -2032,13 +2051,16 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return L + other
+        w = self._elsewhere(other, "+")
+        if w is not None:
+            return w[0] + w[1]
         g = self._generic(other)
         if g is not None:
             return g + other
         f = self._finite(other, "+")
         if f is not None:
             return f + other
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _is_polynomial(other) and _ffmat()._meets_scalar(self, other):
             return self + self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+")
         if not isinstance(other, Matrix):
             return NotImplemented
@@ -2050,7 +2072,10 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return other + L
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        w = _ffmat()._elsewhere(other, self, "+") if _is_polynomial(other) else None
+        if w is not None:
+            return w[0] + w[1]
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _is_polynomial(other) and _ffmat()._meets_scalar(self, other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+") + self
         return NotImplemented
 
@@ -2059,13 +2084,16 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return L - other
+        w = self._elsewhere(other, "-")
+        if w is not None:
+            return w[0] - w[1]
         g = self._generic(other)
         if g is not None:
             return g - other
         f = self._finite(other, "-")
         if f is not None:
             return f - other
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _is_polynomial(other) and _ffmat()._meets_scalar(self, other):
             return self - self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-")
         if not isinstance(other, Matrix):
             return NotImplemented
@@ -2077,7 +2105,10 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return other - L
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        w = _ffmat()._elsewhere(other, self, "-") if _is_polynomial(other) else None
+        if w is not None:
+            return w[0] - w[1]
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _is_polynomial(other) and _ffmat()._meets_scalar(self, other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-") - self
         return NotImplemented
 
@@ -2089,6 +2120,9 @@ class Matrix:
         L = self._inexact_lift(other) or self._polynomial_lift(other)
         if L is not None:
             return L * other
+        w = self._elsewhere(other, "*")
+        if w is not None:
+            return w[0] * w[1]
         g = self._generic(other)
         if g is not None:
             return g * other
@@ -2147,6 +2181,9 @@ class Matrix:
         L = self._inexact_lift(other) or self._polynomial_lift(other)
         if L is not None:
             return other * L
+        w = None if isinstance(other, (int, list, tuple)) else _ffmat()._elsewhere(other, self) if self._elsewhere(other) else None
+        if w is not None:
+            return w[0] * w[1]
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
         base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") or _is_polynomial(other) else _sa().QQ
