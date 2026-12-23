@@ -97,8 +97,6 @@ export const E2E_SCHEMA = [
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
 export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_keys"]);
-/** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (fresh.ts). */
-export const FRESH_AUTH = "fresh_auth";
 /** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept. */
 const TOMBSTONE_MS = 24 * 3600_000;
 
@@ -121,6 +119,8 @@ export function e2eAccount(hash: string): string {
   }
   return out + B32[(acc << (5 - bits)) & 31];
 }
+/** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (fresh.ts). */
+export const FRESH_AUTH = "fresh_auth";
 /** The audience a deployment's chain is for. */
 export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");
 
