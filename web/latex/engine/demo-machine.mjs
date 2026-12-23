@@ -163,6 +163,16 @@ const TEXT_CELLS = /^(?:tabular|longtable$)/;
 // (environments that begin a paragraph or a display of their own: a formula left open before one ends there)
 const NOT_IN_MATH = /^(?:itemize|enumerate|description|center|quote|quotation|verse|flushleft|flushright|(?:figure|table|equation|align|alignat|flalign|gather|multline|eqnarray)\*?)$/;
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+// (one run's clock, TeX's: read once, so \time is the same everywhere in it, an incremental run's too: the pipeline's,
+//  which begins the document again when what it read has changed)
+let CLOCK = null;
+export const newClock = () => ({ at: new Date(), n: 0 });   // (n: how much of it was read, String(at)'s first letters: to the day, or the minute)
+export function setClock(c) { CLOCK = c; }
+export const clockMoved = (c) => String(new Date()).slice(0, c.n) !== String(c.at).slice(0, c.n);
+// (the classes that print today's date for a title without a \date; and those whose title block isn't \maketitle's, or
+//  has fields given once each: theirs are typeset where they are written)
+const NO_DATE = /^(?:ams(?:art|book|proc)|revtex.*|aastex.*|elsarticle|acmart|IEEEtran)$/, FIELDS_AT_ONCE = /^(?:aastex.*|elsarticle)$/;
+const DATE = { year: (d) => d.getFullYear(), month: (d) => d.getMonth() + 1, day: (d) => d.getDate(), time: (d) => d.getHours() * 60 + d.getMinutes() };
 const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
 // (one group alone: its inside; a token list's parts between its commas, not those inside a group)
 const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
@@ -206,8 +216,50 @@ export class Machine extends CoreMachine {
       }
     }
   }
-  regGet(n) { this.columnCounter(n); return super.regGet(n); }
+  // (TeX's date registers: today's until the document sets them)
+  regGet(n) { this.columnCounter(n); return Object.hasOwn(DATE, n) && this.getS("r:" + n) === undefined ? this.clock(n) : super.regGet(n); }
+  clock(n) { const c = (CLOCK ??= newClock()); c.n = Math.max(c.n, n === "time" ? 21 : 15); return DATE[n](c.at); }
+  // (\year and the others set only where a number follows: siunitx's unit, \DeclareSIUnit\year{yr} and \SI{3}{\giga\year},
+  //  is an argument of a command that isn't run here)
+  step(t) {
+    if (isCs(t) && !this.lastNoexpand && Object.hasOwn(DATE, this.intern.name(t)) && this.mean(t)?.n === this.intern.name(t)) {
+      const u = this.skipSpacesX(), m = u !== null && isCs(u) && this.mean(u); if (u !== null) this.back(u);
+      if (!(m ? /^(?:count|(?:math)?chardef)$/.test(m.type) || m.name === "count" : /^[-=+0-9'"`]$/.test(this.toks2str(u === null ? [] : [u])))) { this.put(t); return; }
+    }
+    super.step(t);
+  }
+  // (a title's \title or \date, t: kept where it names \today, itself or through a macro, and typeset where the title is
+  //  printed, as LaTeX does, with the \today of then; true: kept, nothing to emit. beamer's furniture shows them before
+  //  any title page, so there it is typeset here too)
+  titleField(t, nm) {
+    const cls = this.getS("sb:cls") ?? "";
+    if (nm === "date") this.setS("sb:dated", 1, true);
+    if (FIELDS_AT_ONCE.test(cls) || (cls !== "beamer" && this.getS("sb:titled")) || !(this.saysToday ??= [...this.files.values()].some((x) => x.includes("\\today")))) return false;
+    const b = this.readOptRaw(), a = this.readArgRaw(), o = mkChar(CAT.OTHER, 91), c = mkChar(CAT.OTHER, 93);
+    const ts = [...(b ? [o, ...b, c] : []), mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)], late = this.namesToday(a, new Set()), k = "sb:late:" + nm;
+    if (late) { this.charge(ts.length); this.reserve(ts.length * 4); }
+    if (late || this.getS(k)) this.setS(k, meaning("data", { data: late ? ts : [] }), true);
+    if (late && cls !== "beamer") return true;
+    this.pushList(ts); return false;
+  }
+  namesToday(ts, seen) {
+    for (const t of ts) {
+      if (!isCs(t) || seen.has(t) || seen.size > 500) continue;
+      seen.add(t); const m = this.mean(t);
+      if (this.intern.name(t) === "today" || (m?.type === "xprim" && m.name === "today") || (/^l?macro$/.test(m?.type) && (this.namesToday(m.body, seen) || this.namesToday(m.dflt ?? [], seen)))) return true;
+    }
+    return false;
+  }
+  // (what \maketitle, or a \titlepage of beamer's, sets first: the fields kept for it, and today's date for a title
+  //  without one)
+  titleLate() {
+    const out = [], cls = this.getS("sb:cls") ?? "", put = (nm, ts) => out.push(this.csTok("sb@put@" + nm), ...ts);
+    for (const nm of ["title", "date"]) { const d = this.getS("sb:late:" + nm)?.data; if (d?.length && !(nm === "date" && /^(?:acmart|IEEEtran)$/.test(cls))) put(nm, d); }   // (those print no date)
+    if (!this.getS("sb:dated") && !NO_DATE.test(cls)) put("date", [mkChar(CAT.BGROUP, 123), this.csTok("today"), mkChar(CAT.EGROUP, 125)]);
+    return out;
+  }
   regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
+  emit(t) { if (isCs(t)) { const nm = this.intern.name(t); if ((nm === "title" || nm === "date") && this.titleField(t, nm)) return; } this.put(t); }
   // (a table's or an alignment's cell is a group too: ended, and the next begun, at an & and a \\ of its own; so is a
   //  \substack's or a \shortstack's row, whose braces are the group here. \centering and the like make \\ a line of the
   //  cell's own text, to the cell's end or \arraybackslash)
@@ -269,7 +321,8 @@ export class Machine extends CoreMachine {
     }
     return false;
   }
-  emit(t) {
+  // (a token of the text: it ends or begins a formula, a cell)
+  put(t) {
     const g = isCs(t) || t === AT_TOK || catOf(t) === CAT.ALIGN ? this.cellOf(t) : null;
     if (g) {
       this.endMath();
@@ -624,6 +677,8 @@ export class Machine extends CoreMachine {
         if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
         else { read.add(k); st.urlBefore = URL_NAMES.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
       }
+      // (its file read: its \AtEndOfPackage code, once; what that code adds with \AtEndOfPackage isn't run, as in LaTeX)
+      if (st.atEnd) { const l = st.atEnd; st.atEnd = null; this.pushList(l.concat([this.csTok("sb@nextpkg")])); return; }
       // (its file read (or none): its registered commands now)
       // (a \url or \href its file defined: the package's, for a later package to replace)
       if (st.urlBefore) URL_NAMES.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
@@ -858,8 +913,19 @@ export class Machine extends CoreMachine {
         if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
       }
       if (CELL_ENVS.test(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
-      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
+      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
+        // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
+        if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
     });
+    // (\today, as LaTeX's: from \month, \day and \year)
+    P.xprim("today", function () { const [y, m, d] = ["year", "month", "day"].map((n) => this.regGet(n)); this.pushList(this.str2toks((m > 0 && m < 13 ? new Date(0, m, 0).toLocaleString("en-US", { month: "long" }) : "") + " " + d + ", " + y)); });
+    for (const nm of ["title", "date"]) P.prim("sb@put@" + nm, function () { this.put(this.csTok(nm)); });
+    for (const [nm, cs] of [["maketitle", "maketitle"], ["sb@titlepage", "titlepage"]]) {
+      P.prim("sb@now@" + cs, function () { this.emit(this.csTok(cs)); });
+      // (LaTeX's \maketitle prints its title once; one in the preamble is an argument of a command that isn't run, a \patchcmd's)
+      P.prim(nm, function () { if (!this.getS("sb:indoc")) { this.put(this.csTok(cs)); return; } const again = this.getS("sb:titled") && this.getS("sb:cls") !== "beamer"; this.setS("sb:titled", 1, true); this.pushList([...(again ? [] : this.titleLate()), this.csTok("sb@now@" + cs)]); });
+    }
+    for (const n of Object.keys(DATE)) P.A = P.A.set("m:" + n, meaning("count", { n }));
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
@@ -1094,6 +1160,13 @@ export class Machine extends CoreMachine {
       // (lazy renderers can decline unsupported settings from the commands actually expanded, including inputs)
       this.mark({ k: "pkgopt", names: to.split(",").map((n) => n.trim()), opt: l.map((o) => this.toks2str(o)).join(",") });
       this.charge(was.length + 1); this.setS("opt:" + k, meaning("data", { data: was.concat(l) }), true);
+    });
+    // (outside a package file, nothing; one list, bounded as \AtBeginDocument's)
+    P.prim("AtEndOfPackage", function () {
+      const a = this.readArgRaw(), st = this.pkgFrames?.at(-1)?.steps[0]; if (!st || st.atEnd === null) return;
+      const n = (st.atEnd?.length ?? 0) + a.length;
+      if (n > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
+      this.charge(n); this.reserve(n * 4); st.atEnd = (st.atEnd ?? []).concat(a);
     });
     P.prim("PassOptionsToClass", function () { this.readArgRaw(); this.readArgRaw(); });
     P.prim("OptionNotUsed", function () {});
