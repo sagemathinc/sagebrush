@@ -95,7 +95,7 @@ async function run(ending: Ending, extraEnv: Record<string, string> = {}): Promi
 function assertRefused(r: { exit: number | string | null; out: string }): void {
   assert.equal(r.exit, 0);
   const error: string = JSON.parse(r.out).result.error;
-  assert.doesNotMatch(error, /no DevToolsActivePort/, `the driver saw no DevTools port from the stand-in Chrome: ${error}`);
+  assert.doesNotMatch(error, /no DevTools port/, `the driver saw no DevTools port from the stand-in Chrome: ${error}`);
   assert.match(error, /fetch failed|ECONNREFUSED/);
 }
 
