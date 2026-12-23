@@ -1,0 +1,331 @@
+// ci: web-artifacts.1 order=23 runner=bun chrome
+// Claude and Codex in the browser on the Agents page (page/linux.ts, page/linux-frame.ts, workspace/agent-frame-host.ts),
+// with a stand-in for /linux/frame on another origin (the real frame is web/cloud/linux's, tested there across real
+// origins): the page makes the frame only when a turn (or >_) needs it, hands it a port only after its hello from that
+// frame at that origin, and answers its tool calls from the real file tools and run verbs, under the grant.
+// Checked: the chooser and the per-chat model and thinking menus with exact versions (Claude Code 2.1.354; Opus 5.6,
+// Fable 5.2, Sonnet 5.6, Haiku 5.5; Codex's own catalog); a turn's events drawn in the chat; a hello from another
+// window ignored; the grant (exactly the file tools and run verbs); read and write of this browser's files through it,
+// the change credited to the agent; a tool outside the grant, the other agent's actor, a call for another chat and a
+// write outside this browser refused; a message while the turn can't take a steer queued and sent after it, and once it
+// can, a steer; handoff to another agent carrying the conversation, and given again by Retry after a failed start;
+// notebook_check running code cells; a new chat keeping the agent it inherited when another chat switches later; a
+// context clear kept across reloads until the frame has it; >_ shows the panel; the reload guard.
+// The page's CSP admits only https://linux-dev.sagebrush.space in frame-src (test-agent-frame-host.mjs checks that), so
+// this test bypasses CSP to frame its loopback stand-in.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-frame.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const APP = `http://127.0.0.1:${port}`;
+// (the stand-in frame: its handshake as the real one does it, and a handle for this test to act as the frame)
+const FRAME_JS = (app) => `window.__f = { seen: [], connects: 0 };
+addEventListener("message", (e) => {
+  if (e.source !== parent || e.origin !== ${JSON.stringify(app)} || !e.data?.connect || e.ports.length !== 1) return;
+  __f.connects++;
+  __f.port = e.ports[0];
+  __f.port.onmessage = (m) => __f.seen.push(m.data);
+  __f.port.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
+});
+__f.send = (m) => __f.port.postMessage(m);
+parent.postMessage({ hello: { v: 1 } }, ${JSON.stringify(app)});`;
+const ISO = { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" };
+const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+  const u = new URL(req.url);
+  if (u.pathname === "/linux/frame") return new Response(`<!doctype html><html><body><p>stand-in frame</p><script src="/linux/frame.js"></script></body></html>`, { headers: { "content-type": "text/html", ...ISO } });
+  if (u.pathname === "/linux/frame.js") return new Response(FRAME_JS(APP), { headers: { "content-type": "text/javascript", ...ISO } });
+  if (u.pathname === "/evil") return new Response(`<!doctype html><script>parent.postMessage({ hello: { v: 1 } }, "*"); addEventListener("message", (e) => { window.__got = (window.__got ?? 0) + 1; });</script>`, { headers: { "content-type": "text/html", ...ISO } });
+  return new Response("not found", { status: 404 });
+} });
+const LINUX = `http://localhost:${linux.port}`;
+// (another window at the Linux origin itself: the right origin, but not the frame the page made)
+const EVIL = LINUX;
+
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-linux-frame-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map(), sessions = new Map();
+  let exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
+    if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    else if (m.method === "Runtime.exceptionThrown" && !m.sessionId) exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
+  };
+  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const evalIn = async (sessionId, expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
+  const ev = (expression) => evalIn(undefined, expression);
+  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  /** The stand-in frame's own session (another site: its own process, an attached target). */
+  const frameSession = async (part = "/linux/frame") => {
+    for (let i = 0; i < 200; i++) {
+      const t = ((await send("Target.getTargets")).targetInfos ?? []).findLast((x) => x.type === "iframe" && x.url.includes(part) && sessions.has(x.targetId));
+      if (t) return sessions.get(t.targetId);
+      await sleep(50);
+    }
+    throw new Error("no frame " + part);
+  };
+  let F = null;
+  const fe = (expr) => evalIn(F, expr);
+  const fUntil = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fe(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout (frame): " + expr); };
+  const say = async (text) => {
+    if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+    await until(`!!document.querySelector('#editor textarea')`);
+    await ev(`document.querySelector('#editor textarea').focus()`);
+    await send("Input.insertText", { text });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+  };
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Page.setBypassCSP", { enabled: true });
+  await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+  const url = `${APP}/agents/?speed=20&ui=next&chat`;
+  await send("Page.navigate", { url });
+  await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
+  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-proto", "1"); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
+  await send("Page.navigate", { url });
+  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+  await until(`!!${REG}`, 20000);
+  await ev(`${REG}.create("/notes.md", new TextEncoder().encode("hello notes\\n")).then(() => true)`);
+  ok("LF-button", await ev(`!!document.getElementById('lp-term-btn') && !document.querySelector('.lp-panel')`), ">_ beside the status; no frame yet (nothing has needed Linux)");
+
+  // ---- the chooser: Claude or Codex, then in your browser or on your computer
+  await ev(`(document.getElementById('who').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+  const cards = await ev(`[...document.querySelectorAll('.lp-dlg .lp-two .lp-agent')].map((b) => b.querySelector('b')?.textContent)`);
+  ok("LF-chooser", JSON.stringify(cards.slice(0, 2)) === JSON.stringify(["Claude", "Codex"]), "the chooser: Claude and Codex (and the open models' card)", cards);
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Claude').click(), true)`);
+  await until(`[...document.querySelectorAll('.lp-dlg .lp-opt b')].some((b) => b.textContent === 'Claude in your browser')`);
+  const ways = await ev(`[...document.querySelectorAll('.lp-dlg .lp-opt b')].map((b) => b.textContent)`);
+  ok("LF-ways", JSON.stringify(ways) === JSON.stringify(["Claude in your browser", "Claude on your computer"]), "then where it runs: in your browser, or on your computer", ways);
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-opt')].find((b) => b.textContent.startsWith('Claude in your browser')).click(), true)`);
+  await until(`!document.querySelector('.lp-dlg') && !document.getElementById('agent-opts').hidden`);
+  const menus = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => [o.value, o.text]), model: m.value, efforts: [...e.options].map((o) => o.value) }; })()`);
+  ok("LF-menus", menus.ver === "Claude Code 2.1.354" && JSON.stringify(menus.models) === JSON.stringify([["claude-opus-5-6", "Opus 5.6"], ["claude-fable-5-2", "Fable 5.2"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]]) && menus.model === "claude-opus-5-6" && JSON.stringify(menus.efforts) === JSON.stringify(["", "low", "medium", "high", "xhigh", "max"]), "the chat's menus: Claude Code 2.1.354, the four models by exact ID and version (Opus by default), the thinking levels", menus);
+  ok("LF-lazy", await ev(`!document.querySelector('.lp-panel')`), "choosing makes no frame");
+  await ev(`(() => { const [m, e] = document.querySelectorAll('#agent-opts select'); m.value = 'claude-sonnet-5-6'; m.dispatchEvent(new Event('change')); const e2 = document.querySelectorAll('#agent-opts select')[1]; e2.value = 'high'; e2.dispatchEvent(new Event('change')); return true; })()`);
+
+  // ---- a turn: the frame made, the port handed over, the turn sent with the chat's model and thinking level
+  await say("hello frame");
+  await until(`!!document.querySelector('.lp-panel iframe')`);
+  const attrs = await ev(`(() => { const f = document.querySelector('.lp-panel iframe'); return { src: f.src, allow: f.getAttribute('allow'), sandbox: f.getAttribute('sandbox'), hidden: document.querySelector('.lp-panel').classList.contains('min') }; })()`);
+  ok("LF-frame", attrs.src === `${LINUX}/linux/frame` && attrs.allow === "cross-origin-isolated" && attrs.sandbox === "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" && attrs.hidden, "the frame: on the Linux origin's /linux/frame, cross-origin isolated, sandboxed (no top navigation), its panel hidden", attrs);
+  F = await frameSession();
+  await fUntil(`__f.seen.some((m) => m.turn)`);
+  const first = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
+  const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
+  ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && first.slice(1, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
+  const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
+  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools and the three run verbs, and their instructions", names);
+  const T = turnMsg?.turn;
+  ok("LF-turn", T && T.agent === "claude" && T.model === "claude-sonnet-5-6" && T.effort === "high" && T.prompt === "hello frame" && /^[\w.-]+$/.test(T.chat), "then the turn: Claude, the chat's model and thinking level, the message", T);
+  const chat = T.chat, tid = T.id;
+  ok("LF-connects", await fe(`__f.connects`) === 1, "one port handed over");
+  // (a window of another site in the page says hello too: ignored)
+  await ev(`(() => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(EVIL + "/evil")}; document.body.append(f); return true; })()`);
+  await sleep(800);
+  ok("LF-evil-hello", await fe(`__f.connects`) === 1 && (await evalIn(await frameSession("/evil"), "window.__got ?? 0")) === 0, "a hello from another window, even at the Linux origin: no port for it, and the frame keeps its own");
+  // events: drawn in the chat
+  await fe(`(() => { for (const d of [{ type: "turn_started" }, { type: "turn_info", model: "claude-sonnet-5-6", effort: "high" }, { type: "message_revised", message: "m1", revision: 1 }, { type: "text_delta", message: "m1", revision: 1, text: "Hello from the frame" }]) __f.send({ event: { turn: ${tid}, draft: d } }); return true; })()`);
+  await until(`document.body.innerText.includes('Hello from the frame')`);
+  ok("LF-text", true, "the turn's text drawn in the chat");
+
+  // ---- tool calls through the grant
+  const call = async (c, ms = 20000) => {
+    const id = await fe(`(__f.nextId = (__f.nextId ?? 100) + 1)`);
+    await fe(`(__f.send({ call: { id: ${id}, ...${JSON.stringify(c)} } }), true)`);
+    await fUntil(`__f.seen.some((m) => m.result?.id === ${id})`, ms);
+    return JSON.parse(await fe(`JSON.stringify(__f.seen.find((m) => m.result?.id === ${id}).result)`));
+  };
+  let r = await call({ chat, actor: "agent:claude-in-browser", name: "read", args: { path: "browser:/notes.md" } });
+  const rev = /revision (sha256:[0-9a-f]+)/.exec(r.content?.[0]?.text ?? "")?.[1];
+  ok("LF-read", !r.isError && /hello notes/.test(r.content[0].text) && !!rev, "read browser:/notes.md: its text and revision, from the page's own file tools", r);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "write", args: { path: "browser:/made/by-claude.md", content: "# made in the frame\n" } });
+  ok("LF-write", !r.isError && /Made browser:\/made\/by-claude\.md/.test(r.content[0].text), "write a new file in this browser", r);
+  ok("LF-written", await ev(`${REG}.read("/made/by-claude.md").then((x) => new TextDecoder().decode(x.bytes))`) === "# made in the frame\n", "  ...it is there, in this browser's workspace");
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "edit", args: { path: "browser:/notes.md", old_string: "hello", new_string: "hi", expected_revision: rev } });
+  ok("LF-edit", !r.isError && await ev(`${REG}.read("/notes.md").then((x) => new TextDecoder().decode(x.bytes))`) === "hi notes\n", "edit on the revision read: changed", r);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "write", args: { path: "browser:/notes.md", content: "overwritten" } });
+  ok("LF-no-blind", r.isError && await ev(`${REG}.read("/notes.md").then((x) => new TextDecoder().decode(x.bytes))`) === "hi notes\n", "a write over a file without its revision: refused, nothing written", r);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "write", args: { path: "browser:/Cloud/x/y.md", content: "x" } });
+  ok("LF-no-cloud", r.isError && /Cloud/.test(r.content[0].text), "a write into this browser's /Cloud/ (Cloud's): refused", r);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "workspace_write", args: { path: "/notes.md", text: "x", base: 0 } });
+  ok("LF-not-granted", r.isError && /no tool workspace_write/.test(r.content[0].text), "a tool outside the grant (the prototype's workspace_write): refused", r);
+  r = await call({ chat, actor: "agent:codex-in-browser", name: "read", args: { path: "browser:/notes.md" } });
+  ok("LF-other-actor", r.isError && /only during a turn/.test(r.content[0].text), "the other agent's actor in this Claude turn: refused", r);
+  r = await call({ chat: "another-chat", actor: "agent:claude-in-browser", name: "read", args: { path: "browser:/notes.md" } });
+  ok("LF-other-chat", r.isError, "a call for a chat with no turn running: refused", r);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "run_file", args: { path: "cloud:/My files/x.py" } });
+  ok("LF-run-browser-only", r.isError && /in this browser/.test(r.content[0].text), "run verbs take this browser's files only", r);
+  // (a malformed message: refused, back to the frame)
+  await fe(`(__f.send({ call: { id: 1, chat: ${JSON.stringify(chat)}, actor: "agent:root", name: "read", args: {} } }), true)`);
+  await fUntil(`__f.seen.some((m) => m.refused)`);
+  ok("LF-refused", true, "a malformed call: refused");
+  // (the change is the agent's in the file's history (S6))
+  const by = await ev(`${REG}.history ? ${REG}.history("/notes.md").then((h) => JSON.stringify(h.slice(-1)[0]?.author ?? h.slice(-1)[0]?.by ?? null), () => null) : null`);
+  if (by !== null) ok("LF-author", /claude-in-browser|Claude in your browser/.test(by), "the edit is credited to Claude in your browser in the file's history", by);
+
+  // ---- a message while the turn can't take a steer: queued, sent as the next turn; once it can, a steer
+  await say("queued one");
+  await sleep(500);
+  ok("LF-queued", !(await fe(`__f.seen.some((m) => m.steer)`)), "before the frame says it takes steers: not steered (queued)");
+  await fe(`(__f.send({ steerable: { turn: ${tid}, on: true } }), true)`);
+  await sleep(200);
+  await say("steer this");
+  await fUntil(`__f.seen.some((m) => m.steer?.turn === ${tid} && m.steer.text === "steer this")`);
+  ok("LF-steer", true, "once steerable: the message steers the running turn");
+  // the reload guard, while it runs
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "r", code: "KeyR", modifiers: 2, windowsVirtualKeyCode: 82 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "r", code: "KeyR", modifiers: 2, windowsVirtualKeyCode: 82 });
+  await sleep(300);
+  ok("LF-reload-guard", await ev(`!!document.getElementById('lp-reload')?.open && /working in this tab/.test(document.getElementById('lp-reload').textContent)`), "Ctrl+R while the agent works: the page asks first");
+  await ev(`(document.getElementById('lp-reload').close(''), true)`);
+  // the turn ends; the queued message goes as the next turn
+  await fe(`(__f.send({ event: { turn: ${tid}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await fUntil(`__f.seen.filter((m) => m.turn).length >= 2`, 20000);
+  const t2 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[1].turn)`));
+  ok("LF-queued-sent", /queued one/.test(t2.prompt) && t2.chat === chat, "the queued message: sent as the chat's next turn when the first ended", t2);
+  await fe(`(__f.send({ event: { turn: ${t2.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(300);
+
+  // ---- >_ : the panel, and the terminal asked for
+  await ev(`(document.getElementById('lp-term-btn').click(), true)`);
+  await sleep(200);
+  ok("LF-terminal", await ev(`!document.querySelector('.lp-panel').classList.contains('min') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
+  await fe(`(__f.send({ show: { on: false } }), true)`);
+  await sleep(200);
+  ok("LF-hide", await ev(`document.querySelector('.lp-panel').classList.contains('min')`), "the frame's Hide hides the panel");
+
+  // ---- handoff: the chat switched to Codex, given the conversation so far; Codex's menus from its catalog
+  await fe(`(__f.send({ catalog: { codex: [{ slug: "gpt-5.6-codex", name: "GPT-5.6 Codex", efforts: ["low", "medium", "high"], isDefault: true, defaultEffort: "medium" }] } }), true)`);
+  await ev(`(document.getElementById('who').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Codex').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg .lp-carry input')`);
+  ok("LF-carry", await ev(`document.querySelector('.lp-dlg .lp-carry input').checked`), "switching a chat with turns to Codex: give it the conversation so far, ticked");
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-opt')].find((b) => b.textContent.startsWith('Codex in your browser')).click(), true)`);
+  await until(`!document.querySelector('.lp-dlg')`);
+  await fUntil(`__f.seen.some((m) => m.clear?.chat === ${JSON.stringify(chat)})`);
+  ok("LF-switch-clear", true, "the switch: the chat's session in the frame forgotten");
+  const cx = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => o.text), efforts: [...e.options].map((o) => o.text) }; })()`);
+  ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["Default (GPT-5.6 Codex)", "GPT-5.6 Codex"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Default (Medium)", "Low", "Medium", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
+  await say("carry on");
+  await fUntil(`__f.seen.filter((m) => m.turn).length >= 3`);
+  const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[2].turn)`));
+  ok("LF-handoff", t3.agent === "codex" && /continuing a conversation that another coding agent had/.test(t3.prompt) && /hello frame/.test(t3.prompt) && /The person's new message:\s+carry on$/.test(t3.prompt), "Codex's first turn: the conversation so far, then the new message", t3.prompt.slice(0, 200));
+  await fe(`(__f.send({ event: { turn: ${t3.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(300);
+  const turnsSent = () => fe(`JSON.stringify(__f.seen.filter((m) => m.turn).map((m) => m.turn))`).then(JSON.parse);
+  const nthTurn = async (n) => { await fUntil(`__f.seen.filter((m) => m.turn).length >= ${n}`, 20000); return (await turnsSent())[n - 1]; };
+  const pick = async (short) => {
+    await ev(`(document.getElementById('who').click(), true)`);
+    await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+    await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === ${JSON.stringify(short)}).click(), true)`);
+    await until(`[...document.querySelectorAll('.lp-dlg .lp-opt')].some((b) => b.textContent.startsWith(${JSON.stringify(short + " in your browser")}))`);
+    await ev(`([...document.querySelectorAll('.lp-dlg .lp-opt')].find((b) => b.textContent.startsWith(${JSON.stringify(short + " in your browser")})).click(), true)`);
+    await until(`!document.querySelector('.lp-dlg')`);
+  };
+  // (a person's click, where the page asks for one (isTrusted): at the element's middle)
+  const press = async (sel) => {
+    await until(`!!document.querySelector(${JSON.stringify(sel)})`, 10000);
+    const [x, y] = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  const showChat = async (id) => { await press(`#threads [data-thread="${id}"]`); await until(`!!document.querySelector('#threads [data-thread="${id}"].on')`); };
+
+  // ---- Retry after the agent failed to start (before it took the prompt): the conversation carried at a switch goes again
+  await pick("Claude");
+  await say("retry me");
+  const t4 = await nthTurn(4);
+  ok("LF-retry-first", t4.agent === "claude" && /continuing a conversation that another coding agent had/.test(t4.prompt) && /The person's new message:\s+retry me$/.test(t4.prompt), "switched back to Claude, carrying the conversation: its first turn has it", t4.prompt.slice(0, 120));
+  await fe(`(() => { for (const d of [{ type: "turn_started" }, { type: "thinking_delta", text: "Starting Claude Code in this tab…" }, { type: "turn_error", code: "claude", message: "Couldn't reach Claude Code: it didn't start" }, { type: "turn_finished", outcome: "error" }]) __f.send({ event: { turn: ${t4.id}, draft: d } }); return true; })()`);
+  await until(`!!document.querySelector('#log .turn button.retry')`, 10000);
+  await press("#log .turn button.retry");
+  const t5 = await nthTurn(5);
+  ok("LF-retry-handoff", t5.agent === "claude" && /continuing a conversation that another coding agent had/.test(t5.prompt) && /hello frame/.test(t5.prompt) && /The person's new message:\s+retry me$/.test(t5.prompt), "Retry after a failed start: the carried conversation sent again, then the message", t5.prompt.slice(0, 160));
+
+  // ---- notebook_check runs the code cells, on a copy (during that turn)
+  const nb = { cells: [{ cell_type: "code", source: ["x = 1\n"], metadata: {}, outputs: [], execution_count: null }, { cell_type: "code", source: ["1/0\n"], metadata: {}, outputs: [], execution_count: null }], metadata: {}, nbformat: 4, nbformat_minor: 5 };
+  await ev(`${REG}.create("/check.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(nb))})).then(() => true)`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "notebook_check", args: { path: "browser:/check.ipynb" } }, 120000);
+  ok("LF-nb-check", /code cells run on a copy: 1 failed/.test(r.content?.[0]?.text ?? "") && /code cell 2: .*ZeroDivisionError/.test(r.content[0].text), "notebook_check: its code cells run on a copy, the failing one said with its error", r.content?.[0]?.text?.slice(0, 300));
+  await fe(`(() => { __f.send({ steerable: { turn: ${t5.id}, on: true } }); __f.send({ event: { turn: ${t5.id}, draft: { type: "turn_finished", outcome: "completed" } } }); return true; })()`);
+  await sleep(300);
+
+  // ---- each chat keeps its agent: a new chat's inherited agent is its own once used, whatever another chat chooses later
+  const chatA = chat;
+  await pick("Codex");
+  await press("#new");
+  await until(`!!document.querySelector('#threads [data-thread].on') && document.querySelector('#threads [data-thread].on').dataset.thread !== ${JSON.stringify(chatA)}`);
+  const chatB = await ev(`document.querySelector('#threads [data-thread].on').dataset.thread`);
+  await say("in B");
+  const t6 = await nthTurn(6);
+  ok("LF-inherit", t6.chat === chatB && t6.agent === "codex", "a new chat with the agent last chosen (Codex): its turn goes to Codex", t6);
+  await fe(`(__f.send({ event: { turn: ${t6.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(300);
+  await showChat(chatA);
+  await pick("Claude");
+  await showChat(chatB);
+  await say("B again");
+  const t7 = await nthTurn(7);
+  ok("LF-chat-keeps-agent", t7.chat === chatB && t7.agent === "codex", "another chat switched to Claude afterwards: this chat's next turn still goes to Codex", t7);
+  await fe(`(__f.send({ event: { turn: ${t7.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(500);
+
+  // ---- a context clear kept across reloads: confirmed before the frame is made, then reloaded, it reaches the frame first
+  const reload = async () => { await send("Page.reload"); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  await reload();
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await say("/clear");
+  await until(`!!document.querySelector('.cl-dlg')`, 5000);
+  await press(".cl-dlg .cl-clear-go");
+  await until(`[...document.querySelectorAll('#log .marker')].some((m) => /^Context cleared/.test(m.textContent))`, 5000);
+  ok("LF-clear-noframe", await ev(`!document.querySelector('.lp-panel')`), "/clear confirmed before Linux is needed: no frame made for it");
+  await reload();
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await say("after the clear");
+  await until(`!!document.querySelector('.lp-panel iframe')`);
+  F = await frameSession();
+  await fUntil(`__f.seen.some((m) => m.turn)`);
+  const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
+  ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 3)) === JSON.stringify(["grant", "clear", "turn"]) && afterClear[1].clear.chat === chatB && afterClear[2].turn.chat === chatB, "after two reloads: the grant, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
+  const t8 = afterClear.find((m) => m.turn).turn;
+  await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
+  await sleep(300);
+  ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL " + (e?.stack ?? e));
+  code = 1;
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  linux.stop(true);
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+}
+process.exit(code);
