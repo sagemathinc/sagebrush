@@ -310,6 +310,11 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _loose_meet :: raise NotImplementedError(\"joining a matrix over %r and one over %r is not available in sagebrush yet\" % (S, x.parent())) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Polynomials beside rounded numbers: their common ring is not modelled for matrices, independent of size"
+ },
  "lib/_sage_ffmat.py :: _loose_vector :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage-mode matrices",
