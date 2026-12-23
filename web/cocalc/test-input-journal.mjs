@@ -340,7 +340,7 @@ await row("notice exact, once per project origin, including storage and TimeTrav
   assert.ok((await setup()).text().includes(full));
 });
 const outside = (cells, chars) => [0, "outside", cells, chars, "outside Sagebrush (author unknown)"];
-const outsides = (t) => { t.input.flush(); return t.events().filter(([, type]) => type === "outside").map((e) => [0, ...e.slice(1)]); };
+const outsides = (t) => { t.store.inputJournal.flush(); return t.events().filter(([, type]) => type === "outside").map((e) => [0, ...e.slice(1)]); };
 for (const first of ["poll", "save"]) await row(`#16221 an outside edit under an unsaved one is recorded once, found first by the ${first}`, async () => {
   const t = await setup();
   t.store.markEdited();
@@ -421,7 +421,6 @@ await row("an outside edit found while nothing can be written is recorded once i
   t.fake.touch(path, file("aXb", "cd")); await t.store.check();
   t.store.session.caps = { ...caps, write: true };
   await t.store.check(); await t.store.check();
-  t.input = t.store.inputJournal;
   assert.deepEqual(outsides(t), [outside(1, 1)]);
 });
 for (const how of ["missing", "unreadable"]) await row(`#16222 an outside edit is recorded once when the file comes back from being ${how}`, async () => {
@@ -430,14 +429,12 @@ for (const how of ["missing", "unreadable"]) await row(`#16222 an outside edit i
   await t.store.check(); await t.store.check();
   t.fake.touch(path, file("aXb", "cd"));
   await t.store.check(); await t.store.check();
-  t.input = t.store.inputJournal;
   assert.deepEqual(outsides(t), [outside(1, 1)]);
 });
 await row("#16222 a file gone and back as it was is no edit", async () => {
   const t = await setup();
   t.fake.disk.delete(path); await t.store.check();
   t.fake.touch(path, file("ab", "cd")); await t.store.check();
-  t.input = t.store.inputJournal;
   assert.deepEqual(outsides(t), []);
 });
 await row("#16223 a seal for size takes the pending input", async () => {
