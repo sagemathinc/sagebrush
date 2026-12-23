@@ -371,6 +371,12 @@ def table(sess, call, args):
                                        "class": RVector("character", ["table"])})
 
 
+# (what prop.table() holds for each total of a margin beside 2 doubles and 2 integers a cell: its vector and the list of
+# its cells.  167 bytes in the engine, measured with 20,000 totals of one cell: test/rill.test.ts, prop.table() with a
+# total per cell holds no more than it reserves)
+_TOTAL_BYTES = 192
+
+
 def prop_table(sess, call, args):
     """prop.table(x, margin) and proportions(): "entries of x, divided by the appropriate marginal sums" (their page):
     by the sum of all of them, or each by the sum over its own part of the margin."""
@@ -389,12 +395,14 @@ def prop_table(sess, call, args):
             if margin.type == "logical" and margin.data[0] is None and len(margin.data) == 1:
                 margin = RVector("integer", [None])  # (NA matches no dimension: tabarith-margin-na)
             keep = margin_of(b, margin)
-            cells = list(_slices(dim_of(b), keep))
-            parts = [_total(sess, b.type, [b.data[i] for i in at]) for at in cells]
-            sums = RVector(_sum_type(b.type, parts), [None] * n)
-            for at, total in zip(cells, parts):
-                for i in at:
-                    sums.data[i] = total.data[0]
+            extents = dim_of(b)
+            with mem.reserve(0, "list", extra_bytes=_TOTAL_BYTES * math.prod(extents[k] for k in keep)):
+                cells = list(_slices(extents, keep))
+                parts = [_total(sess, b.type, [b.data[i] for i in at]) for at in cells]
+                sums = RVector(_sum_type(b.type, parts), [None] * n)
+                for at, total in zip(cells, parts):
+                    for i in at:
+                        sums.data[i] = total.data[0]
         out = sess.builtins["/"](sess, plain_call("/"), [(None, RVector(b.type, b.data)), (None, sums)])
     attrs = dict(b.attrs or {})
     if is_table(x):

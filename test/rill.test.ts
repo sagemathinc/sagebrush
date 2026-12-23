@@ -5395,13 +5395,13 @@ print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].
   assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
 });
 
-// (review) prop.table's totals: one per group of cells sharing the margin's levels, each counted at
-// tables.GROUP_BYTES; with a total per cell of a 20,000-cell table of doubles, the memory it really holds while it
-// sums and rounds them (the engine's live heap after full collections) stays within what it reserves
+// (review) prop.table's totals: one per group of cells sharing the margin's levels; with a total per cell of a
+// 20,000-cell table of doubles, the memory it really holds while it sums and rounds them (the engine's live heap after
+// full collections) stays within what is reserved at that moment
 test("§8.5: prop.table() with a total per cell holds no more than it reserves", () => {
   const got = py(`
 import json, sys
-from _rill import mem, tables
+from _rill import mem
 from _rill.summary import _LD
 from _rill.eval import Session
 from _rill.parse import parse
@@ -5413,12 +5413,13 @@ s.evaluate(parse("t <- table(1:20000) / 1")[0])
 e = parse("prop.table(t, 1)")[0]
 s.evaluate(e)
 # (the live heap after a full collection, at the first total's rounding and at the last, when every total is held)
-samples, real = [], _LD.to_double
+samples, open_, real = [], [], _LD.to_double
 calls = [0]
 def sampled(self):
     calls[0] += 1
     if calls[0] in (1, 20000):
         samples.append(used())
+        open_.append(mem.open_bytes())
     return real(self)
 base = used()
 _LD.to_double = sampled
@@ -5426,7 +5427,7 @@ try:
     s.evaluate(e)
 finally:
     _LD.to_double = real
-print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 20000 * tables.GROUP_BYTES]))
+print(json.dumps([max(samples) - base, min(open_)]))
 `);
   if (got === null) return;
   const [held, reserved] = got;
