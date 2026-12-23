@@ -375,6 +375,52 @@ def rnorm(sess, call, args):
 _INT_MAX = 2147483647
 
 
+def draw(sess, call, n, size, replace, hashed):
+    """size indices from 1 to n, by the generator and the sample kind in use, whose state it stores.  n: a whole number
+    up to 4.5e15, the population's whole part (0 for one below 1); size: at most n unless replace; hashed: the way of
+    useHash = TRUE, for size at most n / 2 without replace.  The caller has checked all of it and holds the result's
+    reservation; call is for .Random.seed's own errors."""
+    # (the population's pool only when it is drawn from twice or more; the hashed way's taken set, a set entry
+    # and its integer per draw)
+    temps = [(8 * size, "double")] if hashed else [] if replace or size <= 1 else [(n, "integer")]
+    with mem.reserve(0, "integer", *temps):
+        st = _State(sess, call)
+        out = []
+        if replace or size <= 1 and not hashed:
+            # (one draw needs no pool: the index is the element itself, below the whole part of n:
+            # rill-tests/rng/test_5.R, one-draw-from-a-fractional-population-rounding)
+            for _ in range(size):
+                out.append(st.index(n) + 1)
+        elif hashed:
+            # (drawn again while already taken: Devroye, 1986, XII.2.2, p. 613; rill-tests/rng/test_3.R,
+            # large-population-hashed)
+            seen, again = set(), 0
+            while len(out) < size:
+                j = st.index(n)
+                if j not in seen:
+                    seen.add(j)
+                    out.append(j + 1)
+                    again = 0
+                else:
+                    # (at most half are taken, so a stream of any quality gives 1000 taken ones in a row with a
+                    # chance of 2^-1000; a .Random.seed set by hand to 1, 0, 0, ... does)
+                    again += 1
+                    if again == 1000:
+                        raise NotSupported("sample.int() from a .Random.seed that gives the same numbers again and again")
+        else:
+            # (each draw from the population left, the last element moved into the drawn one's place: Devroye, 1986,
+            # XII.2.1, p. 612; closing the gap instead gives other samples: rill-tests/rng/test_3.R, permutation)
+            pool = list(range(n))
+            m = n
+            for _ in range(size):
+                j = st.index(m)
+                out.append(pool[j] + 1)
+                m -= 1
+                pool[j] = pool[m]
+        st.put()
+        return out
+
+
 def _sample_error(message, call, via):
     """R's error from sample.int: through sample(), it is under a call of R's own code, so none is shown."""
     if via is None:
@@ -530,47 +576,8 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
         # (R 4.5.3 doesn't truncate it here, unlike its help page: rill-tests/rng/test_3.R, fractional-populations)
         raise NotSupported("sample() and sample.int() from a fractional population this large")
     kind = "double" if dn > _INT_MAX else "integer"
-    # (the population's pool only when it is drawn from twice or more; the hashed path's taken set, a set entry
-    # and its integer per draw)
-    temps = [(8 * k, "double")] if hashed else [] if rep or k <= 1 else [(n, "integer")]
-    with mem.reserve(k, kind, *temps):
-        st = _State(sess, call)
-        out = []
-        if rep:
-            for _ in range(k):
-                out.append(st.index(n) + 1)
-        elif hashed:
-            # (drawn again while already taken: Devroye, 1986, XII.2.2, p. 613; rill-tests/rng/test_3.R,
-            # large-population-hashed)
-            seen, again = set(), 0
-            while len(out) < k:
-                j = st.index(n)
-                if j not in seen:
-                    seen.add(j)
-                    out.append(j + 1)
-                    again = 0
-                else:
-                    # (at most half are taken, so a stream of any quality gives 1000 taken ones in a row with a chance of
-                    # 2^-1000; a .Random.seed set by hand to 1, 0, 0, ... does)
-                    again += 1
-                    if again == 1000:
-                        raise NotSupported("sample.int() from a .Random.seed that gives the same numbers again and again")
-        elif k <= 1:
-            # (no pool for zero or one draw: the one index is the element itself, below the whole part of n:
-            # rill-tests/rng/test_5.R, one-draw-from-a-fractional-population-rounding)
-            if k == 1:
-                out.append(st.index(n) + 1)
-        else:
-            # (each draw from the population left, the last element moved into the drawn one's place: Devroye, 1986,
-            # XII.2.1, p. 612; closing the gap instead gives other samples: rill-tests/rng/test_3.R, permutation)
-            pool = list(range(n))
-            m = n
-            for _ in range(k):
-                j = st.index(m)
-                out.append(pool[j] + 1)
-                m -= 1
-                pool[j] = pool[m]
-        st.put()
+    with mem.reserve(k, kind):
+        out = draw(sess, call, n, k, rep, hashed)
         return RVector(kind, [float(x) for x in out] if kind == "double" else out)
 
 
