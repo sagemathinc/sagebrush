@@ -62,6 +62,8 @@ test("equations in Markdown: work and tables linear in the text, for every delim
   const texts = UNITS.map((u) => [u, repeat(u, n)]);
   // (nested: openings, then as many closings)
   for (const [a, b] of [["\\\\[", "\\\\]"], ["\\\\(", "\\\\)"], ["$$ ", " $$"], ["$${", "}$$"], ["{$", "$}"], ["\\\\[\\\\(", "\\\\)\\\\]"], ["${", "$"], ["$${", "$$"], ["`$", "$"]]) texts.push([a + " ... " + b, a.repeat(3000) + b.repeat(3000)]);
+  // (openings in braces that all have the same closing, in another block, with much before it or after it on its line)
+  for (const open of ["a {$$\n", "{$$\n", "a {$$b\n", "{$$ b\n", "- {$$\n", "a {$$\\{ "]) for (const [a, b] of [["", " z"], ["x" + " ".repeat(4000), " z"], ["x" + " ".repeat(4000), ""], [" ".repeat(4000), " z"], ["x", " ".repeat(4000) + "z"], ["> ".repeat(2000), ""], ["", " ".repeat(4000) + "z"], [" ".repeat(4000) + "\\", " ".repeat(4000)]]) texts.push([open + "}***" + a.length + b.length, open.repeat(1000) + "}".repeat(1000) + "\n***\n" + a + "$$" + b]);
   // (runs of backticks, each of another length)
   texts.push(["` `` ```", Array.from({ length: 200 }, (_, i) => "`".repeat(i + 1)).join(" ")]);
   for (const [name, s] of texts) for (const o of [{}, { texParens: true, colons: true }]) {
@@ -362,7 +364,7 @@ test("markdown: two prices don't join their blocks: `$...$` stays in its item, h
   }
   assert.ok(drawn > 3000, String(drawn));
 });
-test("markdown: `$$...$$` ends in the list item, quote or heading it starts in, and no equation leaves its table row (not as JupyterLab)", () => {
+test("markdown: `$$` prices in list items, quotes, headings and table rows stay as written (not as JupyterLab)", () => {
   // (price tiers)
   for (const src of [
     "| a | b |\n|---|---|\n| low | $$ |\n| high | $$$ |\n| mid | $$ |", "- pay $$\n- cost $$\n- free", "- pay $$\n  - cost $$", "pay $$\n- cost $$", "pay $$\n\n- cost $$", "> pay $$\n- cost $$", "# pay $$\ncost $$", "- $$\n\n- $$", "- pay $$\n- $$ cost",
@@ -385,4 +387,45 @@ test("markdown: `$$...$$` ends in the list item, quote or heading it starts in, 
     if (kind !== 2) assert.equal(blocks(page), blocks(render(src.replaceAll("$", "€").replaceAll("\\\\", "€"))), JSON.stringify(src));
   }
   assert.ok(drawn > 2000, String(drawn));
+});
+test("markdown: `$$...$$` over lines that would be a heading, a list, a rule, a quote or a table; and prices that aren't", () => {
+  for (const [src, tex] of [
+    ["$$\nx\n=\ny\n$$", "x\n=\ny"], ["$$\nx\n-\ny\n$$", "x\n-\ny"], ["$$\nx\n---\ny\n$$", "x\n---\ny"], ["$$\nx\n=\n\\begin{pmatrix}\n1\n\\end{pmatrix}\n$$", "x\n=\n\\begin{pmatrix}\n1\n\\end{pmatrix}"],
+    ["- $$\n  x\n  =\n  y\n  $$", "x\n  =\n  y"], ["> $$\n> x\n> =\n> y\n> $$", "x\n=\ny"], ["$$\na | b\n--|--\nc | d\n$$", "a | b\n--|--\nc | d"], ["- Formula:\n$$\na\n- b\n$$", "a\n- b"], ["- Formula: $$\na\n- b\n$$", "a\n- b"], ["- $$\nx\n- b\n$$", "x\n- b"],
+    ["A $$x\n- 1$$", "x\n- 1"], ["A $$\nx\n+ y\n$$", "x\n+ y"], ["$$ x\n=\ny $$", "x\n=\ny"], ["$$x\n=\ny$$", "x\n=\ny"], ["$$\nx\n=\ny\n$$ where", "x\n=\ny"], ["- $$ x\n  =\n  y $$", "x\n  =\n  y"], ["$$a\n=\nb\\$$", "a\n=\nb"], ["- > $$\n  > x\n  > =\n  > $$", "x\n="],
+  ]) assert.deepEqual(texOf(render(src)), [tex], src);
+  // (the rows and items Marked saw in an equation are none for the next one)
+  assert.deepEqual(texOf(render("$$\na | b\n--|--\nc | d\n$$\n$$\ny\n$$")), ["a | b\n--|--\nc | d", "y"]);
+  assert.deepEqual(texOf(render("$$\na\n- b\n$$ A $$x\n- 1$$")), ["a\n- b", "x\n- 1"]);
+  assert.deepEqual(texOf(render("$$\na | b\n--|--\n$$\n\\\\[x\ny\\\\]")), ["a | b\n--|--", "x\ny"]);
+  for (const src of [
+    "- $$\n- $$$", "- $$ cheap\n- $$ dear", "- $$\n- $$", "- $$ cheap\n- dear $$", "- $$ cheap\n  - dear $$", "Budget: $$ per night\n- Hotel A: $$\n- Hotel B: $$$", "Mid-range ($$) places:\n- Foo\n- Bar ($$)", "- pay $$x\n- cost $$",
+    "$$ cheap\n- Foo\n$$$ dear\n- Bar", "$$ cheap\n- Foo\n$$ dear", "$$\n- Foo\n$$$\n- Bar", "**$$**\n- a **$$**", "Luxury: $$$\n- Hotel: $$", "Mid-range: $$/night\n- Hotel: $$", "Pay $$x\n\n|a|\n|-|\n|$$|", "Pay $$x\n|a|b|\n|-|-|\n|$$|c|", "|a|b|\n|-|-|\n|$$|c|\n|$$|d|", "a|b\n-|-\n$$|c\nd|$$",
+  ]) { assert.deepEqual(texOf(render(src)), [], src); assert.equal(render(src).replaceAll("$", "€"), render(src.replaceAll("$", "€")), src); }
+});
+test("markdown: whatever the lines of a `$$` block, it is one equation with that body: at the top, in items, in quotes", () => {
+  const lines = ["=", "=", "-", "---", "+ y", "- b", "# x", "> z", "a | b", "--|--", "a | b\n--|--\nc | d", "x", "x &= 1 \\\\", "\\begin{pmatrix}", "1. y", "***"], rnd = random(41);
+  const wrong: string[] = [];
+  const trim = (t: string) => t.split("\n").map((l) => l.trim()).join("\n");
+  for (let k = 0; k < 8000; k++) {
+    const bodies = Array.from({ length: 1 + rnd(2) }, () => Array.from({ length: 1 + rnd(5) }, () => lines[rnd(lines.length)]).join("\n"));
+    const [first, rest] = [["", ""], ["- ", "  "], ["1. ", "   "], ["- - ", "    "], ["> ", "> "], ["> > ", "> > "], ["> - ", ">   "], ["- > ", "  > "]][rnd(8)];
+    const text = ["", "", "Text\n", "Text:\n\n"][rnd(4)] + bodies.map((b) => `$$\n${b}\n$$`).join(["\n", "\nthen\n", "\n\n"][rnd(3)]) + ["", "\nthen", "\n\nthen"][rnd(3)];
+    const src = first + text.split("\n").join("\n" + rest);
+    if (JSON.stringify(texOf(render(src)).map(trim)) !== JSON.stringify(bodies)) wrong.push(src);
+  }
+  assert.deepEqual([wrong.length, ...wrong.slice(0, 3)], [0]);
+});
+test("markdown: price tiers in paragraphs, lists, headings and tables: the page is the one with a euro sign for the dollar", () => {
+  const rnd = random(42), pick = <T>(a: T[]) => a[rnd(a.length)], tier = () => pick(["$", "$$", "$$", "$$$", "$$$$"]);
+  const lead = () => pick([(t: string) => `Budget: ${t} per night`, (t: string) => `Mid-range (${t}) places:`, (t: string) => `We paid ${t}`, (t: string) => `Around ${t}, or less:`, (t: string) => `Rooms at ${t}/night.`, (t: string) => `Price **${t}**`, () => "Places:"])(tier());
+  const entry = () => pick([(t: string) => t, (t: string) => `${t} cheap`, (t: string) => `Hotel A: ${t}`, (t: string) => `Bar (${t})`, (t: string) => `**${t}** Foo`, (t: string) => `Foo ${t}, good`, (t: string) => `${t}: Foo`, () => "Foo"])(tier());
+  const list = () => { const mark = pick(["- ", "* ", "1. "]), gap = pick(["\n", "\n", "\n\n"]); return Array.from({ length: 1 + rnd(4) }, (_, i) => mark + entry() + (rnd(4) ? "" : "\n" + " ".repeat(mark.length) + "- " + entry())).join(gap); };
+  const table = () => "| Name | Price |\n|---|---|\n" + Array.from({ length: 1 + rnd(4) }, () => `| ${entry()} | ${tier()} |`).join("\n");
+  const wrong: string[] = [];
+  for (let k = 0; k < 8000; k++) {
+    const src = Array.from({ length: 1 + rnd(3) }, () => pick([() => `${lead()}\n${list()}`, () => `${"#".repeat(1 + rnd(3))} ${pick([lead, entry])()}\n${pick([list, lead])()}`, () => `${lead()}\n\n${table()}`, () => `${lead()}\n${table()}`, list, () => `> ${lead()}\n${list()}`])()).join("\n\n");
+    if (render(src).replaceAll("$", "€") !== render(src.replaceAll("$", "€"))) wrong.push(src);
+  }
+  assert.deepEqual([wrong.length, ...wrong.slice(0, 3)], [0]);
 });
