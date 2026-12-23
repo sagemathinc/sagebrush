@@ -155,7 +155,7 @@ The first version, with a series for each $n$, was 3.5–8× slower than this.
 - **One table** of $\log n$, $n^{s}$ and $n^{-s}$ per $s$ is shared by both halves ($n^{2-s} = n^2 n^{-s}$) and both splitting points.
 - **Reciprocals** replace divisions in the stepping.
 - **Real $s$** drops the imaginary enclosures, since the true values are real.
-- **Check once per curve:** later calls pass the root number and skip the second splitting point (`l_values_checked(..., false)`; `_sage_ec.lseries_values` does this after a curve's first evaluation).
+- **Check once per data:** the engine records the data that passed (round 4), so the Python layer always asks for the check, and a repeated evaluation reuses it.
 
 **Native timings, 53-bit target.** "Unchecked" reuses the table, like a repeated PARI call:
 
