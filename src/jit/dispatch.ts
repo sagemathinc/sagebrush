@@ -14,6 +14,8 @@ for (const k of ["range", "enumerate", "zip", "reversed", "abs", "len", "min", "
   const v = R.builtins[k];
   if (v) known.set(v, k);
 }
+// NumPy's functions the compiler knows (test/jit-differential.test.ts calls each with every number of arguments).
+export const NUMPY: Record<string, string[]> = {};
 export function rememberNumpy(m: any, path: string | null) {
   const random = path === "numpy/random.py";
   if (!random && path !== "numpy/__init__.py") return;
@@ -23,7 +25,8 @@ export function rememberNumpy(m: any, path: string | null) {
     "float64 int64 bool_ median sum mean copy sort empty zeros ones empty_like zeros_like ones_like full arange linspace eye identity array " +
     "max min amax amin argmax argmin any all prod std var ravel abs sqrt exp log sin cos floor ceil isnan isinf isfinite " +
     "tan arcsin arccos arctan sinh cosh tanh log2 log10 log1p expm1 exp2 cbrt";
-  for (const n of names.split(" ")) {
+  NUMPY[prefix] = names.split(" ");
+  for (const n of NUMPY[prefix]) {
     const v = m[n];
     if (v && (!random || v.$self === m._global)) known.set(v, prefix + "." + n);
   }

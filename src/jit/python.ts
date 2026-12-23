@@ -196,7 +196,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         if (v.t === "float") return b.const(v.v, PY_FLOAT);
         if (v.t === "bool") return b.const(v.v, PY_BOOL);
         if (v.t === "None") return none();
-        return refuse(({ str: "strings are", bytes: "bytes are", complex: "complex numbers are" } as Record<string, string>)[v.t]?.concat(" not supported") ?? "this constant is not supported");
+        return refuse(`${({ str: "strings are", bytes: "bytes are", complex: "complex numbers are" } as Record<string, string>)[v.t] ?? "this constant is"} not supported`);
       }
       case "Tuple": return b.emit("tuple", e.elts.map(expr), { flavor: "py" });
       case "BinOp": return bin(e.op, expr(e.left), expr(e.right));

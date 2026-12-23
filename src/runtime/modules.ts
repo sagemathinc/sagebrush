@@ -68,7 +68,8 @@ export function isBuiltinModule(name: string): boolean {
 export const mathIntrinsics = new WeakMap<object, string>();
 // Math's functions as compiled code calls them (src/jit/python-ops.ts): the module's own kernels on plain numbers. A
 // result that is not finite means only that the module's function has to answer (an infinite or NaN argument or
-// result, and every error).
+// result, and every error). The key is the name and the number of arguments the kernel takes, "hypot/2": a kernel
+// would ignore one more.
 export const mathKernels = new Map<string, (...xs: number[]) => number>();
 export function newBuiltinModule(name: string, fill: (m: any) => void) {
   factories[name] = fill;
@@ -1188,7 +1189,7 @@ newBuiltinModule("math", (m) => {
     return { v: O.fv(xb)! as number, nan: () => O.floatFromBits(O.floatBits(xb, O.fv(xb)!)) };
   };
   const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) => {
-    mathKernels.set(name, f);
+    mathKernels.set(name + "/1", f);
     fn(m, name, (x: any) => {
       const v = F(x);
       if (v !== v && QUIET_NAN.has(name)) return O.mkfloat(v + v);
@@ -1205,19 +1206,19 @@ newBuiltinModule("math", (m) => {
   };
   const finite = (x: number, y: number) => x - x === 0 && y - y === 0;
   const K = (name: string, f: (...xs: number[]) => number) => mathKernels.set(name, f);
-  K("log2", (x) => (x > 0 ? CR.log2(x) : NaN));
-  K("log10", (x) => (x > 0 ? FD.log10(x) : NaN));
-  K("degrees", (x) => x * (180 / Math.PI));
-  K("radians", (x) => x * (Math.PI / 180));
-  K("log", (x) => (x > 0 ? glibcLog(x) : NaN));
+  K("log2/1", (x) => (x > 0 ? CR.log2(x) : NaN));
+  K("log10/1", (x) => (x > 0 ? FD.log10(x) : NaN));
+  K("degrees/1", (x) => x * (180 / Math.PI));
+  K("radians/1", (x) => x * (Math.PI / 180));
+  K("log/1", (x) => (x > 0 ? glibcLog(x) : NaN));
   K("log/2", (x, base) => (x > 0 && base > 0 ? glibcLog(x) / glibcLog(base) : NaN));
-  K("pow", (x, y) => (finite(x, y) ? glibcPow(x, y) : NaN));
-  K("atan2", (y, x) => (finite(x, y) ? CR.atan2(y, x) : NaN));
-  K("hypot", (x, y) => (finite(x, y) ? CR.hypotN([x, y]) : NaN));
-  K("fmod", (x, y) => (finite(x, y) ? x % y : NaN));
-  K("copysign", (x, y) => (y !== y ? NaN : y < 0 || Object.is(y, -0) ? -Math.abs(x) : Math.abs(x)));
-  K("gamma", (x) => (x > 0 ? PG.tgamma(x) : NaN));
-  K("lgamma", (x) => (x > 0 ? PG.lgamma(x) : NaN));
+  K("pow/2", (x, y) => (finite(x, y) ? glibcPow(x, y) : NaN));
+  K("atan2/2", (y, x) => (finite(x, y) ? CR.atan2(y, x) : NaN));
+  K("hypot/2", (x, y) => (finite(x, y) ? CR.hypotN([x, y]) : NaN));
+  K("fmod/2", (x, y) => (finite(x, y) ? x % y : NaN));
+  K("copysign/2", (x, y) => (y !== y ? NaN : y < 0 || Object.is(y, -0) ? -Math.abs(x) : Math.abs(x)));
+  K("gamma/1", (x) => (x > 0 ? PG.tgamma(x) : NaN));
+  K("lgamma/1", (x) => (x > 0 ? PG.lgamma(x) : NaN));
   m.pi = Math.PI;
   m.e = Math.E;
   m.tau = 2 * Math.PI;

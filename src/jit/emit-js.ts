@@ -308,7 +308,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         const from = members(x)[isU(x) ? members(x).findIndex(m => m.rep === "f64") : 0] ?? members(x)[0], to = tyOf(i);
         if (to.k !== "scalar") return refuse(`a cast to a ${to.k}`);
         if (to.rep === "bool") return [`${v} = ${from.rep === "bool" ? name(x) : `${name(x)} !== 0`};`];
-        if (to.rep === "f64") return [`${v} = H.asFloat(${num(x)});`];
+        if (to.rep === "f64") return [`${v} = H.asFloat(${num(x)});`,
+          // (float(x) of a float is x itself)
+          ...(refsOf.has(i) ? [`${origin(i)} = ${isU(x) ? `${tag(x)} === "f64:py" ? ${origin(x)} : undefined` : origin(x)};`] : [])];
         if (to.rep === "int" || to.rep === "i64") {
           const e = from.rep !== "f64" ? num(x) : isU(x) && slow ? `(typeof ${name(x)} === "bigint" ? ${name(x)} : H.trunc(${name(x)}))` : `H.trunc(${num(x)})`;
           return [`${v} = ${to.rep === "i64" && slow ? `H.safe(H.asFloat(${e}))` : e};`];
@@ -453,7 +455,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       if (isU(p)) decl.push(`${tagName(p)} = ""`);
     }
     for (const i of b.insts) {
-      if (i.op === "tuple" || i.op === "item" || (i.op === "call" && i.args.some(boxed))) reference(i);
+      if (i.op === "tuple" || i.op === "item" || (i.op === "cast" && keyOf(i) === "f64:py" && members(i.args[0]).some(m => tyKey(m) === "f64:py")) || (i.op === "call" && i.args.some(boxed))) reference(i);
       decl.push(`${name(i)} = ${init(i)}`);
       if (isU(i)) decl.push(`${tagName(i)} = ""`);
     }
