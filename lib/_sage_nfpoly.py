@@ -252,6 +252,9 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if type(x).__name__ in ("Vector", "FFVector"):
+            # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
+            return Polynomial_nf(self, [self._base(x)])
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
@@ -261,6 +264,9 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        import _sage_ff
+        if _sage_ff._is_symbolic(x):
+            return Polynomial_nf(self, _sage_ff._symbolic_list(x, self))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])

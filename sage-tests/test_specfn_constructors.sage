@@ -285,3 +285,19 @@ for k in QQ, QuadraticField(2,'g'), CyclotomicField(3), c.parent(), GF(7):
             print("symbolic", name, f())
         except TypeError:
             print("symbolic", name, "TypeError")
+# A symbolic variable is the ring's own one or none, and a vector is no list of coefficients.
+x, y, T = SR.var('x'), SR.var('y'), SR.var('T')
+def entries(f):
+    try:
+        return f()
+    except (TypeError, ValueError, NotImplementedError):
+        return "refused"
+for k in QuadraticField(2,'g'), c.parent(), GF(7):
+    R = k['T']; F = Frac(R)
+    print("symbols", entries(lambda: vector(F,[x,y])), entries(lambda: vector(F,{0:x+1})), entries(lambda: (R(x), F(y))), entries(lambda: F(x*T)), entries(lambda: (R(T^2+3), F(T+1/3), F(SR(3)))), entries(lambda: (R(vector([1,2])), F(vector([1,2])))), entries(lambda: R([1,2])))
+for k in ZZ, QQ:
+    print("vector", entries(lambda: k['T'](vector([1,2]))), entries(lambda: Frac(k['T'])(vector([1,2]))), k['T']([1,2]))
+for k in CyclotomicField(3), GF(4,'h'):
+    print("symbols", entries(lambda: vector(Frac(k['T']),[x,y])), entries(lambda: k['T'](x+1)), entries(lambda: Frac(k['T'])(x*T)))
+F = Frac(QuadraticField(2,'g')['T'])
+print("entries", vector(F,[T,sqrt(2)*T]), vector(F,{0:T,2:1/2}))

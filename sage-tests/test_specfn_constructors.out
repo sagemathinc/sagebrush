@@ -225,3 +225,11 @@ symbolic quotient TypeError
 symbolic reflected quotient TypeError
 symbolic number TypeError
 symbolic equal (False, False, True)
+symbols refused refused refused refused (T^2 + 3, T + 1/3, 3) (2*g + 1, 2*g + 1) 2*T + 1
+symbols refused refused refused refused (T^2 + 3, T + 1/3, 3) (2*a + 1, 2*a + 1) 2*T + 1
+symbols refused refused refused refused (T^2 + 3, T + 5, 3) refused 2*T + 1
+vector refused refused 2*T + 1
+vector refused refused 2*T + 1
+symbols refused refused refused
+symbols refused refused refused
+entries (T, g*T) (T, 0, 1/2)
