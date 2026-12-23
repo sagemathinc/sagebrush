@@ -2626,6 +2626,39 @@ async function noCopyKept() {
     }
   }
 }
+async function noCopyFull() {
+  // (#22928: B's browser is so full that not even a text whose copy has no name can be kept: nothing is replaced, and it goes
+  // on once there is room)
+  const p = "/x." + "e".repeat(240), what = "a conflict with no name, the browser full", put = IDBObjectStore.prototype.put;
+  let { a, b, ca, cb } = await twoDevices(), full = true, refused = 0;
+  try {
+    await a.create(p, { content: "init" });
+    await until(() => settled(a, ca));
+    await seen(b, cb, p);
+    check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${what}: on B`);
+    await stop(ca);
+    await stop(cb);
+    await b.write(p, "B's own");
+    await a.write(p, "A's own");
+    ca = viewClient(a);
+    check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+    IDBObjectStore.prototype.put = function (...x) {
+      if (full && this.transaction.db === b.ws && String(x[1]).startsWith("conflictText:")) { refused++; throw new DOMException("the quota (a test's)", "QuotaExceededError"); }
+      return put.apply(this, x);
+    };
+    cb = viewClient(b);
+    check(await until(() => refused >= 2, 20_000), `${what}: tried, and tried again`);
+    const e = await b.stat(p);
+    check(!e.remote && new TextDecoder().decode(await b.contents(e)) === "B's own" && cb.status.state !== "synced", `${what}: B's text stays, and nothing says synced: ` + J(cb.status));
+    full = false;
+    const last = {};
+    check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"])), 40_000), `${what}: it goes on once there is room: ` + J([last, cb.status]));
+  } finally {
+    IDBObjectStore.prototype.put = put;
+    await stop(ca);
+    await stop(cb);
+  }
+}
 async function noCopyName() {
   // (#22928: both edit one file at once, and `name (conflict, <device>).ext` doesn't fit: the path's length, or an extension
   // that fills the name.  B's text, whose write does nothing, is on both as a file under a name that fits)
@@ -8276,6 +8309,7 @@ const CASES = {
   firstTrashFolder,
   noCopyName,
   noCopyKept,
+  noCopyFull,
   firstTrashPlaces,
   readoptedPurged,
   overtakenTrash,
