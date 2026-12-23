@@ -53,7 +53,8 @@ FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
               "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
-              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
+              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert"),
+              "regmatches<-": ("x", "m", "invert", "value"), "regexec": ("text", "perl", "pattern", "ignore.case", "fixed", "useBytes")}
 for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
 # (the file functions' orders, R 4.5.3, None for `...`; what a value changes in them is conns.next_arguments's)
@@ -806,7 +807,10 @@ class Session:
                                 mode, expr, val = "eval", method, None
                                 continue
                         if type(order) is _FileOrder:
-                            from .conns import next_arguments
+                            if e.fn.name in ("regmatches", "regmatches<-"):
+                                from .textfns import next_arguments
+                            else:
+                                from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
@@ -1522,7 +1526,7 @@ class Session:
                 # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
                 st["new"], st["cur"] = st["objs"][k], None
                 continue
-            st["pending"] = list(range(1, len(st["levels"][k].args)))
+            st["pending"] = _pending(self, st)
             st["args"] = []
 
     def _setters(self, levels):
@@ -1581,6 +1585,12 @@ class Session:
         if st["cur"] is None:
             return None
         k = st["cur"][1]
+        if st["pending"] and st["args"] and _regmatches(self, st):
+            from .textfns import other_lengths
+            m = st["args"][0][1]  # (it comes first)
+            if (st["cur"][0] == "get" or isinstance(m, RList)) and other_lengths(st["objs"][k], m):
+                # (the error comes before invert is evaluated: R 4.5.3)
+                st["pending"] = []
         while st["pending"]:
             j = st["pending"].pop(0)
             a = st["levels"][k].args[j][1]
@@ -2223,8 +2233,30 @@ def _as_method(e, err):
     err.frames = frames
 
 
+def _regmatches(sess, st):
+    """Whether a replacement's current step calls regmatches or `regmatches<-`, under whatever name (replace.py's _enter
+    has looked it up; Session._replace takes only functions under their own)."""
+    what, k = st["cur"]
+    if "written" not in st:
+        return st["levels"][k].fn.name == "regmatches"
+    return st["getter"] == "regmatches" if what == "get" else st["setter"] is sess.builtins["regmatches<-"]
+
+
+def _pending(sess, st):
+    """The arguments of a replacement's current step (Session._replace, replace.py) in the order they are evaluated."""
+    what, k = st["cur"]
+    lv = st["levels"][k]
+    if _regmatches(sess, st):
+        from .textfns import target_order
+        written = st["written"][k] if "written" in st else lv.args
+        return target_order(sess, lv.args, written, st["objs"][k], st["new"] if what == "set" else None,
+                            lv.fn.name)
+    return list(range(1, len(lv.args)))
+
+
 class _FileOrder(list):
-    """The order of a file function's arguments, looked at again after each (conns.next_arguments)."""
+    """The order of the arguments of a file function, regmatches or `regmatches<-`, looked at again after each
+    (next_arguments in conns.py and textfns.py)."""
     __slots__ = ()
 
 
@@ -2266,6 +2298,8 @@ def _argument_order(name, sig, plan, count):
                     # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
                     at = TEXT_ORDER[name].index(formal)
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
+            if name in ("regmatches", "regmatches<-"):
+                order = _FileOrder(order)
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

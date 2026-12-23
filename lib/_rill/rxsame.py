@@ -3,16 +3,17 @@ take one text in two ways.  A first-use module, for regex.py.
 
 Both look for a counterexample among all texts.  The tree is unrolled into its spots, one for each character it can
 take (a repeat's {m,n} written out), each with what can come after it in order of preference.  [Aho, Lam, Sethi, Ullman,
-Compilers, 2nd ed., section 3.9: there these are sets.  That lists keep the order of the ways: NOTES.md, proof 1.]
+Compilers, 2nd ed., section 3.9: there these are sets.  That lists keep the order of the ways: design/rill-regex.md,
+proof 1.]
 """
 
-# Rill's own limits.  Measured in CPU time (CPython 3.14, one core of the busy development host; tests/timing.py and
-# large.py): the slowest of 40 made to be slow and of 4,000 random large patterns took 0.23 s for one question, and
-# 8.3 MB; ordinary ones 0.1 ms.  (a?){255}: 0.05 s and 0.15 s.
+# Rill's own limits.  Measured in CPU time (CPython 3.14, one core of the busy development host): the slowest of
+# 40 made to be slow and of 4,000 random large patterns took 0.23 s for one question, and 8.3 MB; ordinary ones 0.1 ms.
+# (a?){255}: 0.05 s and 0.15 s.
 SPOTS_LONGEST, SPOTS_WAYS = 400, 3000  # spots of a tree, for each of the questions
 # Where a call has many patterns, each limit is divided by their number (share).  The floors are what ordinary patterns
-# of up to 100 characters need (tests/ordinary.py: at most 3,487 and 1,000, of 21), so that none is refused for that.
-# The slowest calls found, both questions (tests/calls.py, climb.py): 0.53 s for 300 patterns, 2.1 s for 2,000.
+# of up to 100 characters need (measured: at most 3,487 and 1,000, of 21), so that none is refused for that.
+# The slowest calls found, both questions (measured): 0.53 s for 300 patterns, 2.1 s for 2,000.
 BUILD, BUILD_LEAST = 250000, 3500     # entries of all the lists of a tree: 0.1 s
 VISIT, SPOT = 12, 18                  # (a node gone through counts as this many, and a spot as so many more)
 LETTERS, LETTERS_LEAST = 400000, 1100  # letters of all the sets: 500 different "[^x]" take 254,000
@@ -79,7 +80,7 @@ class _Spots:
 
     def build(self, node, then):
         """The list for the place before node, from `then`, the one for the place after it: the definition of the ways,
-        case by case (NOTES.md, proof 1).  It recurses as deep as the tree is, not as long as it gets."""
+        case by case (design/rill-regex.md, proof 1).  It recurses as deep as the tree is, not as long as it gets."""
         self.spend(VISIT)
         kind = node[0]
         if kind == "set":
@@ -136,7 +137,7 @@ class _Spots:
 def _letters(sets, left):
     """(how many letters there are, for each of sets the numbers of the letters in it), None if it takes over `left`.
     A letter stands for all characters that the same sets hold: changing one for another in a text changes no way
-    (NOTES.md, proof 2).  Which sets hold a character changes only where an interval begins or has ended."""
+    (design/rill-regex.md, proof 2).  Which sets hold a character changes only where an interval begins or has ended."""
     from .regex import TOP
     changes, numbers, within = {0: []}, set(), [[] for _ in sets]
     for i, ivs in enumerate(sets):
@@ -179,7 +180,7 @@ def always_longest(tree, share=1):
     A text is read letter by letter, with the spots its ways have come to: `better`, in order, those of the ways
     preferred to the best match so far (all, while there is none), `worse` those of the others, and `behind`, whether
     a worse way has matched since that best match, further on.  A text that ends with `behind` true is a counterexample,
-    and there is no other kind (NOTES.md, proof 3)."""
+    and there is no other kind (design/rill-regex.md, proof 3)."""
     from .regex import _CLASS
     spots = _Spots(tree, SPOTS_LONGEST, True, share)
     if spots.idle:
@@ -259,7 +260,7 @@ def two_ways(tree, share=1):
 
     Two such ways part at some list, or the same thing is in it twice; from there on they are at two different spots
     after each letter, until one list of each has the same thing in it.  So all pairs of spots that one text can lead
-    to are gone through (NOTES.md, proof 4)."""
+    to are gone through (design/rill-regex.md, proof 4)."""
     spots = _Spots(tree, SPOTS_WAYS, False, share)
     if spots.twice:
         return True
