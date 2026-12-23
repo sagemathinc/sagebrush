@@ -119,6 +119,12 @@ def raw(flags, data):
     fd = os.open(p, flags); r = os.read(fd, 3) if flags & 2 else None; os.write(fd, data); os.close(fd); say(r)
 dropped("os.open, truncated", lambda: raw(os.O_WRONLY | os.O_TRUNC, b"XY"))
 f = open(p, "w"); f.write("abc"); os.ftruncate(f.fileno(), 2); f.close(); say(open(p, "rb").read())
+# (a file still open for appending: what it has not written goes after the cut)
+for m, x in (("ab", b"XYZ"), ("a", "XYZ"), ("a+b", b"XYZ"), ("a+", "XYZ")):
+    for what, cut in (("ftruncate", lambda f: os.ftruncate(f.fileno(), 1)), ("truncate", lambda f: os.truncate(p, 1)), ("truncate(fd)", lambda f: os.truncate(f.fileno(), 1)), ("another's", lambda f: through(1)), ("to 0", lambda f: os.truncate(p, 0)), ("to 9", lambda f: os.truncate(p, 9))):
+        fresh(b"abc")
+        with open(p, m) as f: f.write(x); cut(f); f.write(x)
+        say(m, what, open(p, "rb").read())
 
 # ---- modes, and folders with names that aren't UTF-8
 def mode(q): return oct(stat.S_IMODE(os.stat(q).st_mode))

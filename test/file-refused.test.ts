@@ -64,6 +64,11 @@ f = open(p, "w"); f.write("abcdef"); del f; os.truncate(p, 3); print(open(p).rea
 fd = os.open(p, os.O_RDWR); f = os.fdopen(fd, "ab"); f.write(b"Z"); f.close(); print(open(p).read())
 fd = os.open(p, os.O_RDWR); other = os.fdopen(os.open(p, os.O_RDWR), "r+b"); f = os.fdopen(fd, "r+b"); other.write(b"12"); other.close(); f.write(b"Q"); f.close(); print(open(p).read())
 s = os.open(p, os.O_RDWR); os.unlink(p); print(os.write(s, b"new"), os.lseek(s, 0, 0), os.read(s, 9), os.fstat(s).st_size, os.path.exists(p)); os.close(s)
+with tempfile.NamedTemporaryFile(dir=d, delete=False) as f: f.write(b"new"); q = f.name
+os.replace(q, p); open(q, "w").close(); print(mode(p), mode(q))
+os.mkdir(d + "/k", 0o700); os.close(os.open(d + "/k/a", os.O_CREAT | os.O_WRONLY, 0o600)); os.rename(d + "/k", d + "/l"); os.mkdir(d + "/k"); open(d + "/k/a", "w").close()
+print(mode(d + "/l"), mode(d + "/l/a"), mode(d + "/k"), mode(d + "/k/a"))
+f = tempfile.TemporaryFile(dir=d); print(oct(os.fstat(f.fileno()).st_mode & 0o777)); f.close()
 `;
 const KEPT_OUT = `b'xyz' []
 b'abc'
@@ -79,6 +84,9 @@ abc
 abcZ
 Q2cZ
 3 0 b'newZ' 4 False
+0o600 0o644
+0o700 0o600 0o755 0o644
+0o600
 `;
 test("a descriptor's file through a rename and a removal, and new files' permissions: CPython's, in the CLI, in a page's memory and in its workspace", () => inFolder((d) => {
   const p = join(d, "kept.py");
@@ -100,12 +108,16 @@ def state():
     try: os.fstat(0); return "open"
     except OSError as e: return e.errno
 f = os.fdopen(0, sys.argv[2], closefd=False); print(repr(f.read())); f.close(); print(state())
-os.fdopen(0, sys.argv[2]).close(); print(state())
+if len(sys.argv) > 3:
+    try: os.fdopen(0, "r", buffering=0)
+    except ValueError: print(state())
+else: os.fdopen(0, sys.argv[2]).close(); print(state())
 `;
   const p = join(d, "p.py"), input = join(d, "in");
   writeFileSync(p, code);
   writeFileSync(input, "a\nb\n");
-  const sh = (args: string[], mode: string) => run("sh", ["-c", 'i=$1; shift; exec "$@" < "$i"', "sh", input, ...args, p, d, mode], { timeout: 20000 });
+  const sh = (args: string[], ...mode: string[]) => run("sh", ["-c", 'i=$1; shift; exec "$@" < "$i"', "sh", input, ...args, p, d, ...mode], { timeout: 20000 });
   if (!existsSync(join(d, "fifo"))) execFileSync("mkfifo", [join(d, "fifo")]);
   for (const [mode, text] of [["r", "'a\\nb\\n'"], ["rb", "b'a\\nb\\n'"]]) assert.equal(sh([process.execPath, CLI], mode), `22\n${text}\nopen\n9\n`, mode);
+  assert.equal(sh([process.execPath, CLI], "r", "refused"), "22\n'a\\nb\\n'\nopen\n9\n");
 }));

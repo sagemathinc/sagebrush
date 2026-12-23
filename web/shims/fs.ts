@@ -538,17 +538,17 @@ const under = (k: string, d: string) => k === d || k.startsWith(d + "/");
 // before open() has it too, as tempfile's: the workspace files open under r, about to be removed or replaced, with their bytes; then, once they are, each a
 // file with no name)
 function orphans(r: string): () => void {
-  const kept: [number, LiveFd, Uint8Array][] = [];
+  const kept: [number, LiveFd, Uint8Array, number | undefined][] = [];
   for (const [fd, h] of liveFds) {
     if (!under(h.path, r)) continue;
     let data = new Uint8Array(0);
     try { data = ask("read", { path: h.path, fid: h.fid, pos: 0, max: 2 ** 31 - 1 }); } catch (e: any) { if (e?.$cls !== undefined) throw e; }
-    kept.push([fd, h, data]);
+    kept.push([fd, h, data, livePerm.get(h.path)]);
   }
   return () => {
-    for (const [fd, h, data] of kept) {
+    for (const [fd, h, data, perm] of kept) {
       liveFds.delete(fd);
-      fds.set(fd, { entry: { data, mtime: Date.now(), path: null }, read: h.read, write: h.write, append: h.append, pos: h.pos, held: h.held });
+      fds.set(fd, { entry: { data, mtime: Date.now(), path: null, perm }, read: h.read, write: h.write, append: h.append, pos: h.pos, held: h.held });
     }
   };
 }
@@ -930,6 +930,12 @@ export function renameSync(a: string, b: string) {
       h.fid = k.fid;
       h.rev = k.rev;
     }
+    // (its permissions too)
+    if (ra !== rb) {
+      const moved = [...livePerm].filter(([k]) => under(k, ra));
+      for (const k of [...livePerm.keys()]) if (under(k, ra) || under(k, rb)) livePerm.delete(k);
+      for (const [k, m] of moved) livePerm.set(rb + k.slice(ra.length), m);
+    }
     // (os.utime's times go with what was renamed, as a POSIX rename keeps a file's times; anchored again at its next stat,
     // the page's fid and mtime at the new path being its own)
     if (ra !== rb) {
@@ -996,6 +1002,7 @@ export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean 
       const gone = orphans(r);
       ask("remove", { path: r, folder: null, recursive: !!opts?.recursive });
       gone();
+      for (const k of [...livePerm.keys()]) if (under(k, r)) livePerm.delete(k);
     } catch (e: any) {
       if (!(opts?.force && e?.code === "ENOENT")) throw e;
     }

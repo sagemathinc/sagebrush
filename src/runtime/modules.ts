@@ -3466,7 +3466,7 @@ newBuiltinModule("os", (m) => {
   // (the file cut or extended to n bytes)
   const cutTo = (f: number, n: number): null => {
     if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
-    touching(fs.fstatSync(fdOpen(f)), f, n, () => fs.ftruncateSync(f, n));
+    touching(fs.fstatSync(f), f, n, () => fs.ftruncateSync(f, n));
     return null;
   };
   wrap("truncate", (p: any, length: any) => {
@@ -3477,7 +3477,7 @@ newBuiltinModule("os", (m) => {
       if (f > 2147483647n) raise(T.OverflowError, "fd is greater than maximum");
       if (f < -2147483648n) raise(T.OverflowError, "fd is less than minimum");
       if (f === -1n) throw markRaised(callObj(T.OSError, [14, "Bad address", p]));
-      return fdCall(() => cutTo(Number(f), n));
+      return fdCall(() => cutTo(fdOpen(Number(f)), n));
     }
     if (!isPath && getattr(p, "__fspath__", null) === null) raise(T.TypeError, `truncate: path should be string, bytes, os.PathLike or integer, not ${typeName(p)}`);
     const q = pathStr(p), n = Number(cWide(length, "long"));
@@ -3518,7 +3518,8 @@ newBuiltinModule("os", (m) => {
     if (a.length !== 2) raise(T.TypeError, `ftruncate expected 2 arguments, got ${a.length}`);
     return fdCall(() => {
       const f = cInt(a[0]);
-      return cutTo(f, Number(cWide(a[1], "long")));
+      const n = Number(cWide(a[1], "long"));
+      return cutTo(fdOpen(f), n);
     });
   });
   m.ftruncate.$argRange = [2, 2];

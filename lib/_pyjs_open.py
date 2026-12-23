@@ -121,6 +121,10 @@ def _show_file(k, fd=None):
             f._stamp = _fs.stamp(f._raw._h)
         except Exception:
             pass
+    if fd is not None:
+        # (a truncation: an appender still held writes what waits after it, at the new end, and one dropped can't be told
+        # from it, so that is never written before and cut off)
+        return
     for f in list(_by_file.get((True, k), {}).values()):
         lim = f._lim()
         if lim is None or f._at < lim:
@@ -1443,6 +1447,8 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         return _update(file, name, mode, buffering, encoding, errors, newline, closefd, own)
     data = _fs.read(file)
     if buffering == 0 and not binary:
+        if closefd and not isinstance(file, str):
+            _fs.close_standard(file)
         raise ValueError("can't have unbuffered text I/O")
     if not data and isinstance(file, str):
         # (an empty file: read when it is read, so that what is appended to it meanwhile is seen, as CPython's)

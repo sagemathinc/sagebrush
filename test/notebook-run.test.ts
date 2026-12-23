@@ -299,6 +299,10 @@ test("--confine: a descriptor the program inherited is refused at every entry po
     { id: "e", src: probe("open-write-4", "open(4, 'w').write('X')") },
     { id: "f", src: probe("os-write-4", "__import__('os').write(4, b'X')") },
     { id: "g", src: "import os\nfd = os.open('own.txt', os.O_WRONLY | os.O_CREAT)\nos.write(fd, b'mine')\nos.close(fd)\nprint('own-fd', open('own.txt').read())\nprint('stdout-ok')" },
+    { id: "h", src: probe("ftruncate-4", "__import__('os').ftruncate(4, 0)") },
+    { id: "i", src: probe("truncate-fd-4", "__import__('os').truncate(4, 0)") },
+    { id: "j", src: probe("truncate-outside", "__import__('os').truncate('../write-sentinel', 0)") },
+    { id: "k", src: "open('cut.txt', 'w').write('abc')\nos.truncate('cut.txt', 1)\nprint('own-cut', open('cut.txt').read())" },
   ]));
   const r3 = openSync(rd, "r"), w4 = openSync(wr, "r+");
   try {
@@ -307,7 +311,7 @@ test("--confine: a descriptor the program inherited is refused at every entry po
     const r = spawnSync(process.execPath, [CLI, "notebook", "run", "f.ipynb", "--json", "--confine", work], { cwd: work, encoding: "utf8", timeout: 120_000, stdio: [...fds, r3, w4] });
     const got = lines(json(r));
     // (on a failure, the whole report and the stderr: a cell that raised shows its error there, not in its output lines)
-    for (const l of ["fs-read-3 DENIED", "open-read-3 DENIED", "os-read-3 DENIED", "fs-write-4 DENIED", "open-write-4 DENIED", "os-write-4 DENIED", "own-fd mine", "stdout-ok"]) assert.ok(got.includes(l), `${l} in ${JSON.stringify(got)}; report ${r.stdout.slice(0, 4000)}; stderr ${r.stderr.slice(-2000)}`);
+    for (const l of ["fs-read-3 DENIED", "open-read-3 DENIED", "os-read-3 DENIED", "fs-write-4 DENIED", "open-write-4 DENIED", "os-write-4 DENIED", "own-fd mine", "stdout-ok", "ftruncate-4 DENIED", "truncate-fd-4 DENIED", "truncate-outside DENIED", "own-cut a"]) assert.ok(got.includes(l), `${l} in ${JSON.stringify(got)}; report ${r.stdout.slice(0, 4000)}; stderr ${r.stderr.slice(-2000)}`);
   } finally { closeSync(r3); closeSync(w4); }
   assert.equal(readFileSync(wr, "utf8"), "UNCHANGED");
   rmSync(root, { recursive: true, force: true });
