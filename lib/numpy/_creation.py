@@ -180,7 +180,8 @@ def arange(start, stop, step, dtype, device=None, like=None):
                                                                for x in (start, stop, step))
     objects = dt is not None and dt.kind == "O"
     v = None if wide or objects else _as_ints(start, stop, step)
-    if v is not None:
+    if v is not None and not (isinstance(start, ndarray) and dt is not None and dt.kind in "iu"
+                              and not np.iinfo(dt).min <= v[0] <= np.iinfo(dt).max):
         return _np.arange(v[0], v[1], v[2], dt)
     if not wide and not objects and _in_doubles(start) and _in_doubles(stop) and _in_doubles(step) and step != 0:
         return _np.arange(start, stop, step, dt)
@@ -210,9 +211,9 @@ def arange(start, stop, step, dtype, device=None, like=None):
         raise TypeError("arange() is only supported for booleans when the result has at most length 2.")
     out = empty(n, dt)
     if dt.kind in "iu":
-        # (a NumPy integer set as a Python one, checked)
-        start = int(start) if isinstance(start, np.integer) else start
-        second = int(second) if isinstance(second, np.integer) else second
+        # (the samples set by int(), checked; an array without dimensions is cast, wrapping)
+        start = start if isinstance(start, ndarray) else int(start)
+        second = second if second is None or isinstance(second, ndarray) else int(second)
     # (a float dtype's item read once, by float(), as NumPy's setitem reads it)
     out[0] = float(start) if dt.kind == "f" else start
     if n > 1:
@@ -310,19 +311,6 @@ def _c_int(x):
     return x
 
 
-def _items(x):
-    # (the parts of x one dimension down, or None for a value: what np.array takes as a sequence, a buffer's items)
-    if isinstance(x, (list, tuple, range)) and not hasattr(x, "__array__") or isinstance(x, ndarray) and x.ndim > 0:
-        return x
-    t = type(x)
-    if hasattr(t, "__getitem__") and hasattr(t, "__len__") and not isinstance(x, (str, bytes, dict, generic, ndarray)) \
-            or hasattr(x, "__array__"):
-        r = asarray(x)
-        if r.ndim > 0:
-            return r
-    return None
-
-
 def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
     """np.array with ndmax=, the most dimensions its data's nesting gives (deeper data is refused, or for dtype object
     kept as its elements), or like="""
@@ -335,29 +323,23 @@ def array_ndmax(a, dtype, copy, order, ndmin, ndmax, like):
         raise ValueError("ndmax must be in the range [0, NPY_MAXDIMS (64)] ")
     if ndmin > ndmax:
         raise ValueError("ndmin must be <= ndmax (%d)" % ndmax)
-    if ndmax == 64 or isinstance(a, (ndarray, generic, str, bytes, int, float, complex)) or hasattr(a, "__array__"):
+    if type(a) is ndarray and (dtype is None or a.dtype == dtype):
+        # (an array of the dtype asked for: as it is)
         return _np.array(a, dtype, copy, ndmin, order)
-    top = _items(a)
-    if ndmax == 0 and isinstance(a, (bytearray, memoryview)):
-        raise ValueError("object too deep for desired array")
-    if top is None:
-        return _np.array(a, dtype, copy, ndmin, order)
-    level, shape = [a if top is a else top], ()
-    objects = dtype is not None and _dtype(dtype).kind == "O"
-    while len(shape) < ndmax and level:
-        parts = [_items(x) for x in level]
-        if _builtins.any(x is None for x in parts) or len({len(x) for x in parts}) != 1:
-            break
-        shape += (len(parts[0]),)
-        level = [y for x in parts for y in x]
-    if len(shape) == ndmax and _builtins.any(_items(x) is not None for x in level):
-        if not objects:
-            raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum "
-                             "number of dimension of %d." % ndmax)
-        if copy is False:
-            return _np.array(a, dtype, copy, ndmin, order)
-        a, copy = _object_array(level if shape else [a], shape), None
-    return _np.array(a, dtype, copy, ndmin, order)
+    sequence = not (isinstance(a, (ndarray, bytearray, memoryview)) or hasattr(a, "__array__"))
+    if sequence and copy is not False and dtype is not None and _dtype(dtype).kind == "O":
+        return _np.array(_np._object_array(a, ndmax), dtype, None, ndmin, order)
+    try:
+        r = _np.array(a, dtype, copy, ndmin, order)
+    except (ValueError, TypeError, OverflowError, NotImplementedError):
+        # (data too deep is refused for that first)
+        if sequence:
+            _np._object_array(a, ndmax, True)
+        raise
+    if r.ndim > ndmax:
+        raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number "
+                         "of dimension of %d." % ndmax if sequence else "object too deep for desired array")
+    return r
 
 
 def check_shape(dims, dtype):

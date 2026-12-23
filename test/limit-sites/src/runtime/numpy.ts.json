@@ -159,6 +159,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: a comparison's list of integers past 2**53, which no int64 or uint64 array here holds, is compared exactly as Python integers instead of passing on the array conversion's NotImplementedError"
  },
+ "src/runtime/numpy.ts :: conj :: fn(\"_object_array\", (obj: any, limit: number, discovered = false) => objFromPy(obj, discovered, undefined, limit)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions np.array's ndmax= allows, NumPy's own argument"
+ },
  "src/runtime/numpy.ts :: conj :: if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -224,7 +229,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_SAFE_INTEGER selects exact BigInt indexing for a long axis, without refusing any length"
  },
- "src/runtime/numpy.ts :: conv :: return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v, false, undefined, wholeMask(a.ndim, key) ? OBJ_MAXDIMS : ndim)); #0": {
+ "src/runtime/numpy.ts :: conv :: const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, () => conv(wholeMask(a.shape, single) ? OBJ_MAXDIMS : shape.length))))); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the dimensions a value is read to, the target's or NumPy's 64"
@@ -249,10 +254,20 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d array viewed as one element, as NumPy's cumsum"
  },
- "src/runtime/numpy.ts :: cutArray :: for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]); #0": {
+ "src/runtime/numpy.ts :: cutArray :: else for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: OBJ_MAXDIMS, NumPy's NPY_MAXDIMS (64) for object data, bounds the trailing dimensions an empty array among object data keeps; NumPy's semantics, not a Sagebrush limit"
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, or past the target's, refused as NumPy refuses them"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (discovered && some(nested)) tooDeep(limit); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, or past the target's, refused as NumPy refuses them"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (limit < OBJ_MAXDIMS && shape.length + f.ndim - 1 > limit) discovered ? tooDeep(limit) : cutArray(true); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: dimensions past ndmax=, or past the target's, refused as NumPy refuses them"
  },
  "src/runtime/numpy.ts :: cutArray :: if (own !== null && shape.length === 0) limit = OBJ_MAXDIMS; #0": {
   "class": "none",
@@ -784,7 +799,12 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: tooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${OBJ_MAXDIMS}.`); #0": {
+ "src/runtime/numpy.ts :: tooDeep :: function tooDeep(limit = OBJ_MAXDIMS): never { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
+ "src/runtime/numpy.ts :: tooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${limit}.`); #0": {
   "class": "none",
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"

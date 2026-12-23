@@ -1221,7 +1221,7 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, ndm
         dtype = d if d is not None else _array_dtype(dtype)
     if order is not _ORDER_K and not (type(order) is str and order in _ORDERS):
         order = _array_order(order)
-    if ndmax != 64 or like is not None:
+    if type(ndmax) is not int or ndmax != 64 or like is not None:
         from numpy._creation import array_ndmax
         return array_ndmax(object, dtype, copy, order, ndmin, ndmax, like)
     return _np.array(object, dtype, copy, ndmin, order)

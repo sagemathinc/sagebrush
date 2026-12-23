@@ -79,23 +79,20 @@ def _axes(arrays, shape):
     return None if order == list(range(n)) else order
 
 
-def _plain(a):
-    # (an object that makes its own array, a pandas Series for one, makes it before the dtype is asked for)
-    if not hasattr(type(a), "__array__"):
-        return a
+def _array(a, dtype=None):
     try:
-        return asarray(a)
+        return asarray(a, dtype)
     except NotImplementedError:
         # (a pandas column of text gives its array by to_numpy alone)
         if not hasattr(a, "to_numpy"):
             raise
-        return a.to_numpy()
+        return asarray(a.to_numpy(), dtype)
 
 
 def _results(func, args, otypes):
     # (the function over the arguments' elements as Python objects, as the ufunc NumPy makes of it. A call that is to
     # give several outputs and returns no tuple of that many ends the loop, the rest left None, as NumPy's)
-    args = [a if type(a) is ndarray or type(a) is int or type(a) is float else asarray(a, dtype=object) for a in args]
+    args = [a if type(a) is ndarray or type(a) is int or type(a) is float else _array(a, object) for a in args]
     arrays = [a for a in args if type(a) is ndarray]
     shape, axes = arrays[0].shape if arrays else (), None
     if _builtins.any([a.shape != shape for a in arrays]):
@@ -182,7 +179,6 @@ class vectorize:
                 kwargs.update(zip(names, vargs[len(inds):]))
                 return self.pyfunc(*the_args, **kwargs)
             args = [args[i] for i in inds] + [kwargs[n] for n in names]
-        args = [a if type(a) is ndarray else _plain(a) for a in args]
         if self.signature is not None:
             return self._with_signature(func, args)
         return self._elementwise(func, args) if args else func()
@@ -198,7 +194,7 @@ class vectorize:
         if otypes is None:
             # (the number and types of the outputs from a call with the arguments' first elements, NumPy scalars; the
             # loop calls the function for them again unless cache is true)
-            first = [asarray(a) for a in args]
+            first = [_array(a) for a in args]
             if _builtins.any([a.size == 0 for a in first]):
                 raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
             outputs = func(*[a.flat[0] for a in first])
@@ -215,7 +211,7 @@ class vectorize:
         ins, outs = self._in_and_out_core_dims
         if len(args) != len(ins):
             raise TypeError("wrong number of positional arguments: expected %r, got %r" % (len(ins), len(args)))
-        args = [asarray(a) for a in args]
+        args = [_array(a) for a in args]
         sizes = {}
         for a, dims in zip(args, ins):
             _add_sizes(sizes, a, dims)
