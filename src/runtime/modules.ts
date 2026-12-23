@@ -2619,9 +2619,11 @@ interface HeldFile {
   at: FdPos | null; // (null: a stream, no position)
   seq: boolean; // (a descriptor another program or the host opened: its position is the kernel's until a seek)
   lent: boolean;
+  owner: WeakRef<any>;
   own: boolean; // (collected unclosed, it closes its descriptor: false with closefd=False, and once that is closed)
 }
-const HELD_MAX = 200;
+// (below the 1024 a system usually gives a program; Node raises its own to the most allowed)
+const HELD_MAX = 800;
 const heldFiles = new Map<number, HeldFile>();
 const heldOpen = new Set<number>(); // (the handles with a descriptor that may be closed and opened again, by last use)
 let nextHeld = 1;
@@ -2645,6 +2647,9 @@ function letGo(h: number, close: boolean): any {
   require("fs").closeSync(f.fd);
   return null;
 }
+// (lib/_pyjs_open.py's _waiting: writes what waits in a file's buffers, before its descriptor is put away and its path may
+// come to name another file or none)
+let heldWaiting: any = null;
 function lendDescriptors(most: number): void {
   const fs = require("fs");
   for (const h of heldOpen) {
@@ -2652,7 +2657,11 @@ function lendDescriptors(most: number): void {
     const f = heldFiles.get(h)!;
     heldOpen.delete(h);
     let st: any;
-    try { st = fs.statSync(f.path); } catch { continue; } // (no name for it now: kept open)
+    try {
+      const o = f.owner.deref();
+      if (o !== undefined && heldWaiting !== null) callObj(heldWaiting, [o]);
+      st = fs.statSync(f.path);
+    } catch { continue; } // (no name for it now, or its bytes can't be written: kept open)
     if (st.dev !== f.key![0] || st.ino !== f.key![1] || st.mode !== f.key![2]) continue;
     fs.closeSync(f.fd);
     f.fd = -1;
@@ -2738,8 +2747,10 @@ newBuiltinModule("_fs", (m) => {
       // (the browser's takes Linux's numbers)
       const c = shim ? { O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
       const flags = (up ? c.O_RDWR : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
-      const p = at(lent ? Number(O.index(file)) : file), node = require("path");
-      const path = lent ? null : typeof p === "string" ? node.resolve(cwd(), p) : p[0] === 47 ? p : (globalThis as any).Buffer.concat([(globalThis as any).Buffer.from(cwd() + "/"), p]);
+      const p = at(lent ? Number(O.index(file)) : file), B = (globalThis as any).Buffer;
+      // (the path as the program wrote it, from the current folder: "link/../f" is the system's to follow, and "f/" to
+      // refuse. A browser's has no links)
+      const path = lent ? null : typeof p !== "string" ? (p[0] === 47 ? p : B.concat([B.from(cwd() + "/"), p])) : p.startsWith("/") || p === "" ? p : cwd() + "/" + p;
       if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
       const fd: number = lent ? p : openHeld(path, flags);
       if (shim && !lent) fs.holdFd(fd);
@@ -2752,7 +2763,7 @@ newBuiltinModule("_fs", (m) => {
       const known = lent ? cliPos.get(fd) : undefined;
       const h = nextHeld++;
       heldFiles.set(h, {
-        fd, path, flags, lent, own: O.truth(own), key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
+        fd, path, flags, lent, owner: new WeakRef(owner), own: O.truth(own), key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
         at: file1 || (chr && !tty) ? known ?? { pos: k === "a" || (lent && !shim) ? st.size : 0, append: k === "a" } : null,
       });
       if (file1 && !lent && !shim) heldOpen.add(h);
@@ -2764,6 +2775,10 @@ newBuiltinModule("_fs", (m) => {
     } catch (e: any) {
       return lent ? fderr(e) : oserr(e, file);
     }
+  });
+  fn(m, "on_put_away", (f: any) => {
+    heldWaiting = f;
+    return null;
   });
   fn(m, "unhold", (h: any, close: any) => {
     try {

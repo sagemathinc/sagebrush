@@ -187,7 +187,7 @@
   "owner": "python",
   "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
  },
- "src/runtime/modules.ts :: oserr :: const HELD_MAX = 200; #0": {
+ "src/runtime/modules.ts :: oserr :: const HELD_MAX = 800; #0": {
   "class": "none",
   "owner": "python",
   "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"

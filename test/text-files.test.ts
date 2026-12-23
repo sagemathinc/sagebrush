@@ -103,3 +103,63 @@ test("a file that is collected unclosed closes the descriptor it was given only 
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+// (CPython 3.14.10's lines, run below where it is there. Dropped and kept writers, more than may hold a descriptor; and paths
+// that only the system can follow or refuse)
+const PATHS = [
+  "import os, sys",
+  "def rd(p):",
+  "    fd = os.open(p, 0); b = os.read(fd, 99); os.close(fd); return b",
+  "def t(p, m):",
+  "    for q in ('target', 'real/target'):",
+  "        with open(q, 'w') as f: f.write('SAFE')",
+  "    if m == 'x': os.remove('real/target')",
+  "    try:",
+  "        with open(p, m) as f: f.write('X')",
+  "    except OSError as e: print(m, p, type(e).__name__, end=' ')",
+  "    print(m, p, rd('target'), os.path.exists('real/target') and rd('real/target'))",
+  "for m in ('w', 'a', 'x', 'r+'):",
+  "    for p in ('link/../target', 'target/', 'missing/../target'): t(p, m)",
+  "for m in ('w', 'a'):",
+  "    for p in ('link/../target', 'target/', 'missing/../target'):",
+  "        for q in ('target', 'real/target'):",
+  "            with open(q, 'w') as f: f.write('SAFE')",
+  "        try: open(p, m).write('Y')",
+  "        except OSError as e: print(type(e).__name__, end=' ')",
+  "        print('statement', m, p, rd('target'), rd('real/target'))",
+  "f = open('link/../target', 'r+'); f.write('12')",
+  "os.mkdir('out')",
+  "for i in range(850): print(i, file=open('out/%d' % i, 'w'))",
+  "f.write('3'); f.close(); print(rd('target'), rd('real/target'))",
+  "os.rename('out', 'done')",
+  "os.mkdir('k'); fs = [open('k/%d' % i, 'wa'[i % 2]) for i in range(450)]",
+  "for i, f in enumerate(fs): f.write('x%d' % i)",
+  "os.rename('k', 'k2')",
+  "for f in fs: f.write('y'); f.close()",
+  "print([rd('k2/%d' % i) for i in (0, 1, 448, 449)])",
+].join("\n");
+test("a file is opened by its path as the program wrote it, and more open files than may hold a descriptor lose nothing", (t) => {
+  const run = (cmd: string, args: string[]) => {
+    const d = mkdtempSync(join(tmpdir(), "text-files-"));
+    try {
+      mkdirSync(join(d, "real/sub"), { recursive: true });
+      symlinkSync("real/sub", join(d, "link"));
+      const out = execFileSync(cmd, [...args, PATHS], { encoding: "utf8", cwd: d, stdio: ["ignore", "pipe", "ignore"] });
+      return out + [0, 1, 799, 849].map((i) => readFileSync(join(d, "done", String(i)), "utf8")).join("");
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  };
+  const got = run(process.execPath, [CLI, "-c"]);
+  assert.match(got, /w link\/\.\.\/target b'SAFE' b'X'\n/);
+  assert.match(got, /IsADirectoryError w target\/ b'SAFE' b'SAFE'\n/);
+  assert.match(got, /FileNotFoundError w missing\/\.\.\/target b'SAFE' b'SAFE'\n/);
+  assert.match(got, /b'SAFE' b'123E'\n/);
+  assert.ok(got.endsWith("[b'x0y', b'x1y', b'x448y', b'x449y']\n0\n1\n799\n849\n"), got.slice(-200));
+  let v = "";
+  try {
+    v = execFileSync("python3", ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], { encoding: "utf8" }).trim();
+  } catch {}
+  if (v === "3.14.10") assert.equal(got, run("python3", ["-I", "-c"]));
+  else t.diagnostic("no CPython 3.14.10 to compare with");
+});

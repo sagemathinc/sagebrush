@@ -121,6 +121,24 @@ def _show(file):
                 pass
 
 
+def _waiting(raw):
+    # (raw's descriptor is about to be put away, more files being open than may hold one, src/runtime/modules.ts: what
+    # waits in its buffers is written while the file is still at hand, by _flush_all's rules)
+    f = raw._buffer
+    if f is None or id(f) not in _unwritten:
+        return
+    lim = f._lim()
+    if f._append or lim is None and not f._shown:
+        f._sync()
+    elif lim and not f._shown:
+        f._put(lim)
+        f._shown = True
+        f._hot = False
+
+
+_fs.on_put_away(_waiting)
+
+
 def _flush_all():
     # (the writers left at the end of a cell or program are most often dropped ones, json.dump(x, open(p, "w")), which
     # CPython wrote and closed long before: so one shown to a later open (_show) is not written again over what has been
@@ -164,6 +182,7 @@ class FileIO(io.RawIOBase):
         c = "x" if "x" in mode else "a" if "a" in mode else "r" if self._can_read else "w"
         self.mode = c + ("b+" if "+" in mode else "b")
         # (its handle, whether it seeks, whether it is a terminal, and the regular file it is, as _ident has it)
+        self._buffer = None  # (the BufferedWriter over it, _waiting)
         self._h, self._seeks, self._tty, self._key = _fs.hold(file, mode, self, closefd)
 
     def _closed_check(self):
@@ -255,6 +274,7 @@ class BufferedWriter(io.BufferedIOBase):
     # when, is CPython's)
     def __init__(self, raw, size):
         self._raw = raw
+        raw._buffer = self
         self._bufsize = _BUFFER if size is None else size
         self._b = bytearray()
         self._pos = self._rp = self._wp = 0
@@ -469,6 +489,7 @@ class BufferedWriter(io.BufferedIOBase):
         self._attached()
         self.flush()
         raw, self._raw = self._raw, None
+        raw._buffer = None
         return raw
 
     def close(self):
@@ -741,14 +762,15 @@ class TextFile(_Mixin, io.StringIO):
     def write(self, s):
         # (the argument first, as CPython's TextIOWrapper)
         if not isinstance(s, str):
-            raise TypeError("write() argument must be str, not %s" % type(s).__name__)
+            raise TypeError("write() argument must be str, not %s" % ("None" if s is None else type(s).__name__))
         self._closed_check()
         raise io.UnsupportedOperation("not writable")
 
     def readlines(self, hint=None):
+        hint = io._index_hint(hint, "argument should be integer or None, not '%s'")  # (once)
         self._telling = False
         lines = super().readlines(hint)
-        self._telling = not hint or not hint.__index__() > 0 or sum(len(list(s)) for s in lines) <= hint.__index__()
+        self._telling = not hint or hint < 0 or sum(len(list(s)) for s in lines) <= hint
         return lines
 
     def truncate(self, size=None):
@@ -1167,7 +1189,7 @@ def _writer():
                     if self._size >= 8192:
                         self._hand()
 
-            def write(self, s=None, /, *args, **kw):
+            def write(self, s=_utf8_size, /, *args, **kw):  # (_utf8_size: none given)
                 b = self._buffer
                 if self._plain and type(s) is str and b is not None and not b._raw.closed:
                     n = _utf8_size(s)
@@ -1181,7 +1203,7 @@ def _writer():
                             self._hold(s, n)
                         return len(s)
                 if self._held is None or args or kw or not isinstance(s, str) or b is None:
-                    return super().write(*((s,) if s is not None or args else ()), *args, **kw)
+                    return super().write(*(() if s is _utf8_size else (s,)), *args, **kw)
                 if b.closed:
                     raise ValueError(_DOT)
                 if self._plain:

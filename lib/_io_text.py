@@ -1520,7 +1520,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
     def write(self, s, /):
         'Write data, where s is a str'
         if not isinstance(s, str):  # (Sagebrush: C's, the argument's type first)
-            raise TypeError("write() argument must be str, not %s" % s.__class__.__name__)
+            raise TypeError("write() argument must be str, not %s" % ("None" if s is None else s.__class__.__name__))
         self._checkAttached()  # (Sagebrush: C's)
         if self.closed:
             raise ValueError("I/O operation on closed file.")  # (Sagebrush: C's messages and its writable check)
@@ -1924,6 +1924,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
 
     def readlines(self, hint=None):
         # (Sagebrush: C's iterates the stream, so telling the position is off after a stop at hint, on again at the end)
+        from io import _index_hint
+        hint = _index_hint(hint, "argument should be integer or None, not '%s'")  # (once)
         self._telling = False
         lines = TextIOBase.readlines(self, hint)
         self._telling = self._seekable and not _stopped(lines, hint)
