@@ -993,7 +993,7 @@ export class Machine extends CoreMachine {
     P.prim("penalty", function () { this.scanInt(); });
     // \sb@geometry, the package's \geometry{...} (defined when it is loaded): in the preamble, its options, as
     //  \usepackage[...]{geometry}'s (geometry's own is the preamble's only)
-    P.prim("sb@geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
+    P.prim("sb@geometry", function () { const a = this.toks2str(this.expanded(this.readArgRaw())); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     const usePkg = (core) => function (t) {
@@ -1002,7 +1002,8 @@ export class Machine extends CoreMachine {
       // (geometry's options, its page: page.mjs)
       // (and \geometry defined, as the package defines it: a document's own \geometry, without the package, stays its own)
       if (names.split(",").some((x) => x.trim() === "geometry")) {
-        this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
+        // (\PassOptionsToPackage's first; macros in them expanded, as LaTeX does)
+        this.mark({ k: "geom", opt: opts(this, "pkg:geometry").concat(opt ? [opt] : []).map((o) => this.toks2str(this.expanded(o))).join(",") });
         this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
       }
       // (amsthm loaded: its theorem heads end with a period. By name, through a macro's text (\usepackage{\thmpkg}), or as
