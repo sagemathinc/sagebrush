@@ -2616,6 +2616,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ["titling-amsart-no-date", "amsart", "\\usepackage{titling}\\title{First}\\author{Alpha}\\maketitle Body.", "First Body."],
     ["titling-llncs", "llncs", "\\usepackage{titling}\\title{First}\\author{Alpha}\\date{}\\maketitle One.\\title{Second}\\maketitle Two.", "First Alpha One. Second Alpha Two."],
     ["scrartcl-publishers-mark", "scrartcl", "\\title{T}\\author{A}\\date{D\\thanks{day}}\\publishers{P\\thanks{pub}}\\maketitle X", /P † .*D ∗ .*∗ day † pub$/],
+    ["footnotemark-in-a-title-field", "article", "\\title{T}\\author{A\\footnote{e}\\and B\\footnotemark}\\date{}\\maketitle X\\footnote{body}", "T A ∗ B † X 1 ∗ e 1 body"],
+    ["ref-to-a-title-note", "article", "\\title{T}\\author{A\\thanks{e\\label{eq}}\\and B\\footnotemark[1]}\\date{}\\maketitle X\\footnote{body} see \\ref{eq}", /see ∗ ∗ e 1 body$/],
+    ["footnote-in-revtex-title", "revtex4-2", "\\title{T\\footnote{n}}\\author{A}\\maketitle X", /^T 1 A X 1 n$/],
+    ["authblk-affil-note-order", "article", "\\usepackage{authblk}\\title{T}\\author{A\\thanks{an}}\\affil{I\\thanks{in}}\\date{D\\thanks{dn}}\\maketitle X", /D ‡ X ∗ an † in ‡ dn$/],
+    ["titling-llncs-no-institute", "llncs", "\\usepackage{titling}\\title{F}\\date{}\\maketitle X", "F No Author Given X"],
+    ["scrartcl-loose-then-second", "scrartcl", "\\title{T}\\author{A}\\date{D}\\maketitle X\\thanks{loose}\\title{U\\footnote{u}}\\maketitle Y\\footnote{b}", /∗ loose U ∗ A D Y 1 ∗ u 1 b$/],
     ["beamer-date-only", "beamer", "\\title{}\\date{D}\\maketitle\\title{U}\\maketitle\\title{}\\date{}\\maketitle\\institute{I}\\maketitle", "D U D I"],
   ]) {
     const pk = /^\\usepackage\{\w+\}/.exec(body)?.[0] ?? "", pre = pk && pk + "\n", rest = body.slice(pk.length);
