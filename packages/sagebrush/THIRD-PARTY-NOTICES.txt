@@ -376,6 +376,11 @@ adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
 `_constants.py` for its generated tables, lookups and conversions, and
 its public namespaces and examples follow SciPy's `scipy.constants`.
 
+`expm` in `lib/scipy/linalg.py` chooses its degree and scaling as SciPy 1.18.1's
+`scipy/linalg/src/_matfuncs_expm.c` does (Al-Mohy and Higham's algorithm of
+2009), and takes a triangular matrix's first two diagonals from the
+exponentials themselves, as it does.
+
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
 validation, pairwise kernels, k-d tree construction and queries, Procrustes
 analysis and spherical interpolation (scipy/spatial/distance.py, src/,
