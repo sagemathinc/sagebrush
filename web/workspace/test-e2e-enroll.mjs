@@ -60,6 +60,9 @@ writeFileSync(entry, [
   `export * as K from ${J(join(here, "e2e", "device-keys.ts"))};`,
   `export * as W from ${J(join(here, "e2e", "enroll-wire.ts"))};`,
   `export { e2eAccountOf } from ${J(join(here, "e2e-here.ts"))};`,
+  // (the core, for a row that makes the entry a newer client would write)
+  `export { e2eCore } from ${J(join(here, "e2e", "core-ready.ts"))};`,
+  `export { asKey } from ${J(join(here, "fleet", "core", "ed25519.mjs"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
 ].join("\n"));
 const js = execFileSync("bun", ["build", entry, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
@@ -161,9 +164,22 @@ try {
   await PN2.ev(`code(() => req.cancel())`);
   await PE.ev(`code(() => ap3.cancel())`);
 
+  // (the entry a newer client would write: an op this version doesn't know, signed by E's device, on the chain given; the
+  // account's chain itself doesn't get it)
+  const newerOn = (chain) => PE.ev(`code(async () => {
+    const E = e2eCore(), rec = await new Promise((ok, no) => { const o = indexedDB.open("sagebrush-e2e-v1"); o.onerror = () => no(o.error); o.onsuccess = async () => { const id = await idOf("A"), q = o.result.transaction("devices").objectStore("devices").get(id); q.onsuccess = () => { o.result.close(); ok(q.result); }; q.onerror = () => no(q.error); }; });
+    const c = ${J(chain)}, ctx = { aud: c.aud, account: c.account }, state = await E.replayFrom(c.entries.map((e) => new TextEncoder().encode(e)), ctx);
+    const sign = await asKey(rec.signRaw, async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m)));
+    return new TextDecoder().decode(await E.sealEntry(E.deviceSigner(rec.id, sign), E.nextBody(state, ctx, "promote", {}), sign));
+  })`);
+
   // ---- a phase-2 answer naming a device key that isn't current in the chain: N refuses before showing a code
-  const s7 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("fake-e", await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/2") ? m.replace(/"sign":"[^"]+"/, '"sign":"' + "A".repeat(42) + 'A"') : m })); return req.session; })`);
+  const s7 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("fake-e", await idOf("A"), transport("A", { chain: (es) => (window.newer ? [...es, window.newer] : es), rewrite: (p, m) => p.endsWith("/2") ? m.replace(/"sign":"[^"]+"/, '"sign":"' + "A".repeat(42) + 'A"') : m })); return req.session; })`);
   const e7 = PE.ev(`code(async () => { window.ap7 = await keys.approveEnrollment(${J(s7.ok)}, fast); return true; })`);
+  // (first with a chain a newer client wrote to: update, never that someone may be interfering, and no code)
+  const newer7 = await newerOn(await chainOf("A"));
+  const old7 = await PN2.ev(`code(async () => { window.newer = ${J(newer7.ok)}; try { return await req.code(fast); } finally { window.newer = null; } })`);
+  ok(typeof newer7.ok === "string" && old7.code === "unsupported_op", "N: a chain a newer client wrote to says to update (unsupported_op, not mismatch), and no code is shown", { newer: newer7.code, old7 });
   const fake = await PN2.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e7;
   ok(fake.code === "mismatch", "N: a phase-2 device key that isn't a current device of the chain is refused (no code shown)", fake);
@@ -374,6 +390,12 @@ try {
     return [r, r2];
   })`);
   ok(J(fakeTail.ok) === J(["enroll_pending", "enroll_pending"]), "N: a forged entry at h+1, or a chain shown compacted, leaves it pending (keys kept, nothing erased)", fakeTail);
+  {
+    const newer = await newerOn(await chainOf("A"));
+    const r = await PN9.ev(`code(async () => K.DeviceKeys.load(await idOf("A"), transport("A", { chain: (es) => [...es, ${J(newer.ok)}] })))`);
+    const kept = await PN9.ev(`code(async () => K.DeviceKeys.load(await idOf("A"), transport("A")))`);
+    ok(r.code === "unsupported_op" && kept.code === "enroll_pending", "N: pending, on a chain a newer client wrote to: update, not an endless 'finishing setup'; its record is kept", { newer: newer.code, r, kept });
+  }
   await PE.ev(`code(() => ap12.complete(fast))`);
   const real12 = await PN9.ev(`code(async () => !!(await K.DeviceKeys.load(await idOf("A"), transport("A")))?.device.id)`);
   ok(real12.ok === true, "N: the real add then reconciles to the device", real12);

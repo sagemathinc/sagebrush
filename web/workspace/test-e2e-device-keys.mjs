@@ -312,6 +312,27 @@ try {
     await reset(); await putBack();
   }
 
+  // ---- an entry a newer client wrote (an op this version doesn't know, signed by a device of the account): update, never
+  // damaged or forked. The pin stays, and the device loads again once the chain is one it knows
+  {
+    const r = await P.ev(`(async () => {
+      const E = e2eCore(), acct = await idOf("A");
+      const chain = await (await fetch("/api/sync/v1/e2e/chain?from=0")).json(), ctx = { aud: chain.aud, account: chain.account };
+      await K.DeviceKeys.load(acct);
+      const state = await E.replayFrom(chain.entries.map((e) => new TextEncoder().encode(e)), ctx);
+      const rec = await deviceOf(acct), sign = await asKey(rec.signRaw, async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m)));
+      const next = new TextDecoder().decode(await E.sealEntry(E.deviceSigner(rec.id, sign), E.nextBody(state, ctx, "promote", { level: 1 }), sign));
+      const forged = JSON.stringify({ ...JSON.parse(next), sig: JSON.parse(chain.entries[0]).sig });
+      const pin = JSON.stringify(await pinOf(acct));
+      const newer = await code(async () => K.DeviceKeys.load(acct, transport("A", { serve: (es) => [...es, next] })));
+      const same = JSON.stringify(await pinOf(acct)) === pin;
+      const unsigned = await code(async () => K.DeviceKeys.load(acct, transport("A", { serve: (es) => [...es, forged] })));
+      return { newer, same, unsigned, forked: !!(await pinOf(acct))?.forked, again: await code(async () => (await K.DeviceKeys.load(acct)).device.id === rec.id) };
+    })()`);
+    ok(r.newer.code === "unsupported_op" && r.same && !r.forked && r.again.ok === true, "an entry a newer client wrote: unsupported_op, the pin unmoved, nothing marked forked, and the device still loads the chain it knows", r);
+    ok(r.unsigned.code === "bad_signature", "the same entry with no device's signature isn't taken for a newer client's", r.unsigned);
+  }
+
   // ---- T4: another object moves the stored pin forward; this object's refresh meets the older chain: refused, and the
   // stored pin stays where it is (a refresh replays from the stored pin, never from its own memory)
   {
@@ -350,6 +371,27 @@ try {
     })()`);
     ok(r.posted === 201 && r.k2 && r.moved === 1 && r.refresh.code === "chain_fork" && r.after === 1,
       "another object pins seq 1; this object's refresh, served the older chain, is refused (chain_fork) and the stored pin stays at 1", r);
+  }
+
+  // ---- another tab pins a newer entry while this load's (older) chain answer is on its way: a race, not a rollback
+  {
+    await reset(); await putBack();
+    const r = await P.ev(`(async () => {
+      const k = await K.DeviceKeys.load(await idOf("A")), far = await pinOf(${acct}), near = { ...far, seq: 0, hash: ${J(made.head)} };
+      await idb((d, p) => p.put(near, ${acct}));
+      const t = async (method, path, body) => {
+        const res = await transport("A")(method, path, body);
+        if (method !== "GET" || !path.includes("/e2e/chain")) return res;
+        const older = { ...res, json: { ...res.json, entries: res.json.entries.slice(0, 1) } };
+        await idb((d, p) => p.put(far, ${acct}));
+        return older;
+      };
+      const got = await code(async () => (await K.DeviceKeys.load(await idOf("A"), t)).device.id === k.device.id);
+      const after = await pinOf(${acct});
+      return { far: far.seq, got, seq: after.seq, forked: !!after.forked, again: await code(async () => (await K.DeviceKeys.load(await idOf("A"))).device.id === k.device.id) };
+    })()`);
+    ok(r.far === 1 && r.got.ok === true && r.seq === 1 && !r.forked && r.again.ok === true,
+      "a load whose chain answer is older than the pin another tab just wrote isn't a rollback: nothing is marked forked, and the newer pin stays", r);
   }
 
   // ---- a refresh answered for another account: refused, and the pin neither moves nor is marked forked
