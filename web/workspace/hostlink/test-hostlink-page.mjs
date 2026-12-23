@@ -507,10 +507,26 @@ try {
     const link = (relay) => { const q = new URLSearchParams(query); q.set("relay", relay); return `${site}/agents/#${q}`; };
     const own = `${site.replace("http:", "ws:")}/relay`;
     const says = (body) => async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-    // (the page's account menu asks the site once as the page opens: not counted)
-    const open = async (relay) => { asked.length = 0; const P = await B.tab(); await go(P, link(relay)); await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000); await until(() => asked.length > 0, 5000); asked.length = 0; return P; };
+    // (the page's account menu asks the site once as the page opens: not counted. Pair takes the answer of a question
+    //  that's still open rather than ask again, so what's counted after this starts once the page has read that one)
+    const open = async (relay, read = true) => { asked.length = 0; const P = await B.tab(); await go(P, link(relay)); await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000); await until(() => asked.length > 0, 5000); if (read) { await P.until(`!h.asking()`, 5000); asked.length = 0; } return P; };
     const press = (P) => P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click()`);
     const back = (P) => seen(P, `document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").textContent === "Try again"`, 10_000);
+    // (Pair while the page's own first question is open: one answer for who is signed in, and what it says of a relay is
+    //  never taken for the answer to the question about the relay)
+    {
+      const open1 = [];
+      meAnswer = async () => { await new Promise((r) => open1.push(r)); return says({ account_id: "a", relay: "self" })(); };
+      const P = await open(own, false);
+      await press(P);
+      ok(asked.length === 1 && !(await until(() => asked.length > 1 || dialed.length > 0, 500)), "S-0: Pair while the page still asks who is signed in: that answer is waited for, not asked for twice", { asked, dialed });
+      open1[0]();
+      ok(await until(() => asked.length === 2, 5000) && !(await until(() => dialed.length > 0, 500)), "S-0: …then the site is asked about its relay, and nothing is dialed before that answer", { asked, dialed });
+      open1[1]();
+      ok(await until(() => dialed.length > 0, 5000), "S-0: …the yes: the page dials", dialed);
+      await back(P);
+      dialed.length = 0;
+    }
     let release;
     const gate = new Promise((r) => { release = r; });
     // (as the page opens, and first when Pair is pressed: who is signed in, answered at once; the next is for the relay)
