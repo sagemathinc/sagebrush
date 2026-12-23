@@ -41,21 +41,23 @@ def _double(B):
     return type(B).__name__ in ("RealDoubleField_", "ComplexDoubleField_")
 
 
-def _numeric(A, B, ka, kb):
-    """The common field of two real or complex fields: the lower precision,
-    complex if either is, a 53-bit one before a double field."""
-    sa = _m._sa()
-    cplx = "complex" in (ka, kb)
+def _numeric(A, B, ka, kb, up, down):
+    """The common field of two real or complex fields: one of them when the
+    other maps into it (from real to complex, to the same or a lower
+    precision), A first; else a new one of the lower precision, complex if
+    either is.  up, down: whether the ring over B, the one over A, has all
+    the variables; otherwise it is not the common one (RealField(100)[x, y]
+    and a scalar of RDF meet over RealField(53))."""
     pa, pb = _prec(A), _prec(B)
-    if ka == kb:
-        if pa == pb:
-            return B if _double(A) else A
-        return A if pa < pb else B
+    if down and pb >= pa and (kb == "real" or ka == "complex"):
+        return A
+    if up and pa >= pb and (ka == "real" or kb == "complex"):
+        return B
+    sa = _m._sa()
     low = min(pa, pb)
-    C = A if ka == "complex" else B
-    if _prec(C) == low and (_double(C) or not (_double(A) or _double(B))):
-        return C
-    return sa.CDF if _double(A) or _double(B) else sa.ComplexField(low)
+    if "complex" in (ka, kb):
+        return sa.CDF if _double(A) and _double(B) else sa.ComplexField(low)
+    return sa.RealField(low)
 
 
 def _embeds(K, B):
@@ -67,10 +69,10 @@ def _embeds(K, B):
         return False
 
 
-def common_base(A, B, op=None):
+def common_base(A, B, op=None, up=True, down=True):
     """The common coefficient ring of A and B, None when there is none.
     op "*" and "/": B is a scalar's ring, and a finite field's elements act on
-    polynomials over A = QQ."""
+    polynomials over A = QQ.  up, down: see _numeric."""
     if A is B or A == B:
         return A
     ka, kb = _kind(A), _kind(B)
@@ -83,9 +85,9 @@ def common_base(A, B, op=None):
         raise Undecided
     sa = _m._sa()
     if ka == "float":
-        return common_base(sa.RDF, B, op)
+        return common_base(sa.RDF, B, op, up, down)
     if kb == "float":
-        return common_base(A, sa.RDF, op)
+        return common_base(A, sa.RDF, op, up, down)
     if ka == "ZZ":
         return B
     if kb == "ZZ":
@@ -105,7 +107,9 @@ def common_base(A, B, op=None):
             return None  # (equal fields were taken above; no embeddings here)
         if ka == "ff" or kb == "ff":
             return A if ka == "ff" else B
-        return A if int(A.characteristic()) == g else B if int(B.characteristic()) == g else sa.Zmod(g)
+        # (Zmod(7) and GF(7): the field)
+        mod = [C for C in (A, B) if int(C.characteristic()) == g]
+        return next((C for C in mod if _as_field(C)), mod[0]) if mod else sa.Zmod(g)
     if ka == "QQ" and kb == "Zp":
         return B.fraction_field()
     if kb == "QQ" and ka == "Zp":
@@ -127,7 +131,7 @@ def common_base(A, B, op=None):
         K, F = (A, B) if ka == "nf" else (B, A)
         return F if _embeds(K, F) else None
     if ka in ("real", "complex") and kb in ("real", "complex"):
-        return _numeric(A, B, ka, kb)
+        return _numeric(A, B, ka, kb, up, down)
     # AA and QQbar against each other or a numeric field
     if ka in ("AA", "QQbar") and kb in ("AA", "QQbar"):
         return A if ka == "QQbar" else B
@@ -135,6 +139,11 @@ def common_base(A, B, op=None):
     if alg == "QQbar" and kf == "real":
         return sa.CDF if _double(F) else sa.ComplexField(_prec(F))
     return F
+
+
+def _as_field(B):
+    """Whether Z/p was made as GF(p)."""
+    return repr(B).startswith("Finite Field")
 
 
 def _common_names(A, B):
@@ -182,10 +191,15 @@ def common_pair(f, o, op=None):
     if isinstance(o, _m.MPolynomial):
         S = o._ring
         names = _common_names(R._names, S._names)
-        if names is not None and len(names) > max(R._n, S._n) and R._order != S._order:
-            names = None  # (joined only in the same term order)
-        base = common_base(R._base, S._base) if names is not None else None
+        if names is None:
+            return None
+        base = common_base(R._base, S._base, None, set(names) == set(S._names), set(names) == set(R._names))
         if base is None:
+            return None
+        if R._order != S._order and set(R._names) != set(S._names) and not (
+                names == R._names and base == R._base or names == S._names and base == S._base):
+            # (neither ring maps into the other: a new one is made only from
+            # two of the same term order)
             return None
         if set(R._names) == set(S._names):
             # the same variables: the ring the other maps into, the left one first
@@ -202,13 +216,13 @@ def common_pair(f, o, op=None):
             if _kind(R._base) is None:
                 raise Undecided
             return None
-        base = common_base(R._base, u[1])
+        base = common_base(R._base, u[1], None, False)
     else:
         P = _scalar_parent(o)
         if P is None or _kind(P) is None:
             # (a series, a matrix, a vector ... : not a scalar)
             raise Undecided
-        base = common_base(R._base, P, op)
+        base = common_base(R._base, P, op, False)
     if base is None:
         return None
     T = _ring_over(R, base)
@@ -241,10 +255,17 @@ def _into(f, T):
 # the x of both rings.
 
 def _coefficients_of(o):
+    """(coefficient ring, variables, {monomial as a set of (variable,
+    exponent): coefficient}) of a polynomial or a scalar."""
     if isinstance(o, _m.MPolynomial):
-        return o._ring._base, o._ring._names, {tuple((n, k) for n, k in zip(o._ring._names, e) if k): c for e, c in o._d.items()}
+        names = o._ring._names
+        return o._ring._base, names, {frozenset((n, k) for n, k in zip(names, e) if k): c for e, c in o._d.items()}
+    u = _univariate(o)
+    if u is not None:
+        (x,), B = u
+        return B, u[0], {frozenset(((x, k),) if k else ()): c for k, c in enumerate(o.list()) if c}
     P = _scalar_parent(o)
-    return P, None, {(): o} if o else {}
+    return P, None, {frozenset(): o} if o else {}
 
 
 def through_embedding(f, o):
@@ -258,8 +279,9 @@ def through_embedding(f, o):
         A, B, ka, kb = B, A, kb, ka
     if ka != "nf" or kb not in ("real", "complex", "float", "AA", "QQbar"):
         return False
+    # (an imaginary quadratic field and RR meet in CC; with AA in nothing)
     emb = getattr(A, "_emb", None)
-    return emb is not None and (kb in ("complex", "QQbar") or "I" not in str(emb))
+    return emb is not None and (kb != "AA" or "I" not in str(emb))
 
 
 def equal_embedded(f, o):
@@ -276,5 +298,5 @@ def equal_embedded(f, o):
         v = c._c
         if any(v[1:]):
             raise NotImplementedError("comparing an irrational number field coefficient with one of %s is not available in sagebrush yet" % (B,))
-        out = out and bool(b[e] == v[0])
+        out = out and bool(b[e] == B(v[0]))
     return out

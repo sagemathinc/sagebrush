@@ -1,0 +1,1617 @@
+-- 1, 9: local bases over Z/n and ZZ
+4 neglex 0 :: (True, True, True)
+4 neglex 1 :: (False, True, True)
+4 neglex 2 :: (True, True, True)
+4 neglex 3 :: (False, True, True)
+4 neglex 4 :: (False, False, False)
+4 negdegrevlex 0 :: (True, True, True)
+4 negdegrevlex 1 :: (False, True, True)
+4 negdegrevlex 2 :: (True, True, True)
+4 negdegrevlex 3 :: (False, True, True)
+4 negdegrevlex 4 :: (False, False, False)
+4 negdeglex 0 :: (True, True, True)
+4 negdeglex 1 :: (False, True, True)
+4 negdeglex 2 :: (True, True, True)
+4 negdeglex 3 :: (False, True, True)
+4 negdeglex 4 :: (False, False, False)
+6 neglex 0 :: (True, True, True)
+6 neglex 1 :: (False, True, True)
+6 neglex 2 :: (True, True, True)
+6 neglex 3 :: (False, True, True)
+6 neglex 4 :: (False, False, False)
+6 negdegrevlex 0 :: (True, True, True)
+6 negdegrevlex 1 :: (False, True, True)
+6 negdegrevlex 2 :: (True, True, True)
+6 negdegrevlex 3 :: (False, True, True)
+6 negdegrevlex 4 :: (False, False, False)
+6 negdeglex 0 :: (True, True, True)
+6 negdeglex 1 :: (False, True, True)
+6 negdeglex 2 :: (True, True, True)
+6 negdeglex 3 :: (False, True, True)
+6 negdeglex 4 :: (False, False, False)
+9 neglex 0 :: (True, True, True)
+9 neglex 1 :: (False, True, True)
+9 neglex 2 :: (True, True, True)
+9 neglex 3 :: (False, True, True)
+9 neglex 4 :: (False, False, False)
+9 negdegrevlex 0 :: (True, True, True)
+9 negdegrevlex 1 :: (False, True, True)
+9 negdegrevlex 2 :: (True, True, True)
+9 negdegrevlex 3 :: (False, True, True)
+9 negdegrevlex 4 :: (False, False, False)
+9 negdeglex 0 :: (True, True, True)
+9 negdeglex 1 :: (False, True, True)
+9 negdeglex 2 :: (True, True, True)
+9 negdeglex 3 :: (False, True, True)
+9 negdeglex 4 :: (False, False, False)
+ZZ neglex [x] :: ([x], True, False, True, False)
+ZZ neglex [2*x] :: ([2*x], False, False, False, False)
+ZZ neglex [x, y] :: ([y, x], True, True, True, False)
+ZZ neglex [y + x] :: ([y + x], False, False, False, False)
+ZZ neglex [x - x^2] :: ([x], True, False, True, False)
+ZZ neglex [1 + x] :: ([1], True, True, True, True)
+ZZ neglex [2*x, 3*y] :: ([3*y, 2*x, x*y], False, False, True, False)
+ZZ neglex [x, x] :: ([x], True, False, True, False)
+ZZ neglex [-x] :: ([x], True, False, True, False)
+ZZ neglex [x*y, x^2] :: ([x*y, x^2], False, False, True, False)
+ZZ neglex [0] :: ([0], False, False, False, False)
+ZZ neglex [2] :: ([2], False, False, False, False)
+ZZ neglex [1] :: ([1], True, True, True, True)
+ZZ neglex [y + 2*x, x] :: ([y, x], True, True, True, False)
+ZZ neglex [x, 1 + x] :: ([1], True, True, True, True)
+ZZ neglex [-2*x*y, 4*x] :: ([4*x, 2*x*y], False, False, False, False)
+ZZ neglex [x + x*y, y] :: ([y, x], True, True, True, False)
+ZZ 2+x :: [2 + x]
+ZZ negdegrevlex [x] :: ([x], True, False, True, False)
+ZZ negdegrevlex [2*x] :: ([2*x], False, False, False, False)
+ZZ negdegrevlex [x, y] :: ([x, y], True, True, True, False)
+ZZ negdegrevlex [x + y] :: ([x + y], False, False, False, False)
+ZZ negdegrevlex [x - x^2] :: ([x], True, False, True, False)
+ZZ negdegrevlex [1 + x] :: ([1], True, True, True, True)
+ZZ negdegrevlex [2*x, 3*y] :: ([2*x, 3*y, x*y], False, False, True, False)
+ZZ negdegrevlex [x, x] :: ([x], True, False, True, False)
+ZZ negdegrevlex [-x] :: ([x], True, False, True, False)
+ZZ negdegrevlex [x*y, x^2] :: ([x^2, x*y], False, False, True, False)
+ZZ negdegrevlex [0] :: ([0], False, False, False, False)
+ZZ negdegrevlex [2] :: ([2], False, False, False, False)
+ZZ negdegrevlex [1] :: ([1], True, True, True, True)
+ZZ negdegrevlex [2*x + y, x] :: ([x, y], True, True, True, False)
+ZZ negdegrevlex [x, 1 + x] :: ([1], True, True, True, True)
+ZZ negdegrevlex [-2*x*y, 4*x] :: ([4*x, 2*x*y], False, False, False, False)
+ZZ negdegrevlex [x + x*y, y] :: ([x, y], True, True, True, False)
+ZZ 2+x :: [2 + x]
+ZZ negdeglex [x] :: ([x], True, False, True, False)
+ZZ negdeglex [2*x] :: ([2*x], False, False, False, False)
+ZZ negdeglex [x, y] :: ([x, y], True, True, True, False)
+ZZ negdeglex [x + y] :: ([x + y], False, False, False, False)
+ZZ negdeglex [x - x^2] :: ([x], True, False, True, False)
+ZZ negdeglex [1 + x] :: ([1], True, True, True, True)
+ZZ negdeglex [2*x, 3*y] :: ([2*x, 3*y, x*y], False, False, True, False)
+ZZ negdeglex [x, x] :: ([x], True, False, True, False)
+ZZ negdeglex [-x] :: ([x], True, False, True, False)
+ZZ negdeglex [x*y, x^2] :: ([x^2, x*y], False, False, True, False)
+ZZ negdeglex [0] :: ([0], False, False, False, False)
+ZZ negdeglex [2] :: ([2], False, False, False, False)
+ZZ negdeglex [1] :: ([1], True, True, True, True)
+ZZ negdeglex [2*x + y, x] :: ([x, y], True, True, True, False)
+ZZ negdeglex [x, 1 + x] :: ([1], True, True, True, True)
+ZZ negdeglex [-2*x*y, 4*x] :: ([4*x, 2*x*y], False, False, False, False)
+ZZ negdeglex [x + x*y, y] :: ([x, y], True, True, True, False)
+ZZ 2+x :: [2 + x]
+-- 2, 3: division
+2 / 7x+1 :: TypeError
+2 / x :: TypeError
+2 / ZZ x :: (2/x, Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+2 / 3 :: TypeError
+x * 2 :: (2*x, 2*x, 2*x)
+0 / 7x+1 :: TypeError
+0 / x :: TypeError
+0 / ZZ x :: (0, Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+0 / 3 :: TypeError
+x * 0 :: (0, 0, 0)
+c / 7x+1 :: TypeError
+c / x :: TypeError
+c / ZZ x :: (c/x, Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field in c of size 7^2)
+c / 3 :: TypeError
+x * c :: (c*x, c*x, c*x)
+x / 2 :: (-3*x, -3*x, 0.500000000000000*x, 0.500000000000000*x)
+Z/4 1 :: TypeError
+Z/4 1 r :: TypeError
+Z/4 1 QQ :: TypeError
+Z/4 1 QQ r :: TypeError
+Z/4 2 :: TypeError
+Z/4 2 r :: TypeError
+Z/4 2 QQ :: TypeError
+Z/4 2 QQ r :: TypeError
+Z/4 5 :: TypeError
+Z/4 5 r :: TypeError
+Z/4 5 QQ :: TypeError
+Z/4 5 QQ r :: TypeError
+Z/4 u :: TypeError
+Z/6 1 :: TypeError
+Z/6 1 r :: TypeError
+Z/6 1 QQ :: TypeError
+Z/6 1 QQ r :: TypeError
+Z/6 2 :: TypeError
+Z/6 2 r :: TypeError
+Z/6 2 QQ :: TypeError
+Z/6 2 QQ r :: TypeError
+Z/6 5 :: TypeError
+Z/6 5 r :: TypeError
+Z/6 5 QQ :: TypeError
+Z/6 5 QQ r :: TypeError
+Z/6 u :: TypeError
+Z/14 1 :: TypeError
+Z/14 1 r :: TypeError
+Z/14 1 QQ :: TypeError
+Z/14 1 QQ r :: TypeError
+Z/14 2 :: TypeError
+Z/14 2 r :: TypeError
+Z/14 2 QQ :: TypeError
+Z/14 2 QQ r :: TypeError
+Z/14 5 :: TypeError
+Z/14 5 r :: TypeError
+Z/14 5 QQ :: TypeError
+Z/14 5 QQ r :: TypeError
+Z/14 u :: TypeError
+-- 4: term orders
+x,y degrevlex | x,y,z degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y,z degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y,z degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y,z degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y,z degrevlex | x,y degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z degrevlex | x,y degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z degrevlex | x,y degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z degrevlex | x,y degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y degrevlex | y,z degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,z degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,z degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,z degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y degrevlex | x,y degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y degrevlex | y,x degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y degrevlex | x,y,z lex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y degrevlex | x,y,z lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y,z lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y,z lex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y,z degrevlex | x,y lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z degrevlex | x,y lex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y,z degrevlex | x,y lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z degrevlex | x,y lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y degrevlex | y,z lex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y degrevlex | y,z lex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y degrevlex | y,z lex | Rational Field Rational Field :: TypeError
+== :: (False, False, False)
+x,y degrevlex | y,z lex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y degrevlex | x,y lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y degrevlex | y,x lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y degrevlex | x,y,z deglex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y degrevlex | x,y,z deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y,z deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y,z deglex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y,z degrevlex | x,y deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z degrevlex | x,y deglex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y,z degrevlex | x,y deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z degrevlex | x,y deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y degrevlex | y,z deglex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y degrevlex | y,z deglex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y degrevlex | y,z deglex | Rational Field Rational Field :: TypeError
+== :: (False, False, False)
+x,y degrevlex | y,z deglex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y degrevlex | x,y deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y degrevlex | x,y deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y degrevlex | y,x deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y degrevlex | y,x deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y lex | x,y,z degrevlex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y lex | x,y,z degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y,z degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y,z degrevlex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y,z lex | x,y degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z lex | x,y degrevlex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y,z lex | x,y degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z lex | x,y degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y lex | y,z degrevlex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y lex | y,z degrevlex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y lex | y,z degrevlex | Rational Field Rational Field :: TypeError
+== :: (False, False, False)
+x,y lex | y,z degrevlex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y lex | x,y degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y lex | y,x degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y lex | x,y,z lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y,z lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y,z lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y,z lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y,z lex | x,y lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z lex | x,y lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z lex | x,y lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z lex | x,y lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y lex | y,z lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,z lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,z lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,z lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y lex | x,y lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y lex | y,x lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y lex | x,y,z deglex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y lex | x,y,z deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y,z deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y,z deglex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y,z lex | x,y deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z lex | x,y deglex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y,z lex | x,y deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z lex | x,y deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y lex | y,z deglex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y lex | y,z deglex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y lex | y,z deglex | Rational Field Rational Field :: TypeError
+== :: (False, False, False)
+x,y lex | y,z deglex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y lex | x,y deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y lex | x,y deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y lex | y,x deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y lex | y,x deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y neglex | x,y,z degrevlex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | x,y,z degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y,z degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y,z degrevlex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y,z neglex | x,y degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z neglex | x,y degrevlex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y,z neglex | x,y degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z neglex | x,y degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y neglex | y,z degrevlex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z degrevlex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z degrevlex | Rational Field Rational Field :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z degrevlex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | x,y degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y neglex | y,x degrevlex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x degrevlex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x degrevlex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x degrevlex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y neglex | x,y,z lex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | x,y,z lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y,z lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y,z lex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y,z neglex | x,y lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z neglex | x,y lex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y,z neglex | x,y lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z neglex | x,y lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y neglex | y,z lex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z lex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z lex | Rational Field Rational Field :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z lex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | x,y lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y neglex | y,x lex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x lex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x lex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x lex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+x,y neglex | x,y,z deglex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | x,y,z deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y,z deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y,z deglex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y,z neglex | x,y deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z neglex | x,y deglex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y,z neglex | x,y deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y,z neglex | x,y deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y neglex | y,z deglex | Rational Field Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z deglex | Integer Ring Rational Field :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z deglex | Rational Field Rational Field :: TypeError
+== :: (False, False, False)
+x,y neglex | y,z deglex | Finite Field of size 7 Integer Ring :: TypeError
+== :: (False, False, False)
+x,y neglex | x,y deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (True, True, True)
+x,y neglex | x,y deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (True, True, True)
+x,y neglex | y,x deglex | Rational Field Integer Ring :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x deglex | Integer Ring Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x deglex | Rational Field Rational Field :: ('x', Rational Field)
+== :: (False, False, True)
+x,y neglex | y,x deglex | Finite Field of size 7 Integer Ring :: ('x', Finite Field of size 7)
+== :: (False, False, True)
+-- 5: equality through an embedding
+real :: (True, True, True, True, False, True)
+Real Field with 53 bits of precision :: (True, True, False, False, True, True, True, False)
+Complex Field with 53 bits of precision :: (True, True, False, False, True, True, True, False)
+Real Double Field :: (True, True, False, False, True, True, True, False)
+Complex Double Field :: (True, True, False, False, True, True, True, False)
+Algebraic Real Field :: (True, True, False, False, True, True, True, False)
+Algebraic Field :: (True, True, False, False, True, True, True, False)
+imaginary :: [(True, True), (True, True), (True, True), (True, True), (False, False), (True, True)]
+no embedding :: False
+-- 6: precision
+Complex Field with 30 bits of precision | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Real Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Complex Field with 53 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Real Field with 53 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Real Double Field :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Complex Double Field :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Real Field with 100 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Complex Field with 100 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Algebraic Real Field :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Algebraic Field :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision | Rational Field :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 30 bits of precision float :: Complex Field with 30 bits of precision
+Real Field with 30 bits of precision | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Field with 30 bits of precision | Real Field with 30 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 30 bits of precision | Complex Field with 53 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Field with 30 bits of precision | Real Field with 53 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 30 bits of precision | Real Double Field :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 30 bits of precision | Complex Double Field :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Field with 30 bits of precision | Real Field with 100 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 30 bits of precision | Complex Field with 100 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Field with 30 bits of precision | Algebraic Real Field :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 30 bits of precision | Algebraic Field :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Field with 30 bits of precision | Rational Field :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 30 bits of precision float :: Real Field with 30 bits of precision
+Complex Field with 53 bits of precision | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 53 bits of precision | Real Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 53 bits of precision | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision | Real Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision | Real Double Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision | Complex Double Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Double Field]
+Complex Field with 53 bits of precision | Real Field with 100 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision | Complex Field with 100 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision | Algebraic Real Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision | Algebraic Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision | Rational Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 53 bits of precision float :: Complex Field with 53 bits of precision
+Real Field with 53 bits of precision | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Field with 53 bits of precision | Real Field with 30 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 53 bits of precision | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Real Field with 53 bits of precision | Real Field with 53 bits of precision :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+Real Field with 53 bits of precision | Real Double Field :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Double Field]
+Real Field with 53 bits of precision | Complex Double Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Double Field, Complex Field with 53 bits of precision, Complex Double Field]
+Real Field with 53 bits of precision | Real Field with 100 bits of precision :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+Real Field with 53 bits of precision | Complex Field with 100 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Real Field with 53 bits of precision | Algebraic Real Field :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+Real Field with 53 bits of precision | Algebraic Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Real Field with 53 bits of precision | Rational Field :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+Real Field with 53 bits of precision float :: Real Field with 53 bits of precision
+Real Double Field | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Double Field | Real Field with 30 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Double Field | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Real Double Field | Real Field with 53 bits of precision :: [Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Field with 53 bits of precision]
+Real Double Field | Real Double Field :: [Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field]
+Real Double Field | Complex Double Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Real Double Field | Real Field with 100 bits of precision :: [Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Field with 53 bits of precision]
+Real Double Field | Complex Field with 100 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Real Double Field | Algebraic Real Field :: [Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field]
+Real Double Field | Algebraic Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Real Double Field | Rational Field :: [Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field]
+Real Double Field float :: Real Double Field
+Complex Double Field | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Double Field | Real Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Double Field | Complex Field with 53 bits of precision :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Field with 53 bits of precision]
+Complex Double Field | Real Field with 53 bits of precision :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Field with 53 bits of precision]
+Complex Double Field | Real Double Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Complex Double Field | Complex Double Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Complex Double Field | Real Field with 100 bits of precision :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Field with 53 bits of precision]
+Complex Double Field | Complex Field with 100 bits of precision :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Field with 53 bits of precision]
+Complex Double Field | Algebraic Real Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Complex Double Field | Algebraic Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Complex Double Field | Rational Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Complex Double Field float :: Complex Double Field
+Real Field with 100 bits of precision | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Real Field with 100 bits of precision | Real Field with 30 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Real Field with 100 bits of precision | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Real Field with 100 bits of precision | Real Field with 53 bits of precision :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+Real Field with 100 bits of precision | Real Double Field :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Double Field, Real Field with 53 bits of precision, Real Double Field]
+Real Field with 100 bits of precision | Complex Double Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Double Field, Complex Field with 53 bits of precision, Complex Double Field]
+Real Field with 100 bits of precision | Real Field with 100 bits of precision :: [Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision]
+Real Field with 100 bits of precision | Complex Field with 100 bits of precision :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Real Field with 100 bits of precision | Algebraic Real Field :: [Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision]
+Real Field with 100 bits of precision | Algebraic Field :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Real Field with 100 bits of precision | Rational Field :: [Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision]
+Real Field with 100 bits of precision float :: Real Field with 53 bits of precision
+Complex Field with 100 bits of precision | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 100 bits of precision | Real Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Complex Field with 100 bits of precision | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 100 bits of precision | Real Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 100 bits of precision | Real Double Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Complex Field with 100 bits of precision | Complex Double Field :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Double Field, Complex Field with 53 bits of precision, Complex Double Field]
+Complex Field with 100 bits of precision | Real Field with 100 bits of precision :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Complex Field with 100 bits of precision | Complex Field with 100 bits of precision :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Complex Field with 100 bits of precision | Algebraic Real Field :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Complex Field with 100 bits of precision | Algebraic Field :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Complex Field with 100 bits of precision | Rational Field :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Complex Field with 100 bits of precision float :: Complex Field with 53 bits of precision
+Algebraic Real Field | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Algebraic Real Field | Real Field with 30 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Algebraic Real Field | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Algebraic Real Field | Real Field with 53 bits of precision :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+Algebraic Real Field | Real Double Field :: [Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field]
+Algebraic Real Field | Complex Double Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Algebraic Real Field | Real Field with 100 bits of precision :: [Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision]
+Algebraic Real Field | Complex Field with 100 bits of precision :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Algebraic Real Field | Algebraic Real Field :: [Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field]
+Algebraic Real Field | Algebraic Field :: [Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field]
+Algebraic Real Field | Rational Field :: [Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field]
+Algebraic Real Field float :: Real Double Field
+Algebraic Field | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Algebraic Field | Real Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Algebraic Field | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Algebraic Field | Real Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Algebraic Field | Real Double Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Algebraic Field | Complex Double Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Algebraic Field | Real Field with 100 bits of precision :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Algebraic Field | Complex Field with 100 bits of precision :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Algebraic Field | Algebraic Real Field :: [Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field]
+Algebraic Field | Algebraic Field :: [Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field]
+Algebraic Field | Rational Field :: [Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field]
+Algebraic Field float :: Complex Double Field
+Rational Field | Complex Field with 30 bits of precision :: [Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision, Complex Field with 30 bits of precision]
+Rational Field | Real Field with 30 bits of precision :: [Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision, Real Field with 30 bits of precision]
+Rational Field | Complex Field with 53 bits of precision :: [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+Rational Field | Real Field with 53 bits of precision :: [Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+Rational Field | Real Double Field :: [Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field]
+Rational Field | Complex Double Field :: [Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field]
+Rational Field | Real Field with 100 bits of precision :: [Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision, Real Field with 100 bits of precision]
+Rational Field | Complex Field with 100 bits of precision :: [Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision, Complex Field with 100 bits of precision]
+Rational Field | Algebraic Real Field :: [Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field]
+Rational Field | Algebraic Field :: [Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field, Algebraic Field]
+Rational Field | Rational Field :: [Rational Field, Rational Field, Rational Field, Rational Field, Rational Field, Rational Field]
+Rational Field float :: Real Double Field
+-- 7: comparisons
+x ? 2 :: [False, False, True, True]
+x ? 1/2 :: [False, False, True, True]
+x ? 2.50000000000000 :: [False, False, True, True]
+x ? 2.5 :: [False, False, True, True]
+x ? x :: [False, True, False, True]
+x ? y :: [False, False, True, True]
+x ? x + 1 :: [True, True, False, False]
+x ? z :: [False, False, True, True]
+x ? z :: TypeError
+x ? x :: [False, True, False, True]
+x ? w :: TypeError
+x ? 2 :: [False, False, True, True]
+x ? x :: [False, True, False, True]
+x ? 2 :: [False, False, True, True]
+x ? 1/2 :: [False, False, True, True]
+x ? 2.50000000000000 :: [False, False, True, True]
+x ? 2.5 :: [False, False, True, True]
+x ? x :: [False, True, False, True]
+x ? y :: [False, False, True, True]
+x ? x + 1 :: [True, True, False, False]
+x ? z :: [False, False, True, True]
+x ? z :: TypeError
+x ? x :: [False, True, False, True]
+x ? w :: TypeError
+x ? 2 :: [False, False, True, True]
+x ? x :: TypeError
+x ? 2 :: TypeError
+x ? 1/2 :: TypeError
+x ? 2.50000000000000 :: TypeError
+x ? 2.5 :: TypeError
+x ? x :: TypeError
+x ? y :: TypeError
+x ? x + 1 :: TypeError
+x ? z :: TypeError
+x ? z :: TypeError
+x ? x :: TypeError
+x ? w :: TypeError
+x ? 2 :: [False, False, True, True]
+x ? x :: [False, True, False, True]
+x + y ? 2 :: [False, False, True, True]
+x + y ? 1/2 :: [False, False, True, True]
+x + y ? 2.50000000000000 :: [False, False, True, True]
+x + y ? 2.5 :: [False, False, True, True]
+x + y ? x :: [False, False, True, True]
+x + y ? y :: [False, False, True, True]
+x + y ? x + 1 :: [False, False, True, True]
+x + y ? z :: [False, False, True, True]
+x + y ? z :: TypeError
+x + y ? x :: [False, False, True, True]
+x + y ? w :: TypeError
+x + y ? 2 :: [False, False, True, True]
+x + y ? x :: [False, False, True, True]
+2 ? 2 :: [False, True, False, True]
+2 ? 1/2 :: [False, False, True, True]
+2 ? 2.50000000000000 :: [True, True, False, False]
+2 ? 2.5 :: [True, True, False, False]
+2 ? x :: [True, True, False, False]
+2 ? y :: [True, True, False, False]
+2 ? x + 1 :: [True, True, False, False]
+2 ? z :: [True, True, False, False]
+2 ? z :: TypeError
+2 ? x :: [True, True, False, False]
+2 ? w :: TypeError
+2 ? 2 :: [False, True, False, True]
+2 ? x :: [True, True, False, False]
+2 ? 2 :: [False, True, False, True]
+2 ? 1/2 :: [False, False, True, True]
+2 ? 2.50000000000000 :: [True, True, False, False]
+2 ? 2.5 :: [True, True, False, False]
+2 ? x :: [True, True, False, False]
+2 ? y :: [True, True, False, False]
+2 ? x + 1 :: [True, True, False, False]
+2 ? z :: [True, True, False, False]
+2 ? z :: TypeError
+2 ? x :: [True, True, False, False]
+2 ? w :: TypeError
+2 ? 2 :: [False, True, False, True]
+2 ? x :: TypeError
+-- 8: algorithms
+libsingular :: [[x, y], [x, y], [x, y]]
+toy :: [[x, y], [x, y], [x, y]]
+singular :: [[x, y], [x, y], [x, y]]
+bogus :: NameError
+libsingular:bogus :: NameError
+toy:bogus :: NameError
+-- 10: division with remainder over ZZ
+degrevlex y | x + y | 1 | -x
+degrevlex x | x + y | 1 | -y
+degrevlex -y | x + y | -1 | x
+degrevlex 3*y | x + y | 3 | -3*x
+degrevlex 5*x | x + y | 5 | -5*y
+degrevlex x^2 | x + y | x - y | y^2
+degrevlex 2*x + 3*y | x + y | 2 | y
+degrevlex 7*y^2 - x | x + y | -1 | 7*y^2 + y
+degrevlex 1 | x + y | 0 | 1
+degrevlex x^2*y - 3*y + 2 | x + y | x*y - y^2 | y^3 - 3*y + 2
+degrevlex -5*x - 4*y | x + y | -5 | y
+degrevlex x^3 + y^3 | x + y | x^2 - x*y + y^2 | 0
+degrevlex y | 2*x + y | 1 | -2*x
+degrevlex x | 2*x + y | 0 | x
+degrevlex -y | 2*x + y | -1 | 2*x
+degrevlex 3*y | 2*x + y | 3 | -6*x
+degrevlex 5*x | 2*x + y | 2 | x - 2*y
+degrevlex x^2 | 2*x + y | 0 | x^2
+degrevlex 2*x + 3*y | 2*x + y | 1 | 2*y
+degrevlex 7*y^2 - x | 2*x + y | -14*x + 7*y | 28*x^2 - x
+degrevlex 1 | 2*x + y | 0 | 1
+degrevlex x^2*y - 3*y + 2 | 2*x + y | x^2 - 3 | -2*x^3 + 6*x + 2
+degrevlex -5*x - 4*y | 2*x + y | -3 | x - y
+degrevlex x^3 + y^3 | 2*x + y | 4*x^2 - 2*x*y + y^2 | -7*x^3
+degrevlex y | x^2 + y | 1 | -x^2
+degrevlex x | x^2 + y | 0 | x
+degrevlex -y | x^2 + y | -1 | x^2
+degrevlex 3*y | x^2 + y | 3 | -3*x^2
+degrevlex 5*x | x^2 + y | 0 | 5*x
+degrevlex x^2 | x^2 + y | 1 | -y
+degrevlex 2*x + 3*y | x^2 + y | 3 | -3*x^2 + 2*x
+degrevlex 7*y^2 - x | x^2 + y | -7*x^2 + 7*y | 7*x^4 - x
+degrevlex 1 | x^2 + y | 0 | 1
+degrevlex x^2*y - 3*y + 2 | x^2 + y | y | -y^2 - 3*y + 2
+degrevlex -5*x - 4*y | x^2 + y | -4 | 4*x^2 - 5*x
+degrevlex x^3 + y^3 | x^2 + y | x | y^3 - x*y
+degrevlex y | 3*x - 2*y | -1 | 3*x - y
+degrevlex x | 3*x - 2*y | 0 | x
+degrevlex -y | 3*x - 2*y | 0 | -y
+degrevlex 3*y | 3*x - 2*y | -2 | 6*x - y
+degrevlex 5*x | 3*x - 2*y | 2 | -x + 4*y
+degrevlex x^2 | 3*x - 2*y | 0 | x^2
+degrevlex 2*x + 3*y | 3*x - 2*y | 1 | -x + 5*y
+degrevlex 7*y^2 - x | 3*x - 2*y | -6*x - 4*y | 18*x^2 - y^2 - x
+degrevlex 1 | 3*x - 2*y | 0 | 1
+degrevlex x^2*y - 3*y + 2 | 3*x - 2*y | -x^2 + 1 | 3*x^3 - x^2*y - 3*x - y + 2
+degrevlex -5*x - 4*y | 3*x - 2*y | -2 | x - 8*y
+degrevlex x^3 + y^3 | 3*x - 2*y | -2*x^2 - x*y - y^2 | 7*x^3 - x^2*y + x*y^2 - y^3
+degrevlex y | -2*x - y | -1 | -2*x
+degrevlex x | -2*x - y | 0 | x
+degrevlex -y | -2*x - y | 1 | 2*x
+degrevlex 3*y | -2*x - y | -3 | -6*x
+degrevlex 5*x | -2*x - y | -2 | x - 2*y
+degrevlex x^2 | -2*x - y | 0 | x^2
+degrevlex 2*x + 3*y | -2*x - y | -1 | 2*y
+degrevlex 7*y^2 - x | -2*x - y | 14*x - 7*y | 28*x^2 - x
+degrevlex 1 | -2*x - y | 0 | 1
+degrevlex x^2*y - 3*y + 2 | -2*x - y | -x^2 + 3 | -2*x^3 + 6*x + 2
+degrevlex -5*x - 4*y | -2*x - y | 3 | x - y
+degrevlex x^3 + y^3 | -2*x - y | -4*x^2 + 2*x*y - y^2 | -7*x^3
+degrevlex y | x*y + 1 | 0 | y
+degrevlex x | x*y + 1 | 0 | x
+degrevlex -y | x*y + 1 | 0 | -y
+degrevlex 3*y | x*y + 1 | 0 | 3*y
+degrevlex 5*x | x*y + 1 | 0 | 5*x
+degrevlex x^2 | x*y + 1 | 0 | x^2
+degrevlex 2*x + 3*y | x*y + 1 | 0 | 2*x + 3*y
+degrevlex 7*y^2 - x | x*y + 1 | 0 | 7*y^2 - x
+degrevlex 1 | x*y + 1 | 0 | 1
+degrevlex x^2*y - 3*y + 2 | x*y + 1 | x | -x - 3*y + 2
+degrevlex -5*x - 4*y | x*y + 1 | 0 | -5*x - 4*y
+degrevlex x^3 + y^3 | x*y + 1 | 0 | x^3 + y^3
+degrevlex y | 2*x + 1 | 0 | y
+degrevlex x | 2*x + 1 | 0 | x
+degrevlex -y | 2*x + 1 | 0 | -y
+degrevlex 3*y | 2*x + 1 | 0 | 3*y
+degrevlex 5*x | 2*x + 1 | 2 | x - 2
+degrevlex x^2 | 2*x + 1 | -1 | x^2 + 2*x + 1
+degrevlex 2*x + 3*y | 2*x + 1 | 1 | 3*y - 1
+degrevlex 7*y^2 - x | 2*x + 1 | -1 | 7*y^2 + x + 1
+degrevlex 1 | 2*x + 1 | 0 | 1
+degrevlex x^2*y - 3*y + 2 | 2*x + 1 | -y | x^2*y + 2*x*y - 2*y + 2
+degrevlex -5*x - 4*y | 2*x + 1 | -3 | x - 4*y + 3
+degrevlex x^3 + y^3 | 2*x + 1 | -x | x^3 + y^3 + 2*x^2 + x
+degrevlex y | 2*y + 1 | 0 | y
+degrevlex x | 2*y + 1 | 0 | x
+degrevlex -y | 2*y + 1 | -1 | y + 1
+degrevlex 3*y | 2*y + 1 | 1 | y - 1
+degrevlex 5*x | 2*y + 1 | 0 | 5*x
+degrevlex x^2 | 2*y + 1 | 0 | x^2
+degrevlex 2*x + 3*y | 2*y + 1 | 1 | 2*x + y - 1
+degrevlex 7*y^2 - x | 2*y + 1 | 3*y - 2 | y^2 - x + y + 2
+degrevlex 1 | 2*y + 1 | 0 | 1
+degrevlex x^2*y - 3*y + 2 | 2*y + 1 | -2 | x^2*y + y + 4
+degrevlex -5*x - 4*y | 2*y + 1 | -2 | -5*x + 2
+degrevlex x^3 + y^3 | 2*y + 1 | -y | x^3 + y^3 + 2*y^2 + y
+degrevlex y | x + 2*y | 0 | y
+degrevlex x | x + 2*y | 1 | -2*y
+degrevlex -y | x + 2*y | -1 | x + y
+degrevlex 3*y | x + 2*y | 1 | -x + y
+degrevlex 5*x | x + 2*y | 5 | -10*y
+degrevlex x^2 | x + 2*y | x - 2*y | 4*y^2
+degrevlex 2*x + 3*y | x + 2*y | 2 | -y
+degrevlex 7*y^2 - x | x + 2*y | -1 | 7*y^2 + 2*y
+degrevlex 1 | x + 2*y | 0 | 1
+degrevlex x^2*y - 3*y + 2 | x + 2*y | x*y - 2*y^2 | 4*y^3 - 3*y + 2
+degrevlex -5*x - 4*y | x + 2*y | -5 | 6*y
+degrevlex x^3 + y^3 | x + 2*y | x^2 - 2*x*y + 4*y^2 | -7*y^3
+degrevlex y | 2 | 0 | y
+degrevlex x | 2 | 0 | x
+degrevlex -y | 2 | -y | y
+degrevlex 3*y | 2 | y | y
+degrevlex 5*x | 2 | 2*x | x
+degrevlex x^2 | 2 | 0 | x^2
+degrevlex 2*x + 3*y | 2 | x + y | y
+degrevlex 7*y^2 - x | 2 | 3*y^2 | y^2 - x
+degrevlex 1 | 2 | 0 | 1
+degrevlex x^2*y - 3*y + 2 | 2 | -y + 1 | x^2*y - y
+degrevlex -5*x - 4*y | 2 | -2*x - 2*y | -x
+degrevlex x^3 + y^3 | 2 | 0 | x^3 + y^3
+degrevlex y | 2*x | 0 | y
+degrevlex x | 2*x | 0 | x
+degrevlex -y | 2*x | 0 | -y
+degrevlex 3*y | 2*x | 0 | 3*y
+degrevlex 5*x | 2*x | 2 | x
+degrevlex x^2 | 2*x | 0 | x^2
+degrevlex 2*x + 3*y | 2*x | 1 | 3*y
+degrevlex 7*y^2 - x | 2*x | -1 | 7*y^2 + x
+degrevlex 1 | 2*x | 0 | 1
+degrevlex x^2*y - 3*y + 2 | 2*x | 0 | x^2*y - 3*y + 2
+degrevlex -5*x - 4*y | 2*x | -2 | -x - 4*y
+degrevlex x^3 + y^3 | 2*x | 0 | x^3 + y^3
+lex y | x + y | 1 | -x
+lex x | x + y | 1 | -y
+lex -y | x + y | -1 | x
+lex 3*y | x + y | 3 | -3*x
+lex 5*x | x + y | 5 | -5*y
+lex x^2 | x + y | x - y | y^2
+lex 2*x + 3*y | x + y | 2 | y
+lex -x + 7*y^2 | x + y | -1 | 7*y^2 + y
+lex 1 | x + y | 0 | 1
+lex x^2*y - 3*y + 2 | x + y | x*y - y^2 | y^3 - 3*y + 2
+lex -5*x - 4*y | x + y | -5 | y
+lex x^3 + y^3 | x + y | x^2 - x*y + y^2 | 0
+lex y | 2*x + y | 1 | -2*x
+lex x | 2*x + y | 0 | x
+lex -y | 2*x + y | -1 | 2*x
+lex 3*y | 2*x + y | 3 | -6*x
+lex 5*x | 2*x + y | 2 | x - 2*y
+lex x^2 | 2*x + y | 0 | x^2
+lex 2*x + 3*y | 2*x + y | 1 | 2*y
+lex -x + 7*y^2 | 2*x + y | -14*x + 7*y | 28*x^2 - x
+lex 1 | 2*x + y | 0 | 1
+lex x^2*y - 3*y + 2 | 2*x + y | x^2 - 3 | -2*x^3 + 6*x + 2
+lex -5*x - 4*y | 2*x + y | -3 | x - y
+lex x^3 + y^3 | 2*x + y | 4*x^2 - 2*x*y + y^2 | -7*x^3
+lex y | x^2 + y | 1 | -x^2
+lex x | x^2 + y | 0 | x
+lex -y | x^2 + y | -1 | x^2
+lex 3*y | x^2 + y | 3 | -3*x^2
+lex 5*x | x^2 + y | 0 | 5*x
+lex x^2 | x^2 + y | 1 | -y
+lex 2*x + 3*y | x^2 + y | 3 | -3*x^2 + 2*x
+lex -x + 7*y^2 | x^2 + y | -7*x^2 + 7*y | 7*x^4 - x
+lex 1 | x^2 + y | 0 | 1
+lex x^2*y - 3*y + 2 | x^2 + y | y | -y^2 - 3*y + 2
+lex -5*x - 4*y | x^2 + y | -4 | 4*x^2 - 5*x
+lex x^3 + y^3 | x^2 + y | x | -x*y + y^3
+lex y | 3*x - 2*y | -1 | 3*x - y
+lex x | 3*x - 2*y | 0 | x
+lex -y | 3*x - 2*y | 0 | -y
+lex 3*y | 3*x - 2*y | -2 | 6*x - y
+lex 5*x | 3*x - 2*y | 2 | -x + 4*y
+lex x^2 | 3*x - 2*y | 0 | x^2
+lex 2*x + 3*y | 3*x - 2*y | 1 | -x + 5*y
+lex -x + 7*y^2 | 3*x - 2*y | -6*x - 4*y | 18*x^2 - x - y^2
+lex 1 | 3*x - 2*y | 0 | 1
+lex x^2*y - 3*y + 2 | 3*x - 2*y | -x^2 + 1 | 3*x^3 - x^2*y - 3*x - y + 2
+lex -5*x - 4*y | 3*x - 2*y | -2 | x - 8*y
+lex x^3 + y^3 | 3*x - 2*y | -2*x^2 - x*y - y^2 | 7*x^3 - x^2*y + x*y^2 - y^3
+lex y | -2*x - y | -1 | -2*x
+lex x | -2*x - y | 0 | x
+lex -y | -2*x - y | 1 | 2*x
+lex 3*y | -2*x - y | -3 | -6*x
+lex 5*x | -2*x - y | -2 | x - 2*y
+lex x^2 | -2*x - y | 0 | x^2
+lex 2*x + 3*y | -2*x - y | -1 | 2*y
+lex -x + 7*y^2 | -2*x - y | 14*x - 7*y | 28*x^2 - x
+lex 1 | -2*x - y | 0 | 1
+lex x^2*y - 3*y + 2 | -2*x - y | -x^2 + 3 | -2*x^3 + 6*x + 2
+lex -5*x - 4*y | -2*x - y | 3 | x - y
+lex x^3 + y^3 | -2*x - y | -4*x^2 + 2*x*y - y^2 | -7*x^3
+lex y | x*y + 1 | 0 | y
+lex x | x*y + 1 | 0 | x
+lex -y | x*y + 1 | 0 | -y
+lex 3*y | x*y + 1 | 0 | 3*y
+lex 5*x | x*y + 1 | 0 | 5*x
+lex x^2 | x*y + 1 | 0 | x^2
+lex 2*x + 3*y | x*y + 1 | 0 | 2*x + 3*y
+lex -x + 7*y^2 | x*y + 1 | 0 | -x + 7*y^2
+lex 1 | x*y + 1 | 0 | 1
+lex x^2*y - 3*y + 2 | x*y + 1 | x | -x - 3*y + 2
+lex -5*x - 4*y | x*y + 1 | 0 | -5*x - 4*y
+lex x^3 + y^3 | x*y + 1 | 0 | x^3 + y^3
+lex y | 2*x + 1 | 0 | y
+lex x | 2*x + 1 | 0 | x
+lex -y | 2*x + 1 | 0 | -y
+lex 3*y | 2*x + 1 | 0 | 3*y
+lex 5*x | 2*x + 1 | 2 | x - 2
+lex x^2 | 2*x + 1 | -1 | x^2 + 2*x + 1
+lex 2*x + 3*y | 2*x + 1 | 1 | 3*y - 1
+lex -x + 7*y^2 | 2*x + 1 | -1 | x + 7*y^2 + 1
+lex 1 | 2*x + 1 | 0 | 1
+lex x^2*y - 3*y + 2 | 2*x + 1 | -y | x^2*y + 2*x*y - 2*y + 2
+lex -5*x - 4*y | 2*x + 1 | -3 | x - 4*y + 3
+lex x^3 + y^3 | 2*x + 1 | -x | x^3 + 2*x^2 + x + y^3
+lex y | 2*y + 1 | 0 | y
+lex x | 2*y + 1 | 0 | x
+lex -y | 2*y + 1 | -1 | y + 1
+lex 3*y | 2*y + 1 | 1 | y - 1
+lex 5*x | 2*y + 1 | 0 | 5*x
+lex x^2 | 2*y + 1 | 0 | x^2
+lex 2*x + 3*y | 2*y + 1 | 1 | 2*x + y - 1
+lex -x + 7*y^2 | 2*y + 1 | 3*y - 2 | -x + y^2 + y + 2
+lex 1 | 2*y + 1 | 0 | 1
+lex x^2*y - 3*y + 2 | 2*y + 1 | -2 | x^2*y + y + 4
+lex -5*x - 4*y | 2*y + 1 | -2 | -5*x + 2
+lex x^3 + y^3 | 2*y + 1 | -y | x^3 + y^3 + 2*y^2 + y
+lex y | x + 2*y | 0 | y
+lex x | x + 2*y | 1 | -2*y
+lex -y | x + 2*y | -1 | x + y
+lex 3*y | x + 2*y | 1 | -x + y
+lex 5*x | x + 2*y | 5 | -10*y
+lex x^2 | x + 2*y | x - 2*y | 4*y^2
+lex 2*x + 3*y | x + 2*y | 2 | -y
+lex -x + 7*y^2 | x + 2*y | -1 | 7*y^2 + 2*y
+lex 1 | x + 2*y | 0 | 1
+lex x^2*y - 3*y + 2 | x + 2*y | x*y - 2*y^2 | 4*y^3 - 3*y + 2
+lex -5*x - 4*y | x + 2*y | -5 | 6*y
+lex x^3 + y^3 | x + 2*y | x^2 - 2*x*y + 4*y^2 | -7*y^3
+lex y | 2 | 0 | y
+lex x | 2 | 0 | x
+lex -y | 2 | -y | y
+lex 3*y | 2 | y | y
+lex 5*x | 2 | 2*x | x
+lex x^2 | 2 | 0 | x^2
+lex 2*x + 3*y | 2 | x + y | y
+lex -x + 7*y^2 | 2 | 3*y^2 | -x + y^2
+lex 1 | 2 | 0 | 1
+lex x^2*y - 3*y + 2 | 2 | -y + 1 | x^2*y - y
+lex -5*x - 4*y | 2 | -2*x - 2*y | -x
+lex x^3 + y^3 | 2 | 0 | x^3 + y^3
+lex y | 2*x | 0 | y
+lex x | 2*x | 0 | x
+lex -y | 2*x | 0 | -y
+lex 3*y | 2*x | 0 | 3*y
+lex 5*x | 2*x | 2 | x
+lex x^2 | 2*x | 0 | x^2
+lex 2*x + 3*y | 2*x | 1 | 3*y
+lex -x + 7*y^2 | 2*x | -1 | x + 7*y^2
+lex 1 | 2*x | 0 | 1
+lex x^2*y - 3*y + 2 | 2*x | 0 | x^2*y - 3*y + 2
+lex -5*x - 4*y | 2*x | -2 | -x - 4*y
+lex x^3 + y^3 | 2*x | 0 | x^3 + y^3
+deglex y | x + y | 1 | -x
+deglex x | x + y | 1 | -y
+deglex -y | x + y | -1 | x
+deglex 3*y | x + y | 3 | -3*x
+deglex 5*x | x + y | 5 | -5*y
+deglex x^2 | x + y | x - y | y^2
+deglex 2*x + 3*y | x + y | 2 | y
+deglex 7*y^2 - x | x + y | -1 | 7*y^2 + y
+deglex 1 | x + y | 0 | 1
+deglex x^2*y - 3*y + 2 | x + y | x*y - y^2 | y^3 - 3*y + 2
+deglex -5*x - 4*y | x + y | -5 | y
+deglex x^3 + y^3 | x + y | x^2 - x*y + y^2 | 0
+deglex y | 2*x + y | 1 | -2*x
+deglex x | 2*x + y | 0 | x
+deglex -y | 2*x + y | -1 | 2*x
+deglex 3*y | 2*x + y | 3 | -6*x
+deglex 5*x | 2*x + y | 2 | x - 2*y
+deglex x^2 | 2*x + y | 0 | x^2
+deglex 2*x + 3*y | 2*x + y | 1 | 2*y
+deglex 7*y^2 - x | 2*x + y | -14*x + 7*y | 28*x^2 - x
+deglex 1 | 2*x + y | 0 | 1
+deglex x^2*y - 3*y + 2 | 2*x + y | x^2 - 3 | -2*x^3 + 6*x + 2
+deglex -5*x - 4*y | 2*x + y | -3 | x - y
+deglex x^3 + y^3 | 2*x + y | 4*x^2 - 2*x*y + y^2 | -7*x^3
+deglex y | x^2 + y | 1 | -x^2
+deglex x | x^2 + y | 0 | x
+deglex -y | x^2 + y | -1 | x^2
+deglex 3*y | x^2 + y | 3 | -3*x^2
+deglex 5*x | x^2 + y | 0 | 5*x
+deglex x^2 | x^2 + y | 1 | -y
+deglex 2*x + 3*y | x^2 + y | 3 | -3*x^2 + 2*x
+deglex 7*y^2 - x | x^2 + y | -7*x^2 + 7*y | 7*x^4 - x
+deglex 1 | x^2 + y | 0 | 1
+deglex x^2*y - 3*y + 2 | x^2 + y | y | -y^2 - 3*y + 2
+deglex -5*x - 4*y | x^2 + y | -4 | 4*x^2 - 5*x
+deglex x^3 + y^3 | x^2 + y | x | y^3 - x*y
+deglex y | 3*x - 2*y | -1 | 3*x - y
+deglex x | 3*x - 2*y | 0 | x
+deglex -y | 3*x - 2*y | 0 | -y
+deglex 3*y | 3*x - 2*y | -2 | 6*x - y
+deglex 5*x | 3*x - 2*y | 2 | -x + 4*y
+deglex x^2 | 3*x - 2*y | 0 | x^2
+deglex 2*x + 3*y | 3*x - 2*y | 1 | -x + 5*y
+deglex 7*y^2 - x | 3*x - 2*y | -6*x - 4*y | 18*x^2 - y^2 - x
+deglex 1 | 3*x - 2*y | 0 | 1
+deglex x^2*y - 3*y + 2 | 3*x - 2*y | -x^2 + 1 | 3*x^3 - x^2*y - 3*x - y + 2
+deglex -5*x - 4*y | 3*x - 2*y | -2 | x - 8*y
+deglex x^3 + y^3 | 3*x - 2*y | -2*x^2 - x*y - y^2 | 7*x^3 - x^2*y + x*y^2 - y^3
+deglex y | -2*x - y | -1 | -2*x
+deglex x | -2*x - y | 0 | x
+deglex -y | -2*x - y | 1 | 2*x
+deglex 3*y | -2*x - y | -3 | -6*x
+deglex 5*x | -2*x - y | -2 | x - 2*y
+deglex x^2 | -2*x - y | 0 | x^2
+deglex 2*x + 3*y | -2*x - y | -1 | 2*y
+deglex 7*y^2 - x | -2*x - y | 14*x - 7*y | 28*x^2 - x
+deglex 1 | -2*x - y | 0 | 1
+deglex x^2*y - 3*y + 2 | -2*x - y | -x^2 + 3 | -2*x^3 + 6*x + 2
+deglex -5*x - 4*y | -2*x - y | 3 | x - y
+deglex x^3 + y^3 | -2*x - y | -4*x^2 + 2*x*y - y^2 | -7*x^3
+deglex y | x*y + 1 | 0 | y
+deglex x | x*y + 1 | 0 | x
+deglex -y | x*y + 1 | 0 | -y
+deglex 3*y | x*y + 1 | 0 | 3*y
+deglex 5*x | x*y + 1 | 0 | 5*x
+deglex x^2 | x*y + 1 | 0 | x^2
+deglex 2*x + 3*y | x*y + 1 | 0 | 2*x + 3*y
+deglex 7*y^2 - x | x*y + 1 | 0 | 7*y^2 - x
+deglex 1 | x*y + 1 | 0 | 1
+deglex x^2*y - 3*y + 2 | x*y + 1 | x | -x - 3*y + 2
+deglex -5*x - 4*y | x*y + 1 | 0 | -5*x - 4*y
+deglex x^3 + y^3 | x*y + 1 | 0 | x^3 + y^3
+deglex y | 2*x + 1 | 0 | y
+deglex x | 2*x + 1 | 0 | x
+deglex -y | 2*x + 1 | 0 | -y
+deglex 3*y | 2*x + 1 | 0 | 3*y
+deglex 5*x | 2*x + 1 | 2 | x - 2
+deglex x^2 | 2*x + 1 | -1 | x^2 + 2*x + 1
+deglex 2*x + 3*y | 2*x + 1 | 1 | 3*y - 1
+deglex 7*y^2 - x | 2*x + 1 | -1 | 7*y^2 + x + 1
+deglex 1 | 2*x + 1 | 0 | 1
+deglex x^2*y - 3*y + 2 | 2*x + 1 | -y | x^2*y + 2*x*y - 2*y + 2
+deglex -5*x - 4*y | 2*x + 1 | -3 | x - 4*y + 3
+deglex x^3 + y^3 | 2*x + 1 | -x | x^3 + y^3 + 2*x^2 + x
+deglex y | 2*y + 1 | 0 | y
+deglex x | 2*y + 1 | 0 | x
+deglex -y | 2*y + 1 | -1 | y + 1
+deglex 3*y | 2*y + 1 | 1 | y - 1
+deglex 5*x | 2*y + 1 | 0 | 5*x
+deglex x^2 | 2*y + 1 | 0 | x^2
+deglex 2*x + 3*y | 2*y + 1 | 1 | 2*x + y - 1
+deglex 7*y^2 - x | 2*y + 1 | 3*y - 2 | y^2 - x + y + 2
+deglex 1 | 2*y + 1 | 0 | 1
+deglex x^2*y - 3*y + 2 | 2*y + 1 | -2 | x^2*y + y + 4
+deglex -5*x - 4*y | 2*y + 1 | -2 | -5*x + 2
+deglex x^3 + y^3 | 2*y + 1 | -y | x^3 + y^3 + 2*y^2 + y
+deglex y | x + 2*y | 0 | y
+deglex x | x + 2*y | 1 | -2*y
+deglex -y | x + 2*y | -1 | x + y
+deglex 3*y | x + 2*y | 1 | -x + y
+deglex 5*x | x + 2*y | 5 | -10*y
+deglex x^2 | x + 2*y | x - 2*y | 4*y^2
+deglex 2*x + 3*y | x + 2*y | 2 | -y
+deglex 7*y^2 - x | x + 2*y | -1 | 7*y^2 + 2*y
+deglex 1 | x + 2*y | 0 | 1
+deglex x^2*y - 3*y + 2 | x + 2*y | x*y - 2*y^2 | 4*y^3 - 3*y + 2
+deglex -5*x - 4*y | x + 2*y | -5 | 6*y
+deglex x^3 + y^3 | x + 2*y | x^2 - 2*x*y + 4*y^2 | -7*y^3
+deglex y | 2 | 0 | y
+deglex x | 2 | 0 | x
+deglex -y | 2 | -y | y
+deglex 3*y | 2 | y | y
+deglex 5*x | 2 | 2*x | x
+deglex x^2 | 2 | 0 | x^2
+deglex 2*x + 3*y | 2 | x + y | y
+deglex 7*y^2 - x | 2 | 3*y^2 | y^2 - x
+deglex 1 | 2 | 0 | 1
+deglex x^2*y - 3*y + 2 | 2 | -y + 1 | x^2*y - y
+deglex -5*x - 4*y | 2 | -2*x - 2*y | -x
+deglex x^3 + y^3 | 2 | 0 | x^3 + y^3
+deglex y | 2*x | 0 | y
+deglex x | 2*x | 0 | x
+deglex -y | 2*x | 0 | -y
+deglex 3*y | 2*x | 0 | 3*y
+deglex 5*x | 2*x | 2 | x
+deglex x^2 | 2*x | 0 | x^2
+deglex 2*x + 3*y | 2*x | 1 | 3*y
+deglex 7*y^2 - x | 2*x | -1 | 7*y^2 + x
+deglex 1 | 2*x | 0 | 1
+deglex x^2*y - 3*y + 2 | 2*x | 0 | x^2*y - 3*y + 2
+deglex -5*x - 4*y | 2*x | -2 | -x - 4*y
+deglex x^3 + y^3 | 2*x | 0 | x^3 + y^3
+invlex y | y + x | 1 | -x
+invlex x | y + x | 0 | x
+invlex -y | y + x | -1 | x
+invlex 3*y | y + x | 3 | -3*x
+invlex 5*x | y + x | 0 | 5*x
+invlex x^2 | y + x | 0 | x^2
+invlex 3*y + 2*x | y + x | 3 | -x
+invlex 7*y^2 - x | y + x | 7*y - 7*x | 7*x^2 - x
+invlex 1 | y + x | 0 | 1
+invlex x^2*y - 3*y + 2 | y + x | x^2 - 3 | -x^3 + 3*x + 2
+invlex -4*y - 5*x | y + x | -4 | -x
+invlex y^3 + x^3 | y + x | y^2 - x*y + x^2 | 0
+invlex y | y + 2*x | 1 | -2*x
+invlex x | y + 2*x | 0 | x
+invlex -y | y + 2*x | -1 | 2*x
+invlex 3*y | y + 2*x | 3 | -6*x
+invlex 5*x | y + 2*x | 0 | 5*x
+invlex x^2 | y + 2*x | 0 | x^2
+invlex 3*y + 2*x | y + 2*x | 3 | -4*x
+invlex 7*y^2 - x | y + 2*x | 7*y - 14*x | 28*x^2 - x
+invlex 1 | y + 2*x | 0 | 1
+invlex x^2*y - 3*y + 2 | y + 2*x | x^2 - 3 | -2*x^3 + 6*x + 2
+invlex -4*y - 5*x | y + 2*x | -4 | 3*x
+invlex y^3 + x^3 | y + 2*x | y^2 - 2*x*y + 4*x^2 | -7*x^3
+invlex y | y + x^2 | 1 | -x^2
+invlex x | y + x^2 | 0 | x
+invlex -y | y + x^2 | -1 | x^2
+invlex 3*y | y + x^2 | 3 | -3*x^2
+invlex 5*x | y + x^2 | 0 | 5*x
+invlex x^2 | y + x^2 | 0 | x^2
+invlex 3*y + 2*x | y + x^2 | 3 | -3*x^2 + 2*x
+invlex 7*y^2 - x | y + x^2 | 7*y - 7*x^2 | 7*x^4 - x
+invlex 1 | y + x^2 | 0 | 1
+invlex x^2*y - 3*y + 2 | y + x^2 | x^2 - 3 | -x^4 + 3*x^2 + 2
+invlex -4*y - 5*x | y + x^2 | -4 | 4*x^2 - 5*x
+invlex y^3 + x^3 | y + x^2 | y^2 - x^2*y + x^4 | -x^6 + x^3
+invlex y | -2*y + 3*x | -1 | -y + 3*x
+invlex x | -2*y + 3*x | 0 | x
+invlex -y | -2*y + 3*x | 0 | -y
+invlex 3*y | -2*y + 3*x | -1 | y + 3*x
+invlex 5*x | -2*y + 3*x | 0 | 5*x
+invlex x^2 | -2*y + 3*x | 0 | x^2
+invlex 3*y + 2*x | -2*y + 3*x | -1 | y + 5*x
+invlex 7*y^2 - x | -2*y + 3*x | -3*y - 4*x | y^2 + x*y + 12*x^2 - x
+invlex 1 | -2*y + 3*x | 0 | 1
+invlex x^2*y - 3*y + 2 | -2*y + 3*x | 2 | x^2*y + y - 6*x + 2
+invlex -4*y - 5*x | -2*y + 3*x | 2 | -11*x
+invlex y^3 + x^3 | -2*y + 3*x | -y^2 - x*y - 2*x^2 | -y^3 + x*y^2 - x^2*y + 7*x^3
+invlex y | -y - 2*x | -1 | -2*x
+invlex x | -y - 2*x | 0 | x
+invlex -y | -y - 2*x | 1 | 2*x
+invlex 3*y | -y - 2*x | -3 | -6*x
+invlex 5*x | -y - 2*x | 0 | 5*x
+invlex x^2 | -y - 2*x | 0 | x^2
+invlex 3*y + 2*x | -y - 2*x | -3 | -4*x
+invlex 7*y^2 - x | -y - 2*x | -7*y + 14*x | 28*x^2 - x
+invlex 1 | -y - 2*x | 0 | 1
+invlex x^2*y - 3*y + 2 | -y - 2*x | -x^2 + 3 | -2*x^3 + 6*x + 2
+invlex -4*y - 5*x | -y - 2*x | 4 | 3*x
+invlex y^3 + x^3 | -y - 2*x | -y^2 + 2*x*y - 4*x^2 | -7*x^3
+invlex y | x*y + 1 | 0 | y
+invlex x | x*y + 1 | 0 | x
+invlex -y | x*y + 1 | 0 | -y
+invlex 3*y | x*y + 1 | 0 | 3*y
+invlex 5*x | x*y + 1 | 0 | 5*x
+invlex x^2 | x*y + 1 | 0 | x^2
+invlex 3*y + 2*x | x*y + 1 | 0 | 3*y + 2*x
+invlex 7*y^2 - x | x*y + 1 | 0 | 7*y^2 - x
+invlex 1 | x*y + 1 | 0 | 1
+invlex x^2*y - 3*y + 2 | x*y + 1 | x | -3*y - x + 2
+invlex -4*y - 5*x | x*y + 1 | 0 | -4*y - 5*x
+invlex y^3 + x^3 | x*y + 1 | 0 | y^3 + x^3
+invlex y | 2*x + 1 | 0 | y
+invlex x | 2*x + 1 | 0 | x
+invlex -y | 2*x + 1 | 0 | -y
+invlex 3*y | 2*x + 1 | 0 | 3*y
+invlex 5*x | 2*x + 1 | 2 | x - 2
+invlex x^2 | 2*x + 1 | -1 | x^2 + 2*x + 1
+invlex 3*y + 2*x | 2*x + 1 | 1 | 3*y - 1
+invlex 7*y^2 - x | 2*x + 1 | -1 | 7*y^2 + x + 1
+invlex 1 | 2*x + 1 | 0 | 1
+invlex x^2*y - 3*y + 2 | 2*x + 1 | -y | x^2*y + 2*x*y - 2*y + 2
+invlex -4*y - 5*x | 2*x + 1 | -3 | -4*y + x + 3
+invlex y^3 + x^3 | 2*x + 1 | -x | y^3 + x^3 + 2*x^2 + x
+invlex y | 2*y + 1 | 0 | y
+invlex x | 2*y + 1 | 0 | x
+invlex -y | 2*y + 1 | -1 | y + 1
+invlex 3*y | 2*y + 1 | 1 | y - 1
+invlex 5*x | 2*y + 1 | 0 | 5*x
+invlex x^2 | 2*y + 1 | 0 | x^2
+invlex 3*y + 2*x | 2*y + 1 | 1 | y + 2*x - 1
+invlex 7*y^2 - x | 2*y + 1 | 3*y - 2 | y^2 + y - x + 2
+invlex 1 | 2*y + 1 | 0 | 1
+invlex x^2*y - 3*y + 2 | 2*y + 1 | -2 | x^2*y + y + 4
+invlex -4*y - 5*x | 2*y + 1 | -2 | -5*x + 2
+invlex y^3 + x^3 | 2*y + 1 | -y | y^3 + 2*y^2 + y + x^3
+invlex y | 2*y + x | 0 | y
+invlex x | 2*y + x | 0 | x
+invlex -y | 2*y + x | -1 | y + x
+invlex 3*y | 2*y + x | 1 | y - x
+invlex 5*x | 2*y + x | 0 | 5*x
+invlex x^2 | 2*y + x | 0 | x^2
+invlex 3*y + 2*x | 2*y + x | 1 | y + x
+invlex 7*y^2 - x | 2*y + x | 3*y - 2*x | y^2 + x*y + 2*x^2 - x
+invlex 1 | 2*y + x | 0 | 1
+invlex x^2*y - 3*y + 2 | 2*y + x | -2 | x^2*y + y + 2*x + 2
+invlex -4*y - 5*x | 2*y + x | -2 | -3*x
+invlex y^3 + x^3 | 2*y + x | -x*y | y^3 + 2*x*y^2 + x^2*y + x^3
+invlex y | 2 | 0 | y
+invlex x | 2 | 0 | x
+invlex -y | 2 | -y | y
+invlex 3*y | 2 | y | y
+invlex 5*x | 2 | 2*x | x
+invlex x^2 | 2 | 0 | x^2
+invlex 3*y + 2*x | 2 | y + x | y
+invlex 7*y^2 - x | 2 | 3*y^2 | y^2 - x
+invlex 1 | 2 | 0 | 1
+invlex x^2*y - 3*y + 2 | 2 | -y + 1 | x^2*y - y
+invlex -4*y - 5*x | 2 | -2*y - 2*x | -x
+invlex y^3 + x^3 | 2 | 0 | y^3 + x^3
+invlex y | 2*x | 0 | y
+invlex x | 2*x | 0 | x
+invlex -y | 2*x | 0 | -y
+invlex 3*y | 2*x | 0 | 3*y
+invlex 5*x | 2*x | 2 | x
+invlex x^2 | 2*x | 0 | x^2
+invlex 3*y + 2*x | 2*x | 1 | 3*y
+invlex 7*y^2 - x | 2*x | -1 | 7*y^2 + x
+invlex 1 | 2*x | 0 | 1
+invlex x^2*y - 3*y + 2 | 2*x | 0 | x^2*y - 3*y + 2
+invlex -4*y - 5*x | 2*x | -2 | -4*y - x
+invlex y^3 + x^3 | 2*x | 0 | y^3 + x^3
+-- 11: reduction over ZZ
+[2*x] x*y [x*y, 0, x*y, 0, x*y, 0, x*y, 0, x*y, 0, x*y, 0, -x*y, 0, x*y, 0, x*y, 0, x*y, 0, x*y, 0, x*y, 0, x*y, 0, x*y]
+[2*x] x [x, 0, x, 0, x, 0, x, 0, x, 0, x, 0, -x, 0, x, 0, x, 0, x, 0, x, 0, x, 0, x, 0, x]
+[2*x] y [-13*y, -12*y, -11*y, -10*y, -9*y, -8*y, -7*y, -6*y, -5*y, -4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, 4*y, 5*y, 6*y, 7*y, 8*y, 9*y, 10*y, 11*y, 12*y, 13*y]
+[2*x] x + y [x - 13*y, -12*y, x - 11*y, -10*y, x - 9*y, -8*y, x - 7*y, -6*y, x - 5*y, -4*y, x - 3*y, -2*y, -x - y, 0, x + y, 2*y, x + 3*y, 4*y, x + 5*y, 6*y, x + 7*y, 8*y, x + 9*y, 10*y, x + 11*y, 12*y, x + 13*y]
+[2*x] x^2*y - x*y + x [x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, -x^2*y + x*y - x, 0, x^2*y - x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x, 0, x^2*y + x*y + x]
+[4*x] x*y [-x*y, 0, x*y, 2*x*y, -x*y, 0, x*y, 2*x*y, -x*y, 0, x*y, -2*x*y, -x*y, 0, x*y, 2*x*y, -x*y, 0, x*y, 2*x*y, -x*y, 0, x*y, 2*x*y, -x*y, 0, x*y]
+[4*x] x [-x, 0, x, 2*x, -x, 0, x, 2*x, -x, 0, x, -2*x, -x, 0, x, 2*x, -x, 0, x, 2*x, -x, 0, x, 2*x, -x, 0, x]
+[4*x] y [-13*y, -12*y, -11*y, -10*y, -9*y, -8*y, -7*y, -6*y, -5*y, -4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, 4*y, 5*y, 6*y, 7*y, 8*y, 9*y, 10*y, 11*y, 12*y, 13*y]
+[4*x] x + y [-x - 13*y, -12*y, x - 11*y, 2*x - 10*y, -x - 9*y, -8*y, x - 7*y, 2*x - 6*y, -x - 5*y, -4*y, x - 3*y, -2*x - 2*y, -x - y, 0, x + y, 2*x + 2*y, -x + 3*y, 4*y, x + 5*y, 2*x + 6*y, -x + 7*y, 8*y, x + 9*y, 2*x + 10*y, -x + 11*y, 12*y, x + 13*y]
+[4*x] x^2*y - x*y + x [-x^2*y + x*y - x, 0, x^2*y - x*y + x, 2*x^2*y + 2*x*y + 2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x, 2*x^2*y + 2*x*y + 2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x, -2*x^2*y + 2*x*y - 2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x, 2*x^2*y - 2*x*y + 2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x, 2*x^2*y + 2*x*y + 2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x, 2*x^2*y + 2*x*y + 2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x]
+[4*x, 6*y] x*y [-x*y, 0, x*y, 0, -x*y, 0, -x*y, 0, x*y, 0, x*y, 0, -x*y, 0, x*y, 0, -x*y, 0, -x*y, 0, x*y, 0, x*y, 0, -x*y, 0, x*y]
+[4*x, 6*y] x [-x, 0, x, 2*x, -x, 0, x, 2*x, -x, 0, x, -2*x, -x, 0, x, 2*x, -x, 0, x, 2*x, -x, 0, x, 2*x, -x, 0, x]
+[4*x, 6*y] y [-y, 0, y, 2*y, 3*y, -2*y, -y, 0, y, 2*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, -2*y, -y, 0, y, 2*y, 3*y, -2*y, -y, 0, y]
+[4*x, 6*y] x + y [-x - y, 0, x + y, 2*x + 2*y, -x + 3*y, -2*y, x - y, 2*x, -x + y, 2*y, x - 3*y, -2*x - 2*y, -x - y, 0, x + y, 2*x + 2*y, -x + 3*y, -2*y, x - y, 2*x, -x + y, 2*y, x + 3*y, 2*x - 2*y, -x - y, 0, x + y]
+[4*x, 6*y] x^2*y - x*y + x [-x^2*y + x*y - x, 0, x^2*y - x*y + x, 2*x, -x^2*y + x*y - x, 0, -x^2*y + x*y + x, 2*x, x^2*y - x*y - x, 0, x^2*y - x*y + x, -2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x, 2*x, -x^2*y + x*y - x, 0, -x^2*y + x*y + x, 2*x, x^2*y - x*y - x, 0, x^2*y - x*y + x, 2*x, -x^2*y + x*y - x, 0, x^2*y - x*y + x]
+[6*x, 4*x*y, 9*y] x*y [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+[6*x, 4*x*y, 9*y] x [-x, 0, x, 2*x, 3*x, -2*x, -x, 0, x, 2*x, -3*x, -2*x, -x, 0, x, 2*x, 3*x, -2*x, -x, 0, x, 2*x, 3*x, -2*x, -x, 0, x]
+[6*x, 4*x*y, 9*y] y [-4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, 4*y, -4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, 4*y, -4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, 4*y]
+[6*x, 4*x*y, 9*y] x + y [-x - 4*y, -3*y, x - 2*y, 2*x - y, 3*x, -2*x + y, -x + 2*y, 3*y, x + 4*y, 2*x - 4*y, -3*x - 3*y, -2*x - 2*y, -x - y, 0, x + y, 2*x + 2*y, 3*x + 3*y, -2*x + 4*y, -x - 4*y, -3*y, x - 2*y, 2*x - y, 3*x, -2*x + y, -x + 2*y, 3*y, x + 4*y]
+[6*x, 4*x*y, 9*y] x^2*y - x*y + x [-x, 0, x, 2*x, 3*x, -2*x, -x, 0, x, 2*x, -3*x, -2*x, -x, 0, x, 2*x, 3*x, -2*x, -x, 0, x, 2*x, 3*x, -2*x, -x, 0, x]
+[2*x + y, 3*y] x*y [-y^2, 0, y^2, -y^2, 0, y^2, -y^2, 0, y^2, -y^2, 0, y^2, -y^2, 0, y^2, -y^2, 0, y^2, -y^2, 0, y^2, -y^2, 0, y^2, -y^2, 0, y^2]
+[2*x + y, 3*y] x [x + y, 0, x, -y, x - y, y, x + y, 0, x, -y, x - y, y, -x, 0, x, -y, x - y, y, x + y, 0, x, -y, x - y, y, x + y, 0, x]
+[2*x + y, 3*y] y [-y, 0, y, -y, 0, y, -y, 0, y, -y, 0, y, -y, 0, y, -y, 0, y, -y, 0, y, -y, 0, y, -y, 0, y]
+[2*x + y, 3*y] x + y [x, 0, x + y, y, x - y, -y, x, 0, x + y, y, x - y, -y, -x - y, 0, x + y, y, x - y, -y, x, 0, x + y, y, x - y, -y, x, 0, x + y]
+[2*x + y, 3*y] x^2*y - x*y + x [-y^3 + y^2 + x + y, 0, y^3 - y^2 + x, -y^3 + y^2 - y, x - y, y^3 - y^2 + y, -y^3 + y^2 + x + y, 0, y^3 - y^2 + x, -y^3 + y^2 - y, x - y, y^3 - y^2 + y, -y^3 + y^2 - x, 0, y^3 - y^2 + x, -y^3 + y^2 - y, x - y, y^3 - y^2 + y, -y^3 + y^2 + x + y, 0, y^3 - y^2 + x, -y^3 + y^2 - y, x - y, y^3 - y^2 + y, -y^3 + y^2 + x + y, 0, y^3 - y^2 + x]
+[12*x, 8*y, 3*x^2] x*y [-x*y, 0, x*y, -2*x*y, -x*y, 0, x*y, 2*x*y, -x*y, 0, x*y, -2*x*y, -x*y, 0, x*y, 2*x*y, -x*y, 0, x*y, -2*x*y, -x*y, 0, x*y, 2*x*y, -x*y, 0, x*y]
+[12*x, 8*y, 3*x^2] x [-x, 0, x, 2*x, 3*x, 4*x, 5*x, -6*x, -5*x, -4*x, -3*x, -2*x, -x, 0, x, 2*x, 3*x, 4*x, 5*x, 6*x, -5*x, -4*x, -3*x, -2*x, -x, 0, x]
+[12*x, 8*y, 3*x^2] y [3*y, 4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, -4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, 4*y, -3*y, -2*y, -y, 0, y, 2*y, 3*y, 4*y, -3*y]
+[12*x, 8*y, 3*x^2] x + y [-x + 3*y, 4*y, x - 3*y, 2*x - 2*y, 3*x - y, 4*x, 5*x + y, -6*x + 2*y, -5*x + 3*y, -4*x - 4*y, -3*x - 3*y, -2*x - 2*y, -x - y, 0, x + y, 2*x + 2*y, 3*x + 3*y, 4*x + 4*y, 5*x - 3*y, 6*x - 2*y, -5*x - y, -4*x, -3*x + y, -2*x + 2*y, -x + 3*y, 4*y, x - 3*y]
+[12*x, 8*y, 3*x^2] x^2*y - x*y + x [x*y - x, 0, -x*y + x, 2*x*y + 2*x, x*y + 3*x, 4*x, -x*y + 5*x, -2*x*y - 6*x, x*y - 5*x, -4*x, -x*y - 3*x, 2*x*y - 2*x, x*y - x, 0, -x*y + x, -2*x*y + 2*x, x*y + 3*x, 4*x, -x*y + 5*x, 2*x*y + 6*x, x*y - 5*x, -4*x, -x*y - 3*x, -2*x*y - 2*x, x*y - x, 0, -x*y + x]
+-- 12: reduction keeps the ring
+x.reduce([x]) :: (0, Multivariate Polynomial Ring in x, y over Integer Ring)
+(x).reduce(x) :: (0, Multivariate Polynomial Ring in x, y over Integer Ring)
+x.reduce((x)) :: (0, Multivariate Polynomial Ring in x, y over Integer Ring)
+x.reduce([a]) :: TypeError
+(x).reduce(a) :: TypeError
+x.reduce((a)) :: TypeError
+x.reduce([s]) :: TypeError
+(x).reduce(s) :: TypeError
+x.reduce((s)) :: TypeError
+x.reduce([e]) :: TypeError
+(x).reduce(e) :: TypeError
+x.reduce((e)) :: TypeError
+x.reduce([xz]) :: TypeError
+(x).reduce(xz) :: TypeError
+x.reduce((xz)) :: TypeError
+x.reduce([ux]) :: (0, Multivariate Polynomial Ring in x, y over Integer Ring)
+(x).reduce(ux) :: (0, Multivariate Polynomial Ring in x, y over Integer Ring)
+x.reduce([qx]) :: TypeError
+(x).reduce(qx) :: TypeError
+x.reduce([2]) :: (x, Multivariate Polynomial Ring in x, y over Integer Ring)
+(x).reduce(2) :: (2, Multivariate Polynomial Ring in x, y over Integer Ring)
+x.reduce([1/2]) :: TypeError
+(x).reduce(1/2) :: TypeError
+x.reduce([F7]) :: TypeError
+(x).reduce(F7) :: TypeError
+x.reduce([x/2]) :: TypeError
+(x).reduce(x/2) :: TypeError
+a.reduce([x]) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+(a).reduce(x) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce((x)) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce([a]) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+(a).reduce(a) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce((a)) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce([s]) :: TypeError
+(a).reduce(s) :: TypeError
+a.reduce((s)) :: TypeError
+a.reduce([e]) :: TypeError
+(a).reduce(e) :: TypeError
+a.reduce((e)) :: TypeError
+a.reduce([xz]) :: TypeError
+(a).reduce(xz) :: TypeError
+a.reduce((xz)) :: TypeError
+a.reduce([ux]) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+(a).reduce(ux) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce([qx]) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+(a).reduce(qx) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce([2]) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+(a).reduce(2) :: (2, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce([1/2]) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+(a).reduce(1/2) :: (1/2, Multivariate Polynomial Ring in x, y over Rational Field)
+a.reduce([F7]) :: TypeError
+(a).reduce(F7) :: TypeError
+a.reduce([x/2]) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+(a).reduce(x/2) :: (0, Multivariate Polynomial Ring in x, y over Rational Field)
+s.reduce([x]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+(s).reduce(x) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+s.reduce((x)) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+s.reduce([a]) :: TypeError
+(s).reduce(a) :: TypeError
+s.reduce((a)) :: TypeError
+s.reduce([s]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+(s).reduce(s) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+s.reduce((s)) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+s.reduce([e]) :: TypeError
+(s).reduce(e) :: TypeError
+s.reduce((e)) :: TypeError
+s.reduce([xz]) :: TypeError
+(s).reduce(xz) :: TypeError
+s.reduce((xz)) :: TypeError
+s.reduce([ux]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+(s).reduce(ux) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+s.reduce([qx]) :: TypeError
+(s).reduce(qx) :: TypeError
+s.reduce([2]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+(s).reduce(2) :: (2, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+s.reduce([1/2]) :: TypeError
+(s).reduce(1/2) :: TypeError
+s.reduce([F7]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+(s).reduce(F7) :: (3, Multivariate Polynomial Ring in x, y over Finite Field of size 7)
+s.reduce([x/2]) :: TypeError
+(s).reduce(x/2) :: TypeError
+e.reduce([x]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+(e).reduce(x) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce((x)) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce([a]) :: TypeError
+(e).reduce(a) :: TypeError
+e.reduce((a)) :: TypeError
+e.reduce([s]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+(e).reduce(s) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce((s)) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce([e]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+(e).reduce(e) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce((e)) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce([xz]) :: TypeError
+(e).reduce(xz) :: TypeError
+e.reduce((xz)) :: TypeError
+e.reduce([ux]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+(e).reduce(ux) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce([qx]) :: TypeError
+(e).reduce(qx) :: TypeError
+e.reduce([2]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+(e).reduce(2) :: (2, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce([1/2]) :: TypeError
+(e).reduce(1/2) :: TypeError
+e.reduce([F7]) :: (0, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+(e).reduce(F7) :: (3, Multivariate Polynomial Ring in x, y over Finite Field in a of size 7^2)
+e.reduce([x/2]) :: TypeError
+(e).reduce(x/2) :: TypeError
+xz.reduce([x]) :: TypeError
+(xz).reduce(x) :: TypeError
+xz.reduce((x)) :: TypeError
+xz.reduce([a]) :: TypeError
+(xz).reduce(a) :: TypeError
+xz.reduce((a)) :: TypeError
+xz.reduce([s]) :: TypeError
+(xz).reduce(s) :: TypeError
+xz.reduce((s)) :: TypeError
+xz.reduce([e]) :: TypeError
+(xz).reduce(e) :: TypeError
+xz.reduce((e)) :: TypeError
+xz.reduce([xz]) :: (0, Multivariate Polynomial Ring in x, z over Integer Ring)
+(xz).reduce(xz) :: (0, Multivariate Polynomial Ring in x, z over Integer Ring)
+xz.reduce((xz)) :: (0, Multivariate Polynomial Ring in x, z over Integer Ring)
+xz.reduce([ux]) :: (0, Multivariate Polynomial Ring in x, z over Integer Ring)
+(xz).reduce(ux) :: (0, Multivariate Polynomial Ring in x, z over Integer Ring)
+xz.reduce([qx]) :: TypeError
+(xz).reduce(qx) :: TypeError
+xz.reduce([2]) :: (x, Multivariate Polynomial Ring in x, z over Integer Ring)
+(xz).reduce(2) :: (2, Multivariate Polynomial Ring in x, z over Integer Ring)
+xz.reduce([1/2]) :: TypeError
+(xz).reduce(1/2) :: TypeError
+xz.reduce([F7]) :: TypeError
+(xz).reduce(F7) :: TypeError
+xz.reduce([x/2]) :: TypeError
+(xz).reduce(x/2) :: TypeError
+QQ by ZZ :: (-1, Multivariate Polynomial Ring in x, y over Rational Field)
+GF(7) by ZZ :: (3*y, x)
+orders :: [(y^2, Lexicographic term order), (y^2, Lexicographic term order), (y^2, Lexicographic term order)]
+-- 14: gcd and lcm
+2*x + 1 | 2*x + 1 :: (2*x + 1, 2*x + 1)
+2*x + 1 | 4*x + 2 :: (2*x + 1, 4*x + 2)
+2*x | 2*x :: (x, 4*x)
+x | 2*x + 1 :: (1, 2*x^2 + x)
+2*x + 2 | x + 1 :: (x + 1, 2*x + 2)
+-x | -x :: (x, x)
+3*x + 3*y | 2*x + 2*y :: (x + y, 6*x + 6*y)
+6*x + 9 | 4*x + 6 :: (2*x + 3, 12*x + 18)
+1/2*x + 1/3*y | 1/2*x + 1/3*y :: (3*x + 2*y, 1/12*x + 1/18*y)
+2*x*y + 6*x + y + 3 | 6*x*y + 2*x + 3*y + 1 :: (2*x + 1, 6*x*y^2 + 20*x*y + 3*y^2 + 6*x + 10*y + 3)
+2 | 4 :: (1, 8)
+4 | x :: (1, 4*x)
+0 | 2*x :: (2*x, 0)
+-2*x | 0 :: (-2*x, 0)
+-2*x + 1 | -2*x + 1 :: (2*x - 1, 2*x - 1)
+6*x | 4*x*y :: (x, 24*x*y)
+lex :: [2*x - 1, 2*x - 3*y, 10*x - 3*y^2]
+neglex :: [1 - 2*x, 3*y - 2*x, 3*y^2 - 10*x]
+functions :: (2*x + 1, 2*x + 1, 2*x + 1, 4*x + 2)
+-- 15: residue rings
+Ring of integers modulo 7 | Ring of integers modulo 7 :: [Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7]
+== :: True
+Ring of integers modulo 7 | Finite Field of size 7 :: [Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7]
+== :: True
+Ring of integers modulo 7 | Ring of integers modulo 14 :: [Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7]
+== :: True
+Ring of integers modulo 7 | Ring of integers modulo 49 :: [Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7]
+== :: True
+Ring of integers modulo 7 | Finite Field in a of size 7^2 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Ring of integers modulo 7 | Ring of integers modulo 5 :: TypeError
+== :: False
+Ring of integers modulo 7 | Finite Field of size 2 :: TypeError
+== :: False
+Ring of integers modulo 7 | Ring of integers modulo 2 :: TypeError
+== :: False
+Finite Field of size 7 | Ring of integers modulo 7 :: [Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7]
+== :: True
+Finite Field of size 7 | Finite Field of size 7 :: [Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7]
+== :: True
+Finite Field of size 7 | Ring of integers modulo 14 :: [Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7]
+== :: True
+Finite Field of size 7 | Ring of integers modulo 49 :: [Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7]
+== :: True
+Finite Field of size 7 | Finite Field in a of size 7^2 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Finite Field of size 7 | Ring of integers modulo 5 :: TypeError
+== :: False
+Finite Field of size 7 | Finite Field of size 2 :: TypeError
+== :: False
+Finite Field of size 7 | Ring of integers modulo 2 :: TypeError
+== :: False
+Ring of integers modulo 14 | Ring of integers modulo 7 :: [Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7]
+== :: True
+Ring of integers modulo 14 | Finite Field of size 7 :: [Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7]
+== :: True
+Ring of integers modulo 14 | Ring of integers modulo 14 :: [Ring of integers modulo 14, Ring of integers modulo 14, Ring of integers modulo 14, Ring of integers modulo 14, Ring of integers modulo 14]
+== :: True
+Ring of integers modulo 14 | Ring of integers modulo 49 :: [Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7]
+== :: True
+Ring of integers modulo 14 | Finite Field in a of size 7^2 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Ring of integers modulo 14 | Ring of integers modulo 5 :: TypeError
+== :: False
+Ring of integers modulo 14 | Finite Field of size 2 :: [Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2]
+== :: True
+Ring of integers modulo 14 | Ring of integers modulo 2 :: [Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2]
+== :: True
+Ring of integers modulo 49 | Ring of integers modulo 7 :: [Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7]
+== :: True
+Ring of integers modulo 49 | Finite Field of size 7 :: [Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7]
+== :: True
+Ring of integers modulo 49 | Ring of integers modulo 14 :: [Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7, Ring of integers modulo 7]
+== :: True
+Ring of integers modulo 49 | Ring of integers modulo 49 :: [Ring of integers modulo 49, Ring of integers modulo 49, Ring of integers modulo 49, Ring of integers modulo 49, Ring of integers modulo 49]
+== :: True
+Ring of integers modulo 49 | Finite Field in a of size 7^2 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Ring of integers modulo 49 | Ring of integers modulo 5 :: TypeError
+== :: False
+Ring of integers modulo 49 | Finite Field of size 2 :: TypeError
+== :: False
+Ring of integers modulo 49 | Ring of integers modulo 2 :: TypeError
+== :: False
+Finite Field in a of size 7^2 | Ring of integers modulo 7 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Finite Field in a of size 7^2 | Finite Field of size 7 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Finite Field in a of size 7^2 | Ring of integers modulo 14 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Finite Field in a of size 7^2 | Ring of integers modulo 49 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Finite Field in a of size 7^2 | Finite Field in a of size 7^2 :: [Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2, Finite Field in a of size 7^2]
+== :: True
+Finite Field in a of size 7^2 | Ring of integers modulo 5 :: TypeError
+== :: False
+Finite Field in a of size 7^2 | Finite Field of size 2 :: TypeError
+== :: False
+Finite Field in a of size 7^2 | Ring of integers modulo 2 :: TypeError
+== :: False
+Ring of integers modulo 5 | Ring of integers modulo 7 :: TypeError
+== :: False
+Ring of integers modulo 5 | Finite Field of size 7 :: TypeError
+== :: False
+Ring of integers modulo 5 | Ring of integers modulo 14 :: TypeError
+== :: False
+Ring of integers modulo 5 | Ring of integers modulo 49 :: TypeError
+== :: False
+Ring of integers modulo 5 | Finite Field in a of size 7^2 :: TypeError
+== :: False
+Ring of integers modulo 5 | Ring of integers modulo 5 :: [Ring of integers modulo 5, Ring of integers modulo 5, Ring of integers modulo 5, Ring of integers modulo 5, Ring of integers modulo 5]
+== :: True
+Ring of integers modulo 5 | Finite Field of size 2 :: TypeError
+== :: False
+Ring of integers modulo 5 | Ring of integers modulo 2 :: TypeError
+== :: False
+Finite Field of size 2 | Ring of integers modulo 7 :: TypeError
+== :: False
+Finite Field of size 2 | Finite Field of size 7 :: TypeError
+== :: False
+Finite Field of size 2 | Ring of integers modulo 14 :: [Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2]
+== :: True
+Finite Field of size 2 | Ring of integers modulo 49 :: TypeError
+== :: False
+Finite Field of size 2 | Finite Field in a of size 7^2 :: TypeError
+== :: False
+Finite Field of size 2 | Ring of integers modulo 5 :: TypeError
+== :: False
+Finite Field of size 2 | Finite Field of size 2 :: [Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2]
+== :: True
+Finite Field of size 2 | Ring of integers modulo 2 :: [Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2]
+== :: True
+Ring of integers modulo 2 | Ring of integers modulo 7 :: TypeError
+== :: False
+Ring of integers modulo 2 | Finite Field of size 7 :: TypeError
+== :: False
+Ring of integers modulo 2 | Ring of integers modulo 14 :: [Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2]
+== :: True
+Ring of integers modulo 2 | Ring of integers modulo 49 :: TypeError
+== :: False
+Ring of integers modulo 2 | Finite Field in a of size 7^2 :: TypeError
+== :: False
+Ring of integers modulo 2 | Ring of integers modulo 5 :: TypeError
+== :: False
+Ring of integers modulo 2 | Finite Field of size 2 :: [Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2, Finite Field of size 2]
+== :: True
+Ring of integers modulo 2 | Ring of integers modulo 2 :: [Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2, Ring of integers modulo 2]
+== :: True
+-- 17: division through an inexact scalar
+Rational Field 2.0 :: TypeError
+% :: TypeError
+Rational Field 2.00000000000000 :: TypeError
+% :: TypeError
+Rational Field 2.00000000000000 :: TypeError
+% :: TypeError
+// :: 0.5*x
+Rational Field by Univariate Polynomial Ring in x over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
+Rational Field by Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
+Rational Field by Univariate Polynomial Ring in y over Real Double Field :: ((0, x), x, False, True)
+Rational Field by Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision :: ((0, x), x, False, True)
+Integer Ring 2.0 :: TypeError
+% :: TypeError
+Integer Ring 2.00000000000000 :: TypeError
+% :: TypeError
+Integer Ring 2.00000000000000 :: TypeError
+% :: TypeError
+// :: 0.5*x
+Integer Ring by Univariate Polynomial Ring in x over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
+Integer Ring by Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision :: ((1.00000000000000, 0), 0, True, True)
+Integer Ring by Univariate Polynomial Ring in y over Real Double Field :: ((0, x), x, False, True)
+Integer Ring by Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision :: ((0, x), x, False, True)

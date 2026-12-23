@@ -131,8 +131,12 @@ def normal_form(f, G):
 def standard_basis(F, R):
     """The minimal standard basis of the ideal of F in the localization of R
     at the origin, for R's local term order: monic, by decreasing leading
-    monomial, tails reduced where that ends."""
+    monomial, tails reduced where that ends.  Over Z/n only when each
+    leading coefficient that comes up is a unit (then S-polynomials decide,
+    as over a field); a ZeroDivisionError otherwise."""
     F = [f for f in F if f._d]
+    if R._dom.generic and _m._ring_kind(R._base) != "mod" and not R._base.is_field():
+        raise NotImplementedError("standard bases over %s are not available in sagebrush yet" % (R._base,))
     one = (0,) * R._n
     G, P = [], []
 
@@ -140,11 +144,12 @@ def standard_basis(F, R):
         for i, g in enumerate(G):
             if not _m._is_coprime(g._leading()[0], h._leading()[0]):
                 P.append((R._flat(_m._lcm_e(g._leading()[0], h._leading()[0])), i, len(G)))
-        G.append(_m._monic(h))
+        G.append(h)
 
     for f in F:
         h = normal_form(f, G)
         if h._d:
+            h = _m._monic(h)  # (an error for a leading coefficient that is no unit)
             if h._leading()[0] == one:
                 return [R.one()]
             add(h)
@@ -159,6 +164,7 @@ def standard_basis(F, R):
         t = _m.MPolynomial(R, _times(b, R._dom.one, tuple(x - y for x, y in zip(l, eb))))
         h = normal_form(s - t, G)
         if h._d:
+            h = _m._monic(h)  # (an error for a leading coefficient that is no unit)
             if h._leading()[0] == one:
                 return [R.one()]
             add(h)
@@ -265,6 +271,19 @@ def _int_reduce(d, G, key, tail=True):
     return out
 
 
+def _homogeneous(f):
+    return len({sum(e) for e in f._d}) < 2
+
+
+def _drop_unit(f):
+    """f over ZZ in a local order, without a factor 1 + (smaller terms),
+    where f is one times its leading term (x - x^2 is x times a unit)."""
+    e, c = f._leading()
+    if all(_m._divides_e(e, t) and int(v) % int(c) == 0 for t, v in f._d.items()):
+        return _m.MPolynomial(f._ring, {e: abs(c)})
+    return f
+
+
 def int_basis(F, R):
     """The reduced strong Groebner basis over ZZ of the ideal of F: the
     leading term of every element of the ideal, coefficient included, is a
@@ -284,9 +303,19 @@ def int_basis(F, R):
     import heapq
     from math import gcd
     if not R._order.is_global():
-        raise NotImplementedError("Groebner bases over ZZ in a local term order are not available in sagebrush yet")
+        F = [_drop_unit(f) for f in F if f._d]
+        if any(f._d == {(0,) * R._n: 1} for f in F):
+            return [R.one()]
+        if len({f if f._leading()[1] > 0 else -f for f in F}) == 1:
+            # (the leading term of g f is the product of theirs)
+            return [F[0] if F[0]._leading()[1] > 0 else -F[0]]
+        if not all(_homogeneous(f) for f in F):
+            raise NotImplementedError("bases over ZZ in a local term order are available in sagebrush only for principal and homogeneous ideals")
+        # (a homogeneous ideal: every step below stays in one degree, with
+        # finitely many monomials, so it ends as in a global order)
     key = R._key
     G = {}  # index: (exponents, coefficient, dict)
+    ordered = R._order.is_global()
     done, heap, count = set(), [], [0]
     todo = [{e: int(c) for e, c in f._d.items()} for f in F]
 
@@ -338,7 +367,10 @@ def int_basis(F, R):
         n = count[0]
         count[0] += 1
         for i, u in G.items():
-            heapq.heappush(heap, (key(_m._lcm_e(u[0], e)), i, n, (i, n)))
+            l = _m._lcm_e(u[0], e)
+            # (by degree first in a local order, whose smallest monomials
+            # are those of the highest degree)
+            heapq.heappush(heap, (0 if ordered else sum(l), key(l), i, n, (i, n)))
         G[n] = h
     B = sorted(G.values(), key=lambda t: key(t[0]), reverse=True)
     out = []
@@ -353,6 +385,8 @@ def int_normal_form(f, G):
     """The normal form of f by the strong Groebner basis G over ZZ: 0 exactly
     when f is in the ideal."""
     R = f._ring
+    if not R._order.is_global() and not all(_homogeneous(g) for g in G):
+        raise NotImplementedError("reduction modulo an inhomogeneous ideal over ZZ in a local term order is not available in sagebrush yet")
     T = []
     for g in G:
         e, c = g._leading()

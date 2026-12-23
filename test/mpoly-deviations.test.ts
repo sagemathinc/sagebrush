@@ -40,3 +40,43 @@ print(A.gen(0) == B.gen(0), A.gen(0) == B.gen(1))
 print((QQ['a,b'].gen(0) + ZZ['b,a,c'].gen(2)).parent())
 `), ["refused", "5*x", "False True", "Multivariate Polynomial Ring in b, a, c over Rational Field"]);
 });
+
+// sage-tests/test_mpoly_mixed_rules.deviations.md
+test("ideals over ZZ: membership from GF(7), unique residues, the basis tails", () => {
+  assert.deepEqual(sage(`
+Z.<x,y> = ZZ[]; s = GF(7)["x,y"].gen()
+print([k*s in Z.ideal(2*x) for k in range(7)], s in Z.ideal(1))
+q = Z.quotient([2*x]); u = q.gen()
+print(q(-x) == q(x), hash(q(-x)) == hash(q(x)), -u, Z.ideal(2*x).reduce(-x))
+print(Z.ideal(x + 2, x + 5).groebner_basis())
+print(QQ["x,y"].gen().reduce(Z.ideal(x + 2, x + 5)))
+try: QQ["x,y"].ideal(QQ["x,y"].gen()).groebner_basis(mult_bound=1)
+except NotImplementedError: print("refused")
+`), ["[True, False, False, False, False, False, False] False", "True True xbar -x", "[x - 1, 3]", "0", "refused"]);
+});
+
+test("the order of a joined ring, a univariate denominator, the gcd over a number field", () => {
+  assert.deepEqual(sage(`
+A = PolynomialRing(QQ, "x,y", order="lex"); B = PolynomialRing(ZZ, "x,y,z", order="lex")
+print((A.gen(0) + B.gen(2)).parent().term_order())
+y = QQ["x,y"].gen(1); r = y/QQ["x"].gen(); print(r, r.parent())
+try: y/GF(7)["x"].gen()
+except TypeError: print("TypeError")
+f = QuadraticField(2, "s")["x,y"].gen()*2 + 1; print(f.gcd(f), f.gcd(f)*f.lcm(f) == f*f)
+`), ["Lexicographic term order", "y/x Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field", "TypeError", "x + 1/2 True"]);
+});
+
+test("local bases with a leading coefficient that is no unit, or inhomogeneous over ZZ, and inexact division: refused", () => {
+  assert.deepEqual(sage(`
+def T(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__)
+R.<x,y> = PolynomialRing(Zmod(4), order="neglex")
+for g in (R(2), 2*x, 2 + x):
+    J = R.ideal(g); T(lambda: J.groebner_basis()); T(lambda: J.is_one()); T(lambda: x in J)
+Z.<x,y> = PolynomialRing(ZZ, order="neglex")
+T(lambda: Z.ideal(x^2 + y^3, x*y).groebner_basis()); T(lambda: x in Z.ideal(2 + x))
+x = QQ["x,y"].gen()
+T(lambda: x.divides(RDF(2))); T(lambda: x.lcm(RDF(2))); T(lambda: x.quo_rem(RDF(2))); T(lambda: x // RR(2))
+`), [...Array(9).fill("ZeroDivisionError"), "NotImplementedError", "NotImplementedError", "TypeError", "TypeError", "TypeError", "0.500000000000000*x"]);
+});
