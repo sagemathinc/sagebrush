@@ -2685,7 +2685,11 @@ function findImpl(s: string, sub: any, start: any, end: any, rev: boolean, name:
   sub = AC.strArg(name, "argument 1", sub);
   const [a, b] = clampRange(s, start, end);
   if (b - a < sub.length || a > s.length) return -1;
-  const j = rev ? SP.lastIndexOf(s, sub, b - sub.length) : SP.indexOf(s, sub, a);
+  // (only the asked-for part is searched: a miss there would otherwise read on to the string's end, for each call)
+  const part = b < s.length || (rev && a > 0);
+  const t = part ? s.slice(a, b) : s;
+  let j = rev ? SP.lastIndexOf(t, sub, t.length - sub.length) : SP.indexOf(t, sub, part ? 0 : a);
+  if (part && j >= 0) j += a;
   if (j < a || j + sub.length > b) return -1;
   const p = SP.pairs(s);
   return p === null ? j : SP.cpOf(p, j);

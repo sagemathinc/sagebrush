@@ -443,15 +443,16 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
             last = "item";
             continue;
           }
-          if ((g = at(/\(\?#(?:[^)\\]|\\[^])*\)/y))) {
-            i += g[0].length;
-            last = before;
-            continue;
-          }
           if (p.startsWith("(?#", i)) {
-            // (it never ends: a lone \\ at the pattern's end is refused first)
+            // (by CPython's tokens: an escaped ) doesn't end it; in one that never ends, a lone \ at the pattern's end
+            // is refused first)
             let k = i + 3;
-            while (k < p.length) k += p[k] === "\\" ? 2 : 1;
+            while (k < p.length && p[k] !== ")") k += p[k] === "\\" ? 2 : 1;
+            if (k < p.length) {
+              i = k + 1;
+              last = before;
+              continue;
+            }
             if (k > p.length) perr("bad escape (end of pattern)", p.length - 1);
             perr("missing ), unterminated comment", i);
           }
@@ -862,7 +863,7 @@ const ownBuffer = (repl: any): boolean => {
 // too; the view given back by its release, PyBuffer_Release, when the caller is done with it)
 // (the bytes read from the export's memory when asked, read(): a join acquires every export first and reads them after, so
 // an export whose memory a later one changes is read as it is then, as CPython's join reads its buffers)
-export function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void } {
+export function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void; view: any } {
   const view = O.lookupSpecial(repl, "__buffer__")(repl, flags);
   if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
   const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);
@@ -872,6 +873,7 @@ export function acquireExport(repl: any, flags: number): { read: () => Uint8Arra
   return {
     read: () => b.slice(),
     release: () => releaseExport(repl, view),
+    view,
   };
 }
 function exportBytes(repl: any, flags: number): Uint8Array {

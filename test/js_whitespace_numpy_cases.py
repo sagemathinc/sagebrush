@@ -165,3 +165,20 @@ for text, kw in [("1\n2\n", {"delimiter": [2]}), ("1\n2\n", {"delimiter": [2], "
 # a negative usecols is counted from the end of the first row, for every row
 for text, u in [("1 2\n3 4 5\n", -1), ("1 2\n3 4 5\n", (0, -1)), ("1 2 3\n4 5 6 7\n", (-1, -3)), ("1 2 3\n4 5\n", -1), ("1\n2 3\n", -1)]:
     show("genfromtxt %a usecols=%r" % (text, u), lambda c: gen(text, usecols=u), [32])
+
+# a line end before a comment isn't the line's own; a comment of several characters is cut off first
+for text, kw in [("1\r#c\n2\n", {}), ("1\r#c\n2\n", {"delimiter": ","}), ("1\r//c\n2\n", {"comments": "//"}), ("1\r2//c\n", {"comments": "//"}), ("1//c\r2\n3", {"comments": "//"}),
+                 ("1 #\n2 #c", {}), ("#\r\n1", {}), ("\r#\n1", {})]:
+    show("loadtxt %a %r" % (text, kw), lambda c: load(text, **kw), [32])
+
+# genfromtxt's encoding reads bytes and a path; without it bytes are latin1
+for enc in [None, "bytes", "utf-8", "latin1", "utf-8-sig", "cp1252"]:
+    for data in ["1\u00e92\u00e93\n4\u00e95\u00e96\n".encode(), b"\xef\xbb\xbf1 2\n3 4\n", b"1\xe92\n"]:
+        with open(path, "wb") as f:
+            f.write(data)
+        for name, source in [("path", lambda: path)] * (enc != "bytes") + [("rb", lambda: open(path, "rb")), ("BytesIO", lambda: io.BytesIO(data)), ("list", lambda: data.splitlines(True))]:
+            try:
+                r = np.genfromtxt(source(), delimiter=None if b" " in data else "\u00e9", encoding=enc, converters={0: lambda s: float(len(s))}).tolist()
+            except Exception as e:
+                r = type(e).__name__
+            print("encoding", enc, name, data, r)

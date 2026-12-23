@@ -9379,36 +9379,38 @@ def _gz_bytes(data):
     return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + raw + struct.pack("<II", zlib.crc32(data) & 0xFFFFFFFF, len(data) & 0xFFFFFFFF)
 
 
-def _read_lines(fname):
+def _read_lines(fname, encoding=None):
     """fname's lines, each with its end, where the file itself ends them, as NumPy takes them: an open file's are those
-    its iteration gives (so its own newline setting's), bytes read as latin1; a path's, a .gz one's too, end at \\n,
+    its iteration gives (so its own newline setting's), bytes read by encoding, else as latin1; a path's, a .gz one's too, end at \\n,
     \\r\\n and \\r"""
     if not hasattr(fname, "read"):
-        t = _read_text(fname)
+        t = _read_text(fname, encoding)
         if str(fname).endswith(".gz"):
             t = t.replace("\r\n", "\n").replace("\r", "\n")
     else:
-        t = _read_whole(fname)
+        t = _read_whole(fname, encoding or "latin1")
         if t is None:
             if hasattr(fname, "__iter__"):
-                return [l.decode("latin1") if isinstance(l, bytes) else l for l in fname]
+                return [l.decode(encoding or "latin1") if isinstance(l, bytes) else l for l in fname]
             t = fname.read()
             if isinstance(t, bytes):
-                t = t.decode("latin1")
+                t = t.decode(encoding or "latin1")
     lines = t.split("\n")
     last = lines.pop()
     lines = [l + "\n" for l in lines]
     return lines + [last] if last else lines
 
 
-def _read_whole(f):
+def _read_whole(f, encoding):
     """The rest of an open file read at once, which is faster, where its lines are surely those ended by \\n; else None,
-    the file where it was. Only for io's own classes: a subclass may iterate as it likes"""
-    import io
+    the file where it was. Only for io's own classes and open()'s: a subclass may iterate as it likes"""
+    import io, sys
+    files = sys.modules.get("_pyjs_open")
     kind = type(f)
-    if kind is io.BytesIO or kind is io.BufferedReader:
-        return f.read().decode("latin1")
-    if kind is not io.StringIO and kind is not io.TextIOWrapper:
+    if kind is io.BytesIO or files is not None and kind is files.BinaryFile:
+        # (another encoding is decoded line by line, as NumPy does: \n may not be one byte there, or a mark begin the text)
+        return f.read().decode(encoding) if encoding.lower() in ("latin1", "latin-1", "utf-8", "utf8", "ascii") else None
+    if kind is not io.StringIO and (files is None or kind is not files.TextFile):
         return None
     try:
         at = f.tell()
@@ -9416,14 +9418,14 @@ def _read_whole(f):
         return None  # (not seekable, or its iteration has begun)
     t = f.read()
     # (a text without \r: a StringIO's lines end at \n whatever its newline setting, which its text went through; a
-    # file's do if it looks for every newline (newline None or ""), which its newlines then tells)
-    if "\r" not in t and (kind is io.StringIO or "\n" not in t or f.newlines is not None):
+    # file's do with newline None or "")
+    if "\r" not in t and (kind is io.StringIO or f._nlnone or f._nlempty):
         return t
     f.seek(at)
     return None
 
 
-def _read_text(fname):
+def _read_text(fname, encoding=None):
     if str(fname).endswith(".gz"):
         # every member of the file, as gzip.open reads it (zlib.decompress
         # stops after the first: rows were dropped, the systematic review's
@@ -9437,8 +9439,8 @@ def _read_text(fname):
                 break  # trailing zero padding, which gzip allows
             out, pos = zlib._gzip_member(data, pos)
             parts.append(out)
-        return b"".join(parts).decode()
-    with open(fname) as f:
+        return b"".join(parts).decode(encoding or "utf-8")
+    with open(fname, encoding=encoding) as f:
         return f.read()
 
 
@@ -9516,13 +9518,17 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
     for i, line in enumerate(lines):
         if i < skiprows:
             continue
-        # (the comment first, which ends the line whatever follows it, then the line's one end)
-        if comments:
+        # (a comment ends the line whatever follows it, else its own end does; an end before a comment isn't the
+        # line's, but for a comment of several characters, which NumPy cuts off before it reads the line)
+        cut = False
+        if comments and comments in line:
             line = line.split(comments, 1)[0]
-        if line[-1:] == "\n":
-            line = line[:-1]
-        if line[-1:] == "\r":
-            line = line[:-1]
+            cut = len(comments) == 1
+        if not cut:
+            if line[-1:] == "\n":
+                line = line[:-1]
+            if line[-1:] == "\r":
+                line = line[:-1]
         if "\r" in line or "\n" in line:
             raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
         parts = line.split(delimiter) if line else []
@@ -9617,7 +9623,9 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     skip_footer = skip_footer if skip_footer > 0 else 0
     listed = isinstance(fname, (list, tuple)) or (not hasattr(fname, "read") and not isinstance(fname, (str, bytes)) and hasattr(fname, "__iter__"))
     # the lines, and whether each ended with a newline (\n only, as a file's lines; a list's items are lines as they are)
-    lines = [l.decode("latin1") if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname)
+    if encoding == "bytes":
+        encoding = None
+    lines = [l.decode(encoding or "latin1") if isinstance(l, bytes) else str(l) for l in fname] if listed else _read_lines(fname, encoding)
     nl = [l.endswith("\n") for l in lines]
     lines = [l[:-1] if e else l for l, e in zip(lines, nl)]
     if isinstance(dtype, (list, tuple, dict)):

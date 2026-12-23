@@ -134,3 +134,20 @@ class S(str):
 
 for f in [binascii.a2b_base64, binascii.unhexlify, binascii.hexlify, base64.b64decode, base64.b16decode, base64.b64encode, base64.urlsafe_b64decode]:
     print(f.__name__, r(f, S("4142")), r(f, S("4\xe9")))
+
+
+# the buffer held is the bytearray's own, whoever hands it out: not re-sized meanwhile, and free after
+class Own(bytearray):
+    def __buffer__(self, flags):
+        return super().__buffer__(flags)
+
+
+for f, kw in [(binascii.a2b_base64, "strict_mode"), (binascii.b2a_base64, "newline")]:
+    for make in [Own, bytearray, lambda b: b]:
+        b = bytearray(b"YWJj") if make is not Own else Own(b"YWJj")
+        x = Exporter(b) if make is bytearray else b if make is Own else memoryview(b)
+        print(r(f, x, **{kw: Writes(b)}), bytes(b))
+        if isinstance(x, memoryview):
+            x.release()
+        b.append(1)
+        print(len(b))

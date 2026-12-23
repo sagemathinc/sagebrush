@@ -10727,10 +10727,11 @@ def _group_names(p, freespacing=False):
 def _regex(p, freespacing=False):
     """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
     character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
-    [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253)"""
+    [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253). A name given again, in another
+    alternative, is a plain group, as Python's re takes a name once: tokens are found by number (_group_names)"""
     if "(?<" not in p:
         return p
-    out, i, n = [], 0, len(p)
+    out, i, n, seen = [], 0, len(p), set()
     # (free-spacing mode, from a (?x) or (?x:...) flag group outside a character class on: # starts a comment to the
     # end of the line, Codex final round on #9253; a [(?x] class is three characters, TESTS on #9253; or from the start
     # with regexp's 'freespacing' option, Codex train review on #12160)
@@ -10772,8 +10773,15 @@ def _regex(p, freespacing=False):
             i = j
             continue
         if p.startswith("(?<", i) and not p.startswith("(?<=", i) and not p.startswith("(?<!", i):
-            out.append("(?P<")
-            i += 3
+            j = p.find(">", i)
+            name = p[i + 3:j]
+            if j >= 0 and name in seen:
+                out.append("(")
+                i = j + 1
+            else:
+                seen.add(name)
+                out.append("(?P<")
+                i += 3
             continue
         out.append(c)
         i += 1

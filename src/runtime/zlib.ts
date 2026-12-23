@@ -13,6 +13,10 @@ import * as O from "./ops";
 
 let ZlibError: any;
 
+const viewBytes = (view: any): Uint8Array => {
+  const copy = callObj(getattr(view, "tobytes"), []);
+  return copy.a.subarray(0, copy.n);
+};
 // f with a reader of b's bytes, b's buffer asked for once, held while f runs and released on every path, as CPython's
 // Py_buffer argument (y*, PyBUF_SIMPLE): bytes and bytearray, a memoryview, an array, a Python class's __buffer__
 // (PEP 688).  A str is none (zlib.compress("a") and binascii.hexlify("a") are TypeErrors) but for a decoder, `ascii`,
@@ -26,19 +30,20 @@ function withBuffer<R>(b: any, ascii: boolean, f: (read: () => Uint8Array) => R)
   }
   const own = Ty.pyExporter(b);
   if (!own && b instanceof PyBytes) return withExport(b, () => f(() => b.a.subarray(0, b.n)));
-  let held: { read: () => Uint8Array; release: () => void };
+  let held: { read: () => Uint8Array; release: () => void; view: any };
   try {
-    if (own) held = acquireExport(b, 0);
-    else {
+    if (own) {
+      const x = acquireExport(b, 0);
+      // (read through the view, as the memory is then, even where a write gave its bytearray new storage)
+      held = { ...x, read: () => (x.view.released ? x.read() : viewBytes(x.view)) };
+    } else {
       // (a memoryview with steps is refused, as CPython does, not copied)
       const view = callObj(T.memoryview, [b]);
       if (!O.truth(getattr(view, "c_contiguous"))) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
       held = {
-        read: () => {
-          const copy = callObj(getattr(view, "tobytes"), []);
-          return copy.a.subarray(0, copy.n);
-        },
+        read: () => viewBytes(view),
         release: () => void callObj(getattr(view, "release"), []),
+        view,
       };
     }
   } catch (e) {
@@ -47,7 +52,8 @@ function withBuffer<R>(b: any, ascii: boolean, f: (read: () => Uint8Array) => R)
     throw e;
   }
   try {
-    return f(held.read);
+    // (a view doesn't count as an export of the bytearray it is of (memoryview.ts), which mustn't be re-sized meanwhile)
+    return withExport(getattr(held.view, "obj"), () => f(held.read));
   } finally {
     held.release();
   }

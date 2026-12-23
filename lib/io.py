@@ -483,8 +483,15 @@ class StringIO(TextIOBase):
         v = self._value()
         nl = self._readnl
         if nl == "":
-            i = v.find("\n", self._pos)
-            j = v.find("\r", self._pos, None if i < 0 else i)
+            # (looked for a stretch at a time: a text with only one of the two would be read to its end for each line)
+            a, w = self._pos, 256
+            while True:
+                i = v.find("\n", a, a + w)
+                j = v.find("\r", a, a + w if i < 0 else i)
+                a += w
+                if i >= 0 or j >= 0 or a >= len(v):
+                    break
+                w *= 2
             if j >= 0:
                 i = j + 1 if v.startswith("\n", j + 1) else j
             end = len(v) if i < 0 else i + 1

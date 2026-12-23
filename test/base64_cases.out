@@ -566,3 +566,21 @@ b64decode b'\xe3^6' ValueError: string argument should contain only ASCII charac
 b16decode b'AB' ValueError: string argument should contain only ASCII characters
 b64encode TypeError: a bytes-like object is required, not 'S' TypeError: a bytes-like object is required, not 'S'
 urlsafe_b64decode b'\xe3^6' ValueError: string argument should contain only ASCII characters
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'ebc' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' b'ZWJj'
+5
+BufferError Existing exports of data: object cannot be re-sized
+b'WldKag==' b'ZWJj'
+5

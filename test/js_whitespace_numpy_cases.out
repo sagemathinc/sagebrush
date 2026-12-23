@@ -381,3 +381,80 @@ genfromtxt '1 2\n3 4 5\n' usecols=(0, -1) -> 'float64 [[1.0, 2.0], [3.0, 4.0]]' 
 genfromtxt '1 2 3\n4 5 6 7\n' usecols=(-1, -3) -> 'float64 [[3.0, 1.0], [6.0, 4.0]]' : 0020
 genfromtxt '1 2 3\n4 5\n' usecols=-1 -> 'ValueError Some errors were detected !\n    Line #2 (got 2 columns instead of 1)' : 0020
 genfromtxt '1\n2 3\n' usecols=-1 -> 'float64 [1.0, 2.0]' : 0020
+loadtxt '1\r#c\n2\n' {} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1\r#c\n2\n' {'delimiter': ','} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1\r//c\n2\n' {'comments': '//'} -> 'float64 [1.0, 2.0]' : 0020
+loadtxt '1\r2//c\n' {'comments': '//'} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+loadtxt '1//c\r2\n3' {'comments': '//'} -> 'float64 [1.0, 3.0]' : 0020
+loadtxt '1 #\n2 #c' {} -> 'float64 [1.0, 2.0]' : 0020
+loadtxt '#\r\n1' {} -> 'float64 1.0' : 0020
+loadtxt '\r#\n1' {} -> 'ValueError Found an unquoted embedded newline within a single line of input.  This is currently not supported.' : 0020
+encoding None path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding None rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding None BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding None list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding None path b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding None rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding None BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding None list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding None path b'1\xe92\n' UnicodeDecodeError
+encoding None rb b'1\xe92\n' [1.0, 2.0]
+encoding None BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding None list b'1\xe92\n' [1.0, 2.0]
+encoding bytes rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding bytes BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding bytes list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding bytes rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding bytes BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding bytes list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding bytes rb b'1\xe92\n' [1.0, 2.0]
+encoding bytes BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding bytes list b'1\xe92\n' [1.0, 2.0]
+encoding utf-8 path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8 path b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 rb b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 list b'\xef\xbb\xbf1 2\n3 4\n' [[2.0, 2.0], [1.0, 4.0]]
+encoding utf-8 path b'1\xe92\n' UnicodeDecodeError
+encoding utf-8 rb b'1\xe92\n' UnicodeDecodeError
+encoding utf-8 BytesIO b'1\xe92\n' UnicodeDecodeError
+encoding utf-8 list b'1\xe92\n' UnicodeDecodeError
+encoding latin1 path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding latin1 path b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding latin1 path b'1\xe92\n' [1.0, 2.0]
+encoding latin1 rb b'1\xe92\n' [1.0, 2.0]
+encoding latin1 BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding latin1 list b'1\xe92\n' [1.0, 2.0]
+encoding utf-8-sig path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [[1.0, 2.0, 3.0], [1.0, 5.0, 6.0]]
+encoding utf-8-sig path b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig rb b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig list b'\xef\xbb\xbf1 2\n3 4\n' [[1.0, 2.0], [1.0, 4.0]]
+encoding utf-8-sig path b'1\xe92\n' UnicodeDecodeError
+encoding utf-8-sig rb b'1\xe92\n' UnicodeDecodeError
+encoding utf-8-sig BytesIO b'1\xe92\n' UnicodeDecodeError
+encoding utf-8-sig list b'1\xe92\n' UnicodeDecodeError
+encoding cp1252 path b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 rb b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 BytesIO b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 list b'1\xc3\xa92\xc3\xa93\n4\xc3\xa95\xc3\xa96\n' [7.0, 7.0]
+encoding cp1252 path b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 rb b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 BytesIO b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 list b'\xef\xbb\xbf1 2\n3 4\n' [[4.0, 2.0], [1.0, 4.0]]
+encoding cp1252 path b'1\xe92\n' [1.0, 2.0]
+encoding cp1252 rb b'1\xe92\n' [1.0, 2.0]
+encoding cp1252 BytesIO b'1\xe92\n' [1.0, 2.0]
+encoding cp1252 list b'1\xe92\n' [1.0, 2.0]
