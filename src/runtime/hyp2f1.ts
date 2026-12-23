@@ -329,6 +329,9 @@ function powerTimes(o: number, ol: number, p: number, pl: number, s: number, sl:
   let h = logp(o, ol);
   h = mul(h, L[0], p, pl);
   E += (2 + abs(h)) * PAIR;
+  // expo loses its remainder from about 1e17 on. The value is 0 or infinite long before that: the exponent of the
+  // other factor, a sum of at most TERMS terms, stays far below 1e15.
+  if (abs(h) > 1e15) h = h > 0 ? 1e15 : -1e15, L[0] = 0;
   h = expo(h, L[0]);
   V = mul(h, L[0], s, sl);
   Vl = L[0];

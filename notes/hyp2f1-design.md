@@ -94,6 +94,8 @@ whose size is checked; what a factor loses is lost in the product.
   No other factor or value below 1e-290 (`LOW`) is accepted. 1 - x has to be below 2^990.
 - Pairs: the powers and the gammas carry their exponents apart. For a or b below 1e-60 the gammas at 1 - x are not used, and
   for |c| below 1e-40 neither doubles nor pairs are: the first terms' products would be subnormal and then grow.
+- (1 - x)^p with an exponent p log(1 - x) past 1e15 is taken at 1e15: 0 or infinite either way, where the exponential in
+  pairs could no longer reduce its argument.
 - a = -1 is 1 - b x / c, from factors scaled to [1, 2), rounded once in pairs.
 - Integers: the terms have no exponent to lose, but their error bound is a double. It is kept in units of 2^-1000 of the last
   place, rescaled as it grows, and changes of scale are made in two steps, since the factor alone can be below 2^-1074 where

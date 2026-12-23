@@ -25,6 +25,7 @@ const MUTANTS = [
   ["terms that grow back: the pairs' stop before k0", "if (far <= 2 ** -70 * abs(s)) {\n          TAIL = far;", "if (true) {\n          TAIL = 0;"],
   ["terms that grow back: the integers' stop before k0", "if (T * TW < 1e3 * unit + ed) {", "if (T < 1e3 * unit + ed) {"],
   ["a power taken as a subnormal", "if (p > LOW && p < 1 / LOW) return p;", "return p;"],
+  ["a power with a huge exponent", "if (abs(h) > 1e15) h = h > 0 ? 1e15 : -1e15, L[0] = 0;", ""],
   ["products of small factors", "const pairs = abs(c) >= 1e-40;", "const pairs = true;"],
   ["1 - b x / c in plain doubles", "return linear(b, c, x);", "return 1 - b * x / c;"],
   ["the integers' error lost in a change of scale", "e0 = ldexp(e0, again) + unit;\n        e1 = ldexp(e1, again) + unit;", "e0 = e0 * 2 ** again + unit;\n        e1 = e1 * 2 ** again + unit;"],

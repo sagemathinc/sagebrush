@@ -189,6 +189,18 @@ test("hyp2f1: factors far smaller and larger than the value", () => {
   }
 });
 
+// (1 - x)^p far outside the range of a double: b = c or a = c, and Euler's transformation (c - a = -n). The logarithm
+// of each value is past +-5e15.
+test("hyp2f1: a power with a huge exponent is 0 or infinite", () => {
+  for (const [t, ref] of [
+    [[1.876278893315569e17, 6.29, 6.29, 0.9], Infinity], [[-5.230107250513096e19, 6.85, 6.85, -0.5], Infinity],
+    [[1e31, 1, 1, 0.5], Infinity], [[1e40, 2.5, 2.5, 0.5], Infinity], [[-1e40, 2.5, 2.5, 0.5], 0], [[3, 1e40, 3, -0.5], 0],
+    [[3, -1e89, 3, -0.5], Infinity], [[1e16, 2.5, 2.5, 0.75], Infinity], [[1e16, 2.5, 2.5, -0.75], 0],
+    [[26, 6.18534948433884e17, 18, 0.6295835647597463], Infinity], [[2, 1.4631053840996403e19, 1, 0.2710879154948498], Infinity],
+    [[10.5, 1.3245614609026185e21, 6.5, -0.7811232931660705], 0], [[26.5, 1.9556198378034906e39, 17.5, 0.014958485727611937], Infinity],
+  ] as [[number, number, number, number], number][]) assert.equal(Math.abs(hyp2f1(...t) as number), ref, t.join(", "));
+});
+
 // a polynomial with b = -a at an infinite x: the sign of its last term (SciPy has nan, or the same infinity)
 test("hyp2f1: b = -a at infinity", () => {
   for (const [a, c, up, down] of [[3, -1.5, -1, 1], [3, 0.5, -1, 1], [4, 2.5, 1, 1], [4, -0.5, -1, -1], [5, -2.5, 1, -1]]) {
