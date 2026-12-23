@@ -23,6 +23,7 @@ mistake an attribute.  Rill has no S3 dispatch for a user's own methods yet, so 
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
+from .frames import is_df
 from .marks import INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, user_marked
 
@@ -31,7 +32,7 @@ USER_OK = frozenset((
     "structure", "attr", "attr<-", "attributes", "attributes<-", "class", "class<-", "oldClass", "oldClass<-",
     "unclass", "inherits", "is.object", "print", "length", "typeof", "is.null", "is.list", "is.numeric",
     "is.character", "is.logical", "is.integer", "is.double", "invisible", "list", "names", "is.function",
-    "$", "[[", "[", "c"))
+    "$", "[[", "[", "c", "identity"))
 # the builtins whose default method sees only some of a value's attributes, each with those it sees (R 4.5.3: x[2:3]
 # and x[[2]] keep names, dim and dimnames, c(x, 4) only names; every other attribute and the class are dropped),
 # given the value without the rest
@@ -219,10 +220,50 @@ def structure(sess, call, args):
         if name is None or name == "":
             raise NotSupported("structure() with an unnamed attribute")
         items.append((STRUCTURE_ALIASES.get(name, name), v))
+    if type(x) is RList and any(n == "class" and isinstance(v, RVector) and v.data == ["data.frame"] for n, v in items):
+        return _framed(x, items)
+    if isinstance(x, RVector) and x.type == "integer" and not x.attrs:
+        factor = _factored(x, dict(items)) if len(items) == 2 else None
+        if factor is not None:
+            return factor
     try:
         return _set_all(sess, call, x, items)
     except RError as e:
         raise RError(e.args[0], PLAIN) from None
+
+
+def _framed(x, items):
+    """structure(list(...), class = "data.frame", row.names = ...), as dput() writes a data frame: its columns' names, its
+    class and row names in the order given; c(NA, -n) are the automatic row names 1..n (?.row_names_info)."""
+    from .frames import _auto_rows, _column_ok, _is_time_column
+    given = dict(items)
+    names, rows = given.get("names"), given.get("row.names")
+    if set(given) != {"names", "class", "row.names"} or len(given) != len(items) or \
+            not (isinstance(names, RVector) and names.type == "character" and not names.attrs and None not in names.data
+                 and len(names.data) == len(x.data)) or not isinstance(rows, RVector) or rows.attrs:
+        raise NotSupported("structure() of a data frame with these attributes")
+    n = len(x.data[0].data) if x.data and isinstance(x.data[0], RVector) else None
+    if len(rows.data) == 2 and rows.data[0] is None and rows.type in ("integer", "double") and rows.data[1] is not None \
+            and abs(rows.data[1]) == n:
+        rows = _auto_rows(n)
+    if rows.type not in ("integer", "character") or len(rows.data) != n or None in rows.data or len(set(rows.data)) != n:
+        raise NotSupported("structure() of a data frame with these row names")
+    if not all((_column_ok(c) or _is_time_column(c)) and len(c.data) == n for c in x.data):
+        raise NotSupported("structure() of a data frame with columns of this kind")
+    given["row.names"] = rows
+    return RList(x.data, given)
+
+
+def _factored(x, given):
+    """structure(c(1L, 2L), levels = c("a", "b"), class = "factor"), as dput() writes a factor; None for anything else."""
+    levels, kind = given.get("levels"), given.get("class")
+    if set(given) != {"levels", "class"} or not isinstance(kind, RVector) or \
+            kind.data not in (["factor"], ["ordered", "factor"]):
+        return None
+    if not isinstance(levels, RVector) or levels.type != "character" or levels.attrs or None in levels.data or \
+            len(set(levels.data)) != len(levels.data) or any(c is not None and not 1 <= c <= len(levels.data) for c in x.data):
+        raise NotSupported("structure() of a factor with these levels or codes")
+    return RVector("integer", x.data, given)
 
 
 ATTR_ASSIGN_FORMALS = ("x", "which", "value")
@@ -257,8 +298,15 @@ def attributes(sess, call, args):
         raise NotSupported("attributes() of this kind of value")
     if not attrs:
         return NULL
+    if isinstance(x, RList) and "row.names" in attrs and is_df(x) and _classes(x) == ["data.frame"] and \
+            not user_marked(x):
+        # (in the order R sets them, which each function that makes a data frame keeps: rill-tests/df/)
+        names = list(attrs)
+        with mem.reserve(len(names), "character"):
+            return RList([RVector(v.type, v.data) if k == "row.names" else v for k, v in attrs.items()],
+                         {"names": RVector("character", names)})
     if "row.names" in attrs or any(_rs_class(c) and c != "factor" for c in _classes(x)):
-        # (the order and form R gives a data frame's, a Date's, ... attributes in aren't what Rill keeps)
+        # (the order and form R gives a Date's, ... attributes in aren't what Rill keeps)
         raise NotSupported("attributes() of a %s" % (_classes(x) or ["value with row names"])[0])
     names = list(attrs)
     with mem.reserve(len(names), "character"):

@@ -11,7 +11,7 @@ import math
 from . import mem
 from .eval import PLAIN, NotSupported, RError
 from .factors import is_factor
-from .frames import _column_ok, _is_time_column, nrow_of
+from .frames import _column_ok, _is_time_column, class_last, make_unique, nrow_of
 from .values import NULL, Lang, RList, RVector, sym
 
 
@@ -74,7 +74,7 @@ def _set_column(x, at, name, value, what):
             if at is None:
                 return x
             kept = list(old[:at]) + list(old[at + 1:])
-            return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
+            return class_last(RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept))))
     if not _column_ok(value) and not _is_time_column(value):
         raise NotSupported("%s with this kind of value" % what)
     n, k = nrow_of(x), len(value.data)
@@ -91,7 +91,23 @@ def _set_column(x, at, name, value, what):
         else:
             cols.append(col)
             names.append(name)
-        return RList(cols, dict(x.attrs, names=RVector("character", names)))
+        return class_last(RList(cols, dict(x.attrs, names=RVector("character", names))))
+
+
+def unique_columns(names):
+    """The names of a data frame `[<-` or `[[<-` gave a new column: a repeated one gets .1, .2, ..., the old ones' too.
+    `$<-` and an assignment to a column that is there leave them alone (R 4.5.3)."""
+    if names.count(None) > 1:
+        raise NotSupported("a new column of a data frame with several missing names")
+    return make_unique(names)
+
+
+def _add_column(x, name, value):
+    """x[[name]] <- value, a column x lacks (value NULL: x as it is)."""
+    out = set_column(x, None, name, value, "[[<-")
+    if value is not NULL:
+        out.attrs["names"] = RVector("character", unique_columns(list(out.attrs["names"].data)))
+    return out
 
 
 def double_bracket_assign(sess, x, i, value, call):
@@ -106,16 +122,16 @@ def double_bracket_assign(sess, x, i, value, call):
     old, e = x.attrs["names"].data, i.data[0]
     put = set_column if isinstance(value, RList) else _set_column
     if i.type == "character":
-        return put(x, old.index(e) if e in old else None, e, value, "[[<-")
+        return put(x, old.index(e), e, value, "[[<-") if e in old else _add_column(x, e, value)
     if abs(e) == math.inf or e < 1:
         raise NotSupported("[[<- of a data frame with this subscript")
     k, n = int(e), len(x.data)
     if k <= n:
         return put(x, k - 1, None, value, "[[<-")
     name = "V%d" % k
-    if value is not NULL and (k > n + 1 or name in old):
+    if value is not NULL and k > n + 1:
         raise NotSupported("[[<- of a data frame past the column after its last")
-    return put(x, None, name, value, "[[<-")
+    return _add_column(x, name, value)
 
 
 class ListFrame(RList):
@@ -269,6 +285,8 @@ def apply(sess, name, f, e, args):
         return NULL if at is None else x.data[at]
     if name in ("$<-", "[[<-") and n == 3:
         at, new = _where(x, args[1][1])
+        if at is None and name == "[[<-":
+            return _add_column(x, new, args[2][1])
         return set_column(x, at, new, args[2][1], name)
     if name in ("[", "head", "tail"):
         return _rows(sess, f, e, x, (args[0][0], args[1:]))

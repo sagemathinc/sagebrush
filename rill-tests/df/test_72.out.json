@@ -1,0 +1,595 @@
+{
+ "cases": [
+  {
+   "id": "frame-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 a  1 4\n5 b NA 5\n6 a  3 6\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 a  1 4\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 z  9 7\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 q  0 1\n                mpg cyl disp\nMazda RX4      21.0   6  160\nMazda RX4 Wag  21.0   6  160\nDatsun 710     22.8   4  108\nMazda RX41     21.0   6  160\nMazda RX4 Wag1 21.0   6  160\nDatsun 7101    22.8   4  108\n               mpg cyl disp\nMazda RX4     21.0   6  160\nMazda RX4 Wag 21.0   6  160\nDatsun 710    22.8   4  108\nnew            1.0   2    3\n"
+  },
+  {
+   "id": "frame-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               mpg cyl disp\nMazda RX4     21.0   6  160\nMazda RX4 Wag 21.0   6  160\nDatsun 710    22.8   4  108\nnew           21.0   6  160\n  k          d     l\n1 u 2024-01-01  TRUE\n2 v 2024-01-02    NA\n3 u 2024-01-03 FALSE\n4 u 2024-01-01  TRUE\n5 v 2024-01-02    NA\n6 u 2024-01-03 FALSE\n  k          d     l\n1 u 2024-01-01  TRUE\n2 v 2024-01-02    NA\n3 u 2024-01-03 FALSE\n4 w 2025-05-05    NA\n     k          d     l\n1    u 2024-01-01  TRUE\n2    v 2024-01-02    NA\n3    u 2024-01-03 FALSE\n4 <NA>       <NA>    NA\n  g    x   n\n1 a    1 4.0\n2 b <NA> 5.0\n3 a    3 6.0\n4 1    s 2.5\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n"
+  },
+  {
+   "id": "frame-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n  g  x n\n7 a  1 4\n8 b NA 5\n9 a  3 6\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 a  1 4\n5 b NA 5\n6 a  3 6\n"
+  },
+  {
+   "id": "frame-4",
+   "status": 1,
+   "stderr": "Error: numbers of columns of arguments do not match\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "frame-5",
+   "status": 1,
+   "stderr": "Error: names do not match previous names\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "frame-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  i sq\n1 1  1\n2 2  4\n3 3  9\n  x\na 1\nb 2\n    x\na.1 1\na.2 2\nb   2\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 1  2 3\n  g    x n\n1 a    1 4\n2 b <NA> 5\n3 a    3 6\n4 a    2 3\n'data.frame':\t6 obs. of  3 variables:\n $ g: chr  \"a\" \"b\" \"a\" \"a\" ...\n $ x: num  1 NA 3 1 NA 3\n $ n: int  4 5 6 4 5 6\n"
+  },
+  {
+   "id": "frame-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"factor\"\n[1] \"u\" \"v\" \"w\"\n[1] \"Mazda RX4\"      \"Mazda RX4 Wag\"  \"Datsun 710\"     \"Mazda RX41\"    \n[5] \"Mazda RX4 Wag1\" \"Datsun 7101\"   \n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 a  1 4\n5 b NA 5\n6 a  3 6\n[1] \"a\" \"b\" \"a\" \"a\" \"b\" \"a\"\n  g  x n z\n1 a  1 4 7\n2 b NA 5 8\n3 a  3 6 9\n"
+  },
+  {
+   "id": "frame-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n g  x n\n1 a  1 4 a  1 4\n2 b NA 5 b NA 5\n3 a  3 6 a  3 6\n  g  x n 1:3\n1 a  1 4   1\n2 b NA 5   2\n3 a  3 6   3\n  g  x n a\n1 a  1 4 1\n2 b NA 5 1\n3 a  3 6 1\n  g  x n k          d     l\n1 a  1 4 u 2024-01-01  TRUE\n2 b NA 5 v 2024-01-02    NA\n3 a  3 6 u 2024-01-03 FALSE\n  1:3 g  x n\n1   1 a  1 4\n2   2 b NA 5\n3   3 a  3 6\n  a g  x n\n1 1 a  1 4\n2 2 b NA 5\n3 3 a  3 6\n"
+  },
+  {
+   "id": "frame-9",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 3, 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "frame-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\n1 1 4\n2 2 5\n3 3 6\n  g  x n 1 2\n1 a  1 4 1 4\n2 b NA 5 2 5\n3 a  3 6 3 6\n  g  x n p q\n1 a  1 4 1 4\n2 b NA 5 2 5\n3 a  3 6 3 6\n               mpg cyl disp z\nMazda RX4     21.0   6  160 1\nMazda RX4 Wag 21.0   6  160 2\nDatsun 710    22.8   4  108 3\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n  g  x n new other\n1 a  1 4   a  TRUE\n2 b NA 5   b  TRUE\n3 a  3 6   c  TRUE\n"
+  },
+  {
+   "id": "frame-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n z\n1 a  1 4 1\n2 b NA 5 2\n3 a  3 6 3\n"
+  },
+  {
+   "id": "frame-12",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 3, 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "frame-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n df$x * 2\n1 a  1 4        2\n2 b NA 5       NA\n3 a  3 6        6\n[1] a b a\nLevels: a b\n  a b\n1 1 1\n3 2 3\n[1] FALSE  TRUE FALSE\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n[1] FALSE FALSE FALSE  TRUE  TRUE  TRUE\n"
+  },
+  {
+   "id": "frame-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n                  cyl gear\nMazda RX4           6    4\nDatsun 710          4    4\nHornet 4 Drive      6    3\nHornet Sportabout   8    3\nToyota Corona       4    3\nPorsche 914-2       4    5\nFord Pantera L      8    5\nFerrari Dino        6    5\n[1] \"a\" \"b\"\n  g\n1 a\n2 b\n[1] 4\n[1] 0\n"
+  },
+  {
+   "id": "frame-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k          d     l\n1 u 2024-01-01  TRUE\n2 v 2024-01-02    NA\n3 u 2024-01-03 FALSE\n[1]  TRUE  TRUE  TRUE FALSE FALSE FALSE\n    a    b\n1  NA   NA\n2  NA <NA>\n3 NaN <NA>\n[1] FALSE FALSE\n[1] FALSE  TRUE\nlogical(0)\n"
+  },
+  {
+   "id": "frame-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] g x n\n<0 rows> (or 0-length row.names)\n         g     x     n\n[1,] FALSE FALSE FALSE\n[2,] FALSE  TRUE FALSE\n[3,] FALSE FALSE FALSE\n                mpg   cyl  disp\nMazda RX4     FALSE FALSE FALSE\nMazda RX4 Wag FALSE FALSE FALSE\nDatsun 710    FALSE FALSE FALSE\n         k     d     l\n[1,] FALSE FALSE FALSE\n[2,] FALSE FALSE  TRUE\n[3,] FALSE FALSE FALSE\n[1] 1\ng x n \n0 1 0 \n"
+  },
+  {
+   "id": "frame-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     g x n\n[1] TRUE\n[1] 5\n[1] FALSE  TRUE FALSE\n[1]  TRUE FALSE  TRUE\n[1]  TRUE FALSE  TRUE\n"
+  },
+  {
+   "id": "frame-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x n\n1 a 1 4\n3 a 3 6\n[1]  TRUE FALSE  TRUE\n[1]  TRUE FALSE  TRUE\n[1] 1\n  g x n\n1 a 1 4\n3 a 3 6\n  k          d     l\n1 u 2024-01-01  TRUE\n3 u 2024-01-03 FALSE\n"
+  },
+  {
+   "id": "frame-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               mpg cyl disp\nMazda RX4     21.0   6  160\nMazda RX4 Wag 21.0   6  160\nDatsun 710    22.8   4  108\n[1] 111\n[1] 1 3\n'data.frame':\t2 obs. of  3 variables:\n $ g: chr  \"a\" \"a\"\n $ x: num  1 3\n $ n: int  4 6\n - attr(*, \"na.action\")= 'omit' Named int 2\n  ..- attr(*, \"names\")= chr \"2\"\n  [,1] [,2]\na    1    2\nb    3    4\n  [,1] [,2] [,3]\ng \"a\"  \"b\"  \"a\" \nx \" 1\" NA   \" 3\"\nn \"4\"  \"5\"  \"6\" \n"
+  },
+  {
+   "id": "frame-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Mazda RX4 Mazda RX4 Wag Datsun 710\nmpg         21            21       22.8\ncyl          6             6        4.0\ndisp       160           160      108.0\n  [,1]  [,2] \na \"1.5\" \"2.0\"\nb \"x\"   \"yy\" \n  [,1]         [,2]         [,3]        \nk \"u\"          \"v\"          \"u\"         \nd \"2024-01-01\" \"2024-01-02\" \"2024-01-03\"\nl \"TRUE\"       NA           \"FALSE\"     \n[1] 3 3\n  [,1] [,2] [,3]\nx    1   NA    3\n     g   x    n  \n[1,] \"a\" \" 1\" \"4\"\n[2,] \"b\" NA   \"5\"\n[3,] \"a\" \" 3\" \"6\"\n"
+  },
+  {
+   "id": "frame-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               mpg cyl disp\nMazda RX4     21.0   6  160\nMazda RX4 Wag 21.0   6  160\nDatsun 710    22.8   4  108\n      x n\n[1,]  1 4\n[2,] NA 5\n[3,]  3 6\n     k   d            l      \n[1,] \"u\" \"2024-01-01\" \"TRUE\" \n[2,] \"v\" \"2024-01-02\" NA     \n[3,] \"u\" \"2024-01-03\" \"FALSE\"\n         a\n[1,]  TRUE\n[2,] FALSE\n     a      b  \n[1,] \" 1.5\" \"x\"\n[2,] \"10.0\" NA \n     g  x n\n[1,] 1  1 4\n[2,] 2 NA 5\n[3,] 1  3 6\n"
+  },
+  {
+   "id": "frame-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n  y\n1 a  1 4  2\n2 b NA 5 NA\n3 a  3 6  6\n"
+  },
+  {
+   "id": "frame-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n  r  q\n1 a  1 4  3  2\n2 b NA 5 NA NA\n3 a  3 6  7  6\n"
+  },
+  {
+   "id": "frame-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x n        m\n1 a 1 4 1.333333\n2 b 0 5 1.333333\n3 a 3 6 1.333333\n"
+  },
+  {
+   "id": "frame-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x n\n1  1 4\n2 NA 5\n3  3 6\n"
+  },
+  {
+   "id": "frame-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "               mpg cyl disp   r\nMazda RX4     21.0   6  160 3.5\nMazda RX4 Wag 21.0   6  160 3.5\nDatsun 710    22.8   4  108 5.7\n"
+  },
+  {
+   "id": "frame-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g n\n1 a 4\n2 b 5\n3 a 6\n          g           x           n \n\"character\"   \"numeric\"   \"integer\" \n        k         d         l \n \"factor\"    \"Date\" \"logical\" \n    g     x     n \nFALSE  TRUE  TRUE \n       mpg        cyl       disp \n 21.600000   5.333333 142.666667 \ng x n \n2 3 3 \n"
+  },
+  {
+   "id": "frame-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n\n1 a  1 4\n2 b 10 5\n3 a  3 6\n  g  x n\n1 a  1 4\n2 b 10 5\n3 a  3 6\n   g  x n\n1 zz  1 4\n2  b 10 5\n3  a  3 6\n   g  x   n\n1 zz  1 4.0\n2  b 10 1.5\n3  a  3 6.0\n"
+  },
+  {
+   "id": "frame-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x n\n1 a 1 4\n2 b 5 5\n3 a 3 6\n  g x n\n1 a 1 0\n2 b 5 5\n3 a 3 0\n  g x n\n1 a 1 0\n2 b 5 5\n3 a 3 0\n"
+  },
+  {
+   "id": "frame-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 n  1 2\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 n  1 2\n5 m  2 3\n"
+  },
+  {
+   "id": "frame-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n   new\n1 a  1 4 FALSE\n2 b NA 5    NA\n3 a  3 6  TRUE\n  g  x n   new p q\n1 a  1 4 FALSE 1 z\n2 b NA 5    NA 2 z\n3 a  3 6  TRUE 3 z\n  g n   new p q\n1 a 4 FALSE 1 z\n2 b 5    NA 2 z\n3 a 6  TRUE 3 z\n  g n   new p q r\n1 a 4 FALSE 1 z 1\n2 b 5    NA 2 z 1\n3 a 6  TRUE 3 z 1\n"
+  },
+  {
+   "id": "frame-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x n\n[1,] 1 4\n[2,] 3 6\n$g\n[1] \"character\"\n\n$x\n[1] \"numeric\"\n\n$n\n[1] \"integer\"\n\n  mpg   cyl  disp \n 64.8  16.0 428.0 \n[1] \"numeric\"\n  g  x n\n3 a  3 6\n1 a  1 4\n2 b NA 5\n  g  x n\n3 a  3 6\n1 a  1 4\n2 b NA 5\n  g  x n\n3 a  3 6\n2 b NA 5\n1 a  1 4\n[1] g x n\n<0 rows> (or 0-length row.names)\n  g  x n\n2 b NA 5\n3 a  3 6\n[1] 3\n[1] \"a\" \"b\" \"a\"\n  g\n1 a\n2 b\n3 a\n[1] 4 5 6\n[1] 5\ndf$g: a\n[1] 4\n------------------------------------------------------------ \ndf$g: b\n[1] NA\n"
+  },
+  {
+   "id": "frame-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "df$g: a\n[1] 2\n------------------------------------------------------------ \ndf$g: b\n[1] 1\ndf$g: a\n[1] 5\n------------------------------------------------------------ \ndf$g: b\n[1] 5\n  values ind\n1      1   a\n2      2   a\n3      3   b\n  values  ind\n1   21.0  mpg\n2   21.0  mpg\n3   22.8  mpg\n4    6.0  cyl\n5    6.0  cyl\n6    4.0  cyl\n7  160.0 disp\n8  160.0 disp\n9  108.0 disp\n  a b\n1 1 3\n2 2 4\n  a b\n1 1 x\n2 2 x\n3 1 y\n4 2 y\n"
+  },
+  {
+   "id": "frame-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Var1 Var2\n1    1    3\n2    2    3\n3    1    4\n4    2    4\n[1] 12\n'data.frame':\t4 obs. of  2 variables:\n $ a: int  1 2 1 2\n $ b: chr  \"x\" \"x\" \"y\" \"y\"\n - attr(*, \"out.attrs\")=List of 2\n  ..$ dim     : Named int [1:2] 2 2\n  .. ..- attr(*, \"names\")= chr [1:2] \"a\" \"b\"\n  ..$ dimnames:List of 2\n  .. ..$ a: chr [1:2] \"a=1\" \"a=2\"\n  .. ..$ b: chr [1:2] \"b=x\" \"b=y\"\n  p    q\n1 1 TRUE\n2 2 TRUE\n  g x n w\n1 a 1 4 1\n2 a 3 6 1\n  g  x  n  w\n1 a  1  4  1\n2 a  3  6  1\n3 b NA  5 NA\n4 c NA NA  2\n"
+  },
+  {
+   "id": "frame-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g xx n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n  g xx nn\n1 a  1  4\n2 b NA  5\n3 a  3  6\n   g xx nn\nr1 a  1  4\nr2 b NA  5\nr3 a  3  6\n   g xx nn\nr2 b NA  5\n[[1]]\n[1] \"r1\" \"r2\" \"r3\"\n\n[[2]]\n[1] \"g\"  \"xx\" \"nn\"\n\n  g xx nn\n1 a  1  4\n2 b NA  5\n3 a  3  6\n"
+  },
+  {
+   "id": "frame-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x n w\n1 a  1 4 1\n2 a  3 6 1\n3 b NA 5 2\n  g x.x n x.y\n1 a   1 4   9\n2 a   3 6   9\n  g  x n\n1 a  1 4\n2 b NA 5\n  g x n\n3 a 3 6\n  g  x n\n1 a  1 4\n2 b NA 5\n  g  x n\n2 b NA 5\n3 a  3 6\n"
+  },
+  {
+   "id": "frame-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n              mpg cyl disp\nMazda RX4      21   6  160\nMazda RX4 Wag  21   6  160\n[1] 3 3\n[1] 3\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "frame-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n      g                   x             n      \n Length:3           Min.   :1.0   Min.   :4.0  \n Class :character   1st Qu.:1.5   1st Qu.:4.5  \n Mode  :character   Median :2.0   Median :5.0  \n                    Mean   :2.0   Mean   :5.0  \n                    3rd Qu.:2.5   3rd Qu.:5.5  \n                    Max.   :3.0   Max.   :6.0  \n                    NA's   :1                  \n k           d                  l          \n u:2   Min.   :2024-01-01   Mode :logical  \n v:1   1st Qu.:2024-01-01   FALSE:1        \n       Median :2024-01-02   TRUE :1        \n       Mean   :2024-01-02   NA's :1        \n       3rd Qu.:2024-01-02                  \n       Max.   :2024-01-03                  \n      mpg            cyl             disp      \n Min.   :21.0   Min.   :4.000   Min.   :108.0  \n 1st Qu.:21.0   1st Qu.:5.000   1st Qu.:134.0  \n Median :21.0   Median :6.000   Median :160.0  \n Mean   :21.6   Mean   :5.333   Mean   :142.7  \n 3rd Qu.:21.9   3rd Qu.:6.000   3rd Qu.:160.0  \n Max.   :22.8   Max.   :6.000   Max.   :160.0  \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.0     1.5     2.0     2.0     2.5     3.0       1 \n"
+  },
+  {
+   "id": "frame-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "u v \n2 1 \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2024-01-01\" \"2024-01-01\" \"2024-01-02\" \"2024-01-02\" \"2024-01-02\" \"2024-01-03\" \n   Mode   FALSE    TRUE    NA's \nlogical       1       1       1 \n   Length     Class      Mode \n        3 character character \n         g     x     n\n[1,] FALSE  TRUE FALSE\n[2,] FALSE    NA FALSE\n[3,] FALSE FALSE FALSE\n         x    n\n[1,] FALSE TRUE\n[2,]    NA TRUE\n[3,]  TRUE TRUE\n"
+  },
+  {
+   "id": "frame-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x  n\n1  2  8\n2 NA 10\n3  6 12\n   x  n\n1 -1 -4\n2 NA -5\n3 -3 -6\n   x  n\n1  2  8\n2 NA 10\n3  6 12\n         a\n[1,] FALSE\n[2,]  TRUE\n               mpg cyl disp\nMazda RX4     10.5   3   80\nMazda RX4 Wag 10.5   3   80\nDatsun 710    11.4   2   54\n               mpg  cyl disp\nMazda RX4     TRUE TRUE TRUE\nMazda RX4 Wag TRUE TRUE TRUE\nDatsun 710    TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "frame-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x n\n1  2 5\n2 NA 7\n3  6 9\n                   mpg     cyl     disp\nMazda RX4     4.582576 2.44949 12.64911\nMazda RX4 Wag 4.582576 2.44949 12.64911\nDatsun 710    4.774935 2.00000 10.39230\n              mpg cyl disp\nMazda RX4     7.0 2.0 53.3\nMazda RX4 Wag 7.0 2.0 53.3\nDatsun 710    7.6 1.3 36.0\n  a\n1 1\n  a\n1 1\n[1] 19\n"
+  },
+  {
+   "id": "frame-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 160\n[1]   4 160\n    Mazda RX4 Mazda RX4 Wag    Datsun 710 \n        187.0         187.0         134.8 \n    Mazda RX4 Mazda RX4 Wag    Datsun 710 \n     62.33333      62.33333      44.93333 \n       mpg        cyl       disp \n 21.600000   5.333333 142.666667 \n n \n15 \n"
+  },
+  {
+   "id": "frame-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Mazda RX4 Mazda RX4 Wag    Datsun 710 \n        187.0         187.0         134.8 \n  mpg   cyl  disp \n 22.8   6.0 160.0 \n[1] \"a- 1-4\" \"b-NA-5\" \"a- 3-6\"\n[1] 56.53333\n            mpg        cyl       disp\nmpg   1.0000000 -0.8521620 -0.8475514\ncyl  -0.8521620  1.0000000  0.9020329\ndisp -0.8475514  0.9020329  1.0000000\n g1  g2  g3  x1  x2  x3  n1  n2  n3 \n\"a\" \"b\" \"a\" \"1\"  NA \"3\" \"4\" \"5\" \"6\" \n"
+  },
+  {
+   "id": "frame-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": " mpg1  mpg2  mpg3  cyl1  cyl2  cyl3 disp1 disp2 disp3 \n 21.0  21.0  22.8   6.0   6.0   4.0 160.0 160.0 108.0 \n$g\n[1] \"a\" \"b\" \"a\"\n\n$x\n[1]  1 NA  3\n\n$n\n[1] 4 5 6\n\n  V1 V2\n1  1  3\n2  2  4\n  a b\n1 1 x\n  1:3\n1   1\n2   2\n3   3\n  Var1 Freq\n1    a    2\n2    b    1\n"
+  },
+  {
+   "id": "frame-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n  g  x  y\n1 a  1  2\n2 b NA NA\n3 a  3  6\n  g n\n2 b 5\n3 a 6\n  g x n\n3 a 3 6\n   x n\n1  1 4\n2 NA 5\n3  3 6\n  x\n3 3\n"
+  },
+  {
+   "id": "frame-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] \"list\"\n[1] \"data.frame\"\n$names\n[1] \"g\" \"x\" \"n\"\n\n$class\n[1] \"data.frame\"\n\n$row.names\n[1] 1 2 3\n\n[1] TRUE\n"
+  },
+  {
+   "id": "frame-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n  [,1]\na   10\nb    5\n  g  n\n1 a 10\n2 b  5\n  Group.1  x\n1       a 10\n2       b  5\n  g x n\n1 a 2 5\n"
+  },
+  {
+   "id": "frame-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x n\n1 a 2 5\n  grp   x n\n1   a   2 5\n2   b NaN 5\n  g  x n\n1 a  1 4\n2 b NA 5\n3 a  3 6\n4 a  1 4\n5 b NA 5\n6 a  3 6\n  g  x n\n1 a  1 4\n2 a  1 6\n3 a  3 4\n4 a  3 6\n5 b NA 5\n    a     b     a \n\"a 4\" \"b 5\" \"a 6\" \n  x y\n1 1 a\n2 2 b\n3 3 a\n4 4 b\n"
+  },
+  {
+   "id": "frame-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a a.1\n1 1   3\n2 2   4\n  a a\n1 1 3\n2 2 4\n  my.col\n1      1\n  my col\n1      1\ndata frame with 0 columns and 0 rows\n[1] a\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "frame-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\np 1\nq 2\n"
+  },
+  {
+   "id": "rbind-names-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(mk, mk) [1] \"p\"  \"q\"  \"p1\" \"q1\"\nr(mk, au) [1] \"p\" \"q\" \"1\" \"2\"\nr(mk, a1) [1] \"p\" \"q\" \"1\"\nr(mk, su) [1] \"p\" \"q\" \"5\" \"6\"\nr(mk, s1) [1] \"p\" \"q\" \"2\"\nr(mk, m1) [1] \"p\"  \"q\"  \"p1\"\nr(mk, z) [1] \"p\" \"q\"\nr(mk, list(7L)) [1] \"p\" \"q\" \"1\"\nr(mk, 8L) [1] \"p\" \"q\" \"3\"\nr(mk, list(1:2)) [1] \"p\" \"q\" \"1\" \"2\"\nr(au, mk) [1] \"1\" \"2\" \"p\" \"q\"\nr(au, au) [1] 1 2 3 4\nr(au, a1) [1] 1 2 3\nr(au, su) [1] 1 2 5 6\nr(au, s1) [1] \"1\"  \"2\"  \"21\"\nr(au, m1) [1] \"1\" \"2\" \"p\"\nr(au, z) [1] 1 2\nr(au, list(7L)) [1] 1 2 3\nr(au, 8L) [1] 1 2 3\nr(au, list(1:2)) [1] 1 2 3 4\nr(a1, mk) [1] \"1\" \"p\" \"q\"\nr(a1, au) [1] 1 2 3\nr(a1, a1) [1] 1 2\nr(a1, su) [1] 1 5 6\nr(a1, s1) [1] 1 2\nr(a1, m1) [1] \"1\" \"p\"\nr(a1, z) [1] 1\nr(a1, list(7L)) [1] 1 2\nr(a1, 8L) [1] 1 2\nr(a1, list(1:2)) [1] 1 2 3\nr(su, mk) [1] \"5\" \"6\" \"p\" \"q\"\nr(su, au) [1] 5 6 1 2\nr(su, a1) [1] 5 6 1\nr(su, su) [1] \"5\"  \"6\"  \"51\" \"61\"\nr(su, s1) [1] 5 6 2\nr(su, m1) [1] \"5\" \"6\" \"p\"\nr(su, z) [1] 5 6\nr(su, list(7L)) [1] 5 6 1\nr(su, 8L) [1] 5 6 3\nr(su, list(1:2)) [1] 5 6 1 2\nr(s1, mk) [1] \"2\" \"p\" \"q\"\nr(s1, au) [1] \"2\"  \"1\"  \"21\"\nr(s1, a1) [1] 2 1\nr(s1, su) [1] 2 5 6\nr(s1, s1) [1] \"2\"  \"21\"\nr(s1, m1) [1] \"2\" \"p\"\nr(s1, z) [1] 2\nr(s1, list(7L)) [1] 2 1\nr(s1, 8L) [1] \"2\"  \"21\"\nr(s1, list(1:2)) [1] \"2\"  \"1\"  \"21\"\nr(m1, mk) [1] \"p\"  \"p1\" \"q\" \nr(m1, au) [1] \"p\" \"1\" \"2\"\nr(m1, a1) [1] \"p\" \"1\"\nr(m1, su) [1] \"p\" \"5\" \"6\"\nr(m1, s1) [1] \"p\" \"2\"\nr(m1, m1) [1] \"p\"  \"p1\"\nr(m1, z) [1] \"p\"\nr(m1, list(7L)) [1] \"p\" \"1\"\nr(m1, 8L) [1] \"p\" \"2\"\nr(m1, list(1:2)) [1] \"p\" \"1\" \"2\"\n"
+  },
+  {
+   "id": "rbind-names-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(z, mk) [1] \"p\" \"q\"\nr(z, au) [1] 1 2\nr(z, a1) [1] 1\nr(z, su) [1] 5 6\nr(z, s1) [1] 2\nr(z, m1) [1] \"p\"\nr(z, z) integer(0)\nr(z, list(7L)) [1] 1\nr(z, 8L) [1] 1\nr(z, list(1:2)) [1] 1 2\nr(list(7L), mk) [1] \"1\" \"p\" \"q\"\nr(list(7L), au) [1] 1 2 3\nr(list(7L), a1) [1] 1 2\nr(list(7L), su) [1] 1 5 6\nr(list(7L), s1) [1] 1 2\nr(list(7L), m1) [1] \"1\" \"p\"\nr(list(7L), z) [1] 1\nr(8L, mk) [1] \"1\" \"p\" \"q\"\nr(8L, au) [1] 1 2 3\nr(8L, a1) [1] 1 2\nr(8L, su) [1] 1 5 6\nr(8L, s1) [1] 1 2\nr(8L, m1) [1] \"1\" \"p\"\nr(8L, z) [1] 1\nr(list(1:2), mk) [1] \"1\" \"2\" \"p\" \"q\"\nr(list(1:2), au) [1] 1 2 3 4\nr(list(1:2), a1) [1] 1 2 3\nr(list(1:2), su) [1] 1 2 5 6\nr(list(1:2), s1) [1] \"1\"  \"2\"  \"21\"\nr(list(1:2), m1) [1] \"1\" \"2\" \"p\"\nr(list(1:2), z) [1] 1 2\nr(mk, mk, mk) [1] \"p\"  \"q\"  \"p1\" \"q1\" \"p2\" \"q2\"\nr(mk, mk, au) [1] \"p\"  \"q\"  \"p1\" \"q1\" \"1\"  \"2\" \nr(mk, mk, su) [1] \"p\"  \"q\"  \"p1\" \"q1\" \"5\"  \"6\" \nr(mk, mk, m1) [1] \"p\"  \"q\"  \"p1\" \"q1\" \"p2\"\nr(mk, mk, list(7L)) [1] \"p\"  \"q\"  \"p1\" \"q1\" \"1\" \nr(mk, mk, 8L) [1] \"p\"  \"q\"  \"p1\" \"q1\" \"5\" \nr(mk, mk, list(1:2)) [1] \"p\"  \"q\"  \"p1\" \"q1\" \"1\"  \"2\" \nr(mk, au, mk) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"p1\" \"q1\"\nr(mk, au, au) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"11\" \"21\"\nr(mk, au, su) [1] \"p\" \"q\" \"1\" \"2\" \"5\" \"6\"\nr(mk, au, m1) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"p1\"\nr(mk, au, list(7L)) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"11\"\nr(mk, au, 8L) [1] \"p\" \"q\" \"1\" \"2\" \"5\"\nr(mk, au, list(1:2)) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"11\" \"21\"\nr(mk, su, mk) [1] \"p\"  \"q\"  \"5\"  \"6\"  \"p1\" \"q1\"\nr(mk, su, au) [1] \"p\" \"q\" \"5\" \"6\" \"1\" \"2\"\nr(mk, su, su) [1] \"p\"  \"q\"  \"5\"  \"6\"  \"51\" \"61\"\nr(mk, su, m1) [1] \"p\"  \"q\"  \"5\"  \"6\"  \"p1\"\nr(mk, su, list(7L)) [1] \"p\" \"q\" \"5\" \"6\" \"1\"\nr(mk, su, 8L) [1] \"p\"  \"q\"  \"5\"  \"6\"  \"51\"\nr(mk, su, list(1:2)) [1] \"p\" \"q\" \"5\" \"6\" \"1\" \"2\"\nr(mk, m1, mk) [1] \"p\"  \"q\"  \"p1\" \"p2\" \"q1\"\nr(mk, m1, au) [1] \"p\"  \"q\"  \"p1\" \"1\"  \"2\" \nr(mk, m1, su) [1] \"p\"  \"q\"  \"p1\" \"5\"  \"6\" \nr(mk, m1, m1) [1] \"p\"  \"q\"  \"p1\" \"p2\"\nr(mk, m1, list(7L)) [1] \"p\"  \"q\"  \"p1\" \"1\" \nr(mk, m1, 8L) [1] \"p\"  \"q\"  \"p1\" \"4\" \nr(mk, m1, list(1:2)) [1] \"p\"  \"q\"  \"p1\" \"1\"  \"2\" \nr(mk, list(7L), mk) [1] \"p\"  \"q\"  \"1\"  \"p1\" \"q1\"\n"
+  },
+  {
+   "id": "rbind-names-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(mk, list(7L), au) [1] \"p\"  \"q\"  \"1\"  \"11\" \"2\" \nr(mk, list(7L), su) [1] \"p\" \"q\" \"1\" \"5\" \"6\"\nr(mk, list(7L), m1) [1] \"p\"  \"q\"  \"1\"  \"p1\"\nr(mk, list(7L), list(7L)) [1] \"p\"  \"q\"  \"1\"  \"11\"\nr(mk, list(7L), 8L) [1] \"p\" \"q\" \"1\" \"4\"\nr(mk, list(7L), list(1:2)) [1] \"p\"  \"q\"  \"1\"  \"11\" \"2\" \nr(mk, 8L, mk) [1] \"p\"  \"q\"  \"3\"  \"p1\" \"q1\"\nr(mk, 8L, au) [1] \"p\" \"q\" \"3\" \"1\" \"2\"\nr(mk, 8L, su) [1] \"p\" \"q\" \"3\" \"5\" \"6\"\nr(mk, 8L, m1) [1] \"p\"  \"q\"  \"3\"  \"p1\"\nr(mk, 8L, list(7L)) [1] \"p\" \"q\" \"3\" \"1\"\nr(mk, 8L, 8L) [1] \"p\" \"q\" \"3\" \"4\"\nr(mk, 8L, list(1:2)) [1] \"p\" \"q\" \"3\" \"1\" \"2\"\nr(mk, list(1:2), mk) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"p1\" \"q1\"\nr(mk, list(1:2), au) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"11\" \"21\"\nr(mk, list(1:2), su) [1] \"p\" \"q\" \"1\" \"2\" \"5\" \"6\"\nr(mk, list(1:2), m1) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"p1\"\nr(mk, list(1:2), list(7L)) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"11\"\nr(mk, list(1:2), 8L) [1] \"p\" \"q\" \"1\" \"2\" \"5\"\nr(mk, list(1:2), list(1:2)) [1] \"p\"  \"q\"  \"1\"  \"2\"  \"11\" \"21\"\nr(au, mk, mk) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"p1\" \"q1\"\nr(au, mk, au) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"11\" \"21\"\nr(au, mk, su) [1] \"1\" \"2\" \"p\" \"q\" \"5\" \"6\"\nr(au, mk, m1) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"p1\"\nr(au, mk, list(7L)) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"11\"\nr(au, mk, 8L) [1] \"1\" \"2\" \"p\" \"q\" \"5\"\nr(au, mk, list(1:2)) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"11\" \"21\"\nr(au, au, mk) [1] \"1\" \"2\" \"3\" \"4\" \"p\" \"q\"\nr(au, au, au) [1] 1 2 3 4 5 6\nr(au, au, su) [1] 1 2 3 4 5 6\nr(au, au, m1) [1] \"1\" \"2\" \"3\" \"4\" \"p\"\nr(au, au, list(7L)) [1] 1 2 3 4 5\nr(au, au, 8L) [1] 1 2 3 4 5\nr(au, au, list(1:2)) [1] 1 2 3 4 5 6\nr(au, su, mk) [1] \"1\" \"2\" \"5\" \"6\" \"p\" \"q\"\nr(au, su, au) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"11\" \"21\"\nr(au, su, su) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"51\" \"61\"\nr(au, su, m1) [1] \"1\" \"2\" \"5\" \"6\" \"p\"\nr(au, su, list(7L)) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"11\"\nr(au, su, 8L) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"51\"\nr(au, su, list(1:2)) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"11\" \"21\"\nr(au, m1, mk) [1] \"1\"  \"2\"  \"p\"  \"p1\" \"q\" \nr(au, m1, au) [1] \"1\"  \"2\"  \"p\"  \"11\" \"21\"\nr(au, m1, su) [1] \"1\" \"2\" \"p\" \"5\" \"6\"\nr(au, m1, m1) [1] \"1\"  \"2\"  \"p\"  \"p1\"\nr(au, m1, list(7L)) [1] \"1\"  \"2\"  \"p\"  \"11\"\nr(au, m1, 8L) [1] \"1\" \"2\" \"p\" \"4\"\nr(au, m1, list(1:2)) [1] \"1\"  \"2\"  \"p\"  \"11\" \"21\"\nr(au, list(7L), mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(au, list(7L), au) [1] 1 2 3 4 5\nr(au, list(7L), su) [1] 1 2 3 5 6\nr(au, list(7L), m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(au, list(7L), list(7L)) [1] 1 2 3 4\nr(au, list(7L), 8L) [1] 1 2 3 4\nr(au, list(7L), list(1:2)) [1] 1 2 3 4 5\nr(au, 8L, mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(au, 8L, au) [1] 1 2 3 4 5\nr(au, 8L, su) [1] 1 2 3 5 6\nr(au, 8L, m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(au, 8L, list(7L)) [1] 1 2 3 4\n"
+  },
+  {
+   "id": "rbind-names-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(au, 8L, 8L) [1] 1 2 3 4\nr(au, 8L, list(1:2)) [1] 1 2 3 4 5\nr(au, list(1:2), mk) [1] \"1\" \"2\" \"3\" \"4\" \"p\" \"q\"\nr(au, list(1:2), au) [1] 1 2 3 4 5 6\nr(au, list(1:2), su) [1] 1 2 3 4 5 6\nr(au, list(1:2), m1) [1] \"1\" \"2\" \"3\" \"4\" \"p\"\nr(au, list(1:2), list(7L)) [1] 1 2 3 4 5\nr(au, list(1:2), 8L) [1] 1 2 3 4 5\nr(au, list(1:2), list(1:2)) [1] 1 2 3 4 5 6\nr(su, mk, mk) [1] \"5\"  \"6\"  \"p\"  \"q\"  \"p1\" \"q1\"\nr(su, mk, au) [1] \"5\" \"6\" \"p\" \"q\" \"1\" \"2\"\nr(su, mk, su) [1] \"5\"  \"6\"  \"p\"  \"q\"  \"51\" \"61\"\nr(su, mk, m1) [1] \"5\"  \"6\"  \"p\"  \"q\"  \"p1\"\nr(su, mk, list(7L)) [1] \"5\" \"6\" \"p\" \"q\" \"1\"\nr(su, mk, 8L) [1] \"5\"  \"6\"  \"p\"  \"q\"  \"51\"\nr(su, mk, list(1:2)) [1] \"5\" \"6\" \"p\" \"q\" \"1\" \"2\"\nr(su, au, mk) [1] \"5\" \"6\" \"1\" \"2\" \"p\" \"q\"\nr(su, au, au) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"11\" \"21\"\nr(su, au, su) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"51\" \"61\"\nr(su, au, m1) [1] \"5\" \"6\" \"1\" \"2\" \"p\"\nr(su, au, list(7L)) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"11\"\nr(su, au, 8L) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"51\"\nr(su, au, list(1:2)) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"11\" \"21\"\nr(su, su, mk) [1] \"5\"  \"6\"  \"51\" \"61\" \"p\"  \"q\" \nr(su, su, au) [1] \"5\"  \"6\"  \"51\" \"61\" \"1\"  \"2\" \nr(su, su, su) [1] \"5\"  \"6\"  \"51\" \"61\" \"52\" \"62\"\nr(su, su, m1) [1] \"5\"  \"6\"  \"51\" \"61\" \"p\" \nr(su, su, list(7L)) [1] \"5\"  \"6\"  \"51\" \"61\" \"1\" \nr(su, su, 8L) [1] \"5\"  \"6\"  \"51\" \"61\" \"52\"\nr(su, su, list(1:2)) [1] \"5\"  \"6\"  \"51\" \"61\" \"1\"  \"2\" \nr(su, m1, mk) [1] \"5\"  \"6\"  \"p\"  \"p1\" \"q\" \nr(su, m1, au) [1] \"5\" \"6\" \"p\" \"1\" \"2\"\nr(su, m1, su) [1] \"5\"  \"6\"  \"p\"  \"51\" \"61\"\nr(su, m1, m1) [1] \"5\"  \"6\"  \"p\"  \"p1\"\nr(su, m1, list(7L)) [1] \"5\" \"6\" \"p\" \"1\"\nr(su, m1, 8L) [1] \"5\" \"6\" \"p\" \"4\"\nr(su, m1, list(1:2)) [1] \"5\" \"6\" \"p\" \"1\" \"2\"\nr(su, list(7L), mk) [1] \"5\" \"6\" \"1\" \"p\" \"q\"\nr(su, list(7L), au) [1] \"5\"  \"6\"  \"1\"  \"11\" \"2\" \nr(su, list(7L), su) [1] \"5\"  \"6\"  \"1\"  \"51\" \"61\"\nr(su, list(7L), m1) [1] \"5\" \"6\" \"1\" \"p\"\nr(su, list(7L), list(7L)) [1] \"5\"  \"6\"  \"1\"  \"11\"\nr(su, list(7L), 8L) [1] 5 6 1 4\nr(su, list(7L), list(1:2)) [1] \"5\"  \"6\"  \"1\"  \"11\" \"2\" \nr(su, 8L, mk) [1] \"5\" \"6\" \"3\" \"p\" \"q\"\nr(su, 8L, au) [1] 5 6 3 1 2\nr(su, 8L, su) [1] \"5\"  \"6\"  \"3\"  \"51\" \"61\"\nr(su, 8L, m1) [1] \"5\" \"6\" \"3\" \"p\"\nr(su, 8L, list(7L)) [1] 5 6 3 1\nr(su, 8L, 8L) [1] 5 6 3 4\nr(su, 8L, list(1:2)) [1] 5 6 3 1 2\nr(su, list(1:2), mk) [1] \"5\" \"6\" \"1\" \"2\" \"p\" \"q\"\nr(su, list(1:2), au) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"11\" \"21\"\nr(su, list(1:2), su) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"51\" \"61\"\nr(su, list(1:2), m1) [1] \"5\" \"6\" \"1\" \"2\" \"p\"\nr(su, list(1:2), list(7L)) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"11\"\nr(su, list(1:2), 8L) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"51\"\nr(su, list(1:2), list(1:2)) [1] \"5\"  \"6\"  \"1\"  \"2\"  \"11\" \"21\"\nr(m1, mk, mk) [1] \"p\"  \"p1\" \"q\"  \"p2\" \"q1\"\nr(m1, mk, au) [1] \"p\"  \"p1\" \"q\"  \"1\"  \"2\" \n"
+  },
+  {
+   "id": "rbind-names-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(m1, mk, su) [1] \"p\"  \"p1\" \"q\"  \"5\"  \"6\" \nr(m1, mk, m1) [1] \"p\"  \"p1\" \"q\"  \"p2\"\nr(m1, mk, list(7L)) [1] \"p\"  \"p1\" \"q\"  \"1\" \nr(m1, mk, 8L) [1] \"p\"  \"p1\" \"q\"  \"4\" \nr(m1, mk, list(1:2)) [1] \"p\"  \"p1\" \"q\"  \"1\"  \"2\" \nr(m1, au, mk) [1] \"p\"  \"1\"  \"2\"  \"p1\" \"q\" \nr(m1, au, au) [1] \"p\"  \"1\"  \"2\"  \"11\" \"21\"\nr(m1, au, su) [1] \"p\" \"1\" \"2\" \"5\" \"6\"\nr(m1, au, m1) [1] \"p\"  \"1\"  \"2\"  \"p1\"\nr(m1, au, list(7L)) [1] \"p\"  \"1\"  \"2\"  \"11\"\nr(m1, au, 8L) [1] \"p\" \"1\" \"2\" \"4\"\nr(m1, au, list(1:2)) [1] \"p\"  \"1\"  \"2\"  \"11\" \"21\"\nr(m1, su, mk) [1] \"p\"  \"5\"  \"6\"  \"p1\" \"q\" \nr(m1, su, au) [1] \"p\" \"5\" \"6\" \"1\" \"2\"\nr(m1, su, su) [1] \"p\"  \"5\"  \"6\"  \"51\" \"61\"\nr(m1, su, m1) [1] \"p\"  \"5\"  \"6\"  \"p1\"\nr(m1, su, list(7L)) [1] \"p\" \"5\" \"6\" \"1\"\nr(m1, su, 8L) [1] \"p\" \"5\" \"6\" \"4\"\nr(m1, su, list(1:2)) [1] \"p\" \"5\" \"6\" \"1\" \"2\"\nr(m1, m1, mk) [1] \"p\"  \"p1\" \"p2\" \"q\" \nr(m1, m1, au) [1] \"p\"  \"p1\" \"1\"  \"2\" \nr(m1, m1, su) [1] \"p\"  \"p1\" \"5\"  \"6\" \nr(m1, m1, m1) [1] \"p\"  \"p1\" \"p2\"\nr(m1, m1, list(7L)) [1] \"p\"  \"p1\" \"1\" \nr(m1, m1, 8L) [1] \"p\"  \"p1\" \"3\" \nr(m1, m1, list(1:2)) [1] \"p\"  \"p1\" \"1\"  \"2\" \nr(m1, list(7L), mk) [1] \"p\"  \"1\"  \"p1\" \"q\" \nr(m1, list(7L), au) [1] \"p\"  \"1\"  \"11\" \"2\" \nr(m1, list(7L), su) [1] \"p\" \"1\" \"5\" \"6\"\nr(m1, list(7L), m1) [1] \"p\"  \"1\"  \"p1\"\nr(m1, list(7L), list(7L)) [1] \"p\"  \"1\"  \"11\"\nr(m1, list(7L), 8L) [1] \"p\" \"1\" \"3\"\nr(m1, list(7L), list(1:2)) [1] \"p\"  \"1\"  \"11\" \"2\" \nr(m1, 8L, mk) [1] \"p\"  \"2\"  \"p1\" \"q\" \nr(m1, 8L, au) [1] \"p\"  \"2\"  \"1\"  \"21\"\nr(m1, 8L, su) [1] \"p\" \"2\" \"5\" \"6\"\nr(m1, 8L, m1) [1] \"p\"  \"2\"  \"p1\"\nr(m1, 8L, list(7L)) [1] \"p\" \"2\" \"1\"\nr(m1, 8L, 8L) [1] \"p\" \"2\" \"3\"\nr(m1, 8L, list(1:2)) [1] \"p\"  \"2\"  \"1\"  \"21\"\nr(m1, list(1:2), mk) [1] \"p\"  \"1\"  \"2\"  \"p1\" \"q\" \nr(m1, list(1:2), au) [1] \"p\"  \"1\"  \"2\"  \"11\" \"21\"\nr(m1, list(1:2), su) [1] \"p\" \"1\" \"2\" \"5\" \"6\"\nr(m1, list(1:2), m1) [1] \"p\"  \"1\"  \"2\"  \"p1\"\nr(m1, list(1:2), list(7L)) [1] \"p\"  \"1\"  \"2\"  \"11\"\nr(m1, list(1:2), 8L) [1] \"p\" \"1\" \"2\" \"4\"\nr(m1, list(1:2), list(1:2)) [1] \"p\"  \"1\"  \"2\"  \"11\" \"21\"\nr(list(7L), mk, mk) [1] \"1\"  \"p\"  \"q\"  \"p1\" \"q1\"\nr(list(7L), mk, au) [1] \"1\"  \"p\"  \"q\"  \"11\" \"2\" \nr(list(7L), mk, su) [1] \"1\" \"p\" \"q\" \"5\" \"6\"\nr(list(7L), mk, m1) [1] \"1\"  \"p\"  \"q\"  \"p1\"\nr(list(7L), mk, list(7L)) [1] \"1\"  \"p\"  \"q\"  \"11\"\nr(list(7L), mk, 8L) [1] \"1\" \"p\" \"q\" \"4\"\nr(list(7L), mk, list(1:2)) [1] \"1\"  \"p\"  \"q\"  \"11\" \"2\" \nr(list(7L), au, mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(list(7L), au, au) [1] 1 2 3 4 5\nr(list(7L), au, su) [1] 1 2 3 5 6\nr(list(7L), au, m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(list(7L), au, list(7L)) [1] 1 2 3 4\nr(list(7L), au, 8L) [1] 1 2 3 4\n"
+  },
+  {
+   "id": "rbind-names-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(list(7L), au, list(1:2)) [1] 1 2 3 4 5\nr(list(7L), su, mk) [1] \"1\" \"5\" \"6\" \"p\" \"q\"\nr(list(7L), su, au) [1] \"1\"  \"5\"  \"6\"  \"11\" \"2\" \nr(list(7L), su, su) [1] \"1\"  \"5\"  \"6\"  \"51\" \"61\"\nr(list(7L), su, m1) [1] \"1\" \"5\" \"6\" \"p\"\nr(list(7L), su, list(7L)) [1] \"1\"  \"5\"  \"6\"  \"11\"\nr(list(7L), su, 8L) [1] 1 5 6 4\nr(list(7L), su, list(1:2)) [1] \"1\"  \"5\"  \"6\"  \"11\" \"2\" \nr(list(7L), m1, mk) [1] \"1\"  \"p\"  \"p1\" \"q\" \nr(list(7L), m1, au) [1] \"1\"  \"p\"  \"11\" \"2\" \nr(list(7L), m1, su) [1] \"1\" \"p\" \"5\" \"6\"\nr(list(7L), m1, m1) [1] \"1\"  \"p\"  \"p1\"\nr(list(7L), m1, list(7L)) [1] \"1\"  \"p\"  \"11\"\nr(list(7L), m1, 8L) [1] \"1\" \"p\" \"3\"\nr(list(7L), m1, list(1:2)) [1] \"1\"  \"p\"  \"11\" \"2\" \nr(list(7L), list(7L), mk) [1] \"1\" \"2\" \"p\" \"q\"\nr(list(7L), list(7L), au) [1] 1 2 3 4\nr(list(7L), list(7L), su) [1] 1 2 5 6\nr(list(7L), list(7L), m1) [1] \"1\" \"2\" \"p\"\nr(list(7L), 8L, mk) [1] \"1\" \"2\" \"p\" \"q\"\nr(list(7L), 8L, au) [1] 1 2 3 4\nr(list(7L), 8L, su) [1] 1 2 5 6\nr(list(7L), 8L, m1) [1] \"1\" \"2\" \"p\"\nr(list(7L), list(1:2), mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(list(7L), list(1:2), au) [1] 1 2 3 4 5\nr(list(7L), list(1:2), su) [1] 1 2 3 5 6\nr(list(7L), list(1:2), m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(8L, mk, mk) [1] \"1\"  \"p\"  \"q\"  \"p1\" \"q1\"\nr(8L, mk, au) [1] \"1\"  \"p\"  \"q\"  \"11\" \"2\" \nr(8L, mk, su) [1] \"1\" \"p\" \"q\" \"5\" \"6\"\nr(8L, mk, m1) [1] \"1\"  \"p\"  \"q\"  \"p1\"\nr(8L, mk, list(7L)) [1] \"1\"  \"p\"  \"q\"  \"11\"\nr(8L, mk, 8L) [1] \"1\" \"p\" \"q\" \"4\"\nr(8L, mk, list(1:2)) [1] \"1\"  \"p\"  \"q\"  \"11\" \"2\" \nr(8L, au, mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(8L, au, au) [1] 1 2 3 4 5\nr(8L, au, su) [1] 1 2 3 5 6\nr(8L, au, m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(8L, au, list(7L)) [1] 1 2 3 4\nr(8L, au, 8L) [1] 1 2 3 4\nr(8L, au, list(1:2)) [1] 1 2 3 4 5\nr(8L, su, mk) [1] \"1\" \"5\" \"6\" \"p\" \"q\"\nr(8L, su, au) [1] \"1\"  \"5\"  \"6\"  \"11\" \"2\" \nr(8L, su, su) [1] \"1\"  \"5\"  \"6\"  \"51\" \"61\"\nr(8L, su, m1) [1] \"1\" \"5\" \"6\" \"p\"\nr(8L, su, list(7L)) [1] \"1\"  \"5\"  \"6\"  \"11\"\nr(8L, su, 8L) [1] 1 5 6 4\nr(8L, su, list(1:2)) [1] \"1\"  \"5\"  \"6\"  \"11\" \"2\" \nr(8L, m1, mk) [1] \"1\"  \"p\"  \"p1\" \"q\" \nr(8L, m1, au) [1] \"1\"  \"p\"  \"11\" \"2\" \nr(8L, m1, su) [1] \"1\" \"p\" \"5\" \"6\"\nr(8L, m1, m1) [1] \"1\"  \"p\"  \"p1\"\nr(8L, m1, list(7L)) [1] \"1\"  \"p\"  \"11\"\nr(8L, m1, 8L) [1] \"1\" \"p\" \"3\"\nr(8L, m1, list(1:2)) [1] \"1\"  \"p\"  \"11\" \"2\" \nr(8L, list(7L), mk) [1] \"1\" \"2\" \"p\" \"q\"\nr(8L, list(7L), au) [1] 1 2 3 4\nr(8L, list(7L), su) [1] 1 2 5 6\nr(8L, list(7L), m1) [1] \"1\" \"2\" \"p\"\nr(8L, 8L, mk) [1] \"1\" \"2\" \"p\" \"q\"\n"
+  },
+  {
+   "id": "rbind-names-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(8L, 8L, au) [1] 1 2 3 4\nr(8L, 8L, su) [1] 1 2 5 6\nr(8L, 8L, m1) [1] \"1\" \"2\" \"p\"\nr(8L, list(1:2), mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(8L, list(1:2), au) [1] 1 2 3 4 5\nr(8L, list(1:2), su) [1] 1 2 3 5 6\nr(8L, list(1:2), m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(list(1:2), mk, mk) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"p1\" \"q1\"\nr(list(1:2), mk, au) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"11\" \"21\"\nr(list(1:2), mk, su) [1] \"1\" \"2\" \"p\" \"q\" \"5\" \"6\"\nr(list(1:2), mk, m1) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"p1\"\nr(list(1:2), mk, list(7L)) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"11\"\nr(list(1:2), mk, 8L) [1] \"1\" \"2\" \"p\" \"q\" \"5\"\nr(list(1:2), mk, list(1:2)) [1] \"1\"  \"2\"  \"p\"  \"q\"  \"11\" \"21\"\nr(list(1:2), au, mk) [1] \"1\" \"2\" \"3\" \"4\" \"p\" \"q\"\nr(list(1:2), au, au) [1] 1 2 3 4 5 6\nr(list(1:2), au, su) [1] 1 2 3 4 5 6\nr(list(1:2), au, m1) [1] \"1\" \"2\" \"3\" \"4\" \"p\"\nr(list(1:2), au, list(7L)) [1] 1 2 3 4 5\nr(list(1:2), au, 8L) [1] 1 2 3 4 5\nr(list(1:2), au, list(1:2)) [1] 1 2 3 4 5 6\nr(list(1:2), su, mk) [1] \"1\" \"2\" \"5\" \"6\" \"p\" \"q\"\nr(list(1:2), su, au) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"11\" \"21\"\nr(list(1:2), su, su) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"51\" \"61\"\nr(list(1:2), su, m1) [1] \"1\" \"2\" \"5\" \"6\" \"p\"\nr(list(1:2), su, list(7L)) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"11\"\nr(list(1:2), su, 8L) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"51\"\nr(list(1:2), su, list(1:2)) [1] \"1\"  \"2\"  \"5\"  \"6\"  \"11\" \"21\"\nr(list(1:2), m1, mk) [1] \"1\"  \"2\"  \"p\"  \"p1\" \"q\" \nr(list(1:2), m1, au) [1] \"1\"  \"2\"  \"p\"  \"11\" \"21\"\nr(list(1:2), m1, su) [1] \"1\" \"2\" \"p\" \"5\" \"6\"\nr(list(1:2), m1, m1) [1] \"1\"  \"2\"  \"p\"  \"p1\"\nr(list(1:2), m1, list(7L)) [1] \"1\"  \"2\"  \"p\"  \"11\"\nr(list(1:2), m1, 8L) [1] \"1\" \"2\" \"p\" \"4\"\nr(list(1:2), m1, list(1:2)) [1] \"1\"  \"2\"  \"p\"  \"11\" \"21\"\nr(list(1:2), list(7L), mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(list(1:2), list(7L), au) [1] 1 2 3 4 5\nr(list(1:2), list(7L), su) [1] 1 2 3 5 6\nr(list(1:2), list(7L), m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(list(1:2), 8L, mk) [1] \"1\" \"2\" \"3\" \"p\" \"q\"\nr(list(1:2), 8L, au) [1] 1 2 3 4 5\nr(list(1:2), 8L, su) [1] 1 2 3 5 6\nr(list(1:2), 8L, m1) [1] \"1\" \"2\" \"3\" \"p\"\nr(list(1:2), list(1:2), mk) [1] \"1\" \"2\" \"3\" \"4\" \"p\" \"q\"\nr(list(1:2), list(1:2), au) [1] 1 2 3 4 5 6\nr(list(1:2), list(1:2), su) [1] 1 2 3 4 5 6\nr(list(1:2), list(1:2), m1) [1] \"1\" \"2\" \"3\" \"4\" \"p\"\nr(x = mk, mk) [1] \"x.p\" \"x.q\" \"p\"   \"q\"  \nr(mk, x = mk) [1] \"p\"   \"q\"   \"x.p\" \"x.q\"\nr(x = mk, au) [1] \"x.p\" \"x.q\" \"1\"   \"2\"  \nr(au, x = mk) [1] \"1\"   \"2\"   \"x.p\" \"x.q\"\nr(x = mk, a1) [1] \"x.p\" \"x.q\" \"1\"  \nr(a1, x = mk) [1] \"1\"   \"x.p\" \"x.q\"\nr(x = mk, su) [1] \"x.p\" \"x.q\" \"5\"   \"6\"  \nr(su, x = mk) [1] \"5\"   \"6\"   \"x.p\" \"x.q\"\nr(x = mk, s1) [1] \"x.p\" \"x.q\" \"2\"  \nr(s1, x = mk) [1] \"2\"   \"x.p\" \"x.q\"\nr(x = mk, m1) [1] \"x.p\" \"x.q\" \"p\"  \nr(m1, x = mk) [1] \"p\"   \"x.p\" \"x.q\"\nr(x = mk, z) [1] \"x.p\" \"x.q\"\n"
+  },
+  {
+   "id": "rbind-names-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(z, x = mk) [1] \"x.p\" \"x.q\"\nr(x = mk, list(7L)) [1] \"x.p\" \"x.q\" \"1\"  \nr(list(7L), x = mk) [1] \"1\"   \"x.p\" \"x.q\"\nr(x = mk, 8L) [1] \"x.p\" \"x.q\" \"3\"  \nr(8L, x = mk) [1] \"1\"   \"x.p\" \"x.q\"\nr(x = mk, list(1:2)) [1] \"x.p\" \"x.q\" \"1\"   \"2\"  \nr(list(1:2), x = mk) [1] \"1\"   \"2\"   \"x.p\" \"x.q\"\nr(x = au, mk) [1] \"x.1\" \"x.2\" \"p\"   \"q\"  \nr(mk, x = au) [1] \"p\"   \"q\"   \"x.1\" \"x.2\"\nr(x = au, au) [1] \"x.1\" \"x.2\" \"1\"   \"2\"  \nr(au, x = au) [1] \"1\"   \"2\"   \"x.1\" \"x.2\"\nr(x = au, a1) [1] \"x.1\" \"x.2\" \"1\"  \nr(a1, x = au) [1] \"1\"   \"x.1\" \"x.2\"\nr(x = au, su) [1] \"x.1\" \"x.2\" \"5\"   \"6\"  \nr(su, x = au) [1] \"5\"   \"6\"   \"x.1\" \"x.2\"\nr(x = au, s1) [1] \"x.1\" \"x.2\" \"2\"  \nr(s1, x = au) [1] \"2\"   \"x.1\" \"x.2\"\nr(x = au, m1) [1] \"x.1\" \"x.2\" \"p\"  \nr(m1, x = au) [1] \"p\"   \"x.1\" \"x.2\"\nr(x = au, z) [1] \"x.1\" \"x.2\"\nr(z, x = au) [1] \"x.1\" \"x.2\"\nr(x = au, list(7L)) [1] \"x.1\" \"x.2\" \"1\"  \nr(list(7L), x = au) [1] \"1\"   \"x.1\" \"x.2\"\nr(x = au, 8L) [1] \"x.1\" \"x.2\" \"3\"  \nr(8L, x = au) [1] \"1\"   \"x.1\" \"x.2\"\nr(x = au, list(1:2)) [1] \"x.1\" \"x.2\" \"1\"   \"2\"  \nr(list(1:2), x = au) [1] \"1\"   \"2\"   \"x.1\" \"x.2\"\nr(x = a1, mk) [1] \"x\" \"p\" \"q\"\nr(mk, x = a1) [1] \"p\" \"q\" \"x\"\nr(x = a1, au) [1] \"x\" \"1\" \"2\"\nr(au, x = a1) [1] \"1\" \"2\" \"x\"\nr(x = a1, a1) [1] \"x\" \"1\"\nr(a1, x = a1) [1] \"1\" \"x\"\nr(x = a1, su) [1] \"x\" \"5\" \"6\"\nr(su, x = a1) [1] \"5\" \"6\" \"x\"\nr(x = a1, s1) [1] \"x\" \"2\"\nr(s1, x = a1) [1] \"2\" \"x\"\nr(x = a1, m1) [1] \"x\" \"p\"\nr(m1, x = a1) [1] \"p\" \"x\"\nr(x = a1, z) [1] \"x\"\nr(z, x = a1) [1] \"x\"\nr(x = a1, list(7L)) [1] \"x\" \"1\"\nr(list(7L), x = a1) [1] \"1\" \"x\"\nr(x = a1, 8L) [1] \"x\" \"2\"\nr(8L, x = a1) [1] \"1\" \"x\"\nr(x = a1, list(1:2)) [1] \"x\" \"1\" \"2\"\nr(list(1:2), x = a1) [1] \"1\" \"2\" \"x\"\nr(x = su, mk) [1] \"x.5\" \"x.6\" \"p\"   \"q\"  \nr(mk, x = su) [1] \"p\"   \"q\"   \"x.5\" \"x.6\"\nr(x = su, au) [1] \"x.5\" \"x.6\" \"1\"   \"2\"  \nr(au, x = su) [1] \"1\"   \"2\"   \"x.5\" \"x.6\"\nr(x = su, a1) [1] \"x.5\" \"x.6\" \"1\"  \nr(a1, x = su) [1] \"1\"   \"x.5\" \"x.6\"\nr(x = su, su) [1] \"x.5\" \"x.6\" \"5\"   \"6\"  \nr(su, x = su) [1] \"5\"   \"6\"   \"x.5\" \"x.6\"\nr(x = su, s1) [1] \"x.5\" \"x.6\" \"2\"  \nr(s1, x = su) [1] \"2\"   \"x.5\" \"x.6\"\nr(x = su, m1) [1] \"x.5\" \"x.6\" \"p\"  \nr(m1, x = su) [1] \"p\"   \"x.5\" \"x.6\"\nr(x = su, z) [1] \"x.5\" \"x.6\"\n"
+  },
+  {
+   "id": "rbind-names-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(z, x = su) [1] \"x.5\" \"x.6\"\nr(x = su, list(7L)) [1] \"x.5\" \"x.6\" \"1\"  \nr(list(7L), x = su) [1] \"1\"   \"x.5\" \"x.6\"\nr(x = su, 8L) [1] \"x.5\" \"x.6\" \"3\"  \nr(8L, x = su) [1] \"1\"   \"x.5\" \"x.6\"\nr(x = su, list(1:2)) [1] \"x.5\" \"x.6\" \"1\"   \"2\"  \nr(list(1:2), x = su) [1] \"1\"   \"2\"   \"x.5\" \"x.6\"\nr(x = s1, mk) [1] \"x\" \"p\" \"q\"\nr(mk, x = s1) [1] \"p\" \"q\" \"x\"\nr(x = s1, au) [1] \"x\" \"1\" \"2\"\nr(au, x = s1) [1] \"1\" \"2\" \"x\"\nr(x = s1, a1) [1] \"x\" \"1\"\nr(a1, x = s1) [1] \"1\" \"x\"\nr(x = s1, su) [1] \"x\" \"5\" \"6\"\nr(su, x = s1) [1] \"5\" \"6\" \"x\"\nr(x = s1, s1) [1] \"x\" \"2\"\nr(s1, x = s1) [1] \"2\" \"x\"\nr(x = s1, m1) [1] \"x\" \"p\"\nr(m1, x = s1) [1] \"p\" \"x\"\nr(x = s1, z) [1] \"x\"\nr(z, x = s1) [1] \"x\"\nr(x = s1, list(7L)) [1] \"x\" \"1\"\nr(list(7L), x = s1) [1] \"1\" \"x\"\nr(x = s1, 8L) [1] \"x\" \"2\"\nr(8L, x = s1) [1] \"1\" \"x\"\nr(x = s1, list(1:2)) [1] \"x\" \"1\" \"2\"\nr(list(1:2), x = s1) [1] \"1\" \"2\" \"x\"\nr(x = m1, mk) [1] \"x\" \"p\" \"q\"\nr(mk, x = m1) [1] \"p\" \"q\" \"x\"\nr(x = m1, au) [1] \"x\" \"1\" \"2\"\nr(au, x = m1) [1] \"1\" \"2\" \"x\"\nr(x = m1, a1) [1] \"x\" \"1\"\nr(a1, x = m1) [1] \"1\" \"x\"\nr(x = m1, su) [1] \"x\" \"5\" \"6\"\nr(su, x = m1) [1] \"5\" \"6\" \"x\"\nr(x = m1, s1) [1] \"x\" \"2\"\nr(s1, x = m1) [1] \"2\" \"x\"\nr(x = m1, m1) [1] \"x\" \"p\"\nr(m1, x = m1) [1] \"p\" \"x\"\nr(x = m1, z) [1] \"x\"\nr(z, x = m1) [1] \"x\"\nr(x = m1, list(7L)) [1] \"x\" \"1\"\nr(list(7L), x = m1) [1] \"1\" \"x\"\nr(x = m1, 8L) [1] \"x\" \"2\"\nr(8L, x = m1) [1] \"1\" \"x\"\nr(x = m1, list(1:2)) [1] \"x\" \"1\" \"2\"\nr(list(1:2), x = m1) [1] \"1\" \"2\" \"x\"\nr(x = z, mk) [1] \"p\" \"q\"\nr(mk, x = z) [1] \"p\" \"q\"\nr(x = z, au) [1] 1 2\nr(au, x = z) [1] 1 2\nr(x = z, a1) [1] 1\nr(a1, x = z) [1] 1\nr(x = z, su) [1] 5 6\nr(su, x = z) [1] 5 6\nr(x = z, s1) [1] 2\nr(s1, x = z) [1] 2\nr(x = z, m1) [1] \"p\"\nr(m1, x = z) [1] \"p\"\nr(x = z, z) integer(0)\n"
+  },
+  {
+   "id": "rbind-names-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "r(z, x = z) integer(0)\nr(x = z, list(7L)) [1] 1\nr(list(7L), x = z) [1] 1\nr(x = z, 8L) [1] 1\nr(8L, x = z) [1] 1\nr(x = z, list(1:2)) [1] 1 2\nr(list(1:2), x = z) [1] 1 2\nr(x = list(7L), mk) [1] \"x\" \"p\" \"q\"\nr(mk, x = list(7L)) [1] \"p\" \"q\" \"x\"\nr(x = list(7L), au) [1] \"x\" \"1\" \"2\"\nr(au, x = list(7L)) [1] \"1\" \"2\" \"x\"\nr(x = list(7L), a1) [1] \"x\" \"1\"\nr(a1, x = list(7L)) [1] \"1\" \"x\"\nr(x = list(7L), su) [1] \"x\" \"5\" \"6\"\nr(su, x = list(7L)) [1] \"5\" \"6\" \"x\"\nr(x = list(7L), s1) [1] \"x\" \"2\"\nr(s1, x = list(7L)) [1] \"2\" \"x\"\nr(x = list(7L), m1) [1] \"x\" \"p\"\nr(m1, x = list(7L)) [1] \"p\" \"x\"\nr(x = list(7L), z) [1] \"x\"\nr(z, x = list(7L)) [1] \"x\"\nr(x = 8L, mk) [1] \"x\" \"p\" \"q\"\nr(mk, x = 8L) [1] \"p\" \"q\" \"x\"\nr(x = 8L, au) [1] 1 2 3\nr(au, x = 8L) [1] 1 2 3\nr(x = 8L, a1) [1] 1 2\nr(a1, x = 8L) [1] 1 2\nr(x = 8L, su) [1] \"x\" \"5\" \"6\"\nr(su, x = 8L) [1] \"5\" \"6\" \"x\"\nr(x = 8L, s1) [1] \"x\" \"2\"\nr(s1, x = 8L) [1] \"2\" \"x\"\nr(x = 8L, m1) [1] \"x\" \"p\"\nr(m1, x = 8L) [1] \"p\" \"x\"\nr(x = 8L, z) [1] 1\nr(z, x = 8L) [1] 1\nr(x = list(1:2), mk) [1] \"x.1\" \"x.2\" \"p\"   \"q\"  \nr(mk, x = list(1:2)) [1] \"p\"   \"q\"   \"x.1\" \"x.2\"\nr(x = list(1:2), au) [1] \"x.1\" \"x.2\" \"1\"   \"2\"  \nr(au, x = list(1:2)) [1] \"1\"   \"2\"   \"x.1\" \"x.2\"\nr(x = list(1:2), a1) [1] \"x.1\" \"x.2\" \"1\"  \nr(a1, x = list(1:2)) [1] \"1\"   \"x.1\" \"x.2\"\nr(x = list(1:2), su) [1] \"x.1\" \"x.2\" \"5\"   \"6\"  \nr(su, x = list(1:2)) [1] \"5\"   \"6\"   \"x.1\" \"x.2\"\nr(x = list(1:2), s1) [1] \"x.1\" \"x.2\" \"2\"  \nr(s1, x = list(1:2)) [1] \"2\"   \"x.1\" \"x.2\"\nr(x = list(1:2), m1) [1] \"x.1\" \"x.2\" \"p\"  \nr(m1, x = list(1:2)) [1] \"p\"   \"x.1\" \"x.2\"\nr(x = list(1:2), z) [1] \"x.1\" \"x.2\"\nr(z, x = list(1:2)) [1] \"x.1\" \"x.2\"\n"
+  },
+  {
+   "id": "rbind-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t5 obs. of  2 variables:\n $ k: Factor w/ 3 levels \"u\",\"v\",\"w\": 1 2 1 3 3\n $ v: int  1 2 3 9 1\n  k v\n1 u 1\n2 v 2\n3 u 3\n4 w 9\n5 w 1\n'data.frame':\t5 obs. of  2 variables:\n $ k: Factor w/ 3 levels \"u\",\"v\",\"w\": 1 2 1 3 3\n $ v: int  1 2 3 1 9\n  k v\n1 u 1\n2 v 2\n3 u 3\n4 w 1\n5 w 9\n'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 1 level \"1\": 1 1\n  k\n1 1\n2 1\n'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 1 level \"1\": 1 1\n  k\n1 1\n2 1\n'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 1 level \"TRUE\": 1 1\n     k\n1 TRUE\n2 TRUE\n'data.frame':\t3 obs. of  1 variable:\n $ a: chr  \"1\" \"1.5\" \"x\"\n    a\n1   1\n2 1.5\n3   x\n"
+  },
+  {
+   "id": "rbind-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  1 variable:\n $ a: chr  \"TRUE\" \"x\" \"1.5\"\n     a\n1 TRUE\n2    x\n3  1.5\n'data.frame':\t3 obs. of  1 variable:\n $ a: chr  \"1\" \"1\" \"x\"\n  a\n1 1\n2 1\n3 x\n'data.frame':\t3 obs. of  1 variable:\n $ a: chr  \"1\" \"1\" \"x\"\n  a\n1 1\n2 1\n3 x\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \"TRUE\" \"x\"\n     a\n1 TRUE\n2    x\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  1 2.5\n    a\n1 1.0\n2 2.5\n'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" NA\n           d\n1 2024-01-01\n2       <NA>\n"
+  },
+  {
+   "id": "rbind-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" NA\n           d\n1 2024-01-01\n2       <NA>\n'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" \"2024-02-02\"\n           d\n1 2024-01-01\n2 2024-02-02\n'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" \"2024-02-03\"\n           d\n1 2024-01-01\n2 2024-02-03\n'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" NA\n           d\n1 2024-01-01\n2       <NA>\n'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" \"2024-02-02\"\n           d\n1 2024-01-01\n2 2024-02-02\n'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" \"2024-03-18\"\n           d\n1 2024-01-01\n2 2024-03-18\n"
+  },
+  {
+   "id": "rbind-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" \"2024-03-01\"\n           d\n1 2024-01-01\n2 2024-03-01\n'data.frame':\t2 obs. of  1 variable:\n $ k: chr  \"a\" \"z\"\n  k\n1 a\n2 z\n'data.frame':\t2 obs. of  1 variable:\n $ k: chr  \"1\" \"z\"\n  k\n1 1\n2 z\n'data.frame':\t2 obs. of  1 variable:\n $ k: chr  \"1\" \"z\"\n  k\n1 1\n2 z\n'data.frame':\t2 obs. of  1 variable:\n $ k: Ord.factor w/ 2 levels \"lo\"<\"hi\": 1 2\n   k\n1 lo\n2 hi\n'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"lo\",\"hi\": 1 2\n   k\n1 lo\n2 hi\n"
+  },
+  {
+   "id": "rbind-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 2 levels \"lo\",\"hi\": 1 2\n   k\n1 lo\n2 hi\n'data.frame':\t2 obs. of  1 variable:\n $ k: Ord.factor w/ 3 levels \"lo\"<\"hi\"<\"z\": 1 2\n   k\n1 lo\n2 hi\n'data.frame':\t2 obs. of  1 variable:\n $ k: Factor w/ 4 levels \"a\",\"zz\",\"c\",\"b\": 1 4\n  k\n1 a\n2 b\n'data.frame':\t3 obs. of  1 variable:\n $ k: chr  \"q\" \"b\" \"x\"\n  k\n1 q\n2 b\n3 x\n'data.frame':\t2 obs. of  1 variable:\n $ t: 'difftime' num  1 5\n  ..- attr(*, \"units\")= chr \"mins\"\n       t\n1 1 mins\n2 5 mins\n'data.frame':\t4 obs. of  1 variable:\n $ a: num  1 2 3 4\n  a\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "rbind-66",
+   "status": 1,
+   "stderr": "Error: numbers of columns of arguments do not match\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-67",
+   "status": 1,
+   "stderr": "Error: names do not match previous names\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-68",
+   "status": 1,
+   "stderr": "Error: names do not match previous names\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-69",
+   "status": 1,
+   "stderr": "Error: numbers of columns of arguments do not match\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-70",
+   "status": 1,
+   "stderr": "Error: names do not match previous names\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-71",
+   "status": 1,
+   "stderr": "Error: names do not match previous names\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t4 obs. of  1 variable:\n $ a: num  1 2 3 4\n  a\n1 1\n2 2\n3 3\n4 4\n'data.frame':\t2 obs. of  2 variables:\n $ a: num  1 4\n $ b: num  2 3\n  a b\n1 1 2\n2 4 3\n'data.frame':\t3 obs. of  2 variables:\n $ a: chr  \"1\" \"z\" \"3\"\n $ b: num  2 3 9\n  a b\n1 1 2\n2 z 3\n3 3 9\n'data.frame':\t2 obs. of  3 variables:\n $ a: num  1 4\n $ a: num  2 5\n $ b: num  3 3\n  a a b\n1 1 2 3\n2 4 5 3\n'data.frame':\t2 obs. of  2 variables:\n $ a: num  1 6\n $ b: num  2 5\n  a b\n1 1 2\n2 6 5\n'data.frame':\t2 obs. of  2 variables:\n $ b: num  1 5\n $ a: num  2 6\n  b a\n1 1 2\n2 5 6\n"
+  },
+  {
+   "id": "rbind-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ b: num  1 5 3\n $ a: num  2 6 4\n  b a\n1 1 2\n2 5 6\n3 3 4\n'data.frame':\t2 obs. of  2 variables:\n $ b: num  5 2\n $ a: num  6 1\n  b a\n1 5 6\n2 2 1\n'data.frame':\t2 obs. of  2 variables:\n $ V1: num  5 1\n $ V2: num  6 2\n  V1 V2\n1  5  6\n2  1  2\n'data.frame':\t2 obs. of  2 variables:\n $ V1: num  1 5\n $ V2: num  2 6\n  V1 V2\n1  1  2\n2  5  6\n'data.frame':\t2 obs. of  2 variables:\n $ a: num  1 6\n $ b: num  2 5\n  a b\nr 1 2\n1 6 5\n'data.frame':\t4 obs. of  1 variable:\n $ a: num  1 2 3 4\n  a\n1 1\n2 2\n3 3\n4 4\n"
+  },
+  {
+   "id": "rbind-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ a: num 1\n  a\n1 1\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  1 5\n  a\n1 1\n2 5\n'data.frame':\t1 obs. of  1 variable:\n $ a: num 1\n  a\n1 1\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 2\n    a\nx.1 1\nx.2 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 2\n  a\np 1\nq 2\n'data.frame':\t1 obs. of  1 variable:\n $ b: num 1\n  b\n1 1\n"
+  },
+  {
+   "id": "rbind-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t0 obs. of  1 variable:\n $ a: int \n[1] a\n<0 rows> (or 0-length row.names)\n'data.frame':\t1 obs. of  1 variable:\n $ b: num 1\n  b\n1 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: num 1\n  a\n1 1\n'data.frame':\t1 obs. of  1 variable:\n $ a: num 1\n  a\n1 1\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 2\n  a\n1 1\n2 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 2\n  a\np 1\nq 2\n"
+  },
+  {
+   "id": "rbind-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  1 variable:\n $ a: chr \"n\"\n  a\n1 n\n'data.frame':\t0 obs. of  1 variable:\n $ a: Factor w/ 2 levels \"m\",\"n\": \n[1] a\n<0 rows> (or 0-length row.names)\n'data.frame':\t0 obs. of  0 variables\ndata frame with 0 columns and 0 rows\n'data.frame':\t3 obs. of  1 variable:\n $ a: num  1 2 1\n  a\nx 1\ny 2\nz 1\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \"1\" \"b\"\n  a\n1 1\n2 b\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \"1\" \"2\"\n  a\n1 1\n2 2\n"
+  },
+  {
+   "id": "rbind-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t4 obs. of  1 variable:\n $ a: num  1 1 1 9\n   a\n2  1\n3  1\n4  1\n41 9\n"
+  },
+  {
+   "id": "rbind-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t4 obs. of  1 variable:\n $ a: int  2 3 1 7\n   a\n2  2\n3  3\n1  1\n11 7\n"
+  },
+  {
+   "id": "rbind-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: num  1 1\n  a\n1 1\n2 1\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  1e+00 1e+10\n      a\n1 1e+00\n2 1e+10\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \"123456789.123\" \"2\"\n              a\n1 123456789.123\n2             2\n'data.frame':\t1 obs. of  1 variable:\n $ a: num 1\n  a\n1 1\n'data.frame':\t3 obs. of  2 variables:\n $ i : int  1 2 3\n $ sq: num  1 4 9\n  i sq\n1 1  1\n2 2  4\n3 3  9\n'data.frame':\t3 obs. of  1 variable:\n $ u: num  1 2 3\n    u\na.1 1\na.2 2\nb   3\n"
+  },
+  {
+   "id": "rbind-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  1 variable:\n $ u: int  1 2 4\n  u\n1 1\n2 2\n3 4\n'data.frame':\t4 obs. of  1 variable:\n $ u: int  1 2 3 4\n  u\n1 1\n2 2\n3 3\n4 4\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  1 2\n  a\n1 1\n2 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: num  1 3\n $ b: num  2 4\n  a b\n1 1 2\n2 3 4\n int [1:2, 1:2] 3 5 7 6\n - attr(*, \"dimnames\")=List of 2\n  ..$ : NULL\n  ..$ : chr [1:2] \"1\" \"2\"\n     1 2\n[1,] 3 7\n[2,] 5 6\n'data.frame':\t3 obs. of  5 variables:\n $ Sepal.Length: num  5.1 4.9 5.9\n $ Sepal.Width : num  3.5 3 3\n $ Petal.Length: num  1.4 1.4 5.1\n $ Petal.Width : num  0.2 0.2 1.8\n $ Species     : Factor w/ 3 levels \"setosa\",\"versicolor\",..: 1 1 3\n    Sepal.Length Sepal.Width Petal.Length Petal.Width   Species\n1            5.1         3.5          1.4         0.2    setosa\n2            4.9         3.0          1.4         0.2    setosa\n150          5.9         3.0          5.1         1.8 virginica\n"
+  },
+  {
+   "id": "rbind-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a  : int  1 2\n $ 3:4: int  3 4\n  a 3:4\n1 1   3\n2 2   4\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ x: int  3 4\n  a x\n1 1 3\n2 2 4\n'data.frame':\t2 obs. of  2 variables:\n $ a    : int  1 2\n $ x + 1: num  4 5\n  a x + 1\n1 1     4\n2 2     5\n"
+  },
+  {
+   "id": "rbind-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  6 variables:\n $ Ozone  : num  41 36 NA\n $ Solar.R: num  190 118 NA\n $ Wind   : num  7.4 8 9.96\n $ Temp   : num  67 72 77.9\n $ Month  : num  5 5 6.99\n $ Day    : num  1 2 15.8\n  Ozone Solar.R     Wind     Temp    Month      Day\n1    41     190 7.400000 67.00000 5.000000  1.00000\n2    36     118 8.000000 72.00000 5.000000  2.00000\n3    NA      NA 9.957516 77.88235 6.993464 15.80392\n'data.frame':\t3 obs. of  3 variables:\n $ mpg : num  21 21 42\n $ cyl : num  6 6 12\n $ disp: num  160 160 320\n              mpg cyl disp\nMazda RX4      21   6  160\nMazda RX4 Wag  21   6  160\nTotal          42  12  320\n'data.frame':\t3 obs. of  2 variables:\n $ k: Factor w/ 3 levels \"u\",\"v\",\"Total\": 1 2 3\n $ v: int  4 2 6\n      k v\n1     u 4\n2     v 2\n3 Total 6\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ z: int  1 2\n  a z\n1 1 1\n2 2 2\n'data.frame':\t2 obs. of  2 variables:\n $ a                         : int  1 2\n $ data.frame(b = 3:4)[[\"b\"]]: int  3 4\n  a data.frame(b = 3:4)[[\"b\"]]\n1 1                          3\n2 2                          4\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "rbind-83",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 0, 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-84",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 2, 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a b: int  1 2\n $ z  : num  1 1\n  a b z\n1   1 1\n2   2 1\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  1 2\n  a\n1 1\n2 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  1 2\n  a b\np 1 1\nq 2 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ b: Factor w/ 1 level \"k\": 1 1\n  a b\n1 u k\n2 v k\n'data.frame':\t2 obs. of  2 variables:\n $ a  : int  1 2\n $ 1:2: int  1 2\n  a 1:2\n1 1   1\n2 2   2\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ p: int  1 2\n  a p\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "rbind-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ a  : int  1 2\n $ 1:2: int  1 2\n $ 3:4: int  3 4\n  a 1:2 3:4\n1 1   1   3\n2 2   2   4\n'data.frame':\t2 obs. of  3 variables:\n $ a  : int  1 2\n $ p  : int  1 2\n $ 3:4: int  3 4\n  a p 3:4\n1 1 1   3\n2 2 2   4\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n  a b\n1 1 3\n2 2 4\n'data.frame':\t2 obs. of  2 variables:\n $ u: int  1 2\n $ u: int  1 2\n  u u\n1 1 1\n2 2 2\n'data.frame':\t2 obs. of  3 variables:\n $ a.u: int  1 2\n $ a.w: int  1 2\n $ u  : int  1 2\n  a.u a.w u\n1   1   1 1\n2   2   2 2\n'data.frame':\t2 obs. of  2 variables:\n $ a  : int  1 2\n $ 3:4: int  3 4\n  a 3:4\n1 1   3\n2 2   4\n"
+  },
+  {
+   "id": "rbind-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ 1:2: int  1 2\n $ 3:4: int  3 4\n $ a  : num  1 1\n  1:2 3:4 a\n1   1   3 1\n2   2   4 1\n'data.frame':\t2 obs. of  2 variables:\n $ c(a = 1, b = 2): num  1 2\n $ q              : int  1 2\n  c(a = 1, b = 2) q\na               1 1\nb               2 2\n'data.frame':\t2 obs. of  3 variables:\n $ a: int  1 2\n $ 1: int  1 2\n $ 2: int  3 4\n  a 1 2\n1 1 1 3\n2 2 2 4\n'data.frame':\t2 obs. of  3 variables:\n $ a: int  1 2\n $ p: int  1 2\n $ q: int  3 4\n  a p q\n1 1 1 3\n2 2 2 4\n'data.frame':\t2 obs. of  3 variables:\n $ a  : int  1 2\n $ m.p: int  1 2\n $ m.q: int  3 4\n  a m.p m.q\n1 1   1   3\n2 2   2   4\n'data.frame':\t2 obs. of  3 variables:\n $ 1: int  1 2\n $ 2: int  3 4\n $ a: int  1 2\n  1 2 a\n1 1 3 1\n2 2 4 2\n"
+  },
+  {
+   "id": "rbind-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \"u\" \"v\"\n  a b\n1 1 u\n2 2 v\n'data.frame':\t4 obs. of  2 variables:\n $ a: int  1 2 1 2\n $ b: int  1 2 3 4\n  a b\n1 1 1\n2 2 2\n3 1 3\n4 2 4\n'data.frame':\t4 obs. of  2 variables:\n $ a: int  1 2 3 4\n $ b: int  1 2 1 2\n  a b\n1 1 1\n2 2 2\n3 3 1\n4 4 2\n'data.frame':\t2 obs. of  4 variables:\n $ a: int  1 2\n $ b: chr  \"x\" \"x\"\n $ c: logi  NA NA\n $ d: logi  TRUE TRUE\n  a b  c    d\n1 1 x NA TRUE\n2 2 x NA TRUE\n'data.frame':\t2 obs. of  6 variables:\n $ Sepal.Length: num  5.1 4.9\n $ Sepal.Width : num  3.5 3\n $ Petal.Length: num  1.4 1.4\n $ Petal.Width : num  0.2 0.2\n $ Species     : Factor w/ 3 levels \"setosa\",\"versicolor\",..: 1 1\n $ n           : int  1 2\n  Sepal.Length Sepal.Width Petal.Length Petal.Width Species n\n1          5.1         3.5          1.4         0.2  setosa 1\n2          4.9         3.0          1.4         0.2  setosa 2\n'data.frame':\t2 obs. of  3 variables:\n $ id : int  1 2\n $ mpg: num  21 21\n $ cyl: num  6 6\n              id mpg cyl\nMazda RX4      1  21   6\nMazda RX4 Wag  2  21   6\n"
+  },
+  {
+   "id": "rbind-89",
+   "status": 1,
+   "stderr": "Error: formal argument \"check.names\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-90",
+   "status": 1,
+   "stderr": "Error: formal argument \"check.names\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rbind-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  1 2\n  a b\ne 1 1\nf 2 2\n"
+  },
+  {
+   "id": "nested-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n[1] 1 2 3\n[1] \"a\" \"b\" \"c\"\n[1] \"a\" \"b\" \"c\"\n[1] 1 2 3\n[1] \"a\" \"b\" \"c\"\n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "nested-93",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 2, 3\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "nested-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ X1: int  1 2\n $ X2: int  3 4\n  X1 X2\n1  1  3\n2  2  4\n'data.frame':\t2 obs. of  2 variables:\n $ m.1: int  1 2\n $ m.2: int  3 4\n  m.1 m.2\n1   1   3\n2   2   4\n'data.frame':\t2 obs. of  3 variables:\n $ a: int  1 2\n $ b: int  3 4\n $ z: int  1 2\n  a b z\nr 1 3 1\ns 2 4 2\n'data.frame':\t2 obs. of  1 variable:\n $ matrix.1.2..2.: int  1 2\n  matrix.1.2..2.\n1              1\n2              2\n'data.frame':\t2 obs. of  1 variable:\n $ m: int  1 2\n  m\n1 1\n2 2\n'data.frame':\t2 obs. of  1 variable:\n $ matrix.c..a....b....2.: Factor w/ 2 levels \"a\",\"b\": 1 2\n  matrix.c..a....b....2.\n1                      a\n2                      b\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \"x\" \"y\"\n  a b\n1 1 x\n2 2 y\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: Factor w/ 2 levels \"x\",\"y\": 1 2\n  a b\n1 1 x\n2 2 y\n'data.frame':\t2 obs. of  2 variables:\n $ X1.2       : int  1 2\n $ c..x....y..: chr  \"x\" \"y\"\n  X1.2 c..x....y..\n1    1           x\n2    2           y\n'data.frame':\t2 obs. of  2 variables:\n $ z.1.2        : int  1 2\n $ z.c..x....y..: chr  \"x\" \"y\"\n  z.1.2 z.c..x....y..\n1     1             x\n2     2             y\n'data.frame':\t2 obs. of  3 variables:\n $ a: num  1 1\n $ b: int  1 2\n $ c: num  3 3\n  a b c\n1 1 1 3\n2 1 2 3\n'data.frame':\t1 obs. of  2 variables:\n $ a  : num 1\n $ a.1: num 2\n  a a.1\n1 1   2\n'data.frame':\t1 obs. of  2 variables:\n $ a: num 1\n $ a: num 2\n  a a\n1 1 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  1 2\n  a\nx 1\ny 2\n'data.frame':\t0 obs. of  1 variable:\n $ a: int \n[1] a\n<0 rows> (or 0-length row.names)\n'data.frame':\t0 obs. of  0 variables\ndata frame with 0 columns and 0 rows\n'data.frame':\t1 obs. of  1 variable:\n $ a.b: num 1\n  a.b\n1   1\n'data.frame':\t2 obs. of  4 variables:\n $ X1  : int  1 2\n $ X2  : int  3 4\n $ X1.1: int  5 6\n $ X2.1: int  7 8\n  X1 X2 X1.1 X2.1\n1  1  3    5    7\n2  2  4    6    8\n'data.frame':\t2 obs. of  3 variables:\n $ a  : int  1 2\n $ a.1: int  5 6\n $ b  : int  7 8\n  a a.1 b\n1 1   5 7\n2 2   6 8\n'data.frame':\t2 obs. of  2 variables:\n $ a  : int  1 2\n $ a.1: int  3 4\n  a a.1\n1 1   3\n2 2   4\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \"x\" \"y\"\n  a b\n1 1 x\n2 2 y\n'data.frame':\t2 obs. of  2 variables:\n $ X1.2       : int  1 2\n $ c..x....y..: chr  \"x\" \"y\"\n  X1.2 c..x....y..\n1    1           x\n2    2           y\n'data.frame':\t2 obs. of  1 variable:\n $ c.1.5..2.: num  1.5 2\n  c.1.5..2.\n1       1.5\n2       2.0\n'data.frame':\t1 obs. of  1 variable:\n $ X1: num 1\n  X1\n1  1\n"
+  },
+  {
+   "id": "nested-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ a: int  1 2 3\n $ b: chr  \"a\" \"b\" \"c\"\n  a b\n1 1 a\n2 2 b\n3 3 c\n'data.frame':\t3 obs. of  3 variables:\n $ a: int  1 2 3\n $ b: chr  \"a\" \"b\" \"c\"\n $ c: num  1 1 1\n  a b c\n1 1 a 1\n2 2 b 1\n3 3 c 1\n'data.frame':\t3 obs. of  2 variables:\n $ y.a: int  1 2 3\n $ y.b: chr  \"a\" \"b\" \"c\"\n  y.a y.b\n1   1   a\n2   2   b\n3   3   c\n'data.frame':\t2 obs. of  2 variables:\n $ X1: int  1 2\n $ X2: int  3 4\n  X1 X2\n1  1  3\n2  2  4\n'data.frame':\t2 obs. of  4 variables:\n $ X1  : int  1 2\n $ X2  : int  3 4\n $ X1.1: int  1 2\n $ X2.1: int  3 4\n  X1 X2 X1.1 X2.1\n1  1  3    1    3\n2  2  4    2    4\n'data.frame':\t2 obs. of  1 variable:\n $ m...1.: int  1 2\n  m...1.\n1      1\n2      2\n'data.frame':\t2 obs. of  1 variable:\n $ m...1..drop...FALSE.: int  1 2\n  m...1..drop...FALSE.\n1                    1\n2                    2\n"
+  },
+  {
+   "id": "nested-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ x: int  1 2\n  x\n1 1\n2 2\n'data.frame':\t2 obs. of  2 variables:\n $ x : int  1 2\n $ X3: num  3 3\n  x X3\n1 1  3\n2 2  3\n'data.frame':\t2 obs. of  5 variables:\n $ X.1        : num  -1 -1\n $ X.b.       : chr  \"b\" \"b\"\n $ c.TRUE..NA.: logi  TRUE NA\n $ x...1      : num  2 3\n $ x.1.2.     : int  1 2\n  X.1 X.b. c.TRUE..NA. x...1 x.1.2.\n1  -1    b        TRUE     2      1\n2  -1    b          NA     3      2\n'data.frame':\t2 obs. of  2 variables:\n $ X1.2: int  1 2\n $ NA. : logi  NA NA\n  X1.2 NA.\n1    1  NA\n2    2  NA\n'data.frame':\t1 obs. of  1 variable:\n $ X1L: int 1\n  X1L\n1   1\n'data.frame':\t0 obs. of  0 variables\ndata frame with 0 columns and 0 rows\n"
+  },
+  {
+   "id": "nested-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t0 obs. of  3 variables:\n $ X1: num \n $ X2: num \n $ X3: num \n[1] X1 X2 X3\n<0 rows> (or 0-length row.names)\n'data.frame':\t2 obs. of  2 variables:\n $ X1: logi  NA NA\n $ X2: logi  NA NA\n  X1 X2\n1 NA NA\n2 NA NA\n'data.frame':\t2 obs. of  2 variables:\n $ X1: num  1.5 3\n $ X2: num  2 4\n   X1 X2\na 1.5  2\nb 3.0  4\n'data.frame':\t2 obs. of  3 variables:\n $ X1: int  1 1\n $ X2: int  2 2\n $ b : int  1 2\n  X1 X2 b\n1  1  2 1\n2  1  2 2\n'data.frame':\t1 obs. of  1 variable:\n $ X1: num 1\n  X1\n1  1\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ p: int  1 2\n  a p\n1 1 1\n2 2 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: Factor w/ 2 levels \"u\",\"v\": 1 2\n $ b: int  3 3\n  a b\n1 u 3\n2 v 3\n'data.frame':\t2 obs. of  1 variable:\n $ d: Date, format: \"2024-01-01\" \"2024-01-02\"\n           d\n1 2024-01-01\n2 2024-01-02\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ q: int  1 2\n  a q\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "nested-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ row.names: chr  \"a\" \"b\"\n $ z        : int  1 2\n  row.names z\n1         a 1\n2         b 2\n"
+  }
+ ],
+ "file": "rill-tests/df/test_72.R",
+ "format": "rill-out",
+ "v": 1
+}

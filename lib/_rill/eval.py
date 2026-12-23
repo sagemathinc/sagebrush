@@ -70,7 +70,7 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  "pretty", ".pretty",
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
@@ -1699,7 +1699,7 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "transform", "subset") and self.frame is not None:
+        if name in ("with", "within", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
         args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)

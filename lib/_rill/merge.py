@@ -20,7 +20,10 @@ sort = TRUE, suffixes = c(".x", ".y")), as merge.data.frame:
   suffixes[1] in x and suffixes[2] in y, and a column of y named as one of the keys gets suffixes[2].  A key column
   takes y's type where y's rows without a match make it wider (an integer key with a double one, as c()).
 
-Refused: factor keys (R orders their rows by codes or labels depending on the rows), a key that is a number in one
+A factor key matches by its labels and is x's factor in the result (_refactored); a Date key alone matches and sorts by
+its days.
+
+Refused: a time difference as a key, a Date beside another key, a key that is a number in one
 data frame and a string in the other, by = 0 or "row.names" (the row names), a fractional position, incomparables,
 no.dups = FALSE, names left duplicated after the suffixes, and data frames with a repeated column name.
 
@@ -33,7 +36,7 @@ import itertools
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, has_class, sym
 
 _RANK = {"logical": 0, "integer": 1, "double": 2}
 # a name's bytes per character (UCS-4, the widest storage of a string)
@@ -121,18 +124,23 @@ def _fix_by(by, df, which):
 
 
 def _check(df):
-    from .frames import _column_ok
+    from .frames import _column_ok, _is_time_column
     names = df.attrs["names"].data
     if len(set(names)) != len(names):
         raise NotSupported("merge() of a data frame with a repeated column name")
     for col in df.data:
-        if not _column_ok(col):
+        if not _column_ok(col) and not _is_time_column(col):
             raise NotSupported("merge() of a data frame with a column of this kind")
 
 
 def _key_kind(v):
     if _factors().is_factor(v):
-        raise NotSupported("merge() by a factor key")
+        # (matched and sorted by its labels: _factor_keys)
+        return "string"
+    if has_class(v, "Date"):
+        return "date"
+    if v.attrs and "class" in v.attrs:
+        raise NotSupported("merge() by a key of this kind")
     if v.type in _RANK:
         return "number"
     if v.type == "character":
@@ -162,6 +170,11 @@ def merge(sess, call, args):
     with mem.reserve(0, "list", extra_bytes=held):
         x_, y_, bx, by_, kinds, names, flags = _plan(call, args, x, y)
     all_x, all_y, order = flags
+    if "date" in kinds:
+        if len(bx) > 1:
+            raise NotSupported("merge() by several keys, one of them a Date")
+        kinds = ["number"]
+    x, y, factors = _factor_keys(x, y, bx, by_)
     if bx:
         pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
     else:
@@ -171,7 +184,44 @@ def merge(sess, call, args):
         # (R writes the numbers of joined keys as as.character does under options(scipen), which Rill's text
         # doesn't follow yet: refused, never sorted by other text; a result of one row or none has no order)
         raise NotSupported("merge() sorting several keys with numbers under options(scipen)")
-    return _result(x, y, bx, by_, kinds, pairs, order, names, held)
+    return _result(x, y, bx, by_, kinds, pairs, order, names, held, factors)
+
+
+def _factor_keys(x, y, bx, by_):
+    """x and y with their factor keys as strings, and for each key whose column of x is a factor (its levels, whether
+    it is ordered, y's column), else None: the result's key is a factor again (_refactored)."""
+    fa = _factors()
+    out, factors = [], [None] * len(bx)
+    for df, at in ((x, bx), (y, by_)):
+        cols = list(df.data)
+        for k, c in enumerate(at):
+            v = df.data[c]
+            if not fa.is_factor(v):
+                continue
+            if None in fa.levels_of(v):
+                raise NotSupported("merge() by a factor with an NA level")
+            if df is x:
+                factors[k] = (list(fa.levels_of(v)), "ordered" in v.attrs["class"].data, y.data[by_[k]])
+            cols[c] = RVector("character", list(fa.labels_of(v)))
+        out.append(RList(cols, df.attrs))
+    return out[0], out[1], factors
+
+
+def _refactored(values, factor, rows):
+    """The key column's strings as x's factor.  When rows of y without a match are kept, y's levels that x lacks, used
+    or not, come after x's (of y's strings, those kept, as they come), and it is ordered only if y's isn't an
+    unordered factor (R 4.5.3, rill-tests/merge/)."""
+    fa = _factors()
+    levels, ordered, other = factor
+    if any(a is None for a, _ in rows):
+        if fa.is_factor(other):
+            more = fa.levels_of(other)
+            ordered = ordered and "ordered" in other.attrs["class"].data
+        else:
+            more = [other.data[b] for a, b in rows if a is None and other.data[b] is not None]
+        levels = list(dict.fromkeys(itertools.chain(levels, more)))
+    code = {s: k + 1 for k, s in enumerate(levels)}
+    return fa.make([None if e is None else code[e] for e in values], levels, ordered)
 
 
 def _name_chars(x, y, suffixes):
@@ -377,10 +427,10 @@ def _by_text(pairs):
     return not ((all_x and not all(hit)) or (all_y and len(used) < ny))
 
 
-def _result(x, y, bx, by_, kinds, pairs, order, names, held):
+def _result(x, y, bx, by_, kinds, pairs, order, names, held, factors):
     from .collate import Sorting
     from .base import coerce_elt
-    from .frames import _auto_rows, make_df, nrow_of
+    from .frames import _auto_rows, class_last, make_df, nrow_of
     nx, ny = nrow_of(x), nrow_of(y)
     if pairs is None:
         count = nx * ny
@@ -434,7 +484,9 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             if any(a is None for a, _ in rows) and _RANK.get(cy.type, 0) > _RANK.get(t, 0):
                 t = cy.type
             keycols.append(RVector(t, [coerce_elt(cx.data[a], cx.type, t) if a is not None
-                                       else coerce_elt(cy.data[b], cy.type, t) for a, b in rows]))
+                                       else coerce_elt(cy.data[b], cy.type, t) for a, b in rows],
+                                   {"class": cx.attrs["class"]} if has_class(cx, "Date") else None))
+        keycols = [c if f is None else _refactored(c.data, f, rows) for c, f in zip(keycols, factors)]
         if order and k > 1 and _by_text(pairs):
             # (several keys sort by their values joined as text, collated: 10 before 2 before 9; when all.x or all.y
             # keeps an unmatched row R sorts by the keys' values, the first key first, as for one key, R 4.5.3)
@@ -451,24 +503,32 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             xt = yt = made = None
         elif order and k:
             made = {}
-            sk = [_sort_key([c.data[r] for c in keycols], kinds, skey, made) for r in range(len(rows))]
+            # (a factor sorts by its labels, but by its levels when a row without a match is kept, as several keys
+            # sort by their values then, R 4.5.3)
+            text = _by_text(pairs)
+            by_level = [f is not None and not text for f in factors]
+            keys = [c if f is None or level else RVector("character", _factors().labels_of(c))
+                    for c, f, level in zip(keycols, factors, by_level)]
+            kd = ["number" if level else k for k, level in zip(kinds, by_level)]
+            sk = [_sort_key([c.data[r] for c in keys], kd, skey, made) for r in range(len(rows))]
             made = None
         if order and k:
             perm = sorted(range(len(rows)), key=sk.__getitem__)
             sk = None
             rows = [rows[r] for r in perm]
-            keycols = [RVector(c.type, [c.data[r] for r in perm]) for c in keycols]
+            keycols = [RVector(c.type, [c.data[r] for r in perm], c.attrs) for c in keycols]
         out = keycols
         for i in xr:
             out.append(_take(x.data[i], [a for a, _ in rows]))
         for j in yr:
             out.append(_take(y.data[j], [b for _, b in rows]))
-        return make_df(out, names, _auto_rows(len(rows)))
+        return class_last(make_df(out, names, _auto_rows(len(rows))))
 
 
 def _take(col, at):
-    """The column's cells at these rows, NA where there is none; a factor stays one."""
-    attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else None
+    """The column's cells at these rows, NA where there is none; a factor, a Date or a time difference stays one."""
+    attrs = {a: col.attrs[a] for a in ("levels", "class", "units") if a in col.attrs} if col.attrs and "class" in col.attrs \
+        else None
     return RVector(col.type, [None if r is None else col.data[r] for r in at], attrs)
 
 

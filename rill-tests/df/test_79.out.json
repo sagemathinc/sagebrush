@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "cor-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         a        b\na 1.000000 0.610658\nb 0.610658 1.000000\n         a         b\na 1.666667  2.833333\nb 2.833333 12.916667\n         a        b\na 1.000000 0.610658\nb 0.610658 1.000000\n   a        b\na NA       NA\nb NA 4.333333\n   a  b\na  1 NA\nb NA  1\n   a  b\na  1 -1\nb -1  1\n"
+  },
+  {
+   "id": "cor-2",
+   "status": 1,
+   "stderr": "Error in cor(e, use = \"all.obs\") : missing observations in cov/cor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-3",
+   "status": 1,
+   "stderr": "Error in cor(data.frame(a = c(NA, NA), b = 1:2), use = \"complete.obs\") : \n  no complete element pairs\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-4",
+   "status": 1,
+   "stderr": "Error in cor(data.frame(a = 1:3, s = c(\"x\", \"y\", \"z\"))) : \n  'x' must be numeric\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(data.frame(a = c(1, 1, 1), b = 1:3)) :\n  the standard deviation is zero\n",
+   "stdout": "   a  b\na  1 NA\nb NA  1\n"
+  },
+  {
+   "id": "cor-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a         b\na  2 -1.000000\nb -1  4.333333\n  a\na 1\n  a b\na 1 0\nb 0 1\n            mpg        cyl       disp\nmpg   1.0000000 -0.8521620 -0.8475514\ncyl  -0.8521620  1.0000000  0.9020329\ndisp -0.8475514  0.9020329  1.0000000\n         a        b\na 1.000000 0.610658\nb 0.610658 1.000000\n   x\nx NA\n"
+  },
+  {
+   "id": "cor-7",
+   "status": 1,
+   "stderr": "Error in cor(data.frame(x = character(0)), use = \"all.obs\") : \n  'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x\nx NA\n   x  y\nx NA NA\ny NA NA\n   x  y\nx NA NA\ny NA NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA   NA\n             GNP.deflator       GNP Unemployed Armed.Forces Population\nGNP.deflator    1.0000000 0.9915892  0.6206334    0.4647442  0.9791634\nGNP             0.9915892 1.0000000  0.6042609    0.4464368  0.9910901\nUnemployed      0.6206334 0.6042609  1.0000000   -0.1774206  0.6865515\nArmed.Forces    0.4647442 0.4464368 -0.1774206    1.0000000  0.3644163\nPopulation      0.9791634 0.9910901  0.6865515    0.3644163  1.0000000\nYear            0.9911492 0.9952735  0.6682566    0.4172451  0.9939528\nEmployed        0.9708985 0.9835516  0.5024981    0.4573074  0.9603906\n                  Year  Employed\nGNP.deflator 0.9911492 0.9708985\nGNP          0.9952735 0.9835516\nUnemployed   0.6682566 0.5024981\nArmed.Forces 0.4172451 0.4573074\nPopulation   0.9939528 0.9603906\nYear         1.0000000 0.9713295\nEmployed     0.9713295 1.0000000\n"
+  },
+  {
+   "id": "cor-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                 Fertility Agriculture Examination   Education   Catholic\nFertility        156.04250  100.169149  -64.366929  -79.729510  241.56320\nAgriculture      100.16915  515.799417 -124.392831 -139.657401  379.90438\nExamination      -64.36693 -124.392831   63.646623   53.575856 -190.56061\nEducation        -79.72951 -139.657401   53.575856   92.456059  -61.69883\nCatholic         241.56320  379.904376 -190.560611  -61.698830 1739.29454\nInfant.Mortality  15.15619   -4.025851   -2.649537   -2.781684   21.31812\n                 Infant.Mortality\nFertility               15.156193\nAgriculture             -4.025851\nExamination             -2.649537\nEducation               -2.781684\nCatholic                21.318116\nInfant.Mortality         8.483802\n"
+  }
+ ],
+ "file": "rill-tests/df/test_79.R",
+ "format": "rill-out",
+ "v": 1
+}
