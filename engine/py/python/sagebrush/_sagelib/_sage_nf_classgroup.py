@@ -496,7 +496,13 @@ class _IdealClass(_AbelianElement):
             return _class_log(self._group).ideal(self._e)
         P = self._group._representatives().get(self._e)
         if P is None:
-            raise NotImplementedError("no prime representative for this product")
+            P = self._group.number_field().ideal(1)
+            for i, k in enumerate(self._e):
+                if k:
+                    g = self._group._representatives().get(tuple(int(i == j) for j in range(len(self._e))))
+                    if g is None:
+                        raise NotImplementedError("no prime representative for this product")
+                    P = P * g ** k
         return P
 
     def __repr__(self):
@@ -571,14 +577,22 @@ class ClassGroup(_AbelianGroup):
         # an inert prime (p). A general lattice need not be principal.
         if self.is_trivial() or len(ideal._gens) == 1:
             return _IdealClass(self, zero, ideal)
+        # The reduced form tells a principal ideal of an imaginary quadratic
+        # field exactly, whatever the class group's size.
+        if self._K.degree() == 2 and self._K.discriminant() < 0 and _imaginary_key(ideal)[0] == 1:
+            return _IdealClass(self, zero, ideal)
         if self._by_relations():
-            return _IdealClass(self, _class_log(self).log(ideal), ideal)
+            try:
+                return _IdealClass(self, _class_log(self).log(ideal), ideal)
+            except NotImplementedError:
+                # (a generator, exactly checked, needs no relations)
+                if ideal._generator() is None:
+                    raise
+                return _IdealClass(self, zero, ideal)
         if self._K.degree() == 2:
             D = self._K.discriminant()
             if D < 0:
                 key = _imaginary_key(ideal)
-                if key[0] == 1:
-                    return _IdealClass(self, zero, ideal)
                 for e, P in self._representatives().items():
                     if key == _imaginary_key(P):
                         return _IdealClass(self, e, ideal)
@@ -1614,6 +1628,9 @@ def _s_generator(P, single, proof):
 
 
 class _SUnitGroup(UnitGroup):
+    # (pickles from before the general S-unit groups have the default)
+    _basis = None
+
     def __init__(self, units, primes):
         super().__init__(units._K, units._proof, units._unconditional)
         self._units = units
@@ -1710,7 +1727,8 @@ def _s_generators(K, primes, proof):
 def _principal_generator(K, I, rounds=2000, top=None):
     """A generator of the principal fractional ideal I: an element of its
     numerator whose norm has the numerator's absolute norm, found by LLL
-    under random weights (exact check)."""
+    under random weights. The generator is checked exactly, and the
+    regulator only sets the weights' range, so no proof of it is needed."""
     import random
     num, den = I.integral_split()
     A = _arith(K)
@@ -1722,7 +1740,7 @@ def _principal_generator(K, I, rounds=2000, top=None):
     rng = random.Random(3)
     r = A.r1 + A.r2 - 1
     if top is None:
-        top = 3 + 2 * _math.log(2 + abs(float(K.regulator()))) if r else 1
+        top = 3 + 2 * _math.log(2 + abs(float(K.regulator(proof=False)))) if r else 1
     work = _Work(K, "no generator of this principal ideal was found within the search's work bound")
     for it in range(rounds):
         work.spend(n * (n + 1) // 2)
