@@ -14,3 +14,11 @@ over RR 5 equal fractions, 0 pairs with two hashes
 over RR 2 equal fractions, 0 pairs with two hashes
 False False True True True False
 True True False True True
+Finite Field of size 2 True True False False False False False - True True False False False False False -
+Finite Field of size 5 True True True False False True True True True True True False False True True True
+Finite Field of size 7 True True True True True True True True True True True True True True True True
+Finite Field in c of size 3^2 True True True False False True False True True True True False False True False True
+Finite Field in c of size 5^2 True True True False False True True True True True True False False True True True
+False True True True True
+(True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) 
+(True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) (True, True, 1, 7) 

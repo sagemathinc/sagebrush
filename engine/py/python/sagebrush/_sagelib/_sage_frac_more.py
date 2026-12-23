@@ -90,6 +90,15 @@ def _ratio_hash(v):
     over RR, monic or not, differ in the last ones, and the equal one over QQ is not rounded."""
     if hasattr(v, "_is_rational") and v._is_rational():
         v = v._c[0]
+    elif type(v).__name__.startswith("IntegerMod"):
+        # (a residue as its integer 0, ..., n - 1: x/y over ZZ and over GF(5) are equal)
+        v = int(v)
+    elif type(v).__name__ == "FiniteFieldElement" and v.is_in_prime_field():
+        v = int(v._c[0])
+    elif type(v).__name__ == "Expression" and v.is_numeric():
+        # (x/y over ZZ and over SR are equal here)
+        from _sage_expr import _py_number
+        v = _py_number(v._s) if v._s.startswith("n") else complex(v)
     if isinstance(v, (int, _F)) or type(v).__name__ in ("Integer", "Rational"):
         try:
             v = float(_F(v))
