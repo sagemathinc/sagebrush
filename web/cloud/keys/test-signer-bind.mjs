@@ -63,10 +63,21 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { cert: readFile
     case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
+        S.reads = (S.reads ?? 0) + 1;
+        if (S.sent && S.chainDown) return json(503, {});
         const after = url.searchParams.has("after") ? Number(url.searchParams.get("after")) : -1;
-        return new Response(core.chainPageBody({ head: S.chain.length - 1, entries: S.chain.map((bytes, seq) => ({ seq, bytes })).filter((r) => r.seq > after) }, after), { headers: { "content-type": "application/json" } });
+        // (S.lateReads: so many reads after the POST don't show its entry yet)
+        const held = S.sent && S.lateReads > 0 ? (S.lateReads--, S.chain.slice(0, S.sent)) : S.chain;
+        return new Response(core.chainPageBody({ head: held.length - 1, entries: held.map((bytes, seq) => ({ seq, bytes })).filter((r) => r.seq > after) }, after), { headers: { "content-type": "application/json" } });
       }
       const fleet = core.parseCanonical(body)?.body?.fleet;
+      // (S.answer: what this POST answers in place of its own answer, once; S.keep: whether its entry is kept first)
+      if (S.answer) {
+        const answer = S.answer;
+        S.answer = null; S.sent = S.chain.length; S.reads = 0;
+        if (S.keep) { S.state = (await core.applyChainEntry(S.state, body, { aud: AUD, fleet })).state; S.chain.push(td.decode(body)); }
+        return answer();
+      }
       try {
         S.state = (await core.applyChainEntry(S.state, body, { aud: AUD, fleet })).state;
         S.chain.push(td.decode(body)); S.fleet ??= fleet;
@@ -284,6 +295,42 @@ try {
     const r = (await W.ev(`heard`)).find((m) => m.type === "sagebrush.bind.refused");
     ok(chainPosts() === before && (await Q.ev(`window.__signs`)) === 0 && r?.reason === "failed" && /no longer signed in/.test(await Q.ev(`document.getElementById("status").textContent`)), "B-18/#6802: another account at the Allow click: nothing signed (no signing call) or sent; the site hears refused", { r });
     S.account = undefined;
+  }
+  // ---- B-19/#7870: the answer to the binding's POST is lost, or isn't one. Kept by the server or not, only the fleet's
+  // chain says: "Not allowed" is said for a refusal alone
+  {
+    const statusText = (Q) => Q.ev(`document.getElementById("status").textContent`);
+    const gone = () => json(503, {}), fork = () => json(409, { error: "chain_fork" }), no = () => json(403, { error: "device_tier" }), moved = () => json(409, { error: "session_changed" });
+    const allowed = /^Allowed\./, unconfirmed = /^Not confirmed: .*doesn't show it so far\. Reload your hosts page/, unread = /^Not confirmed: .*couldn't be checked \(.*503.*\)\. Reload your hosts page/;
+    for (const [what, set, says, reads] of [
+      ["kept, then a 503", { answer: gone, keep: true }, allowed, 1],
+      ["kept, then a 409 (the entry sent twice)", { answer: fork, keep: true }, allowed, 1],
+      ["kept, and on the chain only at the second read", { answer: gone, keep: true, lateReads: 1 }, allowed, 2],
+      ["kept, then a 503, and the chain can't be read", { answer: gone, keep: true, chainDown: true }, unread, 2],
+      ["not kept, a 503", { answer: gone, keep: false }, unconfirmed, 2],
+      ["not kept, a 409", { answer: fork, keep: false }, /^Not allowed: the server refused \(chain_fork\)\.$/, 2],
+      ["not kept, another sign-in", { answer: moved, keep: false, chainDown: true }, /^Not allowed: the server refused \(session_changed\)\.$/, 1],
+      ["not kept, a refusal", { answer: no, keep: false }, /^Not allowed: the server refused \(device_tier\)\.$/, 1],
+    ]) {
+      const Q = await openAllow();
+      const before = chainPosts();
+      Object.assign(S, { lateReads: 0, chainDown: false, ...set });
+      await Q.click("Allow");
+      await W.until(`heard.some((m) => m.type === "sagebrush.bind.done" || m.type === "sagebrush.bind.refused")`);
+      const m = (await W.ev(`heard`)).at(-1), text = await statusText(Q), n = S.reads;
+      Object.assign(S, { sent: 0, lateReads: 0, chainDown: false });
+      const e = core.parseCanonical(core.enc(S.chain[S.chain.length - 1])).body;
+      ok(says.test(text) && chainPosts() === before + 1 && n === reads && (says === allowed ? m.type === "sagebrush.bind.done" && m.binding === e.binding : m.type === "sagebrush.bind.refused" && m.reason === "failed"),
+        `B-19/#7870: ${what}: ${says === allowed ? "Allowed, 'done' to the site" : says.source.startsWith("^Not allowed") ? "Not allowed" : "Not confirmed, never Not allowed"}`, { text, m, n });
+    }
+    // (no answer at all: the connection fails once the entry is with the server)
+    const Q = await openAllow();
+    const before = chainPosts();
+    await Q.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === "POST") { window.fetch = f; throw new TypeError("Failed to fetch"); } return r; }; return true; })()`);
+    await Q.click("Allow");
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.done" || m.type === "sagebrush.bind.refused")`);
+    const text = await statusText(Q), m = (await W.ev(`heard`)).at(-1);
+    ok(allowed.test(text) && m.type === "sagebrush.bind.done" && chainPosts() === before + 1, "B-19/#7870: kept, and the connection fails: Allowed, 'done' to the site", { text, m });
   }
   // ---- "Don't allow": refused, nothing sent
   await closePopups();
