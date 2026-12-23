@@ -254,21 +254,29 @@ jobs:
       # So they are put there first, each checked by its SHA-256: a mismatch or
       # a failed download is a red, never skipped.  The plugin is the tagged
       # 1-alpha-20250213-1, not the bundler's moving "continuous" URL.
+      # The runtime is the program at the head of every AppImage.  Both the plugin
+      # and appimagetool (the strip step below) download its moving "continuous"
+      # build unless they are given a file, so they are given this one: type2-runtime's
+      # release 20251108.  app/strip-appimage.sh checks that both images have it.
+      # (each download tried again on any error: GitHub answered nothing once, Dec 23)
       - name: the AppImage tools, pinned by SHA-256
         if: runner.os == 'Linux'
         run: |
           T="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
           mkdir -p "$T"
           cd "$T"
-          curl -fsSL -o AppRun-x86_64 https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
-          curl -fsSL -o linuxdeploy-07333c6-x86_64.AppImage https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage
-          curl -fsSL -o linuxdeploy-plugin-appimage.AppImage https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage
+          get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "$2"; }
+          get AppRun-x86_64 https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          get linuxdeploy-07333c6-x86_64.AppImage https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage
+          get linuxdeploy-plugin-appimage.AppImage https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage
+          get type2-runtime-20251108-x86_64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
           # (printed before the check: the packet's cross-check of the pins)
-          sha256sum AppRun-x86_64 linuxdeploy-07333c6-x86_64.AppImage linuxdeploy-plugin-appimage.AppImage
+          sha256sum AppRun-x86_64 linuxdeploy-07333c6-x86_64.AppImage linuxdeploy-plugin-appimage.AppImage type2-runtime-20251108-x86_64
           printf '%s\n' \
             'f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  AppRun-x86_64' \
             '36a2d7e274d12e1050d0e9ecfe11d339ed54720b2bec464c286d53f8b07f5c62  linuxdeploy-07333c6-x86_64.AppImage' \
             '992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3  linuxdeploy-plugin-appimage.AppImage' \
+            '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  type2-runtime-20251108-x86_64' \
             > /tmp/appimage-tools.sha256
           sha256sum -c --strict /tmp/appimage-tools.sha256
           chmod 0755 AppRun-x86_64 linuxdeploy-07333c6-x86_64.AppImage linuxdeploy-plugin-appimage.AppImage
@@ -277,7 +285,7 @@ jobs:
           # conv=notrunc of=<linuxdeploy>` ("This should prevent linuxdeploy to
           # be detected by appimage integration tools"), zeroing the AppImage
           # magic "AI\x02".  So after the build linuxdeploy must be exactly the
-          # pinned bytes with that patch, and the other two exactly the pins.
+          # pinned bytes with that patch, and the other three exactly the pins.
           [ "$(od -An -tx1 -j8 -N3 linuxdeploy-07333c6-x86_64.AppImage | tr -d ' \n')" = 414902 ] || { echo "FAIL: linuxdeploy's bytes 8-10 are not the AppImage magic AI\\x02"; exit 1; }
           cp linuxdeploy-07333c6-x86_64.AppImage /tmp/linuxdeploy-patched
           dd if=/dev/zero of=/tmp/linuxdeploy-patched bs=1 count=3 seek=8 conv=notrunc 2> /dev/null
@@ -285,9 +293,9 @@ jobs:
           echo "$(sha256sum < /tmp/linuxdeploy-patched | cut -d' ' -f1)  linuxdeploy-07333c6-x86_64.AppImage" >> /tmp/appimage-tools-after.sha256
           rm /tmp/linuxdeploy-patched
           cat /tmp/appimage-tools-after.sha256
-          # (exactly three well-formed lines: an empty hash from a failed
+          # (exactly four well-formed lines: an empty hash from a failed
           # sha256sum above must not leave a list that checks fewer files)
-          [ "$(grep -c -E '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' /tmp/appimage-tools-after.sha256)" = 3 ] && [ "$(wc -l < /tmp/appimage-tools-after.sha256)" = 3 ] || { echo "FAIL: the expected-after list is not three well-formed lines"; exit 1; }
+          [ "$(grep -c -E '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' /tmp/appimage-tools-after.sha256)" = 4 ] && [ "$(wc -l < /tmp/appimage-tools-after.sha256)" = 4 ] || { echo "FAIL: the expected-after list is not four well-formed lines"; exit 1; }
       # (the engine the app ships on macOS and Linux, before its build and its tests: app/engine/bundle.mjs, Node
       # pinned by its SHA-256 for each; their configurations name these files, so the crate doesn't build without them)
       # (the native engine, engine/node built for this platform, bundled with it: the app's engine loads it instead
@@ -326,7 +334,10 @@ jobs:
         working-directory: app/src-tauri
         # (an explicit bash is -eo pipefail: the build's status, not tee's)
         shell: bash
-        run: tauri build --ci --features selftest-controls 2>&1 | tee /tmp/tauri-build.log
+        # (LDAI_RUNTIME_FILE: the runtime the plugin's own appimagetool uses, instead of downloading one)
+        run: |
+          export LDAI_RUNTIME_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/type2-runtime-20251108-x86_64"
+          tauri build --ci --features selftest-controls 2>&1 | tee /tmp/tauri-build.log
       # (the bundler must have used the pinned tools: it downloaded nothing,
       # and they are still the pinned bytes, linuxdeploy with only its patch)
       - name: the AppImage tools were the pinned ones
@@ -351,10 +362,11 @@ jobs:
       - name: strip the TIFF loader from the AppImage
         if: runner.os == 'Linux'
         run: |
-          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
           printf '%s\n' 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool' | sha256sum -c -
           chmod +x /tmp/appimagetool
           export APPIMAGE_EXTRACT_AND_RUN=1
+          export APPIMAGE_RUNTIME="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/type2-runtime-20251108-x86_64"
           APPIMAGETOOL=/tmp/appimagetool sh app/strip-appimage.sh app/src-tauri/target/release/bundle/appimage/*.AppImage
       - name: self-test the stripped AppImage
         if: runner.os == 'Linux'
