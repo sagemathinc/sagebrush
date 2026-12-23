@@ -441,29 +441,52 @@ def parse(source, filename='<unknown>', mode='exec', *,
     Pass type_comments=True to get back type comments where the syntax allows.
     """
     # (CPython's parse is compile(source, filename, mode, PyCF_ONLY_AST, ...); this is that compile, in the order
-    # its checks run: feature_version, the source's type, the filename, the mode)
-    if feature_version is not None:
-        if isinstance(feature_version, tuple):
-            major, minor = feature_version  # Should be a 2-tuple.
-            if major != 3:
-                raise ValueError(f"Unsupported major version: {major}")
-            feature_version = minor
-        # (the parser has 3.14's grammar only: an older version's refusals of newer syntax aren't here yet)
-        if feature_version < 14:
-            raise NotImplementedError("ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's "
-                                      "parser has Python 3.14's grammar only")
-    if not isinstance(source, (str, AST)):
-        try:
-            source = bytes(memoryview(source))
-        except TypeError:
-            raise TypeError("compile() arg 1 must be a string, bytes or AST object") from None
-    # (os.fsdecode only for a bytes or path-like filename: a str is its own, and importing os's lazy half here would
-    # make it part of every start that calls literal_eval)
-    if type(filename) is not str:
+    # its checks run: feature_version, the filename, the mode's type, optimize, the mode, the source's type)
+    optimized = bool(optimize > 0)
+    type_comments = bool(type_comments)
+    if feature_version is None:
+        feature_version = -1
+    elif isinstance(feature_version, tuple):
+        major, minor = feature_version  # Should be a 2-tuple.
+        if major != 3:
+            raise ValueError(f"Unsupported major version: {major}")
+        feature_version = minor
+    # (os.fspath only for a bytes or path-like filename: a str, or one of a subclass, is its own, and importing os's
+    # lazy half here would make it part of every start that calls literal_eval; the bytes themselves, whatever a
+    # subclass's methods say)
+    if not issubclass(type(filename), str):
         import os
-        filename = os.fsdecode(filename)
+        filename = os.fspath(filename)
+        if issubclass(type(filename), bytes):
+            filename = bytes.decode(filename, "utf-8", "surrogateescape")
+    if str.__contains__(filename, "\0"):
+        raise ValueError("embedded null character")
+    if not issubclass(type(mode), str):
+        raise TypeError(f"compile() argument 'mode' must be str, not {'None' if mode is None else type(mode).__name__}")
+    mode = str.encode(mode, "utf-8").decode("utf-8")  # (a lone surrogate's UnicodeEncodeError)
+    if "\0" in mode:
+        raise ValueError("embedded null character")
+    optimize = _index(optimize)
+    feature_version = _index(feature_version)
+    if not -1 <= optimize <= 2:
+        raise ValueError("compile(): invalid optimize value")
     if mode not in _MODE_NODES:
         raise ValueError("compile() mode must be 'exec', 'eval', 'single' or 'func_type'")
+    if not isinstance(source, (str, AST)):
+        try:
+            view = memoryview(source)
+            if not view.c_contiguous:
+                raise TypeError
+            source = bytes(view)
+        except (TypeError, ValueError):  # (a released view's too)
+            raise TypeError("compile() arg 1 must be a string, bytes or AST object") from None
+    # (the parser has 3.14's grammar only: an older version's refusals of newer syntax aren't here yet; a negative
+    # one is the running version's)
+    if 0 <= feature_version < 14:
+        raise NotImplementedError("ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's "
+                                  "parser has Python 3.14's grammar only")
+    if optimized:
+        raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
     if isinstance(source, AST):
         want = _MODE_NODES[mode]
         if not isinstance(source, _CLASSES[want]):
@@ -476,17 +499,15 @@ def parse(source, filename='<unknown>', mode='exec', *,
                                   "and 'eval'")
     if type_comments:
         raise NotImplementedError("ast.parse's type_comments=True is not supported yet")
-    if optimize > 0:
-        raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
     if isinstance(source, bytes):
         if b"\0" in source:
             raise SyntaxError("source code string cannot contain null bytes")
         source = _decode(source, filename)
     else:
         # (a str: its UTF-8 first, a lone surrogate's UnicodeEncodeError; then a NUL refused; a BOM is a character
-        # like another, never skipped, as CPython's tokenizer reads a str's)
-        source = str.__str__(source)  # (a str subclass's own characters)
-        source.encode("utf-8")
+        # like another, never skipped, as CPython's tokenizer reads a str's; a str subclass's own characters, whatever
+        # its methods say)
+        source = str.encode(source, "utf-8").decode("utf-8")
         if "\0" in source:
             raise SyntaxError("source code string cannot contain null bytes")
     if source.startswith("﻿"):
@@ -496,7 +517,16 @@ def parse(source, filename='<unknown>', mode='exec', *,
     if mode == "exec" and not source.endswith("\n"):
         source += "\n"
     # (the parser applies sys.get_int_max_str_digits() to a decimal int literal as it reads it, as CPython's does)
-    return _build(_tree(source, filename, mode))
+    if type(filename) is str:
+        return _build(_tree(source, filename, mode))
+    try:
+        return _build(_tree(source, str.__str__(filename), mode))
+    except SyntaxError as e:
+        # (a str subclass's own object is the error's filename)
+        if len(e.args) == 2:
+            e.args = (e.args[0], (filename, *e.args[1][1:]))
+        e.filename = filename
+        raise
 
 
 # (CPython 3.14's ASDL types of each node's fields, in _fields' order: pyparse/vendor/cpython/Python.asdl)
@@ -557,16 +587,30 @@ def _sum_of(name):
 
 
 _SUM_MEMBERS = {}
-for _n in _NODES:
-    if _n in _FIELD_TYPES and _NODES[_n][0] != "AST":
+for _n in _FIELD_TYPES:  # (the grammar's order: a class of two kinds is the first of them)
+    if _n in _NODES and _NODES[_n][0] != "AST":
         _SUM_MEMBERS.setdefault(_NODES[_n][0], []).append(_n)
 
 
+def _c_int(v):
+    if not -2**31 <= v < 2**31:
+        raise OverflowError("Python int too large to convert to C int")
+    return v
+
+
+def _index(v):
+    # (compile's integer arguments, as its argument parser reads them)
+    if not issubclass(type(v), int):
+        import operator
+        v = operator.index(v)
+    return _c_int(int.__index__(v))
+
+
 def _int(v):
-    # (a C int: True is 1)
-    if not isinstance(v, int):
+    # (a C int: True is 1; an int subclass's own value, whatever its methods say)
+    if not issubclass(type(v), int):
         raise ValueError(f"invalid integer value: {v!r}")
-    return int(v)
+    return _c_int(int.__index__(v))
 
 
 def _constant(v):
@@ -589,14 +633,28 @@ def _invalid_constant(v):
     return v
 
 
+def _default_end(obj, owner, attr):
+    # (whether obj's end position is the None Sagebrush's own pattern and type parameter classes have)
+    if not isinstance(obj, owner) or attr in getattr(obj, "__dict__", ()):
+        return False
+    for c in type(obj).__mro__:
+        if attr in c.__dict__:
+            return _CLASSES.get(c.__name__) is c
+    return False
+
+
 def _positions(obj, node, owner):
-    # (lineno and col_offset required; end_lineno and end_col_offset optional, lineno's and col_offset's if not given:
-    # CPython's obj2ast)
+    # (lineno and col_offset required; end_lineno and end_col_offset optional, lineno's and col_offset's if not given,
+    # but a pattern's and a type parameter's required too: CPython's obj2ast)
+    required = owner in ("pattern", "type_param")
     got = {}
     for attr in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
         v = getattr(obj, attr, _MISSING)
-        if v is _MISSING or (v is None and attr.startswith("end_")):
-            if not attr.startswith("end_"):
+        if v is None and required and _default_end(obj, _CLASSES[owner], attr):
+            v = _MISSING  # (CPython's classes have no such default)
+        optional = attr.startswith("end_") and not required
+        if v is _MISSING or (v is None and optional):
+            if not optional:
                 raise TypeError(f'required field "{attr}" missing from {owner}')
             v = got[attr[4:]]
         else:
@@ -606,15 +664,17 @@ def _positions(obj, node, owner):
 
 
 def _fields(obj, node, name):
+    # (the first required field given as None is returned: its error comes when everything of the node is converted)
+    none = None
     _, fields, _, kinds = _NODES[name]
     for field, kind, typ in zip(fields, kinds, _FIELD_TYPES[name].split()):
         v = getattr(obj, field, _MISSING)
         if kind == "l":
             if v is _MISSING:
                 v = []
-            if not isinstance(v, list):
+            if not issubclass(type(v), list):
                 raise TypeError(f'{name} field "{field}" must be a list, not a {type(v).__name__}')
-            v = [_conv(x, typ) for x in v]
+            v = [_conv(x, typ) for x in list.__iter__(v)]
         elif kind == "o":
             # (an optional int not given is 0: ImportFrom's level)
             v = (0 if typ == "int" else None) if v is _MISSING or v is None else _conv(v, typ)
@@ -622,20 +682,28 @@ def _fields(obj, node, name):
             if v is _MISSING:
                 raise TypeError(f'required field "{field}" missing from {name}')
             v = _conv(v, typ)
-            if v is None and typ not in _SIMPLE and typ != "constant":
-                raise ValueError(f"field '{field}' is required for {name}")
+            if v is None and none is None and typ not in _SIMPLE and typ != "constant":
+                none = field
         setattr(node, field, v)
+    return none
+
+
+def _required(field, name):
+    if field is not None:
+        raise ValueError(f"field '{field}' is required for {name}")
 
 
 def _conv(obj, typ):
     """obj as a value of the ASDL type typ, as CPython's obj2ast_<typ> converts it (None stays None: the field's
     owner decides whether it may be)."""
     if typ == "identifier" or typ == "string":
-        if obj is not None and type(obj) is not str:
+        # (a string, a type comment or a Constant's kind, may be bytes too)
+        if obj is not None and type(obj) is not str and not (typ == "string" and type(obj) is bytes):
             raise TypeError(f"AST {typ} must be of type str")
         return obj
     if typ == "constant":
-        return _constant(obj)
+        # (any object: the validator refuses what a Constant can't hold)
+        return obj
     if typ == "int":
         return _int(obj)
     if typ in _SIMPLE:
@@ -656,7 +724,7 @@ def _conv(obj, typ):
             cls = _CLASSES[name]
             if isinstance(obj, cls):
                 node = cls.__new__(cls)
-                _fields(obj, node, name)
+                _required(_fields(obj, node, name), name)
                 for k, v in pos.items():
                     setattr(node, k, v)
                 return node
@@ -664,9 +732,10 @@ def _conv(obj, typ):
     # (a product: its fields, then its positions if it has them; None is read as an object with none of them)
     cls = _CLASSES[typ]
     node = cls.__new__(cls)
-    _fields(obj, node, typ)
+    none = _fields(obj, node, typ)
     if typ in _PRODUCT_ATTRS:
         _positions(obj, node, typ)
+    _required(none, typ)
     return node
 
 
@@ -675,11 +744,11 @@ class _Holder:
 
 
 class _Validator:
-    """CPython 3.14's PyAST_Validate (Python/ast.c), for the rules most trees meet: lists without None, the bodies,
-    targets and names that must not be empty, each expression's context, BoolOp, Dict, Compare and comprehension
-    shapes, Raise, Try, arguments' defaults, AnnAssign's simple target, ImportFrom's level and names that spell
-    None, True or False. Not here yet (#17758): the rules for the patterns of match statements, and any others of
-    the validator's not listed here; a tree they would refuse is given back."""
+    """CPython 3.14's PyAST_Validate (Python/ast.c): position ranges, lists without None, the bodies, targets and names that must not
+    be empty, each expression's context, constants, the shapes of BoolOp, Dict, Compare, comprehensions and match
+    patterns, Raise, Try, arguments' defaults, AnnAssign's simple target, ImportFrom's level and names that spell
+    None, True or False. A None in a list of patterns, a pattern's keys or attributes or except handlers is refused too
+    (CPython crashes on it)."""
 
     def mod(self, m):
         name = type(m).__name__
@@ -690,6 +759,20 @@ class _Validator:
         elif name == "FunctionType":
             self.exprs(m.argtypes, "Load", False)
             self.expr(m.returns, "Load")
+
+    def positions(self, x):
+        line, col, end, end_col = x.lineno, x.col_offset, x.end_lineno, x.end_col_offset
+        if line > end:
+            raise ValueError(f"AST node line range ({line}, {end}) is not valid")
+        if line < 0 and end != line or col < 0 and col != end_col:
+            raise ValueError(f"AST node column range ({col}, {end_col}) for line range ({line}, {end}) is not valid")
+        if line == end and col > end_col:
+            raise ValueError(f"line {line}, column {col}-{end_col} is not a valid range")
+
+    def keywords(self, seq):
+        # (CPython's reads no positions of a keyword)
+        for kw in seq:
+            self.expr(kw.value, "Load")
 
     def stmts(self, seq):
         for s in seq:
@@ -720,6 +803,9 @@ class _Validator:
 
     def type_params(self, params):
         for p in params:
+            if p is None:
+                continue
+            self.positions(p)
             self.name(p.name)
             k = type(p).__name__
             if k == "TypeVar" and p.bound is not None:
@@ -728,7 +814,12 @@ class _Validator:
                 self.expr(p.default_value, "Load")
 
     def arguments(self, a):
-        for arg in (*a.posonlyargs, *a.args, *a.kwonlyargs, *(x for x in (a.vararg, a.kwarg) if x is not None)):
+        for arg in (*a.posonlyargs, *a.args, a.vararg, *a.kwonlyargs, a.kwarg):
+            if arg is None:
+                continue
+            # (CPython's reads no positions of *args and **kwargs)
+            if arg is not a.vararg and arg is not a.kwarg:
+                self.positions(arg)
             if arg.annotation is not None:
                 self.expr(arg.annotation, "Load")
         if len(a.defaults) > len(a.posonlyargs) + len(a.args):
@@ -747,6 +838,7 @@ class _Validator:
             self.exprs(g.ifs, "Load", False)
 
     def stmt(self, s):
+        self.positions(s)
         k = type(s).__name__
         if k in ("FunctionDef", "AsyncFunctionDef"):
             self.body(s.body, k)
@@ -761,8 +853,7 @@ class _Validator:
             self.name(s.name)
             self.type_params(s.type_params)
             self.exprs(s.bases, "Load", False)
-            for kw in s.keywords:
-                self.expr(kw.value, "Load")
+            self.keywords(s.keywords)
             self.exprs(s.decorator_list, "Load", False)
         elif k == "Return":
             if s.value is not None:
@@ -785,6 +876,8 @@ class _Validator:
                 self.expr(s.value, "Load")
             self.expr(s.annotation, "Load")
         elif k == "TypeAlias":
+            if type(s.name).__name__ != "Name":
+                raise TypeError("TypeAlias with non-Name name")
             self.expr(s.name, "Store")
             self.type_params(s.type_params)
             self.expr(s.value, "Load")
@@ -808,6 +901,7 @@ class _Validator:
             self.expr(s.subject, "Load")
             self.nonempty(s.cases, "cases", "Match")
             for case in s.cases:
+                self.pattern(case.pattern, False)
                 if case.guard is not None:
                     self.expr(case.guard, "Load")
                 self.body(case.body, "match_case")
@@ -825,8 +919,15 @@ class _Validator:
             if not s.handlers and s.orelse:
                 raise ValueError(f"{k} has orelse but no except handlers")
             for h in s.handlers:
+                if h is None:
+                    raise ValueError("None disallowed in except handler list")
+                # (CPython's reads no positions and no name of an except* handler)
+                if k == "Try":
+                    self.positions(h)
                 if h.type is not None:
                     self.expr(h.type, "Load")
+                if k == "Try" and h.name is not None:
+                    self.name(h.name)
                 self.body(h.body, "ExceptHandler")
             self.stmts(s.finalbody)
             self.stmts(s.orelse)
@@ -838,19 +939,104 @@ class _Validator:
             self.nonempty(s.names, "names", "Import")
             for a in s.names:
                 self.name(a.name)
+                if a.asname is not None:
+                    self.name(a.asname)
         elif k == "ImportFrom":
             if s.level is not None and s.level < 0:
                 raise ValueError("Negative ImportFrom level")
             self.nonempty(s.names, "names", "ImportFrom")
             for a in s.names:
                 self.name(a.name)
+                if a.asname is not None:
+                    self.name(a.asname)
         elif k in ("Global", "Nonlocal"):
             self.nonempty(s.names, "names", k)
         elif k == "Expr":
             self.expr(s.value, "Load")
 
-    def expr(self, e, ctx):
+    def capture(self, ident):
+        if ident == "_":
+            raise ValueError("can't capture name '_' in patterns")
+        self.name(ident)
+
+    def patterns(self, seq, star_ok):
+        for p in seq:
+            if p is None:
+                raise ValueError("None disallowed in pattern list")
+            self.pattern(p, star_ok)
+
+    def pattern(self, p, star_ok):
+        self.positions(p)
+        k = type(p).__name__
+        if k == "MatchValue":
+            self.pattern_value(p.value)
+        elif k == "MatchSingleton":
+            if p.value is not None and p.value is not True and p.value is not False:
+                raise ValueError("MatchSingleton can only contain True, False and None")
+        elif k == "MatchSequence":
+            self.patterns(p.patterns, True)
+        elif k == "MatchMapping":
+            if len(p.keys) != len(p.patterns):
+                raise ValueError("MatchMapping doesn't have the same number of keys as patterns")
+            if p.rest is not None:
+                self.capture(p.rest)
+            for key in p.keys:
+                if key is None:
+                    raise ValueError("None disallowed in expression list")
+                # (None, True and False are keys, though not values)
+                if type(key).__name__ == "Constant" and (key.value is None or key.value is True or key.value is False):
+                    continue
+                self.pattern_value(key)
+            self.patterns(p.patterns, False)
+        elif k == "MatchClass":
+            if len(p.kwd_attrs) != len(p.kwd_patterns):
+                raise ValueError("MatchClass doesn't have the same number of keyword attributes as patterns")
+            self.expr(p.cls, "Load")
+            cls = p.cls
+            while type(cls).__name__ == "Attribute":
+                cls = cls.value
+            if type(cls).__name__ != "Name":
+                raise ValueError("MatchClass cls field can only contain Name or Attribute nodes.")
+            for ident in p.kwd_attrs:
+                if ident is None:
+                    raise ValueError("None disallowed in identifier list")
+                self.name(ident)
+            self.patterns(p.patterns, False)
+            self.patterns(p.kwd_patterns, False)
+        elif k == "MatchStar":
+            if not star_ok:
+                raise ValueError("can't use MatchStar here")
+            if p.name is not None:
+                self.capture(p.name)
+        elif k == "MatchAs":
+            if p.name is not None:
+                self.capture(p.name)
+                if p.pattern is not None:
+                    self.pattern(p.pattern, False)
+            elif p.pattern is not None:
+                raise ValueError("MatchAs must specify a target name if a pattern is given")
+        elif k == "MatchOr":
+            if len(p.patterns) < 2:
+                raise ValueError("MatchOr requires at least 2 patterns")
+            self.patterns(p.patterns, False)
+
+    def pattern_value(self, e):
+        # (a literal, a dotted name, -number, or real +- imaginary; an f-string is refused later, by the compiler)
+        self.expr(e, "Load")
         k = type(e).__name__
+        if k == "Constant":
+            if type(e.value) not in (int, float, bytes, complex, str):
+                raise ValueError("unexpected constant inside of a literal pattern")
+        elif not (k in ("Attribute", "JoinedStr", "TemplateStr") or _is_number(e, (int, float, complex), True, False) or
+                  k == "BinOp" and type(e.op).__name__ in ("Add", "Sub") and
+                  _is_number(e.left, (int, float), True, True) and _is_number(e.right, (complex,), False, True)):
+            raise ValueError("patterns may only match literals and attribute lookups")
+
+    def expr(self, e, ctx):
+        self.positions(e)
+        k = type(e).__name__
+        if k == "Name":
+            self.name(e.id)
         actual = getattr(e, "ctx", None) if k in ("Attribute", "Subscript", "Starred", "Name", "List", "Tuple") else None
         if actual is not None:
             have = type(actual).__name__
@@ -901,8 +1087,7 @@ class _Validator:
         elif k == "Call":
             self.expr(e.func, "Load")
             self.exprs(e.args, "Load", False)
-            for kw in e.keywords:
-                self.expr(kw.value, "Load")
+            self.keywords(e.keywords)
         elif k == "Attribute":
             self.expr(e.value, "Load")
         elif k == "Subscript":
@@ -920,14 +1105,21 @@ class _Validator:
             if type(e.target).__name__ != "Name":
                 raise TypeError("NamedExpr target must be a Name")
             self.expr(e.value, "Load")
-        elif k == "Name":
-            self.name(e.id)
-        elif k == "FormattedValue":
+        elif k in ("FormattedValue", "Interpolation"):
             self.expr(e.value, "Load")
+            if e.format_spec is not None:
+                self.expr(e.format_spec, "Load")
         elif k in ("JoinedStr", "TemplateStr"):
             self.exprs(e.values, "Load", False)
-        elif k == "Interpolation":
-            self.expr(e.value, "Load")
+        elif k == "Constant":
+            _constant(e.value)
+
+
+def _is_number(e, types, minus, plain):
+    # (a Constant of one of the types: as it is if plain, under one unary minus if minus)
+    if minus and type(e).__name__ == "UnaryOp" and type(e.op).__name__ == "USub":
+        e, plain = e.operand, True
+    return plain and type(e).__name__ == "Constant" and type(e.value) in types
 # ---- end ast-validate ----
 
 
