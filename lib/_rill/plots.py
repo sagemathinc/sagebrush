@@ -9,7 +9,7 @@ from . import fmt, mem
 from .eval import MISSING, NotSupported, RError
 from .values import Lang, NULL, RList, RVector, Sym, sym
 from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED, _TEXT_PX, _TITLE_STYLE, _add, _arg,
-                       _border, _box_dots, _boxplot,
+                       _border, _boxplot,
                        _check_dots, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
                        _formula_var, _geometry, _grouped_boxes, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
                        _method_call, _named_list, _new_page, _number1, _numbers, _only, _page, _pch,
