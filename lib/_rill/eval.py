@@ -1576,6 +1576,12 @@ class Session:
         if st["cur"] is None:
             return None
         k = st["cur"][1]
+        if st["pending"] and st["args"] and st["levels"][k].fn.name == "regmatches":
+            from .textfns import other_lengths
+            m = st["args"][0][1]  # (it comes first)
+            if (st["cur"][0] == "get" or isinstance(m, RList)) and other_lengths(st["objs"][k], m):
+                # (the error comes before invert is evaluated: R 4.5.3)
+                st["pending"] = []
         while st["pending"]:
             j = st["pending"].pop(0)
             a = st["levels"][k].args[j][1]
@@ -2217,12 +2223,13 @@ def _pending(sess, st):
     lv = st["levels"][k]
     if lv.fn.name == "regmatches":
         from .textfns import target_order
-        return target_order(sess, lv.args, st["objs"][k], st["new"] if what == "set" else None)
+        written = st["written"][k] if "written" in st else lv.args
+        return target_order(sess, lv.args, written, st["objs"][k], st["new"] if what == "set" else None)
     return list(range(1, len(lv.args)))
 
 
 class _FileOrder(list):
-    """The order of a file function's arguments, or `regmatches<-`'s, looked at again after each
+    """The order of the arguments of a file function, regmatches or `regmatches<-`, looked at again after each
     (conns.next_arguments)."""
     __slots__ = ()
 
@@ -2265,7 +2272,7 @@ def _argument_order(name, sig, plan, count):
                     # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
                     at = TEXT_ORDER[name].index(formal)
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
-            if name == "regmatches<-":
+            if name in ("regmatches", "regmatches<-"):
                 order = _FileOrder(order)
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))

@@ -774,17 +774,39 @@ def _pieces(s, at, lengths, invert):
         yield None if s is None else _cut(s, after, len(s))
 
 
-def target_order(sess, args, x, value):
+def target_order(sess, args, written, x, value):
     """The places in args, regmatches(x, ...)'s in an assignment's target, in the order R 4.5.3 evaluates them (m, then
-    invert, however they are written); value: what `regmatches<-` stores, None for regmatches itself.  R matches the
-    arguments first, and reads nothing more where the x of `regmatches<-` is empty."""
+    invert, however they are written); written: args with the `...` they were given; value: what `regmatches<-` stores,
+    None for regmatches itself.  R matches the arguments first, and reads nothing more where the x of `regmatches<-` is
+    empty."""
     from .args import match
-    from .eval import _Literal
+    from .callfns import deparse_args
+    from .eval import _Literal, _LoopJump, _Promise
     from .methcall import values_call
     from .values import sym
     name = "regmatches" if value is None else "regmatches<-"
     shown = [(None, sym("*tmp*"))] + args[1:] + ([("value", _Literal(value))] if value is not None else [])
-    plan = match(values_call(name, shown), sess.formals[name], name)
+    try:
+        plan = match(values_call(name, shown), sess.formals[name], name)
+    except RError as err:
+        unused = getattr(err, "unused", ())
+        if any(isinstance(shown[j][1], _Promise) for j in unused):
+            # (the ones that came through `...` are evaluated for the message, which shows their values: R 4.5.3)
+            for j in unused:
+                tag, v = shown[j]
+                if isinstance(v, _Promise):
+                    try:
+                        shown[j] = tag, _Literal(_bare(sess.evaluate(v)))
+                    except _LoopJump:
+                        raise NotSupported("break or next in an unused argument") from None
+            c = values_call(name, shown)
+            args_ = deparse_args(getattr(c, "shown", None) or c, unused, False)
+            if len(args_) > 58:  # (more could be the first line of several, which are 60 wide)
+                raise NotSupported("the error for unused arguments this long")
+            err.message = "unused argument%s %s" % ("s" if len(unused) > 1 else "", args_)
+        end = shown[len(args):]
+        err.call = values_call(name, [(None, sym("*tmp*"))] + written[1:] + end)
+        raise
     if plan[0] != "x" or any(k not in (None, "m", "invert") for k, _ in args[1:]):
         raise NotSupported("regmatches() <- with these argument names")
     if value is not None and _empty(x):
@@ -794,6 +816,27 @@ def target_order(sess, args, x, value):
 
 def _empty(x):
     return x is NULL or isinstance(x, (RVector, RList)) and not len(x.data)
+
+
+def _bare(v):
+    """An unused argument's value as R 4.5.3's message shows it: no names or attributes, whole numbers without L (but
+    1:3 as that), an NA of any type as NA."""
+    if v is NULL:
+        return v
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double", "character"):
+        d = v.data
+        if v.type == "integer":
+            run = len(d) > 1 and None not in d and all(b == a + 1 for a, b in zip(d, d[1:]))
+            return RVector("logical" if set(d) == {None} else "integer" if run else "double", d)
+        if None not in d or v.type == "logical":
+            return RVector(v.type, d)
+    raise NotSupported("the error for an unused argument of this kind")
+
+
+def other_lengths(x, m):
+    """Whether x and the match data m are of different lengths, where Rill knows them."""
+    known = lambda v: v is NULL or isinstance(v, (RVector, RList))
+    return known(x) and known(m) and (0 if x is NULL else len(x.data)) != (0 if m is NULL else len(m.data))
 
 
 def _placed(fn):
@@ -872,7 +915,13 @@ def regmatches(sess, call, a):
 @_held("value")
 def regmatches_assign(sess, call, a):
     """regmatches(x, m) <- value: the matches replaced, value's strings recycled."""
-    v, m, value = a["x"], a["m"], a["value"]
+    v, m, value = a["x"], a["m"], a.get("value", MISSING)
+    differ = None
+    if other_lengths(v, m):
+        differ = RError("\u2018x\u2019 and \u2018m\u2019 must have the same length", None)
+        differ.callless = True  # (R 4.5.3 shows it without a call)
+        if isinstance(m, RList):
+            raise differ  # (before it evaluates invert: conns.next_arguments)
     invert = a.get("invert", MISSING)
     if isinstance(invert, RVector) and invert.type != "logical":
         raise NotSupported("regmatches(invert =) other than TRUE, FALSE or NA")
@@ -880,11 +929,11 @@ def regmatches_assign(sess, call, a):
         raise NotSupported("regmatches(invert = TRUE) <-")
     if not isinstance(v, RVector) or v.type != "character":
         raise NotSupported("regmatches(x, m) <- on anything but strings")
+    if differ:
+        raise differ
     if not isinstance(m, (RVector, RList)):
         raise NotSupported("regmatches() with match data of this kind")
     x, n, listed = v.data, len(v.data), isinstance(m, RList)
-    if n != len(m.data):
-        raise NotSupported("regmatches(x, m) <- with match data of another length")
     if value is not NULL and not isinstance(value, (RVector, RList)):
         raise NotSupported("regmatches(x, m) <- with this value")
     if listed and (value is NULL or not value.data):
@@ -1070,8 +1119,9 @@ def _framed(name, f):
         given = {k for k, _ in args}
         try:
             # (arguments without names come from an assignment's target, which checks its own)
-            # (and `regmatches<-` returns an empty x without them)
-            skip = None in given or name == "regmatches<-" and _empty(dict(args).get("x", MISSING))
+            # (and `regmatches<-` returns an empty x without them, and has its error for x and m before value's)
+            x, m = (dict(args).get(k, MISSING) for k in ("x", "m"))
+            skip = None in given or name == "regmatches<-" and (_empty(x) or other_lengths(x, m))
             for formal in () if skip else sess.formals[name].required:
                 if formal not in given:
                     err = RError('argument "%s" is missing, with no default' % formal, call)

@@ -104,7 +104,9 @@ def match(call, sig, name, multiline=False):
     if unused:
         word = "argument" if len(unused) == 1 else "arguments"
         from .callfns import deparse_args
-        raise RError("unused %s %s" % (word, deparse_args(call, unused, multiline)), call)
+        err = RError("unused %s %s" % (word, deparse_args(call, unused, multiline)), call)
+        err.unused = unused
+        raise err
     return plan
 
 

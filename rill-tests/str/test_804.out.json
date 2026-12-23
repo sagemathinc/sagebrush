@@ -173,6 +173,54 @@
    "status": 1,
    "stderr": "Error in regmatches(`*tmp*`, m = regexpr(\"a\", x), m = 2) : \n  formal argument \"m\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "regmatches-lengths-differ-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x m | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nvalue m invert | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nx m invert | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nx m | ‘x’ and ‘m’ must have the same length \nvalue m invert | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \n"
+  },
+  {
+   "id": "regmatches-assign-lengths-differ",
+   "status": 1,
+   "stderr": "Error: ‘x’ and ‘m’ must have the same length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-lengths-differ-in-function",
+   "status": 1,
+   "stderr": "Error: ‘x’ and ‘m’ must have the same length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-element-assign-lengths-differ",
+   "status": 1,
+   "stderr": "Error in regmatches(`*tmp*`, ...) : ‘x’ and ‘m’ must have the same length\nCalls: f -> regmatches\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-twice-through-dots",
+   "status": 1,
+   "stderr": "Error in `regmatches<-`(`*tmp*`, ..., value = \"Z\") : \n  formal argument \"m\" matched by multiple actual arguments\nCalls: f\nExecution halted\n",
+   "stdout": "formal argument \"invert\" matched by multiple actual arguments \nformal argument \"value\" matched by multiple actual arguments \nformal argument \"m\" matched by multiple actual arguments \nunused argument (value = 2) \n"
+  },
+  {
+   "id": "regmatches-element-assign-twice-through-dots",
+   "status": 1,
+   "stderr": "Error in regmatches(`*tmp*`, ...) : \n  formal argument \"m\" matched by multiple actual arguments\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-unused-through-dots",
+   "status": 1,
+   "stderr": "Error in `regmatches<-`(`*tmp*`, ..., value = \"Z\") : \n  unused argument (c(\"j\", \"k\"))\nCalls: f\nExecution halted\n",
+   "stdout": "unused argument (2) \nunused arguments (1:3, k = 1.5) \nunused arguments (c(1, 3), NA) \nunused arguments (NULL, \"s\") \ninner \nread "
+  },
+  {
+   "id": "regmatches-element-assign-unused-through-dots",
+   "status": 1,
+   "stderr": "Error in regmatches(`*tmp*`, ...) : unused arguments (1, k = 2)\nCalls: f\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/str/test_804.R",
