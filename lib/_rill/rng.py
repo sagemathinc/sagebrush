@@ -386,8 +386,6 @@ def rnorm(sess, call, args):
 _INT_MAX = 2147483647
 _HASHED_ABOVE = 1e7     # sample.int's useHash is only for n above it (its help page, Usage)
 _POPULATION_MAX = 4.5e15  # the largest n (R 4.5.3: 4.5e15 + 0.5 is an invalid first argument, s34)
-# the largest samples Rill draws, about 5 s each
-_SIZE_MAX = {"integer": 1000000, "double": 500000}
 # is.numeric() is FALSE for these
 _NOT_NUMERIC = ("factor", "Date", "POSIXct", "difftime")
 
@@ -720,8 +718,6 @@ def _drawn(run, n):
     # (a sample of more than 2^31 - 1 elements is double too: the size R's allocation error names)
     kind = "double" if n > _INT_MAX or size > _INT_MAX else "integer"
     with mem.reserve(size, kind):
-        if size > _SIZE_MAX[kind]:
-            raise NotSupported("%s() of more than %d elements" % (run.name, _SIZE_MAX[kind]))
         idx = draw(run.sess, PLAIN if run.inner else run.call, int(n), size, replace, hashed)
         return RVector(kind, idx if kind == "integer" else [float(i) for i in idx])
 
