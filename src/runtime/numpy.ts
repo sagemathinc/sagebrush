@@ -6834,7 +6834,7 @@ function addOdd(x: number, y: number): number {
 // (Boldo and Melquiond's emulated FMA; in that range the split and the partial products neither overflow nor lose
 // bits, ulp(a) ulp(b) >= 2^-1006, and the sum stays below 2^1002). Elsewhere (a product that overflows or underflows,
 // a sum near the overflow threshold, a sum among the subnormals of a tiny product, infinities, NaN) fmaWide
-function fma64(a: number, b: number, c: number): number {
+export function fma64(a: number, b: number, c: number): number {
   const p = a * b, ap = Math.abs(p);
   if (!(ap >= 2 ** -900 && ap <= 2 ** 1000 && Math.abs(c) <= 2 ** 1000 && Math.abs(a) <= 2 ** 995 && Math.abs(b) <= 2 ** 995))
     return fmaWide(a, b, c, p);
@@ -6891,11 +6891,11 @@ const fr = Math.fround;
 // y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
 // at xd[px + k*sx]. The summed axis in blocks of NBK (OpenBLAS's block length: 2048 doubles, 4096 floats) and a last
 // of a multiple of 4, each block's sum added to y; then the last K mod 4 terms
-function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array): void {
+export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array, accumulate = false): void {
   const NBK = f32 ? 4096 : 2048, m3 = K & 3, m2 = (K & (NBK - 1)) - m3, n4 = N & -4;
   const acc = new Float64Array(8), a9 = new Float64Array(4);
   let m1 = K & -4, NB = NBK, o = 0;
-  y.fill(0, 0, N);
+  if (!accumulate) y.fill(0, 0, N);
   while (NB === NBK) {
     m1 -= NB;
     if (m1 < 0) {
@@ -6974,7 +6974,7 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
 // y[i] = the sum over k < K of A[i, k] x[k], i < M, as dgemv_n (f32: sgemv_n): A[i, k] at ad[pa + i*si + k*sk], the
 // kernels' leading dimension lda, x[k] at xd[px + k*sx], ux: x unit-strided. The outputs in blocks of NBK and a last
 // of a multiple of 4, each output a sum over the columns in groups; then the last M mod 4 outputs, each a plain sum
-function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array): void {
+export function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array): void {
   const NBK = f32 ? 4096 : 2048, m3 = M & 3, m2 = (M & (NBK - 1)) - m3;
   let m1 = M & -4, NB = NBK, o = 0;
   while (NB === NBK) {
@@ -11014,7 +11014,11 @@ newBuiltinModule("_numpy", (m) => {
   M("__deepcopy__", (a: any, memo: any) => cp(a));
   M("__array__", (a: NDArray) => a);
   // (ndarray.copy(order='C'): NewLikeArray's layout for order, B1429; a complex64 scalar's copy still a scalar, #13679)
-  M("copy", (a: any, order: any = "C") => scalarMethod(a, orderedCopy(a, a.dt, orderArg(order)) as NDArray), Obj.sig(["self", "order"]));
+  // (order None is C, NumPy's method; any other value as np.copy reads it, refused by name when it is no order)
+  M("copy", (a: any, order: any = "C") => {
+    const o = order === "C" || order === null ? "C" : Obj.callObj(Obj.getattr(Obj.hooks.importModule("numpy"), "_array_order"), [order]);
+    return scalarMethod(a, orderedCopy(a, a.dt, o) as NDArray);
+  }, Obj.sig(["self", "order"]));
   M("tolist", (a: NDArray) => (isS(a) ? strTolist(a) : isO(a) ? objTolist(a) : tolist(a)));
   M("item", (a: NDArray, ...idx: any[]) => {
     // (an object array's element itself)
