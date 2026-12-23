@@ -24,3 +24,15 @@ for m, p in P.items():
                 print("    ", "; ".join(show(f) for f in (lambda: p/s, lambda: p // s, lambda: p % s)))
             print("    ", show(lambda: p.gcd(s)) if m[0] != "Z" else "")
 print(y(GF(5)) == SR(2), GF(5)["y"](2) == SR(2), show(lambda: y(GF(5)) + SR(2)), show(lambda: y(GF(5)) + Zp(5)(3)), show(lambda: Zp(7)(3)*(y(Zmod(6)) + 2)))
+# both orders with a symbolic number; Python, NumPy and rational operands; series in the same variable
+import numpy as np
+from decimal import Decimal
+from fractions import Fraction
+F2 = GF(5)["y"](2); K = Qp(5, 3); u = y(K); z = y(Zp(5, 3)); w = GF(25, "t")["y"](2)
+print([bool(c) for c in (F2 == SR(2), SR(2) == F2, SR(2) != F2, SR(0) == GF(5)["y"](0), AA["y"](2) == SR(2), SR(2) == QQbar["y"](2))])
+for c in (Decimal("2.5"), np.float32("2.5"), b"2", Fraction(int(1), int(2)), 2.5r):
+    print([show(f) for f in (lambda: y(GF(5)) + c, lambda: y(GF(5)) % c, lambda: u + c, lambda: z*c)])
+print(F2 == np.int64(2), K["y"](2) == np.int64(2), Zp(5, 3)["y"](2) == np.int64(2), F2 + np.int64(2), u*np.int64(2))
+print(u == K[["y"]].gen(), w == ZZ[["y"]](2), show(lambda: (u + 1)/GF(5)[["y"]].gen()), (u/2 + ZZ[["y"]].gen())[1])
+for c in (y(ZZ), y(QQ), y(QQ)/5, QQ["y"](1/2), 1/2):
+    print([show(f) for f in (lambda: z + c, lambda: c + z, lambda: z*c, lambda: u - c, lambda: z == c)])

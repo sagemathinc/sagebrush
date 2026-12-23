@@ -1379,15 +1379,21 @@ def _scalar_base(B, o):
         if o.parent().prime() != B.prime():
             raise TypeError("no common parent for %r and %r" % (B, o.parent()))
         return _pushout_base(B, o.parent())
-    if not B.is_field() and isinstance(o, _F):
+    if not B.is_field() and (isinstance(o, _F) or _over_QQ(o)):
         return B.fraction_field()
     return B
 
 
+def _over_QQ(o):
+    """Whether o is a polynomial with coefficients in QQ."""
+    P = o.parent() if callable(getattr(o, "parent", None)) else None
+    return type(P).__name__ == "PolynomialRing_" and P.base_ring() is _sa().QQ
+
+
 def _coerces_to_padic(o, name):
     """Whether o meets a p-adic polynomial in the variable name: a p-adic
-    number, an integer, a rational number, or a polynomial over ZZ or QQ in
-    that variable.  The ring's conversion takes much more: a residue lifted, a
+    number, an integer, a rational number, a polynomial over ZZ or QQ in that
+    variable or a series in it.  The ring's conversion takes much more: a residue lifted, a
     rational algebraic number, a decimal, a list, a string, or a polynomial in
     another variable.
 
@@ -1406,10 +1412,12 @@ def _coerces_to_padic(o, name):
         sage: y + QQ['y'].gen()/2, y == GF(5)['y'].gen()
         ((4 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*y, False)
     """
-    if isinstance(o, (int, _F)) or type(o).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+    if type(o).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
         return True
-    P = o.parent() if callable(getattr(o, "parent", None)) else None
-    if type(P).__name__ == "PolynomialRing_":
+    if not callable(getattr(o, "parent", None)):
+        return hasattr(type(o), "__index__")
+    P = o.parent()
+    if type(P).__name__ == "PolynomialRing_" or type(o).__name__ == "Series":
         return P.variable_name() == name
     sa = _sa()
     return P is sa.ZZ or P is sa.QQ

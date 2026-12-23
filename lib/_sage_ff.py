@@ -4803,9 +4803,9 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
-def _acts_on_residues(b, B, op):
+def _acts_on_residues(b, B, op, name):
     """Whether b, neither a residue, a fraction nor a polynomial, may meet a
-    polynomial over B, a finite field or ZZ/n: integers do. B(b) also reads an
+    polynomial over B, a finite field or ZZ/n: integers do, and a series in the polynomial's variable, name. B(b) also reads an
     algebraic number, a p-adic number, a power series or a list, which no
     coercion takes to B. A p-adic integer still multiplies: ZZ_p maps onto
     ZZ/p^k.
@@ -4824,12 +4824,12 @@ def _acts_on_residues(b, B, op):
         sage: y*Zp(5)(3)  # sagebrush only (Sage: over Zp(5)/(5), a copy of GF(5))
         3*y
     """
-    if isinstance(b, (list, tuple, dict, set, frozenset)):
-        return False
     parent = getattr(b, "parent", None)
     if not callable(parent):
-        return True
+        return hasattr(type(b), "__index__")
     P = parent()
+    if type(b).__name__ == "Series":
+        return P.variable_name() == name
     from _sage_poly import ZZ
     if P is ZZ:
         return True
@@ -5129,6 +5129,10 @@ class Polynomial_ff:
             raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._ring, theirs))
         return a, c
 
+    def _over_residues(self):
+        """Whether the coefficients are in a finite field or ZZ/n."""
+        return _is_ff_base(self._ring._base)
+
     def _pair(self, b, op, rev=False):
         """Find a common parent before converting a scalar. Explicit
         conversion into the base can also reduce rationals and lift
@@ -5162,7 +5166,7 @@ class Polynomial_ff:
         else:
             import _sage_poly
             if not _sage_poly._is_polynomial(b):
-                return self, (self._coerce(b) if _acts_on_residues(b, B, op) else None)
+                return self, (self._coerce(b) if _acts_on_residues(b, B, op, self._ring._name) else None)
             if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == self._ring._name:
                 return self, self._ring(b)
             A = None
@@ -5478,7 +5482,7 @@ class Polynomial_ff:
                 <= {"_AlgebraicField", "_AlgebraicRealField"}):
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
-        if type(b).__name__ == "Expression":
+        if type(b).__name__ == "Expression" and _is_ff_base(self._ring._base):
             return False
         self, b = self._pair(b, "==")
         if b is None:

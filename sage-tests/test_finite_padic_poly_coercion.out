@@ -515,3 +515,16 @@ Zp(5)[y], list: refused; refused; refused; refused; refused; False; False
 Zp(5)[y], str: refused; refused; refused; refused; refused; False; False
 Zp(5)[y], None: refused; refused; refused; refused; refused; False; False
 False False refused refused refused
+[False, False, True, False, True, True]
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+True True True 4 (2 + O(5^3))*y
+True True refused 4 + 2*5 + 2*5^2 + O(5^3)
+['(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3', '(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3', '(1 + O(5^3))*y^2 in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3', 'O(5^3)*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'True']
+['(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y^2 in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'O(5^3)*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'True']
+['(5^-1 + 1 + O(5^2))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(5^-1 + 1 + O(5^2))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(5^-1 + O(5^2))*y^2 in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(4*5^-1 + O(5^2))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'False']
+['(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(3 + 2*5 + 2*5^2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 2 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'False']
+['(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(3 + 2*5 + 2*5^2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 2 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'False']

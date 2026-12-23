@@ -1096,6 +1096,8 @@ class Expression:
             c = _cc_of_nonreal_number(self)
             if c is not None:
                 return (c == complex(other)) == (op == "==")
+        if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
+            return op == "!="
         try:
             o = _to_s(other)
         except NotImplementedError:
