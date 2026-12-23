@@ -15,7 +15,8 @@ from . import mem
 from .dfops import CARRIED, _plainly, carried, error, renewed
 from .eval import LazyArg, NotSupported, RError, _LoopJump
 from .factors import is_factor
-from .frames import _auto_rows, _is_auto_rows, class_last, is_df, nrow_of
+from .framecol import unique_columns
+from .frames import class_last, is_df, nrow_of
 from .values import MISSING, NULL, Lang, RList, RVector, sym
 
 _CALL = Lang(sym("[<-"), [(None, sym("x")), (None, sym("i")), ("value", sym("value"))])
@@ -68,7 +69,9 @@ def _positions(i, extent, names, what):
         return [k for k in range(extent) if k not in gone], []
     out = [k - 1 for k in ks if k]
     top = max(out, default=-1) + 1
-    return out, [None] * (top - extent if top > extent else 0)
+    more = max(top - extent, 0)
+    # (new columns: one more than the subscripts is enough to show a gap, however far away the position is)
+    return out, [None] * (more if what == "row" else min(more, len(out) + 1))
 
 
 # ---------------------------------------------------------------- a data frame
@@ -140,6 +143,23 @@ def _grown(col, by):
     return RVector(col.type, list(col.data) + [None] * by, attrs or None)
 
 
+def _room(nr, nc, subs):
+    """The memory for x[subs] <- value of nr rows and nc columns: every column copied, with the rows up to the largest
+    new position, and new columns.  Without new rows R's message names the cells, with them a column of row names."""
+    i, j = subs if len(subs) == 2 else (MISSING, subs[0] if subs else MISSING)
+    more = len(j.data) if isinstance(j, RVector) else 0
+    total = nr
+    if isinstance(i, RVector) and i.data:
+        if i.type == "character":
+            total += len(i.data)
+        elif i.type in ("integer", "double") and not any(e is None or e != e or abs(e) >= 2 ** 31 for e in i.data):
+            # (a missing position or one from 2^31 on ends in _positions)
+            total = max(nr, max(int(e) for e in i.data))
+    if total == nr:
+        return mem.reserve(nr * nc, "character", (nr + nc, "character"))
+    return mem.reserve(total, "integer", (total * (nc + more + 1), "character"), (nc + more, "character"))
+
+
 def frame_assign(sess, call, args):
     x, value = args[0][1], args[-1][1]
     subs = [v for _, v in args[1:-1]]
@@ -152,7 +172,7 @@ def frame_assign(sess, call, args):
         raise NotSupported("[<- of a data frame with this kind of value")
     carried(x, "[<-")
     nr, nc = nrow_of(x), len(x.data)
-    with mem.reserve(nr * nc, "character", (nr + nc, "character")), _plainly(sess):
+    with _room(nr, nc, subs), _plainly(sess):
         if len(subs) < 2 and subs and isinstance(subs[0], (RVector, RList)) and \
                 (isinstance(subs[0], RList) or subs[0].attrs and "dim" in subs[0].attrs):
             return _by_matrix(sess, x, subs[0], value)
@@ -229,6 +249,7 @@ def _assign(sess, x, i, j, value):
         rn = _more_rows(rn, added, total)
     out = renewed(x, cols, names, rn)
     if new:
+        out.attrs["names"] = RVector("character", unique_columns(names))
         # (x["new"] <- v leaves the names behind the row names, R 4.5.3)
         attrs = out.attrs
         attrs["names"], attrs["class"] = attrs.pop("names"), attrs.pop("class")
@@ -241,13 +262,12 @@ def _recycled(v, n):
 
 
 def _more_rows(rn, added, total):
-    """The row names after rows were added: new names, or positions, which stay numbers while all of them are."""
+    """The row names after rows were added: new names, or positions, which stay numbers while all of them are.  They
+    are given names from then on, also where they are 1..n (as.matrix(x) shows them, R 4.5.3)."""
     n = len(rn.data)
     if None in added:
         added = list(range(n + 1, total + 1))
     own = list(rn.data)
-    if all(isinstance(r, int) for r in own + list(added)) and own + list(added) == list(range(1, total + 1)):
-        return _auto_rows(total) if _is_auto_rows(rn) or not n else RVector("integer", own + list(added))
     out = [str(r) for r in own + list(added)]
     if len(set(out)) != len(out):
         raise NotSupported("[<- past the rows of a data frame whose row names have the new position")

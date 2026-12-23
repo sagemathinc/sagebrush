@@ -828,6 +828,13 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
     const big = rill("x <- 1:1e10", dir);
     assert.equal(big.status, 1);
     assert.match(big.stderr, /^Error: cannot allocate vector of size 74\.5 Gb\n(Not enough memory for this computation\.|This computation is larger than Sagebrush allows\.)\nA vector of 10000000000 numbers needs about /);
+    // (rows far past a data frame's last: R 4.5.3's message for d[2e9, "a"] <- 1L, recorded under ulimit -v 8000000)
+    for (const at of ['2e9, "a"', "2e9, "]) {
+      const far = rill(`d <- data.frame(a = 1:2); d[${at}] <- 1L`, dir);
+      assert.equal(far.status, 1);
+      assert.match(far.stderr, /^Error: cannot allocate vector of size 7\.5 Gb\n/);
+      assert.doesNotMatch(far.stderr, /Traceback/);
+    }
     // (a size past any host's limits is computed in Python integers, never an overflow or a host error)
     const huge = rill("1:4e15", dir);
     assert.equal(huge.status, 1);

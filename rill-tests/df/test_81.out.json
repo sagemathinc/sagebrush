@@ -1,0 +1,721 @@
+{
+ "cases": [
+  {
+   "id": "rownames-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"1\" \"2\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n"
+  },
+  {
+   "id": "rownames-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"x\"\n[1] \"1\" \"2\" \"x\"\n"
+  },
+  {
+   "id": "rownames-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n"
+  },
+  {
+   "id": "rownames-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "rownames-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n"
+  },
+  {
+   "id": "rownames-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "rownames-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"1\" \"2\" \"3\" \"4\" \"5\" \"6\"\n"
+  },
+  {
+   "id": "rownames-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"1\" \"2\" \"3\" \"4\"\n"
+  },
+  {
+   "id": "rownames-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"3\"\n[1] \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "rownames-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"3\"\n[1] \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n[1] \"3\"\n[1] \"3\"\nNULL\n[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "rownames-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n      a     b\n1 FALSE FALSE\n2 FALSE FALSE\n3  TRUE FALSE\n  1 2  3\na 1 2 NA\nb 3 4  9\n   a b\n1  1 3\n2  2 4\n3 NA 9\n 1  2  3 \n 4  6 NA \n1 2 3 \n0 0 1 \n 1  2  3 \n 4  6 NA \n"
+  },
+  {
+   "id": "rownames-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\" \"1\"\n[1] \"2\" \"1\"\n[1] \"2\" \"1\" \"3\"\n[1] \"2\" \"1\" \"3\"\n[1] \"2\" \"1\" \"3\" \"4\" \"5\"\n[1] \"2\" \"1\" \"3\" \"4\" \"5\"\n"
+  },
+  {
+   "id": "rownames-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\" \"3\"\n[1] \"x\" \"y\" \"3\"\n"
+  },
+  {
+   "id": "rownames-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"2\" \"3\"\n[1] \"1\" \"3\"\n[1] \"1\" \"3\"\n[1] \"3\" \"2\" \"1\"\n[1] \"3\" \"2\" \"1\"\n"
+  },
+  {
+   "id": "rownames-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\ncharacter(0)\n[1] \"1\"\n[1] \"1\"\n[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "rownames-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"1\"\n"
+  },
+  {
+   "id": "rownames-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n[1] \"2\" \"1\"\n[1] \"2\" \"1\"\n"
+  },
+  {
+   "id": "rownames-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n[1] \"5\" \"6\"\n[1] \"5\" \"6\"\n"
+  },
+  {
+   "id": "rownames-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n3 9\n'data.frame':\t3 obs. of  1 variable:\n $ a: int  1 2 9\n       a      \n Min.   :1.0  \n 1st Qu.:1.5  \n Median :2.0  \n Mean   :4.0  \n 3rd Qu.:5.5  \n Max.   :9.0  \n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "rownames-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\" \"5\"\n[1] \"1\" \"2\" \"3\" \"4\" \"5\"\n"
+  },
+  {
+   "id": "rownames-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\" \"5\"\n[1] \"1\" \"2\" \"3\" \"4\" \"5\"\n     a\n[1,] 3\n[2,] 2\n[3,] 1\n[4,] 2\n[5,] 1\n  a\n1 1\n2 2\n3 1\n4 2\n5 3\n"
+  },
+  {
+   "id": "rownames-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"replacement has length zero\"\n"
+  },
+  {
+   "id": "rownames-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n$names\n[1] \"a\"\n\n$row.names\n[1] 1 2 3 4\n\n$class\n[1] \"data.frame\"\n\n"
+  },
+  {
+   "id": "rownames-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n      a\n1 FALSE\n2 FALSE\n3 FALSE\n$names\n[1] \"a\"\n\n$row.names\n[1] 1 2 3\n\n$class\n[1] \"data.frame\"\n\n"
+  },
+  {
+   "id": "rownames-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"1\" \"2\" \"3\"\n\n[[2]]\n[1] \"a\" \"b\"\n\n      a     b\n1 FALSE FALSE\n2 FALSE FALSE\n3 FALSE FALSE\n  1 2 3\na 1 2 5\nb 3 4 6\n  a b\n1 1 3\n2 2 4\n3 5 6\n"
+  },
+  {
+   "id": "rownames-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] \"a\"\n\n  [,1] [,2] [,3]\na    1    2    3\n"
+  },
+  {
+   "id": "rownames-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] \"a\"\n\n  [,1] [,2] [,3]\na    1    2    3\n"
+  },
+  {
+   "id": "rownames-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"2\" \"3\"\n\n[[2]]\n[1] \"a\"\n\n  2 3\na 2 3\n[[1]]\n[1] \"1\" \"2\"\n\n[[2]]\n[1] \"a\"\n\n      a\n1 FALSE\n2 FALSE\n"
+  },
+  {
+   "id": "rownames-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"2\" \"3\" \"1\"\n\n[[2]]\n[1] \"a\"\n\n  2 3 1\na 1 2 3\n"
+  },
+  {
+   "id": "rownames-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"1\" \"2\" \"3\"\n\n[[2]]\n[1] \"a\"\n\n[[1]]\n[1] \"1\" \"2\"\n\n[[2]]\n[1] \"a\"\n\n[[1]]\n[1] \"1\" \"2\" \"3\"\n\n[[2]]\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "rownames-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] \"a\" \"b\"\n\n[[1]]\nNULL\n\n[[2]]\n[1] \"a\" \"b\"\n\n[[1]]\nNULL\n\n[[2]]\n[1] \"a\" \"b\"\n\n"
+  },
+  {
+   "id": "rownames-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"1\" \"2\" \"3\"\n\n[[2]]\n[1] \"a\"\n\n  a\n1 1\n2 2\n3 7\n"
+  },
+  {
+   "id": "rownames-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"1\" \"2\"\n\n[[2]]\n[1] \"a\"\n\n[[1]]\n[1] \"1\" \"2\"\n\n[[2]]\n[1] \"a\"\n\n[[1]]\n[1] \"2\" \"3\"\n\n[[2]]\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "rownames-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nNULL\n\n[[2]]\n[1] \"k\" \"a\" \"b\"\n\n[[1]]\n[1] \"1\" \"3\"\n\n[[2]]\n[1] \"a\"\n\n[[1]]\nNULL\n\n[[2]]\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "rownames-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 4 5 \n1 0 0 0 0 \n1 2 3 4 5 \n1 0 0 0 0 \n[1] 1 2 3\n[1] 1 2 3\n"
+  },
+  {
+   "id": "rownames-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a\n1  1\n2  2\n3 NA\n4  9\n 1  2  3  4 \n 1  2 NA  9 \n 1  2  3  4 \n 1  2 NA  9 \na \n4 \n"
+  },
+  {
+   "id": "rownames-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a  \n1 \"x\"\n2 \"y\"\n3 \"z\"\n      a\n1 FALSE\n2 FALSE\n3 FALSE\n[1] \"z\"\ninteger(0)\n[1] 3\n'data.frame':\t3 obs. of  1 variable:\n $ a: chr  \"x\" \"y\" \"z\"\n"
+  },
+  {
+   "id": "rownames-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n$names\n[1] \"a\"\n\n$row.names\n[1] 1 2 3\n\n$class\n[1] \"data.frame\"\n\n"
+  },
+  {
+   "id": "rownames-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a    f\n1  1    u\n2  2    v\n3 NA <NA>\n4 NA    u\n  a    f  \n1 \" 1\" \"u\"\n2 \" 2\" \"v\"\n3 NA   NA \n4 NA   \"u\"\n      a     f\n1 FALSE FALSE\n2 FALSE FALSE\n3  TRUE  TRUE\n4  TRUE FALSE\na f \n2 1 \n"
+  },
+  {
+   "id": "rownames-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 x\n2 2 y\n3 3 z\n  a   b  \n1 \"1\" \"x\"\n2 \"2\" \"y\"\n3 \"3\" \"z\"\n  1   2   3  \na \"1\" \"2\" \"3\"\nb \"x\" \"y\" \"z\"\n  a b\n2 2 y\n3 3 z\n  a   b  \n2 \"2\" \"y\"\n3 \"3\" \"z\"\n[1] \"x\" \"y\" \"z\"\n    1     2     3 \n\"1-x\" \"2-y\" \"3-z\" \n"
+  },
+  {
+   "id": "newcol-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"V4\" \n"
+  },
+  {
+   "id": "newcol-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"V4\" \n"
+  },
+  {
+   "id": "newcol-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\" \"n\"\n"
+  },
+  {
+   "id": "newcol-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n  x x y\n1 1 5 7\n2 1 6 8\n"
+  },
+  {
+   "id": "newcol-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n  x x y\n1 1 1 7\n2 2 1 8\n"
+  },
+  {
+   "id": "newcol-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n  x x y\n1 9 5 7\n2 9 6 8\n"
+  },
+  {
+   "id": "newcol-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n  x x y\n1 9 5 7\n2 2 6 8\n"
+  },
+  {
+   "id": "newcol-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\"\n"
+  },
+  {
+   "id": "newcol-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\"\n"
+  },
+  {
+   "id": "newcol-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\"\n"
+  },
+  {
+   "id": "newcol-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n  x x.1 y  n\n1 1   5 7  0\n2 2   6 8 NA\n"
+  },
+  {
+   "id": "newcol-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"   \"m\"  \n"
+  },
+  {
+   "id": "newcol-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"m\"  \n"
+  },
+  {
+   "id": "newcol-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\" \"a.2\" \"n\"  \n"
+  },
+  {
+   "id": "newcol-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.2\" \"a.1\" \"n\"  \n"
+  },
+  {
+   "id": "newcol-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"n.1\" \"n\"   \"n.2\" \"z\"  \n"
+  },
+  {
+   "id": "newcol-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\" \"a.2\" \"V9\" \n[1] \"a\"   \"a.1\" \"a.2\" \"V9\" \n"
+  },
+  {
+   "id": "newcol-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"b\"   \"b.1\" \"V4\"  \"V5\" \n"
+  },
+  {
+   "id": "newcol-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"    \"V4\"   \"b\"    \"V4.1\"\n"
+  },
+  {
+   "id": "newcol-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"    \"V4\"   \"b\"    \"V4.1\"\n"
+  },
+  {
+   "id": "newcol-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"    \"V4\"   \"b\"    \"V4.1\"\n"
+  },
+  {
+   "id": "newcol-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"   \".1\" \"b\"  \"n\" \n"
+  },
+  {
+   "id": "newcol-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"\"  \"b\" \"n\"\n"
+  },
+  {
+   "id": "newcol-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\" \"n\"\n"
+  },
+  {
+   "id": "newcol-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"n\"  \n"
+  },
+  {
+   "id": "newcol-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"   \"m\"  \n"
+  },
+  {
+   "id": "newcol-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n  x x y\n1 0 5 7\n2 0 6 8\n"
+  },
+  {
+   "id": "newcol-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n  x x y\n1 1 0 7\n2 2 0 8\n"
+  },
+  {
+   "id": "newcol-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n  x x y\n1 0 5 7\n2 0 6 8\n"
+  },
+  {
+   "id": "newcol-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n   x x.1  y  n\n1  1   5  7 NA\n2  2   6  8 NA\n3 NA  NA NA  1\n"
+  },
+  {
+   "id": "newcol-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$names\n[1] \"x\" \"x\" \"y\"\n\n$class\n[1] \"data.frame\"\n\n$row.names\n[1] 1 2\n\n$row.names\n[1] 1 2\n\n$names\n[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n\n$class\n[1] \"data.frame\"\n\n"
+  },
+  {
+   "id": "newcol-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"l\"  \n  x x.1 y l\n1 1   5 7 1\n2 2   6 8 a\n"
+  },
+  {
+   "id": "newcol-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\" \"l\"\n[1] \"x\"   \"x.1\" \"y\"   \"l\"   \"m\"  \n"
+  },
+  {
+   "id": "newcol-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n"
+  },
+  {
+   "id": "newcol-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a V4 b V4.1\n1 1  1 7    2\n2 2  1 8    2\n"
+  },
+  {
+   "id": "newcol-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 5 6\n[1] 1 2\n"
+  },
+  {
+   "id": "newcol-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"x.2\" \"x.3\" \"y.1\" \"k\"  \n  x x.1 y x.2 x.3 y.1 k\n1 1   5 7   1   5   7 0\n2 2   6 8   2   6   8 0\n"
+  },
+  {
+   "id": "newcol-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\" \"l\"\n[1] \"x\" \"x\" \"y\" \"l\"\n[1] \"x\"   \"x.1\" \"y\"   \"l\"   \"r\"  \n  x x.1 y l    r\n1 1   5 7 1 1, 2\n2 2   6 8 1    3\n"
+  },
+  {
+   "id": "newcol-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n'data.frame':\t2 obs. of  4 variables:\n $ x  : int  1 2\n $ x.1: int  5 6\n $ y  : int  7 8\n $ w  : Factor w/ 2 levels \"a\",\"b\": 1 2\n"
+  },
+  {
+   "id": "newcol-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"x\" \"y\"\n[1] \"x\"   \"x.1\" \"y\"   \"n\"  \n"
+  },
+  {
+   "id": "newcol-gap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "new columns would leave holes after existing columns \nnew columns would leave holes after existing columns \n[1] 2 1\n"
+  }
+ ],
+ "file": "rill-tests/df/test_81.R",
+ "format": "rill-out",
+ "v": 1
+}
