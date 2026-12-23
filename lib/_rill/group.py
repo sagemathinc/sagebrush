@@ -769,7 +769,11 @@ NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "lengt
                                "as.vector", "c", "list", "==", "!=", "<", ">", "<=", ">=", "factor", "ordered", "[",
                                "[[", "[<-", "[[<-", "droplevels", "table", "summary", "str", "unique", "duplicated",
                                "sort", "order", "rev", "rep", "paste", "match", "%in%", "min", "max", "range", "head",
-                               "tail", "data.frame", "model.matrix", "identical", "seq_along"))
+                               "tail", "data.frame", "model.matrix", "identical", "seq_along", "$", "+", "-", "*",
+                               "/", "^", "%%", "%/%", "toupper", "tolower", "tabulate", "substr", "sprintf", "rank",
+                               "quantile", "paste0", "nchar", "names<-", "median", "mean", "is.vector", "is.numeric",
+                               "is.list", "is.finite", "is.character", "inherits", "format", "dim", "cat",
+                               "as.numeric", "as.logical", "as.double"))
 
 
 def print_grouped(sess, v, digits=None):
