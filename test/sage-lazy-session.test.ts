@@ -301,3 +301,42 @@ ${out(`_seen`)}`);
     everything: [false, false, "I", true],
   });
 });
+
+test("reset and restore called by a helper or an exec work on that caller's namespace, not on the session's (Sage 10.10, in its shell)", () => {
+  const r = sage(`import functools as _ft, operator as _op, types as _ty
+_seen = {}
+a = 42
+_ns = dict(reset=reset, a=17)
+exec('reset()', _ns)
+_seen["exec reset"] = [int(globals().get('a')), _ns.get('a')]
+i = 7
+_ns = dict(restore=restore, i=8)
+exec("restore('i')", _ns)
+_seen["exec restore"] = [int(i), str(_ns['i'])]
+_H = _ty.ModuleType("helper")
+exec("def f(g, *a): return g(*a)", _H.__dict__)
+_H.i = 8
+_H.f(restore, 'i')
+_seen["helper"] = [int(i), str(_H.i)]
+_H.i = 8
+_H.f(_ft.partial(restore, 'i'))
+_seen["partial in a helper"] = [int(i), str(_H.i)]
+for _k, _f in [("map", lambda: list(map(restore, ['i']))), ("lru_cache", lambda: _ft.lru_cache(maxsize=int(5))(restore)('i')),
+               ("reduce", lambda: _ft.reduce(lambda s, n: restore(n), ['i'], 0)),
+               ("methodcaller", lambda: _op.methodcaller('__call__', 'i')(restore)), ("sorted", lambda: sorted(['i'], key=restore))]:
+    i = 7
+    _f()
+    _seen[_k] = str(i)
+${out(`_seen`)}`);
+  assert.deepEqual(r, {
+    "exec reset": [42, null],
+    "exec restore": [7, "I"],
+    helper: [7, "I"],
+    "partial in a helper": [7, "I"],
+    map: "I",
+    lru_cache: "I",
+    reduce: "I",
+    methodcaller: "I",
+    sorted: "I",
+  });
+});

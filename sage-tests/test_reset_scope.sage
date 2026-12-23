@@ -36,3 +36,29 @@ with assuming(x < 10):
         print(st())
     print(st())
 print(st())
+
+# An assumption forgotten and made again inside the block ends with it.
+def again(f, *a):
+    forget()
+    with assuming(*a):
+        forget(); f()
+    print(st(), abs(x), abs(y)); forget()
+again(lambda: assume(x > 0), x > 0)
+again(lambda: assume(x, 'integer'), x, 'integer')
+again(lambda: assume(x > 0, y > 0), x > 0)
+again(lambda: assume(0 < x), x > 0)
+again(lambda: assume(2*x > 0), x > 0)
+again(lambda: assume(x < 3), x > 0)
+with assuming(x > 0):
+    with assuming(y > 0):
+        forget(); assume(x > 0); assume(y > 0)
+    print(st())
+print(st())
+
+# sage.misc has a submodule reset, and two modules have an i of their own.
+ns = {"i": 7, "reset": 8, "restore": 9}
+exec("from sage.misc import *", ns)
+print(ns["i"], ns["reset"].__name__, ns["restore"])
+for m in ["sage.structure.factory", "sage.rings.number_field.totallyreal_data"]:
+    exec("from %s import i as j\nfrom %s import *" % (m, m), ns)
+    print(ns["i"], ns["j"], type(ns["i"]).__name__, ns["restore"])

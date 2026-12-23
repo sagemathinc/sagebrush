@@ -249,16 +249,19 @@ def _session_of(ns):
     return None if hook is None else hook(ns)
 
 
+# Modules that are Python here and C in CPython, where a call through them has no frame.
+_C_MODULES = ("functools", "operator", "_operator", "itertools")
+
+
 def _user_globals(frame):
-    """The session namespace a call works on: that of the nearest caller in
-    a session. The frame itself can be a library's, whose globals are not
-    the user's (functools.partial(reset)()). Without a session, the
-    frame's."""
+    """The namespace reset() and restore() work on, as in Sage 10.10's shell:
+    that of the nearest Python caller, a helper module's or an exec's
+    included. A frame of functools or operator is passed over
+    (functools.partial(reset)()): in CPython that code is C, without a frame."""
     f = frame
     while f is not None:
-        ns = f.f_globals
-        if any(ns is s for s in _SESSIONS) or _session_of(ns) is not None:
-            return ns
+        if f.f_globals.get("__name__") not in _C_MODULES:
+            return f.f_globals
         f = f.f_back
     return frame.f_globals
 

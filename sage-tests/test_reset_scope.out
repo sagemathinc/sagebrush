@@ -12,3 +12,14 @@ I True True
 ['x < 10', 'x < 5', 'x > 0']
 ['x < 10', 'x > 0']
 ['x > 0']
+[] abs(x) abs(y)
+[] abs(x) abs(y)
+['y > 0'] abs(x) y
+[] abs(x) abs(y)
+['2*x > 0'] abs(x) abs(y)
+['x < 3'] abs(x) abs(y)
+['x > 0']
+[]
+7 sage.misc.reset 9
+1 1 int 9
+46 46 int 9

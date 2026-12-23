@@ -4442,6 +4442,13 @@ def assumptions(*args):
     return out
 
 
+def _same_assumption(a, b):
+    """Whether two assumptions are the same one, as assume() and forget() compare them."""
+    if isinstance(a, _Feature) or isinstance(b, _Feature):
+        return a == b
+    return str(a) == str(b)
+
+
 class assuming:
     """A context in which some assumptions hold: with assuming(x > 0): ...
 
@@ -4469,9 +4476,10 @@ class assuming:
         if self._replace:
             _ASSUMPTIONS[:] = self._saved
         else:
-            # Only this block's own assumptions end with it: one made
+            # Only this block's own assumptions end with it: another one made
             # inside stays, and one forgotten inside stays forgotten.
-            _ASSUMPTIONS[:] = [a for a in _ASSUMPTIONS if not any(a is b for b in self._added)]
+            # (An assumption made again after a forget() is the block's too.)
+            _ASSUMPTIONS[:] = [a for a in _ASSUMPTIONS if not any(_same_assumption(a, b) for b in self._added)]
         return False
 
 
