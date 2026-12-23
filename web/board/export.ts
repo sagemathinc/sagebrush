@@ -16,7 +16,7 @@
 
 import { getOwn, type BoardDoc } from "./doc";
 import type { CachedOutputs } from "./outcache";
-import { sha256Hex } from "../../src/runtime/sha256";
+import { sha256Hex } from "../sha256";
 import { render as markdown } from "../markdown";
 import { boardFilePolicy, inlineScripts, policyOrigins } from "../csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "../notebook/files-runner.js";

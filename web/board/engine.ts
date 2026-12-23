@@ -17,7 +17,7 @@
 // name another site, or carry another script.)
 
 import type { EngineParts } from "./code";
-import { sha256Hex } from "../../src/runtime/sha256";
+import { sha256Hex } from "../sha256";
 import { engineIdText, isManifest } from "../engine-id.mts";
 import { refusedByPolicy } from "./refused";
 
