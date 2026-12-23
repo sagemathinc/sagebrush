@@ -2240,8 +2240,9 @@ class _HeatMappable:
 
 def _mask_by_label(mask, data):
     """a DataFrame mask as seaborn lays it over data (mask | data.isnull()): where the labels of an axis differ from
-    the data's, their outer join in sorted order (a label found several times on both sides every pair of them), a cell
-    without a mask value shown; the data's own missing values join by their labels too"""
+    the data's, their outer join in sorted order, or in the mask's and then the data's when they can't be sorted (a label
+    found several times on both sides every pair of them), a column the mask doesn't have hidden, a row it doesn't have
+    shown; the data's own missing values join by their labels too"""
     import builtins
     m, null = mask.to_numpy().tolist(), np.isnan(np.asarray(data.to_numpy(), dtype=float)).tolist()
     axes = []
@@ -2253,13 +2254,13 @@ def _mask_by_label(mask, data):
         try:
             union = sorted(builtins.set(a) | builtins.set(b))
         except TypeError:
-            union = list(dict.fromkeys(b + a))
+            union = list(dict.fromkeys(a + b))
         axes.append([(i, j) for v in union for i in [i for i, u in enumerate(a) if u == v] or [None]
                      for j in [j for j, u in enumerate(b) if u == v] or [None]])
     if (len(axes[0]), len(axes[1])) != tuple(data.shape):
         raise IndexError("Inconsistent shape between the condition and the input (got %s and %s)"
                          % ((len(axes[0]), len(axes[1])), tuple(data.shape)))
-    return np.array([[i is not None and j is not None and bool(m[i][j]) or p is not None and q is not None and null[p][q]
+    return np.array([[j is None or i is not None and bool(m[i][j]) or p is not None and q is not None and null[p][q]
                       for j, q in axes[1]] for i, p in axes[0]], dtype=bool).reshape(data.shape)
 
 
@@ -2300,13 +2301,13 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
                 frame = pd.DataFrame(values)
             if not mask.index.equals(frame.index) and mask.columns.equals(frame.columns):
                 raise ValueError("Mask must have the same index and columns as data.")
-            hidden = _mask_by_label(mask, frame)
+            hidden = hidden | _mask_by_label(mask, frame)  # (and a missing value where it is)
         else:
             m = np.asarray(mask, dtype=bool)
             if m.shape != values.shape:
                 raise ValueError("Mask must have the same shape as data.")
             hidden = hidden | m
-    shown = values[~hidden & ~np.isnan(values)]
+    shown = values[~hidden]
     ranged = shown.size > 0 or vmin is not None and vmax is not None
     if vmin is None:
         vmin = float(np.percentile(shown, 2)) if robust and shown.size else float(shown.min()) if shown.size else 0.0
@@ -2347,9 +2348,6 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
             if hidden[i, j]:
                 continue
             v = float(values[i, j])
-            if v != v:  # (a missing value the mask left: no color, still written)
-                texts.append((j + 0.5, i + 0.5, (0.0, 0.0, 0.0), i, j))
-                continue
             c = cm((v - vmin) / span if span else 0.0)
             rects.append((j, i, 1, 1))
             colors.append(to_hex(c))
