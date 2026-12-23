@@ -1552,9 +1552,26 @@ class Expression:
 
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
+            sage: (sin(2*x) - 2*sin(x)*cos(x)).is_zero(), bool(cos(2*x) == cos(x)^2 - sin(x)^2)
+            (True, True)
         """
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
+
+    def _zero_status(self):
+        """True when the expression is proved identically zero, False when it is proved not to be (it takes a nonzero
+        value somewhere), None when neither is proved, or when the expression has floating-point numbers.  is_zero() is
+        True in the first case, and also where simplify_full() gives 0.
+
+        EXAMPLES::
+
+            sage: (sin(2*x) - 2*sin(x)*cos(x))._zero_status(), sin(x)._zero_status()
+            (True, False)
+        """
+        proved = _log_form(self)
+        if proved is not None:
+            return proved
+        return {"1": True, "0": False}.get(_call("zero_status", self._s)[0])
 
     def is_trivial_zero(self):
         """Whether the expression is literally 0.
