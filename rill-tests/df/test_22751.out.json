@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "df-22751-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 1\n\n$l\n$l[[1]]\n[1] 3\n\n\nList of 2\n $ x: int 1\n $ l:List of 1\n  ..$ : num 3\n"
+  },
+  {
+   "id": "df-22751-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 2\n\n$l\n$l[[1]]\n[1] \"a\"\n\n\n  x          l\n2 2          a\n3 3 1, 2, 3, 4\n[[1]]\n[1] 3\n\n[[2]]\n[1] \"a\"\n\n[[3]]\n[1] 1 2 3 4\n\n[[1]]\n[1] 1 2 3 4\n\n$l\n$l[[1]]\n[1] 1 2 3 4\n\n\n$x\n[1] 3\n\n"
+  },
+  {
+   "id": "df-22751-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 2\n\n$l\n$l$b\n[1] \"a\"\n\n\n$a\n[1] 3\n\n$b\n[1] \"a\"\n\n$c\n[1] 1 2 3 4\n\n$b\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "df-22751-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 1\n\n$l\n$l[[1]]\n[1] 3\n\n\n$x\n[1] 1\n\n$l\n$l[[1]]\n[1] 3\n\n\n"
+  },
+  {
+   "id": "df-22751-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 1\n\n$l\n$l[[1]]\nNULL\n\n\n[[1]]\nNULL\n\n'data.frame':\t2 obs. of  2 variables:\n $ x: int  1 2\n $ l:List of 2\n  ..$ : NULL\n  ..$ : num 4\n"
+  },
+  {
+   "id": "df-22751-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x l\n<0 rows> (or 0-length row.names)\n'data.frame':\t0 obs. of  2 variables:\n $ x: int \n $ l: list()\n"
+  },
+  {
+   "id": "df-22751-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"row.names\" \"b\"        \n"
+  },
+  {
+   "id": "df-22751-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  row.names b\n1         1 2\n2         2 3\n  a stringsAsFactors\n1 1             TRUE\n  check.names b\n1           1 2\n"
+  },
+  {
+   "id": "df-22751-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x\nLevels: x\n  v.row.names v.b\n1           1   2\n2           2   3\n  row.names\n1         a\n2         b\n"
+  },
+  {
+   "id": "df-22751-10",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 0, 1\nExecution halted\n",
+   "stdout": "  check.rows fix.empty.names b\n1          1               2 2\n"
+  },
+  {
+   "id": "df-22751-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  row.names b\np         a 1\nq         b 2\n  row.n b\n1     1 1\n2     2 1\n"
+  },
+  {
+   "id": "df-22751-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  check.names a.b\n1           1   2\n2           2   3\n  check.names a b\n1       FALSE   2\n2       FALSE   3\n[1] s\nLevels: s\n"
+  }
+ ],
+ "file": "rill-tests/df/test_22751.R",
+ "format": "rill-out",
+ "v": 1
+}

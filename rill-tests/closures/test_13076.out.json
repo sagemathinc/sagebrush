@@ -1,0 +1,601 @@
+{
+ "cases": [
+  {
+   "id": "user-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "user-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 1\n"
+  },
+  {
+   "id": "user-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "user-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "user-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 10\n"
+  },
+  {
+   "id": "user-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "user-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "user-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1 9 3\n\n"
+  },
+  {
+   "id": "user-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a z c \n1 2 3 \n"
+  },
+  {
+   "id": "user-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2 3\n\n[[2]]\n[1] 4 0 6\n\n"
+  },
+  {
+   "id": "user-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2 3\n\n[[2]]\na b c \n4 5 6 \n\n"
+  },
+  {
+   "id": "user-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "get\nset\n[1] 1 2 3\n"
+  },
+  {
+   "id": "user-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "get\nset\nset\n[1] 5\n"
+  },
+  {
+   "id": "user-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n[1] 37\n[1] 185\n"
+  },
+  {
+   "id": "user-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 7 3\n"
+  },
+  {
+   "id": "user-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 7 3\n"
+  },
+  {
+   "id": "user-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v\n[1] 1\n"
+  },
+  {
+   "id": "user-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "v\nin\ni\n[1] 1 9 3\n"
+  },
+  {
+   "id": "user-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "user-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bad\"\n[1] 1\n"
+  },
+  {
+   "id": "user-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (value = 3)\"\n"
+  },
+  {
+   "id": "user-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "user-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "user-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "user-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "user-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "user-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"foo<-\\\"\"\n"
+  },
+  {
+   "id": "user-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"nofoo<-\\\"\"\n"
+  },
+  {
+   "id": "user-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'nov' not found\"\n"
+  },
+  {
+   "id": "user-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 5\n2 6\n"
+  },
+  {
+   "id": "user-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v\n1 5\n2 6\n"
+  },
+  {
+   "id": "user-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n[1] 1 2\n"
+  },
+  {
+   "id": "user-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n[1] 1 2\n"
+  },
+  {
+   "id": "user-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4 6\n"
+  },
+  {
+   "id": "user-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 1\n"
+  },
+  {
+   "id": "user-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 6\n"
+  },
+  {
+   "id": "user-39",
+   "status": 1,
+   "stderr": "Error in foo(\"y\") <- 3 : \n  target of assignment expands to non-language object\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "user-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] 1\n\n[1] 0\n"
+  },
+  {
+   "id": "user-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "user-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"target of assignment expands to non-language object\"\n[1] 1 2\n"
+  },
+  {
+   "id": "user-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "user-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 3\n"
+  },
+  {
+   "id": "user-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 3\n"
+  },
+  {
+   "id": "user-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0\n"
+  },
+  {
+   "id": "user-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a q \n1 2 \n"
+  },
+  {
+   "id": "user-48",
+   "status": 1,
+   "stderr": "Error in g(y)[2] <- \"z\" : could not find function \"g<-\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "user-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a z \n1 2 \n"
+  },
+  {
+   "id": "user-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i\n[1] 1 0 3\n"
+  },
+  {
+   "id": "user-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n[1] 1\n"
+  },
+  {
+   "id": "user-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "q \n1 \n"
+  },
+  {
+   "id": "user-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "q \n1 \n"
+  },
+  {
+   "id": "user-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "user-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 31\n"
+  },
+  {
+   "id": "user-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "user-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\n"
+  },
+  {
+   "id": "user-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "user-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11 12 13\n"
+  },
+  {
+   "id": "user-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "user-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "user-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 1\n"
+  },
+  {
+   "id": "user-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nope' not found \n"
+  },
+  {
+   "id": "user-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "user-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "rhs\n[1] 1\n"
+  },
+  {
+   "id": "user-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "rhs\nin\ni\n"
+  },
+  {
+   "id": "user-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "user-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"none\"\n"
+  },
+  {
+   "id": "user-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (value = 3) \n[1] 1\n"
+  },
+  {
+   "id": "user-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 13\n"
+  },
+  {
+   "id": "user-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n"
+  },
+  {
+   "id": "user-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 5\n"
+  },
+  {
+   "id": "user-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 12  3\n"
+  },
+  {
+   "id": "user-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10  2  3\n[1] 10  2  3\n"
+  },
+  {
+   "id": "user-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 10  3\n"
+  },
+  {
+   "id": "user-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "get\ni\nset\n[1]  1 10  3\n"
+  },
+  {
+   "id": "user-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 8\n"
+  },
+  {
+   "id": "user-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ count: num 5\n $ b    : chr \"k\"\n"
+  },
+  {
+   "id": "user-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 1\n"
+  },
+  {
+   "id": "user-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a\n1   p\n2 hit\n"
+  },
+  {
+   "id": "user-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "user-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 6\n"
+  },
+  {
+   "id": "user-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "user-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12 13 14\n"
+  },
+  {
+   "id": "user-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "user-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "user-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"foo<-\" \"y\"    \n"
+  },
+  {
+   "id": "user-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "user-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "user-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2\n"
+  },
+  {
+   "id": "user-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "user-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_13076.R",
+ "format": "rill-out",
+ "v": 1
+}

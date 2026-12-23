@@ -142,7 +142,8 @@ def seq(sess, call, args):
         return dates.seq(sess, call, [a for a in args if a[0] in SEQ_FORMALS])
     from_, to, by = _arg(args, "from"), _arg(args, "to"), _arg(args, "by")
     if has_class(from_, "difftime") or has_class(to, "difftime"):
-        raise NotSupported("seq() with these classed endpoints")
+        from .dates import sequence
+        return sequence(sess, call, args)
     dated = has_class(from_, "Date"), has_class(to, "Date")
     if any(dated):
         date_from, date_to = from_, to
@@ -343,6 +344,9 @@ def _plain_ends(*ends):
 
 
 def _seq_by(from_, to, by, call, sess=None):
+    if sess is not None and is_factor(by):
+        from .vecchecks import factor_by
+        factor_by(sess, from_, to, by, call)
     _plain_ends(from_, to)
     mc = method_call(call, "seq.default")
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)

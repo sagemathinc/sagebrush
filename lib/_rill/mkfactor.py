@@ -6,7 +6,7 @@ from . import collate, mem
 from .eval import NotSupported, RError
 from .factors import _arg, _class, _flag, _sorted_unique, _strings, is_factor, levels_of, make
 from .strings import CHAR_BYTES
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, RVector, has_class
 
 _NUMERIC = ("integer", "double", "logical")
 
@@ -45,6 +45,9 @@ def factor(sess, call, args, force_ordered=False):
     if not isinstance(x, RVector) or x.type == "complex":
         raise NotSupported("factor() of this kind of value")
     was_factor = is_factor(x)
+    if x.attrs and has_class(x, "difftime"):
+        from .dates import numbers
+        x = numbers(x)
     if x.attrs and not was_factor and set(x.attrs) != {"names"}:
         raise NotSupported("factor() of a vector with attributes other than names")
     n = len(x.data)

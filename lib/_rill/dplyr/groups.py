@@ -175,6 +175,10 @@ def _same_class(a, b):
     ca, cb = a.get("class"), b.get("class")
     if ca is None or cb is None or list(ca.data) != list(cb.data):
         return False
+    ua, ub = a.get("units"), b.get("units")
+    if ua is not None and ub is not None and list(ua.data) != list(ub.data):
+        # (time differences in different units)
+        return False
     la, lb = a.get("levels"), b.get("levels")
     return (la is None) == (lb is None) and (la is None or list(la.data) == list(lb.data))
 
@@ -341,6 +345,9 @@ def _keys(sess, call, data, dots, names, verb):
     made = []
     have = {k for k, _ in columns(data)}
     for name, e in dots:
+        if name is None and e is NULL:
+            # (group_by(d, NULL) groups by nothing)
+            continue
         if name is None and isinstance(e, Sym):
             if e.name not in have:
                 if verb == "count":

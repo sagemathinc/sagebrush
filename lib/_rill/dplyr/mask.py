@@ -73,6 +73,7 @@ class Forwarded(_Promise):
 
 # (the calls a selection is made of)
 _SELECTION_CALLS = ("-", "!", ":", "c", "&", "|", "(")
+_SELECTION_HELPERS = ("starts_with", "ends_with", "contains", "matches", "everything", "last_col", "all_of", "any_of")
 # (the verbs' own options: evaluated as a function's arguments are, once, never among the data's columns)
 _COUNTING = ("sort", "name", "wt", ".drop")
 OPTIONS = {"count": _COUNTING, "tally": _COUNTING, "group_by": (".add", ".drop"), "summarise": (".groups", ".by"),
@@ -88,6 +89,9 @@ def forwarded(sess, e, name, data, verb):
         # (..1 alone is that argument, as `...` would hand it over: mutate(d, z = ..1))
         if sess._dots(sess.frame) is None:
             raise RError("'...' used in an incorrect context")
+        if len(sess._dots(sess.frame)) < _dot_index(e.name):
+            # (rlang's own message: "1 elements", where R's ..1 says "1 element", R 4.5.3)
+            raise RError("the ... list contains fewer than %d elements" % _dot_index(e.name))
         dot = sess._dot(e.name, _dot_index(e.name), sess.frame)
         e = dot if isinstance(dot, _Promise) else e
     if name in OPTIONS.get(verb, ()):
@@ -131,7 +135,10 @@ def _names_only(e, names):
     if isinstance(e, Sym):
         return e.name in names
     if isinstance(e, Lang):
-        return isinstance(e.fn, Sym) and e.fn.name in _SELECTION_CALLS and all(_names_only(a, names) for _, a in e.args)
+        # (a helper's own arguments are values, not columns: constants only)
+        names = names if not isinstance(e.fn, Sym) or e.fn.name not in _SELECTION_HELPERS else ()
+        return isinstance(e.fn, Sym) and (e.fn.name in _SELECTION_CALLS or e.fn.name in _SELECTION_HELPERS) and all(
+            _names_only(a, names) for _, a in e.args)
     return isinstance(e, RVector)
 
 
