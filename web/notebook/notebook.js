@@ -606,14 +606,15 @@ export function createNotebook(root, opts = {}) {
     }
   }
   // (a remote kernel's markup: in its isolated element, never this page's DOM; kind and body as the renderer shell takes them)
-  const appendHostOutput = (box, b, kind, body) => drawHostOutputs(box, b, [{ id: "o1", kind, body }]);
-  function drawHostOutputs(box, b, outputs) {
+  // (html: it is an HTML output, whose text counts in the cell's limit, outputText; Markdown, drawn as HTML too, isn't)
+  const appendHostOutput = (box, b, kind, body, html = false) => drawHostOutputs(box, b, [{ id: "o1", kind, body }], html);
+  function drawHostOutputs(box, b, outputs, html = false) {
     const el = document.createElement("sb-host-output");
     el.className = "host-out";
     el.sbBundle = { ...b };
     el.sbOutputs = outputs;
+    el.sbHtml = html;
     box.appendChild(el);
-    return el;
   }
   // Markdown output (mo.md, IPython.display.Markdown): drawn as Markdown cells are
   function appendMarkdown(box, b) {
@@ -630,8 +631,7 @@ export function createNotebook(root, opts = {}) {
   // other sites
   function appendHtml(box, b, safe = null) {
     // (sanitized here as a string, never put in this DOM, with this document's pixels; the shell sanitizes it again)
-    // (sbHtml: its text counts in the cell's limit, outputText; Markdown, drawn as HTML there too, doesn't)
-    if (drawingHost) return void (appendHostOutput(box, b, "html", safe ?? safeHtml(b["text/html"], { remote: false, pixels })).sbHtml = true);
+    if (drawingHost) return appendHostOutput(box, b, "html", safe ?? safeHtml(b["text/html"], { remote: false, pixels }), true);
     const el = h("div", "html-out");
     el.sbBundle = { ...b };
     el.innerHTML = safe ?? safeHtml(b["text/html"], { remote: false, pixels });
