@@ -2736,11 +2736,13 @@ def _cands_values(ast):
         for s in _simpler(n):
             c = _lit_cost(s)
             if c < cost:
-                cand = _clone(ast)
-                _set(cand["stmts"][i], path, s)
-                out.append((c - cost, len(out), cand))
+                out.append((c - cost, len(out), (i, path, s)))
     out.sort(key=lambda x: (x[0], x[1]))
     for _, _, cand in out:
+        if isinstance(cand, tuple):  # cloned one at a time: a long array has thousands of these
+            i, path, simple = cand
+            cand = _clone(ast)
+            _set(cand["stmts"][i], path, simple)
         yield cand
 
 

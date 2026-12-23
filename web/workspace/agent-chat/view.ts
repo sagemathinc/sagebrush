@@ -41,7 +41,22 @@ export function steerTag(e: UserEntry): string {
 /** Which question of the agent's a message answers. */
 const answersTag = (e: UserEntry) => (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
 
-export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {
+const UNSENT = {
+  unknown: "Not sent: the agent can't say whether it already has this message",
+  full: "Not sent: too much was waiting to go to the agent",
+  over: "Not sent: it's over this connection's limit",
+  disconnected: "Not sent: the agent was disconnected",
+  run: "Not sent: the agent has started again since",
+};
+/** What the person can do with a message the page won't send by itself: one marked not sent, or one written for an agent
+ *  that isn't connected here (`waitsFor`, its name). `to`: the agent it would go to instead. */
+export interface Unsent {
+  waitsFor?: string;
+  to?: string;
+  send?: () => void;
+  remove?: () => void;
+}
+export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent = {}): HTMLElement {
   const div = document.createElement("div");
   if (e.marker) {
     div.className = "marker";
@@ -53,9 +68,24 @@ export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     answersTag(e) +
-    (e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
-    (e.mode === "note" ? `<div class="tag">${e.unsent ? `Not sent: the page was closed or loaded again before its turn.${e.boxed ? " Its words were put back in the box." : ""}` : "Note: not sent to the agent"}</div>` : "") +
+    (e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
+  if (e.mode === "queued" && (un.send || un.remove)) {
+    const row = document.createElement("div");
+    row.className = "att-actions";
+    for (const [words, f] of [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+      if (!f) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = words;
+      b.onclick = f;
+      // (a key held down presses it once: the focus goes on to the next message's)
+      b.onkeydown = (ev) => { if (ev.repeat) ev.preventDefault(); };
+      row.append(b);
+    }
+    div.append(row);
+  }
   return div;
 }
 
