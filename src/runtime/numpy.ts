@@ -19,7 +19,7 @@ import * as F from "./format";
 import * as Ty from "./types";
 import { PyComplex } from "./complex";
 import { newBuiltinModule } from "./modules";
-import { glibcLog, glibcExp, glibcExp2, glibcLog1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf, numpyLogf } from "./libm";
+import { glibcLog, glibcExp, glibcExp2, glibcLog1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf, glibcHypot, numpyLogf } from "./libm";
 import { gemmBuffers, wasmUnary, wasmSinCos, wasmSort, wasmArgsort } from "./kernels";
 import { ND_MATMUL_MIN, ndMatmul, useNd } from "./nd";
 import * as FD from "./fdlibm";
@@ -964,6 +964,28 @@ function isSeq(x: any): boolean {
 }
 function seqItems(x: any): any[] {
   return Array.isArray(x) ? x : O.toArray(x);
+}
+// (a sequence holding an item NumPy discovers as an object, such as a Fraction or None: an object array to it)
+// (the same for full's list fill, read in one pass to NumPy's 64 dimensions: an item that is no Python or NumPy
+// scalar, string, bytes, array or object with __array__, such as a Fraction, a Decimal or None)
+function holdsObjectItem(x: any, depth: number): boolean {
+  if (depth >= MAX_DIMS) return false;
+  const items = seqItems(x);
+  for (let i = 0; i < items.length; i++) {
+    const v = items[i];
+    // (a Python int, bool or float, the common items: nothing more read)
+    if (typeof v === "number" || typeof v === "boolean" || v instanceof Obj.FloatBox) continue;
+    if (isSeq(v) && !strLike(v) && !protocolSeq(v)) {
+      if (holdsObjectItem(v, depth + 1)) return true;
+    } else if (!anyArray(v) && !strLike(v) && !(v instanceof Obj.PyBytes) && pyScalar(v, true) === null && !hasArrayProtocol(v)) return true;
+  }
+  return false;
+}
+function hasObjectItem(x: any): boolean {
+  for (const v of seqItems(x)) {
+    if (isSeq(v) && !strLike(v) ? hasObjectItem(v) : !(v instanceof NDArray) && !strLike(v) && pyScalar(v, true) === null) return true;
+  }
+  return false;
 }
 
 function nestedTooDeep(): never {
@@ -2769,7 +2791,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   fmax: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.max(x, y)), c: cmaxmin(true, true) },
   fmin: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.min(x, y)), c: cmaxmin(false, true) },
   arctan2: { f: CR.atan2, out: "float" },
-  hypot: { f: CR.hypot, out: "float" },
+  hypot: { f: glibcHypot, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return m === -Infinity ? m : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
@@ -3677,6 +3699,40 @@ function stridedKernel(op: string): any {
   return k;
 }
 
+// A finite binary32 input has at most 24 significant bits. Its square
+// fits exactly in binary64, even at either end of the exponent range.
+// Round the sum and sqrt in binary64, then store in binary32. Correcting
+// the sqrt as in glibcHypot can move it off a binary32 midpoint, giving
+// the other neighbour from NumPy 2.5.1 on x86-64.
+function hypotLoop(a: NDArray, b: NDArray, sa: number[], sb: number[], out: NDArray): void {
+  const single = out.dt === D.float32;
+  const [aw] = rawWords(a.dt, a.data), [bw] = rawWords(b.dt, b.data), [ow, width] = rawWords(out.dt, out.data);
+  const quiet = single ? 0x400000 : 0x80000;
+  loop2(out.shape, sa, a.offset, sb, b.offset, (p, q, k) => {
+    const x = a.data[p], y = b.data[q];
+    if (x === x && y === y) {
+      out.data[k] = single ? Math.sqrt(x * x + y * y) : glibcHypot(x, y);
+      return;
+    }
+    // NumPy propagates the first NaN, quieted. Infinity wins only against
+    // a quiet NaN. Read the original words: loading a float32 as a JS
+    // number already quiets it, as does promotion to a float64 loop.
+    const left = x !== x;
+    const inf = Math.abs(left ? y : x) === Infinity;
+    if ((left ? a : b).dt !== out.dt) {
+      out.data[k] = inf ? Infinity : left ? x : y;
+      return;
+    }
+    const words = left ? aw : bw, i = left ? p : q;
+    const high = words[width * i + width - 1];
+    if (inf && (high & quiet)) out.data[k] = Infinity;
+    else {
+      if (!single) ow[2 * k] = words[2 * i];
+      ow[width * k + width - 1] = high | quiet;
+    }
+  });
+}
+
 // With tryOut, the result goes into out only if it has exactly out's dtype
 // and shape (out C-contiguous from its start and sharing no memory with the
 // operands unless it is one of them, laid out alike): else undefined, before
@@ -3759,6 +3815,12 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const sa = bstrides(a, shape), sb = bstrides(b, shape);
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
+  if (op === "hypot" && !ct.cplx) {
+    const target = contigOut && res.dt === rt ? res : empty(shape, rt);
+    hypotLoop(a, b, sa, sb, target);
+    if (target !== res) assign(res, target);
+    return res;
+  }
   if (ct.cplx) {
     if (rt === D.complex64 && !shape.length && !out) computed64.add(res);
     // Scalar operators use step-rounded arithmetic. Explicit multiply
@@ -9662,7 +9724,11 @@ newBuiltinModule("_numpy", (m) => {
     // (casting='unsafe') casts it, #2149)
     if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
       const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
-      assign(a, fromPy(value, a.dt));
+      // (a sequence into int64: its own array first, then cast unsafely, as NumPy's copyto: np.full(1, [2**63],
+      // dtype=np.int64) wraps to -2**63; one discovered as an object array, such as [2**64], converted item by item
+      // and refused, as is one holding an object, such as [2**63, Fraction(3, 2)]: each item converted as an int)
+      const seq = a.dt === D.int64 && isSeq(value) && !strLike(value) && !hasObjectItem(value) ? fromPy(value, null, undefined, true) : null;
+      assign(a, seq instanceof NDArray ? seq : fromPy(value, a.dt));
       return a;
     }
     if (dtype !== null && isSmallInt(toDtype(dtype)) && !(value instanceof NDArray)) admitSmallInt(toDtype(dtype), value, false, false, false);
@@ -9756,7 +9822,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     return a;
   });
-  fn("linspace", (start: any, stop: any, num: any = 50, endpoint: any = true, dtype: any = null) => {
+  fn("linspace", (start: any, stop: any, num: any = 50, endpoint: any = true, dtype: any = null, retstep: any = false) => {
     // (num as operator.index takes it: an int, not a float; admitted before
     // anything is allocated or computed)
     // (a NumPy scalar refused by its NumPy name, as NumPy's TypeError says it,
@@ -9792,7 +9858,10 @@ newBuiltinModule("_numpy", (m) => {
       const y = i === last ? b : (div > 0 ? (step === 0 ? (i / div) * delta : i * step) : i * delta) + a;
       out.data[(dt.cplx ? 2 : 1) * i] = castNum(dt, floor ? Math.floor(y) : y);
     }
-    return out;
+    // (with retstep, also the step as NumPy's for float64 endpoints: delta / div, the float64 computed above, or
+    // None for div <= 0, whose step is NumPy's Python nan; and div, so lib/numpy computes another endpoints' type's
+    // step without reading endpoint again: it is read twice, for div and for the end point, never again, #B1349)
+    return O.truth(retstep) ? tuple([out, div > 0 ? pyScalarOf(D.float64, [step], 0) : null, div]) : out;
   });
   fn("eye", (n: any, mm: any = null, k: any = 0, dtype: any = null) => {
     const N = intNum(n), Mm = mm === null ? N : intNum(mm), K = intNum(k);
@@ -9884,7 +9953,8 @@ newBuiltinModule("_numpy", (m) => {
         }
         for (const w of [wa, wb]) if (w.dt && isWide(w.dt) && w.inexact) wideRefuse(w.dt);
         // Bitwise ufuncs and shifts have no float loop. The array kernel handles those errors.
-        if (ct.kind === "f" && !spec.noBool && !bitwise) {
+        // hypot needs the original NaN bits even for two scalars.
+        if (ct.kind === "f" && !spec.noBool && !bitwise && op !== "hypot") {
           const rt = spec.out === "bool" ? D.bool : ct;
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
@@ -10305,6 +10375,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
   fn("shape_dims", (s: any) => tuple(shapeBig(s).map((b) => O.normBig(b))));
+  // (lib/numpy's full: whether a list fill holds an item NumPy discovers as an object, and that list as the object
+  // array NumPy's discovery makes of it, ragged data refused)
+  fn("holds_object_item", (x: any) => holdsObjectItem(x, 0));
+  fn("objects_discovered", (x: any) => objFromPy(x, true));
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)
