@@ -135,7 +135,7 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   const own = out.length > 0 || !!st?.held || !!st?.successor || !!unscanned, any = own || !!journal;
   // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836), or is in
   // Trash with bytes not known to be an edit (#22868: never sent), takes the confirmed ones)
-  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
+  return { out: out.sort((a, b) => a.dseq - b.dseq), record: j, journal, unscanned, any, own, content: own || (!!journal && journal.bases?.length !== 0 && !(journal.trashed && !journal.bases)), unsent: st?.unsent?.sha256 };
 }
 
 export type ViewContext = {
@@ -263,11 +263,24 @@ export async function viewer(c: ViewContext) {
     return [];
   };
 
+  /** `v`, the confirmed state of an entry with no intent of its own, by its folder's view if either is in Trash: the
+   * folder's removal or restore may be still to go, and what is in it goes with it (#22984).  Each folder once a page. */
+  const inViews = new Map<string, Promise<View>>();
+  const inFolder = async (v: View, local: Entry | undefined): Promise<View> => {
+    if (v.kind !== "entry" || !local || v.e.trashed || local.trashed || !(within(local.path, TRASH) || within(v.e.path, TRASH))) return v;
+    const f = await folderAt(parentOf(local.path)), was = f?.ident ? await store.byId(f.ident) : undefined;
+    // (only in the folder it is in there too)
+    if (!f?.ident || !was || parentOf(v.e.path) !== was.path) return v;
+    if (!inViews.has(f.ident)) inViews.set(f.ident, viewOf(f.ident, f).then((x) => x.v));
+    const up = await inViews.get(f.ident)!;
+    return up.kind === "entry" && up.e.path !== was.path ? { kind: "entry", e: { ...v.e, path: join(up.e.path, nameOf(v.e.path)) } } : v;
+  };
+
   /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
   const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
     const mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
-    if (!mine.any) return { v: await confirmedOf(id), intent: false, content: false, unsent: mine.unsent };
-    const content = mine.content;
+    if (!mine.any) return { v: await inFolder(await confirmedOf(id), local), intent: false, content: false, unsent: mine.unsent };
+    let content = mine.content;
     // (its folders' intents first, top-down, then its own: a folder made or moved here and not yet confirmed is
     // where its entries go; each by key, at most the workspace's depth)
     const base = new PartialIndex();
@@ -280,14 +293,28 @@ export async function viewer(c: ViewContext) {
     }
     chain.push([id, local]);
     try {
+      const each: [string, Entry | undefined, typeof mine][] = [];
       for (const [x, e] of chain) {
         const m = x === id ? mine : await intents(tx, ns, scanned, x, journalNs, pre, c.replacedBelow);
-        if (!m.any) continue;
-        const layer: SyncOp[] = m.out.map((r) => ({ ...r.op, seq: synthSeq++, device: w.device }) as SyncOp);
-        for (const op of layer) await runOp(base, store, op, { alone: true });
+        if (m.any) each.push([x, e, m]);
+      }
+      // (nor are the bytes of one in a folder in Trash here kept, unless known to be an edit: as one in Trash itself.  By the
+      // journal's own folders: one that another device moved in there since isn't meant)
+      if (content && !mine.own && !mine.journal?.bases) {
+        for (let p = mine.journal?.parent; p; ) {
+          const up = chain.some(([x]) => x === p) ? (await intents(tx, ns, scanned, p, journalNs, pre, c.replacedBelow)).record : undefined;
+          if (up?.trashed) content = false;
+          p = up?.trashed ? undefined : up?.parent;
+        }
+      }
+      // (their records in the order they were made: a folder's removal comes after what was put in it before (#22984))
+      for (const r of each.flatMap(([, , m]) => m.out).sort((a, b) => a.dseq - b.dseq)) await runOp(base, store, { ...r.op, seq: synthSeq++, device: w.device } as SyncOp, { alone: true });
+      for (const [x, e, m] of each) {
         if (m.journal) for (const op of await synth(base, x, m.journal.gone ? null : m.journal, e)) await runOp(base, store, op, { alone: true });
         if (m.unscanned && m.unscanned.after !== undefined && m.unscanned.movedAt !== undefined && (scanned === undefined || m.unscanned.movedAt > scanned)) for (const op of await synth(base, x, m.unscanned.after, e)) await runOp(base, store, op, { alone: true });
       }
+      // (a folder in Trash whose removal is still to go, after what is in it: there again, whatever brought it back)
+      for (const [x, e, m] of each) if (x !== id && m.journal?.trashed && !(m.unscanned?.movedAt !== undefined && m.unscanned.movedAt > (scanned ?? 0))) for (const op of await synth(base, x, m.journal, e)) await runOp(base, store, op, { alone: true });
     } catch (err) {
       if (!(err instanceof Halt)) throw err;
       return { v: { kind: "none" }, intent: true, content };
