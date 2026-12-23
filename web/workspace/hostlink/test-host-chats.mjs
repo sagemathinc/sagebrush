@@ -94,11 +94,7 @@ try {
   const m = await C.models();
   ok(m?.claude.models.some((x) => x.slug === "claude-opus-5-6" && x.name === "Opus 5.6") && m.codex.models.some((x) => x.slug === "gpt-stub"), "the choices: Claude's models by version, Codex's catalog", m);
 
-  // ---- ask_person, and its answer
-  await H.tools.call(id, "ask_person", { question: "Which file?" });
-  ok(await until(() => C.asking(id) === "Which file?", 3000), "the agent asks the person: the page knows, and shows it");
   await C.send(id, "the big one");
-  ok(await until(() => C.asking(id) === undefined, 3000), "the person's next message answers it: no longer asking");
 
   // ---- missed notifications: caught up, nothing twice, nothing out of order
   ok(await until(() => turns(t).at(-1)?.state === "completed", 10_000), "(that turn completes)");
@@ -238,6 +234,39 @@ try {
   await fresh5.refresh();
   const t5 = await fresh5.open(sw.id);
   ok(turns(t5).map((x) => x.agent).join() === "Claude Code,Codex", "read back afresh, each turn names the agent that ran it, not the conversation's agent now", turns(t5).map((x) => x.agent));
+
+  // ---- the agent's questions: each open till its own answer or its dismissal, on every page
+  const qc = await C.create("claude", "asks");
+  const tq = await C.open(qc.id);
+  await C.send(qc.id, "hello questions");
+  await until(() => turns(tq)[0]?.state === "completed", 15_000);
+  await H.tools.call(qc.id, "ask_person", { questions: [{ title: "Branch", question: `Which branch?\n${"details ".repeat(100)}`, options: ["main", { label: "next", description: "later" }] }, { question: "Name?" }, { question: "Size?" }] });
+  const open = () => C.waiting(qc.id).map((x) => x.id).join();
+  ok(await until(() => open() === "q1,q2,q3", 3000), "questions: the list has the open ones, in the order asked", open());
+  ok(C.asking(qc.id) === undefined, "…and with ids, none is said to be answered by the next message", C.asking(qc.id));
+  const whole = await C.questions(qc.id);
+  ok(whole.length === 3 && whole[0].text.length > 700 && whole[0].options.map((o) => o.label).join() === "main,next" && whole[0].options[1].description === "later" && C.waiting(qc.id)[0].text.length < 700, "…and whole, with their choices, when asked for", whole);
+  ok(tq.asked?.q1?.text.startsWith("Branch: Which branch?") && !tq.asked.q1.text.includes("details"), "the thread knows what each asked, in short", tq.asked);
+  await C.send(qc.id, "an ordinary message");
+  await until(() => text(tq).includes("an ordinary message"), 15_000);
+  ok(open() === "q1,q2,q3", "an ordinary message closes none", open());
+  const an = await C.answer(qc.id, "q1", "main", "answer-1");
+  ok(["started", "delivered", "queued"].includes(an.state) && await until(() => open() === "q2,q3", 3000), "answered: that one closes, the others stay", { an, open: open() });
+  ok(await until(() => users(tq).find((u) => u.id === "answer-1")?.answers === tq.asked.q1.text, 3000), "…and its message in the thread says which it answers", users(tq).at(-1));
+  ok((await C.answer(qc.id, "q1", "main", "answer-1")).state === "duplicate" && (await C.answer(qc.id, "q1", "next", "answer-2")).state === "closed" && users(tq).filter((u) => u.answers).length === 1, "the same answer again: taken once; another one: closed, nothing sent");
+  ok((await C.dismiss(qc.id, "q2")) === null && await until(() => open() === "q3", 3000), "dismissed: closed, without a message", open());
+  ok("failed" in (await C.answer(qc.id, "q99", "x", "answer-3")) && typeof (await C.questions("aaaaaaaaaaaaaaaa")).failed === "string", "no such question, or chat: said, nothing thrown");
+  const G = new HostChats(client);
+  await G.refresh();
+  const tg = await G.open(qc.id);
+  ok(G.waiting(qc.id).map((x) => x.id).join() === "q3" && users(tg).find((u) => u.id === "answer-1")?.answers === tg.asked?.q1?.text && !!tg.asked?.q1, "a page opened later has the same", { w: G.waiting(qc.id), a: tg.asked });
+  // (a host from before questions had ids: only the last one's words, till the person's next message)
+  const oid = "cdefghijklmnopqr", old = new HostChats({ call: (m) => Promise.resolve(m === "chat.events" ? { result: { events: [{ seq: 1, t: 1, method: "chat.ask", params: { conversation: oid, text: "Go on?" } }], last: 1 } } : { result: { chats: [{ id: oid, title: "o", agent: "claude", created: 1, updated: 1, asking: "Go on?" }] } }) });
+  await old.refresh(); await old.open(oid);
+  ok(old.asking(oid) === "Go on?" && old.waiting(oid).length === 0, "an older host's question: its words alone", { a: old.asking(oid), w: old.waiting(oid) });
+  old.notify("chat.event", { event: { seq: 2, t: 2, method: "chat.message", params: { conversation: oid, id: "m1", author: "person", text: "yes" } } });
+  old.notify("chat.list", { chats: [{ id: oid, title: "o", agent: "claude", created: 1, updated: 2 }] });
+  ok(await until(() => old.asking(oid) === undefined, 3000), "…until the person's next message", old.asking(oid));
 
   // ---- a "dropped" receipt (the host's word for a message Stop dropped): shown as not sent
   const cid = "bcdefghijklmnopq";

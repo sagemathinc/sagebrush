@@ -994,6 +994,10 @@
   "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"><p><b>${none ? \"On that computer\" : \"To add another, on that computer\"}</b>, run this in a terminal:</p><p class=\"sb-hosts-cmd\"><code>${esc(START)}</code> <button type=\"button\" class=\"sb-copy\">Copy</button></p><p class=\"muted small\">It shows a pairing link once it's running: open that link in this browser. The Sagebrush agent host has to be installed there first.</p></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(b.q.text)}</div>`; #0": {
+   "kind": "host",
+   "owner": "host"
   }
  }
 }

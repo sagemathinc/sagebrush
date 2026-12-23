@@ -23,6 +23,9 @@ export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
+/** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
+ *  agents/page/questions.ts). */
+export const HOST_ANSWERS = "sb-host-answers-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). */
@@ -58,6 +61,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
+  edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
   edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
   // (a file's tab with text typed and not saved stays, as the text does)
   const unsaved = (place: string, path: unknown) => { try { return sessionStorage.getItem(UNSAVED_PREFIX + JSON.stringify([place, path])) !== null; } catch { return false; } };
@@ -160,7 +164,7 @@ export async function forgetHosts(): Promise<void> {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); } catch {}
   dropLinks();
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)

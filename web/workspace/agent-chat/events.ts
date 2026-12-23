@@ -78,6 +78,8 @@ export interface UserEntry {
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
   marker?: "context-cleared" | "agent-switched";
+  /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
+  answers?: string;
 }
 
 export interface ToolCall {
@@ -195,6 +197,9 @@ export interface Thread {
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
+  /** what the agent asked the person (a chat on one of the person's hosts), by the question's id: in short, and in
+   *  which turn */
+  asked?: Record<string, { text: string; turn?: string }>;
   /** the Turns view's state for this chat (reader-model.ts): its view, what's read, starred; merged across tabs by its
    *  own rules (thread-merge.ts) */
   reader?: import("./reader-model").ReaderState;

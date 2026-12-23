@@ -65,7 +65,55 @@
   #threads .tnew-host:hover { background: #e8e5db; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
-  .thread .twait { color: #b45309; font-size: 12px; font-weight: 600; }
+  .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
+  /* (the agents waiting for the person, over the chats) */
+  #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: #b45309; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
+  #threads .asks-h .tcaret { color: inherit; }
+  #threads .asks-n { margin-left: 4px; min-width: 17px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 17px; text-align: center; }
+  #threads .asks-row { flex: none; display: flex; flex-direction: column; border: 0; border-left: 3px solid #e5b567; border-radius: 0 7px 7px 0; background: none; font: inherit; text-align: left; padding: 4px 8px; margin: 1px 0 1px 9px; cursor: pointer; min-width: 0; }
+  #threads .asks-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #threads .asks-row small { color: var(--muted); font-size: 12px; }
+  #threads .asks-row:hover { background: #e8e5db; } #threads .asks-row.on { background: #e2ded2; }
+  #threads .asks-h:focus-visible, #threads .asks-row:focus-visible { outline: 2px solid var(--accent2); outline-offset: -1px; }
+  body.asks-wait .top #menu { position: relative; }
+  body.asks-wait .top #menu::after { content: ""; position: absolute; right: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #b45309; }
+  /* (an agent's questions, beside its chat: page/questions.ts) */
+  main { position: relative; }
+  #ask-drawer { display: flex; flex-direction: column; background: var(--side); border: 0 solid var(--line); min-height: 0; }
+  #ask-drawer[hidden], body.task-shown #ask-drawer { display: none; }
+  main.asks-side #ask-drawer { position: absolute; right: 0; top: var(--ask-top); bottom: 0; width: var(--ask-w); border-left-width: 1px; box-sizing: border-box; }
+  main.asks-side > :not(.top):not(#ask-drawer) { margin-right: var(--ask-w); }
+  main.asks-below #ask-drawer { flex: 0 1 auto; max-height: 55%; border-top-width: 1px; }
+  #ask-drawer .ask-sash { display: none; }
+  main.asks-side #ask-drawer .ask-sash { display: block; position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
+  #ask-drawer .ask-sash:hover, #ask-drawer .ask-sash:focus-visible { background: #0001; outline: none; }
+  #ask-drawer .ask-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 14px; flex: none; }
+  #ask-drawer .grow { flex: 1; }
+  #ask-drawer .ask-x { border: 0; background: none; cursor: pointer; font-size: 15px; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+  #ask-drawer .ask-x:hover { background: #e2ded2; color: var(--ink); }
+  #ask-drawer .ask-list { overflow-y: auto; flex: 1; min-height: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }
+  #ask-drawer .ask { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; overflow-wrap: anywhere; }
+  #ask-drawer .ask:focus-within { border-color: #e5b567; }
+  #ask-drawer .ask-q .board-text > :first-child { margin-top: 0; } #ask-drawer .ask-q .board-text > :last-child { margin-bottom: 0; }
+  #ask-drawer .ask-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted); font-size: 12px; margin: 4px 0; }
+  #ask-drawer .ask-where { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
+  #ask-drawer .ask-opts { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; } #ask-drawer .ask-opts[hidden] { display: none; }
+  #ask-drawer .ask-opt { display: flex; flex-direction: column; text-align: left; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 6px 10px; cursor: pointer; }
+  #ask-drawer .ask-opt b { font-weight: 550; } #ask-drawer .ask-opt span { color: var(--muted); font-size: 13px; }
+  #ask-drawer .ask-opt:hover { background: var(--side); }
+  #ask-drawer .ask-opt[aria-pressed="true"] { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; background: #eef4ee; }
+  #ask-drawer .ask-box { position: relative; border: 1px solid #d5d1c4; border-radius: 10px; padding: 6px 10px; background: var(--card); cursor: text; }
+  #ask-drawer .ask-ed { min-height: 28px; max-height: 40vh; overflow-y: auto; }
+  #ask-drawer .ask-note { color: var(--bad); font-size: 13px; margin-top: 6px; }
+  #ask-drawer .ask-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  #ask-drawer .ask-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 12px; cursor: pointer; }
+  #ask-drawer .ask-row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  #ask-drawer .ask-row button:disabled { opacity: .5; cursor: default; }
+  #ask-drawer .ask-row .ask-add { border: 0; font-size: 19px; line-height: 1; padding: 3px 9px; color: var(--muted); }
+  #ask-drawer button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  #log .ask-here { animation: ask-here 2s; } @keyframes ask-here { from { background: #fdf0d5; } to { background: transparent; } }
+  #host-ask.asks { flex-direction: row; align-items: center; gap: 10px; } #host-ask.asks > span { flex: 1; min-width: 0; }
+  #host-ask.asks > button { flex: none; font: inherit; font-size: 13px; border: 0; border-radius: 8px; background: var(--accent2); color: #fff; padding: 5px 14px; cursor: pointer; }
   .new-menu { position: relative; z-index: 30; display: flex; flex-direction: column; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); overflow: hidden; flex: none; }
   .new-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
   .new-menu button:hover, .new-menu button:focus { background: rgba(0,0,0,.05); outline: none; }

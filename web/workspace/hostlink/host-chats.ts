@@ -13,14 +13,20 @@
 //   message Stop dropped (the host's "dropped" receipt) is shown as not sent; a steer that ran as its own turn, or
 //   whose turn ended, is settled; each turn names the agent the host says ran it; a turn the host never finished (it
 //   stopped while the turn ran) ends when the next one starts.
+// - An agent's questions to the person (ask_person) are the host's: which are open is what its list says (in short;
+//   questions() has them whole), and one closes only by its own answer or by being dismissed. A host from before each
+//   question had an id says only the last one's words (`asking`), which the person's next message answers.
 // - Nothing here touches the page: it calls `on.list` and `on.change(conversation)` and the page draws.
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
 import type { Reply } from "./host-client";
 
 export type AgentKind = "claude" | "codex" | "open";
+/** An open question as the host's list has it (its text cut), and whole. */
+export type ShortQuestion = { id: string; text: string; title?: string; at: number };
+export type Question = ShortQuestion & { options?: { label: string; description?: string }[]; multiple?: boolean; turn?: string };
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
-  model?: string; effort?: string; asking?: string;
+  model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
   running?: boolean; queued?: number; last?: number;
 };
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
@@ -43,6 +49,15 @@ export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", c
 const INTERNAL = -32603;
 const CHAT_ID_RE = /^[a-z2-7]{16}$/;
 const newId = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+const QUESTION_ID_RE = /^q[1-9][0-9]{0,8}$/;
+/** what an answer says it answers, at most */
+const ASKED_MAX = 160;
+const isQuestion = (q: any): q is Question => !!q && QUESTION_ID_RE.test(q.id) && typeof q.text === "string" && typeof q.at === "number" && (q.title === undefined || typeof q.title === "string")
+  && (q.options === undefined || (Array.isArray(q.options) && q.options.every((o: any) => typeof o?.label === "string" && (o.description === undefined || typeof o.description === "string"))));
+/** The open questions a host's list has for a chat. */
+export const questionsOf = (c: ChatSummary): ShortQuestion[] => (Array.isArray(c.questions) ? c.questions.filter(isQuestion) : []);
+/** A question's first line, with its title, in short. */
+export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...`${q.title ? `${q.title}: ` : ""}${q.text.trim().split("\n")[0]}`.replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
 const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.seq) && e.seq >= 1 && typeof e.method === "string"
   && !!e.params && typeof e.params === "object" && typeof e.params.conversation === "string" && CHAT_ID_RE.test(e.params.conversation);
 
@@ -114,7 +129,7 @@ export class HostChats {
     if (!c || c.last) return;
     const mine = c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id));
     c.thread.entries = [...k.thread.entries, ...mine];
-    c.thread.artifacts = k.thread.artifacts; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq;
+    c.thread.artifacts = k.thread.artifacts; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
     c.last = k.last; c.turnSeq = k.turnSeq;
   }
   /** What to keep of a conversation: null while a message in it hasn't reached the host. */
@@ -129,8 +144,25 @@ export class HostChats {
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
   /** Why the conversation's history couldn't all be read, if it couldn't. */
   problem(conversation: string): string | undefined { return this.convs.get(conversation)?.problem; }
-  /** What the conversation's agent asked the person (ask_person), until the person's next message. */
+  /** The questions of the conversation's agent that wait for the person, in short, in the order asked. */
+  waiting(conversation: string): ShortQuestion[] { const c = this.chats.find((x) => x.id === conversation); return c ? questionsOf(c) : []; }
+  /** …and whole. */
+  async questions(conversation: string): Promise<Question[] | { failed: string }> {
+    const r = await this.client.call("chat.questions", { conversation }), qs = (r.result as { questions?: unknown } | undefined)?.questions;
+    return Array.isArray(qs) ? qs.filter(isQuestion) : { failed: why(r) };
+  }
+  /** The person's answer to one question; `id`: the answer's own, the same again to send it again harmlessly. "closed":
+   *  it was answered or dismissed meanwhile (elsewhere, or the agent took it back), and nothing was sent. */
+  async answer(conversation: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string }> {
+    const r = await this.client.call("chat.answer", { conversation, question, id, text }), state = (r.result as { state?: string } | undefined)?.state;
+    return state ? { state } : { failed: why(r) };
+  }
+  /** A question closed without an answer: the agent hears it with its next message. */
+  async dismiss(conversation: string, question: string): Promise<string | null> { const r = await this.client.call("chat.dismiss", { conversation, question }); return r.result ? null : why(r); }
+
+  /** What the conversation's agent asked, on a host whose questions have no ids: until the person's next message. */
   asking(conversation: string): string | undefined {
+    if (this.waiting(conversation).length) return undefined;
     return this.convs.get(conversation)?.asking ?? this.chats.find((x) => x.id === conversation)?.asking;
   }
 
@@ -159,7 +191,7 @@ export class HostChats {
               c.last = 0; c.turnSeq = 0;
               c.thread.entries.splice(0, c.thread.entries.length, ...c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id)));
               c.thread.artifacts.splice(0, c.thread.artifacts.length, ...c.thread.artifacts.filter((a) => !a.turn_id)); // (the files the person opened beside it stay)
-              c.thread.applied_seq = 0;
+              c.thread.applied_seq = 0; delete c.thread.asked;
               continue;
             }
             const events = (res.events ?? []).filter(isEvent);
@@ -268,6 +300,7 @@ export class HostChats {
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
         if (steer) entry.receipt = "steering";
+        if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
         t.entries.push(entry);
         c.asking = undefined;
         break;
@@ -287,7 +320,10 @@ export class HostChats {
         break;
       }
       case "chat.ask":
-        if (typeof p.text === "string") c.asking = p.text;
+        if (typeof p.text !== "string") break;
+        // (a question with an id stays open until the host's list says it isn't; here, only what was asked and where)
+        if (typeof p.id === "string" && QUESTION_ID_RE.test(p.id)) (t.asked ??= {})[p.id] = { text: inShort({ text: p.text, ...(typeof p.title === "string" ? { title: p.title } : {}) }), ...(typeof p.turn_id === "string" ? { turn: p.turn_id } : {}) };
+        else c.asking = p.text;
         break;
       case "turn.event": {
         const ev = p.event as Record<string, unknown> | undefined;
