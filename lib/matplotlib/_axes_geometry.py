@@ -604,24 +604,9 @@ def autoscale(ax, enable, axis, tight=None):
     if tight is not None:
         ax._opts["_tight"] = bool(tight)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
-    from matplotlib.pyplot import _SETTLE_OFF
-    _SETTLE_OFF[0] += 1
-    # (and not a read: matplotlib's autoscale reads no limits, so an autoscale pending on either axis stays pending,
-    # for a later join to see)
-    marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b) for k in ("_aread_x", "_aread_y")}
-    try:
-        views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
-    finally:
-        for a in ("x", "y"):
-            if auto_made[a]:
-                ax._opts["_" + a + "view_auto"] = True  # (still unread)
-        _SETTLE_OFF[0] -= 1
-        for (_, k), (g, v) in marks.items():
-            if v is None:
-                g.__dict__.pop(k, None)
-            else:
-                g.__dict__[k] = v
+    # (the views without a read, which matplotlib's autoscale doesn't make: an autoscale pending on either axis stays
+    # pending, for its next reader to make by its own margins and flag)
+    views = {a: ax._view_now(a) for a in ("x", "y") if axis in ("both", a) or enable is None}
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -654,6 +639,9 @@ def autoscale(ax, enable, axis, tight=None):
                 g._opts["_" + a + "stale"] = True
             continue
         if enable or enable is None:
+            # (no Axes sharing the axis keeps its limits now: an autoscale put off for one that did is this one)
+            for g in group:
+                g._opts.pop("_" + a + "stale", None)
             # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
             lo, hi = views[a]
             # (a view only autoscaling made, never set: matplotlib computes it once, lazily, so with tight's margins;
