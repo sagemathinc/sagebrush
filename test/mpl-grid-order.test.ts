@@ -314,3 +314,67 @@ saveas(gcf, 'a.svg');
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a histogram of several datasets keeps its zorder in every histtype, stacked or not", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `import io, re
+import matplotlib.pyplot as plt
+plt.rcParams["grid.color"] = "#1ff002"
+NAME = {"#a10001": "first", "#a20001": "second", "#110001": "line", "#1ff002": "GRID"}
+for t in ("bar", "barstacked", "step", "stepfilled"):
+    for stacked in (False, True):
+        for z, zline in ((0, 1), (1, 5), (1.7, 1.2), (5, None), (None, None)):
+            seen = []
+            for grid in (True, False):
+                fig, ax = plt.subplots()
+                ax.hist([[.2, .3, .6, .7], [.1, .8]], bins=[0, .5, 1], histtype=t, stacked=stacked, color=["#a10001", "#a20001"], **({} if z is None else {"zorder": z}))
+                ax.plot([.1, .9], [2, 2], color="#110001", **({} if zline is None else {"zorder": zline}))
+                if grid: ax.grid(True)
+                f = io.StringIO(); fig.savefig(f, format="svg")
+                for c in re.findall("#[0-9a-f]{6}", f.getvalue().lower()):
+                    if c in NAME and (not seen or seen[-1] != NAME[c]): seen.append(NAME[c])
+                seen.append("|"); plt.close(fig)
+            print(t, stacked, z, zline, "->", " ".join(seen[:-1]))
+`], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "bar False 0 1 -> first second line GRID | first second line",
+    "bar False 1 5 -> first second GRID line | first second line",
+    "bar False 1.7 1.2 -> line GRID first second | line first second",
+    "bar False 5 None -> GRID line first second | line first second",
+    "bar False None None -> first second GRID line | first second line",
+    "bar True 0 1 -> first second line GRID | first second line",
+    "bar True 1 5 -> first second GRID line | first second line",
+    "bar True 1.7 1.2 -> line GRID first second | line first second",
+    "bar True 5 None -> GRID line first second | line first second",
+    "bar True None None -> first second GRID line | first second line",
+    "barstacked False 0 1 -> first second line GRID | first second line",
+    "barstacked False 1 5 -> first second GRID line | first second line",
+    "barstacked False 1.7 1.2 -> line GRID first second | line first second",
+    "barstacked False 5 None -> GRID line first second | line first second",
+    "barstacked False None None -> first second GRID line | first second line",
+    "barstacked True 0 1 -> first second line GRID | first second line",
+    "barstacked True 1 5 -> first second GRID line | first second line",
+    "barstacked True 1.7 1.2 -> line GRID first second | line first second",
+    "barstacked True 5 None -> GRID line first second | line first second",
+    "barstacked True None None -> first second GRID line | first second line",
+    "step False 0 1 -> second first line GRID | second first line",
+    "step False 1 5 -> second first GRID line | second first line",
+    "step False 1.7 1.2 -> line GRID second first | line second first",
+    "step False 5 None -> GRID line second first | line second first",
+    "step False None None -> GRID second first line | second first line",
+    "step True 0 1 -> second first line GRID | second first line",
+    "step True 1 5 -> second first GRID line | second first line",
+    "step True 1.7 1.2 -> line GRID second first | line second first",
+    "step True 5 None -> GRID line second first | line second first",
+    "step True None None -> GRID second first line | second first line",
+    "stepfilled False 0 1 -> second first line GRID | second first line",
+    "stepfilled False 1 5 -> second first GRID line | second first line",
+    "stepfilled False 1.7 1.2 -> line GRID second first | line second first",
+    "stepfilled False 5 None -> GRID line second first | line second first",
+    "stepfilled False None None -> second first GRID line | second first line",
+    "stepfilled True 0 1 -> second first line GRID | second first line",
+    "stepfilled True 1 5 -> second first GRID line | second first line",
+    "stepfilled True 1.7 1.2 -> line GRID second first | line second first",
+    "stepfilled True 5 None -> GRID line second first | line second first",
+    "stepfilled True None None -> second first GRID line | second first line",
+  ]);
+});

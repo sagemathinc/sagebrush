@@ -4784,7 +4784,7 @@ class Axes:
             for k in builtin_range(nx - 1, -1, -1):
                 col = cols[k] if alpha is None or histtype == "step" else _opaque(cols[k])
                 self._hist_draw(tops[k], edges, col, alpha, labels[k] if k < len(labels) else None, edgecolor,
-                                histtype, base=tops[k - 1] if stacked and k else None)
+                                histtype, base=tops[k - 1] if stacked and k else None, kw=kw)
                 prims.append(self._prims[-1])
             prims.reverse()
         else:
