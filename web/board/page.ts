@@ -1232,16 +1232,17 @@ async function settled(what: string): Promise<boolean> {
   if (why) alert(`"${what}" isn't opened: ${why}`);
   return why === null;
 }
+/** Whether `work` ended, waited for but not for good (one that waits on a lock another tab never gives up, or on a
+ * download that stalls: LIMIT-59D-1). */
+function inTime(work: Promise<unknown>): Promise<boolean> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([work.then(() => true), new Promise<boolean>((r) => (late = setTimeout(() => r(false), DEPART_MS)))]).finally(() => clearTimeout(late));
+}
 /** The same, unsaid: null once everything is kept, or why it isn't ("" with nothing to say). */
 async function unsettled(): Promise<string | null> {
   for (let i = 0; ; i++) {
-    try { await mounted.keepWriting(); } catch (err) { return `what was being written here couldn't be kept (${String((err as Error)?.message ?? err).slice(0, 200)}), so this board stays open.`; }
-    // (the saves waited for, but not for good: one that waits on a lock another tab never gives up
-    // goes on, and this board stays; LIMIT-59D-1)
-    let late: ReturnType<typeof setTimeout> | undefined;
-    const saved = await Promise.race([wsFlush().then(() => true), new Promise<boolean>((r) => (late = setTimeout(() => r(false), DEPART_MS)))]);
-    clearTimeout(late);
-    if (!saved) return "this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.";
+    try { if (!(await inTime(mounted.keepWriting()))) return "this board's last change is still being drawn (a picture or the math in it is slow to load), so it stays open. Try again in a moment."; } catch (err) { return `what was being written here couldn't be kept (${String((err as Error)?.message ?? err).slice(0, 200)}), so this board stays open.`; }
+    if (!(await inTime(wsFlush()))) return "this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.";
     if (local && ws && wsRefused) return `this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it stays open. Download it (File) to keep them.`;
     if (!mounted.writing()) return null;
     // (someone writing on and on as the page tries to go: after 10 passes it stays, nothing lost)
@@ -1887,11 +1888,8 @@ if (ws && !inPane) {
       // what is being written kept, every save made, a refused save said, never a second writer (the correctness review's E1-A5))
       saveOpen: async () => {
         for (let i = 0; ; i++) {
-          await mounted.keepWriting();
-          let late: ReturnType<typeof setTimeout> | undefined;
-          const saved = await Promise.race([wsFlush().then(() => true), new Promise<boolean>((r) => (late = setTimeout(() => r(false), DEPART_MS)))]);
-          clearTimeout(late);
-          if (!saved) throw new Error("this board's last changes are still being saved (your files are busy); try again in a moment");
+          if (!(await inTime(mounted.keepWriting()))) throw new Error("this board's last change is still being drawn (a picture or the math in it is slow to load); try again in a moment");
+          if (!(await inTime(wsFlush()))) throw new Error("this board's last changes are still being saved (your files are busy); try again in a moment");
           if (local && ws && wsRefused) throw new Error(`this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it isn't exported as it is now`);
           if (!mounted.writing()) return;
           if (i >= 9) throw new Error("this board is still being written; try again in a moment");

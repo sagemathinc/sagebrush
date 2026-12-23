@@ -138,7 +138,7 @@ export class Editor {
   constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: "person" | "elsewhere") => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
     // (a change is drawn, then kept: keepWriting waits for those under way)
-    this.change = (d, by) => { const p = change(d, by); this.changing = Promise.allSettled([this.changing, p]); return p; };
+    this.change = (d, by) => { const p = change(d, by); this.changing = Promise.allSettled([this.changing, p]).then(() => {}); return p; };
     board.onItemDown = (it, e) => this.down(it, e);
     board.onDoubleClick = (it, x, y) => this.dblclick(it, x, y);
     board.onEdgeDown = (ed) => {
