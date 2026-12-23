@@ -279,10 +279,17 @@ self.addEventListener("message", (ev) => {
 
 // fetched online for the page; a copy kept through the bounded reader when its body is a byte stream, and reported
 // verified only after its read-back (§12)
-// (a request made because the first answer had the wrong bytes says no-cache (web/lib-lazy.ts fetchOnce): it goes past
-// the browser's own cache here too, in every browser; the runner's says cache: "reload" itself)
+// (a request made because the first answer had the wrong bytes carries web/lib-lazy.ts fetchOnce's two headers: it goes
+// past the browser's own cache here too, in every browser, without those two; any other header it has stays, and any
+// other request goes on as it came.  The runner's says cache: "reload" itself)
+const askedAgain = (req) => {
+  if (req.mode === "navigate" || req.headers.get("if-none-match") !== '"again"' || req.headers.get("cache-control") !== "no-cache") return req;
+  const headers = new Headers(req.headers);
+  for (const h of ["cache-control", "if-none-match"]) headers.delete(h);
+  return new Request(req, { cache: "reload", headers });
+};
 async function fetchAndKeep(req, key, p, ev) {
-  const res = await fetch(req.headers.get("cache-control") === "no-cache" && req.mode !== "navigate" ? new Request(req, { cache: "reload", headers: {} }) : req);
+  const res = await fetch(askedAgain(req));
   const copy = res.ok && res.type === "basic" && !res.redirected && wanted.has(p) && stored(p, res.clone().body);
   if (copy) {
     ev.waitUntil((async () => {
@@ -612,13 +619,13 @@ async function free() {
 // one file: downloaded through the bounded reader, put, read back and checked (§12-§14); true if it was already there
 // (a stall, a server error, or an answer with the wrong bytes is asked for once more, past the browser's own cache: it
 // may be that cache's bad copy, which every later try would get again.  The second answer is held to the same checks,
-// and there is no third request; a failure then says tries: 2)
+// and there is no third request; a failure then says tries: 2.  A job cancelled meanwhile asks for nothing more)
 class Failed extends Error {}
 async function offlineKeep(p, job) {
   const cache = await caches.open(CACHE), key = lazyKey.get(p), w = wanted.get(p);
   if (await entryVerified(cache, key, p)) return (offlineVerified.add(p), true);
   if (!(await byob())) throw new Failed("unsupported");
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 0, tries = 0; ; attempt++) {
     if ((await free()) < w.size) throw new Failed("quota");
     // (the correctness review: the remove-exclusion checked again before every put)
     if (job && (await job.excluded(p))) throw new Failed("removed");
@@ -627,6 +634,8 @@ async function offlineKeep(p, job) {
     job?.signal.addEventListener("abort", stop);
     const release = await reserve(INGEST, false);
     try {
+      if (job?.signal.aborted) throw new Failed("cancelled");
+      tries++;
       const res = await fetch(key, { signal: ctl.signal, redirect: "error", credentials: "same-origin", cache: attempt ? "reload" : "default" });
       if (res.status !== 200 || res.type !== "basic") throw new Failed("http " + res.status);
       const body = stored(p, res.body, (n) => {
@@ -637,6 +646,7 @@ async function offlineKeep(p, job) {
       });
       if (!body) throw new Failed("unsupported");
       await cache.put(key, body).catch((e) => { throw new Failed(e?.name === "QuotaExceededError" ? "quota" : ctl.signal.aborted ? "stalled" : "size"); });
+      skipRead.delete(key); // (a new copy: read, though a read of the one before stalled)
     } catch (e) {
       job?.progress(-read);
       why = job?.signal.aborted ? "cancelled" : e instanceof Failed ? e.message : ctl.signal.aborted ? "stalled" : "network";
@@ -646,9 +656,9 @@ async function offlineKeep(p, job) {
       release();
     }
     if (!why && (await entryVerified(cache, key, p))) return (offlineVerified.add(p), false);
-    if (!why) (why = "digest"), job?.progress(-read);
+    if (!why) (why = job?.signal.aborted ? "cancelled" : "digest"), job?.progress(-read);
     if (attempt === 0 && (why === "stalled" || why === "size" || why === "digest" || why.startsWith("http 5"))) continue;
-    throw Object.assign(new Failed(why), { tries: attempt + 1 });
+    throw Object.assign(new Failed(why), { tries });
   }
 }
 

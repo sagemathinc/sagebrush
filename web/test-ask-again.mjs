@@ -1,8 +1,13 @@
 // ci: web-browser/board-unit.2 order=134 runner=bun
 // A library file whose bytes fail their SHA-256 (web/lib-lazy.ts fetchChecked) is asked for once more, past the browser's
 // cache, and the second answer is held to the same check: a good one is used; a wrong one is refused, saying the file
-// was tried twice, with nothing of it installed and no third request.  In the browser: web/test-ask-again-page.mjs.
+// was tried twice, with nothing of it installed and no third request, also when a mode's start asked first.  The page
+// that asks for the sandbox (web/notebook/runner-worker.js fetchFor) does so once in ten seconds for a file, whichever
+// interpreter wants it, and says why a file didn't come.  The service worker (web/sw.js) keeps a request's own headers,
+// asks nothing for a job cancelled meanwhile, and checks a new copy though a read of the one before stalled.  In the
+// browser: web/test-ask-again-page.mjs.
 //   bun web/test-ask-again.mjs
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { libChunks } from "./lib-chunks.mts";
@@ -54,7 +59,7 @@ const J = JSON.stringify;
 {
   const w = await worker((f, i) => { if (i === 2) throw new Error("HTTP 503"); return flipped(files.get(f)); });
   const e = said(w.read);
-  ok(/not the chunk this worker was built with; tried twice, and the second time failed: HTTP 503/.test(e ?? "") && w.asked.length === 2, "wrong bytes, then no answer: says both, after two requests: " + e);
+  ok(/not the chunk this worker was built with; asked for again, which failed: HTTP 503/.test(e ?? "") && w.asked.length === 2, "wrong bytes, then no answer: says both, after two requests: " + e);
 }
 {
   const w = await worker((f, i) => (i === 1 ? flipped(files.get(f)) : undefined));
@@ -78,6 +83,126 @@ const J = JSON.stringify;
   const get = brokerFetcher(ctrl, chunk, (m) => { posts.push(m); ctrl[1] = 1; ctrl[2] = Math.min(4, 6 - m.offset); ctrl[3] = 6; Atomics.store(ctrl, 0, 1); }, 300);
   get("a"); get("a", true);
   ok(J(posts.map((p) => p.again ?? false)) === J([false, false, true, false]), "the sandbox's relay passes it on, once for the file: " + J(posts));
+}
+{
+  // (a failed answer's reason, passed on; a longer file's bytes left in the buffer are not part of it)
+  const ctrl = new Int32Array(new SharedArrayBuffer(16)), chunk = new Uint8Array(new SharedArrayBuffer(64)).fill(120);
+  const get = brokerFetcher(ctrl, chunk, () => { const b = new TextEncoder().encode("HTTP 503"); chunk.set(b); ctrl[1] = 3; ctrl[2] = b.length; Atomics.store(ctrl, 0, 1); }, 300);
+  ok(said(() => get("u")) === "could not fetch u: HTTP 503", "the sandbox's relay says why a file didn't come: " + said(() => get("u")));
+}
+
+// ---- a mode's start (prefetchMode) asks first: its wrong answer was the first of the two tries
+for (const [what, right, want] of [["wrong three times", 9, 2], ["right the second time", 2, 2], ["right at once", 1, 1]]) {
+  const g = globalThis, w = await worker((f, i) => (i + 1 < right ? flipped(files.get(f)) : undefined)); // (i + 1: after the start's own request)
+  const { prefetchMode } = await import("./lib-lazy.ts?again=" + n);
+  const group = built.manifest.files["core.py"], modes = g.__SB_LIB__.modes, before = modes.sage;
+  modes.sage = [group];
+  let started = 0;
+  await prefetchMode("sage", async (url) => (started++, right === 1 ? new Uint8Array(files.get(url.slice(g.__SB_BASE__.length))) : flipped(files.get(url.slice(g.__SB_BASE__.length)))), () => {});
+  modes.sage = before;
+  const e = said(w.read), all = started + w.asked.length, src = started && w.asked.filter(([f]) => f === file).length + 1;
+  ok(src === want && (right === 9 ? /\(tried twice\)/.test(e ?? "") : e === null) && w.asked.every(([, again]) => again), `a mode's start, then its module, the file ${what}: ${src} requests (${all} with the compiled code's): ${e}`);
+}
+
+// ---- the page's side of the sandbox (fetchFor), on a server of its own
+{
+  const { RunnerWorker, ASK_AGAIN_MS } = await import("./notebook/runner-worker.js");
+  const bytes = new TextEncoder().encode("right"), wrong = new TextEncoder().encode("wrong");
+  const realFetch = globalThis.fetch, realNow = Date.now;
+  let now = realNow(), reqs = [], reply = () => wrong;
+  Date.now = () => now;
+  globalThis.fetch = async (url, init) => { reqs.push(init.cache ?? "default"); const r = reply(reqs.length); return typeof r === "number" ? new Response("", { status: r }) : new Response(r); };
+  const sha = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+  // (an interpreter: what fetchFor uses of one, and what it is answered)
+  const interpreter = () => {
+    const w = Object.assign(Object.create(RunnerWorker.prototype), { base: "http://site.test/", allowed: new Set(["http://site.test/a", "http://site.test/b"]), indexes: new Map([["http://site.test/index", [sha, () => new Set(["z"])]]]), zones: new Set(), mounted: new Set(["http://site.test/mine"]), fetches: new AbortController() });
+    w.ask = (f, again) => new Promise((done) => { reqs = []; w.port = { postMessage: (m) => done({ got: m.bytes && new TextDecoder().decode(m.bytes), why: m.why, reqs }) }; w.fetchFor(1, "http://site.test/" + f, again); });
+    return w;
+  };
+  try {
+    const one = interpreter(), two = interpreter();
+    let r = await one.ask("a", true);
+    ok(r.got === "wrong" && J(r.reqs) === J(["reload"]), "asked again: one request, past the cache: " + J(r));
+    r = await one.ask("a", true);
+    ok(!r.got && r.reqs.length === 0 && /less than 10 s ago/.test(r.why), "asked again too soon: no request at all, and it says so: " + J(r));
+    r = await two.ask("a", true);
+    ok(!r.got && r.reqs.length === 0, "...nor for another interpreter of this page: " + J(r));
+    r = await two.ask("b", true);
+    ok(r.reqs.length === 1, "...another file is another matter");
+    now += ASK_AGAIN_MS;
+    r = await two.ask("a", true);
+    ok(r.got === "wrong" && r.reqs.length === 1, "...and after ten seconds it is asked again");
+    r = await one.ask("index");
+    ok(!r.got && J(r.reqs) === J(["default", "reload"]) && /SHA-256 they must have \(tried twice\)$/.test(r.why), "an index wrong twice: refused after two requests, saying so: " + J(r));
+    r = await two.ask("index");
+    ok(!r.got && J(r.reqs) === J(["default"]) && /SHA-256 they must have; .*less than 10 s ago/.test(r.why), "...and a restarted interpreter's request doesn't go past the cache again: " + J(r));
+    now += ASK_AGAIN_MS;
+    reply = (i) => (i === 1 ? wrong : 503);
+    r = await one.ask("index");
+    ok(!r.got && r.reqs.length === 2 && /asked for again, which failed: HTTP 503$/.test(r.why), "an index wrong, then no answer: both said: " + J(r));
+    now += ASK_AGAIN_MS;
+    reply = (i) => (i === 1 ? wrong : bytes);
+    r = await one.ask("index");
+    ok(r.got === "right" && r.why === undefined && one.zones.has("http://site.test/z"), "an index wrong once: used, and its files allowed");
+    reply = () => 404;
+    r = await one.ask("a");
+    ok(r.why === "HTTP 404", "a file of the build that isn't there: the status");
+    r = await one.ask("mine");
+    ok(!r.got && r.reqs.length === 1 && r.why === undefined, "a mounted file: no reason is given");
+    r = await one.ask("other");
+    ok(!r.got && r.reqs.length === 0 && r.why === undefined, "a file that isn't allowed: no request, no reason");
+  } finally {
+    globalThis.fetch = realFetch;
+    Date.now = realNow;
+  }
+}
+
+// ---- the service worker's two functions, as web/sw.js has them, over a cache and a server of this test's
+{
+  const sw = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "sw.js"), "utf8");
+  const part = (a, b) => { const i = sw.indexOf(a), j = sw.indexOf(b, i); if (i < 0 || j < 0) throw new Error("web/sw.js has no " + a); return sw.slice(i, j); };
+  const code = part("let stallSaid = false;", "async function kept(") + part("const askedAgain = ", "// Optional package sets") + part("class Failed extends Error", "// the fetch job (");
+  const good = new TextEncoder().encode("1234"), P = "/f", KEY = "http://site.test/f";
+  const sha = Buffer.from(await crypto.subtle.digest("SHA-256", good)).toString("hex");
+  const make = (answers, on = {}) => {
+    const store = new Map(), reqs = [], STALLED = new Error("stalled"), k = (x) => String(x?.url ?? x);
+    let hold = on.hold ?? 0;
+    const cache = { match: async (x) => store.has(k(x)) ? { status: 200, redirected: false, body: store.get(k(x)) } : undefined, put: async (x, b) => void store.set(k(x), await b), delete: async (x) => { await on.delete?.(); return store.delete(k(x)); } };
+    const env = {
+      CACHE: "c", caches: { open: async () => cache }, wanted: new Map([[P, { size: 4, sha256: sha }]]), lazyKey: new Map([[P, KEY]]), offlineVerified: new Set(),
+      INGEST: 0, READ_STALL_MS: 10000, STALLED, timeScale: 1, byob: async () => true, free: async () => Infinity, reserve: async () => () => {},
+      hex: (b) => Buffer.from(b).toString("hex"), offlineSerial: (f) => f(), console: { warn() {} },
+      readExact: async (b) => { if (hold-- > 0) throw STALLED; return b; },
+      stored: (p, b, progress) => (progress?.(4), b),
+      fetch: async (req, init) => { reqs.push(init ?? req); const a = answers[reqs.length - 1]; return { status: 200, ok: true, type: "basic", body: new TextEncoder().encode(a), clone() { return this; } }; },
+    };
+    const f = new Function(...Object.keys(env), code + "\nreturn { offlineKeep, fetchAndKeep };")(...Object.values(env));
+    return { ...f, reqs, kept: () => store.has(KEY) && new TextDecoder().decode(store.get(KEY)), done: env.offlineVerified };
+  };
+  const job = () => { const c = new AbortController(); return { signal: c.signal, abort: () => c.abort(), bytes: 0, progress(n) { this.bytes += n; }, excluded: async () => false }; };
+  const keep = (s, j) => s.offlineKeep(P, j).then((had) => ({ had }), (e) => ({ failed: e.message, tries: e.tries }));
+
+  let s = make(["0234", "1234"]), j = job(), r = await keep(s, j);
+  ok(r.had === false && s.kept() === "1234" && J(s.reqs.map((q) => q.cache)) === J(["default", "reload"]) && j.bytes === 4, "an offline file wrong once: asked for once more, past the cache: " + J(r));
+  s = make(["0234", "1234"]); j = job();
+  const cancelled = make(["0234", "1234"], { delete: () => j.abort() });
+  r = await keep(cancelled, j);
+  ok(r.failed === "cancelled" && cancelled.reqs.length === 1 && cancelled.kept() === false && j.bytes === 0, "cancelled while its wrong copy is deleted: no second request, nothing kept, nothing counted: " + J(r));
+  j = job(); j.abort();
+  r = await keep(s, j);
+  ok(r.failed === "cancelled" && s.reqs.length === 0, "cancelled before it began: no request: " + J(r));
+  s = make(["0234", "1234"], { hold: 1 }); j = job();
+  r = await keep(s, j);
+  ok(r.had === false && s.kept() === "1234" && s.done.has(P) && j.bytes === 4, "the first copy's check stalled: the second copy is checked, and good: " + J(r));
+  s = make(["1234", "0234"], { hold: 1 });
+  r = await keep(s, job());
+  ok(r.failed === "digest" && r.tries === 2 && s.kept() === false, "...and a wrong second copy is checked too, and doesn't stay: " + J(r));
+
+  const page = async (headers) => { const s = make(["1234"]); await s.fetchAndKeep(new Request(KEY, { headers }), KEY, P, { waitUntil() {} }); const q = s.reqs[0]; return { cache: q.cache, headers: Object.fromEntries(q.headers) }; };
+  r = await page({ "Cache-Control": "no-cache", Range: "bytes=0-3" });
+  ok(r.headers.range === "bytes=0-3" && r.headers["cache-control"] === "no-cache" && r.cache !== "reload", "a request that only says no-cache goes on as it came: " + J(r));
+  r = await page({ "Cache-Control": "no-cache", "If-None-Match": '"again"', Accept: "x/y" });
+  ok(r.cache === "reload" && J(r.headers) === J({ accept: "x/y" }), "the loader's second request: past the cache, without its two headers, with its others: " + J(r));
 }
 console.log(fails ? `${fails} FAILED` : "all passed");
 process.exit(fails ? 1 : 0);

@@ -152,16 +152,21 @@ function fetchSync(url: string, again = false): Uint8Array {
 }
 // The bytes at `url` if they have the SHA-256 `want`. Wrong ones may be a bad copy the browser's own cache keeps (these
 // files may be cached for a year), which every later try would get again: so the server is asked once more, past that
-// cache, and its answer is held to the same check; `wrong` is the error, saying the file was tried twice.  (A downloaded
-// file's own copy, files mode, has no server to ask.)
+// cache, and its answer is held to the same check; `wrong` is the error, saying the file was tried twice.  A file whose
+// first answer a mode's start already found wrong (prefetchMode) has had its first try.  (A downloaded file's own copy,
+// files mode, has no server to ask.)
+const foundWrong = new Set<string>();
 function fetchChecked(url: string, want: string, wrong: string): Uint8Array {
-  let bytes = fetchSync(url);
-  if (sha256Hex(bytes) === want) return bytes;
-  if (g.__SB_FILES__) throw new Error(wrong);
+  let bytes: Uint8Array;
+  if (!foundWrong.delete(url) || g.__SB_FILES__) {
+    bytes = fetchSync(url);
+    if (sha256Hex(bytes) === want) return bytes;
+    if (g.__SB_FILES__) throw new Error(wrong);
+  }
   try {
     bytes = fetchSync(url, true);
   } catch (e: any) {
-    throw Object.assign(new Error(`${wrong}; tried twice, and the second time failed: ${e?.message ?? e}`), typeof e?.status === "number" ? { status: e.status } : {});
+    throw Object.assign(new Error(`${wrong}; asked for again, which failed: ${e?.message ?? e}`), typeof e?.status === "number" ? { status: e.status } : {});
   }
   if (sha256Hex(bytes) === want) return bytes;
   throw new Error(`${wrong} (tried twice)`);
@@ -344,7 +349,7 @@ export function prefetchMode(mode: string, fetchBytes: (url: string) => Promise<
                 const url = chunkUrl(ref.file);
                 if (url === null) return;
                 const bytes = await fetchBytes(url);
-                if ((await digestHex(bytes)) !== ref.sha256) return;
+                if ((await digestHex(bytes)) !== ref.sha256) return void foundWrong.add(url);
                 install(group, kind, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
                 return;
               } catch (e: any) {

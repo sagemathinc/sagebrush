@@ -88,8 +88,20 @@ export function parseTzIndex(bytes) {
   return set;
 }
 
-/** The least time between two requests past the browser's cache for one file (fetchFor). */
+/** The least time between two requests past the browser's cache for one file, in this page (fetchFor). */
 export const ASK_AGAIN_MS = 10000;
+// (the files asked of the server past the browser's cache, as their first answer had the wrong bytes: each file's last
+// time. The page's, not an interpreter's: a restarted one doesn't start the count anew)
+const asked = new Map();
+/** Whether `url` may be asked for past the browser's cache now, and that it then is. */
+function askAgain(url, now = Date.now()) {
+  for (const [u, t] of asked) if (now - t >= ASK_AGAIN_MS) asked.delete(u);
+  return !asked.has(url) && !!asked.set(url, now);
+}
+const TOO_SOON = `the server was asked for it again less than ${ASK_AGAIN_MS / 1000} s ago; run it again in a moment`;
+/** Why a fetch failed, as the interpreter is told: an HTTP status, a stall, or this file's own words; else nothing. */
+const whyNot = (e) => (typeof e?.status === "number" ? `HTTP ${e.status}` : e?.stalled || e?.said ? String(e.message) : undefined);
+const refused = (message) => Object.assign(new Error(message), { said: true });
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -193,8 +205,6 @@ export class RunnerWorker {
     this.indexes = new Map();
     if (this.base && RUNNER_FETCH.tzIndex) this.indexes.set(new URL(RUNNER_FETCH.tzIndex.file, this.base).href, [RUNNER_FETCH.tzIndex.sha256, parseTzIndex]);
     this.zones = new Set();
-    // (the files asked of the server past the browser's cache, as their first answer had the wrong bytes: each file's last time)
-    this.asked = new Map();
     const ch = new MessageChannel();
     ch.port1.onmessage = (e) => {
       const d = e.data;
@@ -281,7 +291,7 @@ export class RunnerWorker {
     return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
   }
   async fetchFor(id, url, again = false) {
-    let bytes = null;
+    let bytes = null, why;
     try {
       // (only a request already in its canonical form, and exactly one of the allowed URLs, the checked zones or
       // the mounted files: nothing the interpreter could vary, a query, a fragment, a dot segment, gets through)
@@ -289,26 +299,35 @@ export class RunnerWorker {
       const ix = this.indexes.get(raw);
       if (this.base && raw === new URL(raw).href && (this.allowed.has(raw) || ix || this.zones.has(raw) || this.mounted.has(raw))) {
         // (one request past the browser's cache for a file in ASK_AGAIN_MS, so the interpreter can't have this page ask the
-        // server over and over, and a cell run again later can still get a file the server has put right)
-        const askAgain = () => !(Date.now() - this.asked.get(raw) < ASK_AGAIN_MS) && !!this.asked.set(raw, Date.now());
-        // (`again`: the interpreter's word that the first answer had the wrong bytes)
-        bytes = await this.askFor(raw, again && askAgain());
+        // server over and over, and a cell run again later can still get a file the server has put right;
+        // `again`: the interpreter's word that the first answer had the wrong bytes; too soon, nothing is asked: the
+        // browser's cache would only give the same bytes)
+        if (again && !askAgain(raw)) throw refused(TOO_SOON);
+        bytes = await this.askFor(raw, again);
         // (an index is checked here, so asked for again here)
         const good = async () => hex(await crypto.subtle.digest("SHA-256", bytes)) === ix[0];
-        if (ix && !(await good()) && askAgain()) bytes = await this.askFor(raw, true);
-        if (bytes && ix) {
+        if (ix && !(await good())) {
+          const wrong = "its bytes don't have the SHA-256 they must have";
+          if (again) throw refused(`${wrong} (tried twice)`);
+          if (!askAgain(raw)) throw refused(`${wrong}; ${TOO_SOON}`);
+          bytes = await this.askFor(raw, true).catch((e) => { throw refused(`${wrong}; asked for again, which failed: ${whyNot(e) ?? "no answer"}`); });
+          if (!(await good())) throw refused(`${wrong} (tried twice)`);
+        }
+        if (ix) {
           // (an index: its bytes must have its SHA-256, then its grammar; the files it lists are admitted all at
           // once, before the index is answered, so the interpreter's next request, one of them, finds them)
-          const set = (await good()) ? ix[1](new Uint8Array(bytes)) : null;
-          if (set === null) bytes = null;
-          else for (const f of set) this.zones.add(new URL(f, this.base).href);
+          const set = ix[1](new Uint8Array(bytes));
+          if (set === null) throw refused("it isn't an index this page can read");
+          for (const f of set) this.zones.add(new URL(f, this.base).href);
         }
       }
-    } catch {
+    } catch (e) {
       bytes = null;
+      // (a reason for the build's and the package set's own files only, never for a mounted one)
+      if (!this.mounted.has(String(url))) why = whyNot(e);
     }
     if (this.closed) return;
-    this.port?.postMessage({ runnerFetched: id, url, bytes }, bytes ? [bytes] : []);
+    this.port?.postMessage({ runnerFetched: id, url, bytes, ...(why === undefined ? {} : { why }) }, bytes ? [bytes] : []);
   }
   // (`transfer`: buffers moved with the message, kept with it while it waits for the frame; never with a fallback, which
   // may need the message again)
