@@ -2498,8 +2498,11 @@ async function readoptedTrash() {
       if (go) await go();
       const list = async (w) => { const o = []; for (const d of ["/", "/Trash"]) for (const e of await w.list(d).catch(() => [])) if (e.kind === "file") o.push(d + " " + (e.remote ? "(not here)" : new TextDecoder().decode(await w.contents(e)))); return J(o.sort()); };
       const last = {};
-      const same = async () => { for (const w of [a, b]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(150); [last.a, last.b] = [await list(a), await list(b)]; const want = !edited ? last.a === J(["/Trash init"]) : how === "B first" ? last.a === J(["/Trash B's own"]) : last.a.includes("init") && last.a.includes("/ B's own"); return last.a === last.b && want && settled(a, ca) && settled(b, cb); };
-      check(await until(same, 12_000), `${what}: ${!edited ? "in Trash on both, no live copy" : how === "B first" ? "B's text in Trash on both" : "both texts on both"}: ` + J([last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4), o.base?.slice(0, 4)])]));
+      // (at once, either may be first: whose adopt the server has first decides)
+      let firstBy;
+      const order = async () => { firstBy = (await serverOps(a)).all.find((o) => o.op === "adopt" && o.path === "/del.txt")?.device; }, bFirst = () => firstBy === b.device;
+      const same = async () => { for (const w of [a, b]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(150); [last.a, last.b] = [await list(a), await list(b)]; await order(); const want = !edited ? last.a === J(["/Trash init"]) : bFirst() ? last.a === J(["/Trash B's own"]) : last.a.includes("init") && last.a.includes("/ B's own"); return last.a === last.b && want && settled(a, ca) && settled(b, cb); };
+      check(await until(same, 12_000), `${what}: ${!edited ? "in Trash on both, no live copy" : bFirst() ? "B's text in Trash on both" : "both texts on both"}: ` + J([last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4), o.base?.slice(0, 4)])]));
     } finally {
       await stop(ca);
       await stop(cb);
