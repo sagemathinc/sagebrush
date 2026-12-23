@@ -1125,6 +1125,16 @@
    "reason": "split() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused (A3: lists)",
    "sha256": "daeb4570f7a48b535a15ab3674fa1ee2ca86066bca86f5ecb7009670cc201644"
   },
+  "rill-tests/lang/test_7.R#as-expression-of-a-condition": {
+   "class": "not-implemented",
+   "reason": "as.expression() of a list with a class: R keeps the class on the expression, which Rill's expressions don't carry, so it is refused (A3: lists)",
+   "sha256": "dbc3c537feebb8dd9cb5d898b7090d709918273baaf6f61e11134c0f4ae394b6"
+  },
+  "rill-tests/lang/test_7.R#function-call-without-formals": {
+   "class": "not-implemented",
+   "reason": "deparse() of a `function` call whose formals aren't a pairlist: an error in R, refused in words here (A3: language objects)",
+   "sha256": "120761eabeb392bae4f6b721a5e52dd4cdae318f6bc01efa999150b174307864"
+  },
   "rill-tests/conditions/test_5.R#tapply-missing-function-not-caught": {
    "class": "not-implemented",
    "reason": "anyNA() isn't there yet (A3); the refusal isn't caught, so that a handler's \"no\" doesn't stand for R's value",

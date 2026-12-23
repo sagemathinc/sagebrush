@@ -428,8 +428,21 @@ def as_call(sess, call, args):
 
 
 def as_expression(sess, call, args):
+    """as.expression(x): a list's elements with their names; an atomic vector's without; NULL is one element (R 4.5.3)."""
     x = args[0][1]
-    return x if isinstance(x, RExpr) else _named_list(elements(x), RExpr)
+    if isinstance(x, RExpr):
+        return x
+    if x is NULL:
+        return RExpr([NULL])
+    parts = elements(x)
+    if isinstance(x, RVector):
+        parts = [(None, e) for _, e in parts]
+    elif isinstance(x, RList) and x.attrs and "class" in x.attrs:
+        from .frames import is_df
+        if not is_df(x):
+            # (R keeps the class on the expression)
+            raise NotSupported("as.expression() of a list with a class")
+    return _named_list(parts, RExpr)
 
 
 # ---------------------------------------------------------------- parse(text =)
@@ -924,6 +937,9 @@ def _cat(sess, f, call, args):
     out, k = [], 0
     for n, v in args:
         k += n not in ("sep", "fill", "file", "append", "labels")
+        if isinstance(v, RExpr) and not v.data:
+            # (as character(0): nothing between its separators, R 4.5.3)
+            v = chr_([])
         if isinstance(v, (Lang, RExpr)):
             if any(m is not None for m, _ in args):
                 raise NotSupported("cat() of a call among named arguments")

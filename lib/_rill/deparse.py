@@ -309,6 +309,9 @@ def _expand(e, style, braces=False, follow=None):
             return f
         if f == "function" and n >= 2 and isinstance(args[0][1], Formals):
             return ["function(", GROUP] + _formal_parts(args[0][1].items, style) + [END, ") ", args[1][1]]
+        if f == "function":
+            # (without formals of its own R gives "badly formed function expression")
+            return UNSHOWN
         head = [deparse_symbol(f)]
     elif isinstance(fn, RClosure) or isinstance(fn, Lang) and (
             not isinstance(fn.fn, Sym) or fn.fn.name in ("function", "break", "next")):

@@ -101,6 +101,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"an error\"\n"
+  },
+  {
+   "id": "as-expression-null-and-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(NULL)\n[1] 1\nexpression(1, 2)\nNULL\nexpression(a = 1, b)\nexpression()\nexpression()\nexpression(a = 1:2)\n"
+  },
+  {
+   "id": "as-expression-of-a-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"expression\"\n"
+  },
+  {
+   "id": "cat-empty-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a  b\n z\n  z\na--b\n"
+  },
+  {
+   "id": "function-call-without-formals",
+   "status": 1,
+   "stderr": "Error in deparse(x) : badly formed function expression\nExecution halted\n",
+   "stdout": "[1] 4\n"
   }
  ],
  "file": "rill-tests/lang/test_7.R",

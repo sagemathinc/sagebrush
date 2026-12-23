@@ -57,3 +57,11 @@ print(r)
 x <- formals(function(a = 1, b = 2) 1)
 r <- tryCatch(split(x, 1:2), error = function(e) "an error")
 print(r)
+#-- as-expression-null-and-names
+print(as.expression(NULL)); length(as.expression(NULL)); as.expression(c(a = 1, b = 2)); names(as.expression(c(a = "x"))); as.expression(list(a = 1, quote(b))); as.expression(character(0)); as.expression(list()); as.expression(data.frame(a = 1:2))
+#-- as-expression-of-a-condition
+x <- as.expression(simpleError("bad")); class(x); typeof(x)
+#-- cat-empty-expression
+cat("a", expression(), "b\n"); cat(expression(), "z\n"); cat(expression(), expression(), "z\n"); cat("a", expression(), "b\n", sep = "-")
+#-- function-call-without-formals
+x <- quote(function(u) u); x[[2]] <- 10; length(x); deparse(x)

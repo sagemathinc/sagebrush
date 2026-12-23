@@ -161,6 +161,8 @@ def element_text(v, budget):
         return v.name
     if isinstance(v, Lang) and v.attrs is None:
         lines = fmt.deparse_lines(v, cutoff=_LINE)
+        if any(fmt.UNSHOWN in x for x in lines) and fmt.unshown(fmt.pieces(v, False)):
+            raise NotSupported("the text of this call in a list")
         if len(lines) == 1:
             return lines[0]
     return _deparsed(v, budget)
