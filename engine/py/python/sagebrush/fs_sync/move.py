@@ -300,23 +300,30 @@ def install(root_fd, rel, tmp, computer, hooks=None):
         os.close(d)
 
 
-def _same_name(dir_fd, name):
-    """The names in the folder `dir_fd` that are `name` in another Unicode form (NFC or not): to the sync they are one
-    name, and with both here neither would sync."""
-    nfc = unicodedata.normalize("NFC", name)
-    return [n for n in os.listdir(dir_fd) if n != name and unicodedata.normalize("NFC", n) == nfc]
+def _by_nfc(dir_fd):
+    """The names in the folder `dir_fd`, each by its NFC (the first, if several are one name): to the sync the Unicode
+    forms of a name are one name, and with two of them here neither would sync."""
+    here = {}
+    for n in os.listdir(dir_fd):
+        here.setdefault(unicodedata.normalize("NFC", n), n)
+    return here
 
 
-def _restore_dir(root_fd, parts):
+def _restore_dir(root_fd, parts, listed):
     """A new handle on the folder `parts` under LOCAL_DIR, made where missing (as ordinary folders), but for one here now
-    under the same name in another Unicode form: the file goes into that one."""
+    under the same name in another Unicode form: the file goes into that one. `listed` keeps the names of each folder
+    where one was missing for the whole restore: a folder is listed once, not for each folder missing in it."""
     fd = os.dup(root_fd)
     try:
         for part in parts:
             try:
                 nxt = open_dir(fd, [part])
             except FileNotFoundError:
-                nxt = open_dir(fd, (_same_name(fd, part) or [part])[:1], make=True, mode=0o777)
+                st = os.fstat(fd)
+                if (st.st_dev, st.st_ino) not in listed:
+                    listed[st.st_dev, st.st_ino] = _by_nfc(fd)
+                name = listed[st.st_dev, st.st_ino].setdefault(unicodedata.normalize("NFC", part), part)
+                nxt = open_dir(fd, [name], make=True, mode=0o777)
             os.close(fd)
             fd = nxt
         return fd
@@ -330,7 +337,7 @@ def restore(root_fd, holding):
     (missing folders made as ordinary folders). Returns the relative paths left held because something occupies them
     now (the caller lists them, "not restored: a/b exists", and exits 1). Links and special files held there are left
     as they are (fs-sync never holds one)."""
-    left = []
+    left, listed = [], {}
 
     def walk(hold_dir, parts):
         # (listed through a fresh handle: one held open since the folder was made can read as empty)
@@ -343,7 +350,7 @@ def restore(root_fd, holding):
         files = [name for name, _, is_file in entries if is_file]
         if files:
             try:
-                dst = _restore_dir(root_fd, parts)
+                dst = _restore_dir(root_fd, parts, listed)
             except OSError:
                 left.extend("/".join(parts + [name]) for name in files)     # (a file or link where a folder should be)
             else:
@@ -361,9 +368,7 @@ def restore(root_fd, holding):
 
     def put_back(hold_dir, dst, parts, files):
         # (the folder listed once, not for each file: a name taken in another Unicode form is found by its NFC)
-        here = {}
-        for n in os.listdir(dst):
-            here.setdefault(unicodedata.normalize("NFC", n), n)
+        here = _by_nfc(dst)
         for name in files:
             if here.setdefault(unicodedata.normalize("NFC", name), name) != name:
                 left.append("/".join(parts + [name]))

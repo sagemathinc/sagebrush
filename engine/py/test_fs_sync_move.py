@@ -426,6 +426,32 @@ def test_restore_beside_the_name_in_another_form():
             e.close()
 
 
+def test_restore_lists_a_folder_once():
+    # (many folders missing in one: it is listed once for all of them, also where they are in it in another form)
+    n = 60
+    e = Env({"in/e\u0301 %d/here" % k: b"new" for k in range(3)})
+    try:
+        tree(e.held, {"in/\u00e9 %d/f" % k: b"old" for k in range(n)})
+        real, lists = os.listdir, []
+        os.listdir = lambda d: (lists.append(os.fstat(d).st_ino if isinstance(d, int) else d), real(d))[1]
+        try:
+            left = M.restore(e.root, e.holding)
+        finally:
+            os.listdir = real
+        assert left == [] and lists.count(os.stat(os.path.join(e.local, "in")).st_ino) == 1 and len(lists) == n + 1, (left, len(lists))
+        assert sorted(os.listdir(os.path.join(e.local, "in"))) == sorted(["e\u0301 %d" % k for k in range(3)] + ["\u00e9 %d" % k for k in range(3, n)])
+        assert all(read(os.path.join(e.local, "in", ("e\u0301 %d" if k < 3 else "\u00e9 %d") % k, "f")) == b"old" for k in range(n))
+        # (a folder missing in both forms, held in both: made once, both files in it)
+        e2 = Env({})
+        try:
+            tree(e2.held, {"\u00fc/a": b"a", "u\u0308/b": b"b"})
+            assert M.restore(e2.root, e2.holding) == [] and len(os.listdir(e2.local)) == 1 and sorted(os.listdir(os.path.join(e2.local, os.listdir(e2.local)[0]))) == ["a", "b"]
+        finally:
+            e2.close()
+    finally:
+        e.close()
+
+
 def test_restore():
     e = Env({"a.txt": b"a", "sub/b.txt": b"b", "c.txt": b"c", "gone/d.txt": b"d"})
     try:

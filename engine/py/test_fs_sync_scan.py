@@ -1104,7 +1104,7 @@ def test_known_and_raw():
     base = os.path.realpath(tempfile.mkdtemp(prefix="sb-fs-scan-"))
     try:
         for d in ("e\u0301/e\u0301", "two/\u00fc/in", "two/u\u0308/in", "node_modules/x"):
-            os.makedirs(os.path.join(base, d))
+            os.makedirs(os.path.join(base, d), exist_ok=True)     # (a disk may take the two spellings as one folder)
         got = S.scan(S.refuse_overlap(base, []))
         # (on a disk that keeps one of the two spellings only, there is no clash)
         if len(os.listdir(os.path.join(base, "two"))) == 2:
@@ -1125,6 +1125,13 @@ def test_known_without_case():
     out.case_insensitive = True
     assert sorted(out.known(side)) == exact                 # (the workspace's: a clash, for `plan` to list)
     assert sorted(out.known(side, rows=True)) == ["Masse", "Other/a", "x"], out.known(side, rows=True)
+    # a row's old folder may be any of several here that are one name without case: unknown if the scan skipped it in one
+    # of them, whichever comes first (50 names each way, as the order of a set of strings differs from run to run)
+    for k in range(50):
+        for skipped in ("Masse%d/x" % k, "Ma\u00dfe%d/x" % k):
+            out = S.ScanResult(names={"Masse%d" % k: True, "Ma\u00dfe%d" % k: True, skipped: False}, skipped=[(skipped, S.TOO_BIG)], case_insensitive=True)
+            side = {p % k: 1 for p in ("masse%d/x", "MASSE%d/X", "masse%d/y", "masse%d")}
+            assert sorted(out.known(side, rows=True)) == sorted(("masse%d" % k, "masse%d/y" % k)), (skipped, out.known(side, rows=True))
 
 
 def test_ignore_lines_in_either_form():
@@ -1136,6 +1143,31 @@ def test_ignore_lines_in_either_form():
     assert S.Ignore(["[\u0370-\u037e]*"]).ignored("\u0371.txt", False) and not S.Ignore(["[\uf900-\ufad9]*"]).ignored("\u9000.txt", False)
     ig = S.Ignore(["*.txt", "!e\u0301.txt"])
     assert ig.ignored("e.txt", False) and not ig.ignored("\u00e9.txt", False)
+    # (a combining mark that begins a range isn't an accent on what comes before it: two ranges stay two)
+    ig = S.Ignore(["[!A-Z\u0301-\u0308]*.txt"])
+    assert ig.ignored("a.txt", False) and not ig.ignored("B.txt", False) and ig.ignored("\u0179.txt", False)
+    # (an escaped bracket is a character, so what follows is no class; an escaped letter takes its accent)
+    for line, name in (("\\[\u212b].txt", "[\u00c5].txt"), ("[\u212b", "[\u00c5"), ("\\e\u0301", "\u00e9"), ("[\u212bx]", "\u00c5")):
+        assert S.Ignore([line]).ignored(name, False), ascii(line)
+    # (classes as they were: a dash at an end, a bracket first, a backslash, both negations, a malformed one)
+    for line, yes, no in (("[a-]", "a-", "b"), ("[-a]", "a-", "b"), ("[]a]", "]a", "b"), ("[\\a]", "\\a", "b"), ("[!a-c]", "dZ", "abc"), ("[^a-c]", "dZ", "abc"),
+                          ("[a-cx-z]", "abcxyz", "dw-"), ("[a-c-e]", "abc-e", "d")):
+        assert all(S.Ignore([line]).ignored(c, False) for c in yes) and not any(S.Ignore([line]).ignored(c, False) for c in no), line
+    assert S.Ignore(["[z-a]\u212b"]).ignored("[z-a]\u00c5", False)
+
+
+def test_ignore_many_brackets():
+    # (a line of nothing but "[" reads on to its end once, not once for each: 1,000,000 of them, in a pattern and in a comment)
+    class Counted(str):
+        finds = 0
+
+        def find(self, *a):
+            Counted.finds += 1
+            return str.find(self, *a)
+    assert S.Ignore._regex(Counted("[" * 1000), True) == "^" + "\\[" * 1000 + "$" and Counted.finds == 0
+    assert S.Ignore._regex(Counted("[a]" + "[" * 1000), True) == "^[a]" + "\\[" * 1000 + "$" and Counted.finds == 1
+    ig = S.Ignore(["#" + "[" * 1000000, "[" * 1000000])
+    assert len(ig.rules) == 1 and not ig.ignored("[", False)
 
 
 def test_names_of_what_is_not_synced():

@@ -251,32 +251,32 @@ class ScanResult:
         skipped = {p.rstrip("/") for p, _ in self.skipped}
         if not skipped:
             return dict(side)
-        here = self._name_here(skipped) if rows and self.case_insensitive else lambda p: p
+        here = self._names_here() if rows and self.case_insensitive else lambda p: (p,)
 
         def is_known(p):
-            p = here(p)
             while p not in skipped:
                 p = p.rpartition("/")[0]
                 if not p:
                     return True
             return False
-        return {p: v for p, v in side.items() if is_known(p)}
+        return {p: v for p, v in side.items() if all(map(is_known, here(p)))}
 
-    def _name_here(self, skipped):
-        """A function from a path to the one here that is the same name without case, folder by folder: itself if it is here
-        so spelled (two such names are two files to this disk), else one that was skipped before another."""
-        ours, by_key, memo = set(self.files) | set(self.names), {}, {"": ""}
+    def _names_here(self):
+        """A function from a path to those here that are the same name without case, folder by folder: only itself if it is
+        here so spelled (two such names are two files to this disk), else each of them, as the scan can't tell which one
+        the path was; a name that isn't here is as spelled, in each folder it may be in."""
+        ours, by_key, memo = set(self.files) | set(self.names), {}, {"": ("",)}
         for p in ours:
             folder, _, name = p.rpartition("/")
-            k = (folder, _name_key(name))
-            if k not in by_key or p in skipped:
-                by_key[k] = p
+            by_key.setdefault((folder, _name_key(name)), []).append(p)
 
         def here(p):
             if p not in memo:
                 folder, _, name = p.rpartition("/")
-                up = here(folder)
-                memo[p] = p if p in ours else by_key.get((up, _name_key(name)), up + "/" + name if up else name)
+                key, found = _name_key(name), [p] if p in ours else []
+                for up in () if found else here(folder):
+                    found += by_key.get((up, key)) or [up + "/" + name if up else name]
+                memo[p] = tuple(found)
             return memo[p]
         return here
 
@@ -360,7 +360,7 @@ class Ignore:
     def __init__(self, lines):
         self.rules = []
         for raw in lines:
-            line = self._composed(raw).rstrip("\n")         # (CRs are the reader's: only one just before an LF is dropped)
+            line = raw.rstrip("\n")         # (CRs are the reader's: only one just before an LF is dropped)
             if not line.strip() or line.startswith("#"):
                 continue
             # (trailing spaces are dropped unless escaped)
@@ -380,19 +380,19 @@ class Ignore:
             self.rules.append((neg, dir_only, re.compile(self._regex(line, anchored))))
 
     @staticmethod
-    def _composed(line):
-        """`line` in NFC, as the paths it is matched against: an accent typed or copied decomposed matched nothing. A class
-        with a character that NFC replaces stays as it is: it may end a range, which would then be another one."""
-        nfc = unicodedata.normalize
-        return "".join(t if i % 2 and any(nfc("NFC", c) != c for c in t) else nfc("NFC", t)
-                       for i, t in enumerate(re.split(r"(\[.[^\]]*\])", line)))
-
-    @staticmethod
     def _class(body):
-        """`[body]` as a regex class, or None if it isn't a valid one."""
-        if body.startswith("!"):
-            body = "^" + body[1:]
-        rx = "[" + body.replace("\\", "\\\\") + "]"
+        """`[body]` as a regex class, or None if it isn't a valid one. Its single characters are taken in NFC, as the paths
+        are; the ends of a range are as written (another end would be another range)."""
+        neg, body = ("^", body[1:]) if body[:1] in ("!", "^") else ("", body)
+        out, run, i = [], [], 0
+        while i < len(body):
+            if body[i + 1:i + 2] == "-" and i + 2 < len(body):
+                out += [unicodedata.normalize("NFC", "".join(run)), body[i:i + 3]]
+                run, i = [], i + 3
+            else:
+                run.append(body[i])
+                i += 1
+        rx = "[" + neg + ("".join(out) + unicodedata.normalize("NFC", "".join(run))).replace("\\", "\\\\") + "]"
         try:
             re.compile(rx)
         except re.error:
@@ -401,40 +401,41 @@ class Ignore:
 
     @classmethod
     def _regex(cls, pat, anchored):
-        out, i = [], 0
+        """`pat` as a regex. Its literal characters are taken in NFC, as the paths it is matched against are: an accent
+        typed or copied decomposed matched nothing."""
+        out, lit, i, last = [], [], 0, pat.rfind("]")
+
+        def add(rx, n):
+            if lit:
+                out.append(re.escape(unicodedata.normalize("NFC", "".join(lit))))
+                lit.clear()
+            out.append(rx)
+            return i + n
         while i < len(pat):
             c = pat[i]
             if c == "\\" and i + 1 < len(pat):
-                out.append(re.escape(pat[i + 1]))
+                lit.append(pat[i + 1])
                 i += 2
             elif pat.startswith("**/", i):
-                out.append("(?:.*/)?")
-                i += 3
+                i = add("(?:.*/)?", 3)
             elif pat.startswith("/**", i) and i + 3 == len(pat):
-                out.append("/.*")
-                i += 3
+                i = add("/.*", 3)
             elif pat.startswith("**", i):
-                out.append(".*")
-                i += 2
+                i = add(".*", 2)
             elif c == "*":
-                out.append("[^/]*")
-                i += 1
+                i = add("[^/]*", 1)
             elif c == "?":
-                out.append("[^/]")
-                i += 1
-            elif c == "[":
-                j = pat.find("]", i + 2)
+                i = add("[^/]", 1)
+            else:
+                j = pat.find("]", i + 2) if c == "[" and i + 2 <= last else -1
                 rx = cls._class(pat[i + 1:j]) if j >= 0 else None
                 if rx is None:
-                    out.append(re.escape("["))
+                    lit.append(c)
                     i += 1
                 else:
-                    out.append(rx)
-                    i = j + 1
-            else:
-                out.append(re.escape(c))
-                i += 1
-        return ("^" if anchored else "^(?:.*/)?") + "".join(out) + "$"
+                    i = add(rx, j + 1 - i)
+        add("$", 0)
+        return ("^" if anchored else "^(?:.*/)?") + "".join(out)
 
     def ignored(self, path, is_dir):
         hit = False
