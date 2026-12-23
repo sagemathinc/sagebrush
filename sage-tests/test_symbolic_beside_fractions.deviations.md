@@ -18,7 +18,6 @@ A symbolic expression that has a variable is not in a ring without one:
 | `R(z)`, `R(z == 2)` for `R` in several variables over a quadratic field or QQbar, `z` not a variable of `R` | `NotImplementedError` | `TypeError` |
 | `z in R`, `(z == 2) in R` for the same `R` | `NotImplementedError` | `False` |
 | `R(sin(x))` over one of the rings | `ValueError` | `TypeError` |
-| `SR(3) in GF(9)['x, y']` | `True` | `False` |
 
-The last line: `3` is zero in the ring and not zero in the symbolic ring, so the two are not equal, and `in` asks for an equal element.
-Sagebrush gives the same answer for every ring of characteristic `p`.
+Fractions over QQbar meet the symbolic ring when their coefficients are in QQ[I]. An irrational algebraic coefficient, `(t + a)/(t - a)`
+for `a = QQbar(2).sqrt()`, beside an expression is a `TypeError`; Sage keeps such a number in SR as a numeric constant.

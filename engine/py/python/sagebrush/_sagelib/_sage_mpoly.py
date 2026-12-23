@@ -726,12 +726,12 @@ class MPolynomialRing_(_ParentMethods):
             except (TypeError, ValueError, ArithmeticError, NotImplementedError):
                 return False
         try:
-            self(x)
+            v = self(x)
         except (TypeError, ValueError, ZeroDivisionError):
             return False
         from _sage_frac import _symbolic
-        # (an equation, or an expression over a base of characteristic p, converts but is not equal to its value)
-        return not (_symbolic(x) and (x.is_relational() or self.characteristic()))
+        # (an equation converts but is not equal to its value; over a base of characteristic p only 0 is, as Sage)
+        return not _symbolic(x) or not x.is_relational() and (not v or not self.characteristic())
 
     def __getitem__(self, names):
         return _sa().PolynomialRing(self, names)
@@ -881,12 +881,7 @@ class MPolynomialRing_(_ParentMethods):
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
         if hasattr(x, "_s") and hasattr(x, "_op"):
-            # a symbolic expression in the variables (x == 1 is read as x - 1, as Sage reads it)
-            if x._s[:1] == "R":
-                if x._op()[0] != "rel:Eq":
-                    raise ValueError("%s is not a polynomial" % x)
-                return self(x.lhs()) - self(x.rhs())
-            return _eval_string(self, repr(x))
+            return _of_expression(self, x)
         if isinstance(x, MFraction):
             if x._den.is_constant():
                 return x._num * self(1 / x._den.constant_coefficient())
@@ -1119,22 +1114,282 @@ def _map_vars(f, R, convert=False):
 
 
 def _eval_string(R, s):
+    """The polynomial that the text s says, computed as Sage computes it: literals are integers, a quotient of two
+    is a rational number, and a number meets a polynomial where its ring maps to the base ring.
+
+    EXAMPLES::
+
+        sage: QQ['x,y']('x^2/3/4 + 2^3/4*y'), GF(5)['x,y']('x^(6)/2'), RR['x,y']('0.1*x')
+        (1/12*x^2 + 2*y, -2*x^6, 0.100000000000000*x)
+        sage: ZZ['x,y']('x^2/3/3')
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to convert 'x^2/3/3' into Multivariate Polynomial Ring in x, y over Integer Ring
+    """
+    try:
+        return _Text(R, s).value()
+    except _NoArithmetic:
+        return _eval_python(R, s)
+    except TypeError:
+        raise TypeError("unable to convert %r into %r" % (s, R)) from None
+
+
+class _NoArithmetic(Exception):
+    """A text that is not only numbers, the ring's variables, + - * / ^ and parentheses."""
+
+
+def _in_variables(v):
+    return isinstance(v, (MPolynomial, MFraction))
+
+
+class _Text:
+    """The value of a text of arithmetic, for the ring R: an int, a Fraction (an element of QQ, 7/7 too) an
+    element of R or a fraction of two; a decimal is an element of the base ring where that has decimals."""
+
+    def __init__(self, R, s):
+        import re
+        self.R, self.B = R, R._base
+        sa = _sa()
+        kind = _ring_kind(self.B)
+        # (exact: Sage's own arithmetic of literals, in which 2^-1 is no element of ZZ[x, y] nor QQ[x, y])
+        self.exact = kind in ("ZZ", "QQ", "mod", "ff", "nf") or self.B.characteristic() != 0
+        self.rational = kind in ("QQ", "nf") or not self.exact  # (QQ maps to the base ring)
+        self.integral = self.B is sa.ZZ or kind == "mod" and not self.B.is_field()
+        # (x/x is a fraction over QQbar, and refused over the numbers with decimals and exact rings, as Sage)
+        self.fractions = type(self.B).__name__.startswith("_Algebraic")
+        self.names = dict(zip(R._names, R.gens()))
+        self.tokens, i = [], 0
+        token = re.compile(r"\s*(?:(\d[\d_]*(?![\w.])|0[xX][0-9a-fA-F]+(?![\w.]))|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?![\w.]))"
+                           r"|([^\W\d]\w*)|(\*\*|[-+*/^()]))")
+        s = s.rstrip()
+        while i < len(s):
+            m = token.match(s, i)
+            if m is None or m[1] and len(m[1]) > 1 and m[1][0] == "0" and m[1][1] not in "xX":
+                raise _NoArithmetic
+            self.tokens.append((m.lastindex, m[m.lastindex]))
+            i = m.end()
+        self.tokens.append((0, ""))
+        self.i = 0
+
+    def value(self):
+        v = self.sum()
+        if self.tokens[self.i][0]:
+            raise _NoArithmetic
+        v = self.element(v)
+        return v if isinstance(v, MPolynomial) else self.R(v)
+
+    def take(self, *ops):
+        k, t = self.tokens[self.i]
+        if k == 4 and t in ops:
+            self.i += 1
+            return t
+
+    def element(self, v):
+        """v in the ring R, by coercion."""
+        if _in_variables(v):
+            return v
+        if isinstance(v, _Decimal) or type(v) is _F and not self.rational:
+            raise TypeError
+        return self.R(v)
+
+    def sum(self):
+        v = self.product()
+        while True:
+            op = self.take("+", "-")
+            if op is None:
+                return v
+            w = self.product()
+            if _in_variables(v) or _in_variables(w):
+                v, w = self.element(v), self.element(w)
+            elif isinstance(v, _Decimal) or isinstance(w, _Decimal):
+                raise TypeError
+            v = v + w if op == "+" else v - w
+
+    def product(self):
+        v = self.signed()
+        while True:
+            op = self.take("*", "/")
+            if op is None:
+                return v
+            w = self.signed()
+            if op == "/":
+                v = self.quotient(v, w)
+            elif _in_variables(v) or _in_variables(w):
+                v = self.element(v) * self.element(w)
+            elif isinstance(v, _Decimal) or isinstance(w, _Decimal):
+                raise TypeError
+            else:
+                v = v * w
+
+    def quotient(self, v, w):
+        if isinstance(v, _Decimal) or isinstance(w, _Decimal):
+            raise TypeError
+        if not _in_variables(v) and not _in_variables(w):
+            if not w:
+                raise ZeroDivisionError("rational division by zero")
+            return _F(v) / _F(w)
+        u = self.element(w)
+        if self.fractions and (isinstance(v, MFraction) or isinstance(u, MFraction) or not u.is_constant()):
+            return self.element(v) / u
+        if self.integral:
+            # (a polynomial over QQ, or in the fraction field)
+            if not u and self.B is _sa().ZZ:
+                raise ZeroDivisionError("rational division by zero")
+            raise TypeError
+        if not u:
+            raise ZeroDivisionError("rational division by zero")
+        if not u.is_constant():
+            raise TypeError
+        return self.element(v) * self.R(1 / self.B(u.constant_coefficient()))
+
+    def signed(self):
+        op = self.take("+", "-")
+        if op is None:
+            return self.power()
+        v = self.signed()
+        return v if op == "+" else -v
+
+    def power(self):
+        v = self.atom()
+        if self.take("^", "**") is None:
+            return v
+        n = self.signed()  # (2^3^2 is 2^9, and 2^-1 a power)
+        if isinstance(n, _Decimal):
+            n = _F(n.text)
+            if n.denominator != 1:
+                raise TypeError
+        elif _in_variables(n):
+            raise TypeError
+        n = _F(n)
+        if _in_variables(v):
+            if n < 0 and not self.fractions or n.denominator != 1 and not self.exact:
+                raise TypeError
+            return v ** (int(n) if n.denominator == 1 else _sa().QQ(n))
+        if isinstance(v, _Decimal):
+            raise TypeError
+        if n.denominator == 1:
+            if n < 0:
+                if self.exact:
+                    raise TypeError
+                if not v:
+                    raise ZeroDivisionError("rational division by zero")
+                v = _F(v)
+            return v ** int(n)
+        from _sage_nf_more import _rational_root
+        r = None
+        if n.denominator == 2:
+            r = _rational_root(_F(v))
+        else:
+            # (an exact root, 8^(2/3) = 4; Sage has another in SR)
+            w = _sa().QQ(v)
+            try:
+                r = _F(w.nth_root(n.denominator)) if w > 0 else None
+            except (ValueError, AttributeError):
+                r = None
+        if r is None and not self.exact:
+            sa = _sa()
+            return self.R(self.B(sa.SR(sa.QQ(v)) ** sa.QQ(n)))
+        if r is None or n < 0 and self.exact:
+            raise TypeError
+        return r ** n.numerator
+
+    def atom(self):
+        k, t = self.tokens[self.i]
+        self.i += 1
+        if k == 1:
+            return int(t.replace("_", ""), 16 if t[1:2] in ("x", "X") else 10)
+        if k == 2:
+            if self.exact:
+                return _Decimal(t)
+            try:
+                return self.R(self.B(t))
+            except (TypeError, ValueError):
+                return _Decimal(t) if self.fractions else self.R(self.B(_sa().QQ(_F(t))))
+        if k == 3 and not (self.tokens[self.i] == (4, "(")):
+            if t in self.names:
+                return self.names[t]
+            if t == "I" and not self.exact:
+                try:
+                    return self.R(self.B(_sa().I))
+                except (TypeError, ValueError):
+                    raise TypeError
+        if k == 4 and t == "(":
+            v = self.sum()
+            if self.take(")"):
+                return v
+        raise _NoArithmetic
+
+
+class _Decimal:
+    """A decimal in a text over an exact ring: only an exponent, x^2.0."""
+
+    def __init__(self, text):
+        self.text = text
+
+    def __neg__(self):
+        return _Decimal("-" + self.text if self.text[:1] != "-" else self.text[1:])
+
+
+def _eval_python(R, s):
+    """The value of another text, 'x if 1 else y', by Python's operators."""
     import re
     s = s.replace("^", "**")
-    if "/" in s:
-        # (exact numbers: 1/3, 2^3/7, (1 + 1)/3; an exponent stays an integer, as in x^2/3)
-        s = re.sub(r"(?<![\w.])(?<!\*\*)(?<!\*\*[ -])(?:(\d+)/(\d+)(?![\w.]|\s*\*\*)|(\d+)(?![\w.]))",
-                   lambda m: "_Q(%s, %s)" % (m[1] or m[3], m[2] or 1), s)
+    s = re.sub(r"(\d+)/(\d+)", r"_Q(\1, \2)", s)
     ns = dict(zip(R._names, R.gens()))
     ns["_Q"] = lambda a, b: R(_F(a, b))
     ns["I"] = None
     try:
         v = eval(s, {"__builtins__": {}}, ns)
-    except ZeroDivisionError:
-        raise
     except Exception as e:
         raise TypeError("unable to convert %r into %r" % (s, R))
-    # (x/2 of a ring over ZZ is a polynomial over QQ)
+    return R(v) if not isinstance(v, MPolynomial) else v
+
+
+def _of_expression(R, e):
+    """The symbolic expression e in the ring R: its numbers in the base ring (0.1 is 1/10 in QQ, I an element of
+    QQbar), and its sums, products and powers there; x == 1 is x - 1, as Sage reads it."""
+    if e._s[:1] == "R":
+        if e._op()[0] != "rel:Eq":
+            raise ValueError("%s is not a polynomial" % e)
+        # (what the two sides share cancels first: x + 1/y == 1/y)
+        e = e.lhs() - e.rhs()
+    from _sage_expr import Expression, _in_base, _integral
+    B, names = R._base, dict(zip(R._names, R.gens()))
+
+    def refuse(e):
+        return TypeError("unable to convert %r into %r" % (e, R))
+
+    def value(e):
+        if not e._names():
+            try:
+                return R(_in_base(B, e))
+            except (ValueError, NotImplementedError):
+                raise refuse(e) from None
+        op = e._op()
+        if op[0] == "symbol":
+            if str(e) not in names:
+                raise refuse(e)
+            return names[str(e)]
+        if op[0] not in ("add", "mul", "neg", "pow"):
+            raise refuse(e)
+        args = [Expression(t) for t in op[1:]]
+        if op[0] == "pow":
+            n = _integral(args[1])
+            if n is None:
+                raise refuse(e)
+            return value(args[0]) ** n
+        v = value(args[0])
+        for a in args[1:]:
+            v = v + value(a) if op[0] == "add" else v * value(a)
+        return -v if op[0] == "neg" else v
+
+    try:
+        v = value(e)
+    except TypeError:
+        if B is not _sa().ZZ:
+            raise
+        # (4*(x + 1/2)*(x - 1/2) is 4*x^2 - 1)
+        v = _of_expression(_sa().PolynomialRing(_sa().QQ, R._names), e)
     return v if isinstance(v, MPolynomial) and v.parent() is R else R(v)
 
 
