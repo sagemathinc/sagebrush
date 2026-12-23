@@ -191,6 +191,27 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   private creating = false;
 
+  // ---- an account's own volume, its "My files" (cloud-route.ts GET and POST own): kept by the object named
+  // "own:<owner>", never by a volume's own object (it has no vid of its own), so it is one per account and one at a
+  // time; set once, by the first claim, and never changed or cleared here (no route moves or drops it)
+  /** The account's own volume, or null if none is claimed yet. */
+  async ownVolume(a: { owner: string }): Promise<{ vid: string | null }> {
+    const who = this.get("own_owner");
+    return { vid: who === a.owner ? this.get("own_vid") : null };
+  }
+  /** Claims `vid` (already checked to be one of the account's volumes) as the account's own, if none is: the own
+   *  volume as it is after, the first claim's whichever came first (two browsers making one at once agree on it). */
+  async claimOwnVolume(a: { owner: string; vid: string }): Promise<VolResult<{ vid: string }>> {
+    if (!VID.test(a.vid)) return err(400, "invalid", "vid");
+    const who = this.get("own_owner");
+    if (who !== null && who !== a.owner) return err(403, "forbidden", "not this account's");
+    const had = this.get("own_vid");
+    if (had) return { ok: { vid: had } };
+    this.set("own_owner", a.owner);
+    this.set("own_vid", a.vid);
+    return { ok: { vid: a.vid } };
+  }
+
   /** The ids of the volume's key files (keys/), for the page to try its passphrase on: the owner's only. */
   async keyIds(a: { owner: string }): Promise<VolResult<{ keys: string[] }>> {
     const o = this.own(a.owner);

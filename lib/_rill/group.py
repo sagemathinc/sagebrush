@@ -16,7 +16,7 @@ from . import mem
 from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target, vector_expr, written_name
 from .eval import PLAIN, Callback, NotSupported, RError, _aliased, _later, argument_expr, is_plain, method_call, plain_call
 from .factors import droplevels, is_factor, labels_of, levels_of, make
-from .frames import is_df, make_df, nrow_of
+from .frames import class_last, is_df, make_df, nrow_of
 from .lists import RANK, names_of
 from .mkfactor import factor
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
@@ -222,11 +222,10 @@ def _frame_taker(d, what):
         raise NotSupported("%s of a data frame with this kind of column" % what)
     takes = [_taker(c, what, column=True)[1] for c in d.data]
     rn = d.attrs["row.names"]
-    attrs = {"names": d.attrs["names"], "class": d.attrs["class"]}
 
     def take(rows):
-        return RList([t(rows) for t in takes],
-                     {**attrs, "row.names": RVector(rn.type, [rn.data[r] for r in rows])})
+        return RList([t(rows) for t in takes], {
+            "names": d.attrs["names"], "row.names": RVector(rn.type, [rn.data[r] for r in rows]), "class": d.attrs["class"]})
     return take
 
 
@@ -242,11 +241,13 @@ def _take_need(v):
 # ---------------------------------------------------------------- interaction
 
 def _missing_dropped(f):
-    """f's codes with those at an NA level missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
-    if None not in levels_of(f):
+    """f without its NA level, whose elements are missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
+    levels = levels_of(f)
+    if None not in levels:
         return f
-    levels = list(levels_of(f))
-    return RVector(f.type, [None if c is None or levels[c - 1] is None else c for c in f.data], f.attrs)
+    na = levels.index(None) + 1
+    return RVector(f.type, [None if c is None or c == na else c - (c > na) for c in f.data],
+                   {**f.attrs, "levels": RVector("character", [l for l in levels if l is not None])})
 
 
 def _unused_dropped(sess, f):
@@ -505,7 +506,7 @@ def _unsplit_frames(run, parts, groups, n):
         rn.put(rows, chr_([str(r) for r in p.attrs["row.names"].data]))
     if len(set(rn.data)) != n:
         raise NotSupported("unsplit() of data frames with repeated row names")
-    return make_df(cols, names, chr_(rn.data))
+    return class_last(make_df(cols, names, chr_(rn.data)))
 
 
 # ---------------------------------------------------------------- tapply
@@ -764,9 +765,16 @@ EXTENT_BUILTINS = STRIPPED | RESHAPED | {
     "[", "list", "round", "cat", "is.na", "paste0", "sprintf", "%in%", "signif", "abs", "sqrt", "log", "exp", "quantile",
     "format", "is.vector", "rep", "Reduce", "unlist", "as.list"}
 # and those a factor with an NA level may reach
-NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof", "is.na",
-                               "is.factor", "is.ordered", "is.null", "as.integer", "as.character", "as.vector", "c", "list",
-                               "==", "!=", "<", ">", "<=", ">="))
+NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof",
+                               "is.na", "is.factor", "is.ordered", "is.null", "as.integer", "as.character",
+                               "as.vector", "c", "list", "==", "!=", "<", ">", "<=", ">=", "factor", "ordered", "[",
+                               "[[", "[<-", "[[<-", "droplevels", "table", "summary", "str", "unique", "duplicated",
+                               "sort", "order", "rev", "rep", "paste", "match", "%in%", "min", "max", "range", "head",
+                               "tail", "data.frame", "model.matrix", "identical", "seq_along", "$", "+", "-", "*",
+                               "/", "^", "%%", "%/%", "toupper", "tolower", "tabulate", "substr", "sprintf", "rank",
+                               "quantile", "paste0", "nchar", "names<-", "median", "mean", "is.vector", "is.numeric",
+                               "is.list", "is.finite", "is.character", "inherits", "format", "dim", "cat",
+                               "as.numeric", "as.logical", "as.double"))
 
 
 def print_grouped(sess, v, digits=None):
@@ -1029,7 +1037,7 @@ def _rowsum(run, args):
         n, width = shape if shape is not None else (len(x.data), 1)
         cols = [RVector(x.type, x.data[j * n:(j + 1) * n]) for j in range(width)] if shape is not None else [x]
         names = dimnames(x)[1] if shape is not None else None
-    if group is not NULL and not isinstance(group, (RVector, RList)):
+    if group is not NULL and not isinstance(group, (RVector, RList)) or is_df(group):
         raise NotSupported("rowsum() by this kind of value")
     if (0 if group is NULL else len(group.data)) != n:
         raise run.error("incorrect length for 'group'", head, method)
@@ -1051,7 +1059,7 @@ def _rowsum(run, args):
         groups, labels = _row_groups(run, group, n, reorder)
         sums = [_group_sums(c, groups, na_rm) for c in cols]
         if frame:
-            return make_df([RVector(c.type, s) for c, s in zip(cols, sums)], names, chr_(labels))
+            return class_last(make_df([RVector(c.type, s) for c, s in zip(cols, sums)], names, chr_(labels)))
         return _make(x.type, [e for s in sums for e in s], len(labels), len(cols), chr_(labels), names)
 
 
@@ -1270,7 +1278,10 @@ def combine_factors(sess, call, args):
                                                     else None)))
         ordered = all(has_class(v, "ordered") for _, v in vals) and \
             all(list(levels_of(v)) == levels for _, v in vals)
-        return make(codes, levels, ordered, chr_(names) if named and n else None)
+        out = make(codes, levels, ordered, chr_(names) if named and n else None)
+        # (the names come after the levels, R 4.5.3)
+        out.attrs = {k: out.attrs[k] for k in ("levels", "names", "class") if k in out.attrs}
+        return out
 
 
 

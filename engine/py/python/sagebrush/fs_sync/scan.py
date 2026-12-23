@@ -41,6 +41,8 @@ import sys
 import unicodedata
 from dataclasses import dataclass, field
 
+from .plan import _name_key
+
 # ---- bounds (§4.5, and the workspace's own path rules, web/workspace/paths.ts)
 MAX_ENTRIES = 200_000       # directory entries visited, of any kind: past it, stop before planning
 MAX_FILES = 100_000         # files kept (the account's index maximum): past it, stop before planning
@@ -209,6 +211,9 @@ class LocalFile:
 class ScanResult:
     files: dict = field(default_factory=dict)       # NFC relative path -> LocalFile
     skipped: list = field(default_factory=list)     # (path, why)
+    #: NFC relative path -> whether it is a folder, for every other entry met: folders, empty or skipped ones too, and
+    #: skipped or ignored files. Each holds its name on this disk (plan's `names`)
+    names: dict = field(default_factory=dict)
     case_insensitive: bool = False
     hashed: int = 0                                 # files whose contents were read (the rest kept a known hash)
     temps: list = field(default_factory=list)       # download temps met (on-disk spelling), for move.sweep_temps
@@ -467,24 +472,62 @@ def workspace_refuses(rel, workspace_path):
     return None
 
 
+def _ascii_swap(name):
+    return "".join(c.swapcase() if c.isascii() else c for c in name)
+
+
+#: the other letters NTFS, exFAT, HFS+ and APFS all pair (their tables compared): Latin, Greek, Cyrillic, Armenian. Not
+#: Georgian, Cherokee or the later Cyrillic and Latin ones: some of the four have no pairs for those
+_PAIRED = (("\u00c0", "\u017e"), ("\u0386", "\u03ce"), ("\u0400", "\u0481"), ("\u0531", "\u0586"))
+
+
+def _pair_swap(name):
+    """`name` with each _PAIRED letter that has a one-to-one partner in the other case swapped (not sharp s, dotless i)."""
+    return "".join(o if len(o) == 1 and o.swapcase() == c and any(a <= c <= b for a, b in _PAIRED) else c
+                   for c in name for o in (c.swapcase(),))
+
+
 def _case_insensitive(root_fd, names):
     """Whether this filesystem matches names without regard to case, found without writing anything (so `--dry-run`
     writes nothing): an existing name with letters, looked up with its case swapped, names the same file. With no such
     name, the platform's default (macOS: insensitive). So on Linux, a case-insensitive filesystem (exFAT on a USB
     drive, ext4 casefold) with no top-level name that has letters is taken as case-sensitive: two workspace names that
     differ only in case aren't then listed as a clash, and the second download's no-replace install refuses instead
-    (§4.1), so nothing is overwritten."""
-    for n in names:
-        s = n.swapcase()
-        if s == n:
-            continue
-        try:
-            a = os.stat(n, dir_fd=root_fd, follow_symlinks=False)
-            b = os.stat(s, dir_fd=root_fd, follow_symlinks=False)
-        except OSError:
-            return False                    # the swapped name isn't there: this filesystem tells case apart
-        return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
+    (§4.1), so nothing is overwritten.
+    Only letters every such filesystem pairs are swapped (#14514: `Straße` was looked up as `sTRASSE`, which NTFS doesn't
+    match, so it read as case-sensitive): the ASCII letters of any name first, then _PAIRED ones."""
+    for swap in (_ascii_swap, _pair_swap):
+        for n in names:
+            s = swap(n)
+            if s == n:
+                continue
+            try:
+                a = os.stat(n, dir_fd=root_fd, follow_symlinks=False)
+                b = os.stat(s, dir_fd=root_fd, follow_symlinks=False)
+            except OSError:
+                return False                # the swapped name isn't there: this filesystem tells case apart
+            return (a.st_ino, a.st_dev) == (b.st_ino, b.st_dev)
     return sys.platform == "darwin"
+
+
+def _drop_renamed(out, inodes):
+    """A file (or its folder) renamed only in case during the walk can be listed under both names: one file, though the
+    plan takes two names here as two files (plan._keys). Both are skipped as changed, and the next run reads the one. Of
+    what isn't synced (`names`; `inodes`: path -> its device and inode), the name met last is kept."""
+    last = {}
+    for p in list(out.names):
+        k = (inodes[p], _name_key(p))
+        if k in last:
+            del out.names[last[k]]
+        last[k] = p
+    seen = {}
+    for p, f in out.files.items():
+        seen.setdefault((f.dev, f.ino, _name_key(p)), []).append(p)
+    for g in seen.values():
+        if len(g) > 1:
+            for p in g:
+                del out.files[p]
+                out.skipped.append((p, CHANGED))
 
 
 def _hash(dir_fd, name, st):
@@ -531,6 +574,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     out = ScanResult()
     visited = [0]
     top_names = []
+    inodes = {}                     # path -> (st_dev, st_ino) of what goes in out.names
     shown = _home_short(root.path)
 
     clashes = set()                 # NFC paths with two spellings here: neither is synced, nor anything under them
@@ -594,8 +638,11 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
             st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
         except OSError:
             out.skipped.append((rel, UNREADABLE))
+            out.names[rel], inodes[rel] = False, rel        # (what it is isn't known, only that the name is in use)
             return
         is_dir = stat.S_ISDIR(st.st_mode)
+        # (taken out again if it is a file that is kept)
+        out.names[rel], inodes[rel] = is_dir, (st.st_dev, st.st_ino)
         if name.startswith(TMP_PREFIX) and stat.S_ISREG(st.st_mode):
             out.temps.append(raw)
         if _DEFAULTS.ignored(rel, is_dir) or ignore.ignored(rel, is_dir):
@@ -648,6 +695,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
                 out.skipped.append((rel, CHANGED if err.errno == errno.ESTALE else UNREADABLE))
                 return
             out.hashed += 1
+        del out.names[rel]
         out.files[rel] = LocalFile(sha, *key, raw=raw,
                                    racy=racy(st.st_mtime_ns, st.st_ctime_ns, t0) or not kept[st.st_dev])
 
@@ -655,6 +703,8 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     try:
         walk(root_fd, "", "", 0, Ignore(read_ignore_file(root_fd)))
         out.case_insensitive = _case_insensitive(root_fd, top_names)
+        if out.case_insensitive:
+            _drop_renamed(out, inodes)
     finally:
         os.close(root_fd)
     return out

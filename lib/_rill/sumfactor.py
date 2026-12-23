@@ -277,9 +277,16 @@ def summary(sess, call, args, name, vals):
         lo = hi = None
     elif lo is None:
         raise NotSupported("%s() of an ordered factor with no values" % name)
+    out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
+    if None in levels:
+        # (the result's levels are remade without NA, and an extreme that is the level NA is NA, R 4.5.3)
+        na = levels.index(None) + 1
+        with mem.reserve(2, "integer", (len(levels), "character")):
+            return RVector("integer", [None if c is None or c == na else c - (c > na) for c in out],
+                           {"levels": RVector("character", [l for l in levels if l is not None]),
+                            "class": x.attrs["class"]})
     # (the result shares x's levels and class)
     with mem.reserve(2, "integer"):
-        out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
         return RVector("integer", out, {"levels": x.attrs["levels"], "class": x.attrs["class"]})
 
 

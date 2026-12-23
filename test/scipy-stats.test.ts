@@ -57,22 +57,18 @@ print(json.dumps(out))
   assert.equal(cases.length, 48);
 });
 
-test("scipy.stats.binom.ppf is the least k with the exact cdf(k) >= q, the literal q, by exact arithmetic near a boundary (isf too, SciPy's ppf(1 - q); SciPy 1.18 is wrong in 38 + 33 of the ties)", () => {
-  // (p = 1/2: each cdf(k) for n <= 40 is a sum of binomial coefficients over 2^n, exact as a double, and so is
-  // 1 - cdf(k), the sf; its quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2
-  // exactly.  And literal q beside exact cdf values: the double nearest each and its two neighbours, for dyadic
-  // and other p.  P(X <= 2) for n = 4, p = 7/8 is 323/4096: the next doubles up give 3, though the computed cdf(2)
-  // rounds above them.  So ppf(cdf(k)) may be k + 1 while the computed cdf is a few ulps off, #2533.  And ties
-  // past any fixed n, to n = 99999)
+test("scipy.stats.binom: exact comparison fallback at literal cdf and sf boundaries", () => {
+  // The public quantiles use Boost's rounded tails (scipy-tests/test_stats_sweep_fixes.py).
+  // Check the exact fallback independently against rational sums, at each tie and on both sides.
   const got = py(`
 import math
 from fractions import Fraction
 import scipy.stats as st
-B = st.binom
+cmp = st._binom_cdf_cmp
 ties = [(sum(math.comb(n, j) for j in range(k + 1)) / 2 ** n, n, k) for n in range(2, 41) for k in range(n)]
 med = [(0.5, n, (n - 1) // 2) for n in range(3, 202, 2)]
-bad = [("ppf", q, n, k) for q, n, k in ties + med if float(B.ppf(q, n, 0.5)) != k]
-bad += [("isf", q, n, k) for q, n, k in ties if float(B.isf(1 - q, n, 0.5)) != k]
+bad = [("ppf", q, n, k) for q, n, k in ties + med if cmp(k, n, 0.5, q) != 0]
+bad += [("isf", q, n, k) for q, n, k in ties if cmp(k, n, 0.5, 1 - q, True) != 0]
 adj = 0
 for p in (0.5, 0.875, 0.25, 0.3, 0.123):
     P = Fraction(p)
@@ -87,12 +83,12 @@ for p in (0.5, 0.875, 0.25, 0.3, 0.123):
                 if 0 < q < 1:
                     adj += 1
                     want = next(j for j in range(n + 1) if C[j] >= Fraction(q))
-                    if float(B.ppf(q, n, p)) != want:
+                    if cmp(want, n, p, q) < 0 or cmp(want - 1, n, p, q) >= 0:
                         bad.append(("adjacent", q, n, p, want))
-bad += [("323/4096 above", q) for q in (0.07885742187500001, 0.07885742187500007) if float(B.ppf(q, 4, 0.875)) != 3]
+bad += [("323/4096 above", q) for q in (0.07885742187500001, 0.07885742187500007) if cmp(2, 4, 0.875, q) >= 0]
 # (past any fixed n: exact ties at odd medians, where cdf((n - 1) / 2) = 1/2, and the next double up)
 for q, n, want in ((0.5, 2003, 1001), (0.5000000000000001, 5001, 2501), (0.5, 99999, 49999), (0.5000000000000001, 99999, 50000)):
-    if float(B.ppf(q, n, 0.5)) != want:
+    if cmp(want, n, 0.5, q) < 0 or cmp(want - 1, n, 0.5, q) >= 0:
         bad.append(("large n", q, n, want))
 print(len(ties) + len(med), adj, bad)
 `);
@@ -100,16 +96,13 @@ print(len(ties) + len(med), adj, bad)
   assert.ok(Number(got.split(" ")[1]) >= 500, got);
 });
 
-test("scipy.stats.binom.ppf: a tie whose exact decision is past the measured work bound is refused, never an unverified k", () => {
-  // (a tie never separates the bounds, so it needs the exact sum; with the bounds set to 0 here, a tie at n = 10,
-  // p = 1/2, cdf(3) = 176/1024, is refused; and the one tie met at large n, cdf((n - 1)/2) = 1/2 for odd n at
-  // p = 1/2, is decided by symmetry at any n: the medians of 199999 and 250001)
+test("scipy.stats.binom: large medians and the exact comparison work bound", () => {
   const out = py(`
 import scipy.stats as st
 print(st.binom.median(199999, 0.5), st.binom.median(250001, 0.5), st.binom(199999, 0.5).interval(0), st.binom.ppf(0.5, 99999, 0.5))
 st._BINOM_EXACT_EASY, st._BINOM_EXACT_WORK = 0, 0
 try:
-    print(st.binom.ppf(176 / 1024, 10, 0.5))
+    print(st._binom_cdf_cmp(3, 10, 0.5, 176 / 1024))
 except NotImplementedError as e:
     print("refused:", str(e).split(";")[0])
 `);

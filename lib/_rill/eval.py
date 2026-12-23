@@ -47,7 +47,8 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
-FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
+                "lengths", "file.path"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -55,6 +56,12 @@ TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", 
               "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
 for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
+# (the file functions' orders, R 4.5.3, None for `...`; what a value changes in them is conns.next_arguments's)
+FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "ok", "warn", "encoding"),
+              "cat": ("file", None, "sep", "append"), "file": ("description", "open", "encoding"),
+              "unlink": ("x", "recursive"), "textConnection": ("object", "open"),
+              "scan": ("na.strings", "n", "file", "text", "fileEncoding", "what", "nmax", "sep", "skip", "nlines", "quiet",
+                       "encoding")}
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -70,7 +77,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
                  "pretty", ".pretty",
                  # (grouping, group.py)
                  "split", "unsplit", "tapply", "by", "ave", "rowsum", "interaction", "relevel", "addNA"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
+             "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
@@ -78,13 +86,15 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
-PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
+# (the set functions and noquote read their second argument after the first, or never: onneed.py)
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
+                 "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 # (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
@@ -793,6 +803,9 @@ class Session:
                             if method is not None:
                                 mode, expr, val = "eval", method, None
                                 continue
+                        if type(order) is _FileOrder:
+                            from .conns import next_arguments
+                            order = next_arguments(self, e.fn.name, plan, order, done)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"
@@ -1699,7 +1712,7 @@ class Session:
     def _enter_builtin(self, name, e, konts):
         # Check the resolved builtin, not the source spelling: aliases and
         # do.call must not bypass the guard, nor local functions named with hit it.
-        if name in ("with", "transform", "subset") and self.frame is not None:
+        if name in ("with", "within", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
         args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
@@ -1741,7 +1754,10 @@ class Session:
                         break
             check = self.preflight.get(name)
             if check is not None:
-                check(e, plan)
+                if getattr(check, "with_session", False):
+                    check(e, plan, self)
+                else:
+                    check(e, plan)
             if sig is not None:
                 from .args import check_required
                 check_required(e, sig, plan)
@@ -1927,7 +1943,8 @@ class Session:
             if getattr(v, "attrs", None) and user_marked(v):
                 from .s3 import checked
                 args = checked(self, f, name, args, e)
-                if isinstance(args, Callback):
+                if not isinstance(args, list):
+                    # (a method of the user's to enter, or the value itself)
                     return args
                 break
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
@@ -1944,12 +1961,16 @@ class Session:
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e, v)
+                if name != "print":
+                    # (print() takes every table; a summary of a data frame prints without tables.py)
+                    from .tables import check_builtin
+                    check_builtin(self, f, e, args, v)
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
-                if _array_checked(self, f, e, v):
+                from .arrays import check_builtin
+                if check_builtin(self, f, e, v):
                     from .group import one_extent_call
                     f, args = one_extent_call(self, f, e, args)
                     break
@@ -2198,6 +2219,11 @@ def _as_method(e, err):
     err.frames = frames
 
 
+class _FileOrder(list):
+    """The order of a file function's arguments, looked at again after each (conns.next_arguments)."""
+    __slots__ = ()
+
+
 def _argument_order(name, sig, plan, count):
     """The actuals to force, in evaluation order, for both direct and forwarded calls."""
     order = list(range(count))
@@ -2217,6 +2243,18 @@ def _argument_order(name, sig, plan, count):
             if name == "stop" and plan.count(None) > 1:
                 fs = ("call.", "...", "domain")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
+        if name in FILE_ORDER:
+            fs = FILE_ORDER[name]
+            if name == "scan":
+                # (R 4.5.3: n and nmax together are an error before any argument runs; text and the encodings run only
+                # where they are used; what comes before the input where n is counted in it)
+                if "n" in plan and "nmax" in plan:
+                    return []
+                unused = ("text",) if "file" in plan else ("fileEncoding", "encoding")
+                order = [j for j in order if plan[j] not in unused]
+                if "n" in plan:
+                    fs = ("na.strings", "n", "what") + tuple(f for f in fs[2:] if f != "what")
+            order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j]) if plan[j] in fs else len(fs)))
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
@@ -2271,20 +2309,6 @@ def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
 
 
-def _table_checked(sess, f, e, v):
-    """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
-    (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
-    class)."""
-    from .base import TABLE_BUILTINS
-    name = e.fn.name if isinstance(e.fn, Sym) else None
-    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
-    # cells reversed, R 4.5.3)
-    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
-        return
-    if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
-        raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
-
-
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
 _ARRAY_GUARDED = _ARRAY_OPS
 
@@ -2293,18 +2317,6 @@ def _is_plain_array(v):
     """An array of one dimension or of three and more without a class."""
     return (type(v) is RVector and bool(v.attrs) and "dim" in v.attrs and len(v.attrs["dim"].data) != 2
             and "class" not in v.attrs)
-
-
-def _array_checked(sess, f, e, v):
-    """An array of one dimension or of three and more reaches only the builtins whose results on one have been
-    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
-    from .base import ARRAY_BUILTINS
-    name = e.fn.name if isinstance(e.fn, Sym) else None
-    # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
-    if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
-        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
-            return True
-        raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 
 def _dollar_name(a):

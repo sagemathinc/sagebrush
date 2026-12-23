@@ -65,32 +65,6 @@
     ]
   },
   {
-    "name": "datenum",
-    "kind": "function",
-    "signature": "n = datenum(Y, M, D)",
-    "summary": "A date as a serial day number.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "No serial dates; clock gives the current date and time as a vector.",
-    "tags": [
-      "dates and times"
-    ]
-  },
-  {
-    "name": "datestr",
-    "kind": "function",
-    "signature": "s = datestr(t)",
-    "summary": "A date number or vector as text.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "sprintf of clock's fields: c = clock; sprintf('%04d-%02d-%02d', c(1), c(2), c(3)).",
-    "tags": [
-      "dates and times"
-    ]
-  },
-  {
     "name": "digraph",
     "kind": "class",
     "signature": "G = digraph(s, t, weights)",
@@ -365,19 +339,6 @@
     "alternative": "No graph objects in MATLAB mode, and Sage mode's Graph has no minimum spanning tree: sortrows of the edge list [s t w] by weight, then add each edge that joins two components (Kruskal), tracking components in a vector.",
     "tags": [
       "graphs"
-    ]
-  },
-  {
-    "name": "now",
-    "kind": "function",
-    "signature": "t = now",
-    "summary": "The current date and time as a serial date number.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "clock for the date and time as a vector; tic and toc for elapsed time.",
-    "tags": [
-      "dates and times"
     ]
   },
   {

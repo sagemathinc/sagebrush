@@ -22,7 +22,7 @@
   },
   "rill-tests/access/test_1.R#cat-fill-refused": {
    "class": "not-implemented",
-   "reason": "cat()'s fill, labels and append, deferred by A1.2's scope (A1.6)",
+   "reason": "cat()'s fill and labels, deferred by A1.2's scope (A1.6)",
    "sha256": "c0341f3f037c697af2371cfc89528c7d56808a69f9e5d3bfda735418cf4222e6"
   },
   "rill-tests/access/test_1.R#complex-chr-part-refused": {
@@ -120,11 +120,6 @@
    "reason": "General condition handling and finally expressions (A1.4).",
    "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
   },
-  "rill-tests/core/test_2.R#cat-file-effect": {
-   "class": "not-implemented",
-   "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
-   "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
-  },
   "rill-tests/df/test_11.R#agg-factor-mean": {
    "class": "not-implemented",
    "reason": "aggregate() of a factor with a summary FUN: refused until the summaries give a factor R's result (#3563; A3)",
@@ -134,26 +129,6 @@
    "class": "not-implemented",
    "reason": "readr, forcats, lubridate, purrr, stringr are beyond phase D: the banner lists the packages Rill attaches and names the rest (rlead's ruling, Dec 7 2026)",
    "sha256": "79a4e0198cff9e173c3976e0fd7200eea70d1e091e61a9628a34a23f2b884bc2"
-  },
-  "rill-tests/df/test_1.R#df-13": {
-   "class": "not-implemented",
-   "reason": "sapply() of a data frame (A3: apply family); colMeans() is exact",
-   "sha256": "c5bad640c130306fda100101279d4351985aa046404a4d7d05d75ea3911a4393"
-  },
-  "rill-tests/df/test_4.R#df-columns-infinite": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "1565b5e263378836e41b48b907b9318f4a53341665ce76765e53914f39797943"
-  },
-  "rill-tests/df/test_4.R#df-columns-long-mask": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "a6d339a84c4bac3966a36cfa86c01709801daf0f3960d2fbe401aa4129589207"
-  },
-  "rill-tests/df/test_4.R#df-rows-infinite": {
-   "class": "not-implemented",
-   "reason": "selecting rows with Inf or NaN, which R answers with a row of NAs named NA (A3: data frame row selection); Rill refuses",
-   "sha256": "977a3f852aded7a22385f0021856c1e49daf941d7dce81213ead8664ba977a90"
   },
   "rill-tests/df/test_4.R#head-nan": {
    "class": "not-implemented",
@@ -169,11 +144,6 @@
    "class": "not-implemented",
    "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
    "sha256": "b91236497cd6ddb0691aa32a3f687e084dd28a95625b3759ff7cc107379f6413"
-  },
-  "rill-tests/df/test_6.R#df-columns-fraction-inf": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "5a44b86b73b815dd240d435506f14cd046ceba64f245b41e3486796478c97123"
   },
   "rill-tests/df/test_6.R#df-columns-mixed-signs": {
    "class": "not-implemented",
@@ -224,6 +194,16 @@
    "class": "r-inexact",
    "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",
    "sha256": "2895225944cb2f3f20f7360349b7881a3fba25b9e27453ce674083799f6f38b5"
+  },
+  "rill-tests/df/test_84.R#merge-tied-rows": {
+   "class": "layout-undocumented",
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
+   "sha256": "629b39d3b5b9d2f439f4afe02210fa933c891b0a8b3546473a60ddf973cedf23"
+  },
+  "rill-tests/df/test_84.R#merge-tied-rows-unsorted": {
+   "class": "layout-undocumented",
+   "reason": "rows with the same key keep their order here, R 4.5.3 gives another, undocumented order (design/rill.md section 14); its own PR follows R's",
+   "sha256": "5f32725bbbdbd054be880bdd74061f8306a1695efb3891a7a51687e31888f83a"
   },
   "rill-tests/distributions/test_3.R#dist3-42": {
    "class": "r-inexact",
@@ -399,16 +379,6 @@
    "class": "not-implemented",
    "reason": "max() of an ordered factor whose codes arithmetic left non-integer: refused, never a level picked from them (A3)",
    "sha256": "cb753c4b6f93d682375366901bec48bc7b11ddee7cd9e36ae4ef6f2b8b0cb109"
-  },
-  "rill-tests/fac/test_6.R#fac-exclude-keeps-na": {
-   "class": "not-implemented",
-   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
-   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
-  },
-  "rill-tests/fac/test_6.R#fac-exclude-keeps-na-print": {
-   "class": "not-implemented",
-   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
-   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
   },
   "rill-tests/formula/test_2.R#mf-as-formula-from-with-refused": {
    "class": "not-implemented",
@@ -705,6 +675,46 @@
    "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
    "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
   },
+  "rill-tests/stats/test_6.R#stats-sum-own-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-many-digits-refused": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary, where rounding to more than 22 decimals would show in the last digits (A3: statistics)",
+   "sha256": "31881e53d38201a2835a0964365422a321d1e26bb939276a8c8866dc1498c69e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-format-strings-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-table-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-table-frame-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-date-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "4811b6e67cae6e95728d60394d4881553af82c2c0cbb2cfe7cb0c7b102702212"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-date-format-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "604505d47773d78a575b2a2b555a7e63b72eda6dc1e5bac1fe0c0b4dc80d8109"
+  },
   "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
    "class": "internal-call",
    "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
@@ -749,6 +759,131 @@
    "class": "not-implemented",
    "reason": "class<- refuses Rill's own classes (\"table\" here); pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it takes them (B)",
    "sha256": "c50b7ba31213712617fe65f26c7bd191ac13571cb8da232d307ca8a17120bd50"
+  },
+  "rill-tests/table/test_5.R#tab5-kept-class-refused": {
+   "class": "not-implemented",
+   "reason": "tolower(), toupper(), trimws() and substr() of a table of strings keep it a table (A3: table methods; refused until checked)",
+   "sha256": "fd8709b1395ac4a27ea8055697a28950104f7d97342caf9c73f3f00a8368b413"
+  },
+  "rill-tests/table/test_5.R#tab5-kept-names-refused": {
+   "class": "not-implemented",
+   "reason": "which() of a logical table keeps the levels as names (A3: table methods; refused until checked)",
+   "sha256": "22b4886ce678059a7744fc7a10be81fade638c9f65407303858c1b638b83efc1"
+  },
+  "rill-tests/table/test_6.R#tab6-method-data-frame-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "45d8df5414d9645e9af6152eb6faf6b9ba18e9a4b5c2dccfe6be9cdedbaede70"
+  },
+  "rill-tests/table/test_6.R#tab6-method-default-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "79a57ff7628e87f943774a89c2031e89e9efbab43d6a21d066e1151b541d6c09"
+  },
+  "rill-tests/table/test_6.R#tab6-method-dimnames-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "feecf335141263e5e5b4797dc4481bbad37c431ebbc1a5d8392c977006786755"
+  },
+  "rill-tests/table/test_6.R#tab6-method-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "3356d246a8897c7f82335e9d7ed0e3c6fb9f9a11bfcf242b27813c5e78e58075"
+  },
+  "rill-tests/table/test_6.R#tab6-method-ops-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "de7f5e3b35994ed15f96f99fd4eef2353c8fd8a4620e9a80246047eab12a66b9"
+  },
+  "rill-tests/table/test_6.R#tab6-method-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "69b7beb11baa1f2eae055945f384ba417b6e27ba5f3b04d83d4b5733c3c28f6a"
+  },
+  "rill-tests/table/test_6.R#tab6-method-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "07983d5bc23070a162cd0f30425e9af35557de633e504c1a8907fa1fe0bd1a5e"
+  },
+  "rill-tests/table/test_6.R#tab6-own-with-refused": {
+   "class": "not-implemented",
+   "reason": "f(x) <- value where the program defines f or `f<-` (A3; refused, never ignored)",
+   "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
+  },
+  "rill-tests/table/test_6.R#tab6-value-call-refused": {
+   "class": "not-implemented",
+   "reason": "the value of dimnames(x) <- list(1:2, 1:2), which R converts to strings in place (A3; refused, never the numbers)",
+   "sha256": "f7342f9dc5938b952b545c7cc44e2147f2675cb0b268b75706ddeb2b9de27679"
+  },
+  "rill-tests/table/test_6.R#tab6-value-refused": {
+   "class": "not-implemented",
+   "reason": "the value of dimnames(x) <- list(1:2, 1:2), which R converts to strings in place (A3; refused, never the numbers)",
+   "sha256": "f7342f9dc5938b952b545c7cc44e2147f2675cb0b268b75706ddeb2b9de27679"
+  },
+  "rill-tests/table/test_7.R#tab7-direct-error-docall-refused": {
+   "class": "not-implemented",
+   "reason": "an error of `dimnames<-`() called by do.call(), which R puts under that call (B)",
+   "sha256": "7c87df4d689e29484b78798bd451e69761379fbb90974500e56d586ff1de7dc7"
+  },
+  "rill-tests/table/test_7.R#tab7-own-as-double-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "87f7d8235c939bfd3a0e3959aade57f3130fe848862b78dfb85e000e8dd9849f"
+  },
+  "rill-tests/table/test_7.R#tab7-own-match-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "65a12842c112cf940179fd599e108eb4002e0ebf04679822087cd7b041423fc3"
+  },
+  "rill-tests/table/test_7.R#tab7-own-in-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "65a12842c112cf940179fd599e108eb4002e0ebf04679822087cd7b041423fc3"
+  },
+  "rill-tests/table/test_7.R#tab7-own-outer-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "887a6633d792cd802702d37d45ef773bf9160adf3f2d93c62d8693a868d1bfcd"
+  },
+  "rill-tests/table/test_7.R#tab7-own-outer-rep-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "3b555f6eff9ea0d1f29f72aef3a596bf5234241b1cd8b0a9949b9672b66bbf00"
+  },
+  "rill-tests/table/test_7.R#tab7-own-math-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "e0ca508ebefc43e67559456ec9773e2cdfa6872748cdf3e8244453daaf32238f"
+  },
+  "rill-tests/table/test_7.R#tab7-own-prop-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "de7f5e3b35994ed15f96f99fd4eef2353c8fd8a4620e9a80246047eab12a66b9"
+  },
+  "rill-tests/table/test_7.R#tab7-own-order-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "cc5abe81bf59e86d3be3e4000e5e1a9b33c46e88f6bc3c2b9e75f84cf293f2e2"
+  },
+  "rill-tests/table/test_7.R#tab7-own-table-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "65a12842c112cf940179fd599e108eb4002e0ebf04679822087cd7b041423fc3"
+  },
+  "rill-tests/table/test_7.R#tab7-own-pretty-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "404c39ab6001d605ece4d7790cfa51ed47fcea5d46ea60102b3ac402380e138e"
+  },
+  "rill-tests/table/test_7.R#tab7-own-print-dim-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "699f9aebc89b1aac77d006690ddb2bd3a9612b3a5e8029e932f58b56a49cdfc0"
+  },
+  "rill-tests/table/test_7.R#tab7-local-primitive-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "af98a4c958ae9cc675db8d248af06aef7bbd5b2bf4f7676fec1169a842a909f0"
   },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
@@ -855,6 +990,46 @@
    "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
    "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
   },
+  "rill-tests/str/test_802.R#regex-deep-braces": {
+   "class": "not-implemented",
+   "reason": "{} inside repeats of repeats in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "6ace032b6acb3a6411b867b9d101f597ab72a2ee5cfe69adfd58503c1daf98fb"
+  },
+  "rill-tests/str/test_802.R#regex-lazy-group": {
+   "class": "not-implemented",
+   "reason": "a lazy repeat in a group in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "8ce31532c79130f09ac26833d17006f7e3cb3bcb387707150b6f451784abd69a"
+  },
+  "rill-tests/str/test_802.R#regex-odd-empty": {
+   "class": "not-implemented",
+   "reason": "a choice between assertions in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "85205e54263e0acab579468aed32091616202af08e690c09da3307b44e839d3b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-gsub": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "ad1a8902db30c37d32962400623077ca80666b35d71b61db40ea92875cafa597"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-ignore-case": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-middle": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-strsplit": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2e5e38e24ed6dd891e725826403cc04741293cb7d3373402a42cdee8795194fa"
+  },
   "rill-tests/syntax-shadow/test_1.R#function-formals-length": {
    "class": "not-implemented",
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
@@ -879,11 +1054,6 @@
    "class": "not-implemented",
    "reason": "rlang's injection operator !! is refused, never read as two negations (A2)",
    "sha256": "986468436bd7f888da781f72ca94317a873b52ccdf2d23d03de44234cf06c997"
-  },
-  "rill-tests/dplyr/test_6.R#embrace-refused": {
-   "class": "not-implemented",
-   "reason": "rlang's {{ }} is refused, never read as a block in a block (A2)",
-   "sha256": "f0f76484d1c41a2301308cef2c5b119159f0b978ae1b4fb46a3bcd7892de9f9e"
   },
   "rill-tests/graphics/test_3.R#barplot-overflow-span": {
    "class": "not-implemented",
@@ -1114,6 +1284,86 @@
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "3284fd7da09e558d08ec4061b0fb0e9fe83aeadf4cc13807e739abf21e314b34"
+  },
+  "rill-tests/files/test_4.R#cat-file-argument-fails": {
+   "class": "file-safety",
+   "reason": "cat() to a file whose arguments fail: R has emptied the file already, Rill keeps it (design section 14)",
+   "sha256": "6092cfd1075421a428b17b14941eb557e60d9951dd29cdd4d01f4c99b32af820"
+  },
+  "rill-tests/files/test_4.R#cat-file-reads-itself": {
+   "class": "file-safety",
+   "reason": "cat() to a file its own arguments read: R empties it first and loses it, Rill reads it whole (design section 14)",
+   "sha256": "33ebaa418465ae58dc0ce2e778762f62d2eb278569b98c621c5c823c2ee610aa"
+  },
+  "rill-tests/files/test_4.R#write-read-before-close": {
+   "class": "file-safety",
+   "reason": "a connection's output is in the file at once; R holds it until close() (design section 14, RILL-SEC-1)",
+   "sha256": "327a3eaab3e3be5c15b245fff1e0b50f5c26c9aea3bfea8a0b7149521506b867"
+  },
+  "rill-tests/files/test_4.R#write-interleaved-appends": {
+   "class": "file-safety",
+   "reason": "two append connections: written in call order; R writes each one's buffer at close() (design section 14, RILL-SEC-1)",
+   "sha256": "965b9cc73139b281e0dec1de8827e5bd0254994c47859fa810b825c8ec54faf0"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-builtin-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-builtin-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-function-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-function-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-list-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "fa0030b0f2b05ef2650bfec2848e8e09ede847e62e7b967840cc46de3d5088af"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-list-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "fa0030b0f2b05ef2650bfec2848e8e09ede847e62e7b967840cc46de3d5088af"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-formula-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-formula-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-an-environment-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-an-environment-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-name-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/dplyr/test_7788.R#column-assigned-a-name-grouped-tibble": {
+   "class": "not-implemented",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
+   "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   }
  },
  "format": 1

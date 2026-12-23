@@ -1,7 +1,7 @@
 //! Linear algebra and polynomial arithmetic over GF(p), p a prime below
 //! 2^63: the engine ops behind Sage's and Magma's GF(p) matrices
 //! (echelon form, rank, determinant, inverse, solving: `nmod_echelon`) and
-//! GF(p)[x] (`nmod_poly_mul`, `nmod_poly_divrem`, `nmod_poly_gcd`).
+//! GF(p)[x] (`nmod_poly_mul`, `nmod_poly_divrem`, `nmod_poly_gcd`, `nmod_poly_resultant`).
 //!
 //! Each op admits a request by closed-form caps before any size-dependent
 //! work (plan r3 97ad2109, sections 2 and 3): the whole request by
@@ -165,7 +165,7 @@ const _: () = assert!(GCD_PEAK <= 10 * MIB);
 
 /// The ops whose requests are capped before serde (looked up by the exact
 /// name of the request's last top-level "fn").
-pub static OPS: [Op; 5] = [
+pub static OPS: [Op; 6] = [
     Op {
         name: "nmod_charpoly",
         max_request: crate::NMOD_MAX_REQUEST,
@@ -177,6 +177,15 @@ pub static OPS: [Op; 5] = [
     Op { name: "nmod_poly_mul", max_request: MUL_MAX_REQUEST, peak: MUL_PEAK, work: MUL_WORK, run: Some(poly_mul) },
     Op { name: "nmod_poly_divrem", max_request: DIV_MAX_REQUEST, peak: DIV_PEAK, work: DIV_WORK, run: Some(poly_divrem) },
     Op { name: "nmod_poly_gcd", max_request: GCD_MAX_REQUEST, peak: GCD_PEAK, work: GCD_WORK, run: Some(poly_gcd) },
+    // Same frames and tables as gcd. Allow a full extra Euclidean
+    // tail (the crossover is higher), and L+1 leading-term powers.
+    Op {
+        name: "nmod_poly_resultant",
+        max_request: GCD_MAX_REQUEST,
+        peak: GCD_PEAK,
+        work: GCD_WORK + GCD_MAX_LEN as u64 * (2 * GCD_MAX_LEN as u64 + 129) + 128 * (GCD_MAX_LEN as u64 + 1),
+        run: Some(poly_resultant),
+    },
 ];
 
 /// The admitted request's own path (the request is at most op.max_request
@@ -438,4 +447,19 @@ fn poly_gcd(o: Map<String, Value>) -> Result<String, String> {
     let mut out = Reply::new(ENTRY_TEXT * g.len() + 2);
     out.list(&g);
     Ok(out.done())
+}
+
+/// Both polynomials nonzero (the caller handles zero as for gcd).
+fn poly_resultant(o: Map<String, Value>) -> Result<String, String> {
+    let (m, a, b) = two_polys(o, "nmod_poly_resultant", GCD_MAX_LEN)?;
+    let r = resultant(&m, a, b);
+    let mut out = Reply::new(ENTRY_TEXT + 2);
+    out.list(&[r]);
+    Ok(out.done())
+}
+
+pub(crate) fn resultant(m: &Modulus, a: Vec<u64>, b: Vec<u64>) -> u64 {
+    let lt = (a.len().min(b.len()) > nmod_poly::RESULTANT_CUTOFF)
+        .then(|| ntt::LocalTables::new(m, nmod_poly::gcd_table_len(a.len(), b.len())));
+    nmod_poly::resultant_owned(a, b, m, lt.as_ref())
 }

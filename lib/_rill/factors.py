@@ -122,20 +122,42 @@ def is_ordered(sess, call, args):
     return RVector("logical", ["ordered" in _class(args[0][1])])
 
 
+def used_levels(codes, levels):
+    """The codes whose levels a factor keeps when the unused ones go, in their new order, and the code of the level NA
+    (None without one). A missing code is the level NA when there is one: at its own place when an element has that
+    level, else last (R 4.5.3: f <- factor(c("a", "q"), levels = c(NA, "a"), exclude = NULL); droplevels(f) has levels
+    "a" NA and codes 1 2, but factor(c("a", "q", NA), levels = c(NA, "a"), exclude = NULL) keeps NA first)."""
+    na = levels.index(None) + 1 if None in levels else None
+    seen = set(codes)
+    used = sorted(seen - {None})
+    if na is not None and None in seen and na not in seen:
+        used.append(na)
+    return used, na
+
+
 def droplevels(sess, call, args):
-    """droplevels(x): a factor without the levels no element has, the rest in their order."""
+    """droplevels(x, exclude =): a factor without the levels no element has, the rest in their order; an element whose
+    level is one of the strings exclude is missing."""
     x = _arg(args, "x")
     if not is_factor(x):
         raise NotSupported("droplevels() of this kind of value")
-    if len(args) > 1:
-        raise NotSupported("droplevels() with more arguments")
+    exclude = next((v for k, v in args[1:] if k == "exclude"), None)
+    if len(args) > (1 if exclude is None else 2) or exclude is not None and not (
+            isinstance(exclude, RVector) and exclude.type == "character" and not exclude.attrs and None not in exclude.data):
+        raise NotSupported("droplevels() with these arguments")
     n = len(x.data)
     with mem.reserve(n, "integer", (len(levels_of(x)), "character")):
-        used = sorted({c for c in x.data if c is not None})
-        new = {c: k + 1 for k, c in enumerate(used)}
         lev = levels_of(x)
+        used, na = used_levels(x.data, lev)
+        if exclude is not None:
+            used = [c for c in used if lev[c - 1] not in exclude.data]
+            if na is None and None in x.data:
+                # (NA isn't among the strings exclude, so a missing element brings the level NA, R 4.5.3)
+                lev, na = lev + [None], len(lev) + 1
+                used.append(na)
+        new = {c: k + 1 for k, c in enumerate(used)}
         names = x.attrs.get("names")
-        return make([None if c is None else new[c] for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),
+        return make([new.get(na if c is None else c) for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),
                     names)
 
 
@@ -180,6 +202,9 @@ def as_vector(sess, call, args):
     if x.attrs and "class" in x.attrs and not is_factor(x):
         from .dates import numbers
         x = numbers(x)
+    if x.attrs and set(x.attrs) == {"dim", "dimnames", "class"} and list(x.attrs["class"].data) == ["table"]:
+        # (a table's counts alone, R 4.5.3)
+        x = RVector(x.type, x.data)
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):

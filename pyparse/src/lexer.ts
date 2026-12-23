@@ -109,7 +109,8 @@ export interface TokenizerError {
 }
 
 const utf8 = new TextEncoder();
-const utf8d = new TextDecoder("utf-8", { fatal: false });
+// (ignoreBOM: a slice of the source starting with U+FEFF keeps it, an f-string's literal part, say, #17782)
+const utf8d = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
 
 export function decodeBytes(b: Uint8Array, start: number, end: number): string {
   return utf8d.decode(b.subarray(start, end));

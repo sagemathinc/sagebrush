@@ -1,0 +1,151 @@
+{
+ "cases": [
+  {
+   "id": "rows-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\nq b 2\n[1] 2\n  x\nq 2\n   g x\ns1 c 4\np  a 1\n[1] \"c\" \"a\"\n[1] 1\n[1] 2\n   g x\nrr a 3\n[1] 4\n      g  x\nNA <NA> NA\n        g  x\nNA   <NA> NA\np       a  1\nNA.1 <NA> NA\n$names\n[1] \"g\" \"x\"\n\n$row.names\n[1] \"NA\"   \"p\"    \"NA.1\"\n\n$class\n[1] \"data.frame\"\n\n"
+  },
+  {
+   "id": "rows-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    g x\np   a 1\np.1 a 1\nq   b 2\np.2 a 1\n      g  x\nNA <NA> NA\n[1]  1 NA\n      g  x\nNA <NA> NA\n    g x\np   a 1\np.1 a 1\nq   b 2\np.2 a 1\n    g x\n1   a 1\n1.1 a 1\n2   b 2\n1.2 a 1\n$names\n[1] \"g\" \"x\"\n\n$row.names\n[1] \"1\"   \"1.1\"\n\n$class\n[1] \"data.frame\"\n\n      g  x\nNA <NA> NA\n        g  x\n1       a  1\nNA   <NA> NA\nNA.1 <NA> NA\n$names\n[1] \"g\" \"x\"\n\n$row.names\n[1] \"1\"  \"NA\"\n\n$class\n[1] \"data.frame\"\n\n      g  x\nNA <NA> NA\n[1]  1 NA\n[1] a    <NA>\nLevels: a b\n[1] NA\n"
+  },
+  {
+   "id": "rows-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        g  x\nNA   <NA> NA\nNA.1 <NA> NA\nNA.2 <NA> NA\n      g  x\n1     a  1\nNA <NA> NA\n      g  x\nNA <NA> NA\n2     b  2\n      g  x\nNA <NA> NA\n[1] b    <NA> <NA>\nLevels: a b\n[1] g x\n<0 rows> (or 0-length row.names)\n[1] g x\n<0 rows> (or 0-length row.names)\ninteger(0)\n[1] g x\n<0 rows> (or 0-length row.names)\n  g x\n2 b 2\n      g  x\nNA <NA> NA\n  g x\n1 a 1\n3 a 3\n  g x\n1 a 1\n2 b 2\n  g x\n2 b 2\n3 a 3\n  g x\n1 a 1\n2 b 2\n3 a 3\n      g  x\n1     a  1\n3     a  3\nNA <NA> NA\n"
+  },
+  {
+   "id": "rows-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    g x\n1   a 1\n1.1 a 1\n[1] \"1\"   \"1.1\" \"2\"  \n"
+  },
+  {
+   "id": "rows-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n3 a 3\n[1] 1\n    g x\n1   a 1\n1.1 a 1\n"
+  },
+  {
+   "id": "rows-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1  3 NA\n  g x\n1 a 1\n  g x\nq b 2\np a 1\n          mpg cyl disp hp drat  wt  qsec vs am gear carb\nFiat 128 32.4   4 78.7 66 4.08 2.2 19.47  1  1    4    1\n             mpg cyl\nFiat 128    32.4   4\nHonda Civic 30.4   4\n[1] 32.4\n[1] 32.4\n   mpg cyl disp\nNA  NA  NA   NA\n             mpg cyl disp\nHonda Civic 30.4   4 75.7\n  g x\np a 1\nq b 2\n  g x\np a 1\n"
+  },
+  {
+   "id": "rows-7",
+   "status": 1,
+   "stderr": "Error: invalid subscript type 'list'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rows-8",
+   "status": 1,
+   "stderr": "Error: only 0's may be mixed with negative subscripts\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rows-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            d    l\n1  2024-01-01 TRUE\nNA       <NA>   NA\n             d     l\n2   2024-01-02 FALSE\n2.1 2024-01-02 FALSE\n           d  l\n3 2024-01-03 NA\n"
+  },
+  {
+   "id": "rows-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\np a 1\n  g x\n1 a 1\n2 b 2\n      g  x\nNA <NA> NA\n  g x\n3 a 3\n2 b 2\n  g x\n3 a 3\n2 b 2\n1 a 1\n[1] g x\n<0 rows> (or 0-length row.names)\n  g x\n2 b 2\n[1] 2\n[1] \"b\"\n[1] 2 4\n  x g.x g.y\n2 2   b   b\n  g x\n3 a 3\n  g x\nq b 2\n"
+  },
+  {
+   "id": "rows-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   g x\nNA b 2\n   g x\nNA b 2\n    g x\np   a 1\np.1 a 1\n    g x\np   a 1\np.2 a 1\np.1 a 3\n    g x\np.1 a 3\np   a 1\np.2 a 1\n        g  x\nNA   <NA> NA\nNA.1    b  2\n        g  x\nNA      b  2\nNA.2 <NA> NA\nNA.1    c  4\n      g  x\nNA <NA> NA\n     g x\nNA.1 c 4\n    g x\np.1 a 3\n$names\n[1] \"g\" \"x\"\n\n$row.names\n[1] 1 3\n\n$class\n[1] \"data.frame\"\n\n$names\n[1] \"g\" \"x\"\n\n$row.names\n[1] \"NA\"\n\n$class\n[1] \"data.frame\"\n\n$names\n[1] \"g\" \"x\"\n\n$row.names\n[1] \"NA\"\n\n$class\n[1] \"data.frame\"\n\n[1] 2\n[1] b\nLevels: a b\n[1] b\nLevels: a b\n[1] 1\n[1] \"a\"\n"
+  },
+  {
+   "id": "rows-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n      g  x\nNA <NA> NA\n[1]  1 NA\n      g  x\n1     a  1\nNA <NA> NA\n3     a  3\n[1] a    <NA> a   \nLevels: a b\n  g x\n2 b 2\n[1] 2\n[1] 1 2 3\n[1] g x\n<0 rows> (or 0-length row.names)\n    g x\n1   a 1\n1.1 a 1\n      g\n1     a\nNA <NA>\n$g\n[1] a\nLevels: a b\n\n$x\n[1] 1\n\n"
+  },
+  {
+   "id": "rows-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n    a\n10 10\n12 12\n    a\n11 11\n"
+  },
+  {
+   "id": "rows-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] 11\n"
+  },
+  {
+   "id": "rows-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] NA\n[1] 2\n"
+  },
+  {
+   "id": "rows-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a  b\nNA NA NA\n    a  b\nNA NA NA\n    a  b\nNA NA NA\n"
+  },
+  {
+   "id": "rows-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a a\nLevels: a b\n[1] \"a\" \"b\"\n'data.frame':\t2 obs. of  2 variables:\n $ g: Factor w/ 2 levels \"a\",\"b\": 1 NA\n $ x: int  1 NA\n"
+  },
+  {
+   "id": "rows-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    g x\n1   a 9\n1.1 a 9\n    g x\n1   a 9\n1.1 a 9\n11  a 1\n2   b 2\n3   a 3\n"
+  },
+  {
+   "id": "rows-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 1\n[1] 2 1 2\n    g v\na   a 2\nb   b 1\na.1 a 2\n"
+  },
+  {
+   "id": "rows-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 NA\n    a\n1   1\n2   2\nNA NA\n       g     x\n1  FALSE FALSE\nNA  TRUE  TRUE\n[1] 2\n    g           x    \n a   :1   Min.   :1  \n b   :0   1st Qu.:1  \n NA's:1   Median :1  \n          Mean   :1  \n          3rd Qu.:1  \n          Max.   :1  \n          NA's   :1  \n[1] 1 3\n  g x\n3 a 3\n      g  x\n1     a  1\nNA <NA> NA\n      g  x\n2     b  2\nNA <NA> NA\n  g x\n1 a 1\n2 b 2\n    g   x  \n1   \"a\" \"1\"\n1.1 \"a\" \"1\"\n  g   x \n\"a\" \"1\" \n"
+  },
+  {
+   "id": "rows-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   mpg cyl\nNA  NA  NA\n"
+  },
+  {
+   "id": "rows-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      g  x\nNA <NA> NA\n3     a  3\n  g x\n3 a 3\n  g x\n1 a 1\n3 a 3\n"
+  },
+  {
+   "id": "rows-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n  a\nv 2\n"
+  },
+  {
+   "id": "rows-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    g x\n1   a 1\n1.1 a 1\n2   b 2\n"
+  }
+ ],
+ "file": "rill-tests/df/test_74.R",
+ "format": "rill-out",
+ "v": 1
+}

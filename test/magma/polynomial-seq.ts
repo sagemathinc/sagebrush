@@ -205,8 +205,8 @@ test("unsupported operations on outer polynomials and their parents refuse in wo
 
 test("Polynomial and parent coercion admit all nested ranges before expansion at 96 MiB", () => {
   const out = session(`S<t> := PolynomialRing(GF(7)); A := Parent(Polynomial(S,[]));
-Polynomial(S,[[1..33000]]); Degree(Coefficient(A![[1..33000]],0));
-Degree(S![1..33000]); Polynomial(S,[[[1..33000]]]); A![[[1..33000]]];
+Polynomial(S,[[1..66000]]); Degree(Coefficient(A![[1..66000]],0));
+Degree(S![1..66000]); Polynomial(S,[[[1..66000]]]); A![[[1..66000]]];
 Degree(Coefficient(A![[1..3]],0));
 `, ["--max-old-space-size=96"]);
   assert.equal(out.replace(/\s+/g, " ").match(/Not enough memory for this computation\. A collection of more than \d+ elements/g)?.length, 5, out);
