@@ -107,8 +107,7 @@ class Patch:
         self._alpha, self._label = alpha, label
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
-        # (the outline's linestyle, as drawn: 'none' no outline, '--' dashed, as matplotlib's)
-        self._ls = linestyle if linestyle is not None else ls
+        self._z, self._visible, self._clip_on = zorder, True, True
         self._face_default = None
         self._rc_face()
         self.axes = None
@@ -118,6 +117,58 @@ class Patch:
                          _rc["patch.linewidth"])
         self._edge_rc_now()
         self._lw_rc_now()
+        # (the outline's linestyle: 'none' no outline, '--' dashed, as matplotlib's)
+        self._take_linestyle(linestyle if linestyle is not None else ls)
+        if kw:
+            self._set_props(kw)
+
+    def _take_linestyle(self, ls):
+        # (its dashes rcParams' for a named style, read now, as matplotlib's set_linestyle: {"offset, dashes"} unscaled)
+        self._ls, self._dash0 = ls, _dash_pattern("solid" if ls is None else ls)
+        self._scale_dash()
+
+    def _scale_dash(self):
+        # (the dashes in points, times the width unless rcParams' lines.scale_dashes is off as the width or the style
+        # is set, as matplotlib's)
+        from matplotlib import rcParams
+        off, seq = self._dash0
+        k = 1.0 if seq is None or not rcParams["lines.scale_dashes"] else abs(self.get_linewidth())
+        self._dash = (off * k, None if seq is None else [v * k for v in seq])
+
+    def _dash_svg(self):
+        """(dasharray, offset) in pixels at 100 an inch: (None, 0) for a solid outline"""
+        return _dash_px(self._dash)
+
+    def get_linestyle(self):
+        return "solid" if self._ls is None else "None" if isinstance(self._ls, str) and self._ls in (" ", "", "none") else self._ls
+
+    def set_linestyle(self, ls):
+        self._take_linestyle(ls)
+        self._restyle()
+
+    set_ls = set_linestyle
+
+    def _set_props(self, props, name=None, unknown="%s.set() got an unexpected keyword argument %r", what=None):
+        """the patch given properties, as matplotlib's Artist.set: by their names or aliases, an unknown one its
+        AttributeError; one matplotlib draws and Sagebrush doesn't warns"""
+        from matplotlib.pyplot import _not_drawn
+        name = name or type(self).__name__
+        for k, v in props.items():
+            n = _PATCH_ALIASES.get(k, k)
+            if n != k and n in props:
+                pair = [q for q in props if q in (n, k)]
+                raise TypeError("Got both %r and %r, which are aliases of one another" % tuple(pair))
+            f = getattr(self, "set_" + n, None)
+            if f is not None:
+                f(v)
+            elif n == "transform":
+                if getattr(v, "_axes_fraction", False):
+                    _not_drawn(what or "%s(...)" % name, k)
+            elif n in _PATCH_LATER:
+                if v is not None:
+                    _not_drawn(what or "%s(...)" % name, k)
+            elif n not in _PATCH_INERT:
+                raise AttributeError(unknown % (name, k))
 
     # (a FancyArrow takes rcParams' patch.edgecolor whether filled or not, as matplotlib's _edge_default)
     _edge_default = False
@@ -173,10 +224,34 @@ class Patch:
         return self._alpha
 
     def get_visible(self):
-        return True
+        return self._visible
+
+    def set_visible(self, b):
+        self._visible = bool(b)
+        self._shown()
 
     def get_zorder(self):
-        return 1  # (matplotlib's patches')
+        return 1 if self._z is None else self._z
+
+    def set_zorder(self, z):
+        self._z = z  # (None: matplotlib's patches', 1)
+        self._shown()
+
+    def get_clip_on(self):
+        return self._clip_on
+
+    def set_clip_on(self, b):
+        self._clip_on = bool(b)
+        self._shown()
+
+    def _show_options(self):
+        # (whether the shape drawn is shown, clipped to the Axes, and where it is stacked)
+        return {"hidden": not self._visible, "clip": self._clip_on, "zorder": None if self._z is None else float(self._z)}
+
+    def _shown(self):
+        pr = self._drawn()
+        if pr is not None:
+            pr.options.update(self._show_options())
 
     def set_label(self, s):
         self._label = s
@@ -200,7 +275,7 @@ class Patch:
         from matplotlib.pyplot import _patch_prim
         o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
         for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "linestyle", "dash", "dash_offset", "face_given", "edge_given",
-                  "edge_alpha", "lw_rc"):
+                  "edge_alpha", "lw_rc", "patch_dash"):
             pr.options.pop(k, None)
             if k in o:
                 pr.options[k] = o[k]
@@ -247,6 +322,7 @@ class Patch:
         # (None: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if w is None else float(w)
         self._lw_rc_now()
+        self._scale_dash()
         self._restyle()
 
     def get_linewidth(self):
@@ -598,30 +674,41 @@ _LS_NAMES = {"-": "solid", "--": "dashed", "-.": "dashdot", ":": "dotted", "soli
              "dashdot": "dashdot", "dotted": "dotted", "None": "solid", "none": "solid", " ": "solid", "": "solid"}
 
 
-def _check_linestyle(ls):
-    """A patch's linestyle as matplotlib checks it: a name or short form, or (offset, (on, off, ...))."""
+def _dash_pattern(ls):
+    """(offset, dashes) of a linestyle in widths of its line, (0, None) for a solid one: a name's from rcParams.  Ported
+    from Matplotlib 3.11.1 (lines._get_dash_pattern), Matplotlib License (PSF-based)."""
+    from matplotlib import rcParams
+    off, seq = 0, None
     if isinstance(ls, str):
         if ls not in _LS_NAMES:
             raise ValueError("Unrecognized linestyle: %r" % (ls,))
-        return
-    if not (isinstance(ls, tuple) and len(ls) == 2 and isinstance(ls[1], (tuple, list))):
-        raise ValueError("Unrecognized linestyle: %r" % (ls,))
-
-
-def _patch_dashes(ls, lw):
-    """The SVG dasharray (pixels at 100 an inch) of a patch's linestyle at width lw points; None for a solid one."""
-    from matplotlib import rcParams
-    PT = 100 / 72
-    if isinstance(ls, str):
-        name = _LS_NAMES.get(ls, "solid")
-        if name == "solid":
-            return None
-        seq = rcParams["lines.%s_pattern" % name]
+        if _LS_NAMES[ls] != "solid":
+            seq = rcParams["lines.%s_pattern" % _LS_NAMES[ls]]
+    elif isinstance(ls, tuple):
+        off, seq = ls
+        if off is None:
+            raise ValueError("Unrecognized linestyle: %r" % (ls,))
     else:
-        seq = ls[1]
-    if not seq:
-        return None
-    return ",".join(("%.2f" % (float(v) * float(lw) * PT)).rstrip("0").rstrip(".") for v in seq)
+        raise ValueError("Unrecognized linestyle: %r" % (ls,))
+    if seq is None:
+        return off, None
+    seq = list(seq)
+    whole = sum(seq)
+    return (off % whole if whole else off), [float(v) for v in seq]
+
+
+def _dash_px(dash):
+    """(dasharray, offset) of an SVG outline, in pixels at 100 an inch, from (offset, dashes) in points"""
+    off, seq = dash
+    if not seq or any(v < 0 for v in seq) or not sum(seq):
+        return None, 0
+    px = lambda v: ("%.2f" % (v * 100 / 72)).rstrip("0").rstrip(".")
+    return ",".join(map(px, seq)), float(off) * 100 / 72
+
+
+_PATCH_ALIASES = {"ec": "edgecolor", "fc": "facecolor", "lw": "linewidth", "ls": "linestyle", "aa": "antialiased"}
+_PATCH_LATER = frozenset("hatch hatch_linewidth hatchcolor path_effects sketch_params clip_path clip_box agg_filter gapcolor".split())
+_PATCH_INERT = frozenset("animated antialiased capstyle figure gid in_layout joinstyle mouseover picker rasterized snap url".split())
 
 
 def _frozen_color(c):
@@ -802,8 +889,7 @@ class FancyArrowPatch(Patch):
         self._cs = connectionstyle if isinstance(connectionstyle, ConnectionStyle) or callable(connectionstyle) and \
             not isinstance(connectionstyle, str) else ConnectionStyle(connectionstyle)
         ls = kw.pop("linestyle", kw.pop("ls", None))
-        if ls is not None:
-            _check_linestyle(ls)
+        _dash_pattern("solid" if ls is None else ls)
         visible, clip_on = kw.pop("visible", True), kw.pop("clip_on", True)
         for k in list(kw):
             if k in _FAP_INERT:
@@ -832,7 +918,7 @@ class FancyArrowPatch(Patch):
         self.shrinkA, self.shrinkB = shrinkA, shrinkB
         self._dpi_cor = 1.0
         self._ms = mutation_scale
-        self._ls = ls
+        self._take_linestyle(ls)
         self._z = 1 if zorder is None else zorder
         self._visible, self._clip_on = bool(visible), bool(clip_on)
         self._prim = None
@@ -863,13 +949,6 @@ class FancyArrowPatch(Patch):
         self._face = self._edge = _rgba_now(c)
         self._edge_rc_now()  # (set_color(None): the default edge as rcParams has it now, as matplotlib's)
         self._restyle()
-
-    def set_linestyle(self, ls):
-        _check_linestyle(ls)
-        self._ls = ls
-        self._restyle()
-
-    set_ls = set_linestyle
 
     def get_mutation_scale(self):
         return self._ms
@@ -915,7 +994,7 @@ class FancyArrowPatch(Patch):
             props["linestyle"] = self._ls if isinstance(self._ls, str) else "-"
             # (its dashes in points times its width, as matplotlib's patches scale them: rcParams' patterns for the
             # named styles, or the (offset, (on, off, ...)) given)
-            props["_dash"] = _patch_dashes(self._ls, self._lw if self._lw is not None else rcParams_get("patch.linewidth", 1.0))
+            props["_dash"] = self._dash_svg()[0]
         if self._alpha is not None:
             props["alpha"] = self._alpha
         if not self._fill:
@@ -1030,6 +1109,8 @@ class Wedge(Patch):
     def get_verts(self):
         (cx, cy), r, arc = self.center, self.r, self._arc()
         outer = [(cx + r * u, cy + r * v) for u, v in arc]
+        if self.width is None and self._whole():
+            return outer  # (a disc: no radius drawn, as matplotlib's)
         if self.width is None:
             return [(cx, cy)] + outer
         q = r - self.width
@@ -1079,44 +1160,56 @@ class Wedge(Patch):
         self.width = width
         self._reshape()
 
-    _visible, _zorder, _clip_on = True, None, False
-
-    def _set_props(self, props, name):
-        """the wedge given properties, as matplotlib's Artist.set: by their names or aliases, an unknown one its
-        AttributeError; one matplotlib draws and Sagebrush doesn't warns"""
-        from matplotlib.pyplot import _not_drawn
-        alias = {"ec": "edgecolor", "fc": "facecolor", "lw": "linewidth", "ls": "linestyle", "aa": "antialiased"}
-        for k, v in props.items():
-            n = alias.get(k, k)
-            if k in alias and n in props:
-                raise TypeError("Got both %r and %r, which are aliases of one another" % (n, k))
-            if n in ("edgecolor", "facecolor", "color", "linewidth", "alpha", "fill", "label", "width", "center", "radius",
-                     "theta1", "theta2"):
-                getattr(self, "set_" + n)(v)
-            elif n == "linestyle":
-                self._ls = v
-                self._restyle()
-            elif n == "zorder":
-                self._zorder = v
-            elif n == "visible":
-                self._visible = bool(v)
-            elif n == "clip_on":
-                self._clip_on = bool(v)
-            elif n in ("hatch", "hatch_linewidth", "hatchcolor", "path_effects", "sketch_params", "transform", "clip_path",
-                       "clip_box", "agg_filter"):
-                if v is not None:
-                    _not_drawn("pie(wedgeprops=...)", k)
-            elif n not in ("animated", "antialiased", "capstyle", "figure", "gid", "in_layout", "joinstyle", "mouseover",
-                           "picker", "rasterized", "snap", "url"):
-                raise AttributeError("%s.set() got an unexpected keyword argument %r" % (name, k))
-
-    def _drawn_props(self):
-        # (what add_patch's options lack)
-        o = self._prim.options
-        o["hidden"], o["clip"], o["data_bbox"] = not self._visible, self._clip_on, self._box()
-        if self._zorder is not None:
-            o["zorder"] = float(self._zorder)
-
     def __str__(self):
         return "Wedge(center=(%g, %g), r=%g, theta1=%g, theta2=%g, width=%s)" % (
             self.center[0], self.center[1], self.r, self.theta1, self.theta2, self.width)
+
+
+class Shadow(Patch):
+    """Shadow(patch, ox, oy, shade=0.7): the patch moved by (ox, oy) data units times the drawing's dpi / 72, in its
+    color darkened by shade, half transparent and just behind it.  Its style is the patch's as it was made, its outline
+    the patch's as it is drawn.  Ported from Matplotlib 3.11.1 (patches.Shadow), Matplotlib License (PSF-based)."""
+
+    def __init__(self, patch, ox, oy, *, shade=0.7, **kw):
+        super().__init__(facecolor="none")
+        self.patch, self._ox, self._oy, self._factor, self._prim = patch, ox, oy, 0.0, None
+        for k in ("_lw", "_lw_rc", "_ls", "_dash0", "_fill", "_visible", "_clip_on", "_label"):
+            setattr(self, k, getattr(patch, k))
+        self._scale_dash()
+        if not 0 <= shade <= 1:
+            raise ValueError("shade must be between 0 and 1.")
+        color = tuple((1 - shade) * float(v) for v in patch.get_facecolor()[:3])
+        self._set_props({"facecolor": color, "edgecolor": color, "alpha": 0.5, "zorder": math.nextafter(patch.get_zorder(), -math.inf),
+                         **kw}, unknown="'%s' object has no property %r")
+
+    @property
+    def _dpi_cor(self):
+        # (the drawing's dpi / 72, Figure._predraw: how far the shadow lies from its patch)
+        return self._factor
+
+    @_dpi_cor.setter
+    def _dpi_cor(self, k):
+        self._factor = k
+        if self._prim is not None:
+            vs = self.get_verts()
+            for i in (0, 1):
+                setattr(self._prim, ("_xdata", "_ydata")[i], [float(v[i]) for v in vs])
+                setattr(self._prim, ("xs", "ys")[i], [float(v[i]) for v in vs])
+            self._prim.options["subpaths"] = self._subpaths()
+
+    def get_verts(self):
+        dx, dy = self._ox * self._factor, self._oy * self._factor
+        return [(x + dx, y + dy) for x, y in self.patch.get_verts()]
+
+    def _box(self):
+        # (it counts for the limits as its patch, unmoved, as matplotlib's)
+        if hasattr(self.patch, "_box"):
+            return self.patch._box()
+        vs = self.patch.get_verts()
+        return min(v[0] for v in vs), max(v[0] for v in vs), min(v[1] for v in vs), max(v[1] for v in vs)
+
+    def _subpaths(self):
+        return self.patch._subpaths() if hasattr(self.patch, "_subpaths") else None
+
+    def __str__(self):
+        return "Shadow(%s)" % (self.patch,)
